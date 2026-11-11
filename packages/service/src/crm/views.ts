@@ -748,7 +748,7 @@ const viewFieldsOfRow = (row: ViewRow): Required<ViewFields> => ({
   position: row.position,
 });
 
-const undoViewUpdate = async (
+export const undoViewUpdate = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
   entryId: string,
@@ -775,7 +775,7 @@ const undoViewUpdate = async (
 };
 
 /** Only the layers of people still in the workspace come back. */
-const undoViewDelete = async (
+export const undoViewDelete = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
   entryId: string,
@@ -807,21 +807,6 @@ const undoViewDelete = async (
     entryId,
   );
 };
-
-export interface ViewChangeEntry {
-  body: Extract<ConfigActivityBody, { kind: "view_deleted" | "view_updated" }>;
-  id: string;
-  objectId: string;
-}
-
-export const undoViewChange = (
-  tx: DbExecutor,
-  workspace: WorkspaceContext,
-  { body, id, objectId }: ViewChangeEntry,
-) =>
-  body.kind === "view_updated"
-    ? undoViewUpdate(tx, workspace, id, objectId, body)
-    : undoViewDelete(tx, workspace, id, objectId, body);
 
 export const viewConfigFor = async (
   workspace: ActingContext,

@@ -47,7 +47,7 @@ import { undoLayerChange } from "./layers";
 import { requireObjectRow } from "./metadata";
 import { undoObjectChange } from "./objects";
 import { commentOnRecord, revertRecordUpdates } from "./records";
-import { undoViewChange } from "./views";
+import { undoViewDelete, undoViewUpdate } from "./views";
 
 interface ListedRow {
   objectLabel: string | null;
@@ -633,7 +633,9 @@ const undoConfig = async (
       if (row.objectId === null) {
         throw notFound("That view's object is gone.");
       }
-      return undoViewChange(tx, workspace, { body, id: row.id, objectId: row.objectId });
+      return body.kind === "view_updated"
+        ? undoViewUpdate(tx, workspace, row.id, row.objectId, body)
+        : undoViewDelete(tx, workspace, row.id, row.objectId, body);
     }
     case "attribute_updated": {
       return undoAttributeChange(tx, workspace, row.id, body);
