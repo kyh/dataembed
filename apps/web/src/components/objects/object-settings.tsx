@@ -56,7 +56,6 @@ import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugins/registry";
 
 import { IconPicker } from "./icon-picker";
-import { NAME_TAKEN_IN_FORM } from "./name-taken-in-form";
 import { ObjectFlags } from "./object-flags";
 import { ObjectVisibilitySwitch } from "./object-visibility-switch";
 import { RecordKeyForm } from "./record-key-form";
@@ -89,7 +88,14 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
   // Pending until the page reads the saved object, which the form compares its fields with.
   const update = useMutation(
     orpc.objects.update.mutationOptions({
-      ...NAME_TAKEN_IN_FORM,
+      // A name another tab or an agent took after the page read the names: once its
+      // `invalidates` lands, the form says so next to the name. Any other failure is a toast.
+      meta: { errorToast: false },
+      onError: (error) => {
+        if (refusalReasonOf(error) !== "name-taken") {
+          showError(error);
+        }
+      },
       onSuccess: ({ activityIds, object: saved }) => {
         offerUndo("Object saved", activityIds);
         if (saved.slug !== object.slug) {

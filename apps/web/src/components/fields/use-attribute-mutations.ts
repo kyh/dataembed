@@ -11,9 +11,6 @@ import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-export const useSaveAttribute = () =>
-  useMutation(orpc.attributes.update.mutationOptions({ meta: { errorToast: false } }));
-
 /**
  * Only a field whose column is gone is offered: a sync would add any other back. Record lists
  * aren't read again before the schema refetches: they may still name the field.

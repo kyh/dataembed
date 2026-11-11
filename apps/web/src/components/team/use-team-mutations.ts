@@ -20,15 +20,6 @@ export const settleTeamChange = (headingRef: HeadingRef) => (error: Error | null
   }
 };
 
-/** Also resends a pending invitation for another full term (an expired one gets a new link). */
-export const useInviteMember = () =>
-  useMutation(orpc.workspace.invite.mutationOptions({ meta: { errorToast: false } }));
-
-export const useResendInvitation = () => useMutation(orpc.workspace.invite.mutationOptions());
-
-export const useRevokeInvitation = () =>
-  useMutation(orpc.workspace.revokeInvitation.mutationOptions());
-
 /** `headingRef` takes focus if a refusal takes the picker away. */
 export const useUpdateMemberRole = (headingRef: HeadingRef) => {
   const settle = settleTeamChange(headingRef);

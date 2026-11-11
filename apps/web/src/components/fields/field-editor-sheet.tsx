@@ -2,6 +2,7 @@
 
 import { createElement, useState } from "react";
 import { useStore } from "@tanstack/react-form";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
@@ -38,10 +39,9 @@ import {
   useSchemaPreview,
 } from "@/components/schema/schema-change";
 import { NOTHING_PREVIEWED } from "@/components/schema/schema-change-state";
+import { orpc } from "@/orpc/client";
 import type { ClientFieldType } from "@/plugins/registry";
 import { appRegistry } from "@/plugins/registry";
-
-import { useSaveAttribute } from "./use-attribute-mutations";
 
 const draftConfigOf = (attribute: Attribute): AttributeConfigInput => {
   const { reference, ...parts } = attribute.config;
@@ -120,7 +120,7 @@ interface FieldSettingsFormProps {
 
 const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSettingsFormProps) => {
   const workspace = useWorkspaceSlug();
-  const save = useSaveAttribute();
+  const save = useMutation(orpc.attributes.update.mutationOptions({ meta: { errorToast: false } }));
   const offerUndo = useUndo();
   const [config, setConfig] = useState<AttributeConfigInput>(() => draftConfigOf(attribute));
   const { type } = attribute;

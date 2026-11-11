@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Button, buttonVariants } from "@repo/ui/components/button";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 
 import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 import type { InvitationDetails } from "@repo/contract/workspace/workspace-schema";
@@ -11,16 +11,13 @@ import { orpc } from "@/orpc/client";
 
 import { invitationState } from "./invitation-state";
 import { HomeButton, InvitationPanel } from "./invitation-panel";
-import {
-  useAcceptInvitation,
-  useDeclineInvitation,
-  useSignInAsInvitee,
-} from "./use-invitation-actions";
+import { useAcceptInvitation, useSignInAsInvitee } from "./use-invitation-actions";
 
 /** Open, and sent to the viewer: join, or turn it down. */
 const AcceptInvitation = ({ invitation }: { invitation: InvitationDetails }) => {
   const accept = useAcceptInvitation();
-  const decline = useDeclineInvitation();
+  // Its `invalidates` reads the invitation again, which then shows it declined.
+  const decline = useMutation(orpc.workspace.declineInvitation.mutationOptions());
   // Stays busy after accepting: the workspace is opening.
   const joining = accept.isPending || accept.isSuccess;
   // With the address when the server shares it (the inviter verified it): a name is easy to borrow.
