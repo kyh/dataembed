@@ -67,19 +67,19 @@ const throwingPlatformFailures = async <T>(work: () => Promise<T>): Promise<T> =
   }
 };
 
+const ownThreads = (workspace: WorkspaceContext) =>
+  and(
+    eq(agentSession.organizationId, workspace.organizationId),
+    eq(agentSession.userId, workspace.userId),
+    eq(agentSession.kind, "thread"),
+    isNull(agentSession.deletedAt),
+  );
+
 export const ownThread = async (workspace: WorkspaceContext, threadId: string) => {
   const [row] = await db
     .select()
     .from(agentSession)
-    .where(
-      and(
-        eq(agentSession.id, threadId),
-        eq(agentSession.organizationId, workspace.organizationId),
-        eq(agentSession.userId, workspace.userId),
-        eq(agentSession.kind, "thread"),
-        isNull(agentSession.deletedAt),
-      ),
-    );
+    .where(and(ownThreads(workspace), eq(agentSession.id, threadId)));
   if (!row) {
     throw notFound("No such conversation.");
   }
@@ -200,14 +200,7 @@ export const listThreads = async (workspace: WorkspaceContext) => {
   const rows = await db
     .select()
     .from(agentSession)
-    .where(
-      and(
-        eq(agentSession.organizationId, workspace.organizationId),
-        eq(agentSession.userId, workspace.userId),
-        eq(agentSession.kind, "thread"),
-        isNull(agentSession.deletedAt),
-      ),
-    )
+    .where(ownThreads(workspace))
     .orderBy(desc(agentSession.updatedAt))
     .limit(MAX_THREADS_LISTED);
   return rows.map(toThread);
