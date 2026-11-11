@@ -182,13 +182,15 @@ key aren't logged.
 
 In `crm/activity.ts`, `verdictOf` alone gives an entry its undo state, for the list and the undo
 alike: `undoable`, `undone` (by whom) or `refused` (with a code). `activity.undo` writes an
-entry's `before` back, guarded by its `after`: a value changed since is a CONFLICT. It covers
-record updates (an import's too), layer changes (a workspace plugin's while it isn't deleted),
-field and object settings, and a view's update or delete. Creates, deletes of records and plugins,
-schema changes and notes are final. Each entry is undone once (`reverts_id`, unique). People undo
-their own record, field and object changes (but hiding a table), owners and admins any shared one.
-Pages offer it with `useUndo()`'s toast (`apps/web/src/components/activity/use-undo.ts`). A daily
-cron (`apps/web/src/app/api/cron/activity-prune/route.ts`) clears values after 90 days.
+entry's `before` back, guarded by its `after`: a record value changed since is a CONFLICT; a
+config change puts back only what still holds its `after`, a CONFLICT when nothing does
+(`crm/config-changes.ts`, `undoLayerChange`). It covers record updates (an import's too), layer
+changes (a workspace plugin's while it isn't deleted), field and object settings, and a view's
+update or delete. Creates, deletes of records and plugins, schema changes and notes are final.
+Each entry is undone once (`reverts_id`, unique). People undo their own record, field and object
+changes (but hiding a table), owners and admins any shared one. Pages offer it with `useUndo()`'s
+toast (`apps/web/src/components/activity/use-undo.ts`). A daily cron
+(`apps/web/src/app/api/cron/activity-prune/route.ts`) clears values after 90 days.
 
 ## Layers
 
