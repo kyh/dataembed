@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useId, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { EllipsisIcon, EyeOffIcon, LockIcon, PlusIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -163,6 +163,7 @@ interface ColumnProps {
   onHide: () => void;
   onMove: (recordId: string, column: BoardColumn) => void;
   params: ColumnListParams;
+  scroller: RefObject<HTMLDivElement | null>;
   titleOf: (card: RecordRow) => string;
 }
 
@@ -180,11 +181,12 @@ const Column = ({
   onHide,
   onMove,
   params,
+  scroller,
   titleOf,
 }: ColumnProps) => {
   const { orpc } = useHost();
   const ref = useRef<HTMLDivElement>(null);
-  const near = useNearViewport(ref);
+  const near = useNearViewport(ref, scroller);
   const phase = useBoardColumn(orpc, params, column, near);
   // A refusal (gone, or out of reach) outranks the cards the cache still holds.
   const listed = phase.kind === "unavailable" ? NO_CARDS : cards;
@@ -307,6 +309,7 @@ const Board = ({
 }: BoardViewProps & { groupBy: Attribute; options: BoardOptions }) => {
   const host = useHost();
   const hideEmptyId = useId();
+  const scroller = useRef<HTMLDivElement>(null);
   const label = useMemo(
     () => attributes.find((attribute) => attribute.id === object.labelAttributeId) ?? null,
     [attributes, object.labelAttributeId],
@@ -529,7 +532,7 @@ const Board = ({
       >
         {(cards) => (
           <>
-            <div className="min-h-0 flex-1 snap-x overflow-x-auto px-4 pb-4">
+            <div ref={scroller} className="min-h-0 flex-1 snap-x overflow-x-auto px-4 pb-4">
               <KanbanBoard className="h-full w-max min-w-full gap-3">
                 {shown.map((column) => {
                   const key = columnKeyOf(column);
@@ -556,6 +559,7 @@ const Board = ({
                       onHide={() => onOptionsChange(withGroupHidden(options, column.value, true))}
                       onMove={moveTo}
                       params={params}
+                      scroller={scroller}
                       titleOf={titleOf}
                     />
                   );
