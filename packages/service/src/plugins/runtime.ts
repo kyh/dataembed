@@ -167,7 +167,7 @@ export const setPluginEnabled = async (
   const registry = registryOf(options);
   const plugin = requirePlugin(registry, input.pluginId);
   if (plugin.manifest.tier === "core") {
-    throw badRequest(`${plugin.manifest.name} is built in and always on.`);
+    throw badRequest(`${plugin.manifest.name} is a core plugin, always on.`);
   }
   const installation = await updateInstallation(
     workspace.organizationId,

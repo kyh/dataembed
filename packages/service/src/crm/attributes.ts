@@ -1,4 +1,4 @@
-// Every attribute is a column a sync found: one is deleted only once its column is gone, and that
+// Every field is a column a sync found: one is deleted only once its column is gone, and that
 // removes only its metadata, no DDL.
 import type { AttributeFields, ConfigActivityBody } from "@repo/contract/activity/activity-schema";
 import { findRef } from "@repo/contract/crm/attribute-ref";
@@ -156,7 +156,7 @@ export const updateAttribute = async (workspace: WorkspaceContext, input: Update
       }),
   );
   if (!written) {
-    throw notFound("No such attribute in this workspace.");
+    throw notFound("No such field in this workspace.");
   }
   return {
     activityIds: written.activityIds,
@@ -205,7 +205,7 @@ export const deleteAttribute = async (workspace: WorkspaceContext, input: Attrib
       .for("no key update");
     const locked = await lockAttribute(tx, workspace.organizationId, row.id);
     if (!lockedObject || !locked) {
-      throw notFound("No such attribute in this workspace.");
+      throw notFound("No such field in this workspace.");
     }
     const problem = attributeDeleteProblem({
       drift: locked.drift,

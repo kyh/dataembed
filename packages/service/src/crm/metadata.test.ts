@@ -50,9 +50,7 @@ describe("attribute references", () => {
     assert.equal(resolveAttribute("Deals", ATTRIBUTES, "score").id, "a5");
     assert.throws(
       () => resolveAttribute("Deals", ATTRIBUTES, "amount"),
-      refusedWith(
-        'Deals has no attribute "amount". Its attributes: name, stage, street, owner, region.',
-      ),
+      refusedWith('Deals has no field "amount". Its fields: name, stage, street, owner, region.'),
     );
   });
 

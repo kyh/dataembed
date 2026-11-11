@@ -125,7 +125,7 @@ export const noSuchAttribute = (
   attributes: readonly NamedAttribute[],
   ref: string,
 ) =>
-  `${objectLabel} has no attribute "${ref.trim()}". Its attributes: ${slugList(
+  `${objectLabel} has no field "${ref.trim()}". Its fields: ${slugList(
     attributes.filter((row) => !row.isHidden),
   )}.`;
 
@@ -180,7 +180,7 @@ export interface ObjectSchemaRows {
 /** A plugin context keeps its own memo of them (`plugin-apis.ts`). */
 export type LoadObjectRows = (ref: string) => Promise<ObjectSchemaRows>;
 
-/** One round trip: the object with its source, beside its attributes found by the same name. */
+/** One round trip: the object with its source, beside its fields found by the same name. */
 export const loadObjectSchema = async (
   executor: DbExecutor,
   organizationId: string,

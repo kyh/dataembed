@@ -1,5 +1,5 @@
 // Each type's options live under `options[type]`, so a view switched to another type and back gets
-// its options again. Configs are sanitized against the object's attributes on every read and write.
+// its options again. Configs are sanitized against the object's fields on every read and write.
 // A view of a type this build doesn't know, or whose plugin is off, still reads (as a table) and
 // renames, but views of it can't be made or switched to.
 import type { ConfigActivityBody, ViewFields } from "@repo/contract/activity/activity-schema";
@@ -129,7 +129,7 @@ const withAttributeIds = (
     columns: config.columns.map((column) => {
       const attributeId = idOf(column.attributeId);
       if (columnIds.has(attributeId)) {
-        throw badRequest("Each attribute can appear in a view once.");
+        throw badRequest("Each field can appear in a view once.");
       }
       columnIds.add(attributeId);
       return { ...column, attributeId };
@@ -356,7 +356,7 @@ const requireViewIn = (
   return row;
 };
 
-/** A view to change, with the attributes its change resolves against. */
+/** A view to change, with the fields its change resolves against. */
 const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
   const { attributes, object } = await loadObjectSchema(db, workspace.organizationId, ref.object);
   const rows = await loadViewRows(db, workspace.organizationId, [object.id]);
@@ -446,7 +446,7 @@ const columnsById = (columns: readonly ViewColumn[]) =>
 const sameColumn = (a: ViewColumn | undefined, b: ViewColumn | undefined) =>
   (a?.hidden ?? false) === (b?.hidden ?? false) && a?.pinned === b?.pinned && a?.width === b?.width;
 
-/** Hidden attributes don't show, so their place doesn't count. */
+/** Hidden fields don't show, so their place doesn't count. */
 const shownOrder = (columns: readonly ViewColumn[], attributes: readonly AttributeRow[]) => {
   const shown = attributes.filter(isVisibleAttribute).map((row) => row.id);
   const isShown = new Set(shown);

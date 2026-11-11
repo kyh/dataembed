@@ -793,7 +793,7 @@ const runPlugins = async (owner: Agent, object: string, approver: Approver) => {
     owner,
     "plugins_set_enabled",
     { enabled: false, pluginId: "core-views" },
-    /built in/iu,
+    /core plugin/iu,
   );
   await callOk(owner, "plugins_set_enabled", { enabled: false, pluginId: "kanban" });
   const offViews = listedViewsOf.parse(await callOk(owner, "objects_get", { object })).views;

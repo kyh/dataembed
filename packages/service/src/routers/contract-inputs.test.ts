@@ -114,7 +114,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       {
         code: "BAD_REQUEST",
         message:
-          /^Companies has no attribute "revenue"\. Its attributes: name, id, domain, description, industry, employees, annual_revenue/u,
+          /^Companies has no field "revenue"\. Its fields: name, id, domain, description, industry, employees, annual_revenue/u,
       },
     );
   });
@@ -262,7 +262,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
         object: "people",
         workspace: fixture.slug,
       }),
-      { code: "BAD_REQUEST", data: changed, message: /^People has no attribute "gone"\./u },
+      { code: "BAD_REQUEST", data: changed, message: /^People has no field "gone"\./u },
     );
     const reversed = slugs.toReversed();
     await client.attributes.reorder({
