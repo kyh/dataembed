@@ -4,7 +4,6 @@
 import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 
 import type { ColumnBinding, ColumnKind } from "./source";
-import { quoteIdent } from "./sql";
 
 interface PgTypeInfo {
   cast: string;
@@ -50,17 +49,6 @@ const OTHER = info("other", "text");
 
 /** `"schema"."name"` with properly doubled quotes: the only non-builtin cast we emit. */
 const QUOTED_QUALIFIED_NAME = /^"(?:[^"\0]|"")+"\."(?:[^"\0]|"")+"$/u;
-
-const ALLOWED_CASTS: ReadonlySet<string> = new Set([
-  ...[...BUILTIN_TYPES.values()].map((type) => type.cast),
-  "text",
-]);
-
-export const isAllowedCast = (cast: string) =>
-  ALLOWED_CASTS.has(cast) || QUOTED_QUALIFIED_NAME.test(cast);
-
-export const enumSourceType = (schema: string, name: string) =>
-  `${quoteIdent(schema)}.${quoteIdent(name)}`;
 
 export const pgTypeInfo = (sourceType: string): PgTypeInfo => {
   if (QUOTED_QUALIFIED_NAME.test(sourceType)) {

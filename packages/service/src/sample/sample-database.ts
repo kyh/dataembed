@@ -3,10 +3,7 @@
 // workspace's id, so two builds racing each other agree on it.
 import { createHash, createHmac } from "node:crypto";
 
-import type {
-  PostgresConnection,
-  PostgresSslMode,
-} from "@repo/contract/data-source/postgres-connection";
+import type { PostgresConnection } from "@repo/contract/data-source/postgres-connection";
 import { ORPCError } from "@orpc/server";
 
 import { deriveSecret } from "../crypto/derive-secret";
@@ -18,11 +15,7 @@ import { buildSampleStatements, dropSampleStatements } from "./sample-sql";
 
 export interface SampleServer {
   admin: { password: string; username: string };
-  ca: string | null;
-  database: string;
-  host: string;
-  port: number;
-  sslMode: PostgresSslMode;
+  connection: Omit<PostgresConnection, "username">;
 }
 
 /** TLS as `sslmode` says; when it says nothing, verify-full with a CA and off without one. */
@@ -35,11 +28,13 @@ export const sampleServerOf = (url: string, ca: string | null): SampleServer => 
       password: decodeURIComponent(parsed.password),
       username: decodeURIComponent(parsed.username),
     },
-    ca,
-    database: decodeURIComponent(parsed.pathname.slice(1)) || "postgres",
-    host: parsed.hostname.replaceAll(/^\[|\]$/gu, ""),
-    port: Number(parsed.port || "5432"),
-    sslMode: tlsOff ? "disable" : "verify-full",
+    connection: {
+      ca,
+      database: decodeURIComponent(parsed.pathname.slice(1)) || "postgres",
+      host: parsed.hostname.replaceAll(/^\[|\]$/gu, ""),
+      port: Number(parsed.port || "5432"),
+      sslMode: tlsOff ? "disable" : "verify-full",
+    },
   };
 };
 
@@ -58,15 +53,11 @@ const samplePassword = (organizationId: string) =>
 
 /** Two connections at most: builds are rare and short. */
 const adminOf = (server: SampleServer): ExternalConnection => ({
+  ...server.connection,
   accessMode: "schema_write",
-  ca: server.ca,
   cacheKey: "sample-admin",
-  database: server.database,
-  host: server.host,
   maxConnections: 2,
   password: () => server.admin.password,
-  port: server.port,
-  sslMode: server.sslMode,
   statementTimeoutMs: DDL_STATEMENT_TIMEOUT_MS,
   trust: "deployment",
   username: server.admin.username,
@@ -78,7 +69,7 @@ const unavailable = () =>
   });
 
 const runAll = async (server: SampleServer, statements: readonly string[]) => {
-  if (server.sslMode === "disable" && process.env.NODE_ENV === "production") {
+  if (server.connection.sslMode === "disable" && process.env.NODE_ENV === "production") {
     // Allowed (a local or CI server needs it), but a hosted one would then see the admin's and
     // every sample role's password in plaintext.
     console.warn(
@@ -87,11 +78,7 @@ const runAll = async (server: SampleServer, statements: readonly string[]) => {
   }
   try {
     const admin = await getExternalPool(adminOf(server));
-    await admin.begin(async (tx) => {
-      for (const statement of statements) {
-        await tx.unsafe(statement);
-      }
-    });
+    await admin.begin((tx) => statements.map((statement) => tx.unsafe(statement)));
   } catch (error) {
     throw new ORPCError("SERVICE_UNAVAILABLE", {
       cause: error,
@@ -105,20 +92,14 @@ export const buildSample = async (organizationId: string, sql: string) => {
   if (server === null) {
     throw unavailable();
   }
+  const { database } = server.connection;
   const name = sampleName(organizationId);
   const password = samplePassword(organizationId);
   await runAll(
     server,
-    buildSampleStatements({ builtAt: new Date(), database: server.database, name, password, sql }),
+    buildSampleStatements({ builtAt: new Date(), database, name, password, sql }),
   );
-  const connection: PostgresConnection = {
-    ca: server.ca,
-    database: server.database,
-    host: server.host,
-    port: server.port,
-    sslMode: server.sslMode,
-    username: name,
-  };
+  const connection: PostgresConnection = { ...server.connection, username: name };
   return { connection, password, schema: name };
 };
 

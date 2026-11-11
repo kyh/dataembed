@@ -35,7 +35,7 @@ import {
 } from "./cursor";
 import { valueFromText, valueToParam } from "./normalize";
 import type { ParamList, SqlParam, SqlQuery } from "./sql";
-import { createParamList, quoteIdent, quoteLiteral } from "./sql";
+import { createParamList, quoteIdent, quoteLiteral, textAs } from "./sql";
 
 const MAX_LIST_LIMIT = 200;
 const MAX_COUNT_CAP = 1_000_000;
@@ -102,7 +102,10 @@ export const readRow = (plan: RowPlan, row: TextRow): SourceRow => {
   }
   const keyTexts = plan.keyAliases.map((alias) => textOf(row, alias));
   // A NULL key part (possible only on views with a designated key) leaves the row unaddressable.
-  const id = keyTexts.length === 0 || keyTexts.includes(null) ? null : encodeRecordId(keyTexts);
+  const id =
+    keyTexts.length > 0 && keyTexts.every((text) => text !== null)
+      ? encodeRecordId(keyTexts)
+      : null;
   return { id, values };
 };
 
@@ -115,12 +118,10 @@ const sortTermsOf = (query: Pick<ListQuery, "object" | "sorts">): SortTerm[] => 
   if (query.sorts.length > MAX_SORTS) {
     throw validationError(`Too many sorts (max ${MAX_SORTS}).`);
   }
-  return query.sorts.map((sort) => {
-    if (sort.direction !== "asc" && sort.direction !== "desc") {
-      throw validationError(`Invalid sort direction for "${sort.column}".`, sort.column);
-    }
-    return { ...comparableOf(columnOf(query.object, sort.column)), direction: sort.direction };
-  });
+  return query.sorts.map((sort) => ({
+    ...comparableOf(columnOf(query.object, sort.column)),
+    direction: sort.direction,
+  }));
 };
 
 const orderClause = (sorts: readonly SortTerm[], key: readonly { expression: string }[]) => {
@@ -270,14 +271,6 @@ export const REQUESTED_ALIAS = "requested";
 const MATCH_ALIAS = quoteIdent("~match");
 const matchColumn = (name: string) => `${MATCH_ALIAS}.${quoteIdent(`~${name}`)}`;
 
-/** A text read as `cast`, the way `ParamList.bind` reads a parameter. */
-const textAs = (text: string, cast: string, isArray: boolean) => {
-  if (isArray) {
-    return `${text}::${cast}[]`;
-  }
-  return cast === "text" ? text : `${text}::${cast}`;
-};
-
 interface ListColumn {
   list: string;
   name: string;
@@ -346,7 +339,7 @@ export const compileMatchValues = (
   return {
     params: params.values,
     plan,
-    text: `SELECT (${matchColumn("at")} - 1)::text AS ${quoteIdent(MATCHED_AT_ALIAS)}, ${list} FROM unnest(${texts}) WITH ORDINALITY AS ${MATCH_ALIAS}(${quoteIdent("~requested")}, ${quoteIdent("~at")}) CROSS JOIN LATERAL (SELECT * FROM ${tableOf(object)} WHERE ${expression} = ${cast === "text" ? text : `${text}::${cast}`} LIMIT ${limit}) AS ${quoteIdent("~row")}`,
+    text: `SELECT (${matchColumn("at")} - 1)::text AS ${quoteIdent(MATCHED_AT_ALIAS)}, ${list} FROM unnest(${texts}) WITH ORDINALITY AS ${MATCH_ALIAS}(${quoteIdent("~requested")}, ${quoteIdent("~at")}) CROSS JOIN LATERAL (SELECT * FROM ${tableOf(object)} WHERE ${expression} = ${textAs(text, cast, false)} LIMIT ${limit}) AS ${quoteIdent("~row")}`,
   };
 };
 

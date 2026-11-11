@@ -5,7 +5,6 @@
 // row, and meets its rows in the order given; a relation that refuses a batch is written row by
 // row. A key the database doesn't enforce is checked by the writes that would break it.
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import { sameJson } from "@repo/contract/crm/value-text";
 import { truncate } from "@repo/contract/text";
 
@@ -14,7 +13,6 @@ import {
   DataSourceError,
   notFoundError,
   queryError,
-  readOnlyError,
   staleError,
   validationError,
 } from "./errors";
@@ -451,15 +449,7 @@ const planInsert = (object: ObjectBinding, rows: readonly InsertRow[]) => {
 };
 
 export const createPostgresWriter = (operations: Operations): PostgresWriter => {
-  const { options, run } = operations;
-  const readWrite = canWriteRows(options.accessMode);
-
-  const write = async <T>(work: (scope: TransactionScope) => Promise<T>): Promise<T> => {
-    if (!readWrite) {
-      throw readOnlyError();
-    }
-    return await run(work);
-  };
+  const { run } = operations;
 
   const steppedWrite = async <T>(
     work: (scope: TransactionScope, mode: WriteMode, stepDown: StepDown) => Promise<T>,
@@ -467,7 +457,7 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
     const attempt = async (mode: WriteMode): Promise<T> => {
       const stepDown: StepDown = { next: null };
       try {
-        return await write((scope) => work(scope, mode, stepDown));
+        return await run((scope) => work(scope, mode, stepDown));
       } catch (error) {
         const { next } = stepDown;
         if (next !== null && WRITE_MODES.indexOf(next) > WRITE_MODES.indexOf(mode)) {
@@ -500,16 +490,13 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
       };
     };
     const rowsFirst = async () => {
-      const outcome = { unlockable: false };
+      const stepDown: StepDown = { next: null };
       try {
-        return await write(async (scope) => {
-          let locked: DeletedRows;
-          try {
-            locked = keysOf(lockRows.plan, await scope.query(lockRows));
-          } catch (error) {
-            outcome.unlockable = error instanceof Error && isLockUnsupported(error);
-            throw error;
-          }
+        return await run(async (scope) => {
+          const rows = await steppingDown(stepDown, "unlocked", isLockUnsupported, () =>
+            scope.query(lockRows),
+          );
+          const locked = keysOf(lockRows.plan, rows);
           if (locked.count === 0) {
             return locked;
           }
@@ -520,7 +507,7 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
           return locked;
         });
       } catch (error) {
-        if (outcome.unlockable) {
+        if (stepDown.next !== null) {
           return null;
         }
         throw error;
@@ -529,7 +516,7 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
     const unlocked = async () => {
       const outcome = { refused: false };
       try {
-        return await write(async (scope) => {
+        return await run(async (scope) => {
           try {
             return keysOf(remove.plan, await scope.query(remove));
           } catch (error) {
@@ -542,7 +529,7 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
           throw error;
         }
       }
-      return await write(async (scope) => {
+      return await run(async (scope) => {
         const removed = keysOf(check.plan, await scope.query(check));
         // More rows removed than read first means rows arrived since: roll the delete back.
         if ((await scope.execute(plainRemove)) > removed.count) {

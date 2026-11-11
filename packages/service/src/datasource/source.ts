@@ -128,7 +128,6 @@ export const MATCHES_PER_VALUE = 2;
 
 export interface IntrospectedColumnDetail extends IntrospectedColumn {
   comment: string | null;
-  defaultExpression: string | null;
   /** An insert that leaves it out still fills it: it has a default, or is identity or generated. */
   hasDefault: boolean;
   enumValues: string[] | null;

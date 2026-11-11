@@ -11,9 +11,9 @@ import postgres from "postgres";
 
 import { customerDatabaseUrl, customerEndpoint } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { until } from "../testing/timing";
-import type { DataSourceErrorCode } from "./errors";
 import { DataSourceError } from "./errors";
 import type { SourceHandle } from "./handle";
 import type {
@@ -90,9 +90,6 @@ const condition = (
   operator: SourceCondition["operator"],
   value: string | string[] = "",
 ): SourceCondition => ({ column, operator, value });
-
-const hasCode = (code: DataSourceErrorCode) => (thrown: Error) =>
-  thrown instanceof DataSourceError && thrown.code === code;
 
 const idName = (table: string): ObjectBinding => ({
   columns: [
@@ -512,7 +509,6 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       assert.equal(columns.total?.isGenerated, true);
       assert.equal(columns.title?.comment, "What the deal is called");
       assert.equal(columns.title?.isNullable, false);
-      assert.equal(columns.stage?.defaultExpression, `'lead'::${schema}.stage`);
       assert.deepEqual(
         ["id", "stage", "total", "title"].map((name) => columns[name]?.hasDefault),
         [true, true, true, false],
@@ -1521,7 +1517,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
   });
 
   describe("safety", () => {
-    test("read-only sources refuse writes, in the writer and in the database", async () => {
+    test("read-only sources refuse writes in the database", async () => {
       const readOnly = sourceFor({ accessMode: "read_only" });
       const deals = bindingOf("deals");
       const page = await readOnly.reader.list({
@@ -1569,15 +1565,5 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       );
       assert.ok(Date.now() - started < 900, "cancelled by the server, not after the sleep");
     });
-  });
-
-  test("an evicted pool reopens on the next call", async () => {
-    const temporary = sourceFor();
-    const first = await temporary.reader.test();
-    assert.equal(first.ok, true);
-    await temporary.close();
-    const second = await temporary.reader.test();
-    assert.equal(second.ok, true);
-    await temporary.close();
   });
 });

@@ -16,9 +16,11 @@ import {
   updateDataSourceInput,
 } from "./data-source-schema";
 
+// An object's plugin actions are offered by the writes its source allows (`writeAccess`).
 const SOURCE_READS = [
   "dataSources",
   ...SCHEMA_READS,
+  "plugins.listActions",
   "workspace.get",
 ] as const satisfies readonly ReadTarget[];
 

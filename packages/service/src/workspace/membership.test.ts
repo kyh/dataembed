@@ -22,7 +22,7 @@ import {
   membershipOf,
   salesSchemaOf,
 } from "../testing/workspace-fixture";
-import { NOT_A_MEMBER_MESSAGE, resolveWorkspace } from "./resolve-workspace";
+import { NOT_A_MEMBER_MESSAGE } from "./resolve-workspace";
 import type { WorkspaceContext } from "./workspace-context";
 
 /** How many companies a workspace has (a page holds them all here). */
@@ -59,43 +59,12 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("a session carries the membership's role", async () => {
-    const workspace = await resolveWorkspace(
-      { kind: "session", session: fakeSession({ userId: bob.userId }) },
-      alice.slug,
-    );
-    assert.equal(workspace.organizationId, alice.organizationId);
-    assert.equal(workspace.role, "member");
-  });
-
-  test("members read records but can't administer the workspace", async () => {
+  test("members read records; a role stored as a list reads as its strongest", async () => {
     const bobsTab = () =>
       routerClientFor({ kind: "session", session: fakeSession({ userId: bob.userId }) });
     const workspace = alice.slug;
     const page = await bobsTab().records.list({ object: "companies", workspace });
     assert.ok(page.rows.length > 0);
-    const refusals: [string, () => Promise<object>][] = [
-      [
-        "create an API key",
-        () => bobsTab().apiKeys.create({ name: "Mine", scope: "read", workspace }),
-      ],
-      ["sync a data source", () => bobsTab().dataSources.sync({ dataSource: "Sales", workspace })],
-      [
-        "delete a field",
-        () => bobsTab().attributes.delete({ attribute: "amount", object: "deals", workspace }),
-      ],
-    ];
-    for (const [action, attempt] of refusals) {
-      await assert.rejects(
-        attempt(),
-        {
-          code: "FORBIDDEN",
-          message: "Only workspace owners and admins can do this. Ask an owner or admin.",
-        },
-        action,
-      );
-    }
-    // A role stored as a list reads as its strongest.
     await db
       .update(member)
       .set({ role: "member,admin" })

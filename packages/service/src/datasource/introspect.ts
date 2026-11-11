@@ -11,8 +11,8 @@ import { queryError, validationError } from "./errors";
 import { rowEstimatesSql } from "./compile";
 import type { TransactionScope } from "./transaction";
 import type { SqlQuery } from "./sql";
-import { arrayLiteral } from "./sql";
-import { attributeTypeOf, enumSourceType, isWritableType, pgTypeInfo } from "./type-map";
+import { arrayLiteral, qualifiedName } from "./sql";
+import { attributeTypeOf, isWritableType, pgTypeInfo } from "./type-map";
 
 const MAX_RELATIONS = 2000;
 const MAX_COLUMNS = 500;
@@ -272,7 +272,7 @@ const baseTypeOf = (types: ReadonlyMap<number, TypeRow>, oid: number) => {
 
 const sourceTypeNameOf = (type: TypeRow) => {
   if (type.typtype === "e") {
-    return enumSourceType(type.schema, type.name);
+    return qualifiedName(type.schema, type.name);
   }
   if (type.schema === "pg_catalog" || type.name === "citext") {
     return type.name;
@@ -412,7 +412,6 @@ const columnDetail = (
   return {
     attributeType: introspectedTypeOf(column, resolved, context, checkValues),
     comment: column.comment,
-    defaultExpression: column.default_expression,
     enumValues:
       resolved.enumOid === null ? checkValues : (context.enumLabels.get(resolved.enumOid) ?? null),
     hasDefault:

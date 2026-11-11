@@ -3,14 +3,8 @@ import { describe, test } from "node:test";
 
 import type { ColumnKind } from "./source";
 import { pgColumnOf } from "./binding";
-import {
-  attributeTypeOf,
-  bindColumn,
-  enumSourceType,
-  isAllowedCast,
-  isWritableType,
-  pgTypeInfo,
-} from "./type-map";
+import { qualifiedName } from "./sql";
+import { attributeTypeOf, bindColumn, isWritableType, pgTypeInfo } from "./type-map";
 
 const map = (name: string, kind: ColumnKind, sourceType = "text", isArray = false) =>
   attributeTypeOf({ isArray, kind, name, sourceType });
@@ -56,11 +50,14 @@ describe("pgTypeInfo", () => {
   });
 
   test("treats quoted qualified names as enums and anything else as other", () => {
-    const stage = enumSourceType("public", 'deal "stage"');
+    const stage = qualifiedName("public", 'deal "stage"');
     assert.equal(stage, '"public"."deal ""stage"""');
     assert.deepEqual(pgTypeInfo(stage), { cast: stage, kind: "enum" });
     assert.deepEqual(pgTypeInfo("public.geometry"), { cast: "text", kind: "other" });
     assert.deepEqual(pgTypeInfo("bytea"), { cast: "text", kind: "other" });
+    for (const hostile of ["text; DROP TABLE x", '"public".stage', '"a"."b" || 1']) {
+      assert.deepEqual(pgTypeInfo(hostile), { cast: "text", kind: "other" }, hostile);
+    }
   });
 
   test("bindColumn rebuilds a binding from stored metadata; the cast comes from the type", () => {
@@ -71,21 +68,6 @@ describe("pgTypeInfo", () => {
 });
 
 describe("casts and writability", () => {
-  test("only allowlisted builtins and quoted names are allowed casts", () => {
-    for (const cast of ["text", "int4", "timestamptz", '"public"."stage"']) {
-      assert.equal(isAllowedCast(cast), true, cast);
-    }
-    for (const cast of [
-      "text; DROP TABLE x",
-      "public.stage",
-      '"public".stage',
-      '"a"."b" || 1',
-      "",
-    ]) {
-      assert.equal(isAllowedCast(cast), false, cast);
-    }
-  });
-
   test("unknown types are read-only; known ones writable from text", () => {
     assert.equal(isWritableType("text"), true);
     assert.equal(isWritableType("inet"), true);

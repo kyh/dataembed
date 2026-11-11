@@ -31,21 +31,17 @@ const INTEGER_CASTS: ReadonlySet<string> = new Set(["int2", "int4", "int8"]);
 type ConditionValue = SourceCondition["value"];
 type ComparisonOperator = "eq" | "gt" | "gte" | "lt" | "lte" | "ne";
 
-const COMPARISON_SQL: Record<Exclude<ComparisonOperator, "ne">, string> = {
+const COMPARISON_SQL: Record<ComparisonOperator, string> = {
   eq: "=",
   gt: ">",
   gte: ">=",
   lt: "<",
   lte: "<=",
+  ne: "IS DISTINCT FROM",
 };
 
 const isComparison = (operator: FilterOperator): operator is ComparisonOperator =>
-  operator === "eq" ||
-  operator === "ne" ||
-  operator === "lt" ||
-  operator === "lte" ||
-  operator === "gt" ||
-  operator === "gte";
+  Object.hasOwn(COMPARISON_SQL, operator);
 
 interface FilterContext {
   object: ObjectBinding;
@@ -128,12 +124,12 @@ const rangeValue = (value: ConditionValue, column: PgColumn) => {
   return { from: from === "" ? null : from, to: to === "" ? null : to };
 };
 
-const joinAnd = (parts: readonly (string | null)[]) => {
+const joined = (parts: readonly (string | null)[], separator = " AND ") => {
   const present = parts.filter((part) => part !== null);
   if (present.length <= 1) {
     return present[0] ?? null;
   }
-  return `(${present.join(" AND ")})`;
+  return `(${present.join(separator)})`;
 };
 
 const isEmptyExpression = (column: PgColumn) => {
@@ -216,10 +212,7 @@ const textCondition = (context: FilterContext, column: PgColumn, condition: Sour
       return null;
     }
     checkUuids([text]);
-    const value = context.params.bind(text, cast);
-    return operator === "eq"
-      ? `${expression} = ${value}`
-      : `${expression} IS DISTINCT FROM ${value}`;
+    return `${expression} ${COMPARISON_SQL[operator]} ${context.params.bind(text, cast)}`;
   }
   if (operator === "inArray" || operator === "notInArray") {
     const values = listValue(condition.value, column);
@@ -265,14 +258,11 @@ const numberCondition = (context: FilterContext, column: PgColumn, condition: So
     if (text === null) {
       return null;
     }
-    const value = bindNumber(checkedNumber(column, text));
-    return operator === "ne"
-      ? `${identifier} IS DISTINCT FROM ${value}`
-      : `${identifier} ${COMPARISON_SQL[operator]} ${value}`;
+    return `${identifier} ${COMPARISON_SQL[operator]} ${bindNumber(checkedNumber(column, text))}`;
   }
   if (operator === "isBetween") {
     const { from, to } = rangeValue(condition.value, column);
-    return joinAnd([
+    return joined([
       from === null ? null : `${identifier} >= ${bindNumber(checkedNumber(column, from))}`,
       to === null ? null : `${identifier} <= ${bindNumber(checkedNumber(column, to))}`,
     ]);
@@ -376,11 +366,8 @@ const instantComparison = (
   operator: ComparisonOperator,
   instant: string,
 ) => {
-  const identifier = quoteIdent(column.column);
   const value = context.params.bind(instant, column.cast);
-  return operator === "ne"
-    ? `${identifier} IS DISTINCT FROM ${value}`
-    : `${identifier} ${COMPARISON_SQL[operator]} ${value}`;
+  return `${quoteIdent(column.column)} ${COMPARISON_SQL[operator]} ${value}`;
 };
 
 const rangeStart = (context: FilterContext, column: PgColumn, value: DateValue) =>
@@ -424,7 +411,7 @@ const dateCondition = (context: FilterContext, column: PgColumn, condition: Sour
   }
   if (operator === "isBetween") {
     const { from, to } = rangeValue(condition.value, column);
-    return joinAnd([
+    return joined([
       from === null ? null : rangeStart(context, column, parseDateValue(column, from)),
       to === null ? null : rangeEnd(context, column, parseDateValue(column, to)),
     ]);
@@ -551,15 +538,12 @@ export const compileFilter = (
   if (!filter) {
     return null;
   }
-  const parts = filter.conditions
-    .map((entry) =>
+  return joined(
+    filter.conditions.map((entry) =>
       "conditions" in entry ? compileFilter(context, entry) : columnCondition(context, entry),
-    )
-    .filter((part) => part !== null);
-  if (parts.length <= 1) {
-    return parts[0] ?? null;
-  }
-  return `(${parts.join(filter.join === "or" ? " OR " : " AND ")})`;
+    ),
+    filter.join === "or" ? " OR " : " AND ",
+  );
 };
 
 export const compileSearch = (context: FilterContext, search: ListQuery["search"]) => {
@@ -575,5 +559,5 @@ export const compileSearch = (context: FilterContext, search: ListQuery["search"
     const column = columnOf(context.object, name);
     return `${quoteIdent(column.column)}::text ILIKE ${pattern} ESCAPE '${LIKE_ESCAPE}'`;
   });
-  return matches.length === 1 ? (matches[0] ?? null) : `(${matches.join(" OR ")})`;
+  return joined(matches, " OR ");
 };

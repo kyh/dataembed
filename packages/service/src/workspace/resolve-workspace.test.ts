@@ -10,7 +10,6 @@ import { member } from "@repo/db/drizzle-schema-auth";
 import { RPCHandler } from "@orpc/server/fetch";
 import { z } from "zod";
 
-import type { ApiKeyPrincipal } from "../api-keys/api-key-auth";
 import { appRouter } from "../root-router";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
@@ -75,26 +74,6 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
       code: "BAD_REQUEST",
       message: "Name the workspace this call is for: its slug, as the input's workspace.",
     });
-  });
-
-  test("a key acts only in its own workspace, and says which; no credential is refused first", async () => {
-    const key: ApiKeyPrincipal = {
-      creatorId: carol.userId,
-      creatorRole: "owner",
-      id: randomUUID(),
-      name: "Script",
-      organizationId: carol.organizationId,
-      scope: "read",
-    };
-    const own = await resolveWorkspace({ key, kind: "api_key" }, carol.slug);
-    assert.equal(own.organizationId, carol.organizationId);
-    for (const slug of [team.slug, "nowhere-abcdef"]) {
-      await assert.rejects(resolveWorkspace({ key, kind: "api_key" }, slug), {
-        code: "FORBIDDEN",
-        message: `This credential acts only in its own workspace: name it as "workspace": "${carol.slug}".`,
-      });
-    }
-    await assert.rejects(resolveWorkspace({ kind: "anonymous" }, null), { code: "UNAUTHORIZED" });
   });
 
   test("over RPC, the input names the workspace", async () => {

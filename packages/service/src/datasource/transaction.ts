@@ -1,7 +1,7 @@
 // READ COMMITTED is pinned: a write that locks, then reads, needs a fresh snapshot per statement.
-// The first statement carries no parameters: postgres.js sends a parameterized statement in two
-// halves, and the settings (`set_config(…, true)`, which PgBouncer's transaction mode allows) must
-// be armed before any is. A client deadline backs up `statement_timeout`; a write whose COMMIT got
+// The settings (`set_config(…, true)`, which PgBouncer's transaction mode allows) take no
+// parameters, so postgres.js pipelines the work's first statement behind them and the server arms
+// them before parsing it. A client deadline backs up `statement_timeout`; a write whose COMMIT got
 // no answer may have been saved (`lostCommitError`).
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type postgres from "postgres";
@@ -102,7 +102,6 @@ export const runTransaction = async <T>(
   work: (scope: TransactionScope) => Promise<T>,
 ) => {
   assertTimeout(options.statementTimeoutMs);
-  const first = openingStatement(options);
   const readOnly = options.accessMode === "read_only";
   const inflight = new Set<Cancellable>();
   const state: TransactionState<T> = { abandoned: false, committing: false };
@@ -132,8 +131,7 @@ export const runTransaction = async <T>(
           return rows.map(toTextRow);
         },
       };
-      await scope.query(first);
-      const value = await work(scope);
+      const [, value] = await Promise.all([scope.query(openingStatement(options)), work(scope)]);
       // The deadline fired while `work` ran (in code of its own, past any statement): the caller
       // was told this failed, so it must not commit.
       if (state.abandoned) {
