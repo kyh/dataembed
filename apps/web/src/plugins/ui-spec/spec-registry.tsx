@@ -194,9 +194,6 @@ const useBoundObject = (key: string, binding: BindingState): ReadState<ObjectWit
       }),
     ),
   );
-  if (binding.status === "unavailable") {
-    return unreadable(binding.reason);
-  }
   return object === null
     ? unreadable(`${key} names its object (a slug, or { "$context": "object" })`)
     : read;
