@@ -38,29 +38,26 @@ export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessM
   return object;
 };
 
-export const toAttribute = (row: AttributeRow, object: CrmObject) => {
-  const projected: Attribute = {
-    ...capabilitiesOf(row, object),
-    columnName: row.columnName,
-    config: row.config,
-    description: row.description,
-    drift: row.drift,
-    hasDefault: row.hasDefault,
-    id: row.id,
-    isArray: row.isArray,
-    isHidden: row.isHidden,
-    isNullable: row.isNullable,
-    isPrimaryKey: isKeyColumn(object, row.columnName),
-    isReadOnly: row.isReadOnly,
-    label: row.label,
-    objectId: row.objectId,
-    position: row.position,
-    slug: row.slug,
-    sourceType: row.sourceType,
-    type: row.type,
-  };
-  return projected;
-};
+export const toAttribute = (row: AttributeRow, object: CrmObject): Attribute => ({
+  ...capabilitiesOf(row, object),
+  columnName: row.columnName,
+  config: row.config,
+  description: row.description,
+  drift: row.drift,
+  hasDefault: row.hasDefault,
+  id: row.id,
+  isArray: row.isArray,
+  isHidden: row.isHidden,
+  isNullable: row.isNullable,
+  isPrimaryKey: isKeyColumn(object, row.columnName),
+  isReadOnly: row.isReadOnly,
+  label: row.label,
+  objectId: row.objectId,
+  position: row.position,
+  slug: row.slug,
+  sourceType: row.sourceType,
+  type: row.type,
+});
 
 /** An object with its attributes, each projected against it (`isPrimaryKey`, capabilities). */
 export const toObjectSchema = (rows: {
@@ -76,39 +73,33 @@ export const toView = (
   row: ViewRow,
   resolved: Pick<View, "config" | "mine" | "type">,
   typeState: View["typeState"],
-) => {
-  const projected: View = {
-    config: resolved.config,
-    id: row.id,
-    mine: resolved.mine,
-    name: row.name,
-    objectId: row.objectId,
-    position: row.position,
-    type: resolved.type,
-    typeState,
-  };
-  return projected;
-};
+): View => ({
+  config: resolved.config,
+  id: row.id,
+  mine: resolved.mine,
+  name: row.name,
+  objectId: row.objectId,
+  position: row.position,
+  type: resolved.type,
+  typeState,
+});
 
 /** `connection: false` (members) nulls where it connects, keeping what it is and how it's doing. */
 export const toDataSource = (
   row: DataSourceRow,
   counts: { objects: number },
   { connection }: { connection: boolean },
-) => {
-  const projected: DataSource = {
-    accessMode: row.accessMode,
-    checkedAt: row.checkedAt.toISOString(),
-    connection: connection ? connectionOfStored(row.connection) : null,
-    createdAt: row.createdAt.toISOString(),
-    health: healthOf(row),
-    id: row.id,
-    introspectedAt: row.introspectedAt?.toISOString() ?? null,
-    name: row.name,
-    objectCount: counts.objects,
-    sample: row.sampleBuiltAt === null ? null : { builtAt: row.sampleBuiltAt.toISOString() },
-    schemas: row.schemas,
-    secretsSet: row.secrets !== null,
-  };
-  return projected;
-};
+): DataSource => ({
+  accessMode: row.accessMode,
+  checkedAt: row.checkedAt.toISOString(),
+  connection: connection ? connectionOfStored(row.connection) : null,
+  createdAt: row.createdAt.toISOString(),
+  health: healthOf(row),
+  id: row.id,
+  introspectedAt: row.introspectedAt?.toISOString() ?? null,
+  name: row.name,
+  objectCount: counts.objects,
+  sample: row.sampleBuiltAt === null ? null : { builtAt: row.sampleBuiltAt.toISOString() },
+  schemas: row.schemas,
+  secretsSet: row.secrets !== null,
+});
