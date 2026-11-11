@@ -32,7 +32,7 @@ const toThread = (row: AgentSessionRow): AgentThread => ({
   updatedAt: row.updatedAt.toISOString(),
 });
 
-export const THREAD_ENDED = "This conversation has ended. Start a new one.";
+export const THREAD_ENDED = "This thread has ended. Start a new one.";
 
 /** A refusal of the session's state (paused, ended) is the person's to act on, worded for them. */
 const platformFailure = (cause: unknown) => {
@@ -42,7 +42,7 @@ const platformFailure = (cause: unknown) => {
   switch (cause.failure) {
     case "rejected": {
       return conflict(
-        "The copilot can't take that now: it waits for you to allow or deny a step, or this conversation has spent its budget.",
+        "The copilot can't take that now: it waits for you to allow or deny a step, or this thread has spent its budget.",
       );
     }
     case "conflict":
@@ -81,14 +81,14 @@ export const ownThread = async (workspace: WorkspaceContext, threadId: string) =
     .from(agentSession)
     .where(and(ownThreads(workspace), eq(agentSession.id, threadId)));
   if (!row) {
-    throw notFound("No such conversation.");
+    throw notFound("No such thread.");
   }
   return row;
 };
 
 export const platformSessionOf = (row: Pick<AgentSessionRow, "anthropicSessionId">) => {
   if (row.anthropicSessionId === null) {
-    throw conflict("This conversation never started. Start a new one.");
+    throw conflict("This thread never started. Start a new one.");
   }
   return row.anthropicSessionId;
 };
@@ -188,7 +188,7 @@ export const deleteThread = async (
   const row = await ownThread(workspace, threadId);
   const [retired] = await retireSessions(runtime, { agentSessionId: row.id });
   if (!retired) {
-    throw notFound("No such conversation.");
+    throw notFound("No such thread.");
   }
   return toThread(row);
 };

@@ -28,7 +28,7 @@ export const ThreadList = ({ activeId, onDeleted, onOpen, threads: read }: Threa
   );
 
   const confirmDelete = (thread: AgentThread) => {
-    alertDialog.open("Delete this conversation?", {
+    alertDialog.open("Delete this thread?", {
       action: {
         label: "Delete",
         onClick: async () => {
@@ -60,12 +60,12 @@ export const ThreadList = ({ activeId, onDeleted, onOpen, threads: read }: Threa
     return (
       <div className="flex flex-col items-center gap-2 p-8 text-center text-sm text-muted-foreground">
         <MessageSquareIcon className="size-5" aria-hidden="true" />
-        No conversations yet.
+        No threads yet.
       </div>
     );
   }
   return (
-    <ul aria-label="Conversations" className="flex flex-col gap-px p-2">
+    <ul aria-label="Threads" className="flex flex-col gap-px p-2">
       {threads.map((thread) => (
         <li key={thread.id} className="flex items-center gap-1">
           <button

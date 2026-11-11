@@ -45,7 +45,7 @@ interface CopilotComposerProps {
 export const CopilotComposer = ({ inputRef, onSend, status }: CopilotComposerProps) => {
   const context = usePageContext();
   const [value, setValue] = useState("");
-  // autoFocus: a composer appears when the panel opens or a conversation is picked, and typing goes
+  // autoFocus: a composer appears when the panel opens or a thread is picked, and typing goes
   // there. The text clears as it sends: until the thread echoes it, its bubble keeps it.
   return (
     <PromptInput

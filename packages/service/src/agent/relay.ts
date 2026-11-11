@@ -174,12 +174,12 @@ export const serveThreadEvents = async (
   try {
     const { principal } = await createORPCContext({ headers: request.headers });
     if (principal.kind !== "session") {
-      return orpcErrorResponse("UNAUTHORIZED", "Sign in to follow a copilot conversation.");
+      return orpcErrorResponse("UNAUTHORIZED", "Sign in to follow a copilot thread.");
     }
     const workspace = await resolveWorkspace(principal, params.workspace);
     const ref = threadRefInput.safeParse(params);
     if (!ref.success) {
-      return orpcErrorResponse("NOT_FOUND", "No such conversation.");
+      return orpcErrorResponse("NOT_FOUND", "No such thread.");
     }
     const sessionId = platformSessionOf(await ownThread(workspace, ref.data.thread));
     const body = await openThreadRelay(requireRuntime(runtime).platform, sessionId, {
