@@ -1,4 +1,4 @@
-// An object's key is `object.primary_key` alone (an attribute's `isPrimaryKey` is derived from it):
+// An object's key is `object.primary_key` alone (a field's `isPrimaryKey` is derived from it):
 // this module is its one transition and the one refusal for using a key an object doesn't have.
 import type { KeyColumns } from "@repo/contract/object/object-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";

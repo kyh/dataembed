@@ -136,7 +136,7 @@ type OpenReached = (objectId: string) => Promise<RecordScope>;
 
 /**
  * Opens each object reached through `scope` (a reference's target, a related owner) once; `scope`
- * itself is open. A gone one's attributes are all flagged missing, so the read leaves it out
+ * itself is open. A gone one's fields are all flagged missing, so the read leaves it out
  * instead of refusing.
  */
 const reachedScopes = (scope: RecordScope, load?: LoadObjectRows): OpenReached => {
@@ -170,7 +170,7 @@ const liveAttributes = (rows: readonly AttributeRow[]) => rows.filter(hasLiveCol
 export const requireAttribute = (scope: RecordScope, ref: string) =>
   resolveAttribute(scope.object.labelPlural, scope.attributes, ref);
 
-/** The label attribute always comes back. */
+/** The label field always comes back. */
 const requestedAttributes = (scope: RecordScope, refs: readonly string[] | undefined) => {
   if (!refs) {
     return liveAttributes(scope.attributes);

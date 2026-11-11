@@ -1,4 +1,4 @@
-// Nothing is copied: an object is metadata over the customer's table, one attribute per column.
+// Nothing is copied: an object is metadata over the customer's table, one field per column.
 import { isDeepStrictEqual } from "node:util";
 
 import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
@@ -516,7 +516,7 @@ export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceS
         created.push(await insertTableObject(tx, source, table, taken));
       }
     }
-    // Read again: the sync re-typed attributes and added new columns' and tables' ones.
+    // Read again: the sync re-typed fields and added new columns' and tables' ones.
     await relinkReferences(tx, source.organizationId, [...synced, ...created], tables);
     // Once per source: object_source_table_idx lets one transaction create its first objects; a
     // concurrent first sync collides, retries and finds them.

@@ -25,7 +25,7 @@ export interface ImportRow {
 export const lineOf = (index: number) => index + 2;
 
 export interface ImportOptions {
-  /** The attributes a row finds its record by; the object's key when left out. */
+  /** The fields a row finds its record by; the object's key when left out. */
   match?: string[];
   onConflict: ImportConflictPolicy;
 }

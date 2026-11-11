@@ -263,7 +263,7 @@ const runnableActions = async (
   );
 };
 
-/** Three round trips whatever the number of objects: attributes, views, then the views' layers. */
+/** Three round trips whatever the number of objects: fields, views, then the views' layers. */
 const schemasOf = async (
   workspace: WorkspaceContext,
   objects: readonly CrmObject[],
@@ -293,7 +293,7 @@ export const describeWorkspace = async (
     describeViewTypes(workspace.organizationId),
   ]);
   const schemas = one ? [one] : await schemasOf(workspace, objects.slice(0, MAX_OBJECTS));
-  // The objects' actions from the objects and attributes just read, not read again per object.
+  // The objects' actions from the objects and fields just read, not read again per object.
   const actions = await runnableActions(workspace, schemas, options);
   const slugsById = new Map(objects.map((object) => [object.id, object.slug]));
   const dataSourceNames = new Map(dataSources.map((source) => [source.id, source.name]));

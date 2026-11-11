@@ -60,7 +60,7 @@ const getGridColumnLayout = (
   }
 
   return {
-    // Columns the view doesn't list (new attributes, utility columns after the attributes)
+    // Columns the view doesn't list (new fields, utility columns after the fields)
     // follow in definition order.
     columnOrder: [...leadingColumnIds, ...columns.map((column) => column.attributeId)],
     columnPinning: {
@@ -89,7 +89,7 @@ const getPinnedSide = (pinning: ColumnPinningState, attributeId: string): ViewCo
   return pinning.end.includes(attributeId) ? "right" : undefined;
 };
 
-/** The view columns for a layout: every attribute column, in order; utility columns dropped. */
+/** The view columns for a layout: every field column, in order; utility columns dropped. */
 const getViewColumns = (
   layout: GridColumnLayout,
   attributeIds: readonly string[],
@@ -131,7 +131,7 @@ export const getViewState = (view: GridView, { leadingColumnIds }: ViewColumnIds
 
 /**
  * The grid's changes to the state a view controls, as `onViewChange` updates. A column change
- * rewrites the view's columns (every attribute, widths clamped to what the schema keeps); a sort
+ * rewrites the view's columns (every field, widths clamped to what the schema keeps); a sort
  * or row-height change touches only its own part.
  */
 export const getViewHandlers = (

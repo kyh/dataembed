@@ -54,7 +54,7 @@ export type SchemaField =
     })
   | (FieldBase & { kind: "boolean" })
   | (FieldBase & { kind: "enum"; options: (string | number | boolean)[] })
-  /** By attribute id; `types` empty takes any. */
+  /** By field id; `types` empty takes any. */
   | (FieldBase & { kind: "attribute"; many: boolean; types: readonly string[] });
 
 interface ParsedSchema {

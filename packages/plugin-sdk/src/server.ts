@@ -106,7 +106,7 @@ export interface ActionDefinition<
   icon: string;
   id: string;
   input: TInput;
-  /** Checked before listing or `execute` (an attribute action's `update`: on its column too). */
+  /** Checked before listing or `execute` (an `attribute` action's `update`: on its field too). */
   requires?: readonly ObjectCapability[];
   target: K;
   title: string;
@@ -123,7 +123,7 @@ export interface PluginServerApi<M extends PluginManifest = PluginManifest> {
     bind: (id: LocalIdsOf<M, "fieldTypes">, binding: FieldTypeServerBinding) => void;
   };
   instructions: {
-    /** Text appended to the built-in copilot's instructions for workspaces with the plugin on. */
+    /** Text appended to every agent's instructions for workspaces with the plugin on. */
     contribute: (
       fn: (args: { ctx: PluginContext<SettingsOf<M>> }) => Promise<string | null>,
     ) => void;

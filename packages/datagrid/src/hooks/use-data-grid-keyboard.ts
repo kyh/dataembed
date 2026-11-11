@@ -20,11 +20,10 @@ import type { DataGridController } from "./data-grid-controller";
 /**
  * Spreadsheet keyboard handling: arrows/Home/End/Page keys and Tab navigate (Alt+arrows and
  * Alt+PageUp/PageDown page), Shift extends the selection, Escape cancels a pending cut, then
- * clears the selection, Delete clears
- * cells, Ctrl+C/X/V/Z/Y/A, Ctrl+Delete deletes rows, Shift+Enter adds a row, Shift+F10 / the
- * context-menu key opens the cell menu. Header cells: arrows move between headers, Shift+arrows
- * reorder unpinned columns, Alt+arrows resize them, ArrowDown enters the body. Starting an edit
- * (Enter, F2, typing) is the cell wrapper's job.
+ * clears the selection, Delete clears cells, Ctrl+C/X/V/Z/Y/A, Ctrl+Delete deletes rows,
+ * Shift+Enter adds a row, Shift+F10 / the context-menu key opens the cell menu. Header cells:
+ * arrows move between headers, Shift+arrows reorder unpinned columns, Alt+arrows resize them,
+ * ArrowDown enters the body. Starting an edit (Enter, F2, typing) is the cell wrapper's job.
  */
 
 const COLUMN_RESIZE_STEP = 10;

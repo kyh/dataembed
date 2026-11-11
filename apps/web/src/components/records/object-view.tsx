@@ -164,7 +164,7 @@ export const ObjectView = ({
     () => new Map(visible.map((attribute) => [attribute.id, attribute])),
     [visible],
   );
-  // Sanitized against every attribute (hidden ones too), as the server reads a view.
+  // Sanitized against every field (hidden ones too), as the server reads a view.
   const { config, discard, flush, saveStatus, setOptions, update } = useViewLayer(
     view,
     schema.attributes,
