@@ -25,6 +25,7 @@ import { cn } from "cn";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { attributeDeleteProblem } from "@repo/contract/crm/attribute-schema";
+import { refusalReasonOf } from "@repo/contract/error-data";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { updateObjectInput } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
@@ -45,6 +46,7 @@ import { Flag } from "@/components/settings/flag";
 import { inOrder, ReorderArrows, reorderOptions } from "@/components/settings/reorder";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
 import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
+import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugins/registry";
 
