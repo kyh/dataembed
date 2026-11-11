@@ -579,15 +579,8 @@ export const createAgentPlatform = ({
       }
     },
 
-    async *listEvents(sessionId, options) {
-      try {
-        for await (const event of sessions.events.list(sessionId, { order: options?.order })) {
-          yield toAgentEvent(event);
-        }
-      } catch (error) {
-        throw platformError(error);
-      }
-    },
+    listEvents: (sessionId, options) =>
+      liveEvents(sessions.events.list(sessionId, { order: options?.order })),
 
     putCredential: async (vaultId, input) => {
       const credential = await call(() =>
