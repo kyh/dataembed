@@ -325,6 +325,13 @@ export const pendingApproval = pgTable.withRLS(
   ],
 );
 
+/**
+ * The 90-day prune's predicate, and its partial index's: the two must match for the planner to use
+ * the index. Kinds inlined, since drizzle-kit writes a predicate unbound.
+ */
+export const unclearedActivity = (columns: { kind: AnyPgColumn; payload: AnyPgColumn }) =>
+  sql`${columns.kind} in (${sql.raw(CLEARED_ACTIVITY_KINDS.map((kind) => `'${kind}'`).join(", "))}) and not (${columns.payload} ? 'cleared')`;
+
 /** Written best effort after the source committed: an entry may be missing, never a change. */
 export const activity = pgTable.withRLS(
   "activity",
@@ -355,12 +362,7 @@ export const activity = pgTable.withRLS(
     ),
     index("activity_user_idx").on(table.userId),
     index("activity_agent_session_idx").on(table.agentSessionId),
-    // Inlined because drizzle-kit writes a predicate unbound. Lets the 90-day prune skip cleared rows.
-    index("activity_uncleared_idx")
-      .on(table.createdAt)
-      .where(
-        sql`${table.kind} in (${sql.raw(CLEARED_ACTIVITY_KINDS.map((kind) => `'${kind}'`).join(", "))}) and not (${table.payload} ? 'cleared')`,
-      ),
+    index("activity_uncleared_idx").on(table.createdAt).where(unclearedActivity(table)),
     uniqueIndex("activity_org_id_idx").on(table.organizationId, table.id),
     uniqueIndex("activity_reverts_idx")
       .on(table.revertsId)

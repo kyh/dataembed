@@ -15,7 +15,6 @@ import type {
 import {
   ACTIVITY_VALUES_KEPT_DAYS,
   activityBodySchema,
-  CLEARED_ACTIVITY_KINDS,
 } from "@repo/contract/activity/activity-schema";
 import type { LayerFields } from "@repo/contract/layer/layer-schema";
 import { sameJson } from "@repo/contract/crm/value-text";
@@ -26,7 +25,7 @@ import {
 import { and, desc, eq, inArray, lt, lte, not, notExists, or, sql } from "@repo/db";
 import type { SQL } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, crmObject, layer, view } from "@repo/db/drizzle-schema";
+import { activity, crmObject, layer, unclearedActivity, view } from "@repo/db/drizzle-schema";
 
 import { undoWorkspacePluginChange } from "../plugins/workspace-plugins";
 
@@ -717,11 +716,6 @@ const PRUNE_BATCH = 1000;
 /** How long a run keeps clearing: inside its route's `maxDuration`, with room to answer. */
 const PRUNE_BUDGET_MS = 240_000;
 
-/** Kinds inlined, not bound, so the planner can match the partial index `activity_uncleared_idx`. */
-const uncleared = sql`${activity.kind} in (${sql.raw(
-  CLEARED_ACTIVITY_KINDS.map((kind) => `'${kind}'`).join(", "),
-)}) and not (${activity.payload} ? 'cleared')`;
-
 const clearedPayload = sql`(case ${activity.kind}
   when 'layer_updated' then ${activity.payload} || '{"after": {}, "before": {}}'::jsonb
   when 'view_deleted' then ${activity.payload} || '{"layers": []}'::jsonb
@@ -744,7 +738,7 @@ export const clearOldActivityValues = async (
     const due = db
       .select({ id: activity.id })
       .from(activity)
-      .where(and(uncleared, lt(activity.createdAt, cutoff)))
+      .where(and(unclearedActivity(activity), lt(activity.createdAt, cutoff)))
       .limit(PRUNE_BATCH);
     const rows = await db
       .update(activity)
