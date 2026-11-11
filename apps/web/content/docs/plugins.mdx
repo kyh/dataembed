@@ -1,14 +1,14 @@
 ---
 title: Plugins
 description: The plugins Dataembed ships, and building your own by asking — panels as a UI spec or a sandboxed frame.
-lastModified: 2026-11-09
+lastModified: 2026-11-11
 ---
 
-Every feature ships as a plugin: field and view types, the sections of each page, actions, agent instructions, the data-source connection form. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state (**Ready**, **Off**, **Needs configuration**).
+Every feature ships as a plugin: field and view types, the sections of each page, actions, agent instructions, the data-source connection form. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
 
 ## What ships
 
-Always on (**Built-in**):
+**Core plugins**, always on:
 
 | Plugin                | Adds                                                                                                              |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -20,7 +20,7 @@ Always on (**Built-in**):
 | PostgreSQL            | The form that connects a [data source](./data-sources.mdx)                                                        |
 | Sales sample          | The [sample database](./data-sources.mdx#the-sample-database)                                                     |
 
-On by default; owners and admins can turn each off:
+The other bundled plugins are on by default; owners and admins can turn each off:
 
 | Plugin               | Adds                                                                                                                  |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -34,13 +34,13 @@ Copilot, AI fields and Web search need AI on the deployment; without it they sho
 
 ### AI fields
 
-**Fill with AI** is in a column's menu (the prompt is saved on the field, and only empty cells are filled unless you choose otherwise) and on selected records. It starts a **job**: the agent researches each record and writes the value, keeping its sources and reasoning in the record's activity, so each value can be checked and undone. The object's toolbar shows running jobs with their progress and **Cancel**. A job has its own budget: 5¢ a record, at least $2 and at most $50.
+**Fill with AI** is in the menu of a column that can be changed (the prompt is saved on the field, and only empty cells are filled unless you choose otherwise) and on selected records. It starts a **job**: the agent researches each record and writes the value, keeping its sources and reasoning in the record's activity, so each value can be checked and undone. The object's toolbar shows running jobs with their progress and **Cancel**. A job has its own budget: 5¢ a record, at least $2 and at most $50.
 
 ## Build a plugin by asking
 
 Ask the copilot, or [your own agent](./agents.mdx#bring-your-own-agent), for a section: _"on company pages, show their open deals and the total value"_. It builds a **workspace plugin** (`plugins_create`) from the manifest schema (`plugins_manifest_schema`) and tells you where it shows. Anyone can build one; it lists under **Made in this workspace**.
 
-- **It's yours first**: only you see its sections until an owner or admin chooses **Save for everyone** (the dialog lists any frame's calls first). **Reset** puts back everyone's version; **Delete** (owners and admins) removes it for everyone and can't be undone.
+- **It's yours first**: only you see its sections until an owner or admin chooses **Save for everyone** (the dialog lists any frame's calls first). **Reset** puts back everyone's version, or removes it if only you have it; **Delete** (owners and admins) removes it for everyone and can't be undone.
 - **It changes by asking** (`plugins_update`), and each change can be undone.
 - **Its page lists problems**, each where it is in the manifest ("Ask the copilot to fix them"). A manifest that can't work is refused with the same list.
 

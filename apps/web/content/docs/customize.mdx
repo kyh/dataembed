@@ -1,10 +1,10 @@
 ---
 title: Customize
 description: Change views, page layouts and plugins for yourself or for everyone, by hand or by asking, and undo any of it.
-lastModified: 2026-11-08
+lastModified: 2026-11-11
 ---
 
-Three things are yours to change: an object's **views**, the **layout** of a page (the sidebar, home, a record page) and the **plugins** built in the workspace. Each has layers:
+Three things are yours to change: an object's **views**, the **layout** of a page (the sidebar, home, a record page) and the **workspace plugins**. Each has layers:
 
 1. **Defaults**: what its plugins put there.
 2. **Everyone**: changes an owner or admin saved for the whole workspace.
@@ -26,7 +26,7 @@ The tab's menu:
 - **Change to** another type (table, board, chart), for you;
 - **Rename**, **Duplicate**, **Move left** / **Move right**, **Delete view** (owners and admins; the last view can't be deleted).
 
-**+** after the tabs adds a view (owners and admins). A type whose plugin is off offers **Turn on**; a type that needs a field the object lacks (a board needs a select) says so.
+**New view** after the tabs adds one (owners and admins). A type whose plugin is off offers **Turn on**; a type that needs a field the object lacks (a board needs a select) says so.
 
 ## Page layouts
 
@@ -51,11 +51,11 @@ Outside edit mode, a page you changed shows **Just me · Save for everyone · Re
 
 ## Plugins
 
-A plugin built in the workspace ([how](./plugins.mdx#build-a-plugin-by-asking)) starts as its maker's own: only they see its sections. **Save for everyone** (owners and admins) gives it to the workspace; **Reset** puts back everyone's version, or removes it if only you have it. Its sections are then placed like any other, per layout.
+A workspace plugin ([how](./plugins.mdx#build-a-plugin-by-asking)) starts as its maker's own: only they see its sections. **Save for everyone** (owners and admins) gives it to the workspace; **Reset** puts back everyone's version, or removes it if only you have it. Its card says which version you see: everyone's, only yours, or yours over everyone's, which the others still see. Its sections are then placed like any other, per layout.
 
 ## Undo
 
-Every change made through Dataembed, by a person or an agent, to your data or how it's shown is in the **activity log**: record edits, imports, views, layouts, plugins built in the workspace, and object and field settings. Admin settings (turning plugins on or off, their settings, a data source's name and schemas) aren't. Undo it from:
+Every change made through Dataembed, by a person or an agent, to your data or how it's shown is in the **activity log**: record edits, imports, views, layouts, workspace plugins, and object and field settings. Admin settings (turning plugins on or off, their settings, a data source's name and schemas) aren't. Undo it from:
 
 - the toast right after you make it;
 - **Recent activity** on home, or a record's **Activity** tab, one entry at a time;
