@@ -34,7 +34,6 @@ export const makeAttribute = (overrides: Partial<Attribute> & { slug: string }):
 /** `object-1` (Companies), labelled by `makeAttribute({ slug: "name" })`; override what the test needs. */
 export const makeObject = (overrides: Partial<CrmObject> = {}): CrmObject => ({
   approxRows: null,
-  color: null,
   dataSourceId: "source-1",
   description: null,
   icon: "building",

@@ -132,7 +132,6 @@ export const crmObject = pgTable.withRLS(
     canDelete: boolean("can_delete").default(false).notNull(),
     canInsert: boolean("can_insert").default(false).notNull(),
     canUpdate: boolean("can_update").default(false).notNull(),
-    color: text("color"),
     createdAt: createdAt(),
     dataSourceId: uuid("data_source_id").notNull(),
     description: text("description"),
@@ -215,7 +214,6 @@ export const attribute = pgTable.withRLS(
     uniqueIndex("attribute_object_slug_idx").on(table.objectId, table.slug),
     uniqueIndex("attribute_object_label_idx").on(table.objectId, table.labelKey),
     uniqueIndex("attribute_object_column_idx").on(table.objectId, table.columnName),
-    uniqueIndex("attribute_org_id_idx").on(table.organizationId, table.id),
     foreignKey({
       columns: [table.organizationId, table.objectId],
       foreignColumns: [crmObject.organizationId, crmObject.id],
@@ -363,7 +361,6 @@ export const activity = pgTable.withRLS(
     index("activity_user_idx").on(table.userId),
     index("activity_agent_session_idx").on(table.agentSessionId),
     index("activity_uncleared_idx").on(table.createdAt).where(unclearedActivity(table)),
-    uniqueIndex("activity_org_id_idx").on(table.organizationId, table.id),
     uniqueIndex("activity_reverts_idx")
       .on(table.revertsId)
       .where(sql`${table.revertsId} is not null`),

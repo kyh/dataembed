@@ -31,7 +31,6 @@ const NAME: Attribute = {
 
 const DEALS: CrmObject = {
   approxRows: null,
-  color: null,
   dataSourceId: "source-1",
   description: null,
   icon: "handshake",
