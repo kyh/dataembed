@@ -1,6 +1,6 @@
 /**
  * `attributeRef()` marks an option in its JSON Schema (`ATTRIBUTE_REF_KEY`), so forms offer the
- * object's attributes and agents may name one by slug or label. Stored as the attribute's id; top
+ * object's fields and agents may name one by slug or label. Stored as the field's id; top
  * level of the options only.
  */
 import { z } from "zod";
@@ -116,7 +116,7 @@ export const findRef = <T extends RefAttribute>(
   );
 };
 
-/** Whether a field declaring `types` takes an attribute of `type`: empty takes any. */
+/** Whether an option declaring `types` takes a field of `type`: empty takes any. */
 const acceptsType = (types: readonly string[], type: string): boolean =>
   types.length === 0 || types.includes(type);
 
@@ -184,7 +184,7 @@ export const sanitizeAttributeRefs = (
       return [[key, value]];
     }
     dropped = true;
-    // A single reference to an attribute that is gone reads as not set.
+    // A single reference to a field that is gone reads as not set.
     return field.many ? [[key, kept]] : [];
   });
   // As given when nothing dropped, so what is keyed on it holds.

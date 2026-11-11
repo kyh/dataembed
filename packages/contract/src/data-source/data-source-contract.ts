@@ -113,7 +113,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Reads a data source's tables again: new tables become objects, new columns attributes, and removed tables and columns are flagged missing (nothing is deleted). Tables are also read again on their own when last read over 5 minutes ago or a query found one changed. Its outcome is recorded in the source's health. A sample's first objects also get its icons, field formats and views.",
+          "Reads a data source's tables again: new tables become objects, new columns fields, and removed tables and columns are flagged missing (nothing is deleted). Tables are also read again on their own when last read over 5 minutes ago or a query found one changed. Its outcome is recorded in the source's health. A sample's first objects also get its icons, field formats and views.",
         summary: "Sync a data source",
       }),
       access({

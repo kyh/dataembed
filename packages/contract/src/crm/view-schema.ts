@@ -41,7 +41,7 @@ const viewColumnsOf = (attributeId: z.ZodString) =>
     .max(500)
     .refine(
       (columns) => new Set(columns.map((column) => column.attributeId)).size === columns.length,
-      "Each attribute can appear in a view once",
+      "Each field can appear in a view once",
     );
 
 export const TABLE_VIEW_TYPE = "table";
@@ -61,7 +61,7 @@ const viewSharedConfigOf = (attributeId: z.ZodString) =>
     sorts: sortListOf(attributeId).default([]),
   });
 
-/** Stored with attribute ids; attributes `columns` doesn't list render after it, visible. */
+/** Stored with field ids; fields `columns` doesn't list render after it, visible. */
 export const viewSharedConfigSchema = viewSharedConfigOf(attributeIdSchema);
 export type ViewSharedConfig = z.infer<typeof viewSharedConfigSchema>;
 
@@ -111,7 +111,7 @@ const keptList = <T>(previous: T[], next: T[]): T[] =>
     : next;
 
 /**
- * Drops what the attributes no longer support (a column gone, its type changed upstream), so a
+ * Drops what the fields no longer support (a column gone, its type changed upstream), so a
  * view keeps loading whatever happened to its fields. A part it drops nothing from is returned
  * as given, so what is keyed on it holds while another part changes (a column resized at
  * pointer-move rate).
@@ -184,9 +184,7 @@ export type View = z.infer<typeof viewSchema>;
 export const createViewInput = z.object({
   config: viewSharedConfigOf(attributeRefSchema)
     .optional()
-    .describe(
-      "Columns, filter, sorts and row height, attributes by slug; missing parts start empty",
-    ),
+    .describe("Columns, filter, sorts and row height, fields by slug; missing parts start empty"),
   name: z.string().trim().min(1).max(80),
   object: objectRefSchema,
   options: jsonObjectSchema
@@ -220,7 +218,7 @@ const viewPathsSchema = z.union([
   z
     .array(
       layerPathSchema.describe(
-        "type, columnOrder, column:<attribute>, filter, sorts, rowHeight or options:<viewType>",
+        "type, columnOrder, column:<field>, filter, sorts, rowHeight or options:<viewType>",
       ),
     )
     .min(1)

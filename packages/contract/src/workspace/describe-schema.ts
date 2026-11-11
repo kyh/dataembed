@@ -12,7 +12,7 @@ import { actionTargetKindSchema } from "../plugin/plugin-schema";
 export const describeWorkspaceInput = z.object({
   object: objectRefSchema
     .optional()
-    .describe("Describe only this object, with every one of its attributes"),
+    .describe("Describe only this object, with every one of its fields"),
 });
 export type DescribeWorkspaceInput = z.infer<typeof describeWorkspaceInput>;
 
@@ -83,7 +83,7 @@ export type DescribedObject = z.infer<typeof describedObjectSchema>;
 
 const describedViewTypeSchema = z.object({
   description: z.string(),
-  /** JSON Schema (input side); attribute options name a field by slug. */
+  /** JSON Schema (input side); an option naming a field takes its slug. */
   options: jsonObjectSchema,
   title: z.string(),
   type: z.string(),

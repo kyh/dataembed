@@ -11,7 +11,7 @@ export interface OfferedAction {
 }
 
 export interface ActionPlace {
-  /** The column, for an attribute action. */
+  /** The field, for an `attribute` action. */
   attribute?: { label: string; writable: { update: boolean } };
   object: Pick<CrmObject, "labelPlural" | "writeAccess">;
 }

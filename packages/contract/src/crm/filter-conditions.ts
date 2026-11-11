@@ -1,4 +1,4 @@
-// The record service refuses a condition its attribute doesn't take; saved views and the grid's
+// The record service refuses a condition its field doesn't take; saved views and the grid's
 // draft drop it instead, so they keep loading after a type changes upstream or an option goes.
 import type { AttributeConfig, FilterVariant } from "./attribute-schema";
 import type { FilterCondition } from "./filter-schema";

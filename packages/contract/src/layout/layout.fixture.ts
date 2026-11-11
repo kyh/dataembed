@@ -67,7 +67,7 @@ export const parseOptions: OptionsParser = (id, options) => {
   const parsed = fieldsOptions.safeParse(options ?? {});
   return parsed.success
     ? { ok: true, options: parsed.data }
-    : { message: "attributes is a list of attribute ids", ok: false };
+    : { message: "attributes is a list of field ids", ok: false };
 };
 
 /** For tests of placement only: options pass through unchecked. */

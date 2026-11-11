@@ -68,5 +68,5 @@ export const recordValuesInput = z
   .record(attributeRefSchema, jsonValueSchema)
   .refine((values) => Object.keys(values).length <= 500, "At most 500 values at once")
   .describe(
-    'By attribute slug: { "name": "Acme", "employees": 40 }; a select takes an option value, a reference the record\'s id, null clears one',
+    'By field slug: { "name": "Acme", "employees": 40 }; a select takes an option value, a reference the record\'s id, null clears one',
   );
