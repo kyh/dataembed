@@ -223,12 +223,6 @@ const openPage = async (workspace: WorkspaceContext, page: Page, options: Layout
 
 type OpenTarget = Awaited<ReturnType<typeof openPage>>;
 
-const openTarget = async (
-  workspace: WorkspaceContext,
-  input: LayoutTarget,
-  options: LayoutOptions,
-): Promise<OpenTarget> => openPage(workspace, await pageOf(workspace, input), options);
-
 export const getLayout = async (
   workspace: WorkspaceContext,
   input: LayoutTarget,
@@ -296,7 +290,7 @@ export const updateLayout = async (
   input: UpdateLayoutInput,
   options: LayoutOptions = {},
 ): Promise<{ activityIds: string[]; layout: Layout }> => {
-  const opened = await openTarget(workspace, input, options);
+  const opened = await openPage(workspace, await pageOf(workspace, input), options);
   const ops = withAttributeIds(input.ops, opened.target, opened.registry);
   const { activityIds, after } = await writeLayers(
     workspace,
@@ -318,7 +312,7 @@ export const saveLayoutForEveryone = async (
   input: SaveLayoutForEveryoneInput,
   options: LayoutOptions = {},
 ): Promise<{ activityIds: string[]; layout: Layout }> => {
-  const opened = await openTarget(workspace, input, options);
+  const opened = await openPage(workspace, await pageOf(workspace, input), options);
   const ops = withAttributeIds(input.ops ?? [], opened.target, opened.registry);
   const writes: Audience[] = input.promote === undefined ? ["everyone"] : ["everyone", "me"];
   const { activityIds, after } = await writeLayers(
