@@ -67,8 +67,8 @@ const contributionsOf = (
       title: sample.title,
     })),
     ...own(registry.viewTypes.values()).map(
-      ({ declaration, id, optionsSchema, when }): PluginContributionInfo => ({
-        attributeTypes: [...(when?.attributeTypes ?? [])],
+      ({ declaration, id, optionsSchema }): PluginContributionInfo => ({
+        attributeTypes: [...(declaration.when?.attributeTypes ?? [])],
         description: declaration.description,
         icon: declaration.icon,
         id,

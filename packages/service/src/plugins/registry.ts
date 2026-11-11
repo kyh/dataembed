@@ -438,12 +438,9 @@ class RegistryBuilder {
         );
       }
     };
-    const named = [
-      ...[...this.panels.values()].map((panel) => ({ ...panel, when: panel.declaration.when })),
-      ...this.viewTypes.values(),
-    ];
-    for (const { attributeRefs, localId, pluginId, when } of named) {
-      require(pluginId, `"${localId}"`, when?.attributeTypes ?? []);
+    const named = [...this.panels.values(), ...this.viewTypes.values()];
+    for (const { attributeRefs, declaration, localId, pluginId } of named) {
+      require(pluginId, `"${localId}"`, declaration.when?.attributeTypes ?? []);
       for (const [key, field] of attributeRefs) {
         require(pluginId, `"${localId}" option "${key}"`, field.types);
       }
