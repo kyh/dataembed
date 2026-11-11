@@ -1,10 +1,6 @@
-import type { Failure, FinalFailure, RetryableFailure } from "@repo/contract/failure";
+import type { Failure, ReadFailure } from "@repo/contract/failure";
 import { failureOf, isRetryable } from "@repo/contract/failure";
 
-/** Why a read shows nothing: `retry` only where another try may answer differently. */
-export type ReadFailure =
-  | { failure: FinalFailure; kind: "unavailable" }
-  | { failure: RetryableFailure; kind: "failed"; retry: () => void };
 export type ReadState<T> = { kind: "loading" } | { data: T; kind: "ready" } | ReadFailure;
 /** Not generic: a read that isn't ready passes for any other's (`if (a.kind !== "ready") return a`). */
 export type NotReady = { kind: "loading" } | ReadFailure;

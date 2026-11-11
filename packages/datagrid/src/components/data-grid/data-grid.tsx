@@ -9,6 +9,7 @@ import type { Range, Virtualizer } from "@tanstack/react-virtual";
 import { PlusIcon } from "lucide-react";
 import * as React from "react";
 
+import type { ReadFailure } from "@repo/contract/failure";
 import { pluralize } from "@repo/contract/text";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
@@ -26,7 +27,7 @@ import {
   parseColumnWindowKey,
 } from "../../lib/data-grid-layout";
 import { endReached } from "../../lib/data-grid-rows-status";
-import type { EndLatch, GridRowsStatus, RowsFailure } from "../../lib/data-grid-rows-status";
+import type { EndLatch, GridRowsStatus } from "../../lib/data-grid-rows-status";
 import type { ColumnWindow, RowAdd } from "../../lib/data-grid-types";
 import type { ColumnMenuItemsRenderer } from "./data-grid-column-header";
 import { DataGridContextMenu } from "./data-grid-context-menu";
@@ -264,12 +265,12 @@ const useEndReached = <TData extends RowData>(
   });
 };
 
-type GridTail = { kind: "none" } | { kind: "loading" } | { kind: "failed"; read: RowsFailure };
+type GridTail = { kind: "none" } | { kind: "loading" } | { kind: "failed"; read: ReadFailure };
 
 /** What the body shows for a status. */
 type GridBody =
   | { kind: "skeleton" }
-  | { kind: "failed"; read: RowsFailure }
+  | { kind: "failed"; read: ReadFailure }
   /** The rows (or the empty state) of the previous query, dimmed. */
   | { kind: "previous" }
   | { kind: "empty" }
@@ -320,7 +321,7 @@ const getIsBusy = (body: GridBody): boolean =>
   (body.kind === "rows" && body.tail.kind === "loading");
 
 /** Try again, where another try may answer differently. */
-const RetryButton = ({ read }: { read: RowsFailure }) =>
+const RetryButton = ({ read }: { read: ReadFailure }) =>
   read.kind === "failed" ? (
     <Button variant="outline" size="xs" onClick={() => read.retry()}>
       Try again

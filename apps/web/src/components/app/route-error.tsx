@@ -5,7 +5,7 @@ import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 
 import { failureOf } from "@repo/contract/failure";
-import type { ReadFailure } from "@repo/plugin-sdk/read-state";
+import type { ReadFailure } from "@repo/contract/failure";
 import { readFailureOf } from "@repo/plugin-sdk/read-state";
 
 import { backHome, FailureState } from "./error-state";
