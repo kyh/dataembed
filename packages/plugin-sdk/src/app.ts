@@ -14,8 +14,6 @@ import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTarget, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
-import type { AggregateRecordsQuery } from "@repo/contract/record/aggregate-schema";
-import type { ChartKind } from "@repo/contract/record/aggregate-series";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import { mayCall } from "@repo/contract/procedure-access";
 import type { MemberRole, WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
@@ -198,23 +196,6 @@ export interface ActivityUndoProps {
   entry: Pick<ActivityEntry, "id" | "undo">;
 }
 
-export interface AggregateChartProps {
-  className?: string;
-  /** Shown when no record matches. */
-  empty?: string;
-  /** The first grouping is the axis or the slices; a second stacks the first measure into series. */
-  input: AggregateRecordsQuery;
-  /** Default bar. */
-  kind?: ChartKind;
-}
-
-export interface AggregateStatProps {
-  className?: string;
-  /** Shows the first measure. */
-  input: Omit<AggregateRecordsQuery, "groupBy">;
-  label: string;
-}
-
 export interface ReadFallbackProps {
   /** Of the reason shown when the read failed. */
   className?: string;
@@ -226,8 +207,6 @@ export interface ReadFallbackProps {
 export interface HostComponents {
   /** An activity entry's Undo button, "Undone by …", or nothing when it can't be undone. */
   ActivityUndo: ComponentType<ActivityUndoProps>;
-  AggregateChart: ComponentType<AggregateChartProps>;
-  AggregateStat: ComponentType<AggregateStatProps>;
   /** The record page's editable field: writable → the type's Editor; else FieldValue (locked). */
   FieldInput: ComponentType<FieldInputProps>;
   FieldValue: ComponentType<FieldValueProps>;
@@ -305,10 +284,6 @@ export const useMayCallOnceKnown = (path: ContractPath): boolean => {
 
 export const ActivityUndo = (props: ActivityUndoProps) =>
   createElement(useHost().components.ActivityUndo, props);
-export const AggregateChart = (props: AggregateChartProps) =>
-  createElement(useHost().components.AggregateChart, props);
-export const AggregateStat = (props: AggregateStatProps) =>
-  createElement(useHost().components.AggregateStat, props);
 export const FieldInput = (props: FieldInputProps) =>
   createElement(useHost().components.FieldInput, props);
 export const FieldValue = (props: FieldValueProps) =>

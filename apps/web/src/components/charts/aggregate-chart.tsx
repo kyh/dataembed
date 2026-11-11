@@ -7,18 +7,28 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type {
   AggregateGrouping,
   AggregateMeasure,
+  AggregateRecordsQuery,
   AggregateResult,
 } from "@repo/contract/record/aggregate-schema";
 import type { ChartKind } from "@repo/contract/record/aggregate-series";
 import { aggregateSeries, aggregateTitle } from "@repo/contract/record/aggregate-series";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
-import type { AggregateChartProps } from "@repo/plugin-sdk/app";
 import { useHost } from "@repo/plugin-sdk/app";
 import { ReadFallback } from "@/components/app/read-fallback";
 
 import { measureText } from "./measure-text";
 import { SeriesChart } from "./series-chart";
 import { useAggregate } from "./use-aggregate";
+
+interface AggregateChartProps {
+  className?: string;
+  /** Shown when no record matches. */
+  empty?: string;
+  /** The first grouping is the axis or the slices; a second stacks the first measure into series. */
+  input: AggregateRecordsQuery;
+  /** Default bar. */
+  kind?: ChartKind;
+}
 
 interface AggregateResultChartProps {
   attributes: readonly Attribute[];
@@ -80,7 +90,7 @@ export const AggregateResultChart = ({
   );
 };
 
-/** The host's `AggregateChart`: reads the aggregate as the viewer and charts it. */
+/** Reads the aggregate as the viewer and charts it. */
 export const AggregateChart = ({ className, empty, input, kind = "bar" }: AggregateChartProps) => {
   const aggregate = useAggregate(input);
   if (aggregate.kind !== "ready") {
