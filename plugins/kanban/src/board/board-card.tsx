@@ -103,7 +103,10 @@ const BoardCardBody = ({
                   ))}
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
-              <DropdownMenuItem onClick={() => navigate(recordHref(slug, object.slug, card.id))}>
+              <DropdownMenuItem
+                disabled={object.primaryKey === null}
+                onClick={() => navigate(recordHref(slug, object.slug, card.id))}
+              >
                 Open
               </DropdownMenuItem>
             </DropdownMenuContent>

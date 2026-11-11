@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
+import { cn } from "cn";
 
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import type {
@@ -44,11 +45,16 @@ const NavLink = ({ children, href, matchPrefix }: NavLinkProps) => (
   </SidebarNavLink>
 );
 
-const RecordLink = ({ children, className, object, recordId }: RecordLinkProps) => (
-  <RecordPeekLink object={object.slug} recordId={recordId} className={className}>
-    {children}
-  </RecordPeekLink>
-);
+// A keyless table's record ids are display-only; the hover cue a call site gives its link would
+// promise a click that goes nowhere.
+const RecordLink = ({ children, className, object, recordId }: RecordLinkProps) =>
+  object.primaryKey === null ? (
+    <span className={cn(className, "hover:no-underline")}>{children}</span>
+  ) : (
+    <RecordPeekLink object={object.slug} recordId={recordId} className={className}>
+      {children}
+    </RecordPeekLink>
+  );
 
 const COMPONENTS: HostComponents = {
   ActivityUndo,

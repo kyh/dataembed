@@ -170,7 +170,7 @@ export interface FieldInputProps extends FieldValueProps {
 export interface RecordLinkProps {
   children: ReactNode;
   className?: string;
-  object: Pick<CrmObject, "slug">;
+  object: Pick<CrmObject, "primaryKey" | "slug">;
   recordId: string;
 }
 
@@ -219,6 +219,7 @@ export interface HostComponents {
    * where retrying can help. Inline, so it fits a heading or a stat.
    */
   ReadFallback: ComponentType<ReadFallbackProps>;
+  /** Peeks at the record; plain text where its object has no key, since no such record opens. */
   RecordLink: ComponentType<RecordLinkProps>;
   TimeAgo: ComponentType<TimeAgoProps>;
 }

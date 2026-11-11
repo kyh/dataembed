@@ -139,7 +139,7 @@ export const ActivityPanel = () => {
               <Icon name={object?.icon} className="size-3.5" />
             </span>
             <span className="min-w-0 flex-1 truncate">
-              {object !== undefined && object.primaryKey !== null && recordId !== null ? (
+              {object !== undefined && recordId !== null ? (
                 <RecordLink
                   object={object}
                   recordId={recordId}
