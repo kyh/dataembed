@@ -163,34 +163,7 @@ const viewTypeStateOf = (availability: PluginAvailability, type: string): ViewTy
   return availability.isOn(viewType.pluginId) ? "available" : "plugin_off";
 };
 
-const toViewsOf = async (
-  executor: DbExecutor,
-  viewer: Viewer,
-  rows: readonly ViewRow[],
-  attributesOf: (row: ViewRow) => readonly AttributeRow[],
-): Promise<View[]> => {
-  const [layers, availability] = await Promise.all([
-    readViewLayers(
-      executor,
-      viewer,
-      rows.map((row) => row.id),
-    ),
-    loadPluginAvailability(viewer.organizationId),
-  ]);
-  return rows.map((row) => {
-    const resolved = resolvedView(
-      layers.get(row.id) ?? { everyone: {}, me: {} },
-      attributesOf(row),
-    );
-    return toView(row, resolved, viewTypeStateOf(availability, resolved.type));
-  });
-};
-
-export const loadViewRows = (
-  executor: DbExecutor,
-  organizationId: string,
-  objectIds: readonly string[],
-) =>
+const loadViewRows = (executor: DbExecutor, organizationId: string, objectIds: readonly string[]) =>
   executor
     .select()
     .from(view)
@@ -207,24 +180,25 @@ export const listViewsByObject = async (
     return byObject;
   }
   const rows = await loadViewRows(executor, viewer.organizationId, [...byObject.keys()]);
-  const views = await toViewsOf(
-    executor,
-    viewer,
-    rows,
-    (row) => attributesByObject.get(row.objectId) ?? [],
-  );
-  for (const listed of views) {
-    byObject.get(listed.objectId)?.push(listed);
+  const [layers, availability] = await Promise.all([
+    readViewLayers(
+      executor,
+      viewer,
+      rows.map((row) => row.id),
+    ),
+    loadPluginAvailability(viewer.organizationId),
+  ]);
+  for (const row of rows) {
+    const resolved = resolvedView(
+      layers.get(row.id) ?? { everyone: {}, me: {} },
+      attributesByObject.get(row.objectId) ?? [],
+    );
+    byObject
+      .get(row.objectId)
+      ?.push(toView(row, resolved, viewTypeStateOf(availability, resolved.type)));
   }
   return byObject;
 };
-
-export const toViews = (
-  executor: DbExecutor,
-  viewer: Viewer,
-  rows: readonly ViewRow[],
-  attributes: readonly AttributeRow[],
-) => toViewsOf(executor, viewer, rows, () => attributes);
 
 const nextPosition = async (executor: DbExecutor, organizationId: string, objectId: string) => {
   const [row] = await executor

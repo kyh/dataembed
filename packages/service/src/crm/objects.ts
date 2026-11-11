@@ -28,19 +28,12 @@ import { toCrmObject, toObjectSchema } from "./dto";
 import { badRequest, conflict, notFound } from "./errors";
 import { objectNameColumns } from "./metadata-store";
 import { NAME_INDEXES, objectNameTaken, storableLabel, withNameIndex } from "./names";
-import {
-  bindingOf,
-  loadObjectSchema,
-  loadSchemaOf,
-  noObjectNamed,
-  requireObjectRow,
-  resolveAttribute,
-} from "./metadata";
+import { bindingOf, loadObjectSchema, noObjectNamed, resolveAttribute } from "./metadata";
 import { designateKey } from "./object-key";
 import { planReorder, positionCase } from "./reorder";
 import { openSource } from "./sources";
 import { syncInBackground } from "./table-sync";
-import { loadViewRows, toViews } from "./views";
+import { listViewsByObject } from "./views";
 
 export const listObjects = async (workspace: WorkspaceContext) => {
   const [rows, sources, fieldCounts] = await Promise.all([
@@ -93,16 +86,13 @@ export const getObject = async (
   workspace: WorkspaceContext,
   ref: string,
 ): Promise<ObjectWithSchema> => {
-  const object = await requireObjectRow(db, workspace.organizationId, ref);
-  // Its views' rows need only its id: they are read with its attributes and data source.
-  const [schema, viewRows] = await Promise.all([
-    loadSchemaOf(db, object),
-    loadViewRows(db, workspace.organizationId, [object.id]),
-  ]);
-  return {
-    ...toObjectSchema(schema),
-    views: await toViews(db, workspace, viewRows, schema.attributes),
-  };
+  const schema = await loadObjectSchema(db, workspace.organizationId, ref);
+  const views = await listViewsByObject(
+    db,
+    workspace,
+    new Map([[schema.object.id, schema.attributes]]),
+  );
+  return { ...toObjectSchema(schema), views: views.get(schema.object.id) ?? [] };
 };
 
 const keyAttributes = (attributes: readonly AttributeRow[], primaryKey: KeyColumns) => {
