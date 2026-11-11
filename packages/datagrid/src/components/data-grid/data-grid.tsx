@@ -46,7 +46,6 @@ type GridRows<TData extends RowData> = ReturnType<GridTable<TData>["getRowModel"
 type GridVirtualItems = ReturnType<GridVirtualizer["getVirtualItems"]>;
 
 export interface DataGridProps<TData extends RowData> extends UseDataGridReturn<TData> {
-  className?: string;
   /** Rendered in the body once every row is loaded and none came back; dimmed while replaced. */
   emptyState?: React.ReactNode;
   /** Max height of the scroll area in px. Defaults to 600. */
@@ -570,7 +569,7 @@ const DataGridViewport = <TData extends RowData>({
   rowVirtualizerRef,
   status,
   table,
-}: Omit<DataGridProps<TData>, "className">) => {
+}: DataGridProps<TData>) => {
   const { rows } = table.getRowModel();
   const rowSize = table.getRowSize();
   const leafColumns = table.getAllLeafColumns();
@@ -686,12 +685,8 @@ const DataGridViewport = <TData extends RowData>({
  * only: the keyboard, pointer and scroll math assume it, so the wrapper pins `dir="ltr"` and the
  * pinned columns' logical insets can't flip under a right-to-left page.
  */
-export const DataGrid = <TData extends RowData>({ className, ...props }: DataGridProps<TData>) => (
-  <div
-    data-slot="data-grid-wrapper"
-    dir="ltr"
-    className={cn("relative flex w-full flex-col", className)}
-  >
+export const DataGrid = <TData extends RowData>(props: DataGridProps<TData>) => (
+  <div data-slot="data-grid-wrapper" dir="ltr" className="relative flex w-full flex-col">
     <DataGridContextMenu table={props.table} dataGridRef={props.dataGridRef} />
     <DataGridPasteDialog table={props.table} />
     <DataGridViewport {...props} />

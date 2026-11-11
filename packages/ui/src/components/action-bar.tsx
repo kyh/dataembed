@@ -127,4 +127,3 @@ export {
   ActionBarSelection,
   ActionBarSeparator,
 };
-export type { ActionBarProps };
