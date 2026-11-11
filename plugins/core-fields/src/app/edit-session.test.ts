@@ -5,7 +5,7 @@ import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { makeAttribute } from "@repo/plugin-sdk/testing";
 
-import type { EditField, EditSession, InputKind } from "./edit-session";
+import type { EditAction, EditField, EditSession, InputKind } from "./edit-session";
 import { step, VIEWING, viewOf } from "./edit-session";
 import { formatCurrency, formatNumber } from "./format";
 
@@ -275,10 +275,39 @@ describe("an edit session", () => {
 
     const refocused = step(saving, { kind: "focus" }, acme);
     assert.equal(refocused.kind, "focused");
+    assert.deepEqual(step(refocused, { kind: "settled", result: saved, save: saving }, acme), {
+      awaiting: null,
+      kind: "focused",
+    });
+    const typedSince = step(refocused, { badInput: false, kind: "type", text: "Acme Co" }, acme);
     assert.equal(
-      step(refocused, { kind: "settled", result: saved, save: saving }, acme),
-      refocused,
+      step(
+        typedSince,
+        { kind: "settled", result: { kind: "refused", reason: "Too long" }, save: saving },
+        acme,
+      ),
+      typedSince,
+      "a draft typed since stays",
     );
+  });
+
+  test("a refusal lands on a field the person came back to before it answered", () => {
+    const short = field("text", "old");
+    const saving = left(short, "toolongvalue");
+    assert.ok(saving.kind === "saving");
+    const refused: EditAction = {
+      kind: "settled",
+      result: { kind: "refused", reason: "Name: Too long" },
+      save: saving,
+    };
+    const refocused = step(saving, { kind: "focus" }, short);
+    assert.deepEqual(viewOf(step(refocused, refused, short), short), {
+      notice: { kind: "invalid", reason: "Name: Too long" },
+      text: "toolongvalue",
+    });
+    const leftAgain = leave(refocused, short);
+    assert.equal(leftAgain, saving, "leaving again hands back the save still running");
+    assert.equal(reasonOf(step(leftAgain, refused, short)), "Name: Too long");
   });
 
   test("a keystroke starts a draft even before the focus lands", () => {
