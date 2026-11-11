@@ -22,7 +22,7 @@ import { ActivityUndo } from "@/components/activity/activity-undo";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { FieldInput } from "@/components/fields/field-input";
-import { FieldValue } from "@/components/fields/field-value";
+import { FieldValueView } from "@/components/fields/field-value";
 import { formatFieldValue } from "@/components/fields/format-field-value";
 import { RecordPeekLink } from "@/components/record/record-peek";
 import { showError } from "@/lib/show-error";
@@ -53,7 +53,7 @@ const RecordLink = ({ children, className, object, recordId }: RecordLinkProps) 
 const COMPONENTS: HostComponents = {
   ActivityUndo,
   FieldInput,
-  FieldValue,
+  FieldValue: FieldValueView,
   Link,
   NavLink,
   ReadFallback,
