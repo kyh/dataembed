@@ -72,7 +72,7 @@ interface ViewSwitcherProps {
   object: CrmObject;
   onRenamingChange: (viewId: string | null) => void;
   onSelect: (viewId: string) => void;
-  /** Empty until read: a view type whose plugin is off isn't offered. */
+  /** Empty until read: no view type is offered until then, nor one whose plugin is off. */
   plugins: readonly BundledPluginInfo[];
   /** Held above the view that remounts, so a new view opens with its name ready to type. */
   renamingId: string | null;
@@ -169,7 +169,7 @@ export const ViewSwitcher = ({
   );
   const stateOf = (viewType: ClientViewType) =>
     contributionStateOf(
-      { on: !offIds.has(viewType.pluginId), when: viewType.declaration.when },
+      { on: plugins.length > 0 && !offIds.has(viewType.pluginId), when: viewType.declaration.when },
       facts,
     );
   const lastView = views.length <= 1;
@@ -340,7 +340,7 @@ export const ViewSwitcher = ({
                   Rename
                 </DropdownMenuItem>
               ) : null}
-              {mayMake ? (
+              {mayMake && view.typeState === "available" ? (
                 <DropdownMenuItem onClick={() => duplicate(view)}>
                   <CopyIcon />
                   Duplicate
@@ -425,7 +425,7 @@ export const ViewSwitcher = ({
           ))}
         </SortableContent>
       </Sortable>
-      {mayMake ? (
+      {mayMake && plugins.length > 0 ? (
         <DropdownMenu>
           <DropdownMenuTrigger
             render={

@@ -11,7 +11,7 @@ import { isBundled } from "@repo/contract/plugin/plugin-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-/** While the read fails, everything plugin-driven hides instead of failing the page. */
+/** Until it's read, everything plugin-driven hides instead of failing the page. */
 export const usePluginCatalog = () => {
   const workspace = useWorkspaceSlug();
   const list = useQuery({
