@@ -31,6 +31,7 @@ import {
 } from "@repo/ui/components/dropdown-menu";
 import { Icon } from "@repo/ui/components/icon";
 import {
+  arrayMove,
   Sortable,
   SortableContent,
   SortableItem,
@@ -49,7 +50,7 @@ import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { inOrder, moved } from "@/components/settings/reorder";
+import { inOrder } from "@/components/settings/reorder";
 import { orpc } from "@/orpc/client";
 import type { ClientViewType } from "@/plugins/registry";
 import { appRegistry } from "@/plugins/registry";
@@ -344,14 +345,14 @@ export const ViewSwitcher = ({
                 <>
                   <DropdownMenuItem
                     disabled={index === 0}
-                    onClick={() => sendOrder(moved(ids, index, index - 1))}
+                    onClick={() => sendOrder(arrayMove(ids, index, index - 1))}
                   >
                     <ArrowLeftIcon />
                     Move left
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={index === shown.length - 1}
-                    onClick={() => sendOrder(moved(ids, index, index + 1))}
+                    onClick={() => sendOrder(arrayMove(ids, index, index + 1))}
                   >
                     <ArrowRightIcon />
                     Move right
