@@ -20,14 +20,21 @@ import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
 import { causesOf } from "../datasource/driver-error";
 import { featureRouters } from "../feature-routers";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
+import { getObject } from "../crm/objects";
 import { appRouter } from "../root-router";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { approvedRun, failureOf, heldAs } from "../testing/approvals";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { attributeId, createRecord } from "../testing/records";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  addMember,
+  closeTestPools,
+  connectSalesSample,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
 import { hashApprovalInput, toolDeclaring } from "./approval-requests";
 
 describe("the approvals gate's lookups", () => {
@@ -260,7 +267,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     });
     assert.deepEqual(
       [approved.approval.status, approved.approval.decidedByName, approved.approval.run],
-      ["approved", "Ada", { state: "succeeded" }],
+      ["approved", "Ada", { outcome: null, state: "succeeded" }],
       "the approver doesn't read the answer",
     );
     assert.equal(await workspaceName(), "Approved name");
@@ -269,6 +276,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       workspace: fixture.slug,
     });
     assert.deepEqual(runOf(asked.approval), {
+      outcome: null,
       result: {
         workspace: {
           id: fixture.organizationId,
@@ -340,11 +348,10 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       approval: revoked.approval.id,
       workspace: fixture.slug,
     });
-    assert.deepEqual(
-      decideOf(shown).approve,
-      { ok: true },
-      "whether its asker can act now is asked only when approving",
-    );
+    assert.deepEqual(decideOf(shown).approve, {
+      ok: false,
+      reason: "Revoked script can't make this change: This API key has been revoked.",
+    });
     await assert.rejects(
       as(fixture.userId).approvals.approve({
         approval: revoked.approval.id,
@@ -363,6 +370,43 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       routerClientFor(principal).apiKeys.revoke({ key: "No such key", workspace: fixture.slug }),
     );
     assert.equal(failureOf(ran), 'No API key named "No such key" in this workspace.');
+  });
+
+  test("a held record delete names its records, and its run says what it came to", async () => {
+    await connectSalesSample(fixture.organizationId);
+    const companies = await getObject(fixture.workspace, "companies");
+    const { record } = await createRecord(fixture.workspace, {
+      object: "companies",
+      values: { [attributeId(companies, "name")]: "Acme" },
+    });
+    const { principal } = await ownersKey("Cleanup script");
+    const deleting = (recordIds: string[]) =>
+      routerClientFor(principal).records.delete({
+        object: "companies",
+        recordIds,
+        workspace: fixture.slug,
+      });
+    const nobody = randomUUID();
+    const held = await heldAs(deleting([record.id, nobody]));
+    const { approvals } = await as(memberId).approvals.list({ workspace: fixture.slug });
+    assert.equal(
+      approvals.find((approval) => approval.id === held.id)?.targets,
+      `Acme; not found: ${nobody}`,
+    );
+    const stored = await storedRow(held.id);
+    assert.doesNotMatch(stored.targets ?? "", /Acme/u, "stored sealed");
+
+    const { approval: ran } = await as(fixture.userId).approvals.approve({
+      approval: held.id,
+      workspace: fixture.slug,
+    });
+    assert.deepEqual(runOf(ran), { outcome: "Deleted 1 record.", state: "succeeded" });
+    const onNothing = await approvedRun(as(fixture.userId), fixture.slug, deleting([record.id]));
+    assert.equal(onNothing.targets, `not found: ${record.id}`);
+    assert.deepEqual(onNothing.run, {
+      outcome: "Deleted nothing: none of the records was there anymore.",
+      state: "succeeded",
+    });
   });
 
   test("each status filter lists exactly the approvals that read as that status", async () => {
@@ -444,6 +488,13 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
         "pending_approval_outcome_check",
         { decidedAt: new Date(), error: "Boom", result: "x", status: "approved" },
       ],
+      [
+        "pending_approval_run_outcome_check",
+        { decidedAt: new Date(), outcome: "Renamed.", status: "approved" },
+      ],
+      ["pending_approval_requester_check", { requesterKind: "oauth" }],
+      ["pending_approval_requester_check", { requesterScope: "admin" }],
+      ["pending_approval_requester_check", { agentSessionId: randomUUID() }],
     ];
     for (const [constraint, fields] of refused) {
       await assert.rejects(

@@ -499,6 +499,7 @@ describe("heldOutcome", () => {
     procedure: "workspace.rename",
     requester: { kind: "agent", label: "Copilot via Rae" },
     summary: "Rename the workspace",
+    targets: null,
   };
   const decided = { decidedAt: "2026-11-09T10:05:00Z", decidedByName: "Ada" };
   const waiting = `It can't be undone, so it waits for an owner or admin to approve it in ${AI_SETTINGS_LOCATION}.`;
@@ -537,15 +538,24 @@ describe("heldOutcome", () => {
         { note: waiting, status: "pending" },
       ],
       [
-        { ...asked, ...decided, run: { state: "succeeded" }, status: "approved" },
+        { ...asked, ...decided, run: { outcome: null, state: "succeeded" }, status: "approved" },
         { note: "Approved by Ada: it ran.", status: "done" },
       ],
       [
         {
           ...asked,
           ...decided,
+          run: { outcome: "Deleted 2 records.", state: "succeeded" },
+          status: "approved",
+        },
+        { note: "Approved by Ada: Deleted 2 records.", status: "done" },
+      ],
+      [
+        {
+          ...asked,
+          ...decided,
           decidedByName: null,
-          run: { state: "succeeded" },
+          run: { outcome: null, state: "succeeded" },
           status: "approved",
         },
         { note: "Approved: it ran.", status: "done" },

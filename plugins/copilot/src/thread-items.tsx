@@ -18,6 +18,8 @@ import type { ToolCall } from "./thread-state";
 import { approvalGroups, describeToolCall, heldOutcome } from "./tool-display";
 import type { ApprovalValue, ToolIcon } from "./tool-display";
 
+const IRREVERSIBLE_NOTE = "It can't be undone. Approved, it runs at once as the copilot.";
+
 const TOOL_ICONS: Record<ToolIcon, ReactNode> = {
   add: <PlusIcon />,
   change: <PencilIcon />,
@@ -204,7 +206,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
     return (
       <ApprovalCard
         title={approval.summary}
-        description="It can't be undone. Approved, it runs at once as the copilot."
+        description={[approval.targets, IRREVERSIBLE_NOTE].filter(Boolean).join(". ")}
         tone="destructive"
         approveLabel="Approve and run"
         denyLabel="Reject"

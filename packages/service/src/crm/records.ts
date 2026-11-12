@@ -549,6 +549,34 @@ export const getRecord = async (
   return { record, referenceLabels: await referenceLabelsOf(scope, [record], requested, targets) };
 };
 
+/**
+ * What a change to `recordIds` would hit: each record's label (its id when it has none), and the
+ * ids no record has.
+ */
+export const recordsNamed = async (
+  workspace: WorkspaceContext,
+  input: { object: string; recordIds: readonly string[] },
+) => {
+  const scope = await openScope(workspace, input.object);
+  for (const recordId of input.recordIds) {
+    checkRecordId(scope, recordId);
+  }
+  const { label } = scope;
+  const labelColumn = label && hasLiveColumn(label) ? label.columnName : null;
+  const rows = await lookUpRows(scope, input.recordIds, labelColumn ? [labelColumn] : []);
+  const unique = [...new Set(input.recordIds)];
+  return {
+    labels: unique.flatMap((recordId) => {
+      const row = rows.get(recordId);
+      if (!row) {
+        return [];
+      }
+      return [(labelColumn === null ? null : labelText(row.values[labelColumn])) ?? row.id];
+    }),
+    missing: unique.filter((recordId) => !rows.has(recordId)),
+  };
+};
+
 export interface ValueWrite {
   target: AttributeRow;
   value: JsonValue;

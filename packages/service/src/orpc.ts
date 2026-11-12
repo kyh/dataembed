@@ -169,11 +169,6 @@ export const requireWorkspace = base.middleware(async ({ context, next, procedur
   const requested = workspaceInput.safeParse(input).data?.workspace ?? null;
   const workspace = await workspaceOf(context, requested);
   assertProcedureAccess(workspace, declared);
-  await holdForApproval({
-    access: declared,
-    context,
-    input,
-    organizationId: workspace.organizationId,
-  });
+  await holdForApproval({ access: declared, context, input, workspace });
   return next({ context: { workspace } });
 });

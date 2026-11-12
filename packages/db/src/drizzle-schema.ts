@@ -292,6 +292,8 @@ export const pendingApproval = pgTable.withRLS(
     /** sha256 of the input, hex: an approved replay must carry the same input. */
     inputHash: text("input_hash").notNull(),
     organizationId: organizationId(),
+    /** What a run answered that anyone deciding may read (a count), never the answer itself. */
+    outcome: text("outcome"),
     procedure: text("procedure").notNull(),
     requesterId: text("requester_id").notNull(),
     requesterKind: approvalRequesterKindEnum("requester_kind").notNull(),
@@ -302,6 +304,8 @@ export const pendingApproval = pgTable.withRLS(
     status: approvalStatusEnum("status").default("pending").notNull(),
     /** What people are shown, secrets masked. */
     summary: text("summary").notNull(),
+    /** Sealed, like the input: the records the call hits, by label, which are customer data. */
+    targets: text("targets"),
     updatedAt: updatedAt(),
   },
   (table) => [
@@ -322,6 +326,16 @@ export const pendingApproval = pgTable.withRLS(
     check(
       "pending_approval_outcome_check",
       sql`(${table.result} is null or ${table.error} is null) and (${table.status} = 'approved' or (${table.result} is null and ${table.error} is null))`,
+    ),
+    check(
+      "pending_approval_run_outcome_check",
+      sql`${table.outcome} is null or ${table.result} is not null`,
+    ),
+    // An app's replay is rebuilt from its consent at the scope it asked with; only our agent has a
+    // session.
+    check(
+      "pending_approval_requester_check",
+      sql`(${table.requesterKind} = 'oauth') = (${table.requesterScope} is not null) and (${table.requesterKind} = 'agent' or ${table.agentSessionId} is null)`,
     ),
   ],
 );

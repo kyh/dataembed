@@ -28,7 +28,9 @@ import { ORPCError } from "@orpc/server";
 import { sealSecret } from "../crypto/secret-box";
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
 import { isCredential } from "../orpc-context";
+import type { WorkspaceContext } from "../workspace/workspace-context";
 import { AGENT_ACTOR_NAMES, credentialWorkspace } from "../workspace/workspace-context";
+import { targetsOf } from "./approval-describers";
 
 let toolsByAccess: ReadonlyMap<Access, AgentToolInfo> | null = null;
 
@@ -49,6 +51,9 @@ export const approvalInputAad = (organizationId: string, id: string) =>
 
 export const approvalResultAad = (organizationId: string, id: string) =>
   `${organizationId}:pending_approval:${id}:result`;
+
+export const approvalTargetsAad = (organizationId: string, id: string) =>
+  `${organizationId}:pending_approval:${id}:targets`;
 
 /** Keys are sorted first, so equal inputs hash alike however they were built. */
 export const hashApprovalInput = (input: JsonObject) =>
@@ -110,11 +115,11 @@ interface Call {
   context: ORPCContext;
   /** Agents' calls are JSON; anything else could be neither stored nor replayed, so it's refused. */
   input: unknown;
-  organizationId: string;
+  workspace: WorkspaceContext;
 }
 
 /** Input the procedure refuses passes: the router's validation answers it, as for anyone. */
-export const holdForApproval = async ({ access, context, input, organizationId }: Call) => {
+export const holdForApproval = async ({ access, context, input, workspace }: Call) => {
   const { principal } = context;
   // A person signed in approves their own changes by making them.
   if (!isCredential(principal) || !isIrreversible(access)) {
@@ -143,9 +148,11 @@ export const holdForApproval = async ({ access, context, input, organizationId }
     return;
   }
   const requester = await requesterOf(principal);
+  const { organizationId } = workspace;
   const id = randomUUID();
   const expiresAt = new Date(Date.now() + APPROVAL_TTL_MS);
   const summary = callTitle(tool, maskWriteOnly(tool, own));
+  const targets = await targetsOf(workspace, procedure, own);
   await db.insert(pendingApproval).values({
     agentSessionId: requester.agentSessionId,
     expiresAt,
@@ -159,6 +166,7 @@ export const holdForApproval = async ({ access, context, input, organizationId }
     requesterLabel: requester.label,
     requesterScope: requester.scope,
     summary,
+    targets: targets === null ? null : sealSecret(targets, approvalTargetsAad(organizationId, id)),
   });
   throw pendingApprovalError({ expiresAt: expiresAt.toISOString(), id, summary });
 };

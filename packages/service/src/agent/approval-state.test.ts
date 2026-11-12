@@ -13,9 +13,20 @@ import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { sealSecret } from "../crypto/secret-box";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
-import { approvalInputAad, approvalResultAad, hashApprovalInput } from "./approval-requests";
+import {
+  approvalInputAad,
+  approvalResultAad,
+  approvalTargetsAad,
+  hashApprovalInput,
+} from "./approval-requests";
 import type { ApprovalState, StoredApproval } from "./approval-state";
-import { approvability, approvalStateAt, approvalView, RUN_DEADLINE_MS } from "./approval-state";
+import {
+  approvability,
+  approvalStateAt,
+  approvalView,
+  requesterOf,
+  RUN_DEADLINE_MS,
+} from "./approval-state";
 
 const ORG = randomUUID();
 const NOW = new Date("2026-11-09T12:00:00Z");
@@ -65,6 +76,7 @@ const heldRow = (own: JsonObject = RENAME, procedure = "workspace.rename"): Stor
     input: sealSecret(JSON.stringify(own), approvalInputAad(ORG, id)),
     inputHash: hashApprovalInput(own),
     organizationId: ORG,
+    outcome: null,
     procedure,
     requesterId: "key-1",
     requesterKind: "api_key",
@@ -73,6 +85,7 @@ const heldRow = (own: JsonObject = RENAME, procedure = "workspace.rename"): Stor
     result: null,
     status: "pending",
     summary: "Rename the workspace",
+    targets: null,
   };
 };
 
@@ -82,6 +95,7 @@ const answeredRow = (asked: Partial<StoredApproval>): StoredApproval => {
   return {
     ...row,
     decidedAt: NOW,
+    outcome: "Renamed.",
     result: sealSecret(JSON.stringify({ done: true }), approvalResultAad(ORG, row.id)),
     status: "approved",
   };
@@ -103,7 +117,7 @@ describe("an approval's state", () => {
     const running: ApprovalState = { decidedAt, run: { state: "running" }, status: "approved" };
     const succeeded: ApprovalState = {
       decidedAt,
-      run: { sealed: "sealed", state: "succeeded" },
+      run: { outcome: null, sealed: "sealed", state: "succeeded" },
       status: "approved",
     };
     const stored: [string, StoredApproval, Date, ApprovalState][] = [
@@ -135,7 +149,7 @@ describe("an approval's state", () => {
     ];
     for (const [name, row, now, expected] of stored) {
       assert.deepEqual(approvalStateAt(row, now), expected, name);
-      const view = approvalView(owner, row, now);
+      const view = approvalView(owner, row, now, null);
       assert.equal(view.status, expected.status, name);
       assert.equal("decide" in view, expected.status === "pending", `${name}: decide`);
       assert.equal("run" in view, expected.status === "approved", `${name}: run`);
@@ -145,6 +159,31 @@ describe("an approval's state", () => {
 
   test("a decided row without decided_at is a broken row, not a state", () => {
     assert.throws(() => approvalStateAt({ ...heldRow(), status: "approved" }, NOW), /decided_at/u);
+  });
+
+  test("an app's row without the scope it asked with is a broken row, not a requester", () => {
+    assert.throws(
+      () => requesterOf({ ...heldRow(), requesterKind: "oauth", requesterScope: null }),
+      /requester_scope/u,
+    );
+  });
+
+  test("a card never offers to run what its asker can no longer do, in approve's words", () => {
+    assert.deepEqual(
+      decideOf(approvalView(owner, heldRow(), NOW, "This API key has been revoked.")).approve,
+      { ok: false, reason: "Rename script can't make this change: This API key has been revoked." },
+    );
+  });
+
+  test("everyone reading an approval reads what it hits; a seal that won't open reads as none", () => {
+    const row = heldRow();
+    const targets = sealSecret("Acme; not found: 9", approvalTargetsAad(ORG, row.id));
+    assert.equal(
+      approvalView(member, { ...row, targets }, NOW, null).targets,
+      "Acme; not found: 9",
+    );
+    const elsewhere = sealSecret("Acme", approvalTargetsAad(ORG, randomUUID()));
+    assert.equal(approvalView(member, { ...row, targets: elsewhere }, NOW, null).targets, null);
   });
 });
 
@@ -242,23 +281,27 @@ describe("deciding an approval", () => {
         name,
       );
       assert.deepEqual(
-        decideOf(approvalView(reader, row, NOW)),
+        decideOf(approvalView(reader, row, NOW, null)),
         { approve: shown(approve), reject: shown(reject) },
         name,
       );
     }
   });
 
-  test("only the credential that asked reads what it answered", () => {
+  test("only the credential that asked reads what it answered; everyone reads its outcome", () => {
     const byKey = answeredRow({});
-    const byApp = answeredRow({ requesterId: "consent-1", requesterKind: "oauth" });
+    const byApp = answeredRow({
+      requesterId: "consent-1",
+      requesterKind: "oauth",
+      requesterScope: "admin",
+    });
     const byAgent = answeredRow({
       agentSessionId: "session-1",
       requesterId: "user-Rae",
       requesterKind: "agent",
     });
-    const asker = { result: { done: true }, state: "succeeded" };
-    const anyoneElse = { state: "succeeded" };
+    const asker = { outcome: "Renamed.", result: { done: true }, state: "succeeded" };
+    const anyoneElse = { outcome: "Renamed.", state: "succeeded" };
     const readers: [string, WorkspaceContext, StoredApproval, object][] = [
       ["the key that asked", ownersKey, byKey, asker],
       [
@@ -283,7 +326,7 @@ describe("deciding an approval", () => {
       ["another session of the same person", copilot("session-2"), byAgent, anyoneElse],
     ];
     for (const [name, reader, row, expected] of readers) {
-      assert.deepEqual(runOf(approvalView(reader, row, NOW)), expected, name);
+      assert.deepEqual(runOf(approvalView(reader, row, NOW, null)), expected, name);
     }
   });
 });
