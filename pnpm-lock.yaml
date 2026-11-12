@@ -203,9 +203,6 @@ catalogs:
     eve:
       specifier: 1.0.0-rc.9
       version: 1.0.0-rc.9
-    jose:
-      specifier: ^6.2.12
-      version: 6.2.12
     lucide-react:
       specifier: ^1.61.0
       version: 1.61.0
@@ -691,9 +688,6 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 1.0.0-rc.4(@opentelemetry/api@1.10.0)(postgres@3.4.9(patch_hash=bcdbec71ecd835357798fac1e84c2401436c0c37119eb237de044f4bfc3bd505))(sql.js@1.15.2)(zod@4.6.7)
-      jose:
-        specifier: 'catalog:'
-        version: 6.2.12
       next:
         specifier: 'catalog:'
         version: 16.4.3(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

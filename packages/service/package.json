@@ -26,7 +26,6 @@
     "@repo/plugin-sdk": "workspace:^",
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
-    "jose": "catalog:",
     "next": "catalog:",
     "postgres": "catalog:",
     "zod": "catalog:"
