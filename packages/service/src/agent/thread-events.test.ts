@@ -6,94 +6,129 @@ import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 import { threadEventSchema } from "@repo/contract/agent/thread-event-schema";
 import { ORPCError } from "@orpc/server";
+import type { CallSettledData, Fact, JsonValue } from "eve/events";
 
 import { outcomeOfError } from "../agent-tools/call-outcome";
-import type { AgentEvent } from "./platform";
-import { toThreadEvent, withoutPageContext, withPageContext } from "./thread-events";
+import {
+  BUDGET_HOOK,
+  comparePositions,
+  cursorOf,
+  parseCursor,
+  recordedThreadEvent,
+  textStreamer,
+} from "./thread-events";
 
-const at = { id: "sevt_1", processedAt: "2026-11-08T10:00:00Z" };
+const at = { index: 1, line: 7, session: 2 };
 
-const shown = (event: AgentEvent) => {
-  const mapped = toThreadEvent(event);
+const shown = (fact: Fact) => {
+  const mapped = recordedThreadEvent(fact, at);
   if (mapped !== null) {
     assert.ok(threadEventSchema.safeParse(mapped).success, JSON.stringify(mapped));
   }
   return mapped;
 };
 
+const requested = (name: string, input: JsonValue, kind: "control" | "tool" = "tool"): Fact => ({
+  data: { callId: "call_1", capability: { kind, name }, input, owner: { turnId: "turn_1" } },
+  type: "call.requested",
+});
+
+const settled = (data: Omit<CallSettledData, "callId">): Fact => ({
+  data: { ...data, callId: "call_1" },
+  type: "call.settled",
+});
+
+const idle = (stopReason: string) => ({ id: "2.7.1", kind: "status", status: "idle", stopReason });
+
+const turnSettled = (data: Omit<Extract<Fact, { type: "turn.settled" }>["data"], "turnId">) =>
+  shown({ data: { ...data, turnId: "turn_1" }, type: "turn.settled" });
+
 describe("a thread's events as the panel sees them", () => {
-  test("a person's message loses the page context it carried; the agent's is as written", () => {
-    const context = { currentPage: { object: "companies", page: "object" } };
-    assert.deepEqual(
-      shown({ ...at, kind: "userMessage", text: withPageContext("Which are in Berlin?", context) }),
-      { id: "sevt_1", kind: "message", role: "person", text: "Which are in Berlin?" },
-    );
-    assert.equal(withPageContext("Hi", {}), "Hi");
-    assert.deepEqual(shown({ ...at, kind: "agentMessage", text: "**Three** are." }), {
-      id: "sevt_1",
-      kind: "message",
-      role: "agent",
-      text: "**Three** are.",
-    });
+  test("a recorded event's place is its cursor; anything else is no cursor at all", () => {
+    assert.equal(cursorOf(at), "2.7.1");
+    assert.deepEqual(parseCursor("2.7.1"), at);
+    for (const cursor of [null, "", "sevt_1", "2.7", "2.7.1.0", "-1.0.0", "a.b.c"]) {
+      assert.equal(parseCursor(cursor), null, String(cursor));
+    }
+    const later = [
+      { index: 0, line: 8, session: 2 },
+      { index: 2, line: 7, session: 2 },
+      { index: 0, line: 0, session: 3 },
+    ];
+    for (const position of later) {
+      assert.ok(comparePositions(position, at) > 0, cursorOf(position));
+      assert.ok(comparePositions(at, position) < 0, cursorOf(position));
+    }
+    assert.equal(comparePositions(at, { ...at }), 0);
   });
 
-  test("a block the person typed themselves stays in their message", () => {
-    const typed = "Explain this:\n\n<page-context>\nnot json\n</page-context>";
-    assert.equal(withoutPageContext(typed), typed);
-  });
-
-  test("a text start and its deltas carry the message they build, and no id of their own", () => {
-    assert.deepEqual(shown({ eventId: "sevt_9", index: 1, kind: "previewDelta", text: "Thr" }), {
-      index: 1,
-      kind: "textDelta",
-      messageId: "sevt_9",
-      text: "Thr",
-    });
-    assert.deepEqual(shown({ eventId: "sevt_9", kind: "previewStart" }), {
-      kind: "textStart",
-      messageId: "sevt_9",
-    });
-  });
-
-  test("a dataembed tool's secrets are masked; it awaits the person only when its check asked", () => {
-    const name = toolNameOf(["dataSources", "updateConnection"]);
-    const use = shown({
-      ...at,
-      input: { connection: { host: "db.example.com", password: "hunter2" }, dataSource: "sales" },
-      kind: "toolUse",
-      name,
-      permission: "allow",
-      runner: { kind: "mcp", server: "dataembed" },
-    });
-    assert.deepEqual(use, {
-      awaitingConfirmation: false,
-      id: "sevt_1",
-      input: {
-        connection: { host: "db.example.com", password: WRITE_ONLY_MASK },
-        dataSource: "sales",
-      },
-      kind: "toolUse",
-      name,
-      runner: "dataembed",
-    });
+  test("messages carry their eve session's number, since eve's ids repeat across sessions", () => {
     assert.deepEqual(
       shown({
-        ...at,
-        input: { command: "ls" },
-        kind: "toolUse",
-        name: "bash",
-        permission: "ask",
-        runner: { kind: "sandbox" },
+        data: {
+          deliveryId: "dlv_1",
+          parts: [
+            { kind: "text", text: "Which are" },
+            { kind: "file", mediaType: "image/png" },
+            { kind: "text", text: "in Berlin?" },
+          ],
+          turnId: "turn_1",
+        },
+        type: "delivery.consumed",
       }),
+      { id: "2:dlv_1", kind: "message", role: "person", text: "Which are\nin Berlin?" },
+    );
+    assert.deepEqual(
+      shown({
+        data: { kind: "text", partId: "part_1", phase: "reply", value: "**Three** are." },
+        type: "content.completed",
+      }),
+      { id: "2:part_1", kind: "message", role: "agent", text: "**Three** are." },
+    );
+    assert.equal(
+      shown({
+        data: { kind: "reasoning", partId: "part_2", phase: "narration", value: "Hmm" },
+        type: "content.completed",
+      }),
+      null,
+    );
+  });
+
+  test("a call says which runner ran it, and a dataembed tool's secrets are masked", () => {
+    const name = toolNameOf(["dataSources", "updateConnection"]);
+    assert.deepEqual(
+      shown(
+        requested(name, {
+          connection: { host: "db.example.com", password: "hunter2" },
+          dataSource: "sales",
+        }),
+      ),
       {
-        awaitingConfirmation: true,
-        id: "sevt_1",
-        input: { command: "ls" },
+        id: "2:call_1",
+        input: {
+          connection: { host: "db.example.com", password: WRITE_ONLY_MASK },
+          dataSource: "sales",
+        },
         kind: "toolUse",
-        name: "bash",
-        runner: "sandbox",
+        name,
+        runner: "dataembed",
       },
     );
+    assert.deepEqual(shown(requested("bash", { command: "ls" })), {
+      id: "2:call_1",
+      input: { command: "ls" },
+      kind: "toolUse",
+      name: "bash",
+      runner: "sandbox",
+    });
+    assert.deepEqual(shown(requested("web_search", "not an object")), {
+      id: "2:call_1",
+      input: {},
+      kind: "toolUse",
+      name: "web_search",
+      runner: "other",
+    });
+    assert.equal(shown(requested("load_skill", {}, "control")), null);
   });
 
   test("every secret of every dataembed tool stays masked, however deep it sits", () => {
@@ -106,16 +141,7 @@ describe("a thread's events as the panel sees them", () => {
     assert.ok(tools.length > 0);
     for (const tool of tools) {
       for (const path of tool.writeOnly) {
-        const use = JSON.stringify(
-          shown({
-            ...at,
-            input: withSecret(path),
-            kind: "toolUse",
-            name: tool.name,
-            permission: "allow",
-            runner: { kind: "mcp", server: "dataembed" },
-          }),
-        );
+        const use = JSON.stringify(shown(requested(tool.name, withSecret(path))));
         assert.ok(use.includes(WRITE_ONLY_MASK), `${tool.name}: ${path}`);
         assert.ok(!use.includes(secret), `${tool.name}: ${path}`);
       }
@@ -124,9 +150,8 @@ describe("a thread's events as the panel sees them", () => {
 
   test("a held call reads as the approval it waits as; other results as a summary", () => {
     const approvalId = "0b8e9c0a-6a43-4f0e-9d0f-2f6f2c1b7e11";
-    const name = toolNameOf(["objects", "delete"]);
     const { text: held } = outcomeOfError(
-      name,
+      toolNameOf(["objects", "delete"]),
       new ORPCError(PENDING_APPROVAL, {
         data: {
           approval: {
@@ -138,59 +163,109 @@ describe("a thread's events as the panel sees them", () => {
       }),
     );
     assert.deepEqual(
-      shown({ ...at, isError: true, kind: "toolResult", text: held, toolUseId: "sevt_0" }),
-      { approvalId, id: "sevt_1", kind: "approvalPending", toolUseId: "sevt_0" },
+      shown(settled({ error: { code: "tool_failed", message: held }, outcome: "failed" })),
+      {
+        approvalId,
+        id: "2.7.1",
+        kind: "approvalPending",
+        toolUseId: "2:call_1",
+      },
     );
-    assert.deepEqual(
-      shown({ ...at, isError: false, kind: "toolResult", text: held, toolUseId: "sevt_0" }),
-      { id: "sevt_1", isError: false, kind: "toolResult", summary: held, toolUseId: "sevt_0" },
-      "only a failed call waits",
-    );
-    const long = shown({
-      ...at,
+    assert.deepEqual(shown(settled({ outcome: "completed", output: held })), {
+      id: "2.7.1",
       isError: false,
       kind: "toolResult",
-      text: "x".repeat(10_000),
-      toolUseId: "sevt_0",
+      summary: held,
+      toolUseId: "2:call_1",
     });
+    assert.deepEqual(shown(settled({ outcome: "completed", output: { rows: 3 } })), {
+      id: "2.7.1",
+      isError: false,
+      kind: "toolResult",
+      summary: '{"rows":3}',
+      toolUseId: "2:call_1",
+    });
+    assert.deepEqual(shown(settled({ outcome: "rejected", reason: "Not allowed" })), {
+      id: "2.7.1",
+      isError: true,
+      kind: "toolResult",
+      summary: "Not allowed",
+      toolUseId: "2:call_1",
+    });
+    const long = shown(settled({ outcome: "completed", output: "x".repeat(10_000) }));
     assert.ok(long?.kind === "toolResult" && long.summary.length <= 2000);
   });
 
-  test("statuses: working, stopped and why, ended; failures say whether they are retried", () => {
-    assert.deepEqual(shown({ ...at, kind: "status", status: "rescheduled" }), {
-      id: "sevt_1",
-      kind: "status",
-      status: "running",
-    });
-    assert.deepEqual(shown({ ...at, kind: "status", status: "terminated" }), {
-      id: "sevt_1",
-      kind: "status",
-      status: "ended",
-    });
-    assert.deepEqual(shown({ ...at, kind: "idle", stopReason: { kind: "budgetReached" } }), {
-      id: "sevt_1",
-      kind: "status",
-      status: "idle",
-      stopReason: "budgetReached",
-    });
-    assert.deepEqual(shown({ ...at, kind: "error", message: "Overloaded", retrying: true }), {
-      id: "sevt_1",
-      kind: "error",
-      message: "Overloaded",
-      retrying: true,
-    });
+  test("a turn runs, then rests and says why; a model failure says whether it is retried", () => {
+    assert.deepEqual(
+      shown({
+        data: { cause: { deliveryId: "dlv_1" }, follows: null, turnId: "turn_1" },
+        type: "turn.started",
+      }),
+      { id: "2.7.1", kind: "status", status: "running" },
+    );
+    assert.deepEqual(turnSettled({ outcome: "completed" }), idle("endTurn"));
+    assert.deepEqual(turnSettled({ outcome: "cancelled" }), idle("endTurn"));
+    assert.deepEqual(
+      turnSettled({ cause: { hook: BUDGET_HOOK }, outcome: "cancelled" }),
+      idle("budgetReached"),
+    );
+    assert.deepEqual(turnSettled({ outcome: "failed" }), idle("retriesExhausted"));
+    assert.deepEqual(
+      shown({
+        data: { attempt: 1, error: { code: "overloaded", message: "Overloaded" }, runId: "run_1" },
+        type: "model.retried",
+      }),
+      { id: "2.7.1", kind: "error", message: "Overloaded", retrying: true },
+    );
+    assert.deepEqual(
+      shown({
+        data: {
+          error: { code: "overloaded", message: "Gave up" },
+          outcome: "failed",
+          runId: "run_1",
+        },
+        type: "model.settled",
+      }),
+      { id: "2.7.1", kind: "error", message: "Gave up", retrying: false },
+    );
   });
 
-  test("system context, usage, workflow runs and the rest stay out", () => {
-    const hidden: AgentEvent[] = [
-      { ...at, kind: "systemMessage", text: "Today is…" },
-      { ...at, costCents: 12, kind: "usage" },
-      { ...at, kind: "workflowRunCreated", runId: "wfr_1" },
-      { ...at, kind: "workflowRunEnded", outcome: "completed", runId: "wfr_1" },
-      { ...at, kind: "other", type: "agent.thinking" },
+  test("the session's own bookkeeping stays out", () => {
+    const hidden: Fact[] = [
+      { data: {}, type: "session.started" },
+      { data: { outcome: "completed" }, type: "session.ended" },
+      { data: { deliveryId: "dlv_1" }, type: "delivery.admitted" },
+      { data: { outcome: "completed", runId: "run_1" }, type: "model.settled" },
     ];
-    for (const event of hidden) {
-      assert.equal(toThreadEvent(event), null, event.kind);
+    for (const fact of hidden) {
+      assert.equal(shown(fact), null, fact.type);
     }
+  });
+
+  test("text streams only for a part this stream saw begin", () => {
+    const stream = textStreamer(2);
+    assert.deepEqual(
+      stream({ data: { delta: "the middle", partId: "part_0" }, type: "content.delta" }),
+      [],
+    );
+    assert.deepEqual(
+      stream({ data: { delta: "Ber", kind: "text", partId: "part_1" }, type: "content.delta" }),
+      [
+        { kind: "textStart", messageId: "2:part_1" },
+        { kind: "textDelta", messageId: "2:part_1", text: "Ber" },
+      ],
+    );
+    assert.deepEqual(stream({ data: { delta: "lin", partId: "part_1" }, type: "content.delta" }), [
+      { kind: "textDelta", messageId: "2:part_1", text: "lin" },
+    ]);
+    assert.deepEqual(
+      stream({
+        data: { delta: "plan", kind: "reasoning", partId: "part_2" },
+        type: "content.delta",
+      }),
+      [],
+    );
+    assert.deepEqual(stream({ data: {}, type: "session.started" }), []);
   });
 });

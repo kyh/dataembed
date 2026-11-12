@@ -9,9 +9,9 @@ export const jobsRouter = {
     job: await cancelJob(deploymentAgentRuntime(), context.workspace, input.job),
   })),
   get: inWorkspace.get.handler(async ({ context, input }) => ({
-    job: await getJob(deploymentAgentRuntime(), context.workspace, input),
+    job: await getJob(context.workspace, input),
   })),
   list: inWorkspace.list.handler(async ({ context, input }) => ({
-    jobs: await listJobs(deploymentAgentRuntime(), context.workspace, input),
+    jobs: await listJobs(context.workspace, input),
   })),
 };

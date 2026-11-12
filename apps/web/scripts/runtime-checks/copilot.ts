@@ -1,9 +1,9 @@
-// Real threads only where `next dev` runs the in-memory agent (`AGENT_PLATFORM_FAKE`).
+// Real threads only where `next dev` runs the agent on its mock model (`AGENT_MOCK_MODEL`).
 import assert from "node:assert/strict";
 
 import { jobSchema } from "@repo/contract/job/job-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
-import { DEV_AGENT_REPLY } from "@repo/service/agent/dev-agent-platform";
+import { MOCK_MODEL_REPLY } from "@repo/service/agent/availability";
 import type { Locator, Page } from "playwright";
 import { z } from "zod";
 
@@ -13,13 +13,13 @@ import { gone, open, ownWorkspace, shown, toast, visit } from "./harness";
 
 const QUESTION = "Which deals close this month?";
 const FOLLOW_UP = "And next month?";
-const answerTo = (message: string) => `${DEV_AGENT_REPLY}${message}`;
+const answerTo = (message: string) => `${MOCK_MODEL_REPLY}${message}`;
 
 const jobsOf = z.object({ jobs: z.array(jobSchema) });
 
-/** Whether the server runs AI on the in-memory agent: never a production server. */
-const devAgentOn = (run: Run) =>
-  run.mode === "development" && process.env.AGENT_PLATFORM_FAKE === "true";
+/** Whether the server runs AI on the mock model: never a production server. */
+const mockModelOn = (run: Run) =>
+  run.mode === "development" && process.env.AGENT_MOCK_MODEL === "true";
 
 /** The first answer may come with the history the thread opens with; the second only live. */
 const converse = async (dock: Locator) => {
@@ -38,7 +38,7 @@ const converse = async (dock: Locator) => {
   await shown(dock.getByText(answerTo(FOLLOW_UP), { exact: true }));
 };
 
-/** The in-memory agent works on a job until it is cancelled. */
+/** The mock model answers a job's task and ends its turn, which ends the job. */
 const fillJob = async (run: Run, page: Page, slug: string) => {
   await visit(run, page, `/${slug}/objects/companies`);
   await page.getByRole("columnheader", { name: /^Domain/u }).click();
@@ -48,17 +48,12 @@ const fillJob = async (run: Run, page: Page, slug: string) => {
   await dialog.getByRole("checkbox", { name: "Only the companies where it is empty" }).click();
   await dialog.getByRole("button", { exact: true, name: "Fill with AI" }).click();
   await shown(toast(page, /^Filling Domain for \d+ companies\.$/u));
-  const job = page.getByRole("button", { name: /^Fill Domain · 0\/\d+$/u });
-  await job.click();
-  await page.getByRole("button", { exact: true, name: "Cancel" }).click();
-  await shown(page.getByText("Stopping", { exact: true }));
-  await gone(job);
-  await shown(page.getByRole("button", { name: "Fill Domain · Cancelled" }));
+  await shown(page.getByRole("button", { name: "Fill Domain · Done" }));
   const { jobs } = await rpcOk(run.owner, "jobs/list", { object: "companies" }, jobsOf, slug);
   assert.deepEqual(
     jobs.map(({ status, title }) => [title, status]),
-    [["Fill Domain", "cancelled"]],
-    "Cancel ended the job",
+    [["Fill Domain", "done"]],
+    "Ending its turn ended the job",
   );
 };
 
@@ -73,7 +68,7 @@ export const ai: Check = {
 
     await toggle.click();
     await shown(dock);
-    if (devAgentOn(run)) {
+    if (mockModelOn(run)) {
       await converse(dock);
       await fillJob(run, page, slug);
       await visit(run, page, plugins);

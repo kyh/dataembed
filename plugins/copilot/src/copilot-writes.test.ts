@@ -11,7 +11,6 @@ const use = (
   id: string,
   path: readonly [string, string],
 ): Extract<ThreadEvent, { kind: "toolUse" }> => ({
-  awaitingConfirmation: false,
   id,
   input: {},
   kind: "toolUse",

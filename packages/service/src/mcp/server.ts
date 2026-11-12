@@ -29,8 +29,6 @@ import {
 import { callAgentTool } from "../agent-tools/call";
 import type { AgentCallOutcome } from "../agent-tools/call-outcome";
 import type { AgentTool } from "../agent-tools/registry";
-import { isAgentToken } from "../agent/agent-token";
-import { authenticateAgentToken } from "../agent/session-principal";
 import { agentToolsFor, findAgentTool, listedTool } from "../agent-tools/registry";
 import { authenticateApiKey, isApiKeyToken } from "../api-keys/api-key-auth";
 import { getAuth } from "../auth/auth";
@@ -42,7 +40,7 @@ import {
   OAUTH_SCOPES,
 } from "../oauth/oauth-auth";
 import type { CredentialPrincipal } from "../orpc-context";
-import { countAgentSessionRequest, countCredentialRequest, RATE_LIMITS } from "../rate-limit";
+import { countCredentialRequest, RATE_LIMITS } from "../rate-limit";
 import type { CredentialWorkspace } from "../workspace/workspace-context";
 import { credentialWorkspace } from "../workspace/workspace-context";
 import { mcpInstructions } from "./instructions";
@@ -77,15 +75,8 @@ const toolResultOf = (outcome: AgentCallOutcome): CallToolResult => {
   }
 };
 
-/** An agent session has its own, higher limit: its workflows fan out. */
-const limitRefusing = async (workspace: CredentialWorkspace) => {
-  if (workspace.agentSession !== null) {
-    return (await countAgentSessionRequest(workspace.agentSession.id))
-      ? null
-      : RATE_LIMITS.agentSession;
-  }
-  return (await countCredentialRequest(workspace.actor.id)) ? null : RATE_LIMITS.credential;
-};
+const limitRefusing = async (workspace: CredentialWorkspace) =>
+  (await countCredentialRequest(workspace.actor.id)) ? null : RATE_LIMITS.credential;
 
 interface Serving {
   instructions: string | undefined;
@@ -246,15 +237,6 @@ const authenticate = async (
     const result = await authenticateApiKey(token);
     return result.ok
       ? { ok: true, principal: { key: result.key, kind: "api_key" } }
-      : invalidToken(result.message, authorization);
-  }
-  if (isAgentToken(token)) {
-    if (scheme !== "Bearer") {
-      return invalidToken("An agent token is sent as Authorization: Bearer dea_….", authorization);
-    }
-    const result = await authenticateAgentToken(token);
-    return result.ok
-      ? { ok: true, principal: result.principal }
       : invalidToken(result.message, authorization);
   }
   return invalidToken("That isn't a dataembed access token or API key.", authorization);

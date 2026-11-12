@@ -1,687 +1,195 @@
-import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { describe, test } from "node:test";
+import "../testing/test-env";
 
-import Anthropic from "@anthropic-ai/sdk";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { after, describe, test } from "node:test";
+import type { TestContext } from "node:test";
 
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 
-import { AgentPlatformError, agentPlatformClientError, createAgentPlatform } from "./platform";
-import type { AgentEvent, AgentPlatformFailure, AgentWebhookEvent } from "./platform";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { closeTestPools } from "../testing/workspace-fixture";
+import { verifyEveToken } from "./eve-token";
+import type { AgentCaller, AgentPlatformFailure } from "./platform";
+import { AgentPlatformError, agentPlatformClientError, deploymentAgentPlatform } from "./platform";
 
 interface SentRequest {
-  method: string;
-  url: URL;
-  beta: string | null;
   body: JsonObject | null;
+  headers: Headers;
+  method: string;
+  path: string;
 }
 
-type Answer = (request: SentRequest) => Response;
+const caller: AgentCaller = {
+  agentSessionId: randomUUID(),
+  eveSessionNumber: 1,
+  model: "anthropic/claude-opus-5.5",
+  organizationId: randomUUID(),
+  userId: "user-1",
+};
 
-const sse = (events: readonly JsonObject[]) =>
-  new Response(
-    [
-      "event: ping\ndata: {}\n\n",
-      ...events.map(
-        (event) => `event: ${String(event.type ?? "message")}\ndata: ${JSON.stringify(event)}\n\n`,
-      ),
-    ].join(""),
-    { headers: { "content-type": "text/event-stream" } },
-  );
+const receipt = (sessionId: string) => Response.json({ deliveryId: "dlv_1", ok: true, sessionId });
 
-const apiError = (status: number, type: string) =>
-  Response.json({ error: { message: `${type} here`, type }, type: "error" }, { status });
-
-const stubbed = (answer: Answer, { maxRetries = 0 } = {}) => {
+/** Answers eve's routes with `answer`, keeping what each request sent. */
+const stubEve = (t: TestContext, answer: (request: SentRequest) => Response) => {
   const requests: SentRequest[] = [];
-  const client = new Anthropic({
-    apiKey: "sk-ant-test",
-    baseURL: "https://api.test",
-    fetch: async (input, init) => {
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       const sent = new Request(input, init);
       const raw = await sent.text();
       const request: SentRequest = {
-        beta: sent.headers.get("anthropic-beta"),
         body: raw === "" ? null : jsonObjectSchema.parse(JSON.parse(raw)),
+        headers: sent.headers,
         method: sent.method,
-        url: new URL(sent.url),
+        path: new URL(sent.url).pathname,
       };
       requests.push(request);
       return answer(request);
     },
-    maxRetries,
-  });
-  return {
-    platform: createAgentPlatform({ agentId: "agent_1", client, environmentId: "env_1" }),
-    requests,
-  };
+  );
+  return requests;
 };
 
-const SESSION = {
-  agent: { id: "agent_1", type: "agent", version: 3 },
-  archived_at: null,
-  budget: { max_list_cost: { amount: "500", currency: "USD" }, type: "limit" },
-  created_at: "2026-11-08T10:00:00Z",
-  environment_id: "env_1",
-  id: "sesn_1",
-  metadata: { workspace: "acme" },
-  status: "idle",
-  title: "Ask",
-  type: "session",
-  usage: { list_cost: { amount: "12", currency: "USD" } },
-  vault_ids: ["vlt_1"],
+const subjectOf = async ({ headers }: SentRequest) => {
+  const token = headers.get("authorization")?.replace(/^Bearer /u, "") ?? "";
+  const verified = await verifyEveToken(token);
+  assert.ok(verified.ok, "the request carried no valid token");
+  return verified.subject;
 };
 
-const VAULT = {
-  archived_at: null,
-  created_at: "2026-11-08T10:00:00Z",
-  display_name: "Thread sesn_1",
-  id: "vlt_1",
-  metadata: { agent_session_id: "as_1" },
-  type: "vault",
-  updated_at: "2026-11-08T10:00:00Z",
-};
-
-const CREDENTIAL = {
-  archived_at: null,
-  auth: { mcp_server_url: "https://www.dataembed.test/api/mcp", type: "static_bearer" },
-  created_at: "2026-11-08T10:00:00Z",
-  id: "vcrd_1",
-  metadata: {},
-  type: "vault_credential",
-  updated_at: "2026-11-08T10:00:00Z",
-  vault_id: "vlt_1",
-};
-
-const SIGNING_KEY = `whsec_${Buffer.from("a signing key of thirty-two bytes").toString("base64")}`;
-
-const signed = (payload: JsonObject, key = SIGNING_KEY) => {
-  const body = JSON.stringify(payload);
-  const id = String(payload.id);
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const mac = createHmac("sha256", Buffer.from(key.slice("whsec_".length), "base64"))
-    .update(`${id}.${timestamp}.${body}`)
-    .digest("base64");
-  return {
-    body,
-    headers: new Headers({
-      "webhook-id": id,
-      "webhook-signature": `v1,${mac}`,
-      "webhook-timestamp": timestamp,
-    }),
-  };
-};
-
-const webhook = (id: string, type: string) => ({
-  created_at: "2026-11-08T10:00:02Z",
-  data: { id: "sesn_1", organization_id: "org_1", type, workspace_id: "wrkspc_1" },
-  id,
-  type: "event",
-});
-
-const failureOf = async (work: Promise<unknown>): Promise<AgentPlatformFailure | "other"> => {
+const failureOf = async (work: Promise<unknown>) => {
   try {
     await work;
   } catch (error) {
-    return error instanceof AgentPlatformError ? error.failure : "other";
+    assert.ok(error instanceof AgentPlatformError, String(error));
+    return { failure: error.failure, message: error.message };
   }
-  return "other";
+  assert.fail("the call didn't fail");
 };
 
-const collect = async (events: AsyncIterable<AgentEvent>) => {
-  const all: AgentEvent[] = [];
-  for await (const event of events) {
-    all.push(event);
-  }
-  return all;
-};
+const platform = deploymentAgentPlatform();
 
-const at = "2026-11-08T10:00:01Z";
-const text = (value: string) => [{ text: value, type: "text" }];
-
-const MAPPED: readonly [JsonObject, AgentEvent][] = [
-  [
-    { content: text("Hi"), id: "sevt_1", processed_at: null, type: "user.message" },
-    { id: "sevt_1", kind: "userMessage", processedAt: null, text: "Hi" },
-  ],
-  [
-    { content: text("Notes"), id: "sevt_2", processed_at: at, type: "system.message" },
-    { id: "sevt_2", kind: "systemMessage", processedAt: at, text: "Notes" },
-  ],
-  [
-    {
-      content: [...text("Two "), ...text("blocks")],
-      id: "sevt_3",
-      processed_at: at,
-      type: "agent.message",
-    },
-    { id: "sevt_3", kind: "agentMessage", processedAt: at, text: "Two blocks" },
-  ],
-  [
-    {
-      evaluated_permission: "allow",
-      id: "sevt_4",
-      input: { query: "acme" },
-      mcp_server_name: "dataembed",
-      name: "records_search",
-      processed_at: at,
-      type: "agent.mcp_tool_use",
-    },
-    {
-      id: "sevt_4",
-      input: { query: "acme" },
-      kind: "toolUse",
-      name: "records_search",
-      permission: "allow",
-      processedAt: at,
-      runner: { kind: "mcp", server: "dataembed" },
-    },
-  ],
-  [
-    {
-      evaluated_permission: "ask",
-      id: "sevt_5",
-      input: { url: "https://acme.test" },
-      name: "web_fetch",
-      processed_at: at,
-      session_thread_id: "sthr_1",
-      type: "agent.tool_use",
-    },
-    {
-      id: "sevt_5",
-      input: { url: "https://acme.test" },
-      kind: "toolUse",
-      name: "web_fetch",
-      permission: "ask",
-      processedAt: at,
-      runner: { kind: "sandbox" },
-    },
-  ],
-  [
-    { id: "sevt_6", input: {}, name: "lookup", processed_at: at, type: "agent.custom_tool_use" },
-    {
-      id: "sevt_6",
-      input: {},
-      kind: "toolUse",
-      name: "lookup",
-      permission: null,
-      processedAt: at,
-      runner: { kind: "custom" },
-    },
-  ],
-  [
-    {
-      content: text("Refused"),
-      id: "sevt_7",
-      is_error: true,
-      mcp_tool_use_id: "sevt_4",
-      processed_at: at,
-      type: "agent.mcp_tool_result",
-    },
-    {
-      id: "sevt_7",
-      isError: true,
-      kind: "toolResult",
-      processedAt: at,
-      text: "Refused",
-      toolUseId: "sevt_4",
-    },
-  ],
-  [
-    {
-      content: text("<html>"),
-      id: "sevt_8",
-      processed_at: at,
-      tool_use_id: "sevt_5",
-      type: "agent.tool_result",
-    },
-    {
-      id: "sevt_8",
-      isError: false,
-      kind: "toolResult",
-      processedAt: at,
-      text: "<html>",
-      toolUseId: "sevt_5",
-    },
-  ],
-  [
-    {
-      content: text("42"),
-      custom_tool_use_id: "sevt_6",
-      id: "sevt_9",
-      processed_at: at,
-      type: "user.custom_tool_result",
-    },
-    {
-      id: "sevt_9",
-      isError: false,
-      kind: "toolResult",
-      processedAt: at,
-      text: "42",
-      toolUseId: "sevt_6",
-    },
-  ],
-  [
-    {
-      id: "sevt_10",
-      processed_at: at,
-      result: "deny",
-      tool_use_id: "sevt_5",
-      type: "user.tool_confirmation",
-    },
-    {
-      id: "sevt_10",
-      kind: "toolConfirmation",
-      processedAt: at,
-      result: "deny",
-      toolUseId: "sevt_5",
-    },
-  ],
-  [
-    { id: "sevt_11", processed_at: at, type: "session.status_rescheduled" },
-    { id: "sevt_11", kind: "status", processedAt: at, status: "rescheduled" },
-  ],
-  [
-    {
-      id: "sevt_12",
-      processed_at: at,
-      stop_reason: { event_ids: ["sevt_5"], type: "requires_action" },
-      type: "session.status_idle",
-    },
-    {
-      id: "sevt_12",
-      kind: "idle",
-      processedAt: at,
-      stopReason: { eventIds: ["sevt_5"], kind: "requiresAction" },
-    },
-  ],
-  [
-    {
-      id: "sevt_13",
-      processed_at: at,
-      stop_reason: { type: "budget_reached" },
-      type: "session.status_idle",
-    },
-    { id: "sevt_13", kind: "idle", processedAt: at, stopReason: { kind: "budgetReached" } },
-  ],
-  [
-    {
-      id: "sevt_14",
-      processed_at: at,
-      stop_reason: { type: "a_reason_from_later" },
-      type: "session.status_idle",
-    },
-    {
-      id: "sevt_14",
-      kind: "idle",
-      processedAt: at,
-      stopReason: { kind: "other", type: "a_reason_from_later" },
-    },
-  ],
-  [
-    {
-      id: "sevt_15",
-      processed_at: at,
-      type: "session.usage",
-      usage: { list_cost: { amount: "37", currency: "USD" } },
-    },
-    { costCents: 37, id: "sevt_15", kind: "usage", processedAt: at },
-  ],
-  [
-    {
-      error: {
-        mcp_server_name: "dataembed",
-        message: "Couldn't reach it",
-        retry_status: { type: "retrying" },
-        type: "mcp_connection_failed_error",
-      },
-      id: "sevt_16",
-      processed_at: at,
-      type: "session.error",
-    },
-    {
-      id: "sevt_16",
-      kind: "error",
-      message: "Couldn't reach it",
-      processedAt: at,
-      retrying: true,
-    },
-  ],
-  [
-    {
-      description: null,
-      id: "sevt_17",
-      name: "Enrich accounts",
-      phases: [],
-      processed_at: at,
-      type: "workflow_run.created",
-      workflow_run_id: "wfrn_1",
-    },
-    { id: "sevt_17", kind: "workflowRunCreated", processedAt: at, runId: "wfrn_1" },
-  ],
-  [
-    {
-      id: "sevt_18",
-      processed_at: at,
-      result: { type: "stopped" },
-      type: "workflow_run.status_ended",
-      workflow_run_id: "wfrn_1",
-    },
-    {
-      id: "sevt_18",
-      kind: "workflowRunEnded",
-      outcome: "stopped",
-      processedAt: at,
-      runId: "wfrn_1",
-    },
-  ],
-  [
-    { id: "sevt_19", processed_at: at, type: "agent.thinking" },
-    { id: "sevt_19", kind: "other", processedAt: at, type: "agent.thinking" },
-  ],
-];
-
-describe("the agent platform", () => {
-  test("creates a session of the agent with our MCP endpoint, in the environment, with its vaults and budget", async () => {
-    const { platform, requests } = stubbed(() => Response.json(SESSION));
-    const session = await platform.createSession({
-      budgetCents: 500,
-      mcpServerUrl: "https://preview.dataembed.test/api/mcp",
-      metadata: { workspace: "acme" },
-      title: "Ask",
-      vaultIds: ["vlt_1"],
-    });
-    assert.deepEqual(session, {
-      archivedAt: null,
-      costCents: 12,
-      id: "sesn_1",
-      status: "idle",
-    });
-    const [request] = requests;
-    assert.equal(request?.method, "POST");
-    assert.equal(request?.url.pathname, "/v1/sessions");
-    assert.match(request?.beta ?? "", /managed-agents-/u);
-    assert.deepEqual(request?.body, {
-      agent: {
-        id: "agent_1",
-        mcp_servers: [
-          { name: "dataembed", type: "url", url: "https://preview.dataembed.test/api/mcp" },
-        ],
-        type: "agent_with_overrides",
-      },
-      budget: { max_list_cost: { amount: "500", currency: "USD" }, type: "limit" },
-      environment_id: "env_1",
-      metadata: { workspace: "acme" },
-      title: "Ask",
-      vault_ids: ["vlt_1"],
-    });
+describe("the eve platform", { skip: dbSuiteSkip }, () => {
+  after(async () => {
+    await closeTestPools();
   });
 
-  test("a budget that isn't a positive whole number of cents is refused before any request", async () => {
-    const { platform, requests } = stubbed(() => Response.json(SESSION));
-    for (const budgetCents of [0, -5, 1.5, Number.NaN]) {
-      await assert.rejects(
-        platform.createSession({
-          budgetCents,
-          mcpServerUrl: "https://www.dataembed.test/api/mcp",
-          title: "Ask",
-          vaultIds: [],
-        }),
-        RangeError,
-      );
+  test("creates its numbered session as its caller, with the page as client context", async (t) => {
+    const requests = stubEve(t, () => Response.json({ sessionId: "sess_1" }));
+    const pageContext = { currentPage: { object: "companies", page: "object" } };
+    assert.equal(await platform.createSession(caller, { pageContext, text: "Hi" }), "sess_1");
+    await platform.createSession(
+      { ...caller, eveSessionNumber: 2 },
+      { pageContext: {}, text: "Hi" },
+    );
+    const [first, second] = requests;
+    assert.ok(first && second);
+    assert.deepEqual([first.method, first.path], ["POST", "/eve/v1/session"]);
+    assert.deepEqual(first.body, {
+      clientContext: pageContext,
+      message: "Hi",
+      operationId: `${caller.agentSessionId}.1`,
+    });
+    assert.deepEqual(await subjectOf(first), { ...caller, eveSessionId: null });
+    assert.deepEqual(second.body, { message: "Hi", operationId: `${caller.agentSessionId}.2` });
+  });
+
+  test("sends, cancels and ends only its own session, with that session's token", async (t) => {
+    const requests = stubEve(t, () => receipt("sess_1"));
+    const pageContext = { currentPage: { page: "home" } };
+    await platform.send(caller, "sess_1", { pageContext, text: "And next month?" });
+    await platform.cancel(caller, "sess_1");
+    assert.equal(await platform.end(caller, "sess_1"), "ended");
+    assert.deepEqual(
+      requests.map(({ method, path }) => `${method} ${path}`),
+      [
+        "POST /eve/v1/session/sess_1",
+        "POST /eve/v1/session/sess_1/cancel",
+        "POST /eve/v1/session/sess_1/end",
+      ],
+    );
+    assert.deepEqual(requests[0]?.body, { clientContext: pageContext, message: "And next month?" });
+    for (const request of requests) {
+      assert.deepEqual(await subjectOf(request), { ...caller, eveSessionId: "sess_1" });
     }
-    assert.equal(requests.length, 0);
   });
 
-  test("keeps a session's bearer in a vault: create, store, rotate, delete", async () => {
-    const { platform, requests } = stubbed(({ method, url }) => {
-      if (url.pathname.endsWith("/credentials") || url.pathname.endsWith("/vcrd_1")) {
-        return Response.json(CREDENTIAL);
+  test("a failure is ours, by its status or eve's code", async (t) => {
+    const cases: [Response, AgentPlatformFailure][] = [
+      [Response.json({ error: "Bad input" }, { status: 400 }), "rejected"],
+      [Response.json({ error: "Too big" }, { status: 413 }), "rejected"],
+      [Response.json({ error: "No such session" }, { status: 404 }), "ended"],
+      [Response.json({ error: "Gone" }, { status: 410 }), "ended"],
+      [Response.json({ code: "session_not_active" }, { status: 409 }), "ended"],
+      [Response.json({ code: "session_stranded" }, { status: 409 }), "ended"],
+      [Response.json({ error: "Down" }, { status: 503 }), "unavailable"],
+      [new Response("<html>Bad gateway</html>", { status: 502 }), "unavailable"],
+    ];
+    for (const [response, failure] of cases) {
+      stubEve(t, () => response.clone());
+      const failed = await failureOf(platform.send(caller, "sess_1", { text: "Hi" }));
+      assert.equal(failed.failure, failure, `${response.status}`);
+      t.mock.restoreAll();
+    }
+    stubEve(t, () => {
+      throw new TypeError("fetch failed");
+    });
+    const offline = await failureOf(platform.cancel(caller, "sess_1"));
+    assert.equal(offline.failure, "unavailable", "a network failure");
+  });
+
+  test("our channel's refusal keeps its words; a page that isn't ours gets a plain one", async (t) => {
+    stubEve(t, () => Response.json({ error: "This thread was deleted." }, { status: 403 }));
+    assert.deepEqual(await failureOf(platform.send(caller, "sess_1", { text: "Hi" })), {
+      failure: "refused",
+      message: "This thread was deleted.",
+    });
+    t.mock.restoreAll();
+    stubEve(t, () => new Response("<html>Forbidden</html>", { status: 401 }));
+    assert.deepEqual(await failureOf(platform.send(caller, "sess_1", { text: "Hi" })), {
+      failure: "refused",
+      message: "The agent refused this session's call.",
+    });
+  });
+
+  test("ending a session that already ended is gone, and a stream that can't open fails as ours", async (t) => {
+    stubEve(t, () => Response.json({ error: "No such session" }, { status: 404 }));
+    assert.equal(await platform.end(caller, "sess_1"), "gone");
+    t.mock.restoreAll();
+    stubEve(t, () => Response.json({ error: "Not yours." }, { status: 403 }));
+    const reading = (async () => {
+      for await (const _event of platform.stream(caller, "sess_1", { follow: false })) {
+        assert.fail("a refused stream yielded an event");
       }
-      return Response.json(method === "DELETE" ? { id: "vlt_1", type: "vault_deleted" } : VAULT);
-    });
-    assert.equal(
-      await platform.createVault({
-        displayName: "Thread sesn_1",
-        metadata: { agent_session_id: "as_1" },
-      }),
-      "vlt_1",
-    );
-    assert.equal(
-      await platform.putCredential("vlt_1", {
-        mcpServerUrl: "https://www.dataembed.test/api/mcp",
-        token: "dea_one",
-      }),
-      "vcrd_1",
-    );
-    await platform.updateCredential("vlt_1", "vcrd_1", "dea_two");
-    assert.equal(await platform.deleteVault("vlt_1"), "deleted");
-    assert.deepEqual(
-      requests.map(({ body, method, url }) => [method, url.pathname, body]),
-      [
-        [
-          "POST",
-          "/v1/vaults",
-          { display_name: "Thread sesn_1", metadata: { agent_session_id: "as_1" } },
-        ],
-        [
-          "POST",
-          "/v1/vaults/vlt_1/credentials",
-          {
-            auth: {
-              mcp_server_url: "https://www.dataembed.test/api/mcp",
-              token: "dea_one",
-              type: "static_bearer",
-            },
-          },
-        ],
-        [
-          "POST",
-          "/v1/vaults/vlt_1/credentials/vcrd_1",
-          { auth: { token: "dea_two", type: "static_bearer" } },
-        ],
-        ["DELETE", "/v1/vaults/vlt_1", null],
-      ],
-    );
+    })();
+    assert.deepEqual(await failureOf(reading), { failure: "refused", message: "Not yours." });
   });
 
-  test("a session or vault that doesn't exist is null, and deleting it again is gone", async () => {
-    const { platform } = stubbed(() => apiError(404, "not_found_error"));
-    assert.equal(await platform.getSession("sesn_missing"), null);
-    assert.equal(await platform.deleteSession("sesn_missing"), "gone");
-    assert.equal(await platform.deleteVault("vlt_missing"), "gone");
-    assert.equal(
-      await failureOf(platform.updateCredential("vlt_missing", "vcrd_1", "dea_two")),
-      "notFound",
-    );
-  });
-
-  test("a refusal is a failure of ours, by its status", async () => {
-    const cases: [number, string, AgentPlatformFailure][] = [
-      [400, "invalid_request_error", "rejected"],
-      [401, "authentication_error", "unauthorized"],
-      [403, "permission_error", "unauthorized"],
-      [404, "not_found_error", "notFound"],
-      [409, "conflict_error", "conflict"],
-      [429, "rate_limit_error", "unavailable"],
-      [500, "api_error", "unavailable"],
-    ];
-    for (const [status, type, failure] of cases) {
-      const { platform } = stubbed(() => apiError(status, type));
-      assert.equal(
-        await failureOf(platform.updateCredential("vlt_1", "vcrd_1", "dea_two")),
-        failure,
-        `${status}`,
-      );
+  test("a preview's protection is bypassed with its secret, when the deployment has one", async (t) => {
+    process.env.VERCEL_AUTOMATION_BYPASS_SECRET = "bypass-secret";
+    try {
+      const requests = stubEve(t, () => receipt("sess_1"));
+      await platform.cancel(caller, "sess_1");
+      assert.equal(requests[0]?.headers.get("x-vercel-protection-bypass"), "bypass-secret");
+    } finally {
+      Reflect.deleteProperty(process.env, "VERCEL_AUTOMATION_BYPASS_SECRET");
     }
-    const { platform } = stubbed(() => apiError(409, "conflict_error"));
-    assert.equal(await failureOf(platform.deleteSession("sesn_1")), "conflict");
-  });
-
-  test("sends each kind of event as the API takes it, and answers their ids", async () => {
-    const { platform, requests } = stubbed(() =>
-      Response.json({ data: [{ id: "sevt_a" }, { id: "sevt_b" }] }),
-    );
-    const ids = await platform.sendEvents("sesn_1", [
-      { kind: "system", text: "Workspace notes" },
-      { kind: "message", text: "Find Acme" },
-      { kind: "interrupt" },
-      { kind: "toolConfirmation", result: "allow", toolUseId: "sevt_5" },
-      {
-        denyMessage: "Not that one",
-        kind: "toolConfirmation",
-        result: "deny",
-        toolUseId: "sevt_6",
-      },
-      { isError: true, kind: "customToolResult", text: "Failed", toolUseId: "sevt_7" },
-    ]);
-    assert.deepEqual(ids, ["sevt_a", "sevt_b"]);
-    assert.equal(requests[0]?.url.pathname, "/v1/sessions/sesn_1/events");
-    assert.deepEqual(requests[0]?.body, {
-      events: [
-        { content: text("Workspace notes"), type: "system.message" },
-        { content: text("Find Acme"), type: "user.message" },
-        { type: "user.interrupt" },
-        { result: "allow", tool_use_id: "sevt_5", type: "user.tool_confirmation" },
-        {
-          deny_message: "Not that one",
-          result: "deny",
-          tool_use_id: "sevt_6",
-          type: "user.tool_confirmation",
-        },
-        {
-          content: text("Failed"),
-          custom_tool_use_id: "sevt_7",
-          is_error: true,
-          type: "user.custom_tool_result",
-        },
-      ],
-    });
-  });
-
-  test("a send that fails isn't resent: it could post the same message twice", async () => {
-    const { platform, requests } = stubbed(() => apiError(500, "api_error"), { maxRetries: 2 });
-    assert.equal(
-      await failureOf(platform.sendEvents("sesn_1", [{ kind: "message", text: "Once" }])),
-      "unavailable",
-    );
-    assert.equal(requests.length, 1);
-  });
-
-  test("maps every event of the history, page after page, in the order asked", async () => {
-    const half = Math.ceil(MAPPED.length / 2);
-    const { platform, requests } = stubbed(({ url }) =>
-      url.searchParams.get("page") === "next"
-        ? Response.json({ data: MAPPED.slice(half).map(([sent]) => sent), next_page: null })
-        : Response.json({ data: MAPPED.slice(0, half).map(([sent]) => sent), next_page: "next" }),
-    );
-    assert.deepEqual(
-      await collect(platform.listEvents("sesn_1", { order: "desc" })),
-      MAPPED.map(([, mapped]) => mapped),
-    );
-    assert.deepEqual(
-      requests.map(({ url }) => [url.pathname, url.searchParams.get("order")]),
-      [
-        ["/v1/sessions/sesn_1/events", "desc"],
-        ["/v1/sessions/sesn_1/events", "desc"],
-      ],
-    );
-  });
-
-  test("streams what happens next, with the agent's text as it is written", async () => {
-    const { platform, requests } = stubbed(() =>
-      sse([
-        { event: { id: "sevt_3", type: "agent.message" }, type: "event_start" },
-        {
-          delta: { content: { text: "Two ", type: "text" }, index: 0, type: "content_delta" },
-          event_id: "sevt_3",
-          type: "event_delta",
-        },
-        MAPPED[2]?.[0] ?? {},
-        { id: "sevt_20", processed_at: at, type: "session.status_running" },
-      ]),
-    );
-    const events = await collect(await platform.streamEvents("sesn_1"));
-    assert.deepEqual(events, [
-      { eventId: "sevt_3", kind: "previewStart" },
-      { eventId: "sevt_3", index: 0, kind: "previewDelta", text: "Two " },
-      MAPPED[2]?.[1],
-      { id: "sevt_20", kind: "status", processedAt: at, status: "running" },
-    ]);
-    assert.equal(requests[0]?.url.pathname, "/v1/sessions/sesn_1/events/stream");
-    assert.deepEqual(requests[0]?.url.searchParams.getAll("event_deltas[]"), ["agent.message"]);
-  });
-
-  test("an error on the stream is a failure of ours, and an abort ends it quietly", async () => {
-    const failing = stubbed(
-      () =>
-        new Response(
-          `event: error\ndata: ${JSON.stringify({ error: { type: "api_error" } })}\n\n`,
-          {
-            headers: { "content-type": "text/event-stream" },
-          },
-        ),
-    );
-    assert.equal(
-      await failureOf(collect(await failing.platform.streamEvents("sesn_1"))),
-      "unavailable",
-    );
-
-    const { platform } = stubbed(() => sse([]));
-    const aborted = new AbortController();
-    aborted.abort();
-    assert.deepEqual(
-      await collect(await platform.streamEvents("sesn_1", { signal: aborted.signal })),
-      [],
-    );
-  });
-
-  test("reads a webhook delivery it can verify, by the session it is about", () => {
-    const { platform, requests } = stubbed(() => Response.json({}));
-    const cases: [string, AgentWebhookEvent][] = [
-      [
-        "session.status_run_started",
-        { id: "whe_1", kind: "session", runStarted: true, sessionId: "sesn_1" },
-      ],
-      [
-        "session.status_idled",
-        { id: "whe_1", kind: "session", runStarted: false, sessionId: "sesn_1" },
-      ],
-      ["session.deleted", { id: "whe_1", kind: "session", runStarted: false, sessionId: "sesn_1" }],
-      ["session.thread_idled", { id: "whe_1", kind: "other" }],
-    ];
-    for (const [type, expected] of cases) {
-      const { body, headers } = signed(webhook("whe_1", type));
-      assert.deepEqual(platform.unwrapWebhook(body, headers, SIGNING_KEY), expected, type);
-    }
-    assert.equal(requests.length, 0);
-  });
-
-  test("a webhook delivery that doesn't verify unwraps to nothing", () => {
-    const { platform } = stubbed(() => Response.json({}));
-    const { body, headers } = signed(webhook("whe_2", "session.status_idled"));
-    const otherKey = `whsec_${Buffer.from("another key, also of 32 bytes!!!").toString("base64")}`;
-    assert.notEqual(platform.unwrapWebhook(body, headers, SIGNING_KEY), null);
-    assert.equal(platform.unwrapWebhook(`${body} `, headers, SIGNING_KEY), null);
-    assert.equal(platform.unwrapWebhook(body, headers, otherKey), null);
-    assert.equal(platform.unwrapWebhook(body, new Headers(), SIGNING_KEY), null);
   });
 });
 
-test("a refused key is a misconfiguration, never an outage; a refusal is a conflict", (t) => {
-  t.mock.method(console, "error", () => {});
-  const codes = (["unauthorized", "unavailable", "rejected", "conflict", "notFound"] as const).map(
-    (failure) => agentPlatformClientError(new AgentPlatformError(failure, "refused")).code,
+test("a refusal is a precondition, an outage is unavailable, the rest a conflict", (t) => {
+  t.mock.method(console, "error", () => null);
+  const failures = ["refused", "unavailable", "rejected", "ended"] as const;
+  assert.deepEqual(
+    failures.map(
+      (failure) => agentPlatformClientError(new AgentPlatformError(failure, "refused")).code,
+    ),
+    ["PRECONDITION_FAILED", "SERVICE_UNAVAILABLE", "CONFLICT", "CONFLICT"],
   );
-  assert.deepEqual(codes, [
-    "PRECONDITION_FAILED",
-    "SERVICE_UNAVAILABLE",
-    "CONFLICT",
-    "CONFLICT",
-    "CONFLICT",
-  ]);
 });
 
 const REPO = new URL("../../../../", import.meta.url);
@@ -699,10 +207,10 @@ const workspaceSources = () =>
       ),
   );
 
-test("the platform is the only module that imports the Anthropic SDK", () => {
+test("the platform is the only module that imports eve's client", () => {
   const importers = workspaceSources()
     .filter((path) => !path.endsWith(".test.ts"))
-    .filter((path) => /["']@anthropic-ai\/sdk(?:\/[^"']*)?["']/u.test(readFileSync(path, "utf-8")))
+    .filter((path) => /["']eve\/client["']/u.test(readFileSync(path, "utf-8")))
     .map((path) => path.slice(new URL(REPO).pathname.length));
   assert.deepEqual(importers, ["packages/service/src/agent/platform.ts"]);
 });

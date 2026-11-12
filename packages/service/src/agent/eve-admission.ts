@@ -5,7 +5,8 @@
 import { z } from "zod";
 
 import { agentSessionPrincipal } from "./session-principal";
-import { verifyEveToken } from "./eve-token";
+import type { EveTokenSubject } from "./eve-token";
+import { eveOperationId, verifyEveToken } from "./eve-token";
 
 const ISSUER = "dataembed";
 
@@ -55,13 +56,15 @@ export interface EveRequest {
 
 const callerAttributesSchema = z.object({
   agentSessionId: z.uuid(),
+  eveSessionNumber: z.coerce.number().int().positive(),
   model: z.string().min(1),
   organizationId: z.string().min(1),
 });
 
 /** eve's `SessionAuthContext`, by structure: the session's caller, as tools read it. */
 export interface EvePrincipal {
-  attributes: z.infer<typeof callerAttributesSchema>;
+  /** eve keeps only strings. */
+  attributes: Record<keyof z.input<typeof callerAttributesSchema>, string>;
   authenticator: typeof ISSUER;
   issuer: typeof ISSUER;
   principalId: string;
@@ -82,7 +85,7 @@ const refuse = (status: 401 | 403, message: string): EveAdmission => ({
 /** Why the token can't open this route, or null when it can. */
 const routeRefusal = (
   route: EveRoute,
-  token: { agentSessionId: string; eveSessionId: string | null },
+  token: Pick<EveTokenSubject, "agentSessionId" | "eveSessionId" | "eveSessionNumber">,
   operationId: string | null,
 ) => {
   switch (route.kind) {
@@ -93,9 +96,9 @@ const routeRefusal = (
       if (token.eveSessionId !== null) {
         return "This token is for a session that exists; it can't start one.";
       }
-      return operationId === token.agentSessionId
+      return operationId === eveOperationId(token.agentSessionId, token.eveSessionNumber)
         ? null
-        : "A new session must name the token's agent session as its operationId.";
+        : "A new session must name the token's agent session and number as its operationId.";
     }
     case "act":
     case "stop": {
@@ -141,6 +144,7 @@ export const admitEveRequest = async (request: EveRequest): Promise<EveAdmission
     principal: {
       attributes: {
         agentSessionId: subject.agentSessionId,
+        eveSessionNumber: String(subject.eveSessionNumber),
         model: subject.model,
         organizationId: subject.organizationId,
       },

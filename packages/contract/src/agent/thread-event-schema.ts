@@ -1,16 +1,14 @@
-// A projection, so the browser never sees the platform's own types. A reconnect (`Last-Event-ID`)
-// resumes after the last recorded event and may race it: the same event can arrive twice, so
-// handle each by its id. A text start or delta has no id.
+// A projection, so the browser never sees eve's own types. A reconnect (`Last-Event-ID`) resumes
+// after the last recorded event and may race it: the same event can arrive twice, so handle each by
+// its id. A text start or delta has no id.
 import { z } from "zod";
 
 import { jsonObjectSchema } from "../crm/value-schema";
 
 export const THREAD_STOP_REASONS = [
   "endTurn",
-  "requiresAction",
   "budgetReached",
   "retriesExhausted",
-  "refusal",
   "other",
 ] as const;
 export type ThreadStopReason = (typeof THREAD_STOP_REASONS)[number];
@@ -31,14 +29,8 @@ export const threadEventSchema = z.discriminatedUnion("kind", [
    */
   z.object({ kind: z.literal("textStart"), messageId: z.string() }),
   /** Never recorded: the message itself replaces what its deltas built. */
+  z.object({ kind: z.literal("textDelta"), messageId: z.string(), text: z.string() }),
   z.object({
-    index: z.number().int().nonnegative(),
-    kind: z.literal("textDelta"),
-    messageId: z.string(),
-    text: z.string(),
-  }),
-  z.object({
-    awaitingConfirmation: z.boolean(),
     id: z.string(),
     /** Secrets masked. */
     input: jsonObjectSchema,
@@ -59,24 +51,16 @@ export const threadEventSchema = z.discriminatedUnion("kind", [
     kind: z.literal("approvalPending"),
     toolUseId: z.string(),
   }),
-  z.object({
-    id: z.string(),
-    kind: z.literal("toolConfirmation"),
-    result: z.enum(["allow", "deny"]),
-    toolUseId: z.string(),
-  }),
   z.discriminatedUnion("status", [
     /** The agent is working. */
     z.object({ id: z.string(), kind: z.literal("status"), status: z.literal("running") }),
-    /** The agent is waiting, and why: its turn ended, it needs the person, or it stopped. */
+    /** The agent is waiting, and why: its turn ended, or it stopped. */
     z.object({
       id: z.string(),
       kind: z.literal("status"),
       status: z.literal("idle"),
       stopReason: z.enum(THREAD_STOP_REASONS),
     }),
-    /** The session is gone: nothing follows. */
-    z.object({ id: z.string(), kind: z.literal("status"), status: z.literal("ended") }),
   ]),
   z.object({
     id: z.string(),

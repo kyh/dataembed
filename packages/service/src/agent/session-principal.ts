@@ -10,7 +10,6 @@ import { member, user } from "@repo/db/drizzle-schema-auth";
 import type { AgentRequestPrincipal } from "../orpc-context";
 import { loadPluginAvailability } from "../plugins/availability";
 import { grantorStanding, standingColumns } from "../workspace/standing";
-import { verifyAgentToken } from "./agent-token";
 
 /** The plugin whose feature each kind of session is: turning it off stops its sessions. */
 const SESSION_PLUGIN: Record<AgentSessionKind, BundledId> = {
@@ -86,13 +85,4 @@ export const agentSessionPrincipal = async (
       userId,
     },
   };
-};
-
-export const authenticateAgentToken = async (token: string): Promise<SessionAuth> => {
-  const verified = verifyAgentToken(token);
-  if (!verified.ok) {
-    return verified;
-  }
-  const { agentSessionId, organizationId, userId } = verified.subject;
-  return await agentSessionPrincipal(agentSessionId, organizationId, userId);
 };

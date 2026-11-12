@@ -1,6 +1,5 @@
-// A job is an unattended agent session a plugin action starts, with that call's scope. Without
-// webhooks (a preview) reading a job syncs it. Cancelling refuses its token at once, then
-// interrupts it; it ends at its next rest.
+// A job is an unattended agent session a plugin action starts, with that call's scope. Cancelling
+// refuses its tools at once and ends it.
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { roleReaches } from "@repo/contract/access";
@@ -17,33 +16,22 @@ import type { AgentApi, JobRequest } from "@repo/plugin-sdk/server";
 
 import { forbidden, notFound } from "../crm/errors";
 import { requireObjectRow } from "../crm/metadata";
-import { env } from "../env";
 import { accessRefusal, procedureAccess } from "../workspace/procedure-access";
 import { slugOf } from "../workspace/resolve-workspace";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { FAN_OUT_AFTER, jobBudgetCents } from "./budgets";
+import { jobBudgetCents } from "./budgets";
 import { launchSession } from "./launch";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { requireRuntime } from "./runtime";
-import { isAtWork, phaseOf, requestCancel, syncAgentSession } from "./session-state";
+import { isAtWork, phaseOf, requestCancel } from "./session-state";
 
 const PROGRESS_KINDS: ActivityKind[] = ["record_created", "record_updated"];
 
 const MAX_TITLE_CHARS = 120;
 const MAX_JOBS_LISTED = 50;
 const WAIT_POLL_MS = 1000;
-/** A list syncs a running job's row once it is this old, without webhooks; a wait, every poll. */
-const LIST_SYNC_AFTER_MS = 10_000;
-const MAX_SYNCS_PER_LIST = 5;
 
 const NO_SUCH_JOB = "There's no such job in this workspace.";
-
-export interface JobReadOptions {
-  sync?: boolean;
-}
-
-/** Whether reads sync jobs: without a webhook signing key nothing else would, short of the cron. */
-const syncsOnRead = () => env.ANTHROPIC_WEBHOOK_SIGNING_KEY === undefined;
 
 const ENDED_AS: Record<AgentSessionEnding, EndedJobStatus> = {
   budgetReached: "outOfBudget",
@@ -51,9 +39,7 @@ const ENDED_AS: Record<AgentSessionEnding, EndedJobStatus> = {
   endTurn: "done",
   gone: "failed",
   other: "failed",
-  refusal: "failed",
   retriesExhausted: "failed",
-  terminated: "failed",
 };
 
 const CANCEL_ACCESS = procedureAccess("jobs", "cancel");
@@ -151,32 +137,9 @@ const loadJob = async (workspace: WorkspaceContext, jobId: string) => {
   return row;
 };
 
-const synced = async (
-  runtime: AgentRuntime | null,
-  row: AgentSessionRow,
-  { staleAfterMs, sync }: { staleAfterMs: number; sync: boolean },
-) => {
-  if (
-    !sync ||
-    runtime === null ||
-    !isAtWork(row) ||
-    Date.now() - row.updatedAt.getTime() < staleAfterMs
-  ) {
-    return row;
-  }
-  try {
-    return (await syncAgentSession(runtime, row)) ?? row;
-  } catch (error) {
-    console.error(`[agent] couldn't sync job ${row.id}`, error);
-    return row;
-  }
-};
-
 export const listJobs = async (
-  runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
   input: { object?: string },
-  { sync = syncsOnRead() }: JobReadOptions = {},
 ): Promise<Job[]> => {
   const object =
     input.object === undefined
@@ -193,35 +156,19 @@ export const listJobs = async (
     )
     .orderBy(desc(agentSession.createdAt), desc(agentSession.id))
     .limit(MAX_JOBS_LISTED);
-  let syncs = 0;
-  const read = await Promise.all(
-    rows.map((row) => {
-      if (!isAtWork(row) || syncs >= MAX_SYNCS_PER_LIST) {
-        return row;
-      }
-      syncs += 1;
-      return synced(runtime, row, { staleAfterMs: LIST_SYNC_AFTER_MS, sync });
-    }),
-  );
-  // A job retired while its sync ran is gone, not a reason to refuse the whole list.
-  const current = read.filter((row) => row.deletedAt === null);
-  const facts = await factsOf(current);
-  return current.map((row) => toJob(workspace, row, facts(row)));
+  const facts = await factsOf(rows);
+  return rows.map((row) => toJob(workspace, row, facts(row)));
 };
 
 export const getJob = async (
-  runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
   input: { job: string; waitSeconds: number },
-  { sync = syncsOnRead() }: JobReadOptions = {},
 ): Promise<Job> => {
   const deadline = Date.now() + input.waitSeconds * 1000;
-  const read = async () =>
-    synced(runtime, await loadJob(workspace, input.job), { staleAfterMs: 0, sync });
-  let row = await read();
+  let row = await loadJob(workspace, input.job);
   while (isAtWork(row) && Date.now() < deadline) {
     await sleep(Math.min(WAIT_POLL_MS, deadline - Date.now()));
-    row = await read();
+    row = await loadJob(workspace, input.job);
   }
   return presentJob(workspace, row);
 };
@@ -271,13 +218,8 @@ export const startJob = async (
   const startedBy = person?.name ?? null;
   const row = await launchSession(live, initiator, {
     context: [
-      `This session is a job, not a conversation: "${title}". Nobody reads along or answers questions, so work from the task alone. When it is done, end your turn with a last message saying what you did and what you couldn't, with no workflow run left open.`,
+      `This session is a job, not a conversation: "${title}". Nobody reads along or answers questions, so work from the task alone. When it is done, end your turn with a last message saying what you did and what you couldn't.`,
       `It runs for ${startedBy ?? "a member"} (${role} of the workspace "${slug}"), with what their role allows.`,
-      ...(total !== null && total > FAN_OUT_AFTER
-        ? [
-            `It works through up to ${total} records, more than ${FAN_OUT_AFTER}: start a workflow run that works through them in batches, and wait for it to end.`,
-          ]
-        : []),
     ],
     message: request.task,
     principal: { kind: "person", scope: initiator.scope, userId },

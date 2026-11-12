@@ -21,7 +21,6 @@ import { revokePersonGrants } from "../oauth/connected-apps";
 import { startBackground } from "../background";
 import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";
-import { DISABLED_JWT_PATHS, eveTokenPlugin } from "./eve-tokens";
 import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth";
 import type { EmailMessage } from "./send-email";
 import { deliverEmail, EMAIL_MODE, emailModeWarning } from "./send-email";
@@ -182,7 +181,6 @@ const createAuth = () =>
       ...DISABLED_ORGANIZATION_PATHS,
       ...DISABLED_ADMIN_PATHS,
       ...DISABLED_OAUTH_PATHS,
-      ...DISABLED_JWT_PATHS,
     ],
     emailAndPassword: {
       enabled: true,
@@ -229,7 +227,6 @@ const createAuth = () =>
       workspaces,
       operators,
       ...oauthPlugins(),
-      eveTokenPlugin(),
       nextCookies(),
     ],
     // Counters live in Postgres: in memory they'd be per instance, so on Vercel the limit multiplies

@@ -1,341 +1,158 @@
-/** The fake holds to the platform's contract, so a test written against it holds for the real one. */
+/** The fake holds to eve's contract, so a test written against it holds for the real one. */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { describe, test } from "node:test";
 
+import type { AgentCaller, AgentPlatformFailure, AgentStreamEvent } from "../agent/platform";
 import { AgentPlatformError } from "../agent/platform";
-import type {
-  AgentEvent,
-  AgentPlatformFailure,
-  AgentUserEvent,
-  AgentWebhookEvent,
-} from "../agent/platform";
-import { createFakeAgentPlatform } from "./fake-agent-platform";
+import type { FakeHookCall } from "./fake-agent-platform";
+import { createFakeAgentPlatform, replyLines } from "./fake-agent-platform";
 
-const NEW_SESSION = {
-  budgetCents: 500,
-  mcpServerUrl: "https://www.dataembed.test/api/mcp",
-  title: "Ask",
-  vaultIds: ["vlt_1"],
-};
+const callerOf = (eveSessionNumber = 1): AgentCaller => ({
+  agentSessionId: randomUUID(),
+  eveSessionNumber,
+  model: "anthropic/claude-opus-5.5",
+  organizationId: randomUUID(),
+  userId: "user-1",
+});
 
-const failureOf = async (work: Promise<unknown>): Promise<AgentPlatformFailure | "other"> => {
+const failureOf = async (work: Promise<unknown>): Promise<AgentPlatformFailure | "none"> => {
   try {
     await work;
   } catch (error) {
-    return error instanceof AgentPlatformError ? error.failure : "other";
+    assert.ok(error instanceof AgentPlatformError, String(error));
+    return error.failure;
   }
-  return "other";
+  return "none";
 };
 
-const take = async (events: AsyncIterable<AgentEvent>, count: number) => {
-  const kinds: string[] = [];
+const read = async (events: AsyncIterable<AgentStreamEvent>, count = Infinity) => {
+  const seen: string[] = [];
   for await (const event of events) {
-    kinds.push(event.kind);
-    if (kinds.length === count) {
+    seen.push(`${event.meta.position.line}.${event.meta.position.index} ${event.type}`);
+    if (seen.length === count) {
       break;
     }
   }
-  return kinds;
+  return seen;
 };
 
-const collect = async (events: AsyncIterable<AgentEvent>) => {
-  const all: AgentEvent[] = [];
-  for await (const event of events) {
-    all.push(event);
-  }
-  return all;
-};
-
-const kindsOf = async (events: AsyncIterable<AgentEvent>) => {
-  const all = await collect(events);
-  return all.map((event) => event.kind);
-};
-
-describe("the fake agent platform", () => {
-  test("a session starts idle, with what it was made with", async () => {
+describe("the fake eve platform", () => {
+  test("a create is keyed by its caller's numbered session, so a retry answers the same one", async () => {
     const platform = createFakeAgentPlatform();
-    const session = await platform.createSession({ ...NEW_SESSION, metadata: { kind: "fill" } });
-    assert.deepEqual(await platform.getSession(session.id), session);
-    assert.equal(session.status, "idle");
-    assert.deepEqual(platform.created(session.id), { ...NEW_SESSION, metadata: { kind: "fill" } });
-    await assert.rejects(platform.createSession({ ...NEW_SESSION, budgetCents: 0 }), RangeError);
+    const caller = callerOf();
+    const first = await platform.createSession(caller, { text: "Hi" });
+    assert.equal(await platform.createSession(caller, { text: "Hi" }), first);
+    const next = await platform.createSession({ ...caller, eveSessionNumber: 2 }, { text: "Hi" });
+    assert.notEqual(next, first);
+    assert.equal(platform.sessionFor(caller.agentSessionId, 1), first);
+    assert.equal(platform.sessionFor(caller.agentSessionId, 2), next);
+    assert.deepEqual(platform.session(first).sent, [{ text: "Hi" }]);
   });
 
-  test("a stream carries only what happens after it opens; previews never reach the history", async () => {
+  test("a message starts a turn, or steers the running one; a script answers it", async () => {
     const platform = createFakeAgentPlatform();
-    const { id } = await platform.createSession(NEW_SESSION);
-    platform.emit(id, [{ kind: "agentMessage", text: "Before" }]);
-    const live = await platform.streamEvents(id);
-    platform.emit(id, [
-      { kind: "status", status: "running" },
-      { eventId: "sevt_x", kind: "previewStart" },
-      { eventId: "sevt_x", index: 0, kind: "previewDelta", text: "Aft" },
-      { kind: "agentMessage", text: "After" },
-      { kind: "idle", stopReason: { kind: "endTurn" } },
+    const caller = callerOf();
+    const session = await platform.createSession(caller, { text: "Hi" });
+    await platform.send(caller, session, { text: "Also this" });
+    platform.respond((message, turnId) => replyLines(`You said: ${message.text}`, turnId));
+    const events = platform.session(session).events.map((event) => event.type);
+    assert.deepEqual(events, [
+      "session.started",
+      "turn.started",
+      "delivery.consumed",
+      "delivery.consumed",
     ]);
-    assert.deepEqual(await take(live, 5), [
-      "status",
-      "previewStart",
-      "previewDelta",
-      "agentMessage",
-      "idle",
-    ]);
-    assert.deepEqual(await kindsOf(platform.listEvents(id)), [
-      "agentMessage",
-      "status",
-      "agentMessage",
-      "idle",
-    ]);
-    assert.deepEqual(await kindsOf(platform.listEvents(id, { order: "desc" })), [
-      "idle",
-      "agentMessage",
-      "status",
-      "agentMessage",
-    ]);
-  });
-
-  test("what is sent is kept, echoed, and answered by the script", async () => {
-    const platform = createFakeAgentPlatform();
-    const { id } = await platform.createSession(NEW_SESSION);
-    platform.respond((_sessionId, event) =>
-      event.kind === "message"
-        ? [
-            { kind: "status", status: "running" },
-            { kind: "agentMessage", text: `You said ${event.text}` },
-            { costCents: 9, kind: "usage" },
-            { kind: "idle", stopReason: { kind: "endTurn" } },
-          ]
-        : [],
-    );
-    const live = await platform.streamEvents(id);
-    const ids = await platform.sendEvents(id, [
-      { kind: "system", text: "Notes" },
-      { kind: "message", text: "hi" },
-    ]);
-    assert.equal(ids.length, 2);
-    assert.deepEqual(platform.sent(id), [
-      { kind: "system", text: "Notes" },
-      { kind: "message", text: "hi" },
-    ]);
-    assert.deepEqual(await take(live, 8), [
-      "systemMessage",
-      "systemMessage",
-      "userMessage",
-      "userMessage",
-      "status",
-      "agentMessage",
-      "usage",
-      "idle",
-    ]);
-    const history = await collect(platform.listEvents(id));
+    await platform.cancel(caller, session);
+    await platform.send(caller, session, { text: "Hello" });
     assert.deepEqual(
-      history.flatMap((event) => (event.kind === "userMessage" ? [event.id] : [])),
-      [ids[1]],
-    );
-    assert.equal(
-      history.some((event) => event.kind === "agentMessage" && event.text === "You said hi"),
-      true,
-    );
-    const session = await platform.getSession(id);
-    assert.equal(session?.status, "idle");
-    assert.equal(session?.costCents, 9);
-  });
-
-  test("a sent event streams queued, then processed, under one id; the history keeps one", async () => {
-    const platform = createFakeAgentPlatform();
-    const { id } = await platform.createSession(NEW_SESSION);
-    const live = await platform.streamEvents(id);
-    const [messageId, resultId] = await platform.sendEvents(id, [
-      { kind: "message", text: "hi" },
-      { isError: false, kind: "customToolResult", text: "Done", toolUseId: "sevt_tool" },
-    ]);
-    const streamed: [string, boolean][] = [];
-    for await (const event of live) {
-      if ("id" in event) {
-        streamed.push([event.id, event.processedAt === null]);
-      }
-      if (streamed.length === 3) {
-        break;
-      }
-    }
-    assert.deepEqual(streamed, [
-      [messageId, true],
-      [messageId, false],
-      [resultId, false],
-    ]);
-    const history = await collect(platform.listEvents(id));
-    assert.deepEqual(
-      history.map((event) => ("id" in event ? [event.id, event.processedAt === null] : [])),
+      await read(platform.stream(caller, session, { follow: false, startIndex: 3 })),
       [
-        [messageId, false],
-        [resultId, false],
+        "3.0 turn.settled",
+        "4.0 turn.started",
+        "4.1 delivery.consumed",
+        "5.0 content.completed",
+        "6.0 turn.settled",
       ],
     );
+    assert.equal(platform.session(session).cancels, 1);
   });
 
-  test("the agent's side can name an event's id and time, to replay or hold one queued", async () => {
+  test("a stream reads from its line and follows until the session ends; progress takes a line", async () => {
     const platform = createFakeAgentPlatform();
-    const { id } = await platform.createSession(NEW_SESSION);
-    const live = await platform.streamEvents(id);
-    platform.emit(id, [
-      { id: "sevt_queued", kind: "userMessage", processedAt: null, text: "Later" },
-      {
-        id: "sevt_queued",
-        kind: "userMessage",
-        processedAt: "2026-11-08T10:00:00Z",
-        text: "Later",
-      },
+    const caller = callerOf();
+    const session = await platform.createSession(caller, { text: "Hi" });
+    const following = read(platform.stream(caller, session, { startIndex: -1 }));
+    platform.progress(session, {
+      data: { delta: "Th", kind: "text", partId: "part_1" },
+      type: "content.delta",
+    });
+    await platform.record(session, replyLines("There", "turn_x")[0] ?? []);
+    await platform.expire(session);
+    assert.deepEqual(await following, [
+      "1.0 turn.started",
+      "1.1 delivery.consumed",
+      "2.0 content.delta",
+      "3.0 content.completed",
+      "4.0 session.ended",
     ]);
-    const streamed: (string | null)[] = [];
-    for await (const event of live) {
-      streamed.push("processedAt" in event ? event.processedAt : null);
-      if (streamed.length === 2) {
-        break;
-      }
-    }
-    assert.deepEqual(streamed, [null, "2026-11-08T10:00:00Z"]);
-    assert.deepEqual(await collect(platform.listEvents(id)), [
-      {
-        id: "sevt_queued",
-        kind: "userMessage",
-        processedAt: "2026-11-08T10:00:00Z",
-        text: "Later",
-      },
+    assert.deepEqual(await read(platform.stream(caller, session, { follow: true }), 1), [
+      "0.0 session.started",
     ]);
   });
 
-  test("a session waiting on us takes only settle events, until they answer what it asked", async () => {
+  test("an abort ends a stream that is following", async () => {
     const platform = createFakeAgentPlatform();
-    const { id } = await platform.createSession(NEW_SESSION);
-    platform.emit(id, [
-      { kind: "status", status: "running" },
-      { kind: "idle", stopReason: { eventIds: ["sevt_a", "sevt_b"], kind: "requiresAction" } },
-    ]);
-    const newWork: AgentUserEvent[] = [
-      { kind: "message", text: "hi" },
-      { kind: "system", text: "Notes" },
-    ];
-    for (const event of newWork) {
-      assert.equal(await failureOf(platform.sendEvents(id, [event])), "rejected");
-    }
-    assert.equal(
-      await failureOf(
-        platform.sendEvents(id, [
-          { kind: "toolConfirmation", result: "allow", toolUseId: "sevt_a" },
-          { kind: "message", text: "and then" },
-        ]),
-      ),
-      "rejected",
-    );
-    assert.deepEqual(platform.sent(id), []);
-    await platform.sendEvents(id, [
-      { kind: "toolConfirmation", result: "allow", toolUseId: "sevt_a" },
-    ]);
-    assert.equal(
-      await failureOf(platform.sendEvents(id, [{ kind: "message", text: "hi" }])),
-      "rejected",
-    );
-    await platform.sendEvents(id, [
-      { isError: false, kind: "customToolResult", text: "Done", toolUseId: "sevt_b" },
-    ]);
-    await platform.sendEvents(id, [{ kind: "message", text: "hi" }]);
-    assert.equal(platform.sent(id).length, 3);
+    const caller = callerOf();
+    const session = await platform.createSession(caller, { text: "Hi" });
+    const stop = new AbortController();
+    const following = read(platform.stream(caller, session, { signal: stop.signal }));
+    stop.abort();
+    const seen = await following;
+    assert.equal(seen.length, 3);
   });
 
-  test("a session paused at its budget takes no message, and drops an interrupt unseen", async () => {
+  test("an ended session takes nothing more, and ending it again is gone", async () => {
     const platform = createFakeAgentPlatform();
-    const { id } = await platform.createSession(NEW_SESSION);
-    platform.emit(id, [
-      { kind: "status", status: "running" },
-      { costCents: 500, kind: "usage" },
-      { kind: "idle", stopReason: { kind: "budgetReached" } },
-    ]);
-    assert.equal(
-      await failureOf(platform.sendEvents(id, [{ kind: "message", text: "more" }])),
-      "rejected",
-    );
-    const before = await kindsOf(platform.listEvents(id));
-    await platform.sendEvents(id, [{ kind: "interrupt" }]);
-    assert.deepEqual(await kindsOf(platform.listEvents(id)), before);
+    const caller = callerOf();
+    const session = await platform.createSession(caller, { text: "Hi" });
+    assert.equal(await platform.end(caller, session), "ended");
+    assert.equal(await platform.end(caller, session), "gone");
+    assert.equal(await platform.end(caller, "sess_unknown"), "gone");
+    assert.equal(await failureOf(platform.send(caller, session, { text: "Hi" })), "ended");
+    assert.equal(await failureOf(platform.cancel(caller, session)), "ended");
+    assert.equal(platform.session(session).ended, true);
   });
 
-  test("a vault holds one bearer per MCP server, rotated in place", async () => {
+  test("each fact reaches the hook after its line is saved, with the session's caller", async () => {
     const platform = createFakeAgentPlatform();
-    const vaultId = await platform.createVault({ displayName: "Thread", metadata: { as: "1" } });
-    const server = { mcpServerUrl: "https://www.dataembed.test/api/mcp" };
-    const credentialId = await platform.putCredential(vaultId, { ...server, token: "dea_one" });
-    assert.equal(
-      await failureOf(platform.putCredential(vaultId, { ...server, token: "dea_dup" })),
-      "conflict",
+    const caller = callerOf(3);
+    const calls: FakeHookCall[] = [];
+    platform.onFact(async (call) => {
+      calls.push(call);
+      await Promise.resolve();
+    });
+    const session = await platform.createSession(caller, { text: "Hi" });
+    assert.deepEqual(
+      calls.map(({ event, position }) => `${position.line}.${position.index} ${event.type}`),
+      ["0.0 session.started", "1.0 turn.started", "1.1 delivery.consumed"],
     );
-    await platform.updateCredential(vaultId, credentialId, "dea_two");
-    assert.deepEqual(platform.credentials(vaultId), [
-      { id: credentialId, ...server, token: "dea_two" },
-    ]);
-    assert.equal(
-      await failureOf(platform.updateCredential(vaultId, "vcrd_missing", "dea_three")),
-      "notFound",
-    );
-    assert.equal(await platform.deleteVault(vaultId), "deleted");
-    assert.equal(await platform.deleteVault(vaultId), "gone");
-    assert.equal(
-      await failureOf(platform.putCredential(vaultId, { ...server, token: "dea_one" })),
-      "notFound",
-    );
+    const [first] = calls;
+    assert.equal(first?.eveSessionId, session);
+    assert.deepEqual(first?.auth.attributes, {
+      agentSessionId: caller.agentSessionId,
+      eveSessionNumber: "3",
+      model: caller.model,
+      organizationId: caller.organizationId,
+    });
+    assert.equal(first?.auth.principalId, caller.userId);
   });
 
-  test("a signed webhook delivery reads back; an altered or wrongly keyed one doesn't", () => {
+  test("a failure set for the next call fails it, and only it", async () => {
     const platform = createFakeAgentPlatform();
-    const event: AgentWebhookEvent = {
-      id: "whe_1",
-      kind: "session",
-      runStarted: false,
-      sessionId: "sesn_1",
-    };
-    const { body, headers } = platform.signWebhook(event, "whsec_key");
-    assert.deepEqual(platform.unwrapWebhook(body, headers, "whsec_key"), event);
-    const unverified: [string, string][] = [
-      [`${body} `, "whsec_key"],
-      [body, "whsec_other"],
-    ];
-    for (const [sentBody, key] of unverified) {
-      assert.equal(platform.unwrapWebhook(sentBody, headers, key), null);
-    }
-  });
-
-  test("an aborted or deleted stream ends", async () => {
-    const platform = createFakeAgentPlatform();
-    const { id } = await platform.createSession(NEW_SESSION);
-    const aborted = new AbortController();
-    const live = await platform.streamEvents(id, { signal: aborted.signal });
-    const ending = kindsOf(live);
-    platform.emit(id, [{ kind: "agentMessage", text: "One" }]);
-    aborted.abort();
-    assert.deepEqual(await ending, ["agentMessage"]);
-
-    const onDelete = kindsOf(await platform.streamEvents(id));
-    assert.equal(await platform.deleteSession(id), "deleted");
-    assert.deepEqual(await onDelete, []);
-  });
-
-  test("a running session can't be deleted", async () => {
-    const platform = createFakeAgentPlatform();
-    const { id } = await platform.createSession(NEW_SESSION);
-    platform.emit(id, [{ kind: "status", status: "running" }]);
-    assert.equal(await failureOf(platform.deleteSession(id)), "conflict");
-    platform.emit(id, [{ kind: "idle", stopReason: { kind: "endTurn" } }]);
-    assert.equal(await platform.deleteSession(id), "deleted");
-    assert.equal(await platform.deleteSession(id), "gone");
-  });
-
-  test("a session it doesn't have is null, or not found", async () => {
-    const platform = createFakeAgentPlatform();
-    assert.equal(await platform.getSession("sesn_missing"), null);
-    assert.equal(
-      await failureOf(platform.sendEvents("sesn_missing", [{ kind: "interrupt" }])),
-      "notFound",
-    );
-    assert.equal(await failureOf(platform.streamEvents("sesn_missing")), "notFound");
-    assert.equal(await failureOf(collect(platform.listEvents("sesn_missing"))), "notFound");
+    const caller = callerOf();
+    platform.failNext("unavailable");
+    assert.equal(await failureOf(platform.createSession(caller, { text: "Hi" })), "unavailable");
+    assert.equal(await failureOf(platform.createSession(caller, { text: "Hi" })), "none");
   });
 });

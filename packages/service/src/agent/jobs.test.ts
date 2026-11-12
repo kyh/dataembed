@@ -11,16 +11,17 @@ import { activity, agentSession } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
+import type { Fact } from "eve/events";
 import { z } from "zod";
 
 import { getObject } from "../crm/objects";
 import { createPluginRegistry } from "../plugins/registry";
 import { runPluginAction, setPluginEnabled } from "../plugins/runtime";
-import { deferredRuntime } from "../testing/agent-sessions";
+import { fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
+import { replyLines } from "../testing/fake-agent-platform";
 import { routerClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
@@ -34,10 +35,11 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
 import { FILL_BUDGET_MAX_CENTS, IMPORT_BUDGET_CENTS, jobBudgetCents } from "./budgets";
 import { cancelJob, getJob, jobStarter, listJobs, startJob } from "./jobs";
-import { AgentPlatformError } from "./platform";
 import type { AgentRuntime } from "./runtime";
-import { authenticateAgentToken } from "./session-principal";
-import { syncAgentSession, UNATTENDED_DENIAL } from "./session-state";
+import { AGENT_MODEL } from "./runtime";
+import { agentSessionPrincipal } from "./session-principal";
+import { applyEveTransition } from "./session-state";
+import { BUDGET_HOOK } from "./thread-events";
 
 const rowOf = async (id: string) => {
   const row = await db.query.agentSession.findFirst({ where: { id } });
@@ -45,16 +47,22 @@ const rowOf = async (id: string) => {
   return row;
 };
 
-const platformIdsOf = async (id: string) => {
+const eveSessionOf = async (id: string) => {
   const row = await rowOf(id);
-  assert.ok(row.anthropicSessionId && row.vaultId, "the job has its platform half");
-  return { row, sessionId: row.anthropicSessionId, vaultId: row.vaultId };
+  assert.ok(row.eveSessionId, "the job runs on an eve session");
+  return row.eveSessionId;
 };
 
-const sessionIdOf = async (id: string) => {
-  const { sessionId } = await platformIdsOf(id);
-  return sessionId;
-};
+const settles = (outcome: "cancelled" | "completed" | "failed"): Fact[] => [
+  { data: { outcome, turnId: "turn_job" }, type: "turn.settled" },
+];
+
+const stoppedAtBudget: Fact[] = [
+  {
+    data: { cause: { hook: BUDGET_HOOK }, outcome: "cancelled", turnId: "turn_job" },
+    type: "turn.settled",
+  },
+];
 
 const jobManifest = definePluginManifest({
   category: "data",
@@ -116,12 +124,8 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       total: 40,
     });
 
-  const synced = async (id: string) => syncAgentSession(runtime, await rowOf(id));
-
-  const statusAfterSync = async (id: string) => {
-    const row = await synced(id);
-    return row?.status;
-  };
+  const read = (job: { id: string }, waitSeconds = 0) =>
+    getJob(fixture.workspace, { job: job.id, waitSeconds });
 
   before(async () => {
     fixture = await createTestWorkspace("Jo");
@@ -132,12 +136,11 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     });
     assert.ok(object);
     companies = object.id;
-    fake = createFakeAgentPlatform();
   });
 
   beforeEach(() => {
+    ({ afterResponse, platform: fake, runtime } = fakeEveRuntime());
     fake.respond(() => []);
-    ({ afterResponse, runtime } = deferredRuntime(fake));
   });
 
   after(async () => {
@@ -146,7 +149,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("a start provisions the job for its person, with the call's scope, and tells it what it is", async () => {
+  test("a start runs the job for its person, with the call's scope, and tells it what it is", async () => {
     const job = await started();
     assert.ok(job.status === "running", job.status);
     assert.ok(!("endedAt" in job));
@@ -170,18 +173,20 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
         status: "running",
       },
     );
-    const { row, sessionId, vaultId } = await platformIdsOf(job.id);
+    const row = await rowOf(job.id);
     assert.deepEqual(row.principal, { kind: "person", scope: "admin", userId: fixture.userId });
-    assert.equal(fake.created(sessionId).budgetCents, job.budgetCents);
-    const [system, message] = fake.sent(sessionId);
-    const context = system?.kind === "system" ? system.text : "";
-    assert.match(context, /a job, not a conversation.*Jo/su);
-    assert.match(context, /up to 40 records, more than 20: start a workflow run/u);
-    assert.deepEqual(message, { kind: "message", text: "Fill the industry of each company." });
-    const [credential] = fake.credentials(vaultId);
-    assert.ok(credential);
-    const acting = await authenticateAgentToken(credential.token);
-    assert.ok(acting.ok);
+    assert.match(row.context, /a job, not a conversation.*Jo/su);
+    const session = fake.session(await eveSessionOf(job.id));
+    assert.deepEqual(session.caller, {
+      agentSessionId: job.id,
+      eveSessionNumber: 1,
+      model: AGENT_MODEL,
+      organizationId: fixture.organizationId,
+      userId: fixture.userId,
+    });
+    assert.deepEqual(session.sent, [
+      { pageContext: undefined, text: "Fill the industry of each company." },
+    ]);
   });
 
   test("a job keeps the scope of the call that started it", async () => {
@@ -198,13 +203,8 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
   test("a running job offers cancel only to a call jobs_cancel would take: never a read key", async () => {
     const job = await started();
     const offered = async (workspace: WorkspaceContext) => {
-      const read = await getJob(
-        runtime,
-        workspace,
-        { job: job.id, waitSeconds: 0 },
-        { sync: false },
-      );
-      return read.status === "running" ? read.canCancel : assert.fail(read.status);
+      const seen = await getJob(workspace, { job: job.id, waitSeconds: 0 });
+      return seen.status === "running" ? seen.canCancel : assert.fail(seen.status);
     };
     assert.equal(await offered(testKeyWorkspace(fixture, "read")), false);
     assert.equal(await offered(testKeyWorkspace(fixture, "write")), true);
@@ -247,17 +247,12 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await rows(), existing);
   });
 
-  test("a start the platform refuses leaves no job", async () => {
-    const listed = await listJobs(runtime, fixture.workspace, {});
-    runtime = {
-      ...runtime,
-      platform: {
-        ...fake,
-        createSession: () => Promise.reject(new AgentPlatformError("unavailable", "timed out")),
-      },
-    };
+  test("a start eve refuses leaves no job", async (t) => {
+    t.mock.method(console, "error", () => null);
+    const listed = await listJobs(fixture.workspace, {});
+    fake.failNext("unavailable");
     await assert.rejects(started(), hasCode("SERVICE_UNAVAILABLE"));
-    assert.deepEqual(await listJobs(runtime, fixture.workspace, {}), listed);
+    assert.deepEqual(await listJobs(fixture.workspace, {}), listed);
   });
 
   test("a plugin action answers with the job it started", async () => {
@@ -273,19 +268,11 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       jobStarter(runtime, fixture.workspace),
       { registry },
     );
-    assert.equal(result.kind, "job");
     assert.ok(result.kind === "job");
     assert.equal(result.message, "Started");
     assert.deepEqual(
       [result.job.title, result.job.objectId, result.job.progress],
       ["Fill the industry", companies, { done: 0, total: 12 }],
-    );
-    const { sessionId } = await platformIdsOf(result.job.id);
-    const [system] = fake.sent(sessionId);
-    assert.doesNotMatch(
-      system?.kind === "system" ? system.text : "",
-      /start a workflow run/u,
-      "a few records need no fan-out",
     );
   });
 
@@ -316,11 +303,11 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
         entry("3", "comment"),
         entry("4", "comment"),
       ]);
-    const read = await getJob(runtime, fixture.workspace, { job: job.id, waitSeconds: 0 });
-    assert.deepEqual(read.progress, { done: 3, total: 40 });
-    const listed = await listJobs(runtime, fixture.workspace, { object: "companies" });
+    const seen = await read(job);
+    assert.deepEqual(seen.progress, { done: 3, total: 40 });
+    const listed = await listJobs(fixture.workspace, { object: "companies" });
     assert.ok(listed.some((listedJob) => listedJob.id === job.id && listedJob.progress.done === 3));
-    const people = await listJobs(runtime, fixture.workspace, { object: "people" });
+    const people = await listJobs(fixture.workspace, { object: "people" });
     assert.ok(!people.some((listedJob) => listedJob.id === job.id));
   });
 
@@ -349,157 +336,96 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       values: { [nameId]: "Filled Co, Inc." },
       workspace: fixture.slug,
     });
-    const read = await getJob(runtime, fixture.workspace, { job: job.id, waitSeconds: 0 });
-    assert.deepEqual(read.progress, { done: 2, total: 40 });
+    const seen = await read(job);
+    assert.deepEqual(seen.progress, { done: 2, total: 40 });
   });
 
-  test("at the end of its turn it is done, unless a workflow run it started is open; then it is released", async () => {
+  test("at the end of its turn it is done, and its eve session is ended after the response", async () => {
     const job = await started();
-    const { sessionId, vaultId } = await platformIdsOf(job.id);
-    fake.emit(sessionId, [
-      { kind: "workflowRunCreated", runId: "wfr_1" },
-      { costCents: 120, kind: "usage" },
-      { kind: "idle", stopReason: { kind: "endTurn" } },
-    ]);
-    assert.equal(await statusAfterSync(job.id), "running");
-    fake.emit(sessionId, [
-      { kind: "workflowRunEnded", outcome: "completed", runId: "wfr_1" },
-      { kind: "idle", stopReason: { kind: "endTurn" } },
-    ]);
-    const ended = await synced(job.id);
-    assert.deepEqual(
-      [ended?.status, ended?.stopReason, ended?.costCents],
-      ["ended", "endTurn", 120],
-    );
-    const read = await getJob(runtime, fixture.workspace, { job: job.id, waitSeconds: 0 });
-    assert.deepEqual([read.status, "canCancel" in read, read.costCents], ["done", false, 120]);
+    const eveSessionId = await eveSessionOf(job.id);
+    await fake.record(eveSessionId, settles("completed"));
+    const done = await read(job);
+    assert.deepEqual([done.status, "canCancel" in done], ["done", false]);
+    assert.equal(fake.session(eveSessionId).ended, false);
 
     await afterResponse();
-    assert.equal(await fake.getSession(sessionId), null);
-    assert.throws(() => fake.credentials(vaultId), { name: "AgentPlatformError" });
+    assert.equal(fake.session(eveSessionId).ended, true);
     const released = await rowOf(job.id);
-    assert.deepEqual([released.anthropicSessionId, released.vaultId], [null, null]);
-    assert.equal(await statusAfterSync(job.id), "ended", "a later delivery changes nothing");
-  });
-
-  test("a step it waits on a person for is denied: nobody watches a job", async () => {
-    const job = await started();
-    const { sessionId } = await platformIdsOf(job.id);
-    fake.emit(sessionId, [
-      {
-        id: "sevt_ask",
-        input: {},
-        kind: "toolUse",
-        name: "records_delete",
-        permission: "ask",
-        runner: { kind: "mcp", server: "dataembed" },
-      },
-      { kind: "idle", stopReason: { eventIds: ["sevt_ask"], kind: "requiresAction" } },
-    ]);
-    assert.equal(await statusAfterSync(job.id), "running");
-    assert.deepEqual(fake.sent(sessionId).at(-1), {
-      denyMessage: UNATTENDED_DENIAL,
-      kind: "toolConfirmation",
-      result: "deny",
-      toolUseId: "sevt_ask",
-    });
-    const sent = fake.sent(sessionId).length;
-    assert.equal(await statusAfterSync(job.id), "running");
-    assert.equal(fake.sent(sessionId).length, sent, "a repeat sends nothing new");
-  });
-
-  test("out of budget it ends there; any other stop is a failure", async () => {
-    const spent = await started();
-    fake.emit(await sessionIdOf(spent.id), [
-      { kind: "idle", stopReason: { kind: "budgetReached" } },
-    ]);
-    await synced(spent.id);
-    const failing = await started();
-    fake.emit(await sessionIdOf(failing.id), [
-      { kind: "idle", stopReason: { kind: "retriesExhausted" } },
-    ]);
-    await synced(failing.id);
-    const [outOfBudget, failed] = await Promise.all(
-      [spent, failing].map((job) =>
-        getJob(runtime, fixture.workspace, { job: job.id, waitSeconds: 0 }),
-      ),
+    assert.deepEqual(
+      [released.status, released.stopReason, released.eveSessionId],
+      ["ended", "endTurn", null],
     );
-    assert.deepEqual([outOfBudget?.status, failed?.status], ["outOfBudget", "failed"]);
+  });
+
+  test("a turn that settles before its start returns ends the job, and still releases its eve session", async () => {
+    fake.respond((message, turnId) => replyLines(`Done: ${message.text}`, turnId));
+    const job = await started();
+    assert.ok(job.status === "done", job.status);
+    const eveSessionId = fake.sessionFor(job.id, 1) ?? "";
+    await afterResponse();
+    assert.equal(fake.session(eveSessionId).ended, true);
+    const released = await rowOf(job.id);
+    assert.equal(released.eveSessionId, null);
+  });
+
+  test("its budget's stop is out of budget; a failed turn or a vanished eve session is a failure", async () => {
+    const spent = await started();
+    await fake.record(await eveSessionOf(spent.id), stoppedAtBudget);
+    const failing = await started();
+    await fake.record(await eveSessionOf(failing.id), settles("failed"));
+    const gone = await started();
+    await fake.expire(await eveSessionOf(gone.id));
+    const [outOfBudget, failed, vanished] = await Promise.all(
+      [spent, failing, gone].map((job) => read(job)),
+    );
+    assert.deepEqual(
+      [outOfBudget?.status, failed?.status, vanished?.status],
+      ["outOfBudget", "failed", "failed"],
+    );
+    const goneRow = await rowOf(gone.id);
+    assert.equal(goneRow.stopReason, "gone");
   });
 
   test("a wait answers as soon as the job ends", async () => {
     const job = await started();
-    const { sessionId } = await platformIdsOf(job.id);
+    const eveSessionId = await eveSessionOf(job.id);
     setTimeout(() => {
-      fake.emit(sessionId, [{ kind: "idle", stopReason: { kind: "endTurn" } }]);
+      void fake.record(eveSessionId, settles("completed"));
     }, 50);
     const startedAt = Date.now();
-    const ended = await getJob(
-      runtime,
-      fixture.workspace,
-      { job: job.id, waitSeconds: 10 },
-      { sync: true },
-    );
+    const ended = await read(job, 10);
     assert.equal(ended.status, "done");
     assert.ok(Date.now() - startedAt < 5000);
   });
 
-  test("a cancel is for whoever started it or an admin; at work, it is told to stop and ends at rest", async () => {
+  test("a cancel is for whoever started it or an admin; it ends the job at once and refuses its tools", async () => {
     const job = await started();
-    const { sessionId, vaultId } = await platformIdsOf(job.id);
+    const eveSessionId = await eveSessionOf(job.id);
     await assert.rejects(cancelJob(runtime, memberWorkspace(), job.id), hasCode("FORBIDDEN"));
-    const [credential] = fake.credentials(vaultId);
-    assert.ok(credential);
 
-    fake.emit(sessionId, [{ kind: "status", status: "running" }]);
-    const stopping = await cancelJob(runtime, fixture.workspace, job.id);
-    assert.equal(stopping.status, "stopping");
-    assert.ok(!("canCancel" in stopping));
-    assert.deepEqual(
-      fake
-        .sent(sessionId)
-        .slice(-2)
-        .map((event) => event.kind),
-      ["interrupt", "message"],
-    );
-    const refused = await authenticateAgentToken(credential.token);
-    assert.ok(!refused.ok, "its token is refused at once");
-
-    fake.emit(sessionId, [{ kind: "idle", stopReason: { kind: "endTurn" } }]);
-    await synced(job.id);
-    const cancelled = await getJob(runtime, fixture.workspace, { job: job.id, waitSeconds: 0 });
-    assert.equal(cancelled.status, "cancelled");
-  });
-
-  test("a job at rest is cancelled at once, and stays as it ended", async () => {
-    const job = await started();
     const cancelled = await cancelJob(runtime, fixture.workspace, job.id);
     assert.equal(cancelled.status, "cancelled");
+    assert.ok(!("canCancel" in cancelled));
+    const acting = await agentSessionPrincipal(job.id, fixture.organizationId, fixture.userId);
+    assert.ok(!acting.ok, "its tools are refused at once");
     const again = await cancelJob(runtime, fixture.workspace, job.id);
     assert.equal(again.status, "cancelled");
+
     await afterResponse();
-    const released = await rowOf(job.id);
-    assert.equal(released.anthropicSessionId, null);
+    assert.equal(fake.session(eveSessionId).ended, true);
+    const row = await rowOf(job.id);
+    assert.deepEqual([row.status, row.stopReason, row.eveSessionId], ["ended", "cancelled", null]);
   });
 
   test("a cancel as it starts ends it once it has started, and releases it", async () => {
     const midStart: Job[] = [];
-    let sessionId = "";
     runtime = {
       ...runtime,
       platform: {
         ...fake,
-        sendEvents: async (id, events) => {
-          const sent = await fake.sendEvents(id, events);
-          if (sessionId === "") {
-            sessionId = id;
-            const row = await db.query.agentSession.findFirst({
-              where: { anthropicSessionId: id },
-            });
-            assert.ok(row);
-            midStart.push(await cancelJob(runtime, fixture.workspace, row.id));
-          }
-          return sent;
+        createSession: async (caller, message) => {
+          midStart.push(await cancelJob(runtime, fixture.workspace, caller.agentSessionId));
+          return fake.createSession(caller, message);
         },
       },
     };
@@ -510,42 +436,28 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     );
     assert.ok(job.status === "cancelled", job.status);
     assert.ok(job.endedAt);
+    const eveSessionId = fake.sessionFor(job.id, 1) ?? "";
 
     await afterResponse();
     const row = await rowOf(job.id);
-    assert.deepEqual(
-      [row.status, row.stopReason, row.anthropicSessionId, row.vaultId],
-      ["ended", "cancelled", null, null],
-    );
-    assert.ok(row.endedAt);
-    assert.equal(await fake.getSession(sessionId), null);
-    const listed = await listJobs(runtime, fixture.workspace, {});
+    assert.deepEqual([row.status, row.stopReason, row.eveSessionId], ["ended", "cancelled", null]);
+    assert.equal(fake.session(eveSessionId).ended, true);
+    const listed = await listJobs(fixture.workspace, {});
     assert.equal(listed.find((listedJob) => listedJob.id === job.id)?.status, "cancelled");
   });
 
-  test("a stale copy can't bring a finished job back", async () => {
+  test("a late or stale hook can't bring a finished job back", async () => {
     const job = await started();
-    const { sessionId } = await platformIdsOf(job.id);
+    const eveSessionId = await eveSessionOf(job.id);
     const stale = await rowOf(job.id);
-    const cancelled = await cancelJob(runtime, fixture.workspace, job.id);
-    assert.equal(cancelled.status, "cancelled");
-    fake.emit(sessionId, [{ kind: "status", status: "running" }]);
-    const answered = await syncAgentSession(runtime, stale);
-    assert.deepEqual([answered?.status, answered?.stopReason], ["ended", "cancelled"]);
+    await cancelJob(runtime, fixture.workspace, job.id);
+    await applyEveTransition(runtime, stale, eveSessionId, { kind: "turnStarted" });
+    await applyEveTransition(runtime, stale, eveSessionId, {
+      ending: "endTurn",
+      kind: "turnSettled",
+    });
     const row = await rowOf(job.id);
     assert.deepEqual([row.status, row.stopReason], ["ended", "cancelled"]);
-  });
-
-  test("a stop this code doesn't know is a failure, never done", async (t) => {
-    t.mock.method(console, "warn", () => {});
-    const job = await started();
-    fake.emit(await sessionIdOf(job.id), [
-      { kind: "idle", stopReason: { kind: "other", type: "brand_new" } },
-    ]);
-    const ended = await synced(job.id);
-    assert.deepEqual([ended?.status, ended?.stopReason], ["failed", "other"]);
-    const read = await getJob(runtime, fixture.workspace, { job: job.id, waitSeconds: 0 });
-    assert.equal(read.status, "failed");
   });
 
   test("another workspace's job is not found", async () => {
@@ -553,7 +465,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     const other = await createTestWorkspace("Ollie");
     try {
       await assert.rejects(
-        getJob(runtime, other.workspace, { job: job.id, waitSeconds: 0 }),
+        getJob(other.workspace, { job: job.id, waitSeconds: 0 }),
         hasCode("NOT_FOUND"),
       );
       await assert.rejects(cancelJob(runtime, other.workspace, job.id), hasCode("NOT_FOUND"));

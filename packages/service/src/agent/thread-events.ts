@@ -1,128 +1,201 @@
+// What eve records, as the copilot panel shows it. A thread outlives its eve sessions, so ids carry
+// the session's number: eve's own part and call ids repeat across sessions. A recorded event's
+// place (`ThreadPosition`) is the relay's `Last-Event-ID` and the archive's key (`thread-archive.ts`).
 import { agentToolNamed, maskWriteOnly } from "@repo/contract/agent-catalog";
-import type { ThreadEvent, ThreadToolRunner } from "@repo/contract/agent/thread-event-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { isJsonObject } from "@repo/contract/crm/value-schema";
-import { jsonFromText } from "@repo/contract/crm/value-text";
+import type {
+  ThreadEvent,
+  ThreadStopReason,
+  ThreadToolRunner,
+} from "@repo/contract/agent/thread-event-schema";
+import { isJsonObject, jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import { truncate } from "@repo/contract/text";
+import type { CallSettled, Fact, JsonValue, Progress, TurnSettled } from "eve/events";
+import { z } from "zod";
 
 import { pendingApprovalIdIn } from "../agent-tools/call-outcome";
-import type { AgentEvent, AgentToolRunner } from "./platform";
-import { DATAEMBED_MCP_SERVER } from "./platform";
 
 /** A tool result as the panel shows it; the agent read it whole. */
 const MAX_SUMMARY_CHARS = 2000;
 
-const PAGE_CONTEXT_OPEN = "\n\n<page-context>\n";
-const PAGE_CONTEXT_CLOSE = "\n</page-context>";
+/** The eve tools that run in the session's sandbox (`apps/web/agent/sandbox.ts`). */
+const SANDBOX_TOOLS = new Set(["bash", "edit_file", "read_file", "write_file"]);
 
-/** The page context is for that turn only; the panel strips it again (`withoutPageContext`). */
-export const withPageContext = (text: string, context: JsonObject | undefined) =>
-  context === undefined || Object.keys(context).length === 0
-    ? text
-    : `${text}${PAGE_CONTEXT_OPEN}${JSON.stringify(context)}${PAGE_CONTEXT_CLOSE}`;
+/** The hook that cancels a turn at the session's budget (`apps/web/agent/hooks/budget.ts`). */
+export const BUDGET_HOOK = "budget";
 
-export const withoutPageContext = (text: string) => {
-  const at = text.lastIndexOf(PAGE_CONTEXT_OPEN);
-  if (at === -1 || !text.endsWith(PAGE_CONTEXT_CLOSE)) {
-    return text;
+/** Where eve recorded an event: the thread's eve session (by number), its line, its index there. */
+export interface ThreadPosition {
+  index: number;
+  line: number;
+  session: number;
+}
+
+export const cursorOf = ({ index, line, session }: ThreadPosition) => `${session}.${line}.${index}`;
+
+const CURSOR = /^(?<session>\d{1,9})\.(?<line>\d{1,9})\.(?<index>\d{1,9})$/u;
+
+/** Null for anything else: a browser's id from before, or none. */
+export const parseCursor = (cursor: string | null): ThreadPosition | null => {
+  const groups = cursor === null ? undefined : CURSOR.exec(cursor)?.groups;
+  if (groups === undefined) {
+    return null;
   }
-  const block = jsonFromText(text.slice(at + PAGE_CONTEXT_OPEN.length, -PAGE_CONTEXT_CLOSE.length));
-  // Anything but a JSON object is no block we wrote: the person typed it.
-  return block !== undefined && isJsonObject(block) ? text.slice(0, at) : text;
+  return {
+    index: Number(groups.index),
+    line: Number(groups.line),
+    session: Number(groups.session),
+  };
 };
 
-const runnerOf = (runner: AgentToolRunner): ThreadToolRunner => {
-  if (runner.kind === "sandbox") {
-    return "sandbox";
+/** Positive when `a` was recorded after `b`. */
+export const comparePositions = (a: ThreadPosition, b: ThreadPosition) =>
+  a.session - b.session || a.line - b.line || a.index - b.index;
+
+const textOf = (value: JsonValue | undefined) => {
+  if (value === undefined || value === null) {
+    return "";
   }
-  return runner.kind === "mcp" && runner.server === DATAEMBED_MCP_SERVER ? "dataembed" : "other";
+  const text = z.string().safeParse(value);
+  return text.success ? text.data : JSON.stringify(value);
 };
 
-const shownInput = (runner: ThreadToolRunner, name: string, input: JsonObject): JsonObject => {
+const runnerOf = (name: string): ThreadToolRunner => {
+  if (agentToolNamed(name)) {
+    return "dataembed";
+  }
+  return SANDBOX_TOOLS.has(name) ? "sandbox" : "other";
+};
+
+const shownInput = (runner: ThreadToolRunner, name: string, input: JsonValue | undefined) => {
+  const given = jsonObjectSchema.safeParse(input).data ?? {};
   const tool = runner === "dataembed" ? agentToolNamed(name) : undefined;
   if (!tool) {
-    return input;
+    return given;
   }
-  const masked = maskWriteOnly(tool, input);
+  const masked = maskWriteOnly(tool, given);
   return masked !== undefined && isJsonObject(masked) ? masked : {};
 };
 
-const toolResultEvent = (event: Extract<AgentEvent, { kind: "toolResult" }>): ThreadEvent => {
-  const approvalId = event.isError ? pendingApprovalIdIn(event.text) : null;
+const toolResultOf = (id: string, toolUseId: string, { data }: CallSettled): ThreadEvent => {
+  if (data.outcome === "completed") {
+    const summary = truncate(textOf(data.output), MAX_SUMMARY_CHARS);
+    return { id, isError: false, kind: "toolResult", summary, toolUseId };
+  }
+  const message = data.error?.message ?? data.reason ?? data.outcome;
+  const approvalId = pendingApprovalIdIn(message);
   return approvalId === null
     ? {
-        id: event.id,
-        isError: event.isError,
+        id,
+        isError: true,
         kind: "toolResult",
-        summary: truncate(event.text, MAX_SUMMARY_CHARS),
-        toolUseId: event.toolUseId,
+        summary: truncate(message, MAX_SUMMARY_CHARS),
+        toolUseId,
       }
-    : { approvalId, id: event.id, kind: "approvalPending", toolUseId: event.toolUseId };
+    : { approvalId, id, kind: "approvalPending", toolUseId };
 };
 
-export const toThreadEvent = (event: AgentEvent): ThreadEvent | null => {
-  switch (event.kind) {
-    case "userMessage": {
+/** Whether the budget hook stopped the turn. */
+export const cancelledForBudget = ({ data }: TurnSettled) =>
+  data.outcome === "cancelled" &&
+  data.cause !== undefined &&
+  "hook" in data.cause &&
+  data.cause.hook === BUDGET_HOOK;
+
+const stopReasonOf = (settled: TurnSettled): ThreadStopReason => {
+  switch (settled.data.outcome) {
+    case "completed":
+    case "cancelled": {
+      return cancelledForBudget(settled) ? "budgetReached" : "endTurn";
+    }
+    case "failed": {
+      return "retriesExhausted";
+    }
+    default: {
+      return "other";
+    }
+  }
+};
+
+/** What the panel shows of one recorded event; null for what it doesn't show, progress included. */
+export const recordedThreadEvent = (
+  fact: Fact | Progress,
+  at: ThreadPosition,
+): ThreadEvent | null => {
+  const id = cursorOf(at);
+  const own = (entityId: string) => `${at.session}:${entityId}`;
+  switch (fact.type) {
+    case "delivery.consumed": {
+      const text = fact.data.parts.flatMap((part) => (part.kind === "text" ? [part.text] : []));
+      return text.length === 0
+        ? null
+        : { id: own(fact.data.deliveryId), kind: "message", role: "person", text: text.join("\n") };
+    }
+    case "content.completed": {
+      return fact.data.kind === "text"
+        ? {
+            id: own(fact.data.partId),
+            kind: "message",
+            role: "agent",
+            text: textOf(fact.data.value),
+          }
+        : null;
+    }
+    case "call.requested": {
+      const { callId, capability, input } = fact.data;
+      if (capability.kind === "control" || capability.hidden === true) {
+        return null;
+      }
+      const runner = runnerOf(capability.name);
       return {
-        id: event.id,
-        kind: "message",
-        role: "person",
-        text: withoutPageContext(event.text),
-      };
-    }
-    case "agentMessage": {
-      return { id: event.id, kind: "message", role: "agent", text: event.text };
-    }
-    case "previewStart": {
-      return { kind: "textStart", messageId: event.eventId };
-    }
-    case "previewDelta": {
-      return { index: event.index, kind: "textDelta", messageId: event.eventId, text: event.text };
-    }
-    case "toolUse": {
-      const runner = runnerOf(event.runner);
-      return {
-        awaitingConfirmation: event.permission === "ask",
-        id: event.id,
-        input: shownInput(runner, event.name, event.input),
+        id: own(callId),
+        input: shownInput(runner, capability.name, input),
         kind: "toolUse",
-        name: event.name,
+        name: capability.name,
         runner,
       };
     }
-    case "toolResult": {
-      return toolResultEvent(event);
+    case "call.settled": {
+      return toolResultOf(id, own(fact.data.callId), fact);
     }
-    case "toolConfirmation": {
-      return {
-        id: event.id,
-        kind: "toolConfirmation",
-        result: event.result,
-        toolUseId: event.toolUseId,
-      };
+    case "turn.started": {
+      return { id, kind: "status", status: "running" };
     }
-    case "status": {
-      return {
-        id: event.id,
-        kind: "status",
-        status: event.status === "terminated" ? "ended" : "running",
-      };
+    case "turn.settled": {
+      return { id, kind: "status", status: "idle", stopReason: stopReasonOf(fact) };
     }
-    case "idle": {
-      return { id: event.id, kind: "status", status: "idle", stopReason: event.stopReason.kind };
+    case "model.retried": {
+      return { id, kind: "error", message: fact.data.error.message, retrying: true };
     }
-    case "error": {
-      return { id: event.id, kind: "error", message: event.message, retrying: event.retrying };
-    }
-    case "systemMessage":
-    case "usage":
-    case "workflowRunCreated":
-    case "workflowRunEnded":
-    case "other": {
-      return null;
+    case "model.settled": {
+      return fact.data.outcome === "failed" && fact.data.error !== undefined
+        ? { id, kind: "error", message: fact.data.error.message, retrying: false }
+        : null;
     }
     default: {
-      throw event satisfies never;
+      return null;
     }
   }
+};
+
+/**
+ * Text streams only for a part announced on this stream (its first delta names its kind): one
+ * begun before the stream opened would show from its middle, so it waits for its message.
+ */
+export const textStreamer = (session: number) => {
+  const streaming = new Set<string>();
+  return (event: Fact | Progress): ThreadEvent[] => {
+    if (event.type !== "content.delta") {
+      return [];
+    }
+    const { delta, kind, partId } = event.data;
+    const messageId = `${session}:${partId}`;
+    if (kind === "text") {
+      streaming.add(partId);
+      return [
+        { kind: "textStart", messageId },
+        { kind: "textDelta", messageId, text: delta },
+      ];
+    }
+    return streaming.has(partId) ? [{ kind: "textDelta", messageId, text: delta }] : [];
+  };
 };

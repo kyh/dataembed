@@ -8,7 +8,7 @@ import {
   UnauthenticatedError,
   withAuthChallenges,
 } from "eve/channels/auth";
-import { eveChannel } from "eve/channels/eve";
+import { defaultEveAuth, eveChannel } from "eve/channels/eve";
 import { z } from "zod";
 
 const createBody = z.object({ operationId: z.string() });
@@ -43,4 +43,15 @@ const appToken: AuthFn<Request> = withAuthChallenges(
   [{ scheme: "Bearer" }],
 );
 
-export default eveChannel({ auth: appToken });
+export default eveChannel({
+  auth: appToken,
+  // A session's history is only ever the app's (`sessionOpening`): a request can't bring its own.
+  onMessage: async (ctx) => {
+    const auth = defaultEveAuth(ctx);
+    if (ctx.eve.sessionId !== undefined) {
+      return { auth };
+    }
+    const { sessionOpening } = await import("@repo/service/agent/eve-agent");
+    return { auth, ...(await sessionOpening(auth)) };
+  },
+});

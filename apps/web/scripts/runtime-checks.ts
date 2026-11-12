@@ -5,7 +5,7 @@
  *   RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks [--only=4,24]
  *
  * A console error or hydration warning fails the check. `RUNTIME_ARTIFACTS` keeps what a failed
- * check's browsers showed. Set `OPERATOR_EMAILS` and `AGENT_PLATFORM_FAKE` as the server has them.
+ * check's browsers showed. Set `OPERATOR_EMAILS` and `AGENT_MOCK_MODEL` as the server has them.
  * Two sign-ups a run leave room for a re-run within the 5-a-minute limit.
  */
 import assert from "node:assert/strict";

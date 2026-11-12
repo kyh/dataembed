@@ -11,11 +11,11 @@ import { user } from "@repo/db/drizzle-schema-auth";
 
 import { authenticateApiKey } from "../api-keys/api-key-auth";
 import { setPluginEnabled } from "../plugins/runtime";
-import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
-import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
-import { agentSessionRow, deferredRuntime } from "../testing/agent-sessions";
+import { agentSessionRow, deferredRuntime, fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
+import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
+import { createFakeAgentPlatform, replyLines } from "../testing/fake-agent-platform";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
@@ -28,45 +28,18 @@ import {
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
 import { THREAD_BUDGET_CENTS } from "./budgets";
-import { AgentPlatformError } from "./platform";
-import type { AgentPlatform } from "./platform";
-import { retireSessions } from "./retire";
-import { authenticateAgentToken } from "./session-principal";
 import type { AgentRuntime } from "./runtime";
-import { agentMcpServerUrl } from "./runtime";
+import { AGENT_MODEL } from "./runtime";
 import {
-  confirmThreadTool,
   deleteThread,
   getThread,
   interruptThread,
   listThreads,
   sendThreadMessage,
   startThread,
+  THREAD_OUT_OF_BUDGET,
 } from "./sessions";
-
-const recording = (fake: FakeAgentPlatform, calls: string[]): AgentPlatform => ({
-  ...fake,
-  createSession: (input) => {
-    calls.push("createSession");
-    return fake.createSession(input);
-  },
-  createVault: (input) => {
-    calls.push("createVault");
-    return fake.createVault(input);
-  },
-  putCredential: (vaultId, input) => {
-    calls.push("putCredential");
-    return fake.putCredential(vaultId, input);
-  },
-  sendEvents: (sessionId, events) => {
-    calls.push(`sendEvents:${events.map((event) => event.kind).join(",")}`);
-    return fake.sendEvents(sessionId, events);
-  },
-  updateCredential: (vaultId, credentialId, token) => {
-    calls.push("updateCredential");
-    return fake.updateCredential(vaultId, credentialId, token);
-  },
-});
+import { threadHistory } from "./thread-archive";
 
 const codeOf = async (work: Promise<unknown>) => {
   try {
@@ -77,18 +50,19 @@ const codeOf = async (work: Promise<unknown>) => {
   return "resolved";
 };
 
-const authenticates = async (token: string) => {
-  const acting = await authenticateAgentToken(token);
-  return acting.ok;
-};
-
 const PAGE = { currentPage: { object: "companies", page: "object" } };
+
+const historyText = async (threadId: string) => {
+  const history = await threadHistory(threadId, null);
+  return history.flatMap(({ event }) =>
+    event.kind === "message" ? [`${event.role}: ${event.text}`] : [],
+  );
+};
 
 describe("copilot threads", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let otherId = "";
   let fake: FakeAgentPlatform;
-  let calls: string[] = [];
   let runtime: AgentRuntime;
   let afterResponse: () => Promise<void>;
 
@@ -98,21 +72,18 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       message,
     });
     const row = await agentSessionRow(thread.id);
-    assert.ok(row?.anthropicSessionId && row.vaultId, "the thread started");
-    return { ...row, anthropicSessionId: row.anthropicSessionId, thread, vaultId: row.vaultId };
+    assert.ok(row?.eveSessionId, "the thread started");
+    return { ...row, eveSessionId: row.eveSessionId, thread };
   };
 
   before(async () => {
     fixture = await createTestWorkspace("Tess");
     otherId = await addMember(fixture.organizationId, "member", "Otto");
-    // One platform for the suite: a session's id is unique among the rows, as the platform's are.
-    fake = createFakeAgentPlatform();
   });
 
   beforeEach(() => {
-    fake.respond(() => []);
-    calls = [];
-    ({ afterResponse, runtime } = deferredRuntime(recording(fake, calls)));
+    ({ afterResponse, platform: fake, runtime } = fakeEveRuntime());
+    fake.respond((message, turnId) => replyLines(`You said: ${message.text}`, turnId));
   });
 
   after(async () => {
@@ -121,177 +92,170 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("a start makes the vault and its credential, then the session in it, then says who and asks", async () => {
+  test("a start makes the thread's first eve session as its person, with the page; its turn is recorded", async () => {
     const row = await startedRow();
-    assert.deepEqual(calls, [
-      "createVault",
-      "putCredential",
-      "createSession",
-      "sendEvents:system,message",
-    ]);
-    assert.equal(row.status, "running");
     assert.equal(row.thread.title, "Which companies are in Berlin?");
-    const session = await fake.getSession(row.anthropicSessionId);
-    assert.ok(session);
-    const created = fake.created(session.id);
-    assert.deepEqual(created.vaultIds, [row.vaultId]);
-    assert.equal(created.budgetCents, THREAD_BUDGET_CENTS);
-    assert.equal(created.mcpServerUrl, agentMcpServerUrl());
-    assert.equal(created.metadata?.agent_session_id, row.id);
-    assert.equal(created.metadata?.kind, "thread");
-    const [credential] = fake.credentials(row.vaultId);
-    assert.ok(credential);
-    assert.equal(credential.mcpServerUrl, agentMcpServerUrl());
-    assert.equal(row.credentialId, credential.id);
-    const acting = await authenticateAgentToken(credential.token);
-    assert.ok(acting.ok);
-    assert.deepEqual(
-      [acting.principal.agentSessionId, acting.principal.userId],
-      [row.id, fixture.userId],
-    );
-    const [system, message] = fake.sent(row.anthropicSessionId);
-    assert.equal(system?.kind, "system");
-    assert.match(system.kind === "system" ? system.text : "", /copilot conversation.*Tess/u);
-    assert.equal(message?.kind, "message");
-    assert.match(
-      message.kind === "message" ? message.text : "",
-      /^Which companies are in Berlin\?\n\n<page-context>\n.*"companies".*\n<\/page-context>$/u,
-    );
+    assert.equal(row.budgetCents, THREAD_BUDGET_CENTS);
+    assert.match(row.context, /copilot conversation.*Tess/u);
+    assert.equal(row.eveSessionId, fake.sessionFor(row.id, 1));
+    const session = fake.session(row.eveSessionId);
+    assert.deepEqual(session.caller, {
+      agentSessionId: row.id,
+      eveSessionNumber: 1,
+      model: AGENT_MODEL,
+      organizationId: fixture.organizationId,
+      userId: fixture.userId,
+    });
+    assert.deepEqual(session.sent, [{ pageContext: PAGE, text: "Which companies are in Berlin?" }]);
+    assert.equal(row.status, "idle", "its turn settled");
+    assert.deepEqual(await historyText(row.id), [
+      "person: Which companies are in Berlin?",
+      "agent: You said: Which companies are in Berlin?",
+    ]);
   });
 
-  test("a start that fails leaves no thread: what it made is deleted after the response", async () => {
-    let vaultId = "";
-    runtime = {
-      ...runtime,
-      platform: {
-        ...runtime.platform,
-        createSession: () => Promise.reject(new AgentPlatformError("unavailable", "timed out")),
-        createVault: async (input) => {
-          vaultId = await fake.createVault(input);
-          return vaultId;
-        },
-      },
-    };
+  test("a start eve refuses leaves no thread", async () => {
     const listed = await listThreads(fixture.workspace);
+    fake.failNext("unavailable");
     assert.equal(
       await codeOf(startThread(runtime, fixture.workspace, fixture.slug, { message: "Hi" })),
       "SERVICE_UNAVAILABLE",
     );
     assert.deepEqual(await listThreads(fixture.workspace), listed);
-    assert.equal(fake.credentials(vaultId).length, 1);
-    await afterResponse();
-    assert.throws(() => fake.credentials(vaultId), { name: "AgentPlatformError" });
   });
 
-  test("a thread deleted as it starts gets nothing: what was made is deleted, and a delete that fails is logged by id", async (t) => {
-    const logged = t.mock.method(console, "error", () => {});
-    let made = { sessionId: "", vaultId: "" };
+  test("a thread deleted as it starts gets nothing: its eve session is ended, and an end that fails is logged by id", async (t) => {
+    const logged = t.mock.method(console, "error", () => null);
+    let made = "";
     runtime = {
       ...runtime,
       platform: {
-        ...runtime.platform,
-        createSession: async (input) => {
-          const session = await fake.createSession(input);
-          made = { sessionId: session.id, vaultId: input.vaultIds[0] ?? "" };
-          const rowId = input.metadata?.agent_session_id ?? "";
+        ...fake,
+        createSession: async (caller, message) => {
+          made = await fake.createSession(caller, message);
           await db
             .update(agentSession)
             .set({ deletedAt: new Date() })
-            .where(eq(agentSession.id, rowId));
-          return session;
+            .where(eq(agentSession.id, caller.agentSessionId));
+          return made;
         },
-        deleteSession: () => Promise.reject(new AgentPlatformError("unavailable", "timed out")),
       },
     };
     assert.equal(
       await codeOf(startThread(runtime, fixture.workspace, fixture.slug, { message: "Hi" })),
       "CONFLICT",
     );
-    assert.throws(() => fake.credentials(made.vaultId), { name: "AgentPlatformError" });
+    assert.equal(fake.session(made).ended, true);
+
+    runtime = {
+      ...runtime,
+      platform: { ...runtime.platform, end: () => Promise.reject(new Error("timed out")) },
+    };
+    assert.equal(
+      await codeOf(startThread(runtime, fixture.workspace, fixture.slug, { message: "Hi" })),
+      "CONFLICT",
+    );
     const lines = logged.mock.calls.map(({ arguments: [line] }) => String(line));
     assert.ok(
-      lines.some((line) => line.includes(`session ${made.sessionId}`)),
+      lines.some((line) => line.includes(`eve session ${made}`)),
       "the session left behind is logged by its id",
     );
   });
 
-  test("a thread deleted once its session is told what to do is refused, and what was made goes", async () => {
-    let made = { sessionId: "", vaultId: "" };
-    runtime = {
-      ...runtime,
-      platform: {
-        ...runtime.platform,
-        sendEvents: async (sessionId, events) => {
-          const sent = await fake.sendEvents(sessionId, events);
-          const row = await db.query.agentSession.findFirst({
-            where: { anthropicSessionId: sessionId },
-          });
-          assert.ok(row?.vaultId);
-          made = { sessionId, vaultId: row.vaultId };
-          await retireSessions(runtime, { agentSessionId: row.id });
-          return sent;
-        },
-      },
-    };
-    assert.equal(
-      await codeOf(startThread(runtime, fixture.workspace, fixture.slug, { message: "Hi" })),
-      "CONFLICT",
-    );
-    await afterResponse();
-    assert.equal(await fake.getSession(made.sessionId), null);
-    assert.throws(() => fake.credentials(made.vaultId), { name: "AgentPlatformError" });
-  });
-
-  test("a message rotates the session's token, then sends with the page; paused, it waits", async () => {
+  test("a message goes to the thread's eve session with the page", async () => {
     const row = await startedRow();
-    calls.length = 0;
     await sendThreadMessage(runtime, fixture.workspace, {
       context: PAGE,
       message: "And in Paris?",
       thread: row.id,
     });
-    assert.deepEqual(calls, ["updateCredential", "sendEvents:message"]);
-    const [credential] = fake.credentials(row.vaultId);
-    assert.ok(credential && (await authenticates(credential.token)));
-
-    fake.emit(row.anthropicSessionId, [
-      {
-        id: "sevt_ask",
-        input: {},
-        kind: "toolUse",
-        name: "bash",
-        permission: "ask",
-        runner: { kind: "sandbox" },
-      },
-      { kind: "idle", stopReason: { eventIds: ["sevt_ask"], kind: "requiresAction" } },
+    assert.deepEqual(fake.session(row.eveSessionId).sent.at(-1), {
+      pageContext: PAGE,
+      text: "And in Paris?",
+    });
+    const history = await historyText(row.id);
+    assert.deepEqual(history.slice(-2), [
+      "person: And in Paris?",
+      "agent: You said: And in Paris?",
     ]);
-    assert.equal(
-      await codeOf(
-        sendThreadMessage(runtime, fixture.workspace, { message: "Hello?", thread: row.id }),
-      ),
-      "CONFLICT",
-    );
-    await confirmThreadTool(runtime, fixture.workspace, {
-      result: "deny",
-      thread: row.id,
-      toolUse: "sevt_ask",
-    });
-    assert.deepEqual(fake.sent(row.anthropicSessionId).at(-1), {
-      denyMessage: undefined,
-      kind: "toolConfirmation",
-      result: "deny",
-      toolUseId: "sevt_ask",
-    });
-    await sendThreadMessage(runtime, fixture.workspace, { message: "Fine.", thread: row.id });
   });
 
-  test("an interrupt stops the agent", async () => {
+  test("once its eve session ended, a message starts the next, and the history runs on", async () => {
+    const row = await startedRow("First");
+    await fake.expire(row.eveSessionId);
+    const thread = await sendThreadMessage(runtime, fixture.workspace, {
+      message: "Second",
+      thread: row.id,
+    });
+    assert.equal(thread.id, row.id);
+    const rotated = await agentSessionRow(row.id);
+    assert.equal(rotated?.eveSessionNumber, 2);
+    assert.equal(rotated.eveSessionId, fake.sessionFor(row.id, 2));
+    assert.equal(rotated.eveSessionCostCents, 0);
+    const next = fake.session(rotated.eveSessionId ?? "");
+    assert.equal(next.caller.eveSessionNumber, 2);
+    assert.deepEqual(next.sent, [{ pageContext: undefined, text: "Second" }]);
+    assert.deepEqual(await historyText(row.id), [
+      "person: First",
+      "agent: You said: First",
+      "person: Second",
+      "agent: You said: Second",
+    ]);
+  });
+
+  test("what an ended eve session recorded unseen is archived before the next starts", async () => {
+    const unhooked = createFakeAgentPlatform();
+    unhooked.respond((message, turnId) => replyLines(`Unseen: ${message.text}`, turnId));
+    const quiet = deferredRuntime(unhooked).runtime;
+    const thread = await startThread(quiet, fixture.workspace, fixture.slug, { message: "First" });
+    const row = await agentSessionRow(thread.id);
+    assert.ok(row?.eveSessionId);
+    assert.deepEqual(await historyText(row.id), []);
+    await unhooked.expire(row.eveSessionId);
+    await sendThreadMessage(quiet, fixture.workspace, { message: "Second", thread: row.id });
+    assert.deepEqual(await historyText(row.id), ["person: First", "agent: Unseen: First"]);
+  });
+
+  test("two messages racing to an ended eve session both reach the one next session", async () => {
+    const row = await startedRow("First");
+    await fake.expire(row.eveSessionId);
+    await Promise.all(
+      ["Second", "Third"].map((message) =>
+        sendThreadMessage(runtime, fixture.workspace, { message, thread: row.id }),
+      ),
+    );
+    const rotated = await agentSessionRow(row.id);
+    assert.equal(rotated?.eveSessionNumber, 2);
+    assert.equal(fake.sessionFor(row.id, 3), undefined);
+    const sent = fake.session(rotated.eveSessionId ?? "").sent.map(({ text }) => text);
+    assert.deepEqual(sent.toSorted(), ["Second", "Third"]);
+  });
+
+  test("a thread that spent its budget takes no more messages", async () => {
+    const row = await startedRow();
+    await db
+      .update(agentSession)
+      .set({ costCents: THREAD_BUDGET_CENTS })
+      .where(eq(agentSession.id, row.id));
+    await assert.rejects(
+      sendThreadMessage(runtime, fixture.workspace, { message: "More?", thread: row.id }),
+      hasCode("CONFLICT", THREAD_OUT_OF_BUDGET),
+    );
+    assert.equal(fake.session(row.eveSessionId).sent.length, 1);
+  });
+
+  test("an interrupt stops the running turn; an ended eve session has none to stop", async () => {
+    fake.respond(() => []);
     const row = await startedRow();
     await interruptThread(runtime, fixture.workspace, row.id);
-    assert.deepEqual(fake.sent(row.anthropicSessionId).at(-1), { kind: "interrupt" });
+    assert.equal(fake.session(row.eveSessionId).cancels, 1);
+    const stopped = await agentSessionRow(row.id);
+    assert.equal(stopped?.status, "idle");
+    await fake.expire(row.eveSessionId);
+    await interruptThread(runtime, fixture.workspace, row.id);
   });
 
-  test("with its plugin off, a thread takes no message or answer, as a start is refused; it still stops and goes", async () => {
+  test("with its plugin off, a thread takes no message, as a start is refused; it still stops and goes", async () => {
     const row = await startedRow();
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "copilot" });
     try {
@@ -304,19 +268,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
         sendThreadMessage(runtime, fixture.workspace, { message: "Still there?", thread: row.id }),
         off,
       );
-      await assert.rejects(
-        confirmThreadTool(runtime, fixture.workspace, {
-          result: "allow",
-          thread: row.id,
-          toolUse: "sevt_ask",
-        }),
-        off,
-      );
-      assert.deepEqual(
-        fake.sent(row.anthropicSessionId).map((event) => event.kind),
-        ["system", "message"],
-        "nothing reached the agent",
-      );
+      assert.equal(fake.session(row.eveSessionId).sent.length, 1, "nothing reached the agent");
       await interruptThread(runtime, fixture.workspace, row.id);
       await deleteThread(runtime, fixture.workspace, row.id);
       assert.equal(await codeOf(getThread(fixture.workspace, row.id)), "NOT_FOUND");
@@ -325,15 +277,8 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("a delete takes the thread away at once; it is stopped, then its session, vault and row go after the response", async () => {
+  test("a delete takes the thread away at once; its eve session ends and its row and history go after the response", async () => {
     const row = await startedRow();
-    const [credential] = fake.credentials(row.vaultId);
-    assert.ok(credential);
-    fake.emit(row.anthropicSessionId, [{ kind: "status", status: "running" }]);
-    fake.respond((_sessionId, event) =>
-      event.kind === "interrupt" ? [{ kind: "idle", stopReason: { kind: "endTurn" } }] : [],
-    );
-
     const deleted = await deleteThread(runtime, fixture.workspace, row.id);
     assert.equal(deleted.id, row.id);
     const tombstoned = await agentSessionRow(row.id);
@@ -342,15 +287,12 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     assert.ok(!listed.some((thread) => thread.id === row.id));
     assert.equal(await codeOf(getThread(fixture.workspace, row.id)), "NOT_FOUND");
     assert.equal(await codeOf(deleteThread(runtime, fixture.workspace, row.id)), "NOT_FOUND");
-    assert.equal(await authenticates(credential.token), false, "refused at once");
-    assert.ok(await fake.getSession(row.anthropicSessionId), "nothing deleted yet");
+    assert.equal(fake.session(row.eveSessionId).ended, false, "nothing ended yet");
 
-    calls.length = 0;
     await afterResponse();
-    assert.deepEqual(calls, ["sendEvents:interrupt"]);
-    assert.equal(await fake.getSession(row.anthropicSessionId), null);
-    assert.throws(() => fake.credentials(row.vaultId), { name: "AgentPlatformError" });
+    assert.equal(fake.session(row.eveSessionId).ended, true);
     assert.equal(await agentSessionRow(row.id), null);
+    assert.deepEqual(await threadHistory(row.id, null), []);
   });
 
   test("a thread is its person's own: another member neither sees nor touches it", async () => {
@@ -363,6 +305,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       await codeOf(sendThreadMessage(runtime, other, { message: "Hi", thread: row.id })),
       "NOT_FOUND",
     );
+    assert.equal(await codeOf(interruptThread(runtime, other, row.id)), "NOT_FOUND");
     assert.equal(await codeOf(deleteThread(runtime, other, row.id)), "NOT_FOUND");
     assert.equal(await codeOf(getThread(fixture.workspace, randomUUID())), "NOT_FOUND");
   });

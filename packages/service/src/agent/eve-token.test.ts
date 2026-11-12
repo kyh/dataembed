@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 
 import { z } from "zod";
 
-import { getAuth } from "../auth/auth";
+import { eveTokenAuth } from "../auth/eve-tokens";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { authFetch } from "../testing/oauth";
 import type { SignedUpPerson } from "../testing/people";
@@ -17,6 +17,7 @@ import { EVE_TOKEN_TTL_SECONDS, mintEveToken, verifyEveToken } from "./eve-token
 const creating = {
   agentSessionId: randomUUID(),
   eveSessionId: null,
+  eveSessionNumber: 1,
   model: "anthropic/claude-opus-5.5",
   organizationId: randomUUID(),
   userId: "user-1",
@@ -38,8 +39,8 @@ const partsOf = (token: string) => {
   return { header, payload, signature };
 };
 
-const signedByPlugin = async (payload: Record<string, string>) => {
-  const { token } = await getAuth().api.signJWT({ body: { payload } });
+const signedByPlugin = async (payload: Record<string, number | string>) => {
+  const { token } = await eveTokenAuth().api.signJWT({ body: { payload } });
   return token;
 };
 
@@ -55,7 +56,7 @@ describe("eve tokens", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("a token names its person, workspace, sessions and model until it expires", async () => {
+  test("a token names its person, workspace, sessions, session number and model until it expires", async () => {
     for (const subject of [creating, acting]) {
       assert.deepEqual(await verifyEveToken(await mintEveToken(subject)), { ok: true, subject });
       const nearlyExpired = Date.now() - (EVE_TOKEN_TTL_SECONDS - 30) * 1000;
@@ -98,6 +99,7 @@ describe("eve tokens", { skip: dbSuiteSkip }, () => {
   test("a token for another audience or issuer, or missing a claim, is invalid", async () => {
     const claims = {
       agentSessionId: creating.agentSessionId,
+      eveSessionNumber: creating.eveSessionNumber,
       model: creating.model,
       organizationId: creating.organizationId,
       sub: creating.userId,
@@ -108,6 +110,7 @@ describe("eve tokens", { skip: dbSuiteSkip }, () => {
       await signedByPlugin({ ...claims, iss: "someone-else" }),
       await signedByPlugin(noModel),
       await signedByPlugin({ ...claims, agentSessionId: "not-a-uuid" }),
+      await signedByPlugin({ ...claims, eveSessionNumber: 0 }),
       await signedByPlugin({ email: "someone@example.com", name: "Someone", sub: person.id }),
     ]) {
       assert.deepEqual(await verifyEveToken(token), invalid, token);

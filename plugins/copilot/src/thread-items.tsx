@@ -126,32 +126,6 @@ const ProposedValues = ({ call }: { call: ToolCall }) => {
   );
 };
 
-/** A step the agent's policy asks about (a sandbox or web tool): the person allows or denies it. */
-const ToolConfirmation = ({ call, thread }: { call: ToolCall; thread: string }) => {
-  const { orpc, slug } = useHost();
-  const confirm = useMutation(orpc.agent.confirmTool.mutationOptions());
-  const display = describeToolCall(call.name, call.input);
-  // Answered until the thread echoes it, so the card can't be answered twice.
-  const answer =
-    confirm.variables?.toolUse === call.id && !confirm.isError ? confirm.variables.result : null;
-  const respond = (result: "allow" | "deny") => {
-    confirm.mutate({ result, thread, toolUse: call.id, workspace: slug });
-  };
-  return (
-    <ApprovalCard
-      title={display.approval}
-      description="The copilot asks before it runs this."
-      icon={TOOL_ICONS[display.icon]}
-      approveLabel="Allow"
-      responding={answer === "allow" ? "approve" : answer}
-      onApprove={() => respond("allow")}
-      onDeny={() => respond("deny")}
-    >
-      <ProposedValues call={call} />
-    </ApprovalCard>
-  );
-};
-
 /** While an approved change runs, so its outcome shows when it lands. */
 const POLL_MS = 5000;
 
@@ -227,33 +201,14 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
   );
 };
 
-/** `answerable`: the turn waits on the person, so an ask is answered here; else it shows pending. */
-const CallBlockImpl = ({
-  answerable,
-  call,
-  thread,
-}: {
-  answerable: boolean;
-  call: ToolCall;
-  thread: string;
-}) => {
+const CallBlockImpl = ({ call }: { call: ToolCall }) => {
   const { step } = call;
   switch (step.kind) {
-    case "asking": {
-      return answerable ? (
-        <ToolConfirmation call={call} thread={thread} />
-      ) : (
-        <ToolRow call={call} status="pending" />
-      );
-    }
     case "held": {
       return <HeldCall approvalId={step.approvalId} call={call} />;
     }
     case "running": {
       return <ToolRow call={call} status="running" />;
-    }
-    case "denied": {
-      return <ToolRow call={call} status="denied" />;
     }
     case "done": {
       return <ToolRow call={call} status="done" result={step.result} />;

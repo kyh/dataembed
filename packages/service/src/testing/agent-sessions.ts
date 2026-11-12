@@ -3,9 +3,11 @@ import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
 
+import { recordEveFact } from "../agent/eve-agent";
 import type { AgentPlatform } from "../agent/platform";
 import type { AgentRuntime } from "../agent/runtime";
 import type { AgentRequestPrincipal } from "../orpc-context";
+import { createFakeAgentPlatform } from "./fake-agent-platform";
 
 /** Starts an agent session of `kind` acting for `userId`, as its row; returns its id. */
 export const createAgentSession = async (
@@ -16,7 +18,15 @@ export const createAgentSession = async (
   const principal: AgentSessionPrincipal = { kind: "person", userId };
   const [row] = await db
     .insert(agentSession)
-    .values({ budgetCents: 100, kind, organizationId, principal, title: "Test session", userId })
+    .values({
+      budgetCents: 100,
+      context: "",
+      kind,
+      organizationId,
+      principal,
+      title: "Test session",
+      userId,
+    })
     .returning({ id: agentSession.id });
   if (!row) {
     throw new Error("The agent session wasn't created.");
@@ -42,6 +52,14 @@ export const deferredRuntime = (platform: AgentPlatform) => {
     await Promise.all(queued.splice(0).map((task) => task()));
   };
   return { afterResponse, runtime };
+};
+
+/** A fake eve whose hooks record each fact as the agent's do, with the deferred runtime's work. */
+export const fakeEveRuntime = () => {
+  const platform = createFakeAgentPlatform();
+  const deferred = deferredRuntime(platform);
+  platform.onFact((fact) => recordEveFact(fact, deferred.runtime));
+  return { ...deferred, platform };
 };
 
 /** The copilot as a request carries it: a live session for `userId`, checked with `role`. */

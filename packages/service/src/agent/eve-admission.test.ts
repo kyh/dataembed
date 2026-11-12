@@ -16,7 +16,7 @@ import { addMember, closeTestPools, createTestWorkspace } from "../testing/works
 import type { EveRequest } from "./eve-admission";
 import { admitEveRequest } from "./eve-admission";
 import type { EveTokenSubject } from "./eve-token";
-import { EVE_TOKEN_TTL_SECONDS, mintEveToken } from "./eve-token";
+import { EVE_TOKEN_TTL_SECONDS, eveOperationId, mintEveToken } from "./eve-token";
 
 const MODEL = "anthropic/claude-opus-5.5";
 const EVE_SESSION = "wrun_A";
@@ -47,6 +47,7 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
     creating = {
       agentSessionId: await createAgentSession(fixture.organizationId, fixture.userId),
       eveSessionId: null,
+      eveSessionNumber: 1,
       model: MODEL,
       organizationId: fixture.organizationId,
       userId: fixture.userId,
@@ -62,7 +63,7 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
   test("a creation token starts its own session, as its person, with its model", async () => {
     const admission = await admitEveRequest({
       method: "POST",
-      operationId: creating.agentSessionId,
+      operationId: eveOperationId(creating.agentSessionId, 1),
       pathname: "/eve/v1/session",
       token: await mintEveToken(creating),
     });
@@ -71,6 +72,7 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
       principal: {
         attributes: {
           agentSessionId: creating.agentSessionId,
+          eveSessionNumber: "1",
           model: MODEL,
           organizationId: fixture.organizationId,
         },
@@ -114,10 +116,15 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("a creation token opens no session, and creates only under its own operationId", async () => {
+  test("a creation token opens no session, and creates only its own numbered one", async () => {
     const creationToken = await mintEveToken(creating);
     assert.equal(await refusal(request("POST", session(), creationToken)), 403);
-    for (const operationId of [null, randomUUID()]) {
+    for (const operationId of [
+      null,
+      randomUUID(),
+      creating.agentSessionId,
+      eveOperationId(creating.agentSessionId, 2),
+    ]) {
       assert.equal(
         await refusal({
           method: "POST",

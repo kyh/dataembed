@@ -1,229 +1,107 @@
-// Holds to `AgentPlatform`'s contract as the platform documents it, so a test against it holds for
-// the real one: a stream carries only what happens after it opens; an event we send streams twice
-// under one id (queued, then processed), a custom tool result once; an idle session waiting on us
-// or paused at its budget takes only settle events, and an interrupt at the budget is dropped
-// unseen; a running session can't be deleted, and a vault holds one credential per MCP server.
+// Holds to `AgentPlatform`'s contract as eve documents it, so a test against it holds for the real
+// one: a create is keyed by its operationId, so a retry answers the same session; a recorded line and
+// its facts never move, and a progress record takes a line of its own; a stream reads from its start
+// line and, following, waits until the session ends; an ended session takes nothing more, but is
+// still read. Each fact goes to the hook as eve's `*` hook gets it, after its line is saved.
 import { randomBytes } from "node:crypto";
 
-import { AgentPlatformError, sessionBudgetCents } from "../agent/platform";
-import type {
-  AgentEvent,
-  AgentPlatform,
-  AgentSession,
-  AgentSessionStatus,
-  AgentStopReason,
-  AgentUserEvent,
-  AgentWebhookEvent,
-  CreateAgentSession,
-} from "../agent/platform";
+import type { Fact, Progress } from "eve/events";
 
-type RecordedEvent = Extract<AgentEvent, { id: string }>;
-type PreviewEvent = Exclude<AgentEvent, RecordedEvent>;
-type Recording = Pick<RecordedEvent, "id" | "processedAt">;
-type Unrecorded<Event> = Event extends RecordedEvent
-  ? Omit<Event, keyof Recording> & Partial<Recording>
-  : never;
+import type { EvePrincipal } from "../agent/eve-admission";
+import { eveOperationId } from "../agent/eve-token";
+import type { AgentCaller, AgentMessage, AgentPlatform, AgentStreamEvent } from "../agent/platform";
+import { AgentPlatformError } from "../agent/platform";
 
-/** An `id` already recorded delivers that event again, as the platform's second echo does. */
-export type FakeAgentEvent = Unrecorded<RecordedEvent> | PreviewEvent;
+export interface FakeHookCall {
+  auth: EvePrincipal;
+  event: Fact;
+  eveSessionId: string;
+  position: { index: number; line: number };
+}
 
+export type FakeAgentHook = (call: FakeHookCall) => Promise<void>;
+
+/** The lines a turn records after a message reaches it. */
 export type FakeAgentScript = (
-  sessionId: string,
-  event: AgentUserEvent,
-) => readonly FakeAgentEvent[];
+  message: AgentMessage,
+  turnId: string,
+) => readonly (readonly Fact[])[];
 
-/** Token and all: the real platform never reads one back. */
-export interface FakeCredential {
-  id: string;
-  mcpServerUrl: string;
-  token: string;
+export interface FakeEveSession {
+  caller: AgentCaller;
+  /** How many cancels reached a running turn. */
+  cancels: number;
+  ended: boolean;
+  events: readonly AgentStreamEvent[];
+  sent: readonly AgentMessage[];
 }
 
 export interface FakeAgentPlatform extends AgentPlatform {
-  /** What the session was created with: its title, budget and vaults never change. */
-  created: (sessionId: string) => CreateAgentSession;
-  emit: (sessionId: string, events: readonly FakeAgentEvent[]) => void;
+  /** Records `facts` as one line, as the session's turn would. */
+  record: (sessionId: string, facts: readonly Fact[]) => Promise<void>;
+  progress: (sessionId: string, record: Progress) => void;
+  /** Ends the session as its idle timeout or an eve upgrade would. */
+  expire: (sessionId: string) => Promise<void>;
+  /** The next call fails so, whatever it is. */
+  failNext: (failure: AgentPlatformError["failure"]) => void;
+  onFact: (hook: FakeAgentHook) => void;
   respond: (script: FakeAgentScript) => void;
-  sent: (sessionId: string) => readonly AgentUserEvent[];
-  credentials: (vaultId: string) => readonly FakeCredential[];
-  signWebhook: (event: AgentWebhookEvent, signingKey: string) => { body: string; headers: Headers };
+  session: (sessionId: string) => FakeEveSession;
+  /** The eve session made for a thread's or job's `eveSessionNumber`. */
+  sessionFor: (agentSessionId: string, eveSessionNumber: number) => string | undefined;
 }
 
-interface FakeStream {
-  deliver: (event: AgentEvent) => void;
-  close: () => void;
+interface Follower {
+  wake: () => void;
 }
 
-type Pause = { kind: "requiresAction"; eventIds: Set<string> } | { kind: "budgetReached" };
-
-interface FakeSession {
-  created: CreateAgentSession;
-  session: AgentSession;
-  history: RecordedEvent[];
-  pause: Pause | null;
-  sent: AgentUserEvent[];
-  streams: Set<FakeStream>;
+interface SessionState {
+  caller: AgentCaller;
+  cancels: number;
+  ended: boolean;
+  events: AgentStreamEvent[];
+  followers: Set<Follower>;
+  lines: number;
+  sent: AgentMessage[];
+  /** The running turn, or null at rest. */
+  turnId: string | null;
 }
 
-interface FakeVault {
-  credentials: Map<string, FakeCredential>;
-}
+/** The caller as eve hands it to a hook or tool, once the channel admitted its token. */
+export const eveAuthOf = (caller: AgentCaller): EvePrincipal => ({
+  attributes: {
+    agentSessionId: caller.agentSessionId,
+    eveSessionNumber: String(caller.eveSessionNumber),
+    model: caller.model,
+    organizationId: caller.organizationId,
+  },
+  authenticator: "dataembed",
+  issuer: "dataembed",
+  principalId: caller.userId,
+  principalType: "user",
+  subject: caller.userId,
+});
 
-interface FakeDelivery {
-  body: string;
-  event: AgentWebhookEvent;
-  signature: string;
-}
-
-const STATUS_OF: Readonly<Record<"rescheduled" | "running" | "terminated", AgentSessionStatus>> = {
-  rescheduled: "rescheduling",
-  running: "running",
-  terminated: "terminated",
-};
-
-const isPreview = (event: AgentEvent | FakeAgentEvent): event is PreviewEvent =>
-  event.kind === "previewStart" || event.kind === "previewDelta";
-
-const isSettle = (event: AgentUserEvent) => event.kind !== "message" && event.kind !== "system";
-
-const signatureOf = (signingKey: string) => `v1,fake-${signingKey}`;
-
-/** As the real platform gives it: later, with a failure as the rejection. */
-const answer = <T>(work: () => T): Promise<T> => {
-  try {
-    return Promise.resolve(work());
-  } catch (error) {
-    return Promise.reject(error);
-  }
-};
-
-const echoOf = (event: AgentUserEvent): Unrecorded<RecordedEvent> => {
-  switch (event.kind) {
-    case "message": {
-      return { kind: "userMessage", text: event.text };
-    }
-    case "system": {
-      return { kind: "systemMessage", text: event.text };
-    }
-    case "interrupt": {
-      return { kind: "other", type: "user.interrupt" };
-    }
-    case "toolConfirmation": {
-      return { kind: "toolConfirmation", result: event.result, toolUseId: event.toolUseId };
-    }
-    case "customToolResult": {
-      return {
-        isError: event.isError,
-        kind: "toolResult",
-        text: event.text,
-        toolUseId: event.toolUseId,
-      };
-    }
-    default: {
-      const unknownEvent: never = event;
-      return unknownEvent;
-    }
-  }
-};
-
-const pauseOf = (reason: AgentStopReason): Pause | null => {
-  switch (reason.kind) {
-    case "requiresAction": {
-      return { eventIds: new Set(reason.eventIds), kind: "requiresAction" };
-    }
-    case "budgetReached": {
-      return { kind: "budgetReached" };
-    }
-    default: {
-      return null;
-    }
-  }
-};
-
-const settle = (fake: FakeSession, event: AgentEvent) => {
-  switch (event.kind) {
-    case "status": {
-      fake.session.status = STATUS_OF[event.status];
-      fake.pause = null;
-      break;
-    }
-    case "idle": {
-      fake.session.status = "idle";
-      fake.pause = pauseOf(event.stopReason);
-      break;
-    }
-    case "usage": {
-      fake.session.costCents = event.costCents;
-      break;
-    }
-    default: {
-      break;
-    }
-  }
-};
-
-const resolve = (fake: FakeSession, event: AgentUserEvent) => {
-  const { pause } = fake;
-  if (pause?.kind !== "requiresAction") {
-    return;
-  }
-  if (event.kind === "toolConfirmation" || event.kind === "customToolResult") {
-    pause.eventIds.delete(event.toolUseId);
-  }
-  if (event.kind === "interrupt" || pause.eventIds.size === 0) {
-    fake.pause = null;
-  }
-};
-
-const subscribe = (
-  fake: FakeSession,
-  signal: AbortSignal | undefined,
-): AsyncIterable<AgentEvent> => {
-  const queue: AgentEvent[] = [];
-  let arrived = Promise.withResolvers<null>();
-  let closed = signal?.aborted ?? false;
-  const stream: FakeStream = {
-    close: () => {
-      closed = true;
-      fake.streams.delete(stream);
-      signal?.removeEventListener("abort", stream.close);
-      arrived.resolve(null);
+/** An agent message and the turn's settle: what a turn that answers in words records. */
+export const replyLines = (text: string, turnId: string): readonly (readonly Fact[])[] => [
+  [
+    {
+      data: { kind: "text", partId: `part_${turnId}`, phase: "reply", value: text },
+      scope: { turnId },
+      type: "content.completed",
     },
-    deliver: (event) => {
-      queue.push(event);
-      arrived.resolve(null);
-    },
-  };
-  if (!closed) {
-    fake.streams.add(stream);
-    signal?.addEventListener("abort", stream.close, { once: true });
-  }
-  return (async function* liveEvents() {
-    try {
-      for (;;) {
-        const next = queue.shift();
-        if (next) {
-          yield next;
-        } else if (closed) {
-          return;
-        } else {
-          await arrived.promise;
-          arrived = Promise.withResolvers<null>();
-        }
-      }
-    } finally {
-      stream.close();
-    }
-  })();
-};
+  ],
+  [{ data: { outcome: "completed", turnId }, type: "turn.settled" }],
+];
 
 export const createFakeAgentPlatform = (): FakeAgentPlatform => {
-  const sessions = new Map<string, FakeSession>();
-  const vaults = new Map<string, FakeVault>();
-  const deliveries = new Map<string, FakeDelivery>();
+  const sessions = new Map<string, SessionState>();
+  const byOperation = new Map<string, string>();
+  let hook: FakeAgentHook | null = null;
   let script: FakeAgentScript | null = null;
-  // Rows store a session's id under a unique key, and test files share a database: each fake's
-  // ids are its own, as the platform's are.
+  let failure: AgentPlatformError["failure"] | null = null;
+  // Rows store an eve session's id under a unique key, and test files share a database: each
+  // fake's ids are its own, as eve's are.
   const instance = randomBytes(4).toString("hex");
   let lastId = 0;
   const nextId = (prefix: string) => {
@@ -231,213 +109,208 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
     return `${prefix}_fake${instance}_${lastId}`;
   };
 
-  const sessionOf = (sessionId: string) => {
-    const fake = sessions.get(sessionId);
-    if (!fake) {
-      throw new AgentPlatformError("notFound", `No session ${sessionId}`);
-    }
-    return fake;
-  };
-
-  const vaultOf = (vaultId: string) => {
-    const fake = vaults.get(vaultId);
-    if (!fake) {
-      throw new AgentPlatformError("notFound", `No vault ${vaultId}`);
-    }
-    return fake;
-  };
-
-  const publish = (fake: FakeSession, event: AgentEvent) => {
-    settle(fake, event);
-    for (const stream of fake.streams) {
-      stream.deliver(event);
+  const failing = () => {
+    if (failure !== null) {
+      const failed = failure;
+      failure = null;
+      throw new AgentPlatformError(failed, `The fake failed this call (${failed}).`);
     }
   };
 
-  const record = (fake: FakeSession, produced: Unrecorded<RecordedEvent>): RecordedEvent => {
-    const event: RecordedEvent = {
-      ...produced,
-      id: produced.id ?? nextId("sevt"),
-      processedAt:
-        produced.processedAt === undefined ? new Date().toISOString() : produced.processedAt,
-    };
-    const kept = fake.history.findIndex(({ id }) => id === event.id);
-    if (kept === -1) {
-      fake.history.push(event);
-    } else {
-      fake.history[kept] = event;
+  const stateOf = (sessionId: string) => {
+    const state = sessions.get(sessionId);
+    if (!state) {
+      throw new AgentPlatformError("ended", `No session ${sessionId}`);
     }
-    publish(fake, event);
-    return event;
+    return state;
   };
 
-  const play = (fake: FakeSession, events: readonly FakeAgentEvent[]) => {
-    for (const event of events) {
-      if (isPreview(event)) {
-        publish(fake, event);
-      } else {
-        record(fake, event);
+  const live = (sessionId: string) => {
+    const state = stateOf(sessionId);
+    if (state.ended) {
+      throw new AgentPlatformError("ended", `Session ${sessionId} has ended`);
+    }
+    return state;
+  };
+
+  const wake = (state: SessionState) => {
+    for (const follower of state.followers) {
+      follower.wake();
+    }
+  };
+
+  const record = async (sessionId: string, facts: readonly Fact[]) => {
+    const state = stateOf(sessionId);
+    const line = state.lines;
+    state.lines += 1;
+    const at = new Date().toISOString();
+    for (const [index, fact] of facts.entries()) {
+      if (fact.type === "turn.started") {
+        state.turnId = fact.data.turnId;
+      } else if (fact.type === "turn.settled") {
+        state.turnId = null;
+      } else if (fact.type === "session.ended") {
+        state.ended = true;
       }
+      state.events.push({ ...fact, meta: { at, position: { index, line } } });
+    }
+    wake(state);
+    for (const [index, event] of facts.entries()) {
+      await hook?.({
+        auth: eveAuthOf(state.caller),
+        eveSessionId: sessionId,
+        event,
+        position: { index, line },
+      });
     }
   };
 
-  const echo = (fake: FakeSession, event: AgentUserEvent): string => {
-    if (event.kind === "interrupt" && fake.pause?.kind === "budgetReached") {
-      return nextId("sevt");
+  const deliver = async (sessionId: string, message: AgentMessage) => {
+    const state = live(sessionId);
+    state.sent.push(message);
+    const steering = state.turnId;
+    const turnId = steering ?? nextId("turn");
+    const deliveryId = nextId("dlv");
+    const consumed: Fact = {
+      data: { deliveryId, parts: [{ kind: "text", text: message.text }], turnId },
+      type: "delivery.consumed",
+    };
+    const started: Fact = {
+      data: { cause: { deliveryId }, follows: null, turnId },
+      type: "turn.started",
+    };
+    await record(sessionId, steering === null ? [started, consumed] : [consumed]);
+    for (const facts of script?.(message, turnId) ?? []) {
+      await record(sessionId, facts);
     }
-    const produced = echoOf(event);
-    if (event.kind === "customToolResult") {
-      return record(fake, produced).id;
-    }
-    const { id } = record(fake, { ...produced, processedAt: null });
-    record(fake, { ...produced, id });
-    return id;
+  };
+
+  const end = async (sessionId: string) => {
+    await record(sessionId, [{ data: { outcome: "completed" }, type: "session.ended" }]);
   };
 
   return {
-    createSession: (input) =>
-      answer(() => {
-        sessionBudgetCents(input.budgetCents);
-        const session: AgentSession = {
-          archivedAt: null,
-          costCents: null,
-          id: nextId("sesn"),
-          status: "idle",
-        };
-        sessions.set(session.id, {
-          created: { ...input, vaultIds: [...input.vaultIds] },
-          history: [],
-          pause: null,
-          sent: [],
-          session,
-          streams: new Set(),
-        });
-        return { ...session };
-      }),
-
-    createVault: () =>
-      answer(() => {
-        const id = nextId("vlt");
-        vaults.set(id, { credentials: new Map() });
-        return id;
-      }),
-
-    created: (sessionId) => ({ ...sessionOf(sessionId).created }),
-
-    credentials: (vaultId) =>
-      [...vaultOf(vaultId).credentials.values()].map((credential) => ({ ...credential })),
-
-    deleteSession: (sessionId) =>
-      answer(() => {
-        const fake = sessions.get(sessionId);
-        if (!fake) {
-          return "gone";
-        }
-        if (fake.session.status === "running") {
-          throw new AgentPlatformError("conflict", `Session ${sessionId} is running`);
-        }
-        sessions.delete(sessionId);
-        for (const stream of fake.streams) {
-          stream.close();
-        }
-        return "deleted";
-      }),
-
-    deleteVault: (vaultId) => answer(() => (vaults.delete(vaultId) ? "deleted" : "gone")),
-
-    emit: (sessionId, events) => {
-      play(sessionOf(sessionId), events);
+    cancel: async (_caller, sessionId) => {
+      failing();
+      const state = live(sessionId);
+      if (state.turnId !== null) {
+        state.cancels += 1;
+        await record(sessionId, [
+          { data: { outcome: "cancelled", turnId: state.turnId }, type: "turn.settled" },
+        ]);
+      }
     },
 
-    getSession: (sessionId) =>
-      answer(() => {
-        const fake = sessions.get(sessionId);
-        return fake ? { ...fake.session } : null;
-      }),
-
-    async *listEvents(sessionId, options) {
-      const history = [...sessionOf(sessionId).history];
-      yield* options?.order === "desc" ? history.toReversed() : history;
+    createSession: async (caller, message) => {
+      failing();
+      const operationId = eveOperationId(caller.agentSessionId, caller.eveSessionNumber);
+      const made = byOperation.get(operationId);
+      if (made !== undefined) {
+        return made;
+      }
+      const sessionId = nextId("sess");
+      byOperation.set(operationId, sessionId);
+      sessions.set(sessionId, {
+        caller,
+        cancels: 0,
+        ended: false,
+        events: [],
+        followers: new Set(),
+        lines: 0,
+        sent: [],
+        turnId: null,
+      });
+      await record(sessionId, [{ data: {}, type: "session.started" }]);
+      await deliver(sessionId, message);
+      return sessionId;
     },
 
-    putCredential: (vaultId, input) =>
-      answer(() => {
-        const { credentials } = vaultOf(vaultId);
-        for (const credential of credentials.values()) {
-          if (credential.mcpServerUrl === input.mcpServerUrl) {
-            throw new AgentPlatformError(
-              "conflict",
-              `Vault ${vaultId} has a credential for ${input.mcpServerUrl}`,
-            );
-          }
-        }
-        const id = nextId("vcrd");
-        credentials.set(id, { id, mcpServerUrl: input.mcpServerUrl, token: input.token });
-        return id;
-      }),
+    end: async (_caller, sessionId) => {
+      failing();
+      const state = sessions.get(sessionId);
+      if (!state || state.ended) {
+        return "gone";
+      }
+      await end(sessionId);
+      return "ended";
+    },
+
+    expire: end,
+
+    failNext: (next) => {
+      failure = next;
+    },
+
+    onFact: (next) => {
+      hook = next;
+    },
+
+    progress: (sessionId, progress) => {
+      const state = live(sessionId);
+      const line = state.lines;
+      state.lines += 1;
+      state.events.push({
+        ...progress,
+        meta: { at: new Date().toISOString(), position: { index: 0, line } },
+      });
+      wake(state);
+    },
+
+    record,
 
     respond: (next) => {
       script = next;
     },
 
-    sendEvents: (sessionId, events) =>
-      answer(() => {
-        const fake = sessionOf(sessionId);
-        if (fake.pause !== null && !events.every(isSettle)) {
-          throw new AgentPlatformError(
-            "rejected",
-            `Session ${sessionId} is paused (${fake.pause.kind}): it takes only settle events`,
-          );
-        }
-        return events.map((event) => {
-          fake.sent.push(event);
-          const id = echo(fake, event);
-          resolve(fake, event);
-          if (script) {
-            play(fake, script(sessionId, event));
-          }
-          return id;
-        });
-      }),
+    send: async (_caller, sessionId, message) => {
+      failing();
+      await deliver(sessionId, message);
+    },
 
-    sent: (sessionId) => [...sessionOf(sessionId).sent],
-
-    signWebhook: (event, signingKey) => {
-      const body = JSON.stringify(event);
-      const signature = signatureOf(signingKey);
-      deliveries.set(event.id, { body, event: { ...event }, signature });
+    session: (sessionId) => {
+      const state = stateOf(sessionId);
       return {
-        body,
-        headers: new Headers({
-          "webhook-id": event.id,
-          "webhook-signature": signature,
-          "webhook-timestamp": String(Math.floor(Date.now() / 1000)),
-        }),
+        caller: state.caller,
+        cancels: state.cancels,
+        ended: state.ended,
+        events: [...state.events],
+        sent: [...state.sent],
       };
     },
 
-    streamEvents: (sessionId, options) =>
-      answer(() => subscribe(sessionOf(sessionId), options?.signal)),
+    sessionFor: (agentSessionId, eveSessionNumber) =>
+      byOperation.get(eveOperationId(agentSessionId, eveSessionNumber)),
 
-    unwrapWebhook: (body, headers, signingKey) => {
-      const delivery = deliveries.get(headers.get("webhook-id") ?? "");
-      if (
-        delivery?.body !== body ||
-        headers.get("webhook-signature") !== signatureOf(signingKey) ||
-        delivery.signature !== signatureOf(signingKey)
-      ) {
-        return null;
-      }
-      return { ...delivery.event };
-    },
-
-    updateCredential: (vaultId, credentialId, token) =>
-      answer(() => {
-        const credential = vaultOf(vaultId).credentials.get(credentialId);
-        if (!credential) {
-          throw new AgentPlatformError("notFound", `No credential ${credentialId} in ${vaultId}`);
+    stream: (_caller, sessionId, { follow = true, signal, startIndex = 0 } = {}) => ({
+      [Symbol.asyncIterator]: async function* events() {
+        failing();
+        const state = stateOf(sessionId);
+        const first = startIndex < 0 ? Math.max(0, state.lines + startIndex) : startIndex;
+        let next = state.events.findIndex((event) => event.meta.position.line >= first);
+        next = next === -1 ? state.events.length : next;
+        let arrived = Promise.withResolvers<null>();
+        const follower: Follower = { wake: () => arrived.resolve(null) };
+        const stop = () => follower.wake();
+        state.followers.add(follower);
+        signal?.addEventListener("abort", stop, { once: true });
+        try {
+          for (;;) {
+            const event = state.events[next];
+            if (event !== undefined) {
+              next += 1;
+              yield event;
+            } else if (!follow || state.ended || signal?.aborted) {
+              return;
+            } else {
+              await arrived.promise;
+              arrived = Promise.withResolvers<null>();
+            }
+          }
+        } finally {
+          state.followers.delete(follower);
+          signal?.removeEventListener("abort", stop);
         }
-        credential.token = token;
-      }),
+      },
+    }),
   };
 };

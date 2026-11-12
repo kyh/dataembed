@@ -101,8 +101,8 @@ jobs:
       POSTGRES_URL: *postgres-url
       DATA_SOURCE_ALLOW_PRIVATE_HOSTS: "true"
       SAMPLE_DATABASE_URL: *sample-url
-      # Only `next dev` runs on the in-memory agent: the AI check expects AI off here regardless.
-      AGENT_PLATFORM_FAKE: "true"
+      # Only `next dev` runs on the mock model: the AI check expects AI off here regardless.
+      AGENT_MOCK_MODEL: "true"
       OPERATOR_EMAILS: runtime-operator@dataembed.local
       # Not the default, which would still answer if it never reached the build.
       PORT: 3100
@@ -220,9 +220,9 @@ jobs:
         run: pnpm -F @repo/web mcp:e2e
 
       # A server reads these as it starts, and the e2e above expects neither: AI off, sign-up open.
-      - name: Restart the dev server invite-only, AI on the in-memory agent
+      - name: Restart the dev server invite-only, AI on the mock model
         env: &dev-agent-invite-only
-          AGENT_PLATFORM_FAKE: "true"
+          AGENT_MOCK_MODEL: "true"
           OPERATOR_EMAILS: runtime-operator@dataembed.local
         run: |
           pkill -f "next dev" || true

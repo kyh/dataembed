@@ -5,7 +5,6 @@ import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 
-import { isAgentToken } from "./agent/agent-token";
 import type { ApiKeyPrincipal } from "./api-keys/api-key-auth";
 import { authenticateApiKey, bearerToken, isApiKeyToken } from "./api-keys/api-key-auth";
 import type { Session } from "./auth/auth";
@@ -76,9 +75,6 @@ const notForThisApi = (token: string) =>
 const bearerPrincipal = async (token: string): Promise<RequestPrincipal> => {
   if (isOAuthToken(token)) {
     return { kind: "rejected", message: notForThisApi("OAuth access token") };
-  }
-  if (isAgentToken(token)) {
-    return { kind: "rejected", message: notForThisApi("agent token") };
   }
   if (!isApiKeyToken(token)) {
     return { kind: "rejected", message: NOT_AN_API_KEY };

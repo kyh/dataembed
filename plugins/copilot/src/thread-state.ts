@@ -7,17 +7,14 @@ import type { JsonObject } from "@repo/contract/crm/value-schema";
 
 // The copilot panel's one view machine: the relay's events, its connection and the person's own
 // send fold into one state, and `threadPhase` alone decides what that state means for the panel
-// (which of ended, lost, opening and the turn wins). Folding an event again changes nothing, since
+// (which of lost, opening and the turn wins). Folding an event again changes nothing, since
 // a reconnect may resend some, and the agent's message replaces the text its deltas built. A reply
 // streams only from a start seen on this connection: a reconnect replays no delta, so a reply begun
 // before it would show from its middle, and waits for its message instead.
 
-/** Where a call stands. Denied, done, failed and held are final: no later event moves them. */
+/** Where a call stands. Done, failed and held are final: no later event moves them. */
 export type ToolCallStep =
-  /** A sandbox or web tool the agent's policy asks the person about. */
-  | { kind: "asking" }
   | { kind: "running" }
-  | { kind: "denied" }
   | { kind: "done"; result: string }
   | { kind: "failed"; result: string }
   /** Didn't run: it can't be undone, so it waits for an owner or admin. */
@@ -36,18 +33,16 @@ export type ThreadItem =
       id: string;
       kind: "message";
       role: "agent" | "person";
-      /** The agent's message as it is written, block by block; the message replaces them. */
-      streaming: readonly string[] | null;
+      /** The agent's message as it is written; the message replaces it. */
+      streaming: string | null;
       text: string;
     }
   | { call: ToolCall; id: string; kind: "tool" };
 
-/** Ended is terminal: no later status moves it. */
 export type Turn =
   | { kind: "unknown" }
   | { kind: "running" }
-  | { kind: "idle"; stopReason: ThreadStopReason }
-  | { kind: "ended" };
+  | { kind: "idle"; stopReason: ThreadStopReason };
 
 /** `opening` until the history is replayed; `lost` once the browser stopped trying. */
 export type Stream = "opening" | "live" | "reconnecting" | "lost";
@@ -90,10 +85,8 @@ export type ThreadPhase =
   | { kind: "opening" }
   | { kind: "lost" }
   | { kind: "working"; showing: "reconnecting" | "reply" | "thinking" }
-  | { kind: "waitingForPerson" }
   | { kind: "ready" }
   | { kind: "failed"; message: string }
-  | { error: string | null; kind: "ended" }
   | { kind: "outOfBudget" };
 
 const replaced = (
@@ -122,7 +115,7 @@ const withStart = (state: ThreadState, messageId: string): ThreadState => {
     id: messageId,
     kind: "message",
     role: "agent",
-    streaming: [],
+    streaming: "",
     text: "",
   };
   return { ...state, items: [...state.items, message] };
@@ -130,41 +123,26 @@ const withStart = (state: ThreadState, messageId: string): ThreadState => {
 
 const withDelta = (
   state: ThreadState,
-  { index, messageId, text }: Extract<ThreadEvent, { kind: "textDelta" }>,
+  { messageId, text }: Extract<ThreadEvent, { kind: "textDelta" }>,
 ): ThreadState => {
   const current = state.items.find((item) => item.id === messageId);
   if (current?.kind !== "message" || current.streaming === null) {
     return state;
   }
-  const blocks = [...current.streaming];
-  blocks[index] = `${blocks[index] ?? ""}${text}`;
-  const streaming = Array.from(blocks, (block) => block ?? "");
+  const streaming = `${current.streaming}${text}`;
   return {
     ...state,
-    items: replaced(state.items, messageId, () => ({
-      ...current,
-      streaming,
-      text: streaming.join(""),
-    })),
+    items: replaced(state.items, messageId, () => ({ ...current, streaming, text: streaming })),
   };
 };
 
-type StepEvent = Extract<
-  ThreadEvent,
-  { kind: "approvalPending" | "toolConfirmation" | "toolResult" }
->;
+type StepEvent = Extract<ThreadEvent, { kind: "approvalPending" | "toolResult" }>;
 
 const stepAfter = (step: ToolCallStep, event: StepEvent): ToolCallStep => {
-  if (step.kind !== "asking" && step.kind !== "running") {
+  if (step.kind !== "running") {
     return step;
   }
   switch (event.kind) {
-    case "toolConfirmation": {
-      if (step.kind === "running") {
-        return step;
-      }
-      return event.result === "allow" ? { kind: "running" } : { kind: "denied" };
-    }
     case "toolResult": {
       return { kind: event.isError ? "failed" : "done", result: event.summary };
     }
@@ -192,9 +170,6 @@ const withStatus = (
   state: ThreadState,
   event: Extract<ThreadEvent, { kind: "status" }>,
 ): ThreadState => {
-  if (state.turn.kind === "ended") {
-    return state;
-  }
   switch (event.status) {
     case "running": {
       return { ...state, error: null, turn: { kind: "running" } };
@@ -205,9 +180,6 @@ const withStatus = (
         items: settled(state.items),
         turn: { kind: "idle", stopReason: event.stopReason },
       };
-    }
-    case "ended": {
-      return { ...state, items: settled(state.items), turn: { kind: "ended" } };
     }
     default: {
       throw event satisfies never;
@@ -250,7 +222,7 @@ const withToolUse = (
     input: event.input,
     name: event.name,
     runner: event.runner,
-    step: { kind: event.awaitingConfirmation ? "asking" : "running" },
+    step: { kind: "running" },
   };
   return { ...state, items: [...state.items, { call, id: event.id, kind: "tool" }] };
 };
@@ -270,8 +242,7 @@ export const threadReducer = (state: ThreadState, action: ThreadAction): ThreadS
       return withToolUse(state, action);
     }
     case "toolResult":
-    case "approvalPending":
-    case "toolConfirmation": {
+    case "approvalPending": {
       return withCall(state, action.toolUseId, (call) => ({
         ...call,
         step: stepAfter(call.step, action),
@@ -309,7 +280,6 @@ export const threadReducer = (state: ThreadState, action: ThreadAction): ThreadS
 
 const STOPPED = {
   other: "The copilot stopped. Send a message to go on.",
-  refusal: "The copilot declined to go on. Send a message to try something else.",
   retriesExhausted: "The copilot gave up after several tries. Send a message to try again.",
 } as const;
 
@@ -325,15 +295,9 @@ const showingWhileWorking = ({ items, stream }: ThreadState) => {
   return stream === "reconnecting" ? "reconnecting" : "thinking";
 };
 
-const asksPerson = ({ items }: ThreadState) =>
-  items.some((item) => item.kind === "tool" && item.call.step.kind === "asking");
-
-/** Ended wins, then a lost or opening stream, then the turn. */
+/** A lost or opening stream wins, then the turn. */
 export const threadPhase = (state: ThreadState): ThreadPhase => {
   const { error, stream, turn } = state;
-  if (turn.kind === "ended") {
-    return { error, kind: "ended" };
-  }
   if (stream === "lost" || stream === "opening") {
     return { kind: stream };
   }
@@ -346,11 +310,6 @@ export const threadPhase = (state: ThreadState): ThreadPhase => {
     }
     case "idle": {
       switch (turn.stopReason) {
-        case "requiresAction": {
-          return asksPerson(state)
-            ? { kind: "waitingForPerson" }
-            : { kind: "working", showing: showingWhileWorking(state) };
-        }
         case "budgetReached": {
           return { kind: "outOfBudget" };
         }
@@ -358,7 +317,6 @@ export const threadPhase = (state: ThreadState): ThreadPhase => {
           return error === null ? { kind: "ready" } : { kind: "failed", message: error };
         }
         case "retriesExhausted":
-        case "refusal":
         case "other": {
           return { kind: "failed", message: error ?? STOPPED[turn.stopReason] };
         }

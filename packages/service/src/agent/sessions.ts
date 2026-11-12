@@ -1,12 +1,12 @@
-// Work that resumes a session rotates its token first, so an hour idle never leaves it unable to act.
+// A thread runs on one eve session at a time. When that one has ended (idle too long, or stranded
+// by an eve upgrade), its next message starts the next, its messages carried over (`eve-agent.ts`).
 import type {
   AgentThread,
-  ConfirmThreadToolInput,
   SendThreadMessageInput,
   StartThreadInput,
 } from "@repo/contract/agent/agent-schema";
 import { displayName } from "@repo/contract/workspace/display-name";
-import { and, desc, eq, isNull } from "@repo/db";
+import { and, desc, eq, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
 
@@ -14,14 +14,14 @@ import { conflict, notFound, preconditionFailed } from "../crm/errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { THREAD_BUDGET_CENTS } from "./budgets";
 import { launchSession } from "./launch";
-import type { AgentPlatform, AgentUserEvent } from "./platform";
-import { AgentPlatformError, agentPlatformClientError } from "./platform";
+import type { AgentMessage, AgentPlatform } from "./platform";
+import { AgentPlatformError, agentPlatformClientError, isSessionEnded } from "./platform";
 import { retireSessions } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
-import { requireRuntime, rotateSessionToken } from "./runtime";
+import { requireCaller, requireRuntime } from "./runtime";
 import { sessionPluginOff } from "./session-principal";
-import { markResumed } from "./session-state";
-import { withPageContext } from "./thread-events";
+import { markRotated } from "./session-state";
+import { archiveEveSession } from "./thread-archive";
 
 const MAX_TITLE_CHARS = 80;
 const MAX_THREADS_LISTED = 100;
@@ -33,32 +33,10 @@ const toThread = (row: AgentSessionRow): AgentThread => ({
   updatedAt: row.updatedAt.toISOString(),
 });
 
-export const THREAD_ENDED = "This thread has ended. Start a new one.";
+export const THREAD_OUT_OF_BUDGET = "This thread has spent its budget. Start a new one.";
 
-/** A refusal of the session's state (paused, ended) is the person's to act on, worded for them. */
-const platformFailure = (cause: unknown) => {
-  if (!(cause instanceof AgentPlatformError)) {
-    return cause;
-  }
-  switch (cause.failure) {
-    case "rejected": {
-      return conflict(
-        "The copilot can't take that now: it waits for you to allow or deny a step, or this thread has spent its budget.",
-      );
-    }
-    case "conflict":
-    case "notFound": {
-      return conflict(THREAD_ENDED);
-    }
-    case "unauthorized":
-    case "unavailable": {
-      return agentPlatformClientError(cause);
-    }
-    default: {
-      throw cause.failure satisfies never;
-    }
-  }
-};
+const platformFailure = (cause: unknown) =>
+  cause instanceof AgentPlatformError ? agentPlatformClientError(cause) : cause;
 
 const throwingPlatformFailures = async <T>(work: () => Promise<T>): Promise<T> => {
   try {
@@ -87,13 +65,6 @@ export const ownThread = async (workspace: WorkspaceContext, threadId: string) =
   return row;
 };
 
-export const platformSessionOf = (row: Pick<AgentSessionRow, "anthropicSessionId">) => {
-  if (row.anthropicSessionId === null) {
-    throw conflict("This thread never started. Start a new one.");
-  }
-  return row.anthropicSessionId;
-};
-
 export const startThread = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
@@ -105,7 +76,8 @@ export const startThread = async (
     context: [
       `This session is a copilot conversation in dataembed's side panel, with ${workspace.actor.name} (${workspace.role} of the workspace "${slug}"). You act for them, with what their role allows.`,
     ],
-    message: withPageContext(input.message, input.context),
+    message: input.message,
+    pageContext: input.context,
     principal: { kind: "person", userId: workspace.userId },
     values: {
       budgetCents: THREAD_BUDGET_CENTS,
@@ -116,25 +88,62 @@ export const startThread = async (
   return toThread(row);
 };
 
-const resume = async (
-  platform: AgentPlatform,
-  row: AgentSessionRow,
-  events: readonly AgentUserEvent[],
-) => {
-  const sessionId = platformSessionOf(row);
-  // Rotating an ended session's token is harmless, so it doesn't wait for the read.
-  const [pluginOff, session] = await Promise.all([
-    sessionPluginOff(row.organizationId, row.kind),
-    platform.getSession(sessionId),
-    rotateSessionToken(platform, row),
-  ]);
-  if (pluginOff !== null) {
-    throw preconditionFailed(pluginOff);
+/** What the ended session recorded that its hooks didn't: a stranded one is still readable. */
+const archiveLeft = async (platform: AgentPlatform, row: AgentSessionRow, eveSessionId: string) => {
+  try {
+    await archiveEveSession(platform, requireCaller(row), eveSessionId);
+  } catch (error) {
+    if (!isSessionEnded(error)) {
+      console.error(
+        `[agent] couldn't archive thread ${row.id}'s eve session ${eveSessionId}`,
+        error,
+      );
+    }
   }
-  if (session === null || session.archivedAt !== null || session.status === "terminated") {
-    throw conflict(THREAD_ENDED);
+};
+
+/**
+ * One message at a time starts a thread's next eve session: eve answers a repeated create with the
+ * session it made, without that message, and creates that race may even get different ids. The
+ * lock is the transaction's own, so the new session's hooks, writing the row, never wait on it.
+ */
+const rotate = (platform: AgentPlatform, ended: AgentSessionRow, message: AgentMessage) =>
+  db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${ended.id}))`);
+    const row = await tx.query.agentSession.findFirst({ where: { id: ended.id } });
+    if (!row || row.deletedAt !== null) {
+      throw notFound("No such thread.");
+    }
+    if (row.eveSessionNumber !== ended.eveSessionNumber && row.eveSessionId !== null) {
+      await platform.send(requireCaller(row), row.eveSessionId, message);
+      return row;
+    }
+    if (row.eveSessionId !== null) {
+      await archiveLeft(platform, row, row.eveSessionId);
+    }
+    const next = { ...row, eveSessionNumber: row.eveSessionNumber + 1 };
+    const rotated = await markRotated(
+      row,
+      await platform.createSession(requireCaller(next), message),
+    );
+    if (rotated === null) {
+      throw notFound("No such thread.");
+    }
+    return rotated;
+  });
+
+const deliver = async (platform: AgentPlatform, row: AgentSessionRow, message: AgentMessage) => {
+  if (row.eveSessionId !== null) {
+    try {
+      await platform.send(requireCaller(row), row.eveSessionId, message);
+      return row;
+    } catch (error) {
+      if (!isSessionEnded(error)) {
+        throw error;
+      }
+    }
   }
-  await platform.sendEvents(sessionId, events);
+  return rotate(platform, row, message);
 };
 
 export const sendThreadMessage = async (
@@ -144,34 +153,20 @@ export const sendThreadMessage = async (
 ) => {
   const { platform } = requireRuntime(runtime);
   const row = await ownThread(workspace, input.thread);
-  await throwingPlatformFailures(() =>
-    resume(platform, row, [
-      { kind: "message", text: withPageContext(input.message, input.context) },
-    ]),
+  const pluginOff = await sessionPluginOff(row.organizationId, row.kind);
+  if (pluginOff !== null) {
+    throw preconditionFailed(pluginOff);
+  }
+  if (row.costCents >= row.budgetCents) {
+    throw conflict(THREAD_OUT_OF_BUDGET);
+  }
+  const delivered = await throwingPlatformFailures(() =>
+    deliver(platform, row, { pageContext: input.context, text: input.message }),
   );
-  return toThread(await markResumed(row));
+  return toThread(delivered);
 };
 
-export const confirmThreadTool = async (
-  runtime: AgentRuntime | null,
-  workspace: WorkspaceContext,
-  input: ConfirmThreadToolInput,
-) => {
-  const { platform } = requireRuntime(runtime);
-  const row = await ownThread(workspace, input.thread);
-  const confirmation: AgentUserEvent =
-    input.result === "allow"
-      ? { kind: "toolConfirmation", result: "allow", toolUseId: input.toolUse }
-      : {
-          denyMessage: input.denyMessage,
-          kind: "toolConfirmation",
-          result: "deny",
-          toolUseId: input.toolUse,
-        };
-  await throwingPlatformFailures(() => resume(platform, row, [confirmation]));
-  return toThread(await markResumed(row));
-};
-
+/** An ended session has no turn to stop. */
 export const interruptThread = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
@@ -179,9 +174,18 @@ export const interruptThread = async (
 ) => {
   const { platform } = requireRuntime(runtime);
   const row = await ownThread(workspace, threadId);
-  await throwingPlatformFailures(() =>
-    platform.sendEvents(platformSessionOf(row), [{ kind: "interrupt" }]),
-  );
+  const { eveSessionId } = row;
+  if (eveSessionId !== null) {
+    await throwingPlatformFailures(async () => {
+      try {
+        await platform.cancel(requireCaller(row), eveSessionId);
+      } catch (error) {
+        if (!isSessionEnded(error)) {
+          throw error;
+        }
+      }
+    });
+  }
   return toThread(row);
 };
 
