@@ -12,7 +12,7 @@ Dataembed is a CRM on top of a **Postgres database**: yours, or a sample one to 
 - **Dataembed stores only configuration and activity**: the connection, the objects and fields it read from your tables, views, layouts, plugins and the log of changes. The rows stay in your database.
 - **Layers.** A view or a page layout is its defaults, then **Everyone**'s changes, then yours (**Just me**). You change your own; an owner or admin saves a change for everyone. A workspace plugin is its maker's own the same way until saved for everyone.
 - **One API** sits under the app, the copilot, the MCP server and the JSON API: the same permissions, validation and activity log for people and agents.
-- **Agents.** The copilot runs on Claude Managed Agents (Claude Opus 5.5) and reaches the workspace only over MCP, like any agent you bring. A change that can't be undone waits for an owner or admin to approve it.
+- **Agents.** The copilot runs on Claude Opus 5.5, or the model your admins pick, and reaches the workspace only through the tools any agent you bring gets over MCP. A change that can't be undone waits for an owner or admin to approve it.
 
 ## Where to go next
 

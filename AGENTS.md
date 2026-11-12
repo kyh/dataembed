@@ -96,10 +96,11 @@ RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks   # --only
 
 The suite reads the server's `POSTGRES_URL`, `SAMPLE_DATABASE_URL` and `OPERATOR_EMAILS`: with
 operators set, it signs up the first, verifies it in the database and lets its people in. On
-`next dev` with `AGENT_PLATFORM_FAKE=true`, AI runs on an in-memory agent: a thread echoes, a job
-runs until Cancel. Production refuses data-source TLS off: CI's `runtime` job runs the suite on
+`next dev` with `AGENT_MOCK_MODEL=true`, AI runs on eve's mock model: it echoes each message,
+runs `$ <command>` in the sandbox and `fan out <n>` across n copies, and a job finishes on its
+first answer. Production refuses data-source TLS off: CI's `runtime` job runs the suite on
 `next start` invite-only, its `runtime-dev` job runs the MCP e2e on `next dev`, then restarts it
-invite-only on the in-memory agent for checks 12, 11, 31 and 13 (data sources, AI, the waitlist,
+invite-only on the mock model for checks 12, 11, 31 and 13 (data sources, AI, the waitlist,
 the main workspace pages and every settings section once).
 `RUNTIME_ARTIFACTS` names a folder for a failed check's screenshots and aria snapshots.
 
@@ -119,7 +120,7 @@ MCP_E2E_ORIGIN=http://localhost:3000 pnpm -F web mcp:e2e
 Each run signs up from a client address of its own, connects a scratch schema of the dev
 database (`mcp_e2e`, dropped at the end) and deletes the workspace it built.
 
-**What a real model covers.** Nothing in CI calls Anthropic. Tests use the fake platform
+**What a real model covers.** Nothing in CI calls a model. Tests use the fake platform
 (`packages/service/src/testing/fake-agent-platform.ts`); the e2e and the runtime suite hold the
 app's side (which tools a caller gets, what waits for approval, what a write stores), never which
 tool a model picks or what it writes. After a change to the agent, its tools or its sessions, the
@@ -128,30 +129,26 @@ owner runs `pnpm agent:smoke` (below). An agent session never does: it spends re
 ## The agent
 
 Every AI job (a copilot thread, an AI fill, a web-search import, building a plugin) is a session
-of one agent on Claude Managed Agents, defined in `agents/dataembed/` and reached only through
+of one eve agent, `apps/web/agent`, which the app serves at `/eve/v1` and reaches only through
 `packages/service/src/agent/platform.ts`. To run it for real, the owner:
 
-1. **Applies it.** `pnpm agents:plan` shows what `ant apply` would change; `pnpm agents:apply`
-   applies it. Never add `--force` or `--prune`: they replace or delete what the platform holds.
-   Its ids go in `ANTHROPIC_AGENT_ID` and `ANTHROPIC_ENVIRONMENT_ID`, beside `ANTHROPIC_API_KEY`.
-2. **Gives MCP a public address.** Sessions call `<AGENT_MCP_ORIGIN>/api/mcp` from Anthropic's
-   side, so in development `AGENT_MCP_ORIGIN` is a tunnel to the dev server
-   (`cloudflared tunnel --url http://localhost:3000`). The browser stays on localhost.
-3. **Registers the webhook** at `<origin>/api/agent/webhook`, its signing key in
-   `ANTHROPIC_WEBHOOK_SIGNING_KEY`. Without it, sessions move on when read and by the cron.
-4. **Runs the cron.** `GET /api/cron/agent` with `Authorization: Bearer $CRON_SECRET`, every 15
+1. **Connects the AI Gateway.** On Vercel the deployment's OIDC token reaches it; anywhere else,
+   `AI_GATEWAY_API_KEY`. Each workspace's admins pick its model in Settings → AI & agents (the
+   default is Claude Opus 5.5).
+2. **Runs the cron.** `GET /api/cron/agent` with `Authorization: Bearer $CRON_SECRET`, every 15
    minutes on Vercel (`apps/web/vercel.json`); locally, `curl` it.
 
-Then `pnpm agent:smoke` runs one thread: a read over MCP, a rename held as an approval, the
-owner's approve, the rename stored.
+A deployed agent's sandbox is a Vercel Sandbox; locally it is Docker when a daemon runs, else
+just-bash under `next dev`. Then `pnpm agent:smoke` runs one thread: a read through the agent's
+tools, a rename held as an approval, the owner's approve, the rename stored.
 
 ## Platform matrix
 
-| Surface                               | Dev command                | Agent-verifiable at runtime?                                 |
-| ------------------------------------- | -------------------------- | ------------------------------------------------------------ |
-| Web (Next.js, :3000)                  | `pnpm dev:web`             | **Yes** — Playwright / agent-browser                         |
-| MCP + OpenAPI (`/api/mcp`, `/api/v1`) | runs inside `pnpm dev:web` | **Yes** — any MCP client, or `curl` with an API key          |
-| AI (Claude Managed Agents)            | runs inside `pnpm dev:web` | On the in-memory agent only; for real, the owner's smoke run |
+| Surface                               | Dev command                | Agent-verifiable at runtime?                            |
+| ------------------------------------- | -------------------------- | ------------------------------------------------------- |
+| Web (Next.js, :3000)                  | `pnpm dev:web`             | **Yes** — Playwright / agent-browser                    |
+| MCP + OpenAPI (`/api/mcp`, `/api/v1`) | runs inside `pnpm dev:web` | **Yes** — any MCP client, or `curl` with an API key     |
+| AI (eve, AI Gateway)                  | runs inside `pnpm dev:web` | On the mock model only; for real, the owner's smoke run |
 
 ## Map
 
@@ -162,12 +159,12 @@ apps/web/src/app/
                        client's workspace picker and consent) · workspaces · operator (waitlist)
   (app)/[workspace]/   a workspace by slug: home · connect · objects/[slug] · sql · settings/*
   (docs)/docs/         fumadocs; content in apps/web/content/docs
-  api/                 auth · orpc · v1 (OpenAPI) · mcp · agent (thread relay, webhook) · cron ·
-                       search · markdown · [...path] (JSON 404)
+  api/                 auth · orpc · v1 (OpenAPI) · mcp · agent (thread relay) · cron · search ·
+                       markdown · [...path] (JSON 404)
+apps/web/agent/        the eve agent: its model, instructions, channel, hooks, tools, sandbox
   og/                  social cards for docs and prose pages
 apps/web/src/plugins/  the plugin host, the in-app views, workspace plugins (ui-spec, frame)
 apps/web/scripts/      runtime-checks · mcp-e2e · agent-smoke
-agents/dataembed/      the Managed Agents agent and environment (`ant apply`)
 packages/contract/     the oRPC contract: CRM schemas, layouts, layers, plugin manifests, UI spec
 packages/service/      routers, auth, OAuth, data sources, records, activity, plugin runtime, the
                        agent seam, agent tools, MCP server, the sample, the waitlist

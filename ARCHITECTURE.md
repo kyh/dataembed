@@ -11,8 +11,9 @@ path is in `packages/service/src` unless its section names another root; `@repo/
    table is an object, every column a field, every row a record, read and written live. Our
    database holds config, credentials, the activity log and agent bookkeeping, never a copy of a
    row.
-2. **An AI built in.** One Claude Managed Agents agent does every AI job. It reaches dataembed
-   only over `/api/mcp`, with the tools external agents get, built from the contract.
+2. **An AI built in.** One agent on eve does every AI job, on any model the Vercel AI Gateway
+   serves. It reaches dataembed only through the tools external agents get over `/api/mcp`, built
+   from the contract and called in process.
 3. **A view layer people shape.** Views, page layouts and workspace plugins resolve as defaults,
    then an Everyone layer, then the viewer's Just-me layer. The core UI ships as plugins.
 
@@ -20,7 +21,8 @@ path is in `packages/service/src` unless its section names another root; `@repo/
 
 ```
 apps/web/                  Next.js 16 (cacheComponents): the app, docs, marketing, and route
-                           handlers for oRPC, OpenAPI, MCP, the relay, webhooks and crons
+                           handlers for oRPC, OpenAPI, MCP, the relay and crons; `agent/` is
+                           the eve agent, served at `/eve/v1`
 packages/contract/         the oRPC contract: zod inputs and outputs, access meta, the agent
                            catalog, CRM schemas, layers, layouts, slots, UI specs
 packages/service/          implements it: routers, auth, OAuth, data sources, the record
@@ -31,7 +33,6 @@ packages/bundled-plugins/  the composition root: every first-party plugin's entr
 packages/ui/               shadcn base-vega primitives, AI components, the TanStack form kit
 packages/datagrid/         the vendored tablecn data grid
 plugins/*                  the first-party plugins
-agents/dataembed/          the Managed Agents agent and its environment
 ```
 
 Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`, `plugins/*`,
@@ -86,14 +87,14 @@ procedure is missing or mistyped. Each feature is a `<feature>-schema.ts` and a
 
 ## Requests and principals
 
-| Route                 | Speaks                    | Credential                            |
-| --------------------- | ------------------------- | ------------------------------------- |
-| `/api/orpc`           | oRPC, for the web app     | the session cookie; a bearer is 401   |
-| `/api/v1`             | OpenAPI (`/openapi.json`) | API key `de_…`, or the cookie         |
-| `/api/mcp`            | MCP, stateless            | API key, OAuth `deo_…`, agent `dea_…` |
-| `/api/agent/…/events` | the relay (SSE)           | the cookie                            |
-| `/api/agent/webhook`  | Anthropic's webhook       | its signature                         |
-| `/api/cron/*`         | Vercel Cron               | the `CRON_SECRET` bearer              |
+| Route                 | Speaks                    | Credential                          |
+| --------------------- | ------------------------- | ----------------------------------- |
+| `/api/orpc`           | oRPC, for the web app     | the session cookie; a bearer is 401 |
+| `/api/v1`             | OpenAPI (`/openapi.json`) | API key `de_…`, or the cookie       |
+| `/api/mcp`            | MCP, stateless            | API key, OAuth `deo_…`              |
+| `/api/agent/…/events` | the relay (SSE)           | the cookie                          |
+| `/eve/v1`             | eve, for the app alone    | a token minted per call             |
+| `/api/cron/*`         | Vercel Cron               | the `CRON_SECRET` bearer            |
 
 Those a browser can call refuse another origin (`apps/web/src/orpc/http.ts`). `createORPCContext`
 (`orpc-context.ts`) resolves the credential once into a `RequestPrincipal`: anonymous, session,
@@ -261,35 +262,42 @@ manifest when written and again before everyone gets it; agents read the catalog
 
 ## The agent
 
-`agents/dataembed/agent.md` is the one agent: its model, web search and fetch, and the dataembed
-MCP server with permission policy `always_allow` (dataembed is the gate);
-`agents/dataembed/environment.yaml` gives it unrestricted networking. The owner applies them with
-`ant apply`, never `--force` or `--prune`. AI is on once `ANTHROPIC_API_KEY`,
-`ANTHROPIC_AGENT_ID` and `ANTHROPIC_ENVIRONMENT_ID` are set.
+`apps/web/agent` is the one agent, on eve, served by the app at `/eve/v1`. Its model is the
+workspace's (`agent.ts`, read on every call from `agent/models.ts`: an admin picks one the AI
+Gateway serves, else Claude Opus 5.5). Its tools: the dataembed tools (`tools/dataembed.ts`, the
+agent catalog's, run in process as the session's person), a sandbox per session (`sandbox.ts`: a
+Vercel Sandbox once deployed, open network), eve's fetch, the model's own web search, and
+`fan_out`, which runs a big job's parts at once as copies of the session. Its channel
+(`channels/eve.ts`) admits only the app; its hooks keep thread history and the session's row
+(`hooks/record.ts`) and its budget (`hooks/budget.ts`). AI is on once the gateway is reachable:
+the deployment's OIDC token on Vercel, `AI_GATEWAY_API_KEY` elsewhere.
 
 In `packages/service/src/agent`:
 
-- `platform.ts` is the only module importing the Anthropic SDK. Tests swap in
-  `packages/service/src/testing/fake-agent-platform.ts`, as does `next dev` with
-  `AGENT_PLATFORM_FAKE=true` (`dev-agent-platform.ts`).
-- **Sessions.** A copilot thread or a job is an `agent_session` row and a platform session.
-  `launch.ts` starts every one: the row, then (`runtime.ts`) a vault of its own holding a `dea_`
-  token (`agent-token.ts`: an hour, rotated before work is sent and while it works) and the
-  session, pointed at `AGENT_MCP_ORIGIN` (else the app) plus `/api/mcp`, then its first message;
-  a failure retires what was made. Every MCP call reads the row (`session-principal.ts`): a retired
-  session, a removed member or a plugin turned off stops at once.
-- **Threads** (`sessions.ts`): the `agent` namespace, people only. The browser reads a thread only
+- `platform.ts` is the only module importing eve's client; every call carries a token minted for
+  it alone (`eve-token.ts`, better-auth's jwt plugin, 5 minutes) that `eve-admission.ts` admits
+  only for its own session. Tests swap in `packages/service/src/testing/fake-agent-platform.ts`;
+  `next dev` with `AGENT_MOCK_MODEL=true` runs eve's mock model.
+- **Sessions.** A copilot thread or a job is an `agent_session` row and one eve session at a time.
+  `launch.ts` starts every one: the row, then the eve session with its first message; a failure
+  retires what was made. Every tool call reads the row (`session-principal.ts`): a retired session,
+  a removed member or a plugin turned off stops at once.
+- **Threads** (`sessions.ts`): the `agent` namespace, people only. A thread idle a week goes on in
+  a new eve session, its history carried over: what it said is ours (`thread_event`, written by
+  the record hook, cleared after `ACTIVITY_VALUES_KEPT_DAYS`). The browser reads a thread only
   from the relay (`relay.ts`): SSE of the contract's `ThreadEvent`, history then live, resumed by
   `Last-Event-ID`. The panel folds it in one view machine (`plugins/copilot/src/thread-state.ts`).
 - **Jobs** (`jobs.ts`): AI fill and web-search imports, started by `ctx.agent.startJob`. A job
   acts as the person who ran the action, with that call's scope, under a budget by kind
-  (`budgets.ts`). Its progress is its session's activity entries; Cancel refuses its token at once.
-- **Keeping rows true.** The webhook (`webhook.ts`) and the agent cron (`cron.ts`, every 15
-  minutes) trust no payload: they read the session back and sync its row through
+  (`budgets.ts`: model spend; search and the sandbox aren't counted). Its progress is its
+  session's activity entries; Cancel stops its eve session and refuses its tools at once.
+- **Keeping rows true.** eve's hooks move a row as its turns start and settle, through
   `session-state.ts`, the only writer of its status; `phaseOf` reads a row as starting, working,
-  finished or retired (tombstoned). The cron also rotates tokens, retires stuck starts, purges failed deletes and expires
-  approvals. `retire.ts` tombstones a row, then deletes its session and vault after the response.
-  A finished job is released (session gone, row kept); a deleted workspace's sessions go first.
+  finished or retired (tombstoned). The agent cron (`cron.ts`, every 15 minutes) ends a job's eve
+  session once its turn settled, retires stuck starts, purges failed deletes, clears old thread
+  history and expires approvals. `retire.ts` tombstones a row, then ends its eve session after the
+  response. A finished job is released (eve session ended, row kept); a deleted workspace's
+  sessions go first.
 - **Approvals.** An irreversible call by an API key, a connected app or an agent session becomes a
   sealed, hashed `pending_approval` row and a `PENDING_APPROVAL` error (`approval-requests.ts`). An
   owner or admin approves it in the app (`approvals.ts`), which replays exactly that input as the
@@ -312,7 +320,7 @@ the copilot (`plugins/copilot/src/copilot-writes.ts`) passes it to `useHost().ap
 Paths here are in `apps/web/src`. Workspace pages sit under the slug, `app/(app)/[workspace]`:
 home (a workspace without sources sends whoever may connect one to `/connect`), `objects/[slug]`
 (a table, board or chart view), `objects/[slug]/[recordId]`, `sql` (the console), and
-`settings/*` (AI holds API keys, connected apps and approvals). Each page gates itself with
+`settings/*` (AI holds the agents' model, API keys, connected apps and approvals). Each page gates itself with
 `requireMember`. `app/(auth)` has sign-in, invitations, OAuth consent and the operator's
 waitlist; `lib/agent` serves the site to agents (Markdown, `llms.txt`, JSON-LD).
 

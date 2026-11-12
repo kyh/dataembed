@@ -4,7 +4,6 @@ packages:
   - plugins/*
 
 catalog:
-  "@anthropic-ai/sdk": 1.6.0
   "@base-ui/utils": ^0.5.0
   "@better-auth/cimd": ^1.7.12
   "@better-auth/drizzle-adapter": ^1.7.12

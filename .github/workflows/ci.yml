@@ -164,7 +164,7 @@ jobs:
 
   # What only `next dev` reaches: production refuses data-source TLS Off and this Postgres has no
   # TLS, so connecting a database runs here, and so does every agent tool. No key: no tool here
-  # runs a model. Then, restarted, the copilot and a job on the in-memory agent, the waitlist
+  # runs a model. Then, restarted, the copilot and a job on the mock model, the waitlist
   # (invite-only sign-up would refuse the e2e's people), and the main workspace pages and every
   # settings section once, which is when `next dev` checks that navigating to each can be instant.
   runtime-dev:

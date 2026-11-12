@@ -36,7 +36,7 @@ const FEATURES: Feature[] = [
   {
     bgClass: "bg-meshPurple",
     description:
-      "The side-panel copilot, AI fill over a column, imports found on the web and plugin building all run on one agent on Claude Managed Agents, with web search, web fetch and a sandbox for code.",
+      "The side-panel copilot, AI fill over a column, imports found on the web and plugin building all run on one agent, on the model your workspace picks, with web search, web fetch and a sandbox for code.",
     icon: SparklesIcon,
     title: "One agent for every AI job",
   },

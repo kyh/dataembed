@@ -4,7 +4,7 @@ import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 import type { ProcedurePath } from "@repo/contract/procedure-path";
 
 /**
- * The agent calls the app's procedures over MCP, so nothing on the page knows of its writes but
+ * The agent calls the app's procedures on the server, so nothing on the page knows of its writes but
  * these events. A failed call counts too, as a failed mutation does: a refusal can mean the page's
  * reads are out of date. A call counts once per tab, and only when it finished since the tab first
  * looked: the history a first look replays changed nothing now.
