@@ -241,12 +241,15 @@ const KEY_NAMING = {
   noun: "API keys",
 };
 
-/** By id, or by name when one live key (else one key that can't act) has it. */
+/** By id, any key's first; else by name when one live key (else one key that can't act) has it. */
 const keyByRef = async (organizationId: string, ref: string, now: Date): Promise<ApiKey> => {
   const keys = await readKeys({ by: "workspace", organizationId }, now);
   const all = keys.map((key) => key.apiKey);
   const live = all.filter((key) => isLiveKey(key.status));
-  const found = pickByIdOrName(live, ref, KEY_NAMING) ?? pickByIdOrName(all, ref, KEY_NAMING);
+  const found =
+    all.find((key) => key.id === ref) ??
+    pickByIdOrName(live, ref, KEY_NAMING) ??
+    pickByIdOrName(all, ref, KEY_NAMING);
   if (!found) {
     throw notFound(`No API key named "${ref}" in this workspace.`);
   }

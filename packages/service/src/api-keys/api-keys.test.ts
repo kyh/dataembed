@@ -140,6 +140,20 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     assert.equal(byName.status, "revoked");
   });
 
+  test("an id names its key even when a live key has it as its name", async () => {
+    const revoked = await createApiKey(fixture.workspace, { name: "Old", scope: "read" });
+    await revokeApiKey(fixture.workspace, revoked.apiKey.id);
+    const namesake = await createApiKey(fixture.workspace, {
+      name: revoked.apiKey.id,
+      scope: "read",
+    });
+    const found = await revokeApiKey(fixture.workspace, revoked.apiKey.id);
+    assert.equal(found.id, revoked.apiKey.id);
+    const listed = await listApiKeys(fixture.workspace);
+    const live = listed.find((key) => key.id === namesake.apiKey.id);
+    assert.equal(live?.status, "active");
+  });
+
   test("a scope reaches a key only from a person whose role's ceiling reaches it", async () => {
     await assert.rejects(makeKey(asRole("member"), "Member's", "admin"), {
       code: "FORBIDDEN",
