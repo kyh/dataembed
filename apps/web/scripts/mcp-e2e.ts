@@ -135,7 +135,7 @@ try {
       return names.length;
     }),
   );
-  assert.deepEqual(counts, [75, 74, 45, 24], "the counts docs/agents.mdx states under Tools");
+  assert.deepEqual(counts, [77, 76, 46, 25], "the counts docs/agents.mdx states under Tools");
 
   step("MCP: call every tool");
   await runScenario(leg, emailOf("invitee"));
