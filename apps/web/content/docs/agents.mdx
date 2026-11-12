@@ -29,7 +29,8 @@ A change that can't be undone (deleting records, fields, plugins or a data sourc
 
 - the call fails with `PENDING_APPROVAL` (HTTP 403) and an approval id, summary and expiry;
 - any **owner or admin** approves or rejects it: in **Settings → AI & agents → Approvals** (the sidebar counts those waiting), or with **Approve and run** / **Reject** on the copilot's card;
-- once approved, it runs **as the agent that asked**; only that agent reads what it answered (`approvals_get`);
+- its card names what it would hit (a record delete names the records); one whose agent can no longer act (a revoked key, an ended session) can't be approved;
+- once approved, it runs **as the agent that asked**; only that agent reads what it answered (`approvals_get`), and everyone sees what it came to ("Deleted 2 records.");
 - unanswered, it expires after 24 hours.
 
 A person signed in does these themselves, after a confirmation, without an approval.

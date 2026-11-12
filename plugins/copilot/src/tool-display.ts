@@ -203,7 +203,7 @@ const approvedOutcome = (approval: Extract<Approval, { status: "approved" }>): H
   const { run } = approval;
   switch (run.state) {
     case "succeeded": {
-      return { note: `Approved${byName(approval)}: it ran.`, status: "done" };
+      return { note: `Approved${byName(approval)}: ${run.outcome ?? "it ran."}`, status: "done" };
     }
     case "running": {
       return { note: `Approved${byName(approval)}: it's running.`, status: "running" };

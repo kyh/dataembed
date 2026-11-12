@@ -296,7 +296,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
         workspace: workspace(),
       }),
     );
-    assert.deepEqual(ran.run, { state: "succeeded" });
+    assert.deepEqual(ran.run, { outcome: null, state: "succeeded" });
     const logged = await db.query.activity.findMany({
       where: { agentSessionId: copilot.agentSessionId, kind: "schema_changed" },
     });

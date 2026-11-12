@@ -86,7 +86,9 @@ const RunOutcome = ({ run }: { run: ApprovalRun }) => {
       );
     }
     case "succeeded": {
-      return null;
+      return run.outcome === null ? null : (
+        <p className="text-sm text-muted-foreground">{run.outcome}</p>
+      );
     }
     default: {
       throw run satisfies never;
@@ -178,6 +180,9 @@ export const ApprovalCard = ({ approval, ...respond }: Respond & { approval: App
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-1">
           <h4 className="font-medium break-words">{approval.summary}</h4>
+          {approval.targets === null ? null : (
+            <p className="text-sm break-words text-muted-foreground">{approval.targets}</p>
+          )}
           <p className="text-xs text-muted-foreground">
             {approval.requester.label} ({REQUESTER_KIND[approval.requester.kind]}) asked{" "}
             <TimeAgo value={approval.createdAt} /> · <Decision approval={approval} />

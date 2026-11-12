@@ -295,7 +295,9 @@ In `packages/service/src/agent`:
   owner or admin approves it in the app (`approvals.ts`), which replays exactly that input as the
   asker through the feature routers; only the asker reads the result. `approval-state.ts` reads a
   row as one status: pending, expired, rejected, or approved with its run (running, succeeded,
-  failed or unknown).
+  failed or unknown). A card names what a call hits when it's asked (a record delete's records by
+  label, sealed like the input) and what its run came to (`approval-describers.ts`), and offers
+  approve only while the asker can still act.
 
 **MCP** (`mcp/server.ts`) lists the tools the credential's role and scope allow
 (`agent-tools/registry.ts`), with instructions written for it (`mcp/instructions.ts`). A call runs

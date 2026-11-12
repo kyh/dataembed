@@ -25,6 +25,8 @@ const verdictSchema = z.discriminatedUnion("ok", [
 ]);
 
 const succeededRunSchema = z.object({
+  /** What it came to, for everyone ("Deleted 0 records"); null for a change that says nothing. */
+  outcome: z.string().nullable(),
   /** Only for the credential that asked; absent for anyone else. */
   result: jsonValueSchema.optional(),
   state: z.literal("succeeded"),
@@ -51,6 +53,8 @@ const asked = {
     label: z.string(),
   }),
   summary: z.string(),
+  /** The records it hits by label, and ids no record had, as they stood when it was asked. */
+  targets: z.string().nullable(),
 };
 const decided = {
   decidedAt: z.string(),

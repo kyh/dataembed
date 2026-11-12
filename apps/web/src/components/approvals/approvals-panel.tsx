@@ -49,7 +49,7 @@ export const ApprovalsPanel = () => {
         const { run } = approval;
         switch (run.state) {
           case "succeeded": {
-            toast.success("Approved: the change ran");
+            toast.success(`Approved: ${run.outcome ?? "the change ran"}`);
             break;
           }
           case "failed": {

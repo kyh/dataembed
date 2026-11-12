@@ -406,7 +406,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       owner.slug,
       asKey(token).workspace.leave({ workspace: owner.slug }),
     );
-    assert.deepEqual(left.run, { state: "succeeded" });
+    assert.deepEqual(left.run, { outcome: null, state: "succeeded" });
     assert.equal(await isMemberOf(owner.organizationId, leaver.id), false);
     assert.equal(await isRevoked(created.id), true);
     assert.equal(await statusOf(leftover), "canceled");
@@ -531,7 +531,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
         workspace: doomed.slug,
       }),
     );
-    assert.deepEqual(deleted.run, { state: "succeeded" });
+    assert.deepEqual(deleted.run, { outcome: null, state: "succeeded" });
     const gone = await db.query.organization.findFirst({ where: { id: doomed.organizationId } });
     assert.equal(gone, undefined);
     await assert.rejects(
@@ -654,7 +654,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     const invited = await approved(
       asOwnersKey.workspace.invite({ email: zed.email, role: "member", workspace: owner.slug }),
     );
-    assert.deepEqual(invited.run, { state: "succeeded" });
+    assert.deepEqual(invited.run, { outcome: null, state: "succeeded" });
     const row = await db.query.invitation.findFirst({
       where: { email: zed.email.toLowerCase(), organizationId: owner.organizationId },
     });

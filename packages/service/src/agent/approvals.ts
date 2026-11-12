@@ -3,6 +3,7 @@
 // to the credential that asked. What a row reads as is `approval-state.ts`'s; this file decides.
 import type { ApprovalStatus } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { and, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { pendingApproval } from "@repo/db/drizzle-schema";
@@ -16,8 +17,9 @@ import { featureRouters, procedureAtPath } from "../feature-routers";
 import { oauthPrincipalByConsent } from "../oauth/oauth-auth";
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
+import { outcomeOf } from "./approval-describers";
 import { approvalResultAad } from "./approval-requests";
-import type { Ran, StoredApproval } from "./approval-state";
+import type { AskerGone, Ran, StoredApproval } from "./approval-state";
 import {
   approvability,
   approvalStateAt,
@@ -26,6 +28,7 @@ import {
   refusalOf,
   rejectability,
   rejectedView,
+  requesterOf,
   requesterRefusal,
   SESSION_ENDED,
   STATUS_FILTERS,
@@ -45,6 +48,7 @@ const approvalColumns = {
   input: pendingApproval.input,
   inputHash: pendingApproval.inputHash,
   organizationId: pendingApproval.organizationId,
+  outcome: pendingApproval.outcome,
   procedure: pendingApproval.procedure,
   requesterId: pendingApproval.requesterId,
   requesterKind: pendingApproval.requesterKind,
@@ -53,6 +57,7 @@ const approvalColumns = {
   result: pendingApproval.result,
   status: pendingApproval.status,
   summary: pendingApproval.summary,
+  targets: pendingApproval.targets,
 };
 
 const selectApprovals = () =>
@@ -75,6 +80,56 @@ const loadApproval = async (
   return row;
 };
 
+const requesterNow = async (
+  row: StoredApproval,
+): Promise<{ ok: true; principal: CredentialPrincipal } | { message: string; ok: false }> => {
+  const requester = requesterOf(row);
+  switch (requester.kind) {
+    case "api_key": {
+      const found = await apiKeyPrincipalById(requester.keyId, row.organizationId);
+      return found.ok ? { ok: true, principal: { key: found.key, kind: "api_key" } } : found;
+    }
+    case "agent": {
+      if (requester.agentSessionId === null) {
+        return { message: SESSION_ENDED, ok: false };
+      }
+      return agentSessionPrincipal(requester.agentSessionId, row.organizationId, requester.userId);
+    }
+    case "oauth": {
+      const found = await oauthPrincipalByConsent(
+        requester.consentId,
+        row.organizationId,
+        requester.scope,
+      );
+      return found.ok ? { ok: true, principal: { grant: found.grant, kind: "oauth" } } : found;
+    }
+    default: {
+      throw requester satisfies never;
+    }
+  }
+};
+
+const whyGone = async (row: StoredApproval): Promise<AskerGone> => {
+  const requester = await requesterNow(row);
+  return requester.ok ? null : requester.message;
+};
+
+/** For each pending approval, why its asker can no longer act: read once per asker. */
+const askersGone = (rows: readonly StoredApproval[], now: Date) => {
+  const reads = new Map<string, Promise<AskerGone>>();
+  return Promise.all(
+    rows.map((row): Promise<AskerGone> | null => {
+      if (approvalStateAt(row, now).status !== "pending") {
+        return null;
+      }
+      const asker = `${row.requesterKind}:${row.requesterId}:${row.agentSessionId ?? ""}`;
+      const read = reads.get(asker) ?? whyGone(row);
+      reads.set(asker, read);
+      return read;
+    }),
+  );
+};
+
 export const listApprovals = async (workspace: WorkspaceContext, status?: ApprovalStatus) => {
   const now = new Date();
   const rows = await selectApprovals()
@@ -86,16 +141,18 @@ export const listApprovals = async (workspace: WorkspaceContext, status?: Approv
     )
     .orderBy(desc(pendingApproval.createdAt), desc(pendingApproval.id))
     .limit(LIST_LIMIT);
-  return { approvals: rows.map((row) => approvalView(workspace, row, now)) };
+  const gone = await askersGone(rows, now);
+  return {
+    approvals: rows.map((row, at) => approvalView(workspace, row, now, gone[at] ?? null)),
+  };
 };
 
-export const getApproval = async (workspace: WorkspaceContext, approvalId: string) => ({
-  approval: approvalView(
-    workspace,
-    await loadApproval(workspace.organizationId, approvalId),
-    new Date(),
-  ),
-});
+export const getApproval = async (workspace: WorkspaceContext, approvalId: string) => {
+  const now = new Date();
+  const row = await loadApproval(workspace.organizationId, approvalId);
+  const [gone = null] = await askersGone([row], now);
+  return { approval: approvalView(workspace, row, now, gone) };
+};
 
 /** Refuses one no longer waiting, in the words its state gives. */
 const loadPending = async (workspace: WorkspaceContext, approvalId: string, now: Date) => {
@@ -132,41 +189,6 @@ const claimOrRefuse = async (
   throw refusalError(refusalOf(state));
 };
 
-const requesterNow = async (
-  row: StoredApproval,
-): Promise<{ ok: true; principal: CredentialPrincipal } | { message: string; ok: false }> => {
-  switch (row.requesterKind) {
-    case "api_key": {
-      const found = await apiKeyPrincipalById(row.requesterId, row.organizationId);
-      return found.ok ? { ok: true, principal: { key: found.key, kind: "api_key" } } : found;
-    }
-    case "agent": {
-      if (row.agentSessionId === null) {
-        return { message: SESSION_ENDED, ok: false };
-      }
-      return agentSessionPrincipal(row.agentSessionId, row.organizationId, row.requesterId);
-    }
-    case "oauth": {
-      if (row.requesterScope === null) {
-        return {
-          message:
-            "This app's scope when it asked isn't recorded: ask it to make the change again.",
-          ok: false,
-        };
-      }
-      const found = await oauthPrincipalByConsent(
-        row.requesterId,
-        row.organizationId,
-        row.requesterScope,
-      );
-      return found.ok ? { ok: true, principal: { grant: found.grant, kind: "oauth" } } : found;
-    }
-    default: {
-      throw row.requesterKind satisfies never;
-    }
-  }
-};
-
 const runApproved = async (
   row: StoredApproval,
   procedure: ReturnType<typeof procedureAtPath>,
@@ -194,7 +216,9 @@ const runApproved = async (
     JSON.stringify(replay.value) ?? "null",
     approvalResultAad(row.organizationId, row.id),
   );
-  return { sealed, state: "succeeded" };
+  const answer = jsonValueSchema.safeParse(replay.value);
+  const outcome = answer.success ? outcomeOf(row.procedure, answer.data) : null;
+  return { outcome, sealed, state: "succeeded" };
 };
 
 /** A failure is the change's answer, recorded on the approval, not the approval's. */
@@ -226,8 +250,8 @@ export const approveApproval = async (
     .update(pendingApproval)
     .set(
       ran.state === "succeeded"
-        ? { error: null, result: ran.sealed }
-        : { error: ran.error, result: null },
+        ? { error: null, outcome: ran.outcome, result: ran.sealed }
+        : { error: ran.error, outcome: null, result: null },
     )
     .where(inWorkspace(row.organizationId, row.id));
   const decided = { at: now, byName: workspace.actor.name };
