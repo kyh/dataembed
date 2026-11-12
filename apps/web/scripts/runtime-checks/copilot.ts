@@ -38,6 +38,21 @@ const converse = async (dock: Locator) => {
   await shown(dock.getByText(answerTo(FOLLOW_UP), { exact: true }));
 };
 
+const COMMANDS = ["$ echo $((6 * 7)) > answer.txt", "$ cat answer.txt"];
+
+/** A `$ ` message runs in the thread's sandbox, which keeps its files from one turn to the next. */
+const sandboxKeepsFiles = async (dock: Locator) => {
+  await dock.getByRole("button", { exact: true, name: "New thread" }).click();
+  const message = dock.getByRole("textbox", { name: "Message the copilot" });
+  const answers = dock.getByText(new RegExp(`^${MOCK_MODEL_REPLY}`, "u"));
+  for (const [index, command] of COMMANDS.entries()) {
+    await message.fill(command);
+    await message.press("Enter");
+    await shown(answers.nth(index));
+  }
+  await shown(answers.filter({ hasText: "42" }));
+};
+
 /** The mock model answers a job's task and ends its turn, which ends the job. */
 const fillJob = async (run: Run, page: Page, slug: string) => {
   await visit(run, page, `/${slug}/objects/companies`);
@@ -70,6 +85,7 @@ export const ai: Check = {
     await shown(dock);
     if (mockModelOn(run)) {
       await converse(dock);
+      await sandboxKeepsFiles(dock);
       await fillJob(run, page, slug);
       await visit(run, page, plugins);
     } else {

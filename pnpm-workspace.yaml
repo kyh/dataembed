@@ -36,6 +36,7 @@ catalog:
   drizzle-kit: 1.0.0-rc.4
   drizzle-orm: 1.0.0-rc.4
   eve: 1.0.0-rc.9
+  just-bash: ^3.6.0
   lucide-react: ^1.61.0
   next: ^16.4.3
   papaparse: ^5.7.0
@@ -54,8 +55,10 @@ catalog:
 linkWorkspacePackages: true
 
 allowBuilds:
+  "@mongodb-js/zstd": false
   "@tailwindcss/oxide": true
   esbuild: true
+  node-liblzma: false
   sharp: true
 
 minimumReleaseAgeExclude:

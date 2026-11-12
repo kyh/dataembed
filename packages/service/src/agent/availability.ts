@@ -15,5 +15,5 @@ const gatewayReachable = () => env.AI_GATEWAY_API_KEY !== undefined || process.e
 export const agentUnavailableReason = (): string | null =>
   gatewayReachable() || agentMockModelOn() ? null : AGENT_UNAVAILABLE_MESSAGE;
 
-/** How the mock model answers: what it was told, after this. */
+/** How the mock model answers: what it was told, or a command's output, after this. */
 export const MOCK_MODEL_REPLY = "You said: ";

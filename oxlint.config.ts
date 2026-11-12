@@ -57,12 +57,26 @@ const pluginBoundary = {
   },
 };
 
+/**
+ * eve names a tool after its file, and a built-in tool is replaced only through its own slot
+ * (`agent/tools/read_file.ts`), so those names are snake_case. A disable directive can't reach a
+ * rule about the file's path.
+ */
+const eveToolSlots = {
+  files: ["apps/web/agent/tools/**"],
+  rules: { "unicorn/filename-case": "off" },
+};
+
 export default defineConfig({
   extends: [core, react, antiSlop],
   ignorePatterns: [...(core.ignorePatterns ?? []), ".claude", ".codex"],
   // A clean gate: a disable directive that suppresses nothing fails it, and so would a warning.
   options: { denyWarnings: true, reportUnusedDisableDirectives: "error" },
-  overrides: [pluginBoundary, { files: nextPackages, plugins: next.plugins, rules: next.rules }],
+  overrides: [
+    pluginBoundary,
+    eveToolSlots,
+    { files: nextPackages, plugins: next.plugins, rules: next.rules },
+  ],
   rules: {
     // Sequential awaits in loops are deliberate here (rate-limited source reads, ordered writes).
     "no-await-in-loop": "off",
