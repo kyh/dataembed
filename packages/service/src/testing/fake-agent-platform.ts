@@ -72,7 +72,6 @@ export const eveAuthOf = (caller: AgentCaller): EvePrincipal => ({
   attributes: {
     agentSessionId: caller.agentSessionId,
     eveSessionNumber: String(caller.eveSessionNumber),
-    model: caller.model,
     organizationId: caller.organizationId,
   },
   authenticator: "dataembed",

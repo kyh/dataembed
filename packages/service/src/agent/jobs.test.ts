@@ -36,7 +36,6 @@ import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-co
 import { FILL_BUDGET_MAX_CENTS, IMPORT_BUDGET_CENTS, jobBudgetCents } from "./budgets";
 import { cancelJob, getJob, jobStarter, listJobs, startJob } from "./jobs";
 import type { AgentRuntime } from "./runtime";
-import { AGENT_MODEL } from "./runtime";
 import { agentSessionPrincipal } from "./session-principal";
 import { applyEveTransition } from "./session-state";
 import { BUDGET_HOOK } from "./thread-events";
@@ -180,7 +179,6 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(session.caller, {
       agentSessionId: job.id,
       eveSessionNumber: 1,
-      model: AGENT_MODEL,
       organizationId: fixture.organizationId,
       userId: fixture.userId,
     });

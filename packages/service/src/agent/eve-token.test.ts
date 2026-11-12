@@ -18,7 +18,6 @@ const creating = {
   agentSessionId: randomUUID(),
   eveSessionId: null,
   eveSessionNumber: 1,
-  model: "anthropic/claude-opus-5.5",
   organizationId: randomUUID(),
   userId: "user-1",
 };
@@ -100,15 +99,14 @@ describe("eve tokens", { skip: dbSuiteSkip }, () => {
     const claims = {
       agentSessionId: creating.agentSessionId,
       eveSessionNumber: creating.eveSessionNumber,
-      model: creating.model,
       organizationId: creating.organizationId,
       sub: creating.userId,
     };
-    const { model: _model, ...noModel } = claims;
+    const { organizationId: _organizationId, ...noWorkspace } = claims;
     for (const token of [
       await signedByPlugin({ ...claims, aud: "someone-else" }),
       await signedByPlugin({ ...claims, iss: "someone-else" }),
-      await signedByPlugin(noModel),
+      await signedByPlugin(noWorkspace),
       await signedByPlugin({ ...claims, agentSessionId: "not-a-uuid" }),
       await signedByPlugin({ ...claims, eveSessionNumber: 0 }),
       await signedByPlugin({ email: "someone@example.com", name: "Someone", sub: person.id }),

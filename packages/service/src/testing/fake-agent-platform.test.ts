@@ -11,7 +11,6 @@ import { createFakeAgentPlatform, replyLines } from "./fake-agent-platform";
 const callerOf = (eveSessionNumber = 1): AgentCaller => ({
   agentSessionId: randomUUID(),
   eveSessionNumber,
-  model: "anthropic/claude-opus-5.5",
   organizationId: randomUUID(),
   userId: "user-1",
 });
@@ -142,7 +141,6 @@ describe("the fake eve platform", () => {
     assert.deepEqual(first?.auth.attributes, {
       agentSessionId: caller.agentSessionId,
       eveSessionNumber: "3",
-      model: caller.model,
       organizationId: caller.organizationId,
     });
     assert.equal(first?.auth.principalId, caller.userId);

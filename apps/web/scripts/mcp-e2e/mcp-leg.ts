@@ -784,7 +784,7 @@ const runWorkspacePlugins = async (owner: Agent, approver: Approver) => {
   );
 };
 
-/** 2.5: plugins on and off, their settings, an action, and a workspace plugin. */
+/** 2.5: plugins on and off, their settings, an action, a workspace plugin, and the model. */
 const runPlugins = async (owner: Agent, object: string, approver: Approver) => {
   await runWorkspacePlugins(owner, approver);
   await callOk(owner, "plugins_set_enabled", { enabled: false, pluginId: "web-search" });
@@ -819,6 +819,9 @@ const runPlugins = async (owner: Agent, object: string, approver: Approver) => {
     { actionId: "find-records", input: {}, pluginId: "web-search", target: { object } },
     /AI isn't available/u,
   );
+  await callFails(owner, "ai_models", {}, /AI isn't available/u);
+  await callFails(owner, "ai_set_model", { model: "openai/gpt-5.5" }, /AI isn't available/u);
+  await callOk(owner, "ai_set_model", { model: null });
 };
 
 /** 2.7: invitations, roles and a removal, by email. */

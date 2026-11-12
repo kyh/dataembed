@@ -27,7 +27,6 @@ import {
   sessionContext,
   sessionOpening,
 } from "./eve-agent";
-import { AGENT_MODEL } from "./runtime";
 import { archiveThreadEvents, threadHistory } from "./thread-archive";
 import { BUDGET_HOOK } from "./thread-events";
 
@@ -69,7 +68,6 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     eveAuthOf({
       agentSessionId,
       eveSessionNumber,
-      model: AGENT_MODEL,
       organizationId: fixture.organizationId,
       userId,
     });

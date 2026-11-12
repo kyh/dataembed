@@ -26,9 +26,6 @@ export const requireRuntime = (runtime: AgentRuntime | null) => {
 
 export type AgentSessionRow = typeof agentSession.$inferSelect;
 
-/** The AI Gateway model every session runs on. */
-export const AGENT_MODEL = "anthropic/claude-opus-5.5";
-
 export const actingUserOf = (row: Pick<AgentSessionRow, "principal">) =>
   agentSessionPrincipalSchema.safeParse(row.principal).data?.userId ?? null;
 
@@ -45,7 +42,6 @@ export const callerOf = (row: CalledRow): AgentCaller | null => {
     : {
         agentSessionId: row.id,
         eveSessionNumber: row.eveSessionNumber,
-        model: AGENT_MODEL,
         organizationId: row.organizationId,
         userId,
       };

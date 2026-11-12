@@ -10,7 +10,8 @@ export const agentMockModelOn = () =>
   process.env.NODE_ENV === "development" && env.AGENT_MOCK_MODEL;
 
 /** On Vercel the gateway takes the deployment's OIDC token; anywhere else, its key. */
-const gatewayReachable = () => env.AI_GATEWAY_API_KEY !== undefined || process.env.VERCEL === "1";
+export const gatewayReachable = () =>
+  env.AI_GATEWAY_API_KEY !== undefined || process.env.VERCEL === "1";
 
 export const agentUnavailableReason = (): string | null =>
   gatewayReachable() || agentMockModelOn() ? null : AGENT_UNAVAILABLE_MESSAGE;

@@ -12,7 +12,6 @@ const claimsSchema = z.object({
   /** Absent on a token that creates the eve session; then only that creation is open to it. */
   eveSessionId: z.string().min(1).optional(),
   eveSessionNumber: z.int().positive(),
-  model: z.string().min(1),
   organizationId: z.string().min(1),
   sub: z.string().min(1),
 });
@@ -22,8 +21,6 @@ export interface EveTokenSubject {
   eveSessionId: string | null;
   /** Which of the agent session's eve sessions: a thread starts another once one ends. */
   eveSessionNumber: number;
-  /** The AI Gateway model the session's next model calls use. */
-  model: string;
   organizationId: string;
   userId: string;
 }
@@ -43,7 +40,6 @@ export const mintEveToken = async (subject: EveTokenSubject, now = Date.now()) =
     eveSessionNumber: subject.eveSessionNumber,
     exp: iat + EVE_TOKEN_TTL_SECONDS,
     iat,
-    model: subject.model,
     organizationId: subject.organizationId,
     sub: subject.userId,
   };
@@ -66,7 +62,6 @@ export const verifyEveToken = async (token: string): Promise<VerifiedEveToken> =
       agentSessionId: claims.data.agentSessionId,
       eveSessionId: claims.data.eveSessionId ?? null,
       eveSessionNumber: claims.data.eveSessionNumber,
-      model: claims.data.model,
       organizationId: claims.data.organizationId,
       userId: claims.data.sub,
     },

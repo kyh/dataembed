@@ -29,7 +29,6 @@ import { sessionWorkspace } from "../workspace/workspace-context";
 import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
 import { THREAD_BUDGET_CENTS } from "./budgets";
 import type { AgentRuntime } from "./runtime";
-import { AGENT_MODEL } from "./runtime";
 import {
   deleteThread,
   getThread,
@@ -102,7 +101,6 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(session.caller, {
       agentSessionId: row.id,
       eveSessionNumber: 1,
-      model: AGENT_MODEL,
       organizationId: fixture.organizationId,
       userId: fixture.userId,
     });

@@ -57,7 +57,6 @@ export interface EveRequest {
 const callerAttributesSchema = z.object({
   agentSessionId: z.uuid(),
   eveSessionNumber: z.coerce.number().int().positive(),
-  model: z.string().min(1),
   organizationId: z.string().min(1),
 });
 
@@ -145,7 +144,6 @@ export const admitEveRequest = async (request: EveRequest): Promise<EveAdmission
       attributes: {
         agentSessionId: subject.agentSessionId,
         eveSessionNumber: String(subject.eveSessionNumber),
-        model: subject.model,
         organizationId: subject.organizationId,
       },
       authenticator: ISSUER,

@@ -465,6 +465,14 @@ export const pluginInstallation = pgTable.withRLS(
   (table) => [primaryKey({ columns: [table.organizationId, table.pluginId] })],
 );
 
+/** What a workspace's admins chose for its agents; without a row, every default. */
+export const aiSettings = pgTable.withRLS("ai_settings", {
+  /** An AI Gateway model id; null runs the deployment's default. */
+  model: text("model"),
+  organizationId: organizationId().primaryKey(),
+  updatedAt: updatedAt(),
+});
+
 export const apiKey = pgTable.withRLS(
   "api_key",
   {

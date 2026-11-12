@@ -5,6 +5,7 @@ import { getRouter, Procedure } from "@orpc/server";
 
 import { activityRouter } from "./routers/activity-router";
 import { agentRouter } from "./routers/agent-router";
+import { aiRouter } from "./routers/ai-router";
 import { apiKeysRouter } from "./routers/api-keys-router";
 import { attributesRouter } from "./routers/attributes-router";
 import { connectedAppsRouter } from "./routers/connected-apps-router";
@@ -24,6 +25,7 @@ import { waitlistRouter } from "./waitlist/waitlist-router";
 export const featureRouters = {
   activity: activityRouter,
   agent: agentRouter,
+  ai: aiRouter,
   apiKeys: apiKeysRouter,
   attributes: attributesRouter,
   connectedApps: connectedAppsRouter,

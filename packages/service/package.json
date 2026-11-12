@@ -24,6 +24,7 @@
     "@repo/contract": "workspace:^",
     "@repo/db": "workspace:^",
     "@repo/plugin-sdk": "workspace:^",
+    "ai": "catalog:",
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
     "eve": "catalog:",

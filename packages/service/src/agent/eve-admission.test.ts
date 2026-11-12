@@ -18,7 +18,6 @@ import { admitEveRequest } from "./eve-admission";
 import type { EveTokenSubject } from "./eve-token";
 import { EVE_TOKEN_TTL_SECONDS, eveOperationId, mintEveToken } from "./eve-token";
 
-const MODEL = "anthropic/claude-opus-5.5";
 const EVE_SESSION = "wrun_A";
 
 const request = (method: string, pathname: string, token: string | null, operationId = null) =>
@@ -48,7 +47,6 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
       agentSessionId: await createAgentSession(fixture.organizationId, fixture.userId),
       eveSessionId: null,
       eveSessionNumber: 1,
-      model: MODEL,
       organizationId: fixture.organizationId,
       userId: fixture.userId,
     };
@@ -60,7 +58,7 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("a creation token starts its own session, as its person, with its model", async () => {
+  test("a creation token starts its own session, as its person", async () => {
     const admission = await admitEveRequest({
       method: "POST",
       operationId: eveOperationId(creating.agentSessionId, 1),
@@ -73,7 +71,6 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
         attributes: {
           agentSessionId: creating.agentSessionId,
           eveSessionNumber: "1",
-          model: MODEL,
           organizationId: fixture.organizationId,
         },
         authenticator: "dataembed",

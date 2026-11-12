@@ -1,5 +1,6 @@
 import { agentMockModelOn, MOCK_MODEL_REPLY } from "@repo/service/agent/availability";
 import { eveCallerOf } from "@repo/service/agent/eve-admission";
+import { workspaceModel } from "@repo/service/agent/models";
 import { defineAgent, defineDynamic } from "eve";
 import type { MockModelRequest, MockModelResponse } from "eve/evals";
 
@@ -36,10 +37,10 @@ const mockReply = ({ lastUserMessage, messages }: MockModelRequest): MockModelRe
   return { text: `${MOCK_MODEL_REPLY}${said}` };
 };
 
-// Who the agent acts for, where and on which model come only from the app's token
-// (`channels/eve.ts`), never from the conversation. The current caller, not the initiator: a
-// model the workspace changes applies from its next message. The host sets each session's budget
-// (`hooks/budget.ts`), so eve's own usage limit is off.
+// Who the agent acts for and where come only from the app's token (`channels/eve.ts`), never from
+// the conversation; the model is the workspace's, read on every call, so a change applies from the
+// next step. The host sets each session's budget (`hooks/budget.ts`), so eve's own usage limit is
+// off.
 export default defineAgent({
   defaultTools: false,
   limits: { sessionTimeoutMs: SESSION_IDLE_MS, sessionUsage: false },
@@ -51,6 +52,6 @@ export default defineAgent({
         modelContextWindowTokens: MOCK_CONTEXT_WINDOW_TOKENS,
       };
     }
-    return eveCallerOf(ctx.session.auth.current).model;
+    return workspaceModel(eveCallerOf(ctx.session.auth.current).organizationId);
   }),
 });

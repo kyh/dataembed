@@ -25,7 +25,6 @@ interface SentRequest {
 const caller: AgentCaller = {
   agentSessionId: randomUUID(),
   eveSessionNumber: 1,
-  model: "anthropic/claude-opus-5.5",
   organizationId: randomUUID(),
   userId: "user-1",
 };

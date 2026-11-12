@@ -15,7 +15,7 @@ import { eveOperationId, mintEveToken } from "./eve-token";
 /** One event of an eve session's stream, where it was recorded (`meta.position`) attached. */
 export type AgentStreamEvent = SessionStreamEvent;
 
-/** Whom a call acts for, where, and on which model: what its token carries. */
+/** Whom a call acts for, and where: what its token carries. */
 export type AgentCaller = Omit<EveTokenSubject, "eveSessionId">;
 
 export interface AgentMessage {
