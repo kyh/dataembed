@@ -54,6 +54,8 @@ const sandboxKeepsFiles = async (dock: Locator) => {
 };
 
 const PARTS = 40;
+/** Two waves of eve sessions on `next dev`: a busy CI runner takes well past the usual wait. */
+const FAN_OUT_TIMEOUT_MS = 120_000;
 
 /** `fan out <n>` runs n copies at once; their own turns stay out of the thread's history. */
 const fansOut = async (dock: Locator) => {
@@ -63,7 +65,7 @@ const fansOut = async (dock: Locator) => {
   await message.fill(asked);
   await message.press("Enter");
   const answers = dock.getByText(new RegExp(`^${MOCK_MODEL_REPLY}`, "u"));
-  await shown(answers.filter({ hasText: `Your part: ${PARTS}` }));
+  await shown(answers.filter({ hasText: `Your part: ${PARTS}` }), FAN_OUT_TIMEOUT_MS);
   await dock.getByRole("button", { exact: true, name: "New thread" }).click();
   await dock.getByRole("button", { exact: true, name: "Threads" }).click();
   await dock.getByRole("list", { name: "Threads" }).getByText(asked, { exact: true }).click();
