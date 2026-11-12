@@ -42,14 +42,17 @@ describe("a thread's events as the panel sees them", () => {
     assert.equal(withoutPageContext(typed), typed);
   });
 
-  test("text deltas carry the message they build, and no id of their own", () => {
+  test("a text start and its deltas carry the message they build, and no id of their own", () => {
     assert.deepEqual(shown({ eventId: "sevt_9", index: 1, kind: "previewDelta", text: "Thr" }), {
       index: 1,
       kind: "textDelta",
       messageId: "sevt_9",
       text: "Thr",
     });
-    assert.equal(shown({ eventId: "sevt_9", kind: "previewStart" }), null);
+    assert.deepEqual(shown({ eventId: "sevt_9", kind: "previewStart" }), {
+      kind: "textStart",
+      messageId: "sevt_9",
+    });
   });
 
   test("a dataembed tool's secrets are masked; it awaits the person only when its check asked", () => {

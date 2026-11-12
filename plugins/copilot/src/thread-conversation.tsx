@@ -16,7 +16,7 @@ import { CopilotComposer } from "./copilot-composer";
 import { CopilotError } from "./copilot-error";
 import { CopilotMarkdown } from "./copilot-markdown";
 import { CallBlock } from "./thread-items";
-import { threadPhase } from "./thread-state";
+import { hasText, threadPhase } from "./thread-state";
 import type { Outbox, ThreadItem, ThreadPhase, ToolCall } from "./thread-state";
 import { useStickToBottom } from "./use-stick-to-bottom";
 import { useThread } from "./use-thread";
@@ -30,7 +30,7 @@ const toBlocks = (items: readonly ThreadItem[]): Block[] => {
   for (const item of items) {
     const last = blocks.at(-1);
     if (item.kind === "message") {
-      if (item.text.trim().length > 0) {
+      if (hasText(item)) {
         blocks.push({ item, kind: "message" });
       }
     } else if (last?.kind === "trace") {

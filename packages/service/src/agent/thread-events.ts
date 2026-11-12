@@ -73,6 +73,9 @@ export const toThreadEvent = (event: AgentEvent): ThreadEvent | null => {
     case "agentMessage": {
       return { id: event.id, kind: "message", role: "agent", text: event.text };
     }
+    case "previewStart": {
+      return { kind: "textStart", messageId: event.eventId };
+    }
     case "previewDelta": {
       return { index: event.index, kind: "textDelta", messageId: event.eventId, text: event.text };
     }
@@ -115,8 +118,7 @@ export const toThreadEvent = (event: AgentEvent): ThreadEvent | null => {
     case "usage":
     case "workflowRunCreated":
     case "workflowRunEnded":
-    case "other":
-    case "previewStart": {
+    case "other": {
       return null;
     }
     default: {
