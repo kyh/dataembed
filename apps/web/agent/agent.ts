@@ -7,15 +7,26 @@ import type { MockModelRequest, MockModelResponse } from "eve/evals";
 const SESSION_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const MOCK_COMMAND_PREFIX = "$ ";
+const MOCK_FAN_OUT = /^fan out (?<count>\d+)$/u;
 /** Not in the gateway's catalog, so its window is given: eve's own mock reports a million. */
 const MOCK_CONTEXT_WINDOW_TOKENS = 1_000_000;
 
-/** Echoes each message; one starting `$ ` runs the rest in the sandbox and answers its output. */
+/**
+ * Echoes each message, and answers a tool's result as said. `$ <command>` runs the command in the
+ * sandbox; `fan out <n>` runs n parts at once.
+ */
 const mockReply = ({ lastUserMessage, messages }: MockModelRequest): MockModelResponse => {
   const said = lastUserMessage ?? "";
   const last = messages.at(-1);
   if (last?.role === "tool") {
     return { text: `${MOCK_MODEL_REPLY}${last.text}` };
+  }
+  const count = MOCK_FAN_OUT.exec(said)?.groups?.count;
+  if (count !== undefined) {
+    const parts = Array.from({ length: Number(count) }, (_, index) => String(index + 1));
+    return {
+      toolCalls: [{ input: { instructions: "Say which part is yours.", parts }, name: "fan_out" }],
+    };
   }
   if (said.startsWith(MOCK_COMMAND_PREFIX)) {
     return {

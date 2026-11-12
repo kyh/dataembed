@@ -53,6 +53,24 @@ const sandboxKeepsFiles = async (dock: Locator) => {
   await shown(answers.filter({ hasText: "42" }));
 };
 
+const PARTS = 40;
+
+/** `fan out <n>` runs n copies at once; their own turns stay out of the thread's history. */
+const fansOut = async (dock: Locator) => {
+  await dock.getByRole("button", { exact: true, name: "New thread" }).click();
+  const message = dock.getByRole("textbox", { name: "Message the copilot" });
+  const asked = `fan out ${PARTS}`;
+  await message.fill(asked);
+  await message.press("Enter");
+  const answers = dock.getByText(new RegExp(`^${MOCK_MODEL_REPLY}`, "u"));
+  await shown(answers.filter({ hasText: `Your part: ${PARTS}` }));
+  await dock.getByRole("button", { exact: true, name: "New thread" }).click();
+  await dock.getByRole("button", { exact: true, name: "Threads" }).click();
+  await dock.getByRole("list", { name: "Threads" }).getByText(asked, { exact: true }).click();
+  await shown(answers.filter({ hasText: `Your part: ${PARTS}` }));
+  assert.equal(await answers.count(), 1, "a part's own answers stay out of the thread");
+};
+
 /** The mock model answers a job's task and ends its turn, which ends the job. */
 const fillJob = async (run: Run, page: Page, slug: string) => {
   await visit(run, page, `/${slug}/objects/companies`);
@@ -86,6 +104,7 @@ export const ai: Check = {
     if (mockModelOn(run)) {
       await converse(dock);
       await sandboxKeepsFiles(dock);
+      await fansOut(dock);
       await fillJob(run, page, slug);
       await visit(run, page, plugins);
     } else {
