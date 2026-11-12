@@ -55,6 +55,7 @@ const postgresUrl = optionalText.pipe(z.url({ protocol: /^postgres(?:ql)?$/u }).
 const envSchema = z.object({
   AGENT_MCP_ORIGIN: origin,
   AGENT_PLATFORM_FAKE: flag,
+  AI_GATEWAY_API_KEY: optionalText,
 
   ANTHROPIC_AGENT_ID: z.string().optional(),
   ANTHROPIC_API_KEY: z.string().optional(),

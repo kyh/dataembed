@@ -14,6 +14,10 @@ next-env.d.ts
 # fumadocs
 .source
 
+# eve (the agent in apps/web/agent): its builds and local state
+.eve
+.output
+
 # misc
 .DS_Store
 *.pem

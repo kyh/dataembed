@@ -87,7 +87,7 @@ Runtime: `apps/web` is the only runtime surface; drive it with Playwright's Chro
 workspace plugins, the command menu, views, layers and boards, layouts, fields, CSV import, the
 record peek, charts, the SQL console, data sources, the copilot, the waitlist, open pages taking
 outside changes and mobile. A console error or hydration warning fails a check. Start `next dev`,
-or `pnpm build` then `pnpm -F @repo/web start`, with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true` and
+or `pnpm build` and `pnpm -F @repo/web build:agent` then `pnpm -F @repo/web start`, with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true` and
 `SAMPLE_DATABASE_URL`, then:
 
 ```sh
