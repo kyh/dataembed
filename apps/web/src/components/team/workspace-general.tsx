@@ -130,8 +130,8 @@ const DangerZone = ({
           Delete workspace
         </h3>
         <p className="mt-1 max-w-xl text-sm text-muted-foreground [overflow-wrap:anywhere]">
-          Removes {workspace.name} for everyone: its members, invitations, API keys, views and the
-          records stored in it. Connected databases aren&apos;t touched.
+          Removes {workspace.name} for everyone: its members, invitations, API keys, views, layouts,
+          plugins, activity and its sample database. Connected databases aren&apos;t touched.
         </p>
       </div>
       <Button type="button" variant="destructive" size="sm" onClick={() => setDeleting(true)}>

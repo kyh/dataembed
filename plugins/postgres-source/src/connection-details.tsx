@@ -43,7 +43,9 @@ export const ConnectionDetails = ({ source }: ConnectionDetailsProps) => {
         <PasswordState source={source} />
       </Detail>
       <Detail label="Encryption">{ENCRYPTION_LABELS[settings.sslMode]}</Detail>
-      <Detail label="CA">{settings.ca === null ? "System CAs" : "Custom CA"}</Detail>
+      {settings.sslMode === "verify-full" ? (
+        <Detail label="CA">{settings.ca === null ? "System CAs" : "Custom CA"}</Detail>
+      ) : null}
     </dl>
   ) : null;
 };

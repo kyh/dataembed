@@ -1,10 +1,11 @@
-import { click, menuItems, settled } from "@/testing/client-render";
+import { click, menuItems, settled, settledUntil } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { toast } from "@repo/ui/components/sonner";
 
 import type { View } from "@repo/contract/crm/view-schema";
 import { emptyViewConfig } from "@repo/contract/crm/view-schema";
@@ -68,8 +69,18 @@ const READ: BundledPluginInfo[] = [
 const ignore = () => null;
 
 /** The switcher for an admin, in the document (its menus portal there). */
-const mountSwitcher = async (t: TestContext, plugins: BundledPluginInfo[], active: View) => {
+const mountSwitcher = async (
+  t: TestContext,
+  plugins: BundledPluginInfo[],
+  active: View,
+  views: View[] = [active],
+) => {
   const queryClient = createQueryClient();
+  // No garbage-collection timer is left to keep the test process alive.
+  queryClient.setDefaultOptions({
+    ...queryClient.getDefaultOptions(),
+    mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
+  });
   queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), ADMIN);
   const container = document.createElement("div");
   document.body.append(container);
@@ -95,7 +106,7 @@ const mountSwitcher = async (t: TestContext, plugins: BundledPluginInfo[], activ
               onSelect={ignore}
               plugins={plugins}
               renamingId={null}
-              views={[active]}
+              views={views}
             />
           </PluginHostContext>
         </WorkspaceSlug>
@@ -144,5 +155,19 @@ describe("the view switcher", () => {
     const items = await openMenu(button(container, "Pipeline view options"));
     assert.ok(items.includes("Rename"), "the menu is open");
     assert.ok(!items.includes("Duplicate"));
+  });
+
+  test("moving a view offers Undo of the move", async (t) => {
+    t.mock.method(globalThis, "fetch", () =>
+      Promise.resolve(Response.json({ json: { activityIds: ["e1"], ok: true } })),
+    );
+    const pipeline = viewOf("table", "available");
+    const mine = { ...pipeline, id: "v2", name: "Mine", position: 1 };
+    const container = await mountSwitcher(t, READ, pipeline, [pipeline, mine]);
+    await openMenu(button(container, "Pipeline view options"));
+    await click(menuItems().find((item) => item.textContent === "Move right"));
+    await settledUntil(() =>
+      toast.getHistory().some((shown) => "title" in shown && shown.title === "Views reordered"),
+    );
   });
 });

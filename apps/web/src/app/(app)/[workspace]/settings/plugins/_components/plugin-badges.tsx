@@ -65,7 +65,7 @@ export const PluginStateBadge = ({ shown }: { shown: ShownStatus }) => {
 };
 
 /** A core plugin: part of the app, always on. */
-export const BuiltInBadge = () => (
+export const CoreBadge = () => (
   <Badge variant="secondary">
     <BlocksIcon data-icon="inline-start" />
     Core

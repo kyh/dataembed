@@ -24,6 +24,9 @@ import { ApprovalCard } from "./approval-card";
 /** While an approved change runs, so its outcome shows when it lands. */
 const POLL_MS = 5000;
 
+/** Otherwise, so a change an agent asks for shows up: nothing pushes it. Never in a hidden tab. */
+const WAITING_POLL_MS = 30_000;
+
 const isRunning = (approval: Approval) =>
   approval.status === "approved" && approval.run.state === "running";
 
@@ -37,7 +40,8 @@ export const ApprovalsPanel = () => {
   const router = useRouter();
   const { data } = useSuspenseQuery({
     ...orpc.approvals.list.queryOptions({ input: { workspace } }),
-    refetchInterval: (query) => (query.state.data?.approvals.some(isRunning) ? POLL_MS : false),
+    refetchInterval: (query) =>
+      query.state.data?.approvals.some(isRunning) ? POLL_MS : WAITING_POLL_MS,
   });
   const approve = useMutation(
     orpc.approvals.approve.mutationOptions({

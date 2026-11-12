@@ -173,12 +173,6 @@ const isWritable = (row: AttributeRow, object: ObjectWrites, mode: WriteMode) =>
   valueWriteRefusal(row, object, mode) === null &&
   object.writeAccess[OBJECT_WRITE[mode]].allowed;
 
-/** A create must give it a value: a create may write it, and its column takes no null and has no default. */
-export const isRequiredOnCreate = (
-  column: Pick<AttributeRow, "hasDefault" | "isNullable">,
-  writable: AttributeCapabilities["writable"],
-) => writable.create && !column.isNullable && !column.hasDefault;
-
 export const capabilitiesOf = (row: AttributeRow, object: ObjectWrites): AttributeCapabilities => {
   const filterable = hasLiveColumn(row);
   return {

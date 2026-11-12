@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, buttonVariants } from "@repo/ui/components/button";
@@ -15,6 +15,7 @@ import { emailLocalPart } from "@repo/contract/workspace/display-name";
 import { safeNextPath } from "@/auth/next-path";
 import { authClient } from "@/auth/auth-client";
 import { WaitlistForm } from "@/components/waitlist/waitlist-form";
+import { usePageRestored } from "@/hooks/use-page-restored";
 import { showError } from "@/lib/show-error";
 
 import type { AuthAnswer, SettledAttempt, SignInAttempt, SignInEvent } from "./sign-in-attempt";
@@ -122,18 +123,7 @@ export const AuthForm = ({
     );
   };
 
-  // Back from GitHub or an app's consent page can restore this page from the back/forward cache
-  // still in flight, with both buttons locked.
-  const onRestored = useEffectEvent(() => send({ type: "restored" }));
-  useEffect(() => {
-    const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) {
-        onRestored();
-      }
-    };
-    window.addEventListener("pageshow", onPageShow);
-    return () => window.removeEventListener("pageshow", onPageShow);
-  }, []);
+  usePageRestored(() => send({ type: "restored" }));
 
   const form = useAppForm({
     defaultValues: {

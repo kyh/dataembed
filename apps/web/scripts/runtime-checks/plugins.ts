@@ -10,11 +10,11 @@ export const pluginsPage: Check = {
   id: 1,
   run: async (run) => {
     const { close, page } = await open(run, run.owner, settingsHref(run.shared.slug, "plugins"));
-    const builtIn = page.getByRole("list", { exact: true, name: "Core plugins" });
+    const core = page.getByRole("list", { exact: true, name: "Core plugins" });
     const switched = page.getByRole("list", { exact: true, name: "Plugins" });
     await shown(page.getByRole("heading", { name: "Core plugins" }));
-    assert.equal(await builtIn.getByRole("listitem").count(), 7, "core plugin cards");
-    assert.equal(await builtIn.getByRole("switch").count(), 0, "core plugin cards have no switch");
+    assert.equal(await core.getByRole("listitem").count(), 7, "core plugin cards");
+    assert.equal(await core.getByRole("switch").count(), 0, "core plugin cards have no switch");
     assert.equal(await switched.getByRole("listitem").count(), 5, "switched cards");
     assert.equal(await switched.getByRole("switch").count(), 5, "each has a switch");
 

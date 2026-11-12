@@ -15,11 +15,12 @@ import { asideOccupantOf } from "./shell-aside";
 import { toggleAside, useAsideOpen } from "./shell-aside-store";
 
 /**
- * The page header's side-panel button: opens and closes the panel (also ⌘J). It sits outside the
- * shell layout's hydration scope, so it reads the layout without suspending: on the server and
- * until hydrated it is a disabled button with a fixed icon (the server and the first client
- * render match), inert so a click before its handler exists is never lost; once the layout is
- * known it names the occupant ("Copilot · ⌘J"), and with no occupant it renders nothing.
+ * The page header's side-panel button: opens and closes the panel (also the `sidePanel` shortcut,
+ * ⌘J or Ctrl+J). It sits outside the shell layout's hydration scope, so it reads the layout
+ * without suspending: on the server and until hydrated it is a disabled button with a fixed icon
+ * (the server and the first client render match), inert so a click before its handler exists is
+ * never lost; once the layout is known its tooltip names the occupant and the shortcut as the
+ * device spells it, and with no occupant it renders nothing.
  */
 export const AsideToggle = () => {
   const workspace = useWorkspaceSlug();

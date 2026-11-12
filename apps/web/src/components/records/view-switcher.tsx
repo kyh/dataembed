@@ -162,7 +162,10 @@ export const ViewSwitcher = ({
     reorder.isPending && reorder.variables ? inOrder(views, reorder.variables.views) : views;
   const ids = shown.map((view) => view.id);
   const sendOrder = (order: readonly string[]) =>
-    reorder.mutate({ object: object.id, views: [...order], workspace: slug });
+    reorder.mutate(
+      { object: object.id, views: [...order], workspace: slug },
+      { onSuccess: ({ activityIds }) => offerUndo("Views reordered", activityIds) },
+    );
 
   const facts = whenFactsOf(object, attributes);
   const offIds = new Set(
@@ -259,7 +262,10 @@ export const ViewSwitcher = ({
           onCancel={() => setRenamingId(null)}
           onCommit={(name) => {
             setRenamingId(null);
-            saveForEveryone.mutate({ name, object: object.id, view: view.id, workspace: slug });
+            saveForEveryone.mutate(
+              { name, object: object.id, view: view.id, workspace: slug },
+              { onSuccess: ({ activityIds }) => offerUndo(`Renamed to “${name}”`, activityIds) },
+            );
           }}
         />
       );

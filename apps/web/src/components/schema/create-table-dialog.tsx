@@ -30,7 +30,7 @@ import { CsvFileInput } from "@/components/records/import/csv-file-input";
 import { inferColumns } from "@/components/records/import/infer-types";
 import { rowsOf } from "@/components/records/import/map-columns";
 import type { SettledImportRun } from "@/components/records/import/import-run";
-import { lineOf } from "@/components/records/import/import-run";
+import { lineOf, lineSpanText } from "@/components/records/import/import-run";
 import { useImportRun } from "@/components/records/import/use-import-run";
 import { orpc } from "@/orpc/client";
 
@@ -91,6 +91,12 @@ const announceImport = (object: CrmObject, total: number, done: SettledImportRun
       toast.error(`${object.labelPlural} created, but its rows weren't all imported`, {
         description:
           done.index === null ? done.message : `Line ${lineOf(done.index)}: ${done.message}`,
+      });
+      return;
+    }
+    case "importUnconfirmed": {
+      toast.error(`${object.labelPlural} created, but its rows weren't all imported`, {
+        description: `${lineSpanText(done.lines)} may have been saved: look in the table before importing them again.`,
       });
       return;
     }

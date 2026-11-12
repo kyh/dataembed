@@ -203,9 +203,9 @@ const readTheWorkspace = async (owner: Agent) => {
   await callOk(owner, "plugins_list");
   await callOk(owner, "plugins_get", { pluginId: "web-search" });
   const coreViews = await callOk(owner, "plugins_get", { pluginId: "core-views" });
-  const builtIn = pluginOf.parse(coreViews);
+  const core = pluginOf.parse(coreViews);
   assert.deepEqual(
-    builtIn.plugin,
+    core.plugin,
     { status: { byDefault: true, state: "enabled" }, tier: "core" },
     "a core plugin",
   );

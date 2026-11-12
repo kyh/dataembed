@@ -19,7 +19,7 @@ import { SettingsSection } from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
 
 import {
-  BuiltInBadge,
+  CoreBadge,
   CATEGORY_LABELS,
   PluginStateBadge,
   PluginStateNote,
@@ -132,7 +132,7 @@ export const PluginList = () => {
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
   const bundled = data.plugins.filter(isBundled);
   const switched = bundled.filter((plugin) => plugin.tier !== "core");
-  const builtIn = bundled.filter((plugin) => plugin.tier === "core");
+  const core = bundled.filter((plugin) => plugin.tier === "core");
   const made = data.plugins.flatMap((plugin) => (plugin.origin === "workspace" ? [plugin] : []));
   return (
     <>
@@ -169,8 +169,8 @@ export const PluginList = () => {
       </SettingsSection>
       <SettingsSection title="Core plugins" description="What the app is made of. Always on.">
         <ul aria-label="Core plugins" className="grid gap-3 md:grid-cols-2">
-          {builtIn.map((plugin) => (
-            <PluginCard key={plugin.id} plugin={plugin} footer={<BuiltInBadge />} />
+          {core.map((plugin) => (
+            <PluginCard key={plugin.id} plugin={plugin} footer={<CoreBadge />} />
           ))}
         </ul>
       </SettingsSection>

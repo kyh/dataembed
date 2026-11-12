@@ -31,7 +31,7 @@ import { useUndo } from "@/components/activity/use-undo";
 import type { CsvFile } from "./csv-file-input";
 import { CsvFileInput } from "./csv-file-input";
 import type { ImportMode, ImportRequest, ImportRun, SettledImportRun } from "./import-run";
-import { lineOf } from "./import-run";
+import { lineOf, lineSpanText, rowsSentBy } from "./import-run";
 import type { ColumnMapping } from "./map-columns";
 import { autoMapColumns, importTargets, rowsOf } from "./map-columns";
 import { useImportRun } from "./use-import-run";
@@ -185,10 +185,14 @@ const MatchFields = ({
   );
 };
 
-const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
+const RunStatus = ({ object, run, sent }: { object: CrmObject; run: ImportRun; sent: number }) => {
   switch (run.phase) {
     case "idle": {
-      return null;
+      return sent > 0 ? (
+        <p className="text-muted-foreground">
+          A check leaves out the {pluralize(sent, "row")} the import already reached.
+        </p>
+      ) : null;
     }
     case "checking":
     case "importing": {
@@ -227,8 +231,18 @@ const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
           {run.message}{" "}
           {wrote
             ? `Before it stopped, ${summaryOf(object, run.written, "import").toLowerCase()}`
+            : "Nothing was imported."}
+        </FieldError>
+      );
+    }
+    case "importUnconfirmed": {
+      return (
+        <FieldError>
+          {lineSpanText(run.lines)} may have been saved: the database didn&apos;t confirm them. Look
+          in the table before importing them again.{" "}
+          {anyLanded(run.written)
+            ? `Before them, ${summaryOf(object, run.written, "import").toLowerCase()}`
             : null}
-          {wrote || run.mayHaveSaved ? null : "Nothing was imported."}
         </FieldError>
       );
     }
@@ -238,6 +252,9 @@ const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
   }
 };
 
+const checkLabel = (rows: number, others: boolean) =>
+  others ? `Check the other ${pluralize(rows, "row")}` : `Check ${pluralize(rows, "row")}`;
+
 const RunActions = ({
   canCheck,
   onDone,
@@ -245,6 +262,7 @@ const RunActions = ({
   onStop,
   request,
   run,
+  someSent,
 }: {
   canCheck: boolean;
   onDone: () => void;
@@ -252,6 +270,8 @@ const RunActions = ({
   onStop: () => void;
   request: ImportRequest<"check">;
   run: ImportRun;
+  /** Rows of the file were sent before: `request` holds the others. */
+  someSent: boolean;
 }) => {
   const leave = (label: "Cancel" | "Close") => (
     <Button variant="ghost" onClick={onDone}>
@@ -263,10 +283,12 @@ const RunActions = ({
     case "checkFailed": {
       return (
         <>
-          {leave("Cancel")}
-          <Button disabled={!canCheck} onClick={() => onStart(request)}>
-            Check {pluralize(request.rows.length, "row")}
-          </Button>
+          {leave(someSent ? "Close" : "Cancel")}
+          {request.rows.length > 0 ? (
+            <Button disabled={!canCheck} onClick={() => onStart(request)}>
+              {checkLabel(request.rows.length, someSent)}
+            </Button>
+          ) : null}
         </>
       );
     }
@@ -303,16 +325,15 @@ const RunActions = ({
       return leave("Close");
     }
     case "importStopped":
-    case "importFailed": {
+    case "importFailed":
+    case "importUnconfirmed": {
       const { rest } = run;
       return (
         <>
           {leave("Close")}
-          <Button onClick={() => onStart(rest)}>
-            {anyLanded(run.written)
-              ? `Check the other ${pluralize(rest.rows.length, "row")}`
-              : `Check ${pluralize(rest.rows.length, "row")}`}
-          </Button>
+          {rest ? (
+            <Button onClick={() => onStart(rest)}>{checkLabel(rest.rows.length, someSent)}</Button>
+          ) : null}
         </>
       );
     }
@@ -341,12 +362,17 @@ const ImportFlow = ({
   );
   const [onConflict, setOnConflict] = useState<ImportConflictPolicy>("skip");
   const [matchBy, setMatchBy] = useState(KEY);
+  // The file's rows an import already sent stay out of every later check, whatever is changed.
+  const [sent, setSent] = useState<ReadonlySet<number>>(() => new Set());
   const offerUndo = useUndo();
   const { run } = importRun;
   const running = run.phase === "checking" || run.phase === "importing";
   const rows = useMemo(
-    () => rowsOf(file.table, mapping, targets).map((values, index) => ({ index, values })),
-    [file, mapping, targets],
+    () =>
+      rowsOf(file.table, mapping, targets).flatMap((values, index) =>
+        sent.has(index) ? [] : [{ index, values }],
+      ),
+    [file, mapping, sent, targets],
   );
   const samples = useMemo(
     () => file.table.headers.map((_, index) => sampleOf(file, index)),
@@ -368,7 +394,7 @@ const ImportFlow = ({
     apply();
     importRun.stop();
   };
-  const settle = (done: SettledImportRun | null) => {
+  const settle = (ran: ImportRequest, done: SettledImportRun | null) => {
     switch (done?.phase) {
       case undefined:
       case "idle":
@@ -378,7 +404,12 @@ const ImportFlow = ({
       }
       case "imported":
       case "importStopped":
-      case "importFailed": {
+      case "importFailed":
+      case "importUnconfirmed": {
+        if (done.phase !== "imported") {
+          const now = rowsSentBy(ran, done);
+          setSent((before) => new Set([...before, ...now]));
+        }
         const { activityIds } = done.written;
         const summary = summaryOf(object, done.written, "import");
         if (activityIds.length > 0 && activityIds.length <= MAX_UNDO_ENTRIES) {
@@ -396,7 +427,7 @@ const ImportFlow = ({
       }
     }
   };
-  const start = async (next: ImportRequest) => settle(await importRun.start(next));
+  const start = async (next: ImportRequest) => settle(next, await importRun.start(next));
 
   return (
     <>
@@ -448,13 +479,14 @@ const ImportFlow = ({
             (policy) => policy.value !== "update" || object.writeAccess.update.allowed,
           )}
         />
-        <RunStatus object={object} run={run} />
+        <RunStatus object={object} run={run} sent={sent.size} />
       </FieldGroup>
       <DialogFooter className="items-center">
         <RunActions
           canCheck={mapped.length > 0}
           request={request}
           run={run}
+          someSent={sent.size > 0}
           onDone={onDone}
           onStart={(next) => {
             void start(next);

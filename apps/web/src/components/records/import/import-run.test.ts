@@ -13,7 +13,7 @@ import type {
 import { MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
 
 import type { ImportMode, ImportRequest, ImportRow, ImportRun } from "./import-run";
-import { runImport } from "./import-run";
+import { lineOf, rowsSentBy, runImport } from "./import-run";
 
 const rowsOf = (count: number): ImportRow[] =>
   Array.from({ length: count }, (_, index) => ({ index, values: { name: `Row ${index}` } }));
@@ -56,6 +56,12 @@ const failure = (index: number): ImportFailure => ({
 
 const refused = (data: ImportRefusedData) =>
   new ORPCError("BAD_REQUEST", { data, message: "Name is required. The batch wrote nothing." });
+
+const lostCommit = () =>
+  new ORPCError("BAD_GATEWAY", {
+    data: { reason: "may-have-saved" },
+    message: "The change may have been saved. Check before trying again.",
+  });
 
 /**
  * The server as `call` sees it: `answer` gives each call's answer by its place. A held server
@@ -220,6 +226,10 @@ describe("runImport", () => {
     });
     assert.deepEqual(run.rest, { ...requestOf("check", rows.slice(MAX_IMPORT_ROWS * 2)) });
     assert.equal(server.inputs.length, 2);
+    assert.deepEqual(
+      rowsSentBy(requestOf("import", rows), run),
+      rows.slice(0, MAX_IMPORT_ROWS * 2).map((row) => row.index),
+    );
   });
 
   test("stopping an import during its last batch settles imported", async () => {
@@ -250,18 +260,38 @@ describe("runImport", () => {
     });
     assert.deepEqual(run.rest, requestOf("check", rows.slice(MAX_IMPORT_ROWS)));
     assert.equal(server.inputs.length, 2);
-    assert.equal(run.mayHaveSaved, false);
+    assert.deepEqual(
+      rowsSentBy(requestOf("import", rows), run),
+      rows.slice(0, MAX_IMPORT_ROWS).map((row) => row.index),
+    );
   });
 
-  test("an import batch whose COMMIT got no answer may have been saved", async () => {
-    const lost = new ORPCError("BAD_GATEWAY", {
-      data: { reason: "may-have-saved" },
-      message: "The change may have been saved. Check before trying again.",
+  test("a batch whose COMMIT got no answer is left out of what's checked next", async () => {
+    const rows = rowsOf(MAX_IMPORT_ROWS * 2 + 1);
+    const request = requestOf("import", rows);
+    const run = await fakeServer((input, at) => (at === 1 ? lostCommit() : written(input))).run(
+      request,
+    );
+    assert.ok(run.phase === "importUnconfirmed");
+    assert.deepEqual(run.lines, {
+      from: lineOf(MAX_IMPORT_ROWS),
+      to: lineOf(MAX_IMPORT_ROWS * 2 - 1),
     });
-    const run = await fakeServer(() => lost).run(requestOf("import", rowsOf(2)));
-    assert.ok(run.phase === "importFailed");
-    assert.equal(run.mayHaveSaved, true);
-    assert.deepEqual(run.rest, requestOf("check", rowsOf(2)));
+    assert.deepEqual(run.rest, requestOf("check", rows.slice(MAX_IMPORT_ROWS * 2)));
+    assert.deepEqual(
+      rowsSentBy(request, run),
+      rows.slice(0, MAX_IMPORT_ROWS * 2).map((row) => row.index),
+      "the batch that may have landed counts as sent",
+    );
+  });
+
+  test("an unanswered COMMIT of the last batch leaves nothing to check", async () => {
+    const request = requestOf("import", rowsOf(2));
+    const run = await fakeServer(() => lostCommit()).run(request);
+    assert.ok(run.phase === "importUnconfirmed");
+    assert.deepEqual(run.lines, { from: 2, to: 3 });
+    assert.equal(run.rest, null);
+    assert.deepEqual(rowsSentBy(request, run), [0, 1]);
   });
 
   test("a refused check says why, with no counts, whatever answered before it", async () => {
