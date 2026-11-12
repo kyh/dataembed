@@ -4,7 +4,7 @@ import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { APP_URL } from "@repo/service/auth/app-url";
 
 import { requireMember } from "@/auth/require-member";
-import { HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
 
 import { AiSettingsView } from "./_components/ai-settings-view";
 
@@ -19,6 +19,8 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/ai">) => {
   const { workspace } = await requireMember(slug, settingsHref(slug, "ai"));
   prefetch(orpc.connectedApps.list.queryOptions({ input: { workspace: slug } }));
   prefetch(orpc.approvals.list.queryOptions({ input: { workspace: slug } }));
+  // Settled: the panel reads it without suspending, so a failure renders the same on both sides.
+  await prefetchSettled(orpc.ai.models.queryOptions({ input: { workspace: slug } }));
   if (mayCall(["apiKeys", "list"], workspace.role)) {
     prefetch(orpc.apiKeys.list.queryOptions({ input: { workspace: slug } }));
   }

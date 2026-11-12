@@ -20,7 +20,7 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 
 export const RATE_LIMITS = {
-  /** Above `credential`: a session's workflow fans out to many agents at once. */
+  /** Above `credential`: a session's `fan_out` runs many copies of the agent at once. */
   agentSession: {
     id: "agent-session.requests",
     max: 1200,

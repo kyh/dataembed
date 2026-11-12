@@ -4,28 +4,43 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
 
-import { eq } from "@repo/db";
+import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession, pendingApproval } from "@repo/db/drizzle-schema";
+import { agentSession, pendingApproval, threadEvent } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
-import { agentSessionRow, createAgentSession } from "../testing/agent-sessions";
+import { agentSessionRow, createAgentSession, fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
+import { replyLines } from "../testing/fake-agent-platform";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { runAgentCron, serveAgentCron, STRANDED_START_MS } from "./cron";
 import { startJob } from "./jobs";
 import { retireSessions } from "./retire";
 import type { AgentRuntime } from "./runtime";
+import { archiveThreadEvents } from "./thread-archive";
 
 const CRON_SECRET = "cron-test-secret";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const said = (line: number, text: string) => ({
+  at: { index: 0, line, session: 1 },
+  event: { id: `1:part_${line}`, kind: "message" as const, role: "agent" as const, text },
+});
+
+const summarySchema = z.object({
+  expired: z.number(),
+  failed: z.number(),
+  pruned: z.number(),
+  purged: z.number(),
+  released: z.number(),
+  retired: z.number(),
+});
 
 describe("agent cron", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let fake: FakeAgentPlatform;
-  let rotations: string[] = [];
   let runtime: AgentRuntime;
 
   const startedJob = async () => {
@@ -35,32 +50,20 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
       title: "Import",
     });
     const row = await agentSessionRow(job.id);
-    assert.ok(row?.anthropicSessionId && row.vaultId);
-    return { id: job.id, sessionId: row.anthropicSessionId, vaultId: row.vaultId };
+    assert.ok(row?.eveSessionId);
+    return { eveSessionId: row.eveSessionId, id: job.id };
   };
 
   const run = () => runAgentCron(runtime, { organizationId: fixture.organizationId });
 
   before(async () => {
     fixture = await createTestWorkspace("Cass");
-    fake = createFakeAgentPlatform();
   });
 
+  // What a response leaves for after it is never run here: the cron retries it.
   beforeEach(() => {
+    ({ platform: fake, runtime } = fakeEveRuntime());
     fake.respond(() => []);
-    rotations = [];
-    runtime = {
-      background: () => {
-        // Nothing runs after a response here: the cron retries what one would have done.
-      },
-      platform: {
-        ...fake,
-        updateCredential: (vaultId, credentialId, token) => {
-          rotations.push(vaultId);
-          return fake.updateCredential(vaultId, credentialId, token);
-        },
-      },
-    };
   });
 
   after(async () => {
@@ -73,39 +76,28 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
       new Request("http://localhost/api/cron/agent", {
         headers: { authorization: `Bearer ${CRON_SECRET}` },
       }),
-      {
-        cronSecret: CRON_SECRET,
-        runtime: null,
-      },
+      { cronSecret: CRON_SECRET, runtime: null },
     );
     assert.equal(response.status, 200);
-    const summary = z.object({ synced: z.number() }).parse(await response.json());
-    assert.equal(summary.synced, 0);
+    const summary = summarySchema.parse(await response.json());
+    assert.deepEqual([summary.purged, summary.released], [0, 0]);
   });
 
-  test("syncs a job at work, rotating its token even at rest on a workflow run, and ends one whose turn ended, then releases it", async () => {
-    const working = await startedJob();
-    const waiting = await startedJob();
+  test("ends the eve session of a job whose turn ended, and leaves one at work", async () => {
+    fake.respond((_message, turnId) => replyLines("Imported 3 companies.", turnId));
     const done = await startedJob();
-    fake.emit(working.sessionId, [{ kind: "status", status: "running" }]);
-    fake.emit(waiting.sessionId, [
-      { kind: "workflowRunCreated", runId: "wfr_1" },
-      { kind: "idle", stopReason: { kind: "endTurn" } },
-    ]);
-    fake.emit(done.sessionId, [{ kind: "idle", stopReason: { kind: "endTurn" } }]);
-    const summary = await run();
-    assert.ok(summary.synced >= 3);
-    assert.ok(rotations.includes(working.vaultId), "a working session gets a fresh token");
-    assert.ok(rotations.includes(waiting.vaultId), "so does one waiting on its workflow run");
+    fake.respond(() => []);
+    const working = await startedJob();
     const unreleased = await agentSessionRow(done.id);
-    assert.equal(unreleased?.status, "ended");
-    await run();
-    const ended = await agentSessionRow(done.id);
-    assert.deepEqual(
-      [ended?.status, ended?.anthropicSessionId, ended?.vaultId],
-      ["ended", null, null],
-    );
-    assert.equal(await fake.getSession(done.sessionId), null);
+    assert.deepEqual([unreleased?.status, unreleased?.eveSessionId], ["ended", done.eveSessionId]);
+    const summary = await run();
+    assert.ok(summary.released >= 1);
+    const released = await agentSessionRow(done.id);
+    assert.deepEqual([released?.status, released?.eveSessionId], ["ended", null]);
+    assert.equal(fake.session(done.eveSessionId).ended, true);
+    const atWork = await agentSessionRow(working.id);
+    assert.equal(atWork?.eveSessionId, working.eveSessionId);
+    assert.equal(fake.session(working.eveSessionId).ended, false);
   });
 
   test("retires a start that died with its process, then deletes it", async () => {
@@ -122,15 +114,33 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     assert.equal(kept?.deletedAt, null, "a start still in time is left to its call");
   });
 
-  test("retries a retired session's delete that didn't happen", async () => {
+  test("retries a retired session's purge that didn't happen", async () => {
     const job = await startedJob();
     await retireSessions(null, { agentSessionId: job.id });
     assert.ok(await agentSessionRow(job.id), "with AI off, the tombstone waits");
     const summary = await run();
     assert.ok(summary.purged >= 1);
     assert.equal(await agentSessionRow(job.id), null);
-    assert.equal(await fake.getSession(job.sessionId), null);
-    assert.throws(() => fake.credentials(job.vaultId), { name: "AgentPlatformError" });
+    assert.equal(fake.session(job.eveSessionId).ended, true);
+  });
+
+  test("clears a thread's history once it is older than activity values are kept", async () => {
+    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
+    await archiveThreadEvents({ id: thread, organizationId: fixture.organizationId }, [
+      said(1, "Long ago"),
+      said(2, "Today"),
+    ]);
+    await db
+      .update(threadEvent)
+      .set({ createdAt: new Date(Date.now() - 91 * DAY_MS) })
+      .where(and(eq(threadEvent.agentSessionId, thread), eq(threadEvent.line, 1)));
+    const summary = await runAgentCron(null, { organizationId: fixture.organizationId });
+    assert.ok(summary.pruned >= 1);
+    const left = await db.query.threadEvent.findMany({ where: { agentSessionId: thread } });
+    assert.deepEqual(
+      left.map((row) => row.line),
+      [2],
+    );
   });
 
   test("stores approvals past their expiry as expired, and nothing else", async () => {

@@ -1,0 +1,258 @@
+import "../testing/test-env";
+
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, describe, test } from "node:test";
+
+import { toolNameOf } from "@repo/contract/agent-catalog";
+import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
+import { eq } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { agentSession, pendingApproval } from "@repo/db/drizzle-schema";
+import { rateLimit, user } from "@repo/db/drizzle-schema-auth";
+import type { Fact } from "eve/events";
+
+import { findAgentTool } from "../agent-tools/registry";
+import { agentSessionLimitKey, RATE_LIMITS } from "../rate-limit";
+import { agentSessionRow, createAgentSession } from "../testing/agent-sessions";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { eveAuthOf } from "../testing/fake-agent-platform";
+import type { TestWorkspace } from "../testing/workspace-fixture";
+import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  agentToolNamesFor,
+  budgetSpent,
+  recordEveFact,
+  runAgentTool,
+  sessionContext,
+  sessionOpening,
+} from "./eve-agent";
+import { archiveThreadEvents, threadHistory } from "./thread-archive";
+import { BUDGET_HOOK } from "./thread-events";
+
+const RENAME = toolNameOf(["workspace", "rename"]);
+
+const toolNamed = (name: string) => {
+  const tool = findAgentTool(name);
+  assert.ok(tool, name);
+  return tool;
+};
+
+const completed: Fact = { data: { outcome: "completed", turnId: "turn_1" }, type: "turn.settled" };
+
+const stoppedAtBudget: Fact = {
+  data: { cause: { hook: BUDGET_HOOK }, outcome: "cancelled", turnId: "turn_1" },
+  type: "turn.settled",
+};
+
+const idOf = (event: ThreadEvent) => ("id" in event ? event.id : null);
+
+const agentSaid = (session: number, line: number, index: number) => ({
+  at: { index, line, session },
+  event: {
+    id: `${session}:part_${line}_${index}`,
+    kind: "message" as const,
+    role: "agent" as const,
+    text: "Hi",
+  },
+});
+
+const retire = (id: string) =>
+  db.update(agentSession).set({ deletedAt: new Date() }).where(eq(agentSession.id, id));
+
+describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
+  let fixture: TestWorkspace;
+  let memberId: string;
+
+  const authOf = (agentSessionId: string, userId = fixture.userId, eveSessionNumber = 1) =>
+    eveAuthOf({
+      agentSessionId,
+      eveSessionNumber,
+      organizationId: fixture.organizationId,
+      userId,
+    });
+
+  const recorded = (agentSessionId: string, event: Fact, line = 3, eveSessionNumber = 1) =>
+    recordEveFact(
+      {
+        auth: authOf(agentSessionId, fixture.userId, eveSessionNumber),
+        eveSessionId: `sess_${agentSessionId}`,
+        event,
+        position: { index: 0, line },
+      },
+      null,
+    );
+
+  before(async () => {
+    fixture = await createTestWorkspace("Eve");
+    memberId = await addMember(fixture.organizationId, "member", "Moe");
+  });
+
+  after(async () => {
+    await fixture.remove();
+    await db.delete(user).where(eq(user.id, memberId));
+    await closeTestPools();
+  });
+
+  test("a session opens with its title, and a thread that goes on with its messages so far", async () => {
+    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
+    assert.deepEqual(await sessionOpening(authOf(thread)), { title: "Test session" });
+    await archiveThreadEvents({ id: thread, organizationId: fixture.organizationId }, [
+      {
+        at: { index: 1, line: 1, session: 1 },
+        event: { id: "1:dlv_1", kind: "message", role: "person", text: "Which are in Berlin?" },
+      },
+      {
+        at: { index: 0, line: 2, session: 1 },
+        event: { id: "1:call_1", input: {}, kind: "toolUse", name: "bash", runner: "sandbox" },
+      },
+      {
+        at: { index: 0, line: 3, session: 1 },
+        event: { id: "1:part_0", kind: "message", role: "agent", text: "  " },
+      },
+      {
+        at: { index: 0, line: 4, session: 1 },
+        event: { id: "1:part_1", kind: "message", role: "agent", text: "Three are." },
+      },
+    ]);
+    assert.deepEqual(await sessionOpening(authOf(thread, fixture.userId, 2)), {
+      history: [
+        { id: "1:dlv_1", role: "user", text: "Which are in Berlin?" },
+        { id: "1:part_1", role: "assistant", text: "Three are." },
+      ],
+      title: "Test session",
+    });
+    const job = await createAgentSession(fixture.organizationId, fixture.userId, "fill");
+    assert.deepEqual(await sessionOpening(authOf(job)), { title: "Test session" });
+    await retire(thread);
+    assert.deepEqual(await sessionOpening(authOf(thread)), {});
+    assert.equal(await sessionContext(authOf(thread)), "");
+  });
+
+  test("its tools are its person's now, and none once it can't act", async () => {
+    const owners = await createAgentSession(fixture.organizationId, fixture.userId, "import");
+    const members = await createAgentSession(fixture.organizationId, memberId);
+    const ownerTools = await agentToolNamesFor(authOf(owners));
+    const memberTools = await agentToolNamesFor(authOf(members, memberId));
+    assert.ok(ownerTools.includes(RENAME));
+    assert.ok(!memberTools.includes(RENAME), "a member's session gets no admin tool");
+    assert.ok(memberTools.length > 0 && memberTools.every((name) => ownerTools.includes(name)));
+    await db
+      .update(agentSession)
+      .set({ cancelRequestedAt: new Date() })
+      .where(eq(agentSession.id, owners));
+    assert.deepEqual(await agentToolNamesFor(authOf(owners)), []);
+  });
+
+  test("a tool runs as the session's person, who is read afresh at every call", async () => {
+    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
+    const read = await runAgentTool(
+      authOf(thread),
+      toolNamed(toolNameOf(["workspace", "get"])),
+      {},
+    );
+    assert.match(read, /Eve's workspace/u);
+    await assert.rejects(
+      runAgentTool(authOf(thread), toolNamed(RENAME), { name: "Renamed by the agent" }),
+      /approv/iu,
+      "an irreversible call is held, and the model reads why",
+    );
+    const held = await db.query.pendingApproval.findFirst({ where: { agentSessionId: thread } });
+    assert.equal(held?.procedure, "workspace.rename");
+    const limited = { count: RATE_LIMITS.agentSession.max, lastRequest: Date.now() };
+    await db
+      .insert(rateLimit)
+      .values({ ...limited, id: randomUUID(), key: agentSessionLimitKey(thread) })
+      .onConflictDoUpdate({ set: limited, target: rateLimit.key });
+    await assert.rejects(
+      runAgentTool(authOf(thread), toolNamed(toolNameOf(["workspace", "get"])), {}),
+      { message: RATE_LIMITS.agentSession.message },
+    );
+    await retire(thread);
+    await assert.rejects(
+      runAgentTool(authOf(thread), toolNamed(toolNameOf(["workspace", "get"])), {}),
+      { message: "This agent session has ended." },
+    );
+    await db.delete(pendingApproval).where(eq(pendingApproval.agentSessionId, thread));
+  });
+
+  test("each eve session's cost counts once, against the session's whole budget", async () => {
+    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
+    assert.equal(await budgetSpent(authOf(thread), 0.4), false);
+    assert.equal(await budgetSpent(authOf(thread), 0.3), false, "a lower report counts nothing");
+    await db
+      .update(agentSession)
+      .set({ eveSessionCostCents: 0, eveSessionNumber: 2 })
+      .where(eq(agentSession.id, thread));
+    assert.equal(await budgetSpent(authOf(thread, fixture.userId, 1), 5), false, "a stale session");
+    assert.equal(await budgetSpent(authOf(thread, fixture.userId, 2), 0.6), true);
+    const row = await agentSessionRow(thread);
+    assert.equal(row?.costCents, 100);
+  });
+
+  test("a thread's facts join its history and move it; a job's settle ends it; a retired one's are dropped", async () => {
+    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
+    await recorded(thread, {
+      data: { cause: { deliveryId: "dlv_1" }, follows: null, turnId: "turn_1" },
+      type: "turn.started",
+    });
+    const running = await agentSessionRow(thread);
+    assert.deepEqual([running?.status, running?.eveSessionId], ["running", `sess_${thread}`]);
+    await recorded(
+      thread,
+      {
+        data: { kind: "text", partId: "part_1", phase: "reply", value: "Three are." },
+        type: "content.completed",
+      },
+      4,
+      2,
+    );
+    await recorded(thread, completed, 5);
+    const idle = await agentSessionRow(thread);
+    assert.equal(idle?.status, "idle");
+    const history = await threadHistory(thread, null);
+    assert.deepEqual(
+      history.map(({ at, event }) => [at, idOf(event)]),
+      [
+        [{ index: 0, line: 3, session: 1 }, "1.3.0"],
+        [{ index: 0, line: 5, session: 1 }, "1.5.0"],
+        [{ index: 0, line: 4, session: 2 }, "2:part_1"],
+      ],
+    );
+
+    const job = await createAgentSession(fixture.organizationId, fixture.userId, "fill");
+    await recorded(job, stoppedAtBudget);
+    const ended = await agentSessionRow(job);
+    assert.deepEqual(
+      [ended?.status, ended?.stopReason, ended?.eveSessionId],
+      ["ended", "budgetReached", `sess_${job}`],
+    );
+    assert.deepEqual(await threadHistory(job, null), [], "a job keeps no history");
+
+    const retired = await createAgentSession(fixture.organizationId, fixture.userId);
+    await retire(retired);
+    await recorded(retired, completed);
+    assert.deepEqual(await threadHistory(retired, null), []);
+  });
+
+  test("a thread's history reads in order, after a cursor", async () => {
+    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
+    await archiveThreadEvents({ id: thread, organizationId: fixture.organizationId }, [
+      agentSaid(2, 1, 0),
+      agentSaid(1, 9, 0),
+      agentSaid(1, 2, 1),
+      agentSaid(1, 2, 0),
+    ]);
+    const ids = async (cursor: Parameters<typeof threadHistory>[1]) => {
+      const history = await threadHistory(thread, cursor);
+      return history.map(({ event }) => idOf(event));
+    };
+    assert.deepEqual(await ids(null), ["1:part_2_0", "1:part_2_1", "1:part_9_0", "2:part_1_0"]);
+    assert.deepEqual(await ids({ index: 0, line: 2, session: 1 }), [
+      "1:part_2_1",
+      "1:part_9_0",
+      "2:part_1_0",
+    ]);
+    assert.deepEqual(await ids({ index: 0, line: 9, session: 1 }), ["2:part_1_0"]);
+  });
+});

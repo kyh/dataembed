@@ -1,8 +1,6 @@
-// A retired session's row is tombstoned first, so its token is refused at once; its platform half
-// is deleted after the response, then its row. A failed purge keeps the tombstone for the agent
-// cron.
-import { setTimeout as sleep } from "node:timers/promises";
-
+// A retired session's row is tombstoned first, so its tokens are refused at once; its eve session is
+// ended after the response, then its row deleted, a thread's history with it. A failed purge keeps
+// the tombstone for the agent cron.
 import type { SQL } from "@repo/db";
 import { and, eq, isNotNull, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -14,54 +12,32 @@ import { DeadlineError, withDeadline } from "../deadline";
 import { mapWithConcurrency } from "../map-with-concurrency";
 import type { AgentPlatform } from "./platform";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
+import { callerOf } from "./runtime";
 
-const STOP_POLL_MS = 2000;
-const STOP_POLLS = 10;
-
-const deleteOnceStopped = async (platform: AgentPlatform, sessionId: string) => {
-  let interrupted = false;
-  for (let polls = 0; polls <= STOP_POLLS; polls += 1) {
-    const session = await platform.getSession(sessionId);
-    if (session === null) {
-      return;
-    }
-    if (session.status !== "running" && session.status !== "rescheduling") {
-      await platform.deleteSession(sessionId);
-      return;
-    }
-    if (interrupted) {
-      await sleep(STOP_POLL_MS);
-    } else {
-      await platform.sendEvents(sessionId, [{ kind: "interrupt" }]);
-      interrupted = true;
-    }
-  }
-  throw new Error(`Agent session ${sessionId} didn't stop, so it wasn't deleted`);
-};
-
-type PlatformHalf = Pick<AgentSessionRow, "anthropicSessionId" | "vaultId">;
-
-export const deletePlatformHalf = async (platform: AgentPlatform, half: PlatformHalf) => {
-  if (half.anthropicSessionId !== null) {
-    await deleteOnceStopped(platform, half.anthropicSessionId);
-  }
-  if (half.vaultId !== null) {
-    await platform.deleteVault(half.vaultId);
-  }
-};
-
-/** Nothing records a part on a tombstoned row, so the row as it was retired names all of it. */
-export type RetiredRow = PlatformHalf & Pick<AgentSessionRow, "id">;
+/** Nothing records an eve session on a tombstoned row, so the row as it was retired names it. */
+export type RetiredRow = Pick<
+  AgentSessionRow,
+  "eveSessionId" | "eveSessionNumber" | "id" | "organizationId" | "principal"
+>;
 
 export const retiredColumns = {
-  anthropicSessionId: agentSession.anthropicSessionId,
+  eveSessionId: agentSession.eveSessionId,
+  eveSessionNumber: agentSession.eveSessionNumber,
   id: agentSession.id,
-  vaultId: agentSession.vaultId,
+  organizationId: agentSession.organizationId,
+  principal: agentSession.principal,
 };
 
-/** Anything already gone counts as deleted, so a failed purge is retried whole. */
+/** An eve session already gone counts as ended, so a failed purge is retried whole. */
 export const purgeAgentSession = async (platform: AgentPlatform, row: RetiredRow) => {
-  await deletePlatformHalf(platform, row);
+  if (row.eveSessionId !== null) {
+    const caller = callerOf(row);
+    if (caller === null) {
+      console.error(`[agent] session ${row.id} has no caller to end its eve session as`);
+    } else {
+      await platform.end(caller, row.eveSessionId);
+    }
+  }
   await db
     .delete(agentSession)
     .where(and(eq(agentSession.id, row.id), isNotNull(agentSession.deletedAt)));
@@ -150,15 +126,15 @@ export const purgeWorkspaceSessions = async (
   }
 };
 
-// The delete would take the row, the only way to retry its platform half's delete. With AI off
-// nothing can delete them, so they are logged and the delete goes on.
+// The delete would take the row, the only way to retry its eve session's end. With AI off nothing
+// can end them, so they are logged and the delete goes on.
 export const assertWorkspaceSessionsGone = async (
   executor: DbExecutor,
   runtime: AgentRuntime | null,
   organizationId: string,
 ) => {
   const left = await executor
-    .select({ anthropicSessionId: agentSession.anthropicSessionId, vaultId: agentSession.vaultId })
+    .select({ eveSessionId: agentSession.eveSessionId })
     .from(agentSession)
     .where(eq(agentSession.organizationId, organizationId));
   if (left.length === 0) {
@@ -166,15 +142,13 @@ export const assertWorkspaceSessionsGone = async (
   }
   if (runtime !== null) {
     throw new ORPCError("SERVICE_UNAVAILABLE", {
-      message: `${left.length} of the workspace's copilot threads and jobs couldn't be deleted at Anthropic yet, so the workspace wasn't deleted. Try again in a few minutes.`,
+      message: `${left.length} of the workspace's copilot threads and jobs couldn't be stopped yet, so the workspace wasn't deleted. Try again in a few minutes.`,
     });
   }
-  const onPlatform = left.filter(
-    (half) => half.anthropicSessionId !== null || half.vaultId !== null,
-  );
-  if (onPlatform.length > 0) {
+  const running = left.filter((row) => row.eveSessionId !== null);
+  if (running.length > 0) {
     console.error(
-      `[agent] ${onPlatform.length} sessions of a deleted workspace stay on the platform: AI is off here`,
+      `[agent] ${running.length} eve sessions of a deleted workspace are left to time out: AI is off here`,
     );
   }
 };

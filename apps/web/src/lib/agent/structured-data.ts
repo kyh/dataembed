@@ -72,7 +72,7 @@ const SOFTWARE_APPLICATION = {
   featureList: [
     "Every table of your own Postgres, browsable, editable and queryable in place",
     "SQL console, aggregates and charts, CSV import, CSV and JSON export, typed schema changes",
-    "One AI agent for the copilot, AI fill and web-search imports, on Claude Managed Agents",
+    "One AI agent for the copilot, AI fill and web-search imports, on the model each workspace picks",
     "Undo for reversible writes; a person's approval for irreversible ones an agent asks for",
     "MCP server for your own agents, connected by signing in (OAuth) or with a scoped API key, and a JSON API (OpenAPI at /openapi.json)",
     "Views, layouts and plugins with an Everyone layer and a Just-me layer",

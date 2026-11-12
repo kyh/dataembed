@@ -8,6 +8,7 @@ import {
   AGENT_SESSION_KINDS,
   AGENT_SESSION_STATUSES,
 } from "@repo/contract/agent/agent-schema";
+import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 import {
   APPROVAL_REQUESTER_KINDS,
   APPROVAL_STATUSES,
@@ -224,20 +225,28 @@ export const attribute = pgTable.withRLS(
   ],
 );
 
-/** A Managed Agents session (a thread or a job), tombstoned (`deleted_at`) until Anthropic deletes it. */
+/**
+ * An agent session (a thread or a job), run by one eve session at a time (a thread may outlive
+ * several), tombstoned (`deleted_at`) until its eve session is ended.
+ */
 export const agentSession = pgTable.withRLS(
   "agent_session",
   {
-    anthropicSessionId: text("anthropic_session_id").unique(),
     budgetCents: integer("budget_cents").notNull(),
-    /** A job a person cancelled: its token is refused from then on. */
+    /** A job a person cancelled: its tools are refused from then on. */
     cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
+    /** What the session is and whom it acts for: its system context, on every model call. */
+    context: text("context").notNull(),
     costCents: integer("cost_cents").default(0).notNull(),
     createdAt: createdAt(),
-    /** The vault credential holding its MCP token, rotated in place; recorded with its session. */
-    credentialId: text("credential_id"),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     endedAt: timestamp("ended_at", { withTimezone: true }),
+    /** What the eve session it runs now has cost so far, counted in `costCents`. */
+    eveSessionCostCents: integer("eve_session_cost_cents").default(0).notNull(),
+    /** The eve session it runs on: a thread's next message starts another once this one ended. */
+    eveSessionId: text("eve_session_id").unique(),
+    /** Which of its eve sessions it runs now, or starts next: a thread's events order by it. */
+    eveSessionNumber: integer("eve_session_number").default(1).notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
     kind: agentSessionKindEnum("kind").notNull(),
     objectId: uuid("object_id").references(() => crmObject.id, { onDelete: "set null" }),
@@ -251,26 +260,54 @@ export const agentSession = pgTable.withRLS(
     title: text("title").notNull(),
     updatedAt: updatedAt(),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
-    vaultId: text("vault_id"),
   },
   (table) => [
     index("agent_session_org_kind_idx").on(table.organizationId, table.kind, table.createdAt),
     index("agent_session_user_idx").on(table.userId),
     index("agent_session_object_idx").on(table.objectId),
-    // One row, one phase: the job list, the cron and the token check each read it without
-    // re-checking. Push never alters a check, so a changed one takes a new name.
+    uniqueIndex("agent_session_org_id_idx").on(table.organizationId, table.id),
+    // One row, one phase: the job list and the tools' check each read it without re-checking.
+    // Push never alters a check, so a changed one takes a new name.
     check(
       "agent_session_finished_check",
       sql`(${table.status} in ('ended', 'failed')) = (${table.endedAt} is not null and ${table.stopReason} is not null)`,
     ),
     check(
-      "agent_session_working_check",
-      sql`${table.status} not in ('running', 'idle') or ${table.anthropicSessionId} is not null`,
+      "agent_session_eve_check",
+      sql`${table.status} not in ('running', 'idle') or ${table.eveSessionId} is not null`,
     ),
     check(
       "agent_session_kind_check",
       sql`(${table.kind} = 'thread' or ${table.status} <> 'idle') and (${table.kind} <> 'thread' or ${table.cancelRequestedAt} is null)`,
     ),
+  ],
+);
+
+/**
+ * What a thread said, as the panel shows it (`ThreadEvent`): eve deletes an ended session's
+ * history, and a thread outlives its eve sessions. Keyed by where eve recorded each event.
+ */
+export const threadEvent = pgTable.withRLS(
+  "thread_event",
+  {
+    agentSessionId: uuid("agent_session_id").notNull(),
+    createdAt: createdAt(),
+    eveSessionNumber: integer("eve_session_number").notNull(),
+    event: jsonb("event").$type<ThreadEvent>().notNull(),
+    index: integer("index").notNull(),
+    line: integer("line").notNull(),
+    organizationId: organizationId(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.agentSessionId, table.eveSessionNumber, table.line, table.index],
+    }),
+    index("thread_event_created_idx").on(table.createdAt),
+    foreignKey({
+      columns: [table.organizationId, table.agentSessionId],
+      foreignColumns: [agentSession.organizationId, agentSession.id],
+      name: "thread_event_agent_session_fk",
+    }).onDelete("cascade"),
   ],
 );
 
@@ -427,6 +464,14 @@ export const pluginInstallation = pgTable.withRLS(
   },
   (table) => [primaryKey({ columns: [table.organizationId, table.pluginId] })],
 );
+
+/** What a workspace's admins chose for its agents; without a row, every default. */
+export const aiSettings = pgTable.withRLS("ai_settings", {
+  /** An AI Gateway model id; null runs the deployment's default. */
+  model: text("model"),
+  organizationId: organizationId().primaryKey(),
+  updatedAt: updatedAt(),
+});
 
 export const apiKey = pgTable.withRLS(
   "api_key",

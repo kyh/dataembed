@@ -101,8 +101,8 @@ jobs:
       POSTGRES_URL: *postgres-url
       DATA_SOURCE_ALLOW_PRIVATE_HOSTS: "true"
       SAMPLE_DATABASE_URL: *sample-url
-      # Only `next dev` runs on the in-memory agent: the AI check expects AI off here regardless.
-      AGENT_PLATFORM_FAKE: "true"
+      # Only `next dev` runs on the mock model: the AI check expects AI off here regardless.
+      AGENT_MOCK_MODEL: "true"
       OPERATOR_EMAILS: runtime-operator@dataembed.local
       # Not the default, which would still answer if it never reached the build.
       PORT: 3100
@@ -131,6 +131,10 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # `next start` runs the agent beside the app, from eve's own build.
+      - name: Build the agent
+        run: pnpm -F @repo/web build:agent
+
       - name: Start the app
         run: |
           mkdir -p "$RUNTIME_ARTIFACTS"
@@ -141,6 +145,12 @@ jobs:
           curl --fail --silent --show-error --output /dev/null
           --retry 60 --retry-delay 1 --retry-all-errors --max-time 5
           "$RUNTIME_ORIGIN/auth/login"
+
+      - name: The agent answers
+        run: >-
+          curl --fail --silent --show-error --output /dev/null
+          --retry 60 --retry-delay 1 --retry-all-errors --max-time 5
+          "$RUNTIME_ORIGIN/eve/v1/health"
 
       - name: Runtime checks
         run: pnpm -F @repo/web runtime:checks
@@ -154,7 +164,7 @@ jobs:
 
   # What only `next dev` reaches: production refuses data-source TLS Off and this Postgres has no
   # TLS, so connecting a database runs here, and so does every agent tool. No key: no tool here
-  # runs a model. Then, restarted, the copilot and a job on the in-memory agent, the waitlist
+  # runs a model. Then, restarted, the copilot and a job on the mock model, the waitlist
   # (invite-only sign-up would refuse the e2e's people), and the main workspace pages and every
   # settings section once, which is when `next dev` checks that navigating to each can be instant.
   runtime-dev:
@@ -200,13 +210,19 @@ jobs:
           --retry 60 --retry-delay 1 --retry-all-errors --max-time 5
           "$RUNTIME_ORIGIN/auth/login"
 
+      - name: The agent answers
+        run: >-
+          curl --fail --silent --show-error --output /dev/null
+          --retry 60 --retry-delay 1 --retry-all-errors --max-time 5
+          "$RUNTIME_ORIGIN/eve/v1/health"
+
       - name: Every agent tool (MCP e2e)
         run: pnpm -F @repo/web mcp:e2e
 
       # A server reads these as it starts, and the e2e above expects neither: AI off, sign-up open.
-      - name: Restart the dev server invite-only, AI on the in-memory agent
+      - name: Restart the dev server invite-only, AI on the mock model
         env: &dev-agent-invite-only
-          AGENT_PLATFORM_FAKE: "true"
+          AGENT_MOCK_MODEL: "true"
           OPERATOR_EMAILS: runtime-operator@dataembed.local
         run: |
           pkill -f "next dev" || true

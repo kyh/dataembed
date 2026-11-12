@@ -27,18 +27,20 @@ concise line, no ", as …" essays; a body only when the why isn't obvious.
 
 Turborepo monorepo with pnpm. An AI-native, customizable CRM: a Next.js app with oRPC, Drizzle on
 Postgres, better-auth (workspace = organization), customer Postgres data sources, plugins, and a
-copilot on Claude Managed Agents; it and external agents reach the app only over MCP.
+copilot on eve (`apps/web/agent`), its models through the Vercel AI Gateway; it calls the app's
+tools in process, and external agents call the same ones over MCP.
 
 ## Structure
 
-- `apps/web/` - Next.js app (fumadocs for docs)
+- `apps/web/` - Next.js app (fumadocs for docs); `apps/web/agent` is the eve agent it serves at
+  `/eve/v1`
 - `packages/contract` - oRPC contract: zod inputs, DTO outputs, OpenAPI meta, the shared CRM
   schemas in `src/crm/` (values, fields, filters, views), page layouts in `src/layout/`, layers
   in `src/layer/` and the slot catalog and UI spec in `src/plugin/` (client-safe)
 - `packages/service` - implements the contract: routers (`src/routers`), auth, OAuth for MCP
   clients (`src/oauth`), parsed `env.ts`, data sources (`src/datasource`: the Postgres reader,
   writer, DDL and SQL console), the sample database (`src/sample`), the record service and
-  metadata (`src/crm`), the plugin runtime (`src/plugins`), the Managed Agents seam (`src/agent`),
+  metadata (`src/crm`), the plugin runtime (`src/plugins`), the agent seam (`src/agent`),
   the waitlist, API keys, agent tools and the MCP server
 - `packages/plugin-sdk` - the plugin API: `./manifest`, `./server`, `./app`, `./errors`,
   `./contributions/*`, plus shared helpers (`./read-state`, `./testing`)
@@ -56,7 +58,6 @@ copilot on Claude Managed Agents; it and external agents reach the app only over
     hooks or utils a component brings in `src/hooks`, `src/lib`)
   - Add components: `cd packages/ui && pnpm dlx shadcn@latest add <name>`
 - `packages/datagrid` - vendored tablecn data grid (TanStack Table v9)
-- `agents/dataembed` - the Managed Agents agent and its environment (`ant apply`)
 
 ### Contract-first API
 
@@ -84,7 +85,8 @@ its `invalidates`, and a zod output.
 `@repo/service` implements the contract with `os = implement(contract)`; workspace procedures go
 through `os.<ns>.use(requireWorkspace)`, which resolves the workspace the input names for a
 session (once the person is checked to be a member), API key, connected app (OAuth) or agent
-session token (`dea_`, only its own workspace, checked against its live `agent_session` row) into
+session (eve's caller, in process: only its own workspace, checked against its live
+`agent_session` row) into
 `context.workspace` and enforces the declared access before input validation. Agent tools hide
 `workspace` and fill in the credential's. An `irreversible` call by anything but a session is
 held there (`agent/approval-requests.ts`): a sealed `pending_approval` row and a
@@ -191,23 +193,28 @@ A thread is an agent session (`packages/service/src/agent/sessions.ts`): the `ag
 starts, steers and deletes it, for people only. The browser reads what it says only from the relay
 (`/api/agent/[workspace]/threads/[threadId]/events`, SSE of the contract's `ThreadEvent`, history
 then live, resumed by `Last-Event-ID`), never from the platform; the panel folds them in one view
-machine (`plugins/copilot/src/thread-state.ts`). Every session starts through `agent/launch.ts`,
-with its MCP URL (`AGENT_MCP_ORIGIN` or the app's, + `/api/mcp`) and its token in its own vault;
-the token is rotated before every message, and a delete tombstones the row first and purges after
-the response.
+machine (`plugins/copilot/src/thread-state.ts`). Every session starts through `agent/launch.ts`;
+its eve sessions are short (a thread idle a week goes on in a new one, its history ours:
+`thread_event`), and a delete tombstones the row first and purges after the response.
 
-The agent reaches dataembed only through its MCP tools (`agents/dataembed/agent.md`, permission
-policy `always_allow`): dataembed is the gate, so an irreversible call waits as an approval
-(`agent/approval-requests.ts`) whoever asks. Every platform call goes through `agent/platform.ts`
-(tests: `testing/fake-agent-platform.ts`; `next dev` with `AGENT_PLATFORM_FAKE=true`: the
-in-memory `agent/dev-agent-platform.ts`). A plugin action starts a job with `ctx.agent.startJob`
-and answers `{ kind: "job" }`; the host sets its budget (`agent/budgets.ts`), and it acts as the
-person who ran the action with that call's scope. Its progress is the records its session's
-activity entries name. Cron routes answer through `serveCron` (`cron.ts`: the bearer, one 401).
-The webhook and the agent cron trust no payload: they read the session from the platform and sync
-the row (`agent/session-state.ts`, the only writer of its status). A finished job's session is
-deleted; a removed member's and a leaver's are retired; a deleted workspace's are deleted before
-it is, or the delete is refused (with AI off, those left are logged and the delete goes on).
+The app is eve's only client: every call goes through `agent/platform.ts` (tests:
+`testing/fake-agent-platform.ts`; `next dev` with `AGENT_MOCK_MODEL=true`: eve's mock model),
+signed with a token minted for that call (`agent/eve-token.ts`, better-auth's jwt plugin) that the
+channel admits only for its own session (`agent/eve-admission.ts`). The agent reaches dataembed
+only through its dataembed tools, built in process from the agent catalog
+(`apps/web/agent/tools/dataembed.ts`), the same ones MCP serves: dataembed is the gate, so an
+irreversible call waits as an approval (`agent/approval-requests.ts`) whoever asks. eve's own tools
+are the sandbox (`apps/web/agent/sandbox.ts`), fetch, the model's own web search and `fan_out`. A
+plugin action starts a job with `ctx.agent.startJob` and answers `{ kind: "job" }`; the host sets
+its budget (`agent/budgets.ts`, checked by `hooks/budget.ts` against the model spend eve records),
+and it acts as the person who ran the action with that call's scope. Its progress is the records
+its session's activity entries name. The model is the workspace's (`ai.setModel`, read on every
+call: `agent/models.ts`). eve's hooks move the row as turns start and settle
+(`agent/session-state.ts`, the only writer of its status); cron routes answer through `serveCron`
+(`cron.ts`: the bearer, one 401), and the agent cron retries what a response or a hook didn't
+finish. A finished job's session is deleted; a removed member's and a leaver's are retired; a
+deleted workspace's are deleted before it is, or the delete is refused (with AI off, those left are
+logged and the delete goes on).
 
 ## Conventions
 
@@ -287,12 +294,14 @@ Each is a choice a change could quietly undo, then why it stands.
   including the one before; a new key starts at write, enough for an agent's everyday work.
 - **Undo first, approve what can't be undone.** Reversible writes run at once with Undo; an
   `irreversible` call from anything but a person's session waits for any admin: one gate for all.
-- **Parity by construction.** `callers: "agents"` makes a procedure an MCP and copilot tool, and
-  the copilot is one more MCP client: no hand-written tool can drift from the contract.
-- **AI only through Claude Managed Agents, over MCP.** One agent runs every AI job; each session
-  has its own vault and a token rotated per message; never `ant apply --force` or `--prune`.
-- **The host sets every session's budget** (thread $5, fill ≤$50, import $10) and only a person's
-  action starts a job: the deployment's key pays, so nothing spends it unasked.
+- **Parity by construction.** `callers: "agents"` makes a procedure an MCP and copilot tool, both
+  built from the one agent catalog: no hand-written tool can drift from the contract.
+- **AI only through eve, its models through the AI Gateway.** One agent runs every AI job, on any
+  provider's model the gateway serves (a workspace's admins pick it): no provider's agent platform
+  holds our sessions, tools or history.
+- **The host sets every session's budget** (thread $5, fill ≤$50, import $10), a hook against the
+  model spend eve records (search and the sandbox aren't counted), and only a person's action
+  starts a job: the deployment pays, so nothing spends it unasked.
 - **Workspace plugins are data**: a UI spec of our catalog or a sandboxed frame, with no server
   code, so a workspace never runs code on our servers; bundled plugins are compiled in.
 - **The workspace slug is in the input**, never a header: one resolution path for sessions, keys,
@@ -330,7 +339,6 @@ pnpm lint             # oxlint (ultracite presets, every rule an error)
 pnpm typecheck        # tsc (apps/web generates Next's route types first: next typegen)
 pnpm test             # node:test
 pnpm format:fix       # oxfmt --write
-pnpm agents:plan      # what `ant apply` would change (agents:apply is the owner's)
 pnpm agent:smoke      # one real agent thread (owner only: real tokens, never CI or an agent)
 
 # DB (local: db:start writes POSTGRES_URL and SAMPLE_DATABASE_URL into .env.local)

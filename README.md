@@ -40,12 +40,14 @@ runs locally for now.
 
 ### 2. AI
 
-- **One agent runs every AI job** on [Claude Managed Agents](https://platform.claude.com): the
-  side-panel copilot, AI fill over a column, web-search imports, and building plugins. It runs on
-  Claude Opus 5.5 with our MCP tools, web search and fetch, and a sandbox for code.
-- **Parity by construction.** The agent reaches dataembed only through `/api/mcp`, the same tools
-  external agents (Claude Code, Cursor, claude.ai) use, built from the API contract. The copilot
-  is just one more MCP client, with a short-lived token scoped to its person and workspace.
+- **One agent runs every AI job** on [eve](https://github.com/vercel/eve), served by the app:
+  the side-panel copilot, AI fill over a column, web-search imports, and building plugins. Its
+  model is any the [Vercel AI Gateway](https://vercel.com/ai-gateway) serves (Claude Opus 5.5
+  unless a workspace's admins pick another), with our tools, fetch, the model's own web search,
+  and a sandbox for code.
+- **Parity by construction.** The agent reaches dataembed only through the tools external agents
+  (Claude Code, Cursor, claude.ai) use over `/api/mcp`, built from the API contract and run in
+  process as its person, in its workspace.
 - **Undo first, approve what can't be undone.** Reversible writes (record edits, view, layout and
   plugin changes) run at once and show Undo. Irreversible ones (deletes, schema changes,
   credentials, team, workspace) wait as pending approvals in dataembed, the same for every agent.
@@ -107,18 +109,15 @@ in.
 
 ### The agent
 
-Every AI job runs on one agent on [Claude Managed Agents](https://platform.claude.com), defined in
-`agents/dataembed/`. Without its three keys AI is off, and the rest of the app works.
+Every AI job runs on one agent, `apps/web/agent`, that the app serves itself. Without the AI
+Gateway AI is off, and the rest of the app works.
 
-1. `pnpm agents:plan`, then `pnpm agents:apply` (`ant apply`, never with `--force` or `--prune`).
-   Set `ANTHROPIC_API_KEY`, and the agent's and environment's ids as `ANTHROPIC_AGENT_ID` and
-   `ANTHROPIC_ENVIRONMENT_ID`.
-2. Register a webhook for agent session events at `<origin>/api/agent/webhook`, its signing key as
-   `ANTHROPIC_WEBHOOK_SIGNING_KEY`.
-3. Sessions reach the app's MCP server at `<origin>/api/mcp` from Anthropic's side. Set
-   `AGENT_MCP_ORIGIN` when the app's own origin isn't reachable from there (a protected preview).
-4. Set `CRON_SECRET`: Vercel Cron sends it to the routes in `apps/web/vercel.json`, the agent cron
+1. Enable the [AI Gateway](https://vercel.com/ai-gateway) on the Vercel project: the deployment's
+   OIDC token reaches it. Anywhere else, set `AI_GATEWAY_API_KEY`.
+2. Set `CRON_SECRET`: Vercel Cron sends it to the routes in `apps/web/vercel.json`, the agent cron
    every 15 minutes (a Pro plan) and the daily activity prune.
+
+Each session gets a [Vercel Sandbox](https://vercel.com/docs/vercel-sandbox) once deployed.
 
 ### The sample database
 

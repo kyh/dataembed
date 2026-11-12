@@ -6,7 +6,6 @@ import { access } from "../access";
 import { workspaceBase } from "../base";
 import {
   agentThreadSchema,
-  confirmThreadToolInput,
   sendThreadMessageInput,
   startThreadInput,
   threadRefInput,
@@ -24,23 +23,11 @@ const threadOutput = z.object({ thread: agentThreadSchema });
 
 /** What a thread says streams from the relay (`./thread-event-schema`), not from here. */
 export const agentContract = {
-  confirmTool: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Allows or denies a step the copilot paused on for the person's go-ahead (a sandbox or web tool its policy asks about).",
-        summary: "Answer a copilot step",
-      }),
-      access(threads("write")),
-    )
-    .input(confirmThreadToolInput)
-    .output(threadOutput),
-
   delete: workspaceBase
     .meta(
       openapi({
         description:
-          "Deletes a copilot conversation for good: it leaves the list at once, and its agent session, history and credentials are deleted on the platform. Changes the copilot made stay.",
+          "Deletes a copilot conversation for good: it leaves the list at once, and its agent session and history are deleted. Changes the copilot made stay.",
         summary: "Delete a copilot thread",
       }),
       access({
@@ -102,7 +89,7 @@ export const agentContract = {
     .meta(
       openapi({
         description:
-          "Starts a copilot conversation with its first message: a new agent session acting for the person, with their role, through dataembed's MCP tools.",
+          "Starts a copilot conversation with its first message: a new agent session acting for the person, with their role, through dataembed's agent tools.",
         summary: "Start a copilot thread",
       }),
       access(threads("write")),

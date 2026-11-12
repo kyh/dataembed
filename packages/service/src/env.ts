@@ -53,13 +53,8 @@ const emailSet = commaList((entry) => entry.toLowerCase())
 const postgresUrl = optionalText.pipe(z.url({ protocol: /^postgres(?:ql)?$/u }).optional());
 
 const envSchema = z.object({
-  AGENT_MCP_ORIGIN: origin,
-  AGENT_PLATFORM_FAKE: flag,
-
-  ANTHROPIC_AGENT_ID: z.string().optional(),
-  ANTHROPIC_API_KEY: z.string().optional(),
-  ANTHROPIC_ENVIRONMENT_ID: z.string().optional(),
-  ANTHROPIC_WEBHOOK_SIGNING_KEY: optionalText,
+  AGENT_MOCK_MODEL: flag,
+  AI_GATEWAY_API_KEY: optionalText,
 
   // Behind a proxy, set one, or a client sends its own X-Forwarded-For and dodges the rate limits.
   AUTH_CLIENT_IP_HEADER: clientIpHeader,

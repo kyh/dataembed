@@ -1,7 +1,6 @@
 /**
- * One real copilot thread, through an approval. Spends real tokens and needs the agent set up
- * (AGENTS.md "The agent"), so only its owner runs it, by hand; never CI. The platform calls our
- * MCP server from Anthropic's side: `AGENT_MCP_ORIGIN` must be a public tunnel to the dev server.
+ * One real copilot thread, through an approval. Spends real tokens and needs the AI Gateway
+ * (AGENTS.md "The agent"), so only its owner runs it, by hand; never CI.
  *
  *   pnpm -F web dev
  *   pnpm agent:smoke

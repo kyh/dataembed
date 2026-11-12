@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withEve } from "eve/next";
 import { createMDX } from "fumadocs-mdx/next";
 
 import { WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths";
@@ -34,4 +35,4 @@ const config: NextConfig = {
     ]),
 };
 
-export default withMDX(config);
+export default withEve(withMDX(config));

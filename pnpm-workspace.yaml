@@ -4,7 +4,6 @@ packages:
   - plugins/*
 
 catalog:
-  "@anthropic-ai/sdk": 1.6.0
   "@base-ui/utils": ^0.5.0
   "@better-auth/cimd": ^1.7.12
   "@better-auth/drizzle-adapter": ^1.7.12
@@ -28,12 +27,15 @@ catalog:
   "@types/papaparse": ^5.5.2
   "@types/react": ^19.3.0
   "@types/react-dom": ^19.3.0
+  ai: ^7.0.152
   better-auth: ^1.7.12
   class-variance-authority: ^0.7.1
   cn: ^0.4.0
   dotenv-cli: ^11.0.0
   drizzle-kit: 1.0.0-rc.4
   drizzle-orm: 1.0.0-rc.4
+  eve: 1.0.0-rc.9
+  just-bash: ^3.6.0
   lucide-react: ^1.61.0
   next: ^16.4.3
   papaparse: ^5.7.0
@@ -52,8 +54,10 @@ catalog:
 linkWorkspacePackages: true
 
 allowBuilds:
+  "@mongodb-js/zstd": false
   "@tailwindcss/oxide": true
   esbuild: true
+  node-liblzma: false
   sharp: true
 
 minimumReleaseAgeExclude:

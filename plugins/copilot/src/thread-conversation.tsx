@@ -59,8 +59,6 @@ const Notice = ({ children, onNew }: { children: ReactNode; onNew?: () => void }
   </div>
 );
 
-const ENDED = "This thread has ended.";
-
 interface PhaseFooterProps {
   onNew: () => void;
   onRetry: () => void;
@@ -80,7 +78,6 @@ const PhaseFooter = ({ onNew, onRetry, phase }: PhaseFooterProps) => {
         <LoadingState label={phase.showing === "reconnecting" ? "Reconnecting" : "Thinking"} />
       );
     }
-    case "waitingForPerson":
     case "ready": {
       return null;
     }
@@ -92,11 +89,6 @@ const PhaseFooter = ({ onNew, onRetry, phase }: PhaseFooterProps) => {
         <CopilotError message="Couldn't follow this thread." onRetry={onRetry}>
           <NewThreadButton onNew={onNew} />
         </CopilotError>
-      );
-    }
-    case "ended": {
-      return (
-        <Notice onNew={onNew}>{phase.error === null ? ENDED : `${ENDED} ${phase.error}`}</Notice>
       );
     }
     case "outOfBudget": {
@@ -126,17 +118,11 @@ const composerStatus = (
     case "working": {
       return { kind: "running", onStop: stop, sending };
     }
-    case "waitingForPerson": {
-      return { kind: "blocked", reason: "Allow or deny the step above first." };
-    }
     case "lost": {
       return {
         kind: "blocked",
         reason: "Reconnect to this thread first, or start a new one.",
       };
-    }
-    case "ended": {
-      return { kind: "off", reason: ENDED };
     }
     case "outOfBudget": {
       return { kind: "off", reason: "This thread has spent its budget." };
@@ -221,12 +207,7 @@ export const ThreadConversation = ({ composerRef, onNew, thread }: ThreadConvers
             ) : (
               <Trace key={block.id}>
                 {block.calls.map((call) => (
-                  <CallBlock
-                    key={call.id}
-                    answerable={phase.kind === "waitingForPerson"}
-                    call={call}
-                    thread={thread.id}
-                  />
+                  <CallBlock key={call.id} call={call} />
                 ))}
               </Trace>
             ),

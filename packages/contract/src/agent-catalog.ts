@@ -212,6 +212,7 @@ export const SUBJECT_FIELDS = [
   "email",
   "role",
   "name",
+  "model",
   "confirmName",
   "enabled",
   "recordId",

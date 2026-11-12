@@ -161,6 +161,17 @@ export const rateLimit = pgTable.withRLS("rate_limit", {
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
 
+/** The jwt plugin's signing keys (`auth/eve-tokens.ts`), each private half sealed with the auth secret. */
+export const jwks = pgTable.withRLS("jwks", {
+  alg: text("alg"),
+  createdAt: timestamp("created_at").notNull(),
+  crv: text("crv"),
+  expiresAt: timestamp("expires_at"),
+  id: text("id").primaryKey(),
+  privateKey: text("private_key").notNull(),
+  publicKey: text("public_key").notNull(),
+});
+
 // Mirrors @better-auth/oauth-provider's `getAuthTables` (the service's auth-tables test checks it),
 // plus `reference_id` cascades so a deleted workspace takes its grants and tokens.
 

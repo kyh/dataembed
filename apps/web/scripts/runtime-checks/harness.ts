@@ -177,7 +177,8 @@ export const reload = async (page: Page) => {
   await settled(page);
 };
 
-export const shown = (locator: Locator) => locator.first().waitFor();
+export const shown = (locator: Locator, timeout = ACTION_TIMEOUT_MS) =>
+  locator.first().waitFor({ timeout });
 
 /** A menu takes focus just after showing; a key pressed before then lands on what had it. */
 export const focused = async (locator: Locator) => {

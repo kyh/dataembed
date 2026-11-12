@@ -14,7 +14,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "catalog:",
     "@better-auth/cimd": "catalog:",
     "@better-auth/drizzle-adapter": "catalog:",
     "@better-auth/oauth-provider": "catalog:",
@@ -24,8 +23,10 @@
     "@repo/contract": "workspace:^",
     "@repo/db": "workspace:^",
     "@repo/plugin-sdk": "workspace:^",
+    "ai": "catalog:",
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
+    "eve": "catalog:",
     "next": "catalog:",
     "postgres": "catalog:",
     "zod": "catalog:"

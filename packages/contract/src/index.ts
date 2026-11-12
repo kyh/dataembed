@@ -5,7 +5,7 @@ import type { Access, Namespace } from "./access";
 import { getAccess } from "./access";
 import { activityContract } from "./activity/activity-contract";
 import { agentContract } from "./agent/agent-contract";
-import { apiKeyContract } from "./ai/ai-contract";
+import { aiContract, apiKeyContract } from "./ai/ai-contract";
 import { approvalContract } from "./approval/approval-contract";
 import { dataSourceContract } from "./data-source/data-source-contract";
 import { jobContract } from "./job/job-contract";
@@ -23,6 +23,7 @@ import { workspaceContract } from "./workspace/workspace-contract";
 export const contract = {
   activity: activityContract,
   agent: agentContract,
+  ai: aiContract,
   apiKeys: apiKeyContract,
   approvals: approvalContract,
   attributes: attributeContract,

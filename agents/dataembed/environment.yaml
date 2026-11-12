@@ -1,6 +1,0 @@
-name: dataembed
-config:
-  type: cloud
-  networking:
-    # web_fetch and imports reach whatever site a person names; an allowlist would refuse them.
-    type: unrestricted

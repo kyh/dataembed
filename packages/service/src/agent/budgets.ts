@@ -1,9 +1,6 @@
-// In US cents at list prices. Every AI feature spends the deployment's own Anthropic account, so
-// every session has a budget.
+// In US cents, as the AI Gateway reports model cost. Every AI feature spends the deployment's own
+// gateway account, so every session has a budget (`apps/web/agent/hooks/budget.ts`).
 import type { JobKind } from "@repo/contract/job/job-schema";
-
-/** Past this many records a job fans out into a workflow run ("about 20", as agent.md says). */
-export const FAN_OUT_AFTER = 20;
 
 export const THREAD_BUDGET_CENTS = 500;
 

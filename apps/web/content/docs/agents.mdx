@@ -1,6 +1,6 @@
 ---
 title: Agents
-description: The copilot on Claude Managed Agents, approvals for what can't be undone, and connecting your own agent over MCP.
+description: The copilot and the model it runs on, approvals for what can't be undone, and connecting your own agent over MCP.
 lastModified: 2026-11-11
 ---
 
@@ -10,11 +10,11 @@ Every agent works on a workspace the same way: through Dataembed's **MCP server*
 
 **⌘J** / **Ctrl+J** opens it in the side panel. It sees what's on the page (the object, the view, the selected records, the open record), and answers from tool results only.
 
-- It runs on **Claude Managed Agents**, as **Claude Opus 5.5**, with web search, web fetch and a sandbox for code. It reaches Dataembed only over MCP, as you: your role, now.
+- It runs on **Claude Opus 5.5** through the Vercel AI Gateway, unless an admin picks another model in **Settings → AI & agents** (`ai_set_model`): the copilot and every job switch at their next step. It fetches pages, keeps a sandbox for code and files, and searches the web when its model has its own search (Anthropic's, OpenAI's, Gemini 3 and later). It reaches Dataembed only through the tools any MCP client gets, as you: your role, now.
 - **Undo first.** It makes the change you asked for at once rather than asking first; every change to records, views, layouts, plugins, objects and fields is in the activity, ready to [undo](./customize.mdx#undo).
-- What can't be undone **waits for an approval** (below). Some web or sandbox steps ask you first: **Allow** or deny.
+- What can't be undone **waits for an approval** (below).
 - It lists your threads, where you start a new one or delete one. Threads are yours alone: nobody else, owner or agent, reads them.
-- A thread has a budget ($5). Past it, the thread stops; start a new one.
+- A thread has a budget ($5) of model spend; web search and the sandbox don't count toward it. Past it, the thread stops; start a new one.
 - It needs AI set up on the deployment: until then it says so, and the plugin shows **Needs configuration**.
 
 [Copilot instructions](./plugins.mdx#what-ships) give it, and every connected agent, standing notes about the workspace.
@@ -83,7 +83,7 @@ A key or an app has one scope, and can do only what it allows **and** its person
 
 ## Tools
 
-One tool per operation of the API, named after it (`records_update_many` is `records.updateMany`), listed only when the credential's scope reaches it and its person's role allows it: **75** for an owner with `admin`, **74** for an admin, **45** with `write`, **24** with `read`.
+One tool per operation of the API, named after it (`records_update_many` is `records.updateMany`), listed only when the credential's scope reaches it and its person's role allows it: **77** for an owner with `admin`, **76** for an admin, **46** with `write`, **25** with `read`.
 
 - Tools name objects and fields by **slug**, and return each record with its label and a link. Start with `workspace_describe`.
 - `records_list` pages with filters (`total.kind` says whether its count is `exact`, an `estimate` or `at_least`); `records_aggregate` counts and sums per group; `sql_query` runs one read-only statement ([Query](./query.mdx)).

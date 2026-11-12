@@ -1,26 +1,20 @@
-// Workspaces bring no keys of their own: every AI feature runs on the deployment's one agent.
+// Workspaces bring no keys of their own: every AI feature runs on the deployment's one agent
+// (`apps/web/agent`), its models through the Vercel AI Gateway.
 import { env } from "../env";
 
 export const AGENT_UNAVAILABLE_MESSAGE =
-  "AI isn't available on this deployment yet: whoever runs dataembed sets its Anthropic agent up.";
+  "AI isn't available on this deployment yet: whoever runs dataembed connects it to the Vercel AI Gateway.";
 
-export interface AgentSettings {
-  apiKey: string;
-  agentId: string;
-  environmentId: string;
-}
+/** A production server ignores `AGENT_MOCK_MODEL`, so no deployment answers with it. */
+export const agentMockModelOn = () =>
+  process.env.NODE_ENV === "development" && env.AGENT_MOCK_MODEL;
 
-export const agentSettings = (): AgentSettings | null => {
-  const {
-    ANTHROPIC_AGENT_ID: agentId,
-    ANTHROPIC_API_KEY: apiKey,
-    ANTHROPIC_ENVIRONMENT_ID: environmentId,
-  } = env;
-  return apiKey && agentId && environmentId ? { agentId, apiKey, environmentId } : null;
-};
-
-/** A production server ignores `AGENT_PLATFORM_FAKE`, so no deployment can run on it. */
-export const devAgentOn = () => process.env.NODE_ENV === "development" && env.AGENT_PLATFORM_FAKE;
+/** On Vercel the gateway takes the deployment's OIDC token; anywhere else, its key. */
+export const gatewayReachable = () =>
+  env.AI_GATEWAY_API_KEY !== undefined || process.env.VERCEL === "1";
 
 export const agentUnavailableReason = (): string | null =>
-  agentSettings() === null && !devAgentOn() ? AGENT_UNAVAILABLE_MESSAGE : null;
+  gatewayReachable() || agentMockModelOn() ? null : AGENT_UNAVAILABLE_MESSAGE;
+
+/** How the mock model answers: what it was told, or a command's output, after this. */
+export const MOCK_MODEL_REPLY = "You said: ";

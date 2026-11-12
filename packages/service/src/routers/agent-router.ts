@@ -2,7 +2,6 @@
 import { agentUnavailableReason } from "../agent/availability";
 import { deploymentAgentRuntime } from "../agent/runtime";
 import {
-  confirmThreadTool,
   deleteThread,
   getThread,
   interruptThread,
@@ -15,9 +14,6 @@ import { os, requireWorkspace } from "../orpc";
 const inWorkspace = os.agent.use(requireWorkspace);
 
 export const agentRouter = {
-  confirmTool: inWorkspace.confirmTool.handler(async ({ context, input }) => ({
-    thread: await confirmThreadTool(deploymentAgentRuntime(), context.workspace, input),
-  })),
   delete: inWorkspace.delete.handler(async ({ context, input }) => ({
     thread: await deleteThread(deploymentAgentRuntime(), context.workspace, input.thread),
   })),

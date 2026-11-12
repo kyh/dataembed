@@ -11,14 +11,12 @@ export const AGENT_SESSION_STATUSES = ["starting", "running", "idle", "ended", "
 export const agentSessionStatusSchema = z.enum(AGENT_SESSION_STATUSES);
 export type AgentSessionStatus = z.infer<typeof agentSessionStatusSchema>;
 
-/** Why a finished session ended; a stop the platform added later is stored as `other`. */
+/** Why a finished session ended; an outcome eve added later is stored as `other`. */
 export const AGENT_SESSION_ENDINGS = [
   "endTurn",
   "cancelled",
   "budgetReached",
   "retriesExhausted",
-  "refusal",
-  "terminated",
   "gone",
   "other",
 ] as const;
@@ -60,10 +58,3 @@ export const sendThreadMessageInput = threadRefInput.extend({
   message: threadMessage,
 });
 export type SendThreadMessageInput = z.infer<typeof sendThreadMessageInput>;
-
-export const confirmThreadToolInput = threadRefInput.extend({
-  denyMessage: z.string().trim().min(1).max(2000).optional(),
-  result: z.enum(["allow", "deny"]),
-  toolUse: z.string().min(1),
-});
-export type ConfirmThreadToolInput = z.infer<typeof confirmThreadToolInput>;

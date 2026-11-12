@@ -32,15 +32,15 @@ describe("env", () => {
   });
 
   test("a blank secret reads as unset, so its feature stays off", () => {
-    const blank = parseEnv({ ANTHROPIC_WEBHOOK_SIGNING_KEY: "", CRON_SECRET: "  " });
+    const blank = parseEnv({ AI_GATEWAY_API_KEY: "", CRON_SECRET: "  " });
     assert.equal(blank.CRON_SECRET, undefined);
-    assert.equal(blank.ANTHROPIC_WEBHOOK_SIGNING_KEY, undefined);
+    assert.equal(blank.AI_GATEWAY_API_KEY, undefined);
     assert.equal(parseEnv({ CRON_SECRET: "s3cret" }).CRON_SECRET, "s3cret");
   });
 
-  test("AGENT_MCP_ORIGIN is an origin", () => {
-    const { AGENT_MCP_ORIGIN } = parseEnv({ AGENT_MCP_ORIGIN: "https://dev.example.com/api/" });
-    assert.equal(AGENT_MCP_ORIGIN, "https://dev.example.com");
+  test("BETTER_AUTH_URL is an origin", () => {
+    const { BETTER_AUTH_URL } = parseEnv({ BETTER_AUTH_URL: "https://app.example.com/api/" });
+    assert.equal(BETTER_AUTH_URL, "https://app.example.com");
   });
 
   // turbo passes a key set in the real environment (CI, Vercel) to a task only when globalEnv
