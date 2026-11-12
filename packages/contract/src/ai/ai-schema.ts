@@ -13,31 +13,27 @@ const keyFields = {
   name: z.string(),
   /** The full token is shown once, at creation. */
   prefix: z.string(),
+  scope: scopeSchema,
 };
 
 const expiresAt = z.string().nullable().describe("Null: it never expires");
 
-/** Null when its stored scope names no level. */
-const lastScope = scopeSchema.nullable();
-
 /** Derived on every read, from the clock and the creator's standing: never stored. */
 export const apiKeySchema = z.discriminatedUnion("status", [
-  z.object({ ...keyFields, expiresAt, scope: scopeSchema, status: z.literal("active") }),
+  z.object({ ...keyFields, expiresAt, status: z.literal("active") }),
   z.object({
     ...keyFields,
     expiresAt,
     reason: z.literal("creator_suspended").describe("It acts again once the suspension ends"),
-    scope: scopeSchema,
     status: z.literal("paused"),
   }),
   z.object({
     ...keyFields,
-    reason: z.enum(["creator_left", "no_scope"]).describe("It never acts again"),
-    scope: lastScope,
+    reason: z.literal("creator_left").describe("It never acts again"),
     status: z.literal("dead"),
   }),
-  z.object({ ...keyFields, expiresAt: z.string(), scope: lastScope, status: z.literal("expired") }),
-  z.object({ ...keyFields, revokedAt: z.string(), scope: lastScope, status: z.literal("revoked") }),
+  z.object({ ...keyFields, expiresAt: z.string(), status: z.literal("expired") }),
+  z.object({ ...keyFields, revokedAt: z.string(), status: z.literal("revoked") }),
 ]);
 export type ApiKey = z.infer<typeof apiKeySchema>;
 export type ApiKeyStatus = ApiKey["status"];

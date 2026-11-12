@@ -11,6 +11,7 @@ import { createRouterClient } from "@orpc/server";
 import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { until } from "../testing/timing";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
@@ -55,8 +56,10 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     );
     const { objects } = await client.objects.list({ workspace: fixture.slug });
     assert.ok(objects.length > 0);
-    const stored = await db.query.apiKey.findFirst({ where: { id: key.id } });
-    assert.ok(stored?.lastUsedAt);
+    await until(async () => {
+      const stored = await db.query.apikey.findFirst({ where: { id: key.id } });
+      return Boolean(stored?.lastRequest);
+    }, "the plugin records the key's last request");
   });
 
   test("a write key's changes are attributed to the key", async () => {

@@ -22,7 +22,6 @@ import { CreateApiKeyDialog } from "./create-api-key-dialog";
 
 const DEAD_NOTES = {
   creator_left: "Its creator left the workspace",
-  no_scope: "It has no scope it can act with",
 } as const satisfies Record<Extract<ApiKey, { status: "dead" }>["reason"], string>;
 
 const StatusNote = ({ badge, note }: { badge: string; note?: string }) => (

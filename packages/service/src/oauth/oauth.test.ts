@@ -128,7 +128,7 @@ const toolNames = async (token: string) => {
 };
 
 const isRevoked = async (keyId: string) => {
-  const row = await db.query.apiKey.findFirst({ where: { id: keyId } });
+  const row = await db.query.apiKeyIssuer.findFirst({ where: { keyId } });
   return Boolean(row?.revokedAt);
 };
 
@@ -640,7 +640,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     );
     const ownerGrant = await grantOf(ownerTokens.access_token);
     assert.equal(child.apiKey.issuedByName, ownerGrant.name);
-    const stored = await db.query.apiKey.findFirst({ where: { id: child.apiKey.id } });
+    const stored = await db.query.apiKeyIssuer.findFirst({ where: { keyId: child.apiKey.id } });
     assert.equal(stored?.issuedByConsentId, mine.id);
     const childKey = asKey(child.token);
     const grandchild = createdKey.parse(

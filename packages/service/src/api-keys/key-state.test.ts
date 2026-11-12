@@ -10,8 +10,13 @@ const YESTERDAY = new Date(NOW.getTime() - DAY_MS);
 
 const rowOf = ({
   creator,
+  issuer,
   key,
-}: { creator?: Partial<KeyRow["creator"]>; key?: Partial<KeyRow["key"]> } = {}): KeyRow => ({
+}: {
+  creator?: Partial<KeyRow["creator"]>;
+  issuer?: Partial<KeyRow["issuer"]>;
+  key?: Partial<KeyRow["key"]>;
+} = {}): KeyRow => ({
   creator: {
     banExpires: null,
     banned: false,
@@ -20,22 +25,25 @@ const rowOf = ({
     userId: "ada",
     ...creator,
   },
-  key: {
-    createdAt: YESTERDAY,
+  issuer: {
     createdBy: "ada",
     creatorMemberId: "ada-member",
-    expiresAt: null,
-    hash: "hash",
-    id: "key",
     issuedByConsentId: null,
     issuedByKeyId: null,
     issuedByName: null,
-    lastUsedAt: null,
-    name: "Script",
+    keyId: "key",
     organizationId: "workspace",
-    prefix: "de_abcd…",
     revokedAt: null,
-    scopes: ["write"],
+    scope: "write",
+    ...issuer,
+  },
+  key: {
+    createdAt: YESTERDAY,
+    expiresAt: null,
+    id: "key",
+    lastRequest: null,
+    name: "Script",
+    start: "de_abcd",
     ...key,
   },
 });
@@ -52,7 +60,9 @@ const GONE = { name: null, role: null, userId: null };
 describe("keyStateOf", () => {
   test("revoked wins over everything, then expired", () => {
     assert.equal(
-      statusOf(rowOf({ creator: GONE, key: { expiresAt: YESTERDAY, revokedAt: YESTERDAY } })),
+      statusOf(
+        rowOf({ creator: GONE, issuer: { revokedAt: YESTERDAY }, key: { expiresAt: YESTERDAY } }),
+      ),
       "revoked",
     );
     assert.equal(statusOf(rowOf({ creator: GONE, key: { expiresAt: YESTERDAY } })), "expired");
@@ -63,18 +73,13 @@ describe("keyStateOf", () => {
     assert.equal(statusOf(rowOf({ key: { expiresAt: new Date(NOW.getTime() + 1) } })), "active");
   });
 
-  test("no scope it can act with kills it, even while its creator is suspended", () => {
-    assert.equal(
-      statusOf(rowOf({ creator: { banned: true }, key: { scopes: ["legacy"] } })),
-      "dead/no_scope",
-    );
+  test("its creator gone kills it; suspended pauses it", () => {
+    assert.equal(statusOf(rowOf({ creator: GONE })), "dead/creator_left");
+    assert.equal(statusOf(rowOf({ creator: { banned: true } })), "paused/creator_suspended");
   });
 
-  test("an active key acts for its creator with their strongest role and its highest scope", () => {
-    const state = keyStateOf(
-      rowOf({ creator: { role: "member,admin" }, key: { scopes: ["read", "write"] } }),
-      NOW,
-    );
+  test("an active key acts for its creator with their strongest role and its scope", () => {
+    const state = keyStateOf(rowOf({ creator: { role: "member,admin" } }), NOW);
     assert.deepEqual(state, {
       acting: { creatorId: "ada", creatorRole: "admin", scope: "write" },
       status: "active",

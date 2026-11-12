@@ -1,23 +1,34 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import { defaultKeyHasher } from "@better-auth/api-key";
 import type { Scope } from "@repo/contract/access";
 import type { ApiKey } from "@repo/contract/ai/ai-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { apiKey as apiKeyTable } from "@repo/db/drizzle-schema";
+import { apiKeyIssuer } from "@repo/db/drizzle-schema";
+import { apikey } from "@repo/db/drizzle-schema-auth";
 
+import { apiKeyAuth } from "../auth/api-keys";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { backendOf, waiterOn } from "../testing/row-locks";
+import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { closeTestPools, createTestWorkspace, insertTestKey } from "../testing/workspace-fixture";
 
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
-import { authenticateApiKey, generateApiKey, hashApiKey } from "./api-key-auth";
+import { authenticateApiKey } from "./api-key-auth";
 import { createApiKey, listApiKeys, revokeApiKey } from "./api-keys";
 
 const DAY_MS = 86_400_000;
+
+/** Its term ended a day ago, as if it had been made to last until then. */
+const lapse = (id: string) =>
+  db
+    .update(apikey)
+    .set({ expiresAt: new Date(Date.now() - DAY_MS) })
+    .where(eq(apikey.id, id));
 
 const keyContext = async (token: string): Promise<WorkspaceContext> => {
   const auth = await authenticateApiKey(token);
@@ -69,8 +80,8 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     assert.ok(!("hash" in apiKey));
     assert.ok(!JSON.stringify(apiKey).includes(token.slice(7)));
 
-    const stored = await db.query.apiKey.findFirst({ where: { id: apiKey.id } });
-    assert.equal(stored?.hash, hashApiKey(token));
+    const stored = await db.query.apikey.findFirst({ where: { id: apiKey.id } });
+    assert.equal(stored?.key, await defaultKeyHasher(token), "only the token's hash is stored");
     const auth = await authenticateApiKey(token);
     assert.deepEqual(auth, {
       key: {
@@ -104,9 +115,7 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
       message: "This API key has been revoked.",
       ok: false,
     });
-    await assert.rejects(revokeApiKey(fixture.workspace, "00000000-0000-4000-8000-000000000000"), {
-      code: "NOT_FOUND",
-    });
+    await assert.rejects(revokeApiKey(fixture.workspace, "no-such-key"), { code: "NOT_FOUND" });
   });
 
   test("a key is named by its name when only one key has it, else by its id", async () => {
@@ -206,10 +215,7 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
 
     const lapsed = await makeKey(fixture.workspace, "Lapsed issuer", "write");
     const asLapsed = await keyContext(lapsed.token);
-    await db
-      .update(apiKeyTable)
-      .set({ expiresAt: new Date(Date.now() - 1000) })
-      .where(eq(apiKeyTable.id, lapsed.apiKey.id));
+    await lapse(lapsed.apiKey.id);
     await assert.rejects(makeKey(asLapsed, "Late child", "read"), {
       code: "FORBIDDEN",
       message: "This key can't make keys: it has expired.",
@@ -218,28 +224,40 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
 
   test("a revoke waits for a key being stored through the one it revokes, then revokes it too", async () => {
     const parent = await makeKey(fixture.workspace, "Racing issuer", "write");
-    const generated = generateApiKey();
-    const { childId, revoking } = await db.transaction(async (tx) => {
-      const [child] = await tx
-        .insert(apiKeyTable)
-        .values({
-          createdBy: fixture.userId,
-          creatorMemberId: fixture.memberId,
-          hash: generated.hash,
-          issuedByKeyId: parent.apiKey.id,
-          name: "Racing child",
-          organizationId: fixture.organizationId,
-          prefix: generated.prefix,
-          scopes: ["read"],
-        })
-        .returning({ id: apiKeyTable.id });
-      assert.ok(child);
+    const child = await apiKeyAuth().api.createApiKey({
+      body: {
+        name: "Racing child",
+        organizationId: fixture.organizationId,
+        userId: fixture.userId,
+      },
+    });
+    const { revoking } = await db.transaction(async (tx) => {
+      await tx.insert(apiKeyIssuer).values({
+        createdBy: fixture.userId,
+        creatorMemberId: fixture.memberId,
+        issuedByKeyId: parent.apiKey.id,
+        keyId: child.id,
+        organizationId: fixture.organizationId,
+        scope: "read",
+      });
       const revoke = revokeApiKey(fixture.workspace, parent.apiKey.id);
       await waiterOn(await backendOf(tx));
-      return { childId: child.id, revoking: revoke };
+      // Wrapped: a returned promise would be awaited inside the transaction it waits for.
+      return { revoking: revoke };
     });
     await revoking;
-    assert.equal(await statusOf(childId), "revoked");
+    assert.equal(await statusOf(child.id), "revoked");
+  });
+
+  test("an expired key is refused, and leaves the list once presented", async () => {
+    const { apiKey, token } = await makeKey(fixture.workspace, "Lapsing", "read");
+    await lapse(apiKey.id);
+    assert.equal(await statusOf(apiKey.id), "expired");
+    assert.deepEqual(await authenticateApiKey(token), {
+      message: "This API key has expired.",
+      ok: false,
+    });
+    await until(async () => (await statusOf(apiKey.id)) === undefined, "the plugin deletes it");
   });
 
   test("keys of another workspace are invisible", async () => {
@@ -269,46 +287,39 @@ describe("the live-key limit", { skip: dbSuiteSkip }, () => {
     await fixture.remove();
   });
 
-  const insertKeys = async (count: number, values: { expiresAt?: Date; name: string }) => {
-    const rows = Array.from({ length: count }, () => {
-      const generated = generateApiKey();
-      return {
-        createdBy: fixture.userId,
-        creatorMemberId: fixture.memberId,
-        hash: generated.hash,
-        organizationId: fixture.organizationId,
-        prefix: generated.prefix,
-        scopes: ["read"],
-        ...values,
-      };
-    });
-    const inserted = await db.insert(apiKeyTable).values(rows).returning({ id: apiKeyTable.id });
-    return inserted.map(({ id }) => id);
+  const insertKeys = async (count: number, name: string) => {
+    const keys = await Promise.all(
+      Array.from({ length: count }, () => insertTestKey(fixture, "read", { name })),
+    );
+    return keys.map(({ id }) => id);
   };
 
+  // The plugin deletes expired keys as it makes or checks one, so each one here lapses only after.
   test("only active and paused keys count, and a name finds the live one", async () => {
-    const yesterday = new Date(Date.now() - DAY_MS);
-    const [expired] = await insertKeys(50, { expiresAt: yesterday, name: "Zapier" });
-    const extra = await makeKey(fixture.workspace, "zapier", "read");
-    assert.equal(extra.apiKey.status, "active", "50 expired keys don't block a new one");
-
-    await insertKeys(49, { name: "Filler" });
+    const live = await insertKeys(49, "Filler");
+    const zapier = await makeKey(fixture.workspace, "zapier", "read");
     await assert.rejects(makeKey(fixture.workspace, "One more", "read"), {
       code: "BAD_REQUEST",
       message: "A workspace can have at most 50 active or paused API keys. Revoke one first.",
     });
 
-    const byName = await revokeApiKey(fixture.workspace, "ZAPIER");
-    assert.equal(byName.id, extra.apiKey.id, "the live key wins its name");
-    assert.equal(byName.status, "revoked");
-    const freed = await makeKey(fixture.workspace, "One more", "read");
-    assert.equal(freed.apiKey.status, "active", "revoking one frees a slot");
+    const [lapsed] = live;
+    assert.ok(lapsed);
+    await lapse(lapsed);
+    const freed = await makeKey(fixture.workspace, "Zapier", "read");
+    assert.equal(freed.apiKey.status, "active", "an expired key doesn't block a new one");
 
-    assert.ok(expired);
-    const unchanged = await revokeApiKey(fixture.workspace, expired);
-    assert.equal(unchanged.status, "expired", "revoking an expired key changes nothing");
-    const listed = await listApiKeys(fixture.workspace);
-    assert.equal(listed.find((key) => key.id === expired)?.status, "expired");
+    await assert.rejects(revokeApiKey(fixture.workspace, "ZAPIER"), { code: "BAD_REQUEST" });
+    const first = await revokeApiKey(fixture.workspace, zapier.apiKey.id);
+    assert.equal(first.status, "revoked");
+    const byName = await revokeApiKey(fixture.workspace, "ZAPIER");
+    assert.equal(byName.id, freed.apiKey.id, "the live key wins its name");
+
+    const [unchanged] = live.slice(1);
+    assert.ok(unchanged);
+    await lapse(unchanged);
+    const revoked = await revokeApiKey(fixture.workspace, unchanged);
+    assert.equal(revoked.status, "expired", "revoking an expired key changes nothing");
   });
 });
 

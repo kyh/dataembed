@@ -172,6 +172,45 @@ export const jwks = pgTable.withRLS("jwks", {
   publicKey: text("public_key").notNull(),
 });
 
+// Mirrors @better-auth/api-key's `getAuthTables` (the service's auth-tables test checks it): a key
+// belongs to a workspace (`reference_id`), and goes with it. `api_key_issuer` holds what the plugin
+// can't, through composite keys on `(reference_id, id)`: keep that index.
+export const apikey = pgTable.withRLS(
+  "apikey",
+  {
+    configId: text("config_id").notNull(),
+    createdAt: timestamp("created_at").notNull(),
+    enabled: boolean("enabled"),
+    expiresAt: timestamp("expires_at"),
+    id: text("id").primaryKey(),
+    /** The token's hash; the token itself is never stored. */
+    key: text("key").notNull(),
+    lastRefillAt: timestamp("last_refill_at"),
+    lastRequest: timestamp("last_request"),
+    metadata: text("metadata"),
+    name: text("name"),
+    permissions: text("permissions"),
+    prefix: text("prefix"),
+    rateLimitEnabled: boolean("rate_limit_enabled"),
+    rateLimitMax: integer("rate_limit_max"),
+    rateLimitTimeWindow: integer("rate_limit_time_window"),
+    referenceId: text("reference_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    refillAmount: integer("refill_amount"),
+    refillInterval: integer("refill_interval"),
+    remaining: integer("remaining"),
+    requestCount: integer("request_count"),
+    start: text("start"),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("apikey_key_uidx").on(table.key),
+    uniqueIndex("apikey_reference_id_uidx").on(table.referenceId, table.id),
+    index("apikey_config_id_idx").on(table.configId),
+  ],
+);
+
 // Mirrors @better-auth/oauth-provider's `getAuthTables` (the service's auth-tables test checks it),
 // plus `reference_id` cascades so a deleted workspace takes its grants and tokens.
 

@@ -9,7 +9,7 @@ import type { Scope } from "@repo/contract/access";
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
 import { and, eq, isNull, like, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { apiKey } from "@repo/db/drizzle-schema";
+import { apiKeyIssuer } from "@repo/db/drizzle-schema";
 import { invitation, member, rateLimit } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
@@ -43,7 +43,7 @@ const statusOf = async (invitationId: string) => {
 };
 
 const isRevoked = async (keyId: string) => {
-  const row = await db.query.apiKey.findFirst({ where: { id: keyId } });
+  const row = await db.query.apiKeyIssuer.findFirst({ where: { keyId } });
   return row?.revokedAt !== null && row?.revokedAt !== undefined;
 };
 
@@ -557,9 +557,9 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     assert.equal(await landingWorkspace(await sessionOf(loner)), null);
     assert.deepEqual(await memberships(), [], "still none");
     const live = await db
-      .select({ id: apiKey.id })
-      .from(apiKey)
-      .where(and(eq(apiKey.createdBy, loner.id), isNull(apiKey.revokedAt)));
+      .select({ id: apiKeyIssuer.keyId })
+      .from(apiKeyIssuer)
+      .where(and(eq(apiKeyIssuer.createdBy, loner.id), isNull(apiKeyIssuer.revokedAt)));
     assert.deepEqual(live, []);
   });
 
