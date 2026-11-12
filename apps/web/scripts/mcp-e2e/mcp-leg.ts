@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 
 import type { Scope } from "@repo/contract/access";
+import { agentModelsSchema } from "@repo/contract/ai/ai-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { emailDeliverySchema } from "@repo/contract/email-delivery";
 import { writeRefusalSchema } from "@repo/contract/object/object-schema";
@@ -819,7 +820,9 @@ const runPlugins = async (owner: Agent, object: string, approver: Approver) => {
     { actionId: "find-records", input: {}, pluginId: "web-search", target: { object } },
     /AI isn't available/u,
   );
-  await callFails(owner, "ai_models", {}, /AI isn't available/u);
+  const models = agentModelsSchema.parse(await callOk(owner, "ai_models"));
+  assert.deepEqual(models.models, []);
+  assert.match(models.unavailable ?? "", /AI isn't available/u);
   await callFails(owner, "ai_set_model", { model: "openai/gpt-5.5" }, /AI isn't available/u);
   await callOk(owner, "ai_set_model", { model: null });
 };

@@ -5,7 +5,7 @@ import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
 import {
   agentModelChoiceSchema,
-  agentModelSchema,
+  agentModelsSchema,
   apiKeyRefInput,
   apiKeySchema,
   createApiKeyInput,
@@ -19,12 +19,12 @@ export const aiContract = {
     .meta(
       openapi({
         description:
-          "The model the workspace's agents run on (model; null runs defaultModel), and the models the AI Gateway serves.",
+          "The model the workspace's agents run on (model; null runs defaultModel), the models the AI Gateway serves, and why it can't list them, if it can't.",
         summary: "List the agents' models",
       }),
       access(AGENT_READ),
     )
-    .output(agentModelChoiceSchema.extend({ models: z.array(agentModelSchema) })),
+    .output(agentModelsSchema),
 
   setModel: workspaceBase
     .meta(

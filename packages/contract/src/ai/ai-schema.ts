@@ -103,6 +103,12 @@ export const agentModelChoiceSchema = z.object({
 });
 export type AgentModelChoice = z.infer<typeof agentModelChoiceSchema>;
 
+export const agentModelsSchema = agentModelChoiceSchema.extend({
+  models: z.array(agentModelSchema),
+  unavailable: z.string().nullable(),
+});
+export type AgentModels = z.infer<typeof agentModelsSchema>;
+
 export const setAgentModelInput = z.object({
   model: z
     .string()

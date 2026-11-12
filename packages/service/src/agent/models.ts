@@ -1,7 +1,7 @@
 // The model a workspace's agents run on: one its admins chose from the AI Gateway's, or the
 // deployment's default. The agent reads it on every model call (`apps/web/agent/agent.ts`), so a
 // change reaches sessions already at work from their next step.
-import type { AgentModel, AgentModelChoice } from "@repo/contract/ai/ai-schema";
+import type { AgentModel, AgentModelChoice, AgentModels } from "@repo/contract/ai/ai-schema";
 import { ORPCError } from "@orpc/server";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -15,8 +15,8 @@ import { AGENT_UNAVAILABLE_MESSAGE, gatewayReachable } from "./availability";
 /** What agents run when their workspace chose none. */
 export const AGENT_MODEL = "anthropic/claude-opus-5.5";
 
-/** The models agents could run on; tests pass their own. */
-export type ModelCatalog = () => Promise<readonly AgentModel[]>;
+/** The models agents could run on, or null on a deployment without the gateway; tests pass their own. */
+export type ModelCatalog = () => Promise<readonly AgentModel[] | null>;
 
 const TOKENS_PER_MILLION = 1_000_000;
 
@@ -45,7 +45,7 @@ const pricingOf = (pricing: { input: string; output: string } | null | undefined
 /** The gateway's language models: its provider keeps the list for 5 minutes. */
 export const gatewayCatalog: ModelCatalog = async () => {
   if (!gatewayReachable()) {
-    throw preconditionFailed(AGENT_UNAVAILABLE_MESSAGE);
+    return null;
   }
   try {
     const { models } = await gateway.getAvailableModels();
@@ -80,9 +80,17 @@ export const workspaceModel = async (organizationId: string) =>
 
 const choiceOf = (model: string | null): AgentModelChoice => ({ defaultModel: AGENT_MODEL, model });
 
-export const listAgentModels = async (workspace: WorkspaceContext, catalog: ModelCatalog) => {
+/** Without the gateway it lists none and says why, as a state of the deployment, not a failure. */
+export const listAgentModels = async (
+  workspace: WorkspaceContext,
+  catalog: ModelCatalog,
+): Promise<AgentModels> => {
   const [models, model] = await Promise.all([catalog(), chosenModel(workspace.organizationId)]);
-  return { ...choiceOf(model), models: [...models] };
+  return {
+    ...choiceOf(model),
+    models: models === null ? [] : [...models],
+    unavailable: models === null ? AGENT_UNAVAILABLE_MESSAGE : null,
+  };
 };
 
 /** A model must be one the gateway serves now: one it stops serving fails the next model call. */
@@ -93,6 +101,9 @@ export const setAgentModel = async (
 ) => {
   if (model !== null) {
     const served = await catalog();
+    if (served === null) {
+      throw preconditionFailed(AGENT_UNAVAILABLE_MESSAGE);
+    }
     if (!served.some(({ id }) => id === model)) {
       throw badRequest(`The AI Gateway serves no model "${model}".`);
     }

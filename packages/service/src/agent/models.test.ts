@@ -24,6 +24,7 @@ const SERVED: readonly AgentModel[] = [
   { id: "openai/gpt-5.5", name: "GPT-5.5", pricing: null, searches: true },
 ];
 const catalog = () => Promise.resolve(SERVED);
+const noGateway = () => Promise.resolve(null);
 
 const refusalOf = async (call: Promise<unknown>) => {
   try {
@@ -67,6 +68,19 @@ describe("the agents' model", { skip: dbSuiteSkip }, () => {
       defaultModel: AGENT_MODEL,
       model: null,
       models: SERVED,
+      unavailable: null,
+    });
+  });
+
+  test("without the gateway it lists none, says why, and only the default can be chosen", async () => {
+    const { models, unavailable } = await listAgentModels(fixture.workspace, noGateway);
+    assert.deepEqual(models, []);
+    assert.match(unavailable ?? "", /AI isn't available/u);
+    const code = await refusalOf(setAgentModel(fixture.workspace, "openai/gpt-5.5", noGateway));
+    assert.equal(code, "PRECONDITION_FAILED");
+    assert.deepEqual(await setAgentModel(fixture.workspace, null, noGateway), {
+      defaultModel: AGENT_MODEL,
+      model: null,
     });
   });
 

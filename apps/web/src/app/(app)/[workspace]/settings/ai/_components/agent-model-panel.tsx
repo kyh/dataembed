@@ -160,7 +160,10 @@ export const AgentModelPanel = () => {
   if (read.kind !== "ready") {
     return <ReadFallback read={read} loading={<Skeleton className="h-9 max-w-md" />} />;
   }
-  const { defaultModel, model, models } = read.data;
+  const { defaultModel, model, models, unavailable } = read.data;
+  if (unavailable !== null) {
+    return <p className="text-sm text-muted-foreground">{unavailable}</p>;
+  }
   const runs = models.find(({ id }) => id === (model ?? defaultModel));
   return (
     <div className="flex flex-col gap-3">
