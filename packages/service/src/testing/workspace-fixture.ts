@@ -5,10 +5,10 @@ import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import type { SampleFieldDisplay } from "@repo/plugin-sdk/contributions/samples";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { apiKey, attribute } from "@repo/db/drizzle-schema";
+import { apiKeyIssuer, attribute } from "@repo/db/drizzle-schema";
 import { member, organization, user } from "@repo/db/drizzle-schema-auth";
 
-import { generateApiKey } from "../api-keys/api-key-auth";
+import { apiKeyAuth } from "../auth/api-keys";
 import { createDataSource } from "../crm/data-sources";
 import { applyFieldDisplays, applySamplePresets } from "../crm/sample-presets";
 import { syncDataSource } from "../crm/table-sync";
@@ -214,28 +214,23 @@ export const membershipOf = async (organizationId: string, userId: string) => {
   return id;
 };
 
+/** A key past `apiKeys.create`'s ceilings, for a test to hold one it couldn't otherwise make. */
 export const insertTestKey = async (
   creator: Pick<TestWorkspace, "memberId" | "organizationId" | "userId">,
   scope: Scope,
   { name = "Script" }: { name?: string } = {},
 ) => {
-  const generated = generateApiKey();
-  const [row] = await db
-    .insert(apiKey)
-    .values({
-      createdBy: creator.userId,
-      creatorMemberId: creator.memberId,
-      hash: generated.hash,
-      name,
-      organizationId: creator.organizationId,
-      prefix: generated.prefix,
-      scopes: [scope],
-    })
-    .returning({ id: apiKey.id });
-  if (!row) {
-    throw new Error("The test key could not be stored.");
-  }
-  return { id: row.id, token: generated.token };
+  const created = await apiKeyAuth().api.createApiKey({
+    body: { name, organizationId: creator.organizationId, userId: creator.userId },
+  });
+  await db.insert(apiKeyIssuer).values({
+    createdBy: creator.userId,
+    creatorMemberId: creator.memberId,
+    keyId: created.id,
+    organizationId: creator.organizationId,
+    scope,
+  });
+  return { id: created.id, token: created.key };
 };
 
 export const closeTestPools = async () => {

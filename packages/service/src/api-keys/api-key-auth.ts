@@ -1,21 +1,16 @@
-// Only a token's sha256 is stored. A key acts for its creator with their standing now, as
-// `key-state.ts` reads it: it carries their current role, so a demoted admin's key loses admin power.
-import { createHash, randomBytes } from "node:crypto";
-
+// The api-key plugin verifies a token (`auth.api.verifyApiKey`). A key then acts for its creator
+// with their standing now, as `key-state.ts` reads it: it carries their current role, so a demoted
+// admin's key loses admin power.
+import { API_KEY_ERROR_CODES } from "@better-auth/api-key";
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { and, eq, isNull, lt, or } from "@repo/db";
-import { db } from "@repo/db/drizzle-client";
-import { apiKey } from "@repo/db/drizzle-schema";
 
+import { API_KEY_PREFIX, apiKeyAuth } from "../auth/api-keys";
 import type { StatedKey } from "./key-state";
-import { readKeys } from "./key-state";
+import { EXPIRED_REFUSAL, readKeys, REVOKED_REFUSAL } from "./key-state";
 
-const API_KEY_PREFIX = "de_";
-const TOKEN_BYTES = 32;
-const DISPLAY_CHARS = 4;
-const LAST_USED_RESOLUTION_MS = 60_000;
 const BEARER = /^Bearer\s+(?<token>\S+)$/iu;
+const INVALID_KEY = "Invalid API key.";
 
 export interface ApiKeyPrincipal {
   creatorId: string;
@@ -28,60 +23,48 @@ export interface ApiKeyPrincipal {
 
 type ApiKeyAuthResult = { key: ApiKeyPrincipal; ok: true } | { message: string; ok: false };
 
-interface GeneratedApiKey {
-  hash: string;
-  prefix: string;
-  token: string;
-}
-
-export const hashApiKey = (token: string) => createHash("sha256").update(token).digest("hex");
-
-export const generateApiKey = (): GeneratedApiKey => {
-  const token = `${API_KEY_PREFIX}${randomBytes(TOKEN_BYTES).toString("base64url")}`;
-  return {
-    hash: hashApiKey(token),
-    prefix: `${token.slice(0, API_KEY_PREFIX.length + DISPLAY_CHARS)}…`,
-    token,
-  };
-};
-
 export const bearerToken = (headers: Headers) =>
   BEARER.exec(headers.get("authorization")?.trim() ?? "")?.groups?.token ?? null;
 
 export const isApiKeyToken = (token: string) => token.startsWith(API_KEY_PREFIX);
 
-const touchLastUsed = async (id: string, now: Date) => {
-  const threshold = new Date(now.getTime() - LAST_USED_RESOLUTION_MS);
-  await db
-    .update(apiKey)
-    .set({ lastUsedAt: now })
-    .where(and(eq(apiKey.id, id), or(isNull(apiKey.lastUsedAt), lt(apiKey.lastUsedAt, threshold))));
-};
-
 /** Only an active key acts; any other is refused with why (`key-state.ts`). */
-const authResult = ({ key, state }: StatedKey): ApiKeyAuthResult =>
+const authResult = ({ apiKey, row, state }: StatedKey): ApiKeyAuthResult =>
   state.status === "active"
     ? {
-        key: { ...state.acting, id: key.id, name: key.name, organizationId: key.organizationId },
+        key: {
+          ...state.acting,
+          id: apiKey.id,
+          name: apiKey.name,
+          organizationId: row.issuer.organizationId,
+        },
         ok: true,
       }
     : { message: state.refusal, ok: false };
 
+/** The plugin refuses a revoked key as disabled, and deletes an expired one as it refuses it. */
+const pluginRefusal = (code: string | undefined) => {
+  switch (code) {
+    case API_KEY_ERROR_CODES.KEY_DISABLED.code: {
+      return REVOKED_REFUSAL;
+    }
+    case API_KEY_ERROR_CODES.KEY_EXPIRED.code: {
+      return EXPIRED_REFUSAL;
+    }
+    default: {
+      return INVALID_KEY;
+    }
+  }
+};
+
 export const authenticateApiKey = async (token: string): Promise<ApiKeyAuthResult> => {
-  const now = new Date();
-  const [found] = await readKeys({ by: "hash", hash: hashApiKey(token) }, now);
-  if (!found) {
-    return { message: "Invalid API key.", ok: false };
+  const verified = await apiKeyAuth().api.verifyApiKey({ body: { key: token } });
+  if (!verified.valid || verified.key === null) {
+    return { message: pluginRefusal(verified.error?.code), ok: false };
   }
-  const result = authResult(found);
-  const { lastUsedAt } = found.key;
-  if (
-    result.ok &&
-    (!lastUsedAt || now.getTime() - lastUsedAt.getTime() >= LAST_USED_RESOLUTION_MS)
-  ) {
-    await touchLastUsed(found.key.id, now);
-  }
-  return result;
+  const { id, referenceId } = verified.key;
+  const [found] = await readKeys({ by: "id", id, organizationId: referenceId }, new Date());
+  return found ? authResult(found) : { message: INVALID_KEY, ok: false };
 };
 
 /** For a key's deferred call (an approved change), held to the rules a presented token is. */

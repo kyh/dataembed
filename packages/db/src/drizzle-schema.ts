@@ -44,7 +44,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { member, oauthConsent, organization, user } from "./drizzle-schema-auth";
+import { apikey, member, oauthConsent, organization, user } from "./drizzle-schema-auth";
 
 const organizationId = () =>
   text("organization_id")
@@ -473,39 +473,44 @@ export const aiSettings = pgTable.withRLS("ai_settings", {
   updatedAt: updatedAt(),
 });
 
-export const apiKey = pgTable.withRLS(
-  "api_key",
+/** What a key (better-auth's `apikey`) carries beyond the plugin; a key without a row is refused. */
+export const apiKeyIssuer = pgTable.withRLS(
+  "api_key_issuer",
   {
-    createdAt: createdAt(),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     /** No FK on purpose: a creator who left and is re-invited gets a new `member.id`; the key stays dead. */
     creatorMemberId: text("creator_member_id").notNull(),
-    expiresAt: timestamp("expires_at", { withTimezone: true }),
-    /** sha256 of the token, hex; the token itself is never stored. */
-    hash: text("hash").notNull(),
-    id: uuid("id").defaultRandom().primaryKey(),
     /** The OAuth grant an agent made this key with: revoking the grant revokes this key. */
     issuedByConsentId: text("issued_by_consent_id").references(() => oauthConsent.id, {
       onDelete: "set null",
     }),
-    /** The key an agent made this one with: revoking it revokes this one, which expires no later. */
-    issuedByKeyId: uuid("issued_by_key_id").references((): AnyPgColumn => apiKey.id, {
-      onDelete: "set null",
-    }),
+    /**
+     * The key an agent made this one with: revoking it revokes this one, which expires no later and
+     * goes with it.
+     */
+    issuedByKeyId: text("issued_by_key_id"),
     issuedByName: text("issued_by_name"),
-    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
-    name: text("name").notNull(),
+    keyId: text("key_id").primaryKey(),
     organizationId: organizationId(),
-    prefix: text("prefix").notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
-    scopes: text("scopes").array().notNull(),
+    scope: accessScopeEnum("scope").notNull(),
   },
   (table) => [
-    uniqueIndex("api_key_hash_idx").on(table.hash),
-    index("api_key_org_idx").on(table.organizationId),
-    index("api_key_created_by_idx").on(table.createdBy),
-    index("api_key_issued_by_key_idx").on(table.issuedByKeyId),
-    index("api_key_issued_by_consent_idx").on(table.issuedByConsentId),
+    index("api_key_issuer_org_idx").on(table.organizationId),
+    index("api_key_issuer_created_by_idx").on(table.createdBy),
+    index("api_key_issuer_issued_by_key_idx").on(table.organizationId, table.issuedByKeyId),
+    index("api_key_issuer_issued_by_consent_idx").on(table.issuedByConsentId),
+    // References the hand-added `apikey_reference_id_uidx` in drizzle-schema-auth.ts.
+    foreignKey({
+      columns: [table.organizationId, table.keyId],
+      foreignColumns: [apikey.referenceId, apikey.id],
+      name: "api_key_issuer_key_fk",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.organizationId, table.issuedByKeyId],
+      foreignColumns: [apikey.referenceId, apikey.id],
+      name: "api_key_issuer_issued_by_key_fk",
+    }).onDelete("cascade"),
   ],
 );
 

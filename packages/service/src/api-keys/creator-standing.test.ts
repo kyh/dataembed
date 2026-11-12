@@ -6,8 +6,8 @@ import { after, before, describe, test } from "node:test";
 import type { Scope } from "@repo/contract/access";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { apiKey } from "@repo/db/drizzle-schema";
-import { user } from "@repo/db/drizzle-schema-auth";
+import { apiKeyIssuer } from "@repo/db/drizzle-schema";
+import { apikey, user } from "@repo/db/drizzle-schema-auth";
 
 import { createORPCContext } from "../orpc-context";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -134,7 +134,11 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     });
 
     // A key leaving missed stays dead once Bob is back: a new membership. Nothing writes it.
-    await db.update(apiKey).set({ revokedAt: null }).where(eq(apiKey.id, created.id));
+    await db
+      .update(apiKeyIssuer)
+      .set({ revokedAt: null })
+      .where(eq(apiKeyIssuer.keyId, created.id));
+    await db.update(apikey).set({ enabled: true }).where(eq(apikey.id, created.id));
     await invite("member");
     assert.equal(await listedAs(created.id), "dead/creator_left");
     const left = "This API key's creator left the workspace. Create a new key.";
@@ -166,22 +170,5 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     const lifted = await apiKeyPrincipalById(created.id, organizationId);
     assert.equal(lifted.ok, true);
     assert.equal(await listedAs(created.id), "active", "a ban doesn't revoke");
-  });
-
-  test("a key whose stored scope names no level can't act, whoever made it", async () => {
-    const owners = sessionWorkspace({ id: owner.id, name: "Owner" }, organizationId, "owner");
-    const { apiKey: created, token } = await createApiKey(owners, {
-      name: "Owner's legacy key",
-      scope: "read",
-    });
-    await db
-      .update(apiKey)
-      .set({ scopes: ["legacy"] })
-      .where(eq(apiKey.id, created.id));
-    assert.equal(await listedAs(created.id), "dead/no_scope");
-    await assert.rejects(asKey(token, owner.slug), {
-      code: "UNAUTHORIZED",
-      message: "This key has no scope it can act with. Create a new one.",
-    });
   });
 });

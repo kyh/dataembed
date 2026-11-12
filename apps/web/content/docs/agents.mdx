@@ -1,7 +1,7 @@
 ---
 title: Agents
 description: The copilot and the model it runs on, approvals for what can't be undone, and connecting your own agent over MCP.
-lastModified: 2026-11-11
+lastModified: 2026-11-12
 ---
 
 Every agent works on a workspace the same way: through Dataembed's **MCP server**, with the tools its scope and its person's role allow, logged under its name, undoable where the change is. That includes the copilot.
@@ -73,7 +73,7 @@ claude mcp add --transport http dataembed https://<your-dataembed>/api/mcp \
 
 The same key calls the [JSON API](./api.mdx). A good first prompt: _"Describe my dataembed workspace."_ On connecting, the server tells the agent what it can't do and where a person does it, which tools its scope or its person's role holds back, and the workspace's instructions.
 
-**Settings → AI & agents** lists each key with its state (`status` in `api_keys_list`): `active`, `paused` while its creator is suspended, `dead` once they leave or it has no scope, `expired` or `revoked`. A key made by a key, an app or an agent (the copilot, AI fill, web search) names who issued it. Revoking stops an active or paused key at once, with every key issued through it; any other is left as it is.
+**Settings → AI & agents** lists each key with its state (`status` in `api_keys_list`): `active`, `paused` while its creator is suspended, `dead` once they leave, `expired` (removed once any key is next made or used) or `revoked`. A key made by a key, an app or an agent (the copilot, AI fill, web search) names who issued it. Revoking stops an active or paused key at once, with every key issued through it; any other is left as it is.
 
 ## Scopes
 
