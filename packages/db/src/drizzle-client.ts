@@ -11,6 +11,9 @@ if (!connectionString) {
 // Keep the default `max_pipeline`: lowering it stops postgres.js reserving a connection for a queued
 // BEGIN, leaving sessions idle in transaction and losing writes that already reported success.
 const client = postgres(connectionString, {
+  // An open connection holds the event loop: without this, eve's agent server outlives its stop
+  // signal under `next start` until it is killed.
+  idle_timeout: 10,
   max: 10,
   // Supabase's transaction pooler doesn't support prepared statements.
   prepare: false,
