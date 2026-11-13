@@ -12,7 +12,9 @@
   /* `--font-sans` and `--font-mono` are Tailwind's own; the app's root layout overrides both on
      <html> with next/font variables of the same names, which carry the size-matched fallbacks. */
   --font-heading: var(--font-sans);
+  /* Inter Display is Inter's optical size 32, so it needs the layout to load Inter's opsz axis. */
   --font-display: var(--font-sans);
+  --font-display--font-variation-settings: "opsz" 32;
 
   --color-base-50: oklch(0.985 0 0);
   --color-base-100: oklch(0.97 0 0);

@@ -11,6 +11,7 @@ import { ORPCReactProvider } from "@/orpc/react";
 import "./styles/globals.css";
 
 const inter = Inter({
+  axes: ["opsz"],
   display: "swap",
   subsets: ["latin"],
   variable: "--font-sans",
