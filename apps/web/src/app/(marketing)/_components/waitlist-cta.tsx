@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { buttonVariants } from "@repo/ui/components/button";
 import { cn } from "cn";
 
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { authClient } from "@/auth/auth-client";
+import { siteButtonVariants } from "@/components/site/site-button";
 import { WaitlistForm } from "@/components/waitlist/waitlist-form";
 
 /**
@@ -15,13 +15,13 @@ import { WaitlistForm } from "@/components/waitlist/waitlist-form";
 export const WaitlistCta = ({ className }: { className?: string }) => {
   const { data: session } = authClient.useSession();
   return (
-    <div className={cn("flex min-h-9 justify-center", className)}>
+    <div className={cn("flex min-h-9", className)}>
       {session ? (
-        <Link href={APP_ENTRY_PATH} className={buttonVariants({ variant: "alternative" })}>
+        <Link href={APP_ENTRY_PATH} className={siteButtonVariants()}>
           Open your workspace
         </Link>
       ) : (
-        <WaitlistForm variant="alternative" className="w-full text-left" />
+        <WaitlistForm className="w-full" />
       )}
     </div>
   );

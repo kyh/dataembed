@@ -5,7 +5,7 @@ import type { VariantProps } from "class-variance-authority";
 import { Spinner } from "@repo/ui/components/spinner";
 import { cn } from "cn";
 
-const buttonVariants = cva(
+const buttonClasses = cva(
   "group/button relative inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 aria-invalid:border-destructive/50 aria-invalid:ring-3 aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     compoundVariants: [
@@ -38,15 +38,12 @@ const buttonVariants = cva(
         xs: "h-6 gap-1 rounded-[min(var(--radius-md),8px)] px-2 text-xs in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
       },
       variant: {
-        accent: "rounded-full bg-accent-600 text-white hover:bg-accent-700",
-        alternative: "rounded-full bg-meshLightBlue text-black hover:bg-meshYellow",
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
         destructive:
           "bg-destructive/20 text-destructive hover:bg-destructive/30 focus-visible:border-destructive/40 focus-visible:ring-destructive/40",
         ghost:
           "hover:bg-muted/50 hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
         link: "text-primary underline-offset-4 hover:underline",
-        muted: "rounded-full bg-base-800 text-white hover:bg-base-700",
         outline:
           "border-input bg-input/30 shadow-xs hover:bg-input/50 hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
         secondary:
@@ -56,8 +53,14 @@ const buttonVariants = cva(
   },
 );
 
+/**
+ * A button's classes, merged so a size's or the caller's class beats the base's: a link styled as
+ * a button gets no `cn` of its own.
+ */
+const buttonVariants = (props?: Parameters<typeof buttonClasses>[0]) => cn(buttonClasses(props));
+
 type ButtonProps = ButtonPrimitive.Props &
-  VariantProps<typeof buttonVariants> & {
+  VariantProps<typeof buttonClasses> & {
     loading?: boolean;
   };
 
@@ -78,7 +81,7 @@ const Button = ({
 }: ButtonProps) => (
   <ButtonPrimitive
     data-slot="button"
-    className={cn(buttonVariants({ className, loading, size, variant }))}
+    className={buttonVariants({ className, loading, size, variant })}
     disabled={loading || disabled}
     focusableWhenDisabled={loading || focusableWhenDisabled}
     {...props}

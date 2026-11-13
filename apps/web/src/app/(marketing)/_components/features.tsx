@@ -1,97 +1,167 @@
-import type { LucideIcon } from "lucide-react";
-import {
-  ChartColumnIcon,
-  DatabaseIcon,
-  LayersIcon,
-  PlugIcon,
-  SparklesIcon,
-  Undo2Icon,
-} from "lucide-react";
+import type { ReactNode } from "react";
+import { CheckIcon } from "lucide-react";
+import { cn } from "cn";
 
-import { MarketingSection } from "./marketing-section";
-import { Text } from "./text";
+import { ShaderPanel } from "@/components/site/shader-panel";
+import { Text, TwoTone } from "@/components/site/text";
 
-interface Feature {
-  bgClass: string;
-  description: string;
-  icon: LucideIcon;
-  title: string;
-}
+import { Grid } from "./grid";
+import { MockCard, MockChip } from "./mock-card";
+import { Wrapper } from "./wrapper";
 
-const FEATURES: Feature[] = [
-  {
-    bgClass: "bg-accent-horizontal-stripes",
-    description:
-      "Connect a Postgres over verified TLS and every table opens as an object, read-write by default. Values stay real columns: edit cells inline, follow foreign keys in a side panel, import CSV after a dry run, export CSV or JSON.",
-    icon: DatabaseIcon,
-    title: "Every table, on connect",
-  },
-  {
-    bgClass: "bg-base-horizontal-stripes",
-    description:
-      "A read-only SQL console, typed aggregates (count, sum, group by) and charts built on them. Schema changes are typed operations, like adding a column or creating a table, that show their SQL before they run.",
-    icon: ChartColumnIcon,
-    title: "Query it, chart it, change it",
-  },
-  {
-    bgClass: "bg-meshPurple",
-    description:
-      "The side-panel copilot, AI fill over a column, imports found on the web and plugin building all run on one agent, on the model your workspace picks, with web search, web fetch and a sandbox for code.",
-    icon: SparklesIcon,
-    title: "One agent for every AI job",
-  },
-  {
-    bgClass: "bg-light-horizontal-stripes",
-    description:
-      "Record edits and view, layout and plugin changes run at once and show Undo, whoever makes them. When an agent asks for what can't be undone, like a delete or a schema change, it waits for a person's approval.",
-    icon: Undo2Icon,
-    title: "Undo first",
-  },
-  {
-    bgClass: "bg-meshLightBlue",
-    description:
-      "Every view and page layout has an Everyone layer and a Just-me layer. Your tweaks save to Just me and Save for everyone promotes them. Ask the agent for a change and it lands in Just me, live.",
-    icon: LayersIcon,
-    title: "Everyone, or just me",
-  },
-  {
-    bgClass: "bg-accent-vertical-stripes",
-    description:
-      "The core ships as plugins on the same API. Plugins built inside Dataembed are a UI spec rendered with the app's own components, with a sandboxed frame as the escape hatch, and no server code.",
-    icon: PlugIcon,
-    title: "Plugins all the way down",
-  },
+const TABLES = [
+  { name: "companies", schema: "public.companies" },
+  { name: "people", schema: "public.people" },
+  { name: "deals", schema: "public.deals" },
 ];
 
-export const Features = () => (
-  <MarketingSection id="features" className="pb-8">
-    <div className="relative mx-auto max-w-2xl text-center text-balance">
-      <Text tag="h2" variant="displayMD" className="font-display text-white">
-        A database client, an agent and a view layer
-      </Text>
-      <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-        Three layers on one API. Whatever a person can do in Dataembed, an agent can do too, and
-        both land in the same activity log.
-      </Text>
-    </div>
-    <ul className="relative mt-12 grid grid-cols-1 gap-px md:grid-cols-2 lg:grid-cols-3">
-      {FEATURES.map((feature) => (
-        <li key={feature.title} className="flex h-full flex-col">
-          <div className={`relative aspect-12/5 ${feature.bgClass}`}>
-            <span className="bg-base-950/80 absolute bottom-3 left-4 flex size-9 items-center justify-center rounded-md border border-white/10 text-white backdrop-blur">
-              <feature.icon className="size-4" aria-hidden="true" />
-            </span>
-          </div>
-          <div className="bg-base-900 h-full p-4 pb-16">
-            <Text tag="h3" variant="textBase" className="text-white">
-              {feature.title}
-            </Text>
-            <Text tag="p" variant="textSM" className="text-base-400 mt-2">
-              {feature.description}
-            </Text>
-          </div>
+const ConnectStill = () => (
+  <MockCard>
+    <span className="flex items-center justify-between">
+      <span className="text-foreground text-sm font-medium">Your Postgres</span>
+      <MockChip>Verified TLS</MockChip>
+    </span>
+    <ul className="mt-5 flex flex-col gap-1">
+      {TABLES.map((table, index) => (
+        <li
+          key={table.name}
+          className={cn(
+            "flex items-center justify-between gap-3 rounded-lg p-3",
+            index === 0 && "bg-muted",
+          )}
+        >
+          <span className="flex flex-col">
+            <span className="text-foreground text-sm">{table.name}</span>
+            <span className="text-muted-foreground text-xs">{table.schema}</span>
+          </span>
+          <span className="text-muted-foreground text-xs">Read-write</span>
         </li>
       ))}
     </ul>
-  </MarketingSection>
+  </MockCard>
+);
+
+const SchemaStill = () => (
+  <MockCard>
+    <span className="text-foreground text-sm font-medium">Add a column to deals</span>
+    <ul className="mt-5 flex flex-col gap-2 text-xs">
+      <li className="flex items-center justify-between gap-4">
+        <span className="text-muted-foreground">Column</span>
+        <span className="text-foreground">next_step</span>
+      </li>
+      <li className="flex items-center justify-between gap-4">
+        <span className="text-muted-foreground">Type</span>
+        <span className="text-foreground">text</span>
+      </li>
+    </ul>
+    <code className="bg-muted text-foreground mt-5 rounded-lg p-3 font-mono text-xs leading-relaxed">
+      ALTER TABLE deals ADD COLUMN next_step text;
+    </code>
+    <span className="bg-foreground text-background mt-2 flex h-8 items-center justify-center rounded-md text-xs">
+      Run
+    </span>
+  </MockCard>
+);
+
+const FILL = [
+  { company: "Acme Corp", done: true, value: "Strong fit" },
+  { company: "Initech", done: true, value: "Weak fit" },
+  { company: "Hooli", done: true, value: "Strong fit" },
+  { company: "Umbrella", done: false, value: "Searching" },
+];
+
+const FillStill = () => (
+  <MockCard>
+    <span className="text-muted-foreground text-sm">Fill ICP fit on companies</span>
+    <span className="text-foreground mt-1 text-2xl tracking-tight tabular-nums">
+      {FILL.filter((row) => row.done).length} of {FILL.length}
+    </span>
+    <ul className="mt-6 flex flex-col gap-3">
+      {FILL.map((row) => (
+        <li key={row.company} className="flex items-center gap-3 text-sm">
+          <span
+            className={cn(
+              "flex size-5 shrink-0 items-center justify-center rounded-full",
+              row.done ? "bg-foreground text-background" : "outline-border outline",
+            )}
+          >
+            {row.done ? <CheckIcon className="size-3" /> : null}
+          </span>
+          <span className="text-foreground">{row.company}</span>
+          <span className="text-muted-foreground ml-auto">{row.value}</span>
+        </li>
+      ))}
+    </ul>
+  </MockCard>
+);
+
+interface Row {
+  title: string;
+  subtitle: string;
+  description: string;
+  still: ReactNode;
+}
+
+const ROWS: Row[] = [
+  {
+    description:
+      "Connect a Postgres over verified TLS and every table opens as an object, read-write by default. Values stay real columns: edit cells inline, follow foreign keys in a side panel, import CSV after a dry run, export CSV or JSON.",
+    still: <ConnectStill />,
+    subtitle: "Read-write by default",
+    title: "Every table, on connect",
+  },
+  {
+    description:
+      "A read-only SQL console, typed aggregates (count, sum, group by) and charts built on them. Schema changes are typed operations, like adding a column or creating a table, that show their SQL before they run.",
+    still: <SchemaStill />,
+    subtitle: "SQL shown before it runs",
+    title: "Query it, chart it, change it",
+  },
+  {
+    description:
+      "The side-panel copilot, AI fill over a column, imports found on the web and plugin building all run on one agent, on the model your workspace picks, with web search, web fetch and a sandbox for code.",
+    still: <FillStill />,
+    subtitle: "On the model you pick",
+    title: "One agent for every AI job",
+  },
+];
+
+/** The three layers, a row each: what it does beside a still of it. */
+export const Features = () => (
+  <section id="features">
+    <Wrapper className="py-24">
+      <Grid>
+        <Text
+          tag="h2"
+          variant="displaySM"
+          className="col-span-12 font-medium tracking-tight text-balance lg:col-span-6"
+        >
+          <TwoTone
+            lead="A database client, an agent and a view layer."
+            rest="Whatever a person can do, an agent can too."
+          />
+        </Text>
+      </Grid>
+      <div className="mt-12 flex flex-col gap-6">
+        {ROWS.map((row, index) => (
+          <Grid key={row.title} className="bg-muted gap-y-2 rounded-xl p-2">
+            <div
+              className={cn(
+                "col-span-12 flex flex-col justify-between gap-y-24 p-6 lg:col-span-5",
+                index % 2 === 1 && "lg:order-last",
+              )}
+            >
+              <Text tag="h3" variant="textXL" className="tracking-tight">
+                <TwoTone lead={row.title} rest={row.subtitle} />
+              </Text>
+              <Text className="text-muted-foreground max-w-sm text-pretty">{row.description}</Text>
+            </div>
+            <ShaderPanel seed={index + 4} className="col-span-12 h-96 rounded-lg lg:col-span-7">
+              {row.still}
+            </ShaderPanel>
+          </Grid>
+        ))}
+      </div>
+    </Wrapper>
+  </section>
 );

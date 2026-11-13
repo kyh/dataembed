@@ -1,19 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { MenuIcon, XIcon } from "lucide-react";
-import { Button } from "@repo/ui/components/button";
 import { Logo } from "@repo/ui/components/logo";
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetTitle,
-  SheetTrigger,
-} from "@repo/ui/components/sheet";
 
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+import { siteConfig } from "@/lib/site-config";
 
 import { SessionCta } from "./session-cta";
 import { Wrapper } from "./wrapper";
@@ -30,77 +23,95 @@ const APP_CTA = {
   signedOut: { href: "/auth/login", label: "Sign in" },
 };
 
-/** Inline links from `md` up; below it, a menu button opens them in a sheet from the top. */
+/**
+ * A bar fixed to the top: its links inline from `lg` up; below it, a menu button opens them in a
+ * card under the bar, closed by a link, Escape or a click anywhere else.
+ */
 export const Header = () => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
+  const closeMenu = () => setMenuOpen(false);
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Node && headerRef.current?.contains(event.target))) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
 
   return (
-    <div className="bg-base-950 fixed inset-x-0 top-0 z-51 mx-auto w-full">
-      <Wrapper variant="paddinglessDesktop" className="border-base-800 border-b py-4 lg:py-8">
-        <div className="flex items-center justify-between md:justify-start md:gap-12">
-          <Link href="/" className="text-white">
-            <span className="sr-only">Go to homepage</span>
-            <Logo className="h-8" />
+    <header ref={headerRef} className="fixed inset-x-0 top-0 z-50">
+      <Wrapper className="pt-3">
+        <div className="bg-muted flex h-12 items-center justify-between gap-8 rounded-xl pr-2 pl-4">
+          <Link href="/" className="text-foreground flex items-center gap-2">
+            <Logo aria-hidden="true" className="size-5" />
+            <span className="text-lg leading-none font-medium tracking-tight">
+              {siteConfig.name}
+            </span>
           </Link>
-          <nav aria-label="Main" className="hidden flex-1 items-center md:flex">
-            <div className="mr-auto flex gap-4">
-              {HEADER_LINKS.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className="hover:text-base-600 text-xs text-white"
-                >
-                  {link.title}
-                </Link>
-              ))}
-            </div>
-            <SessionCta variant="muted" {...APP_CTA} />
-          </nav>
-          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-            <SheetTrigger
-              render={
-                <Button size="icon" variant="muted" aria-label="Open menu" className="md:hidden" />
-              }
-            >
-              <MenuIcon />
-            </SheetTrigger>
-            <SheetContent
-              side="top"
-              showCloseButton={false}
-              className="border-base-800 bg-base-950 z-60 gap-12 px-8 py-12 text-white"
-            >
-              <SheetTitle className="sr-only">Menu</SheetTitle>
-              <SheetClose
-                render={
-                  <Button
-                    size="icon"
-                    variant="muted"
-                    aria-label="Close menu"
-                    className="absolute top-4 right-4"
-                  />
-                }
+          <nav aria-label="Main" className="mr-auto hidden items-center gap-1 lg:flex">
+            {HEADER_LINKS.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className="text-muted-foreground hover:text-foreground flex h-8 items-center rounded-md px-3 text-sm duration-200"
               >
-                <XIcon />
-              </SheetClose>
+                {link.title}
+              </Link>
+            ))}
+          </nav>
+          <SessionCta size="xs" className="hidden lg:inline-flex" {...APP_CTA} />
+          <button
+            type="button"
+            aria-controls="site-menu"
+            aria-expanded={menuOpen}
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            onClick={() => setMenuOpen((open) => !open)}
+            className="text-foreground flex size-8 items-center justify-center rounded-md lg:hidden"
+          >
+            {menuOpen ? <XIcon className="size-5" /> : <MenuIcon className="size-5" />}
+          </button>
+        </div>
+      </Wrapper>
+      {menuOpen ? (
+        <div
+          id="site-menu"
+          className="absolute inset-x-0 top-full pt-2 transition duration-200 ease-out starting:-translate-y-2 starting:opacity-0 lg:hidden"
+        >
+          <Wrapper>
+            <div className="bg-card shadow-foreground/5 flex flex-col gap-10 rounded-xl p-6 shadow-xl">
               <nav aria-label="Main" className="flex flex-col items-start gap-2">
                 {HEADER_LINKS.map((link) => (
                   <Link
                     key={link.href}
                     href={link.href}
-                    onNavigate={() => setMenuOpen(false)}
-                    className="hover:text-base-600 text-2xl text-white"
+                    onNavigate={closeMenu}
+                    className="text-foreground hover:text-muted-foreground text-lg tracking-tight duration-200"
                   >
                     {link.title}
                   </Link>
                 ))}
               </nav>
-              <div>
-                <SessionCta variant="muted" {...APP_CTA} onNavigate={() => setMenuOpen(false)} />
-              </div>
-            </SheetContent>
-          </Sheet>
+              <SessionCta {...APP_CTA} onNavigate={closeMenu} />
+            </div>
+          </Wrapper>
         </div>
-      </Wrapper>
-    </div>
+      ) : null}
+    </header>
   );
 };

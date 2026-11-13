@@ -1,28 +1,17 @@
-import type { VariantProps } from "class-variance-authority";
 import type { ReactNode } from "react";
-import { cva } from "class-variance-authority";
 import { cn } from "cn";
 
-const wrapperVariants = cva("", {
-  defaultVariants: {
-    variant: "standard",
-  },
-  variants: {
-    variant: {
-      paddinglessDesktop: "mx-auto max-w-6xl overflow-hidden px-4 xl:overflow-visible xl:px-0",
-      standard: "w-full overflow-hidden px-8 xl:overflow-visible 2xl:px-12",
-    },
-  },
-});
-
-type WrapperProps = {
+/** The site's measure: a centered column with side gutters. */
+export const Wrapper = ({
+  className,
+  id,
+  children,
+}: {
   className?: string;
   id?: string;
   children: ReactNode;
-} & VariantProps<typeof wrapperVariants>;
-
-export const Wrapper = ({ variant, className, id, children }: WrapperProps) => (
-  <div className={cn(wrapperVariants({ variant }), className)} id={id}>
+}) => (
+  <div className={cn("mx-auto w-full max-w-290 px-6 2xl:max-w-380 2xl:px-12", className)} id={id}>
     {children}
   </div>
 );

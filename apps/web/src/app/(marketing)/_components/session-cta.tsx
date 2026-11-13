@@ -1,29 +1,41 @@
 "use client";
 
 import Link from "next/link";
-import { buttonVariants } from "@repo/ui/components/button";
 
 import { authClient } from "@/auth/auth-client";
+import type { SiteButtonStyle } from "@/components/site/site-button";
+import { siteButtonVariants } from "@/components/site/site-button";
 
 interface CtaTarget {
   href: string;
   label: string;
 }
 
-interface SessionCtaProps {
+type SessionCtaProps = {
   signedIn: CtaTarget;
   signedOut: CtaTarget;
-  variant: "alternative" | "muted";
   /** Runs as the link navigates in this tab (the mobile menu closes itself with it). */
   onNavigate?: () => void;
-}
+  className?: string;
+} & SiteButtonStyle;
 
 /** A call to action that depends on the viewer's session: the one client island in a section. */
-export const SessionCta = ({ signedIn, signedOut, variant, onNavigate }: SessionCtaProps) => {
+export const SessionCta = ({
+  signedIn,
+  signedOut,
+  onNavigate,
+  className,
+  size,
+  variant,
+}: SessionCtaProps) => {
   const { data: session } = authClient.useSession();
   const { href, label } = session ? signedIn : signedOut;
   return (
-    <Link href={href} onNavigate={onNavigate} className={buttonVariants({ variant })}>
+    <Link
+      href={href}
+      onNavigate={onNavigate}
+      className={siteButtonVariants({ className, size, variant })}
+    >
       {label}
     </Link>
   );

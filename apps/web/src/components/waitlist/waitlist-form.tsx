@@ -12,16 +12,10 @@ interface WaitlistFormProps {
   className?: string;
   /** An address to start from: the one a refused sign-up used. */
   defaultEmail?: string;
-  /** The submit button's look: the landing page's rounded call to action, or the app's. */
-  variant?: "alternative" | "default";
 }
 
 /** Puts an address on the waitlist; once it is there, says so in the form's place. */
-export const WaitlistForm = ({
-  className,
-  defaultEmail = "",
-  variant = "default",
-}: WaitlistFormProps) => {
+export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps) => {
   const [joined, setJoined] = useState<string | null>(null);
   const join = useMutation(orpc.waitlist.join.mutationOptions());
 
@@ -71,7 +65,7 @@ export const WaitlistForm = ({
         )}
       </form.AppField>
       <form.AppForm>
-        <form.SubmitButton variant={variant}>Join the waitlist</form.SubmitButton>
+        <form.SubmitButton>Join the waitlist</form.SubmitButton>
       </form.AppForm>
     </form>
   );

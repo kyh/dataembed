@@ -2,7 +2,11 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { Button, buttonVariants } from "@repo/ui/components/button";
+
+import { ShaderPanel } from "@/components/site/shader-panel";
+import { siteButtonVariants } from "@/components/site/site-button";
+import { SiteTheme } from "@/components/site/site-theme";
+import { Text, TwoTone } from "@/components/site/text";
 
 interface ErrorPageProps {
   error: unknown;
@@ -15,21 +19,31 @@ const ErrorPage = ({ error, retry }: ErrorPageProps) => {
   }, [error]);
 
   return (
-    <div className="bg-base-950 flex min-h-svh flex-col items-center justify-center gap-4 px-8 text-center">
-      <p className="text-base-500 font-mono text-sm">Error</p>
-      <h1 className="font-display text-3xl text-white sm:text-4xl">Something went wrong.</h1>
-      <p className="text-base-400 max-w-md text-sm text-balance">
-        An unexpected error occurred on our side — trying again usually fixes it.
-      </p>
-      <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-        <Button variant="alternative" onClick={() => retry()}>
-          Try again
-        </Button>
-        <Link href="/" className={buttonVariants({ variant: "muted" })}>
-          Go home
-        </Link>
-      </div>
-    </div>
+    <SiteTheme className="h-svh p-3">
+      <ShaderPanel seed={16} className="h-full">
+        <div className="bg-background relative flex w-80 flex-col rounded-xl p-5">
+          <span className="text-muted-foreground text-sm">Error</span>
+          <Text tag="h1" variant="textXL" className="mt-6 tracking-tight">
+            <TwoTone lead="Something went wrong." rest="On our side, not yours." />
+          </Text>
+          <Text variant="textSM" className="text-muted-foreground mt-4 text-pretty">
+            An unexpected error occurred. Trying again usually fixes it.
+          </Text>
+          <div className="mt-6 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => retry()}
+              className={siteButtonVariants({ size: "xs" })}
+            >
+              Try again
+            </button>
+            <Link href="/" className={siteButtonVariants({ size: "xs", variant: "muted" })}>
+              Go home
+            </Link>
+          </div>
+        </div>
+      </ShaderPanel>
+    </SiteTheme>
   );
 };
 
