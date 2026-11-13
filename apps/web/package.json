@@ -45,6 +45,7 @@
     "fumadocs-ui": "^16.17.8",
     "github-slugger": "^2.0.0",
     "lucide-react": "catalog:",
+    "motion": "catalog:",
     "next": "catalog:",
     "papaparse": "catalog:",
     "react": "catalog:",

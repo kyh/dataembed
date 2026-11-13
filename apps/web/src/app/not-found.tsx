@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { buttonVariants } from "@repo/ui/components/button";
 
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+import { ShaderPanel } from "@/components/site/shader-panel";
+import { siteButtonVariants } from "@/components/site/site-button";
+import { SiteTheme } from "@/components/site/site-theme";
+import { Text, TwoTone } from "@/components/site/text";
 import { notFoundRecoveryLinks } from "@/lib/agent/markdown";
 import { SiteLink } from "@/lib/site-link";
 
@@ -16,36 +19,44 @@ export const metadata: Metadata = {
  * tells whether a workspace exists. "Your workspaces" opens the one they used last.
  */
 const NotFound = () => (
-  <div className="bg-base-950 flex min-h-svh flex-col items-center justify-center gap-4 px-8 text-center">
-    <p className="text-base-500 font-mono text-sm">404</p>
-    <h1 className="font-display text-3xl text-white sm:text-4xl">This page doesn&apos;t exist.</h1>
-    <p className="text-base-400 max-w-md text-sm text-balance">
-      The page you&apos;re looking for may have moved, the link is wrong, or it&apos;s in a
-      workspace you&apos;re not a member of.
-    </p>
-    <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-      <Link href={APP_ENTRY_PATH} className={buttonVariants({ variant: "alternative" })}>
-        Your workspaces
-      </Link>
-      <Link href="/" className={buttonVariants({ variant: "muted" })}>
-        Go home
-      </Link>
-      <Link href="/docs" className={buttonVariants({ variant: "muted" })}>
-        Read the docs
-      </Link>
-    </div>
-    <ul className="text-base-500 mt-6 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs">
-      {notFoundRecoveryLinks
-        .filter((link) => link.href !== "/" && link.href !== "/docs")
-        .map((link) => (
-          <li key={link.label}>
-            <SiteLink href={link.href} className="hover:text-white">
-              {link.label}
-            </SiteLink>
-          </li>
-        ))}
-    </ul>
-  </div>
+  <SiteTheme className="h-svh p-3">
+    <ShaderPanel seed={15} className="h-full">
+      <div className="bg-background relative flex w-80 flex-col rounded-xl p-5">
+        <span className="text-muted-foreground text-sm">404</span>
+        <Text tag="h1" variant="textXL" className="mt-6 tracking-tight">
+          <TwoTone lead="This page doesn't exist." rest="It moved, or it never did." />
+        </Text>
+        <Text variant="textSM" className="text-muted-foreground mt-4 text-pretty">
+          The link may be wrong, or the page is in a workspace you&apos;re not a member of.
+        </Text>
+        <div className="mt-6 grid grid-cols-2 gap-2">
+          <Link
+            href={APP_ENTRY_PATH}
+            className={siteButtonVariants({ className: "col-span-2", size: "xs" })}
+          >
+            Your workspaces
+          </Link>
+          <Link href="/" className={siteButtonVariants({ size: "xs", variant: "muted" })}>
+            Go home
+          </Link>
+          <Link href="/docs" className={siteButtonVariants({ size: "xs", variant: "muted" })}>
+            Read the docs
+          </Link>
+        </div>
+        <ul className="text-muted-foreground mt-6 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+          {notFoundRecoveryLinks
+            .filter((link) => link.href !== "/" && link.href !== "/docs")
+            .map((link) => (
+              <li key={link.label}>
+                <SiteLink href={link.href} className="hover:text-foreground duration-200">
+                  {link.label}
+                </SiteLink>
+              </li>
+            ))}
+        </ul>
+      </div>
+    </ShaderPanel>
+  </SiteTheme>
 );
 
 export default NotFound;

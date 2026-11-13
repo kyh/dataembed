@@ -1,10 +1,13 @@
-import { ArrowDownIcon, ArrowRightIcon } from "lucide-react";
+import { ArrowDownIcon } from "lucide-react";
 import { sampleAvailable } from "@repo/service/sample/sample-database";
 
+import { ShaderPanel } from "@/components/site/shader-panel";
+import { Text, TwoTone } from "@/components/site/text";
 import { AtRequestTime } from "@/lib/at-request-time";
 
-import { MarketingSection } from "./marketing-section";
-import { Text } from "./text";
+import { Grid } from "./grid";
+import { MockCard } from "./mock-card";
+import { Wrapper } from "./wrapper";
 
 const STEPS = [
   {
@@ -36,74 +39,81 @@ const STEPS = [
 
 const SURFACES = ["Grid", "Copilot", "MCP", "/api/v1"];
 
-const Arrow = () => (
-  <span aria-hidden="true" className="text-base-600 flex justify-center">
-    <ArrowRightIcon className="hidden size-4 md:block" />
-    <ArrowDownIcon className="size-4 md:hidden" />
-  </span>
+const Down = () => <ArrowDownIcon className="text-muted-foreground mx-auto my-2 size-4" />;
+
+const ArchitectureStill = () => (
+  <MockCard className="w-80">
+    <span className="text-muted-foreground text-xs">Every surface</span>
+    <span className="mt-2 grid grid-cols-4 gap-1 font-mono text-[11px]">
+      {SURFACES.map((surface) => (
+        <span
+          key={surface}
+          className="bg-muted text-foreground flex h-7 items-center justify-center rounded-md"
+        >
+          {surface}
+        </span>
+      ))}
+    </span>
+    <Down />
+    <span className="bg-foreground text-background flex flex-col items-center rounded-lg p-3 text-sm">
+      Record service
+      <span className="text-background/70 text-xs">scopes · validation · activity log</span>
+    </span>
+    <Down />
+    <span className="grid grid-cols-2 gap-1 text-xs">
+      <span className="bg-muted text-foreground flex h-9 items-center justify-center rounded-lg">
+        Your Postgres
+      </span>
+      <span className="border-border text-muted-foreground flex h-9 items-center justify-center rounded-lg border border-dashed">
+        Plugins
+      </span>
+    </span>
+  </MockCard>
 );
 
-/** The four steps, then the architecture in one strip: every surface → one service → your DB. */
+/** The architecture in one still (every surface, one service, your database), then four steps. */
 export const HowItWorks = () => (
-  <MarketingSection id="how-it-works" stripes={false} className="pb-16">
-    <div className="max-w-2xl text-balance">
-      <Text tag="h2" variant="displayMD" className="font-display text-white">
-        How it works
-      </Text>
-      <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-        Connect your Postgres and every table is browsable at once
-        <AtRequestTime>
-          {() => (sampleAvailable() ? ", or try it on a sample sales database" : "")}
-        </AtRequestTime>
-        . Dataembed keeps your views, layouts, plugins and an activity log, never a copy of your
-        rows.
-      </Text>
-    </div>
-    <ol className="mt-12 grid grid-cols-1 gap-px sm:grid-cols-2 lg:grid-cols-4">
-      {STEPS.map((step, index) => (
-        <li key={step.title} className="bg-base-900 flex flex-col gap-2 p-4 pb-10">
-          <span className="text-base-500 font-mono text-xs">0{index + 1}</span>
-          <Text tag="h3" variant="textBase" className="text-white">
-            {step.title}
+  <section id="how-it-works">
+    <Wrapper className="py-24">
+      <Grid className="gap-y-12">
+        <div className="col-span-12 lg:col-span-3">
+          <Text tag="h2" variant="displaySM" className="font-medium tracking-tight text-balance">
+            <TwoTone lead="How it works." rest="Connect, shape, enrich, operate." />
           </Text>
-          <Text tag="p" variant="textSM" className="text-base-400">
-            {step.detail}
+          <Text variant="textSM" className="text-muted-foreground mt-6 text-pretty">
+            Connect your Postgres and every table is browsable at once
+            <AtRequestTime>
+              {() => (sampleAvailable() ? ", or try it on a sample sales database" : "")}
+            </AtRequestTime>
+            . Dataembed keeps your views, layouts, plugins and an activity log, never a copy of your
+            rows.
           </Text>
-        </li>
-      ))}
-    </ol>
-    <figure className="border-base-800 mt-10 flex flex-col items-stretch gap-3 rounded-xl border p-4 font-mono text-xs md:flex-row md:items-center">
-      <figcaption className="sr-only">
-        The grid, the copilot, MCP clients and the REST API all call one record service, which reads
-        and writes your Postgres and runs plugins.
-      </figcaption>
-      <div aria-hidden="true" className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-4">
-        {SURFACES.map((surface) => (
-          <span
-            key={surface}
-            className="border-base-700 text-base-300 rounded-md border px-3 py-2 text-center"
-          >
-            {surface}
-          </span>
-        ))}
-      </div>
-      <Arrow />
-      <div
-        aria-hidden="true"
-        className="flex flex-col gap-1 rounded-md bg-white px-4 py-2 text-center text-black"
-      >
-        Record service
-        <span className="text-[10px] text-black/60">scopes · validation · activity log</span>
-      </div>
-      <Arrow />
-      <div aria-hidden="true" className="flex flex-col gap-2 md:w-48">
-        <span className="bg-accent-600 rounded-md px-3 py-2 text-center text-white">
-          Your Postgres
-        </span>
-        <span className="border-base-700 text-base-300 rounded-md border border-dashed px-3 py-2 text-center">
-          Plugins
-        </span>
-      </div>
-    </figure>
-  </MarketingSection>
+        </div>
+        <div className="col-span-12 lg:col-span-9">
+          <figure>
+            <figcaption className="sr-only">
+              The grid, the copilot, MCP clients and the REST API all call one record service, which
+              reads and writes your Postgres and runs plugins.
+            </figcaption>
+            <ShaderPanel seed={7} className="h-112">
+              <ArchitectureStill />
+            </ShaderPanel>
+          </figure>
+          <ol className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {STEPS.map((step, index) => (
+              <li key={step.title}>
+                <span className="text-muted-foreground text-sm tabular-nums">0{index + 1}</span>
+                <Text tag="h3" className="text-foreground mt-2">
+                  {step.title}
+                </Text>
+                <Text variant="textSM" className="text-muted-foreground mt-2 text-pretty">
+                  {step.detail}
+                </Text>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </Grid>
+    </Wrapper>
+  </section>
 );

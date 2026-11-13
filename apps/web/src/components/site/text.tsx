@@ -9,11 +9,13 @@ const textVariants = cva("", {
   },
   variants: {
     variant: {
-      displayMD: "text-2xl sm:text-2xl md:text-3xl lg:text-4xl",
-      displayXL: "text-4xl sm:text-4xl md:text-5xl lg:text-6xl",
+      displayLG: "text-3xl md:text-4xl lg:text-5xl",
+      displayMD: "text-2xl md:text-3xl lg:text-4xl",
+      displaySM: "text-lg sm:text-xl md:text-2xl lg:text-3xl",
       textBase: "text-base",
       textLG: "text-base sm:text-lg md:text-xl",
       textSM: "text-sm",
+      textXL: "text-lg sm:text-xl md:text-2xl",
     },
   },
 });
@@ -28,4 +30,12 @@ export const Text = ({ tag: Tag = "p", className, variant, children, ...rest }: 
   <Tag className={cn(textVariants({ variant }), className)} {...rest}>
     {children}
   </Tag>
+);
+
+/** A heading's two lines: what it says, then the muted line that qualifies it. */
+export const TwoTone = ({ lead, rest }: { lead: ReactNode; rest: ReactNode }) => (
+  <>
+    <span className="text-foreground block">{lead}</span>{" "}
+    <span className="text-muted-foreground block">{rest}</span>
+  </>
 );

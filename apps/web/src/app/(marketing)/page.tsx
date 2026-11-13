@@ -3,10 +3,12 @@ import { HOME_GRAPH } from "@/lib/agent/structured-data";
 import { pageMetadata } from "@/lib/page-metadata";
 
 import { AgentsSection } from "./_components/agents-section";
+import { Changes } from "./_components/changes";
 import { Features } from "./_components/features";
 import { GetStarted } from "./_components/get-started";
 import { Hero } from "./_components/hero";
 import { HowItWorks } from "./_components/how-it-works";
+import { Stats } from "./_components/stats";
 
 export const metadata = pageMetadata({
   description:
@@ -19,7 +21,9 @@ const Page = () => (
   <>
     <JsonLd node={HOME_GRAPH} />
     <Hero />
+    <Stats />
     <Features />
+    <Changes />
     <HowItWorks />
     <AgentsSection />
     <GetStarted />
