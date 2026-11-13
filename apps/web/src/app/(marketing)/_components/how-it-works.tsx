@@ -45,12 +45,12 @@ const Arrow = () => (
 
 /** The four steps, then the architecture in one strip: every surface → one service → your DB. */
 export const HowItWorks = () => (
-  <MarketingSection id="how-it-works" stripes={false} className="pb-16">
-    <div className="max-w-2xl text-balance">
+  <MarketingSection id="how-it-works">
+    <div className="relative max-w-2xl text-balance">
       <Text tag="h2" variant="displayMD" className="font-display text-white">
         How it works
       </Text>
-      <Text tag="p" variant="textBase" className="text-base-500 mt-4">
+      <Text tag="p" variant="textBase" className="text-base-400 mt-4">
         Connect your Postgres and every table is browsable at once
         <AtRequestTime>
           {() => (sampleAvailable() ? ", or try it on a sample sales database" : "")}
@@ -59,20 +59,20 @@ export const HowItWorks = () => (
         rows.
       </Text>
     </div>
-    <ol className="mt-12 grid grid-cols-1 gap-px sm:grid-cols-2 lg:grid-cols-4">
+    <ol className="relative mt-12 grid grid-cols-1 gap-px sm:grid-cols-2 lg:grid-cols-4">
       {STEPS.map((step, index) => (
-        <li key={step.title} className="bg-base-900 flex flex-col gap-2 p-4 pb-10">
+        <li key={step.title} className="bg-base-900 h-full p-4 pb-24">
           <span className="text-base-500 font-mono text-xs">0{index + 1}</span>
-          <Text tag="h3" variant="textBase" className="text-white">
+          <Text tag="h3" variant="textBase" className="mt-2 text-white">
             {step.title}
           </Text>
-          <Text tag="p" variant="textSM" className="text-base-400">
+          <Text tag="p" variant="textSM" className="text-base-400 mt-2">
             {step.detail}
           </Text>
         </li>
       ))}
     </ol>
-    <figure className="border-base-800 mt-10 flex flex-col items-stretch gap-3 rounded-xl border p-4 font-mono text-xs md:flex-row md:items-center">
+    <figure className="border-base-800 bg-base-900 relative mt-4 flex flex-col items-stretch gap-3 border p-4 font-mono text-xs md:flex-row md:items-center">
       <figcaption className="sr-only">
         The grid, the copilot, MCP clients and the REST API all call one record service, which reads
         and writes your Postgres and runs plugins.

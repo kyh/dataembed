@@ -5,7 +5,6 @@ import { buttonVariants } from "@repo/ui/components/button";
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { AtRequestTime } from "@/lib/at-request-time";
 
-import { Cross } from "./cross";
 import { ProductPreview } from "./product-preview";
 import { SessionCta } from "./session-cta";
 import { StripesBG } from "./stripes-bg";
@@ -49,12 +48,10 @@ const CTA_SHELL = <div className="mt-8 min-h-22" />;
 
 export const Hero = () => (
   <section>
-    <Wrapper variant="standard" className="relative pt-28 pb-16 lg:pt-32">
-      <Cross className="-top-[0.6rem] -right-[0.65rem] z-51" />
-      <Cross className="-top-[0.6rem] -left-[0.65rem] z-51" />
+    <Wrapper variant="standard" className="relative pt-40 pb-24">
       <StripesBG
         variant="base"
-        className="border-base-800 absolute inset-0 -mx-px mt-auto h-1/3 border-t p-20"
+        className="border-base-800 absolute inset-0 -mx-px mt-auto h-24 border-t p-20"
       />
       <div className="relative text-center text-balance">
         <ul
@@ -72,17 +69,21 @@ export const Hero = () => (
             </li>
           ))}
         </ul>
-        <Text tag="h1" variant="displayXL" className="font-display tracking-tight text-white">
+        <Text
+          tag="h1"
+          variant="displayLG"
+          className="font-display mx-auto max-w-200 tracking-tight text-white"
+        >
           The CRM you can rebuild.
         </Text>
-        <Text tag="p" variant="textBase" className="text-base-400 mx-auto mt-4 max-w-2xl">
+        <Text tag="p" variant="textBase" className="text-base-400 mx-auto mt-4 max-w-xl">
           A CRM is a view on a database. Every table in your Postgres is browsable and editable in
           place, an agent can do anything you can (or bring your own over MCP), and views, layouts
           and plugins change when you ask, for you or for everyone.
         </Text>
         <AtRequestTime fallback={CTA_SHELL}>{HeroCta}</AtRequestTime>
       </div>
-      <div className="relative mt-14">
+      <div className="relative mt-8">
         <ProductPreview />
       </div>
     </Wrapper>

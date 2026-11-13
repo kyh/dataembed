@@ -10,7 +10,7 @@ export const Cross = ({ className, ...rest }: HTMLAttributes<HTMLDivElement>) =>
       className,
     )}
   >
-    <div className="absolute h-[0.1px] w-full bg-white" />
-    <div className="absolute h-full w-[0.1px] bg-white" />
+    <div className="bg-base-50 absolute h-px w-full" />
+    <div className="bg-base-50 absolute h-full w-px" />
   </div>
 );

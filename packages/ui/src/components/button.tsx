@@ -5,7 +5,7 @@ import type { VariantProps } from "class-variance-authority";
 import { Spinner } from "@repo/ui/components/spinner";
 import { cn } from "cn";
 
-const buttonVariants = cva(
+const buttonClasses = cva(
   "group/button relative inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 aria-invalid:border-destructive/50 aria-invalid:ring-3 aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     compoundVariants: [
@@ -15,6 +15,8 @@ const buttonVariants = cva(
       { className: "[&>:first-child]:bg-secondary", loading: true, variant: "secondary" },
       { className: "[&>:first-child]:bg-background", loading: true, variant: "ghost" },
       { className: "[&>:first-child]:bg-background", loading: true, variant: "link" },
+      // The site's pills keep the landing template's one button size.
+      { className: "px-6 text-xs", size: "default", variant: ["accent", "alternative", "muted"] },
     ],
     defaultVariants: {
       size: "default",
@@ -56,8 +58,11 @@ const buttonVariants = cva(
   },
 );
 
+/** Merged, so a variant or size beats the base it overrides on a link too, which has no `cn`. */
+const buttonVariants = (props?: Parameters<typeof buttonClasses>[0]) => cn(buttonClasses(props));
+
 type ButtonProps = ButtonPrimitive.Props &
-  VariantProps<typeof buttonVariants> & {
+  VariantProps<typeof buttonClasses> & {
     loading?: boolean;
   };
 
@@ -78,7 +83,7 @@ const Button = ({
 }: ButtonProps) => (
   <ButtonPrimitive
     data-slot="button"
-    className={cn(buttonVariants({ className, loading, size, variant }))}
+    className={buttonVariants({ className, loading, size, variant })}
     disabled={loading || disabled}
     focusableWhenDisabled={loading || focusableWhenDisabled}
     {...props}

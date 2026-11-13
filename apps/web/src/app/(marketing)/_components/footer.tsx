@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { buttonVariants } from "@repo/ui/components/button";
 import { Logo } from "@repo/ui/components/logo";
 
 import { siteConfig } from "@/lib/site-config";
@@ -57,44 +58,40 @@ const footerLinks: FooterSection[] = [
       },
     ],
   },
-  {
-    heading: "Legal",
-    links: [
-      {
-        href: "/privacy",
-        label: "Privacy Policy",
-      },
-      {
-        href: "/terms",
-        label: "Terms of Use",
-      },
-    ],
-  },
+];
+
+const legalLinks: FooterLink[] = [
+  { href: "/privacy", label: "Privacy Policy" },
+  { href: "/terms", label: "Terms of Use" },
 ];
 
 export const Footer = () => (
   <footer>
-    <Wrapper
-      variant="paddinglessDesktop"
-      className="relative overflow-hidden border-b border-white py-12"
-    >
-      <div className="relative grid grid-cols-1 gap-8 pb-24 lg:grid-cols-3">
-        <div className="flex flex-col gap-2 text-white">
-          <Link href="/">
+    <Wrapper variant="paddinglessDesktop" className="relative overflow-hidden py-12">
+      <div className="grid grid-cols-1 gap-12 lg:grid-cols-3">
+        <div>
+          <Link href="/" className="flex items-center gap-2 text-sm text-white">
             <span className="sr-only">Go to homepage</span>
             <Logo className="h-6" />
+            {siteConfig.name}
           </Link>
-          <Text tag="p" variant="textSM" className="text-base-500 mt-1 text-balance">
+          <Text tag="p" variant="textSM" className="text-base-400 mt-4 max-w-xs text-balance">
             The CRM you can rebuild: your Postgres, your agent, your views, your plugins.
           </Text>
+          <Link
+            href="/docs/getting-started"
+            className={buttonVariants({ className: "mt-8", variant: "alternative" })}
+          >
+            Get started
+          </Link>
         </div>
-        <div className="grid grid-cols-2 gap-8 xl:col-span-2 xl:col-start-3">
+        <nav aria-label="Footer" className="grid grid-cols-2 gap-8 md:grid-cols-3 lg:col-span-2">
           {footerLinks.map((section) => (
             <div key={section.heading}>
-              <Text tag="h3" variant="textBase" className="font-display text-white">
+              <Text tag="h2" variant="textSM" className="text-white">
                 {section.heading}
               </Text>
-              <ul className="text-base-600 mt-2 space-y-1 text-sm">
+              <ul className="text-base-400 mt-4 flex flex-col gap-2 text-sm">
                 {section.links.map((link) => (
                   <li key={link.label}>
                     <SiteLink href={link.href} className="hover:text-white">
@@ -116,9 +113,23 @@ export const Footer = () => (
               ) : null}
             </div>
           ))}
-        </div>
+        </nav>
       </div>
-      <StripesBG variant="light" className="clip-rect-inset mt-auto aspect-12/4 p-20 lg:-mx-px" />
+      <div className="border-base-800 mt-12 flex flex-col justify-between gap-4 border-t pt-8 sm:flex-row">
+        <Text tag="p" variant="textXS" className="text-base-400">
+          © {siteConfig.name}
+        </Text>
+        <ul className="text-base-400 flex gap-4 text-xs">
+          {legalLinks.map((link) => (
+            <li key={link.href}>
+              <Link href={link.href} className="hover:text-white">
+                {link.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <StripesBG variant="light" className="clip-rect-inset mt-12 p-20 lg:py-62" />
     </Wrapper>
   </footer>
 );

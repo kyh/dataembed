@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Fragment } from "react";
+import Link from "next/link";
+import { ChevronRightIcon } from "lucide-react";
 
 import { JsonLd } from "@/lib/agent/json-ld";
 import type { ProseBlock, ProseListItem, ProsePage } from "@/lib/agent/site-pages";
@@ -7,6 +9,7 @@ import { blockKey, headingAnchors, listItemKey, parseInline } from "@/lib/agent/
 import { buildProsePageGraph } from "@/lib/agent/structured-data";
 import { pageMetadata, prosePageCard } from "@/lib/page-metadata";
 import { SiteLink } from "@/lib/site-link";
+import { StripesBG } from "./stripes-bg";
 import { Text } from "./text";
 import { Wrapper } from "./wrapper";
 
@@ -33,7 +36,7 @@ const InlineText = ({ text }: { text: string }) =>
         <SiteLink
           key={span.start}
           href={span.href}
-          className="decoration-base-600 text-white underline underline-offset-2 hover:decoration-white"
+          className="border-b border-white text-white transition-colors duration-200 hover:border-accent-300 hover:text-accent-300"
         >
           {span.text}
         </SiteLink>
@@ -53,7 +56,10 @@ const ListItem = ({ item }: { item: ProseListItem }) => {
   return (
     <li>
       {item.href ? (
-        <SiteLink href={item.href} className="text-white hover:underline">
+        <SiteLink
+          href={item.href}
+          className="border-b border-white text-white transition-colors duration-200 hover:border-accent-300 hover:text-accent-300"
+        >
           {item.label}
         </SiteLink>
       ) : (
@@ -76,7 +82,7 @@ const Block = ({ block, anchor }: { block: ProseBlock; anchor?: string }) => {
         tag="h3"
         variant="textBase"
         id={anchor}
-        className="font-display mt-8 scroll-mt-32 text-white"
+        className="mt-8 scroll-mt-32 font-medium text-white"
       >
         {block.text}
       </Text>
@@ -85,7 +91,7 @@ const Block = ({ block, anchor }: { block: ProseBlock; anchor?: string }) => {
         tag="h2"
         variant="textLG"
         id={anchor}
-        className="font-display mt-10 scroll-mt-32 text-white"
+        className="mt-10 scroll-mt-32 font-medium text-white"
       >
         {block.text}
       </Text>
@@ -93,7 +99,7 @@ const Block = ({ block, anchor }: { block: ProseBlock; anchor?: string }) => {
   }
   if (block.kind === "list") {
     return (
-      <ul className="text-base-400 mt-3 list-disc space-y-2 pl-5 leading-relaxed">
+      <ul className="text-base-400 marker:text-accent-300 mt-3 space-y-2 pl-5 leading-relaxed [list-style-type:'///']">
         {block.items.map((item) => (
           <ListItem key={listItemKey(item)} item={item} />
         ))}
@@ -110,7 +116,7 @@ const Block = ({ block, anchor }: { block: ProseBlock; anchor?: string }) => {
                 <th
                   key={column}
                   scope="col"
-                  className="border-base-700 border-b px-3 py-2 align-bottom font-medium text-white"
+                  className="border-base-800 border-b px-3 py-2 align-bottom font-medium text-white"
                 >
                   <InlineText text={column} />
                 </th>
@@ -145,25 +151,50 @@ const Block = ({ block, anchor }: { block: ProseBlock; anchor?: string }) => {
 export const ProsePageView = ({ page }: { page: ProsePage }) => {
   const anchors = headingAnchors(page.blocks);
   return (
-    <section>
+    <>
       <JsonLd node={buildProsePageGraph(page)} />
-      <Wrapper variant="standard" className="relative pt-32 pb-24">
-        <div className="mx-auto max-w-2xl">
-          <Text tag="h1" variant="displayMD" className="font-display text-white">
-            {page.heading}
-          </Text>
-          {page.dateline ? (
-            <Text tag="p" variant="textSM" className="text-base-500 mt-2">
-              <InlineText text={page.dateline} />
+      <section>
+        <Wrapper variant="standard" className="relative overflow-hidden pt-48 pb-12">
+          <StripesBG
+            variant="base"
+            className="border-base-800 absolute inset-0 -mx-px h-24 border-b p-20"
+          />
+          <div className="mx-auto max-w-xl text-balance">
+            <nav aria-label="Breadcrumb">
+              <ol className="text-base-400 flex items-center gap-x-2 text-xs">
+                <li>
+                  <Link href="/" className="hover:text-accent-300">
+                    Home
+                  </Link>
+                </li>
+                <li aria-hidden="true">
+                  <ChevronRightIcon className="size-4" />
+                </li>
+                <li aria-current="page" className="text-accent-300">
+                  {page.heading}
+                </li>
+              </ol>
+            </nav>
+            <Text tag="h1" variant="displayMD" className="mt-12 text-white">
+              {page.heading}
             </Text>
-          ) : null}
-          <div className="mt-8">
+            {page.dateline ? (
+              <Text tag="p" variant="textBase" className="text-base-400 mt-4">
+                <InlineText text={page.dateline} />
+              </Text>
+            ) : null}
+          </div>
+        </Wrapper>
+      </section>
+      <section>
+        <Wrapper variant="standard" className="py-12">
+          <div className="mx-auto max-w-xl">
             {page.blocks.map((block) => (
               <Block key={blockKey(block, anchors)} anchor={anchors.get(block)} block={block} />
             ))}
           </div>
-        </div>
-      </Wrapper>
-    </section>
+        </Wrapper>
+      </section>
+    </>
   );
 };

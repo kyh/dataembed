@@ -25,57 +25,90 @@ const McpCommand = () => (
   </AtRequestTime>
 );
 
+const POINTS = [
+  {
+    description: "Sign your agent in, or give it a read, write or admin key.",
+    title: "Sign in, or use a key",
+  },
+  {
+    description: "What can't be undone waits for a person's approval, whichever agent asks.",
+    title: "Approval for what can't be undone",
+  },
+  {
+    description: "Every change lands in the activity log under the agent's name.",
+    title: "Every change logged",
+  },
+];
+
 /** Bring-your-own agent: the shared tool list and the one command that connects Claude Code. */
 export const AgentsSection = () => (
-  <MarketingSection id="agents" className="pb-16">
-    <div className="relative grid gap-10 lg:grid-cols-[1fr_1.1fr] lg:items-center">
-      <div className="max-w-xl text-balance">
-        <Text tag="h2" variant="displayMD" className="font-display text-white">
-          Bring your own agent
-        </Text>
-        <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-          Everything you can do in the app is a tool, built from the API contract. Dataembed&apos;s
-          own agent uses the same MCP tools as yours: sign your agent in, or give it a read, write
-          or admin key. What can&apos;t be undone waits for a person&apos;s approval, whichever
-          agent asks, and every change lands in the activity log under the agent&apos;s name.
-        </Text>
-        <ul aria-label="Agent tools" className="mt-6 flex flex-wrap gap-1.5">
-          {TOOLS.map((tool) => (
-            <li
-              key={tool}
-              className="border-base-700 text-base-300 rounded-md border px-2 py-0.5 font-mono text-xs"
-            >
-              {tool}
+  <MarketingSection
+    id="agents"
+    bleed={
+      <div className="border-base-800 grid grid-cols-1 gap-px border-t lg:grid-cols-3">
+        <div className="bg-accent-vertical-stripes p-8 lg:col-span-2">
+          <div className="border-base-800 bg-base-950 border">
+            <div className="border-base-800 flex items-center justify-between border-b px-4 py-3">
+              <Text tag="p" variant="textXS" className="text-white">
+                Terminal
+              </Text>
+              <Text tag="p" variant="textXS" className="text-base-400">
+                Claude Code
+              </Text>
+            </div>
+            <pre className="text-base-200 p-4 font-mono text-xs leading-relaxed wrap-break-word whitespace-pre-wrap">
+              <McpCommand />
+            </pre>
+            <div className="border-base-800 text-base-400 border-t p-4 font-mono text-xs leading-relaxed">
+              <p className="text-white">&gt; Which deals closing this month have no next step?</p>
+              <p className="mt-2">● dataembed - records_list (object: deals)</p>
+              <p>● dataembed - records_update (object: deals, recordId: 18)</p>
+              <p className="text-base-500 mt-2">
+                Two deals had no next step; I added one to Globex renewal.
+              </p>
+            </div>
+          </div>
+        </div>
+        <ul className="flex flex-col gap-px">
+          {POINTS.map((point) => (
+            <li key={point.title} className="bg-base-900 flex-1 p-8">
+              <Text tag="h3" variant="textBase" className="text-white">
+                {point.title}
+              </Text>
+              <Text tag="p" variant="textSM" className="text-base-400 mt-2 text-balance">
+                {point.description}
+              </Text>
             </li>
           ))}
         </ul>
-        <div className="mt-8 flex flex-wrap gap-2">
-          <Link href="/docs/agents" className={buttonVariants({ variant: "muted" })}>
-            Connect an agent
-          </Link>
-          <Link href="/docs/api" className={buttonVariants({ variant: "muted" })}>
-            The REST API
-          </Link>
-        </div>
       </div>
-      <div className="bg-base-900 border-base-800 relative overflow-hidden rounded-xl border">
-        <div className="border-base-800 text-base-500 flex items-center gap-1.5 border-b px-4 py-2.5 font-mono text-xs">
-          <span className="bg-base-700 size-2 rounded-full" />
-          <span className="bg-base-700 size-2 rounded-full" />
-          <span className="bg-base-700 size-2 rounded-full" />
-          <span className="ml-2">terminal</span>
-        </div>
-        <pre className="text-base-200 p-4 font-mono text-xs leading-relaxed wrap-break-word whitespace-pre-wrap">
-          <McpCommand />
-        </pre>
-        <div className="border-base-800 text-base-400 border-t p-4 font-mono text-xs leading-relaxed">
-          <p className="text-white">&gt; Which deals closing this month have no next step?</p>
-          <p className="mt-2">● dataembed - records_list (object: deals)</p>
-          <p>● dataembed - records_update (object: deals, recordId: 18)</p>
-          <p className="text-base-500 mt-2">
-            Two deals had no next step; I added one to Globex renewal.
-          </p>
-        </div>
+    }
+  >
+    <div className="relative max-w-2xl text-balance">
+      <Text tag="h2" variant="displayMD" className="font-display text-white">
+        Bring your own agent
+      </Text>
+      <Text tag="p" variant="textBase" className="text-base-400 mt-4">
+        Everything you can do in the app is a tool, built from the API contract. Dataembed&apos;s
+        own agent uses the same MCP tools as yours.
+      </Text>
+      <ul aria-label="Agent tools" className="mt-6 flex flex-wrap gap-1.5">
+        {TOOLS.map((tool) => (
+          <li
+            key={tool}
+            className="border-base-700 text-base-300 rounded-md border px-2 py-0.5 font-mono text-xs"
+          >
+            {tool}
+          </li>
+        ))}
+      </ul>
+      <div className="mt-8 flex flex-wrap items-center gap-2">
+        <Link href="/docs/agents" className={buttonVariants({ variant: "alternative" })}>
+          Connect an agent
+        </Link>
+        <Link href="/docs/api" className={buttonVariants({ variant: "muted" })}>
+          The REST API
+        </Link>
       </div>
     </div>
   </MarketingSection>
