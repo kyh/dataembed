@@ -109,17 +109,14 @@ const linkProgram = (gl: WebGLRenderingContext) => {
   return gl.getProgramParameter(program, gl.LINK_STATUS) === true ? program : null;
 };
 
-/**
- * Paints `canvas` until the returned cleanup runs: redrawn on resize, and every frame while on
- * screen when `animate`. Nothing without WebGL, leaving the canvas clear.
- */
-const paint = (canvas: HTMLCanvasElement, seed: number, animate: boolean) => {
-  const gl = canvas.getContext("webgl", { antialias: false });
-  const program = gl ? linkProgram(gl) : null;
-  if (!gl || !program) {
-    return;
-  }
+type Uniforms = Record<"resolution" | "seed" | "time", WebGLUniformLocation | null>;
 
+/** Links the program into `gl` and binds the triangle that covers the viewport. */
+const prepare = (gl: WebGLRenderingContext): Uniforms | null => {
+  const program = linkProgram(gl);
+  if (!program) {
+    return null;
+  }
   gl.useProgram(program);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -129,46 +126,136 @@ const paint = (canvas: HTMLCanvasElement, seed: number, animate: boolean) => {
   for (const [index, stop] of STONE.entries()) {
     gl.uniform3fv(gl.getUniformLocation(program, `c${index}`), stop);
   }
-  gl.uniform1f(gl.getUniformLocation(program, "seed"), seed);
-  const resolution = gl.getUniformLocation(program, "resolution");
-  const time = gl.getUniformLocation(program, "time");
+  return {
+    resolution: gl.getUniformLocation(program, "resolution"),
+    seed: gl.getUniformLocation(program, "seed"),
+    time: gl.getUniformLocation(program, "time"),
+  };
+};
 
-  let visible = false;
+interface Panel {
+  animate: boolean;
+  canvas: HTMLCanvasElement;
+  context: CanvasRenderingContext2D;
+  seed: number;
+  visible: boolean;
+}
+
+interface Painter {
+  add: (panel: Panel) => () => void;
+}
+
+/**
+ * One WebGL context paints every panel, each frame copied into the panel's own 2D canvas: a page
+ * gets only so many contexts (8 on some phones) and past that the browser drops the oldest,
+ * blanking its panel. The context is released with the last panel, through `onEmpty`.
+ */
+const createPainter = (onEmpty: () => void): Painter | null => {
+  const source = document.createElement("canvas");
+  const gl = source.getContext("webgl", { antialias: false });
+  if (!gl) {
+    return null;
+  }
+  let uniforms = prepare(gl);
+  const panels = new Map<Element, Panel>();
   let frame = 0;
-  const draw = (ms: number) => {
-    gl.uniform2f(resolution, canvas.width, canvas.height);
-    gl.uniform1f(time, 20 + ms / 1000);
+
+  const draw = (panel: Panel, ms: number) => {
+    const { width, height } = panel.canvas;
+    if (!uniforms || width === 0 || height === 0) {
+      return;
+    }
+    if (source.width < width || source.height < height) {
+      source.width = Math.max(source.width, width);
+      source.height = Math.max(source.height, height);
+    }
+    gl.viewport(0, 0, width, height);
+    gl.uniform2f(uniforms.resolution, width, height);
+    gl.uniform1f(uniforms.seed, panel.seed);
+    gl.uniform1f(uniforms.time, 20 + ms / 1000);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // The viewport is the buffer's bottom-left corner: in image rows, its last `height`.
+    panel.context.drawImage(source, 0, source.height - height, width, height, 0, 0, width, height);
   };
+  const animating = () => [...panels.values()].some((panel) => panel.visible && panel.animate);
   const loop = (ms: number) => {
-    draw(ms);
-    frame = visible && animate ? requestAnimationFrame(loop) : 0;
-  };
-  const resize = () => {
-    const ratio = Math.min(window.devicePixelRatio, 1.5);
-    canvas.width = Math.round(canvas.clientWidth * ratio);
-    canvas.height = Math.round(canvas.clientHeight * ratio);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    draw(performance.now());
+    for (const panel of panels.values()) {
+      if (panel.visible && panel.animate) {
+        draw(panel, ms);
+      }
+    }
+    frame = animating() ? requestAnimationFrame(loop) : 0;
   };
 
-  const resizeObserver = new ResizeObserver(resize);
-  resizeObserver.observe(canvas);
+  const resizeObserver = new ResizeObserver((entries) => {
+    const ratio = Math.min(window.devicePixelRatio, 1.5);
+    for (const { target } of entries) {
+      const panel = panels.get(target);
+      if (panel) {
+        panel.canvas.width = Math.round(panel.canvas.clientWidth * ratio);
+        panel.canvas.height = Math.round(panel.canvas.clientHeight * ratio);
+        draw(panel, performance.now());
+      }
+    }
+  });
   const intersectionObserver = new IntersectionObserver((entries) => {
-    visible = entries.some((entry) => entry.isIntersecting);
-    if (visible && frame === 0 && animate) {
+    for (const { target, isIntersecting } of entries) {
+      const panel = panels.get(target);
+      if (panel) {
+        panel.visible = isIntersecting;
+      }
+    }
+    if (frame === 0 && animating()) {
       frame = requestAnimationFrame(loop);
     }
   });
-  intersectionObserver.observe(canvas);
+  source.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    uniforms = null;
+  });
+  source.addEventListener("webglcontextrestored", () => {
+    uniforms = prepare(gl);
+    for (const panel of panels.values()) {
+      draw(panel, performance.now());
+    }
+  });
 
-  // The context isn't lost on cleanup: a remount (Strict Mode's, or a changed preference) gets
-  // this canvas's context back, and a lost one would stay blank.
-  return () => {
-    cancelAnimationFrame(frame);
-    resizeObserver.disconnect();
-    intersectionObserver.disconnect();
+  return {
+    add: (panel) => {
+      panels.set(panel.canvas, panel);
+      resizeObserver.observe(panel.canvas);
+      intersectionObserver.observe(panel.canvas);
+      return () => {
+        panels.delete(panel.canvas);
+        resizeObserver.unobserve(panel.canvas);
+        intersectionObserver.unobserve(panel.canvas);
+        if (panels.size > 0) {
+          return;
+        }
+        cancelAnimationFrame(frame);
+        resizeObserver.disconnect();
+        intersectionObserver.disconnect();
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+        onEmpty();
+      };
+    },
   };
+};
+
+let painter: Painter | null = null;
+
+/**
+ * Paints `canvas` until the returned cleanup runs: redrawn on resize, and every frame while on
+ * screen when `animate`. Nothing without WebGL, leaving the canvas clear.
+ */
+const paint = (canvas: HTMLCanvasElement, seed: number, animate: boolean) => {
+  const context = canvas.getContext("2d");
+  painter ??= createPainter(() => {
+    painter = null;
+  });
+  return context && painter
+    ? painter.add({ animate, canvas, context, seed, visible: false })
+    : undefined;
 };
 
 /**
