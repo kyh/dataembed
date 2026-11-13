@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cache } from "react";
+import { io } from "next/cache";
 import { headers } from "next/headers";
 import { appRouter, createORPCContext } from "@repo/service";
 import { getSession } from "@/lib/auth-server";
@@ -16,13 +17,16 @@ import type { QueryExecuteOptions, QueryKey } from "@tanstack/react-query";
 import { HydrateQueries } from "./hydrate-queries";
 import { createQueryClient } from "./query-client";
 
-const createContext = cache(async () =>
-  createORPCContext({
+// The query client stamps a settled read with `Date.now()`, and a prerender refuses the clock.
+// Signed out, a read fails without any I/O, so it would settle inside the prerender.
+const createContext = cache(async () => {
+  await io();
+  return createORPCContext({
     headers: new Headers(await headers()),
     // The page's gate already resolved it (cached): no second session lookup per render.
     session: await getSession(),
-  }),
-);
+  });
+});
 
 const getQueryClient = cache(() => createQueryClient("server"));
 
