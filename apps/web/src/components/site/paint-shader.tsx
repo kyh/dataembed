@@ -146,6 +146,12 @@ interface Painter {
 }
 
 /**
+ * Each frame's copy into a panel is a read back from the GPU in some browsers (Firefox), and the
+ * drift moves a few pixels a second: about 30 frames a second looks the same as 120.
+ */
+const FRAME_MS = 30;
+
+/**
  * One WebGL context paints every panel, each frame copied into the panel's own 2D canvas: a page
  * gets only so many contexts (8 on some phones) and past that the browser drops the oldest,
  * blanking its panel. The context is released with the last panel, through `onEmpty`.
@@ -159,6 +165,7 @@ const createPainter = (onEmpty: () => void): Painter | null => {
   let uniforms = prepare(gl);
   const panels = new Map<Element, Panel>();
   let frame = 0;
+  let drawnAt = 0;
 
   const draw = (panel: Panel, ms: number) => {
     const { width, height } = panel.canvas;
@@ -179,9 +186,12 @@ const createPainter = (onEmpty: () => void): Painter | null => {
   };
   const animating = () => [...panels.values()].some((panel) => panel.visible && panel.animate);
   const loop = (ms: number) => {
-    for (const panel of panels.values()) {
-      if (panel.visible && panel.animate) {
-        draw(panel, ms);
+    if (ms - drawnAt >= FRAME_MS) {
+      drawnAt = ms;
+      for (const panel of panels.values()) {
+        if (panel.visible && panel.animate) {
+          draw(panel, ms);
+        }
       }
     }
     frame = animating() ? requestAnimationFrame(loop) : 0;
