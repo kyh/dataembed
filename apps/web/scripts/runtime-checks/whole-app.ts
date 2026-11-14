@@ -5,14 +5,17 @@ import { get } from "node:http";
 import { text } from "node:stream/consumers";
 
 import {
+  APP_ENTRY_PATH,
   objectSettingsHref,
   pluginSettingsHref,
   SETTINGS_SECTIONS,
   settingsHref,
+  workspaceOfPath,
 } from "@repo/contract/workspace/workspace-paths";
 import type { Page } from "playwright";
 
 import type { Person } from "../mcp-e2e/people";
+import { browserFetch } from "../mcp-e2e/people";
 import type { Check, Run } from "./harness";
 import {
   absent,
@@ -162,6 +165,14 @@ const assertLandingNamesDeployment = async (run: Run) => {
   assert.ok(spoofed.includes(`${run.origin}/api/mcp`), "the command still names this deployment");
 };
 
+/** The app's entry answers before any page renders: a 307 straight to a workspace of theirs. */
+const assertEntryRedirects = async (person: Person) => {
+  const answer = await browserFetch(person, APP_ENTRY_PATH);
+  assert.equal(answer.status, 307, `${APP_ENTRY_PATH} redirects (${person.email})`);
+  const to = new URL(answer.headers.get("location") ?? "", person.origin).pathname;
+  assert.notEqual(workspaceOfPath(to), null, `${APP_ENTRY_PATH} leads to a workspace, not ${to}`);
+};
+
 export const consoleIconsHydration: Check = {
   id: 14,
   run: async (run) => {
@@ -173,6 +184,8 @@ export const consoleIconsHydration: Check = {
     }
 
     await assertLandingNamesDeployment(run);
+    await assertEntryRedirects(run.owner);
+    await assertEntryRedirects(run.member);
 
     await assertGatedControls(run, run.owner);
     await assertGatedControls(run, run.member);
