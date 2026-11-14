@@ -8,7 +8,7 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isKeyColumn, toKeyColumns } from "@repo/contract/object/object-schema";
 import type { attribute, crmObject, dataSource, view } from "@repo/db/drizzle-schema";
 
-import { capabilitiesOf, writeAccessOf } from "./capabilities";
+import { capabilitiesOf, takesColumnsOf, writeAccessOf } from "./capabilities";
 import { healthOf } from "./source-health";
 
 export type AttributeRow = typeof attribute.$inferSelect;
@@ -33,6 +33,7 @@ export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessM
     slug: row.slug,
     sourceSchema: row.sourceSchema,
     sourceTable: row.sourceTable,
+    takesColumns: takesColumnsOf(row, source),
     writeAccess: writeAccessOf(row, source),
   };
   return object;

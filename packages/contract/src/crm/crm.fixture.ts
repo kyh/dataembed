@@ -42,6 +42,7 @@ export const makeObject = (overrides: Partial<CrmObject> = {}): CrmObject => ({
   slug: "companies",
   sourceSchema: "ws_test",
   sourceTable: "companies",
+  takesColumns: true,
   writeAccess: { delete: { allowed: true }, insert: { allowed: true }, update: { allowed: true } },
   ...overrides,
 });

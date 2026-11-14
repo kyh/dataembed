@@ -3,7 +3,7 @@
 // `schema_changed` once per change that ran, which nothing undoes. The SQL's commit is the point of
 // no return: a failure after it is `schemaRan`, the change stands, and a sync starts.
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
-import { ACCESS_MODE_LABELS } from "@repo/contract/data-source/data-source-schema";
+import { ACCESS_MODE_LABELS, canChangeSchema } from "@repo/contract/data-source/data-source-schema";
 import type {
   NewColumn,
   SchemaChangeResult,
@@ -24,6 +24,7 @@ import type { SqlQuery } from "../datasource/sql";
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { logBestEffort } from "./activity-log";
+import { isTable } from "./capabilities";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
@@ -173,12 +174,9 @@ const planColumns = async (
 };
 
 const refusalOf = (source: DataSourceRow) =>
-  source.accessMode === "schema_write"
+  canChangeSchema(source.accessMode)
     ? null
     : `${source.name} doesn't allow schema changes: an admin sets its access to "${ACCESS_MODE_LABELS.schema_write}" in Settings → Data sources.`;
-
-const isTable = (object: ObjectRow) =>
-  object.relationKind === "table" || object.relationKind === "partitioned_table";
 
 const planAddColumns = async (
   workspace: WorkspaceContext,

@@ -200,7 +200,7 @@ export const ObjectView = ({
   const onEditField = useCallback((attribute: Attribute) => setEditing(attribute), []);
   const [addingField, setAddingField] = useState(false);
   const [importing, setImporting] = useState(false);
-  const mayAddField = useMayCall(["schema", "change"]);
+  const mayAddField = useMayCall(["schema", "change"]) && object.takesColumns;
   const onAddField = useMemo(
     () => (mayAddField ? () => setAddingField(true) : null),
     [mayAddField],

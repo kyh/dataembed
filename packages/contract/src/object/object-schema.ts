@@ -67,6 +67,11 @@ export const crmObjectSchema = z.object({
   slug: z.string(),
   sourceSchema: z.string(),
   sourceTable: z.string(),
+  /**
+   * Whether `schema.change` may add columns to it: a table (not a view) still in its database, in
+   * a source that allows schema changes.
+   */
+  takesColumns: z.boolean(),
   writeAccess: z.object({
     delete: writeAccessSchema,
     insert: writeAccessSchema,

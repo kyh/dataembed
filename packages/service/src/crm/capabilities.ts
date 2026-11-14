@@ -2,7 +2,7 @@
 // grid, record pages and agents offer exactly what a call would take.
 import type { AttributeCapabilities } from "@repo/contract/crm/attribute-schema";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
-import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
+import { canChangeSchema, canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import type {
   CrmObject,
   ObjectCapability,
@@ -116,6 +116,15 @@ export const writeAccessOf = (
     granted[write] ? { allowed: true } : { allowed: false, ...notPermitted };
   return { delete: answer("delete"), insert: answer("insert"), update: answer("update") };
 };
+
+export const isTable = (object: Pick<ObjectRow, "relationKind">) =>
+  object.relationKind === "table" || object.relationKind === "partitioned_table";
+
+/** Whether `schema.change` may add columns to the object's table. */
+export const takesColumnsOf = (
+  object: Pick<ObjectRow, "drift" | "relationKind">,
+  source: Pick<DataSourceRow, "accessMode">,
+) => canChangeSchema(source.accessMode) && isTable(object) && object.drift !== "missing";
 
 export const assertCan = (
   object: Pick<CrmObject, "labelPlural" | "writeAccess">,

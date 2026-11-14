@@ -14,7 +14,13 @@ import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode, tableChanged } from "../testing/errors";
 import { closeTestPools } from "../testing/workspace-fixture";
-import { assertCan, capabilitiesOf, valueWriteRefusal, writeAccessOf } from "./capabilities";
+import {
+  assertCan,
+  capabilitiesOf,
+  takesColumnsOf,
+  valueWriteRefusal,
+  writeAccessOf,
+} from "./capabilities";
 import { describeAttribute } from "./describe";
 import type { AttributeRow } from "./dto";
 import { toAttribute } from "./dto";
@@ -210,6 +216,25 @@ describe("writeAccessOf", () => {
   });
 });
 
+describe("takesColumnsOf", () => {
+  test("only a table still in a source that allows schema changes takes columns", () => {
+    assert.equal(takesColumnsOf(facts(), { accessMode: "read_write" }), false);
+    assert.equal(takesColumnsOf(facts(), { accessMode: "schema_write" }), true);
+    assert.equal(
+      takesColumnsOf(facts({ relationKind: "partitioned_table" }), { accessMode: "schema_write" }),
+      true,
+    );
+    assert.equal(
+      takesColumnsOf(facts({ relationKind: "view" }), { accessMode: "schema_write" }),
+      false,
+    );
+    assert.equal(
+      takesColumnsOf(facts({ drift: "missing" }), { accessMode: "schema_write" }),
+      false,
+    );
+  });
+});
+
 const objectWith = (patch: Partial<ObjectFacts>, mode: AccessMode = "read_write") => ({
   labelPlural: "Deals",
   writeAccess: accessOf(patch, mode),
@@ -320,6 +345,7 @@ describe("what agents are told", () => {
     slug: "things",
     sourceSchema: "public",
     sourceTable: "things",
+    takesColumns: false,
     writeAccess: writable.writeAccess,
   };
   const described = (attribute: AttributeRow) =>
