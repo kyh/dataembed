@@ -129,10 +129,10 @@ const followTableSync = (queryClient: QueryClient) => {
       syncing.delete(query);
       return;
     }
-    if (judged.get(query) === query.state.dataUpdatedAt) {
+    if (judged.get(query) === query.state.dataUpdateCount) {
       return;
     }
-    judged.set(query, query.state.dataUpdatedAt);
+    judged.set(query, query.state.dataUpdateCount);
     if (saysSyncing(query)) {
       syncing.add(query);
     } else if (syncing.delete(query)) {
