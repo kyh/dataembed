@@ -36,7 +36,9 @@ const landing = async (run: Run, visitor: Person) => {
   await shown(signedOut.page.getByRole("button", { exact: true, name: "Join the waitlist" }));
   await absent(signedOut.page.getByRole("link", { exact: true, name: "Open your workspace" }));
   const signedIn = await open(run, run.owner, "/");
-  await shown(signedIn.page.getByRole("link", { exact: true, name: "Open your workspace" }));
+  await shown(
+    signedIn.page.getByRole("main").getByRole("link", { exact: true, name: "Open your workspace" }),
+  );
   await absent(signedIn.page.getByRole("button", { exact: true, name: "Join the waitlist" }));
   assert.deepEqual(await belowTheCta(signedIn.page), await belowTheCta(signedOut.page));
 };

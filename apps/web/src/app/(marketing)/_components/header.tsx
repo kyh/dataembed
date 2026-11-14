@@ -19,7 +19,7 @@ const HEADER_LINKS = [
 ];
 
 const APP_CTA = {
-  signedIn: { href: APP_ENTRY_PATH, label: "Open app" },
+  signedIn: { href: APP_ENTRY_PATH, label: "Open your workspace" },
   signedOut: { href: "/auth/login", label: "Sign in" },
 };
 
