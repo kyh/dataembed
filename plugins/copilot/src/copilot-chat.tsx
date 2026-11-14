@@ -136,7 +136,10 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
   const { orpc, slug } = useHost();
   const [view, setView] = useState<"chat" | "history">("chat");
   const [activeId, setActiveId] = useState<string | null>(() => readStored(threadKeyOf(slug)));
-  const [started, setStarted] = useState<{ first: SentMessage; thread: AgentThread } | null>(null);
+  const [started, setStarted] = useState<{
+    first: SentMessage | null;
+    thread: AgentThread;
+  } | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   // The host's side-panel shortcut, which closes the copilot docked there.
   const closeHint = useModKeyHint("j");
@@ -146,15 +149,15 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
 
   const listed = threads.kind === "ready" ? threads.data.threads : [];
   // A thread just started shows before the list refetches with it, and with its first message
-  // before its history brings it.
+  // before its history brings it: until the person sends in it again, since from then its history
+  // says what became of that message, and a conversation opened anew would bring it back.
   const startedActive = started?.thread.id === activeId ? started : null;
+  const firstAnswered = (threadId: string) =>
+    setStarted((before) => (before?.thread.id === threadId ? { ...before, first: null } : before));
   const active = listed.find((thread) => thread.id === activeId) ?? startedActive?.thread ?? null;
 
   const openThread = (threadId: string | null) => {
     setActiveId(threadId);
-    // A started thread's first message is for the conversation that opens with its start: one
-    // opened again later reads its history, which has that message or says what became of it.
-    setStarted((before) => (before?.thread.id === threadId ? before : null));
     writeStored(threadKeyOf(slug), threadId);
     setView("chat");
   };
@@ -168,6 +171,7 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
           first={startedActive?.first ?? null}
           thread={active}
           onNew={() => openThread(null)}
+          onSend={() => firstAnswered(active.id)}
         />
       );
     }

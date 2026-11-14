@@ -177,6 +177,8 @@ interface ThreadConversationProps {
   /** The message the thread was just started with, or null for one opened later. */
   first: SentMessage | null;
   onNew: () => void;
+  /** The person sent a message here, a new one or a failed one again. */
+  onSend: () => void;
   thread: AgentThread;
 }
 
@@ -184,6 +186,7 @@ export const ThreadConversation = ({
   composerRef,
   first,
   onNew,
+  onSend,
   thread,
 }: ThreadConversationProps) => {
   const { resend, retry, send, sending, state, stop } = useThread(thread.id, first);
@@ -195,10 +198,12 @@ export const ThreadConversation = ({
   const sendMessage = (message: string, context: JsonObject) => {
     scrollToBottom();
     send(message, context);
+    onSend();
   };
   const resendMessage = (failed: Extract<Outgoing, { kind: "failed" }>) => {
     scrollToBottom();
     resend(failed);
+    onSend();
   };
 
   return (
