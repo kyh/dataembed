@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 /**
  * Any page that doesn't exist, a workspace's among them: one with no such slug, or one the
  * viewer isn't a member of (never was, or was removed) — the same page either way, so it never
- * tells whether a workspace exists. "Your workspaces" opens the one they used last.
+ * tells whether a workspace exists. "Open your workspace" opens the one they used last.
  */
 const NotFound = () => (
   <SiteTheme className="h-svh p-3">
@@ -29,15 +29,15 @@ const NotFound = () => (
         <Text variant="textSM" className="text-muted-foreground mt-4 text-pretty">
           The link may be wrong, or the page is in a workspace you&apos;re not a member of.
         </Text>
-        <div className="mt-6 grid grid-cols-2 gap-2">
+        <div className="mt-6 grid grid-cols-[auto_1fr] gap-2">
+          <Link href="/" className={siteButtonVariants({ className: "col-span-2", size: "xs" })}>
+            Go home
+          </Link>
           <Link
             href={APP_ENTRY_PATH}
-            className={siteButtonVariants({ className: "col-span-2", size: "xs" })}
+            className={siteButtonVariants({ size: "xs", variant: "muted" })}
           >
-            Your workspaces
-          </Link>
-          <Link href="/" className={siteButtonVariants({ size: "xs", variant: "muted" })}>
-            Go home
+            Open your workspace
           </Link>
           <Link href="/docs" className={siteButtonVariants({ size: "xs", variant: "muted" })}>
             Read the docs
