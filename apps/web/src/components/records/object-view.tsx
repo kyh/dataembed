@@ -289,7 +289,6 @@ export const ObjectView = ({
             active={view}
             attributes={schema.attributes}
             config={config}
-            customization={customization}
             flush={flush}
             object={object}
             onRenamingChange={onRenamingViewChange}

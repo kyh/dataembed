@@ -99,7 +99,6 @@ const mountSwitcher = async (
               active={active}
               attributes={ATTRIBUTES}
               config={active.config}
-              customization={{ mine: [], reset: ignore }}
               flush={() => Promise.resolve("saved")}
               object={DEALS}
               onRenamingChange={ignore}

@@ -12,9 +12,7 @@ import {
   PencilIcon,
   PlusIcon,
   RepeatIcon,
-  RotateCcwIcon,
   Trash2Icon,
-  UsersIcon,
 } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
@@ -57,7 +55,6 @@ import { appRegistry } from "@/plugins/registry";
 
 import type { NewViewTarget } from "./new-view-dialog";
 import { NewViewDialog } from "./new-view-dialog";
-import type { ViewCustomization } from "./use-view-customization";
 import type { ViewSaveOutcome } from "./use-view-layer";
 import { newViewConfigOf } from "./view-config";
 
@@ -66,8 +63,6 @@ interface ViewSwitcherProps {
   attributes: readonly Attribute[];
   /** The open view's draft: "Duplicate" and "New view" copy it. */
   config: ViewConfig;
-  /** The open view's: its tab menu saves for everyone and resets through it. */
-  customization: ViewCustomization;
   /** Saves the open view's pending changes (before its type is switched). */
   flush: () => Promise<ViewSaveOutcome>;
   object: CrmObject;
@@ -134,7 +129,6 @@ export const ViewSwitcher = ({
   active,
   attributes,
   config,
-  customization: { reset: resetMine, saveForEveryone: shareMine },
   flush,
   object,
   onRenamingChange: setRenamingId,
@@ -322,19 +316,6 @@ export const ViewSwitcher = ({
               <ChevronDownIcon className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent className="w-48">
-              {changed && shareMine ? (
-                <DropdownMenuItem onClick={shareMine}>
-                  <UsersIcon />
-                  Save for everyone
-                </DropdownMenuItem>
-              ) : null}
-              {changed ? (
-                <DropdownMenuItem onClick={() => resetMine()}>
-                  <RotateCcwIcon />
-                  Reset my changes
-                </DropdownMenuItem>
-              ) : null}
-              {changed ? <DropdownMenuSeparator /> : null}
               {mayShare ? (
                 <DropdownMenuItem onClick={() => setRenamingId(view.id)}>
                   <PencilIcon />
