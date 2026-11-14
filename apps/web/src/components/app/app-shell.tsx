@@ -6,7 +6,12 @@ import { MenuIcon, SearchIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 
-import { AppSidebar, SidebarSectionsSkeleton, WorkspaceNameSkeleton } from "./app-sidebar";
+import {
+  AppSidebar,
+  SidebarSectionsSkeleton,
+  useWorkspaceName,
+  WorkspaceNameSkeleton,
+} from "./app-sidebar";
 import type { SidebarSlots } from "./app-sidebar";
 import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu";
 
@@ -43,6 +48,7 @@ interface AppShellProps {
 
 export const AppShell = ({ aside, children, sidebar }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const name = useWorkspaceName();
 
   return (
     <CommandMenuProvider>
@@ -60,7 +66,7 @@ export const AppShell = ({ aside, children, sidebar }: AppShellProps) => {
             >
               <MenuIcon />
             </Button>
-            <span className="text-sm font-semibold">Dataembed</span>
+            <span className="min-w-0 truncate text-sm font-semibold">{name}</span>
             <SearchButton />
           </div>
           <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>

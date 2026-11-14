@@ -35,12 +35,16 @@ export const WorkspaceNameSkeleton = () => (
   </div>
 );
 
-/** Rendered inside `HydrateClient` with `workspace.get` fetched, so it never fetches again. */
-export const WorkspaceName = () => {
-  const onNavigate = use(SidebarNavigate);
+/** For the shell, inside `HydrateClient` with `workspace.get` fetched, so it never fetches again. */
+export const useWorkspaceName = () => {
   const slug = useWorkspaceSlug();
   const workspace = useQuery(orpc.workspace.get.queryOptions({ input: { workspace: slug } }));
-  const name = workspace.data?.workspace.name;
+  return workspace.data?.workspace.name;
+};
+
+export const WorkspaceName = () => {
+  const onNavigate = use(SidebarNavigate);
+  const name = useWorkspaceName();
   return name === undefined ? (
     <WorkspaceNameSkeleton />
   ) : (
