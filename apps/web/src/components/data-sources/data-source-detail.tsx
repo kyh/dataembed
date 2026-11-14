@@ -365,7 +365,7 @@ const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () =
     >
       <SourceHealthBanner actions={actions} offered={offered} source={dataSource} />
       <SourceFacts source={dataSource} />
-      {!sample && dataSource.connection !== null ? <SourceConnection source={dataSource} /> : null}
+      {dataSource.connection === null ? null : <SourceConnection source={dataSource} />}
       <SourceObjects mayHide={mayHide} objects={ownObjects} />
       {offered.sync ? null : (
         <AdminOnlyNote>

@@ -13,6 +13,7 @@ import postgres from "postgres";
 import {
   createSample,
   deleteDataSource,
+  getDataSource,
   listDataSources,
   syncDataSourceRef,
   updateConnection,
@@ -146,6 +147,13 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       assert.equal(again.dataSource.id, dataSource.id);
       const listed = await listDataSources(owner.workspace);
       assert.deepEqual(listed.sample, { available: true });
+      // Its connection is dataembed's: not even an owner is given it.
+      const inList = listed.dataSources.find((source) => source.id === dataSource.id);
+      const got = await getDataSource(owner.workspace, dataSource.id);
+      assert.deepEqual(
+        [dataSource.connection, inList?.connection, got.dataSource.connection],
+        [null, null, null],
+      );
     } finally {
       await dropSample(owner.organizationId);
       await owner.remove();

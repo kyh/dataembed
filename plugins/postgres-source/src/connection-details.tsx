@@ -22,8 +22,8 @@ const PasswordState = ({ source }: ConnectionDetailsProps) => {
   return source.secretsSet ? "Set (encrypted)" : "Not set";
 };
 
-// The server shows a connection only to those who may manage credentials. The password and the
-// CA's certificate are never shown.
+// The server shows a connection only to those who may manage credentials, and never the sample's.
+// The password and the CA's certificate are never shown.
 export const ConnectionDetails = ({ source }: ConnectionDetailsProps) => {
   const settings = source.connection;
   return settings ? (

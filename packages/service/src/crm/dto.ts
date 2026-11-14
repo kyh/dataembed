@@ -84,7 +84,10 @@ export const toView = (
   typeState,
 });
 
-/** `connection: false` (members) nulls where it connects, keeping what it is and how it's doing. */
+/**
+ * `connection: false` (members) nulls where it connects, keeping what it is and how it's doing.
+ * The sample's connection is dataembed's, so it is null for everyone.
+ */
 export const toDataSource = (
   row: DataSourceRow,
   counts: { objects: number },
@@ -92,7 +95,7 @@ export const toDataSource = (
 ): DataSource => ({
   accessMode: row.accessMode,
   checkedAt: row.checkedAt.toISOString(),
-  connection: connection ? connectionOfStored(row.connection) : null,
+  connection: connection && row.sampleBuiltAt === null ? connectionOfStored(row.connection) : null,
   createdAt: row.createdAt.toISOString(),
   health: healthOf(row),
   id: row.id,

@@ -101,7 +101,10 @@ export const dataSourceRefInput = z.object({ dataSource: dataSourceRefSchema });
 export const dataSourceSchema = z.object({
   accessMode: accessModeSchema,
   checkedAt: z.string(),
-  /** For callers whose call may manage credentials, else null. */
+  /**
+   * For callers whose call may manage credentials, on a source people connected; else null, and
+   * always for the sample, whose connection is dataembed's.
+   */
   connection: postgresConnection.nullable(),
   createdAt: z.string(),
   health: sourceHealthSchema,
