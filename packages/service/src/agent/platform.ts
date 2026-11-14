@@ -187,10 +187,16 @@ const createdSchema = z.object({ deliveryId: z.string().min(1), sessionId: z.str
 const STREAM_RECONNECT: ReconnectOptions = { retryableStatuses: [425, 500, 502, 503, 504] };
 
 /**
- * A bounded read runs where a caller waits, inside a transaction while a thread rotates, so a
- * failed open fails at once. A lease's end is not a failed attempt: the read still goes on past it.
+ * A bounded read runs where a caller waits, inside a transaction while a thread rotates, so it is
+ * tried three times in under half a second, where a following read keeps trying for most of a
+ * minute. The tries count opens that fail and disconnects mid-read alike; a lease's end is neither.
  */
-const BOUNDED_READ_RECONNECT: ReconnectOptions = { ...STREAM_RECONNECT, maxAttempts: 1 };
+const BOUNDED_READ_RECONNECT: ReconnectOptions = {
+  ...STREAM_RECONNECT,
+  baseDelayMs: 100,
+  maxAttempts: 3,
+  maxDelayMs: 200,
+};
 
 const pageContextOf = ({ pageContext }: AgentMessage) =>
   pageContext === undefined || Object.keys(pageContext).length === 0

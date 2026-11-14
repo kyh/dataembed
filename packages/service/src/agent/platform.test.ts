@@ -247,7 +247,7 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
     );
     const failedOnce = await failureOf(read(platform.stream(caller, "sess_1", { follow: false })));
     assert.equal(failedOnce.failure, "unavailable");
-    assert.equal(bounded.length, 1, "a bounded read's open was tried again");
+    assert.equal(bounded.length, 3, "a bounded read's open is tried three times, quickly");
     t.mock.restoreAll();
     const gone = [
       Response.json({ error: "Session not found." }, { status: 404 }),
