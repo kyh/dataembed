@@ -19,6 +19,7 @@
     "@repo/datagrid": "workspace:*",
     "@repo/plugin-sdk": "workspace:^",
     "@repo/ui": "workspace:*",
+    "@tanstack/react-pacer": "catalog:",
     "cn": "catalog:",
     "lucide-react": "catalog:",
     "zod": "catalog:"

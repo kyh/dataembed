@@ -4,6 +4,7 @@ import { createContext, use, useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useHotkey } from "@tanstack/react-hotkeys";
+import { useDebouncedValue } from "@tanstack/react-pacer";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -20,7 +21,6 @@ import {
 import { DialogClose } from "@repo/ui/components/dialog";
 import { Icon } from "@repo/ui/components/icon";
 import { Spinner } from "@repo/ui/components/spinner";
-import { useDebouncedValue } from "@repo/ui/hooks/use-debounced-value";
 
 import { isListed } from "@repo/contract/object/object-schema";
 import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
@@ -68,7 +68,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   const slug = useWorkspaceSlug();
   const [query, setQuery] = useState("");
   const text = query.trim();
-  const searched = useDebouncedValue(text, 200);
+  const [searched] = useDebouncedValue(text, { wait: 200 });
   const mayRunActions = useMayCallOnceKnown(["plugins", "runAction"]);
   const mayQuery = useMayCallOnceKnown(["sql", "query"]);
   const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } }));
@@ -96,7 +96,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   // then shows the loading row (each keystroke restarts the wait).
   const searching = text !== "" && (searched !== text || search.isFetching);
   const pending = searching ? text : null;
-  const pendingAWhile = useDebouncedValue(pending, 400);
+  const [pendingAWhile] = useDebouncedValue(pending, { wait: 400 });
   const slow = pending !== null && pendingAWhile === pending;
 
   const groups = buildCommandGroups({

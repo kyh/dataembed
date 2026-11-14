@@ -1,53 +1,10 @@
-import { useStableCallback } from "@base-ui/utils/useStableCallback";
+import { useDebouncer } from "@tanstack/react-pacer";
 import * as React from "react";
 
 /** An edit shown but not yet sent. */
-export type Pending<T> = { kind: "idle" } | { kind: "pending"; value: T };
+type Pending<T> = { kind: "idle" } | { kind: "pending"; value: T };
 
 const IDLE: Pending<never> = { kind: "idle" };
-
-interface ValueBufferOptions<T> {
-  delayMs: number;
-  send: (value: T) => void;
-  show: (pending: Pending<T>) => void;
-}
-
-/**
- * Holds the latest `input` until it pauses for `delayMs` or a `flush`, then sends it once; `commit`
- * sends its own value at once, dropping what was held. Last write wins, for at most `delayMs`.
- */
-export const createValueBuffer = <T>({ delayMs, send, show }: ValueBufferOptions<T>) => {
-  let pending: Pending<T> = IDLE;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  const settle = (value: T) => {
-    clearTimeout(timer);
-    pending = IDLE;
-    try {
-      send(value);
-    } finally {
-      // After `send`, so a controlled input never shows the old value in between.
-      show(IDLE);
-    }
-  };
-
-  const flush = () => {
-    if (pending.kind === "pending") {
-      settle(pending.value);
-    }
-  };
-
-  return {
-    commit: settle,
-    flush,
-    input: (value: T) => {
-      pending = { kind: "pending", value };
-      show(pending);
-      clearTimeout(timer);
-      timer = setTimeout(flush, delayMs);
-    },
-  };
-};
 
 export interface BufferedValue<T> {
   /** Sends `next` at once (a pick, a row added): what was held goes with it or not at all. */
@@ -60,21 +17,35 @@ export interface BufferedValue<T> {
   value: T;
 }
 
-/** `value` with typing held back; what is held is sent on unmount too, so no edit is dropped. */
+/**
+ * `value` with typing held back until it pauses for `delayMs`, then sent once: last write wins.
+ * What is held is sent on unmount too, so no edit is dropped.
+ */
 export const useBufferedValue = <T>(
   value: T,
   onChange: (next: T) => void,
   delayMs: number,
 ): BufferedValue<T> => {
   const [pending, setPending] = React.useState<Pending<T>>(IDLE);
-  const send = useStableCallback(onChange);
-  // oxlint-disable-next-line react/hook-use-state -- made once for the component's life: nothing sets it
-  const [buffer] = React.useState(() => createValueBuffer<T>({ delayMs, send, show: setPending }));
-  React.useEffect(() => buffer.flush, [buffer]);
+  const send = (next: T) => {
+    onChange(next);
+    // After `onChange`, so a controlled input never shows the old value in between.
+    setPending(IDLE);
+  };
+  const debouncer = useDebouncer(send, {
+    onUnmount: (held) => held.flush(),
+    wait: delayMs,
+  });
   return {
-    commit: buffer.commit,
-    flush: buffer.flush,
-    input: buffer.input,
+    commit: (next) => {
+      debouncer.cancel();
+      send(next);
+    },
+    flush: debouncer.flush,
+    input: (next) => {
+      setPending({ kind: "pending", value: next });
+      debouncer.maybeExecute(next);
+    },
     value: pending.kind === "pending" ? pending.value : value,
   };
 };

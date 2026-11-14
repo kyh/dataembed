@@ -19,6 +19,7 @@
     "@repo/contract": "workspace:*",
     "@repo/ui": "workspace:*",
     "@tanstack/react-hotkeys": "catalog:",
+    "@tanstack/react-pacer": "catalog:",
     "@tanstack/react-store": "^0.11.2",
     "@tanstack/react-table": "catalog:",
     "@tanstack/react-virtual": "^3.14.22",

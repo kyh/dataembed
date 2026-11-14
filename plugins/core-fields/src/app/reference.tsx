@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { XIcon } from "lucide-react";
+import { useDebouncedValue } from "@tanstack/react-pacer";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -23,7 +24,6 @@ import {
 import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Spinner } from "@repo/ui/components/spinner";
-import { useDebouncedValue } from "@repo/ui/hooks/use-debounced-value";
 
 const CHIP_CLASS =
   "inline-flex h-5 max-w-full min-w-0 items-center gap-1 rounded-md border bg-muted/40 px-1.5 text-xs font-medium";
@@ -69,7 +69,7 @@ const RecordPicker = ({
 }) => {
   const { orpc, slug } = useHost();
   const [query, setQuery] = useState("");
-  const debounced = useDebouncedValue(query, 200);
+  const [debounced] = useDebouncedValue(query, { wait: 200 });
   const results = readStateOf(
     useQuery({
       ...orpc.records.search.queryOptions({

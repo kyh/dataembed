@@ -1,8 +1,9 @@
-import { buttonNamed, settled, typeInto } from "@/testing/client-render";
+import { buttonNamed, settled, settledUntil, typeInto } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -11,6 +12,9 @@ import { DataGridFilterMenu } from "@repo/datagrid/components/data-grid/data-gri
 import type { FilterField } from "@repo/datagrid/lib/filter-utils";
 
 const FIELDS: FilterField[] = [{ id: "name", label: "Name", variant: "text" }];
+
+/** Longer than the menu waits for typing to pause. */
+const PAST_PAUSE_MS = 400;
 
 const fresh: FilterCondition = { attributeId: "name", operator: "iLike", value: "" };
 const typed = (value: string): FilterCondition => ({ ...fresh, value });
@@ -100,13 +104,25 @@ describe("the filter menu", () => {
     assert.equal(valueInput().value, "acme");
   });
 
-  test("typing then adding a row keeps the text", async (t) => {
+  test("typing sends the last text once it pauses", async (t) => {
+    const { changes } = await openMenu(t);
+    await settled(() => typeInto(valueInput(), "ac"));
+    await settled(() => typeInto(valueInput(), "acme"));
+    await settledUntil(() => changes.length > 0);
+    assert.deepEqual(changes, [{ conditions: [typed("acme")], join: "and" }]);
+  });
+
+  test("typing then adding a row keeps the text, and nothing held is sent after", async (t) => {
     const { changes } = await openMenu(t);
     await settled(() => typeInto(valueInput(), "acme"));
     const add = buttonNamed("Add filter");
     assert.ok(add, "Add filter");
     await settled(() => add.click());
     assert.deepEqual(lastValues(changes), ["acme", ""]);
+    const sent = changes.length;
+    await setTimeout(PAST_PAUSE_MS);
+    await settled();
+    assert.equal(changes.length, sent);
   });
 
   test("typing then picking another operator carries the text into it", async (t) => {

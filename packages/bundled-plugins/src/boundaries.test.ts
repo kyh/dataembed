@@ -46,6 +46,7 @@ const ALLOWED_DEPENDENCIES = new Set([
   "@repo/datagrid",
   "@repo/plugin-sdk",
   "@repo/ui",
+  "@tanstack/react-pacer",
   "cn",
   "lucide-react",
   "zod",

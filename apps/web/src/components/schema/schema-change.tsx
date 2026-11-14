@@ -1,10 +1,10 @@
 "use client";
 
+import { useDebouncedValue } from "@tanstack/react-pacer";
 import { keepPreviousData, skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { FieldError } from "@repo/ui/components/field";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { useDebouncedValue } from "@repo/ui/hooks/use-debounced-value";
 
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
@@ -22,7 +22,7 @@ export const useSchemaPreview = (change: SchemaChange | null): SchemaPreviewStat
   const workspace = useWorkspaceSlug();
   // Compared as text: a form builds a new object on every render.
   const text = change === null ? null : JSON.stringify(change);
-  const settledText = useDebouncedValue(text, 300);
+  const [settledText] = useDebouncedValue(text, { wait: 300 });
   const settled = change !== null && settledText === text ? change : null;
   const answer = useQuery({
     ...orpc.schema.preview.queryOptions({
