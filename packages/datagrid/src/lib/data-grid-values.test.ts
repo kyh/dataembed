@@ -428,6 +428,12 @@ describe("clipboard", () => {
     );
   });
 
+  it("reads back a blank cell between others of a one-column copy, a quoted one among them", () => {
+    const rows = [["two\nlines"], [""], ["c"]];
+    assert.deepEqual(parseTsv(formatTsv(rows), 1), rows);
+    assert.deepEqual(parseTsv(`${formatTsv(rows)}\n`, 1), rows);
+  });
+
   it("writes a cell as the text it is: a quote or an outer space in it quotes nothing", () => {
     assert.equal(formatTsv([['24" monitor']]), '24" monitor');
     assert.equal(formatTsv([[" x ", 'say "hi"']]), ' x \tsay "hi"');

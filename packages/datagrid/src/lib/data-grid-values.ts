@@ -622,10 +622,10 @@ export const parseTsv = (clipboardText: string, fallbackColumnCount: number): st
   const fields = quoteLedFieldsQuoted(text);
   if (fields.quoted) {
     // The line ending is given: papaparse would guess it by pairing quotes, a cell's own included.
-    const parsed = Papa.parse<string[]>(fields.text, {
+    // A blank line is a row whose one cell is blank, but the text's last line ending ends a row.
+    const parsed = Papa.parse<string[]>(fields.text.replace(/\n$/u, ""), {
       delimiter: "\t",
       newline: "\n",
-      skipEmptyLines: true,
     });
     if (parsed.errors.length === 0) {
       return parsed.data;
