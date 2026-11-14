@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const EMAIL_DELIVERIES = ["sent", "logged", "off", "failed"] as const;
+const EMAIL_DELIVERIES = ["sent", "logged", "off", "failed"] as const;
 
 export const emailDeliverySchema = z
   .enum(EMAIL_DELIVERIES)

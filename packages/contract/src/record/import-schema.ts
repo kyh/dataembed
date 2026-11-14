@@ -10,10 +10,10 @@ const count = z.number().int().nonnegative();
 
 export const MAX_IMPORT_FAILURES = 100;
 
-export const MAX_IMPORT_MATCH = 3;
+const MAX_IMPORT_MATCH = 3;
 
-export const IMPORT_CONFLICT_POLICIES = ["skip", "update", "error"] as const;
-export const importConflictPolicySchema = z.enum(IMPORT_CONFLICT_POLICIES);
+const IMPORT_CONFLICT_POLICIES = ["skip", "update", "error"] as const;
+const importConflictPolicySchema = z.enum(IMPORT_CONFLICT_POLICIES);
 export type ImportConflictPolicy = z.infer<typeof importConflictPolicySchema>;
 
 export const importRecordsInput = z.object({
@@ -35,7 +35,7 @@ export const importRecordsInput = z.object({
 });
 export type ImportRecordsInput = z.infer<typeof importRecordsInput>;
 
-export const importFailureSchema = z.object({
+const importFailureSchema = z.object({
   attributeId: z.string().nullable(),
   index: z.number().int().nonnegative(),
   message: z.string(),
@@ -49,7 +49,7 @@ export const importRefusedData = z.object({
 });
 export type ImportRefusedData = z.infer<typeof importRefusedData>;
 
-export const importCountsSchema = z.object({ inserted: count, skipped: count, updated: count });
+const importCountsSchema = z.object({ inserted: count, skipped: count, updated: count });
 export type ImportCounts = z.infer<typeof importCountsSchema>;
 
 export const importResultSchema = z.discriminatedUnion("dryRun", [

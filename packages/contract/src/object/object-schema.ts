@@ -29,14 +29,14 @@ export const writeRefusalSchema = z.object({
 });
 export type WriteRefusal = z.infer<typeof writeRefusalSchema>;
 
-export const writeAccessSchema = z.discriminatedUnion("allowed", [
+const writeAccessSchema = z.discriminatedUnion("allowed", [
   z.object({ allowed: z.literal(true) }),
   writeRefusalSchema.extend({ allowed: z.literal(false) }),
 ]);
 export type WriteAccess = z.infer<typeof writeAccessSchema>;
 
 /** Key columns in order. Never empty: null is how an object says it has none. */
-export const keyColumnsSchema = z.tuple([z.string()], z.string());
+const keyColumnsSchema = z.tuple([z.string()], z.string());
 export type KeyColumns = z.infer<typeof keyColumnsSchema>;
 
 export const toKeyColumns = (columns: readonly string[]): KeyColumns | null => {

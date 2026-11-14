@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Bounds of a Find records request, shared by the action, its job and the form (client-safe). */
-export const MIN_QUERY_CHARS = 3;
+const MIN_QUERY_CHARS = 3;
 export const MAX_QUERY_CHARS = 2000;
 export const MAX_LIMIT = 100;
 

@@ -53,7 +53,7 @@ export interface ClientViewType {
   type: string;
 }
 
-export interface ClientPanel {
+interface ClientPanel {
   Component: ComponentType<HostPanelProps>;
   /** Full id. */
   id: string;
@@ -61,7 +61,7 @@ export interface ClientPanel {
   optionsSchema: z.ZodObject | null;
 }
 
-export interface ClientConnectionForm {
+interface ClientConnectionForm {
   binding: ConnectionFormAppBinding;
   id: string;
   title: string;

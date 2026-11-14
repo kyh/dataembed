@@ -247,10 +247,7 @@ const insertOrganization = async (
 };
 
 /** `name` as stored: the contract's `workspaceNameInput` parses to it, a personal one is built so. */
-export const createWorkspace = async (
-  creator: Pick<SignedInPerson, "id" | "name">,
-  name: string,
-) => {
+const createWorkspace = async (creator: Pick<SignedInPerson, "id" | "name">, name: string) => {
   const organizationId = randomUUID();
   return await db.transaction(async (tx) => {
     const now = new Date();

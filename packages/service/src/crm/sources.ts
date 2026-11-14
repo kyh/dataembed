@@ -33,7 +33,7 @@ const poolOf = (row: DataSourceRow): Pick<ExternalConnection, "maxConnections" |
 export const dataSourceSecretAad = (organizationId: string, dataSourceId: string) =>
   `${organizationId}:data_source:${dataSourceId}`;
 
-export const cacheKeyOf = (row: DataSourceRow) => `${row.id}:${row.secretVersion}`;
+const cacheKeyOf = (row: DataSourceRow) => `${row.id}:${row.secretVersion}`;
 
 const credentialsOf = (row: DataSourceRow): JsonObject =>
   row.secrets === null

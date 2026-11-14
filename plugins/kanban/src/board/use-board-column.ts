@@ -49,7 +49,7 @@ export const columnListOptions = (
   });
 
 /** Load more, while the column has pages left to read. */
-export interface ColumnMore {
+interface ColumnMore {
   load: () => void;
   loading: boolean;
 }

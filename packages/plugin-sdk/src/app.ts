@@ -122,7 +122,7 @@ export const definePluginApp = <const M extends PluginManifest>(
 });
 
 // oxlint-disable-next-line typescript/consistent-type-definitions -- TanStack's `Register` takes a meta type assignable to Record<string, unknown>, which an interface isn't
-export type MutationMeta = {
+type MutationMeta = {
   /** The caller shows the failure itself (next to a form's button, in a dialog): no error toast. */
   errorToast?: false;
   /** Queries the caller already wrote into (a grid's rows): marked stale, not refetched, so rows stay put. */

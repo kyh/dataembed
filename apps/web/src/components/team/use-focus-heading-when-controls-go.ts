@@ -25,7 +25,7 @@ export const useFocusHeadingWhenControlsGo = (headingRef: HeadingRef, hasControl
  * For a control that went though the viewer may still manage the page. Waits a task first:
  * react-query hands the new data over on the next one, and React renders it before that ends.
  */
-export const focusHeadingIfDropped = async (headingRef: HeadingRef) => {
+const focusHeadingIfDropped = async (headingRef: HeadingRef) => {
   // oxlint-disable-next-line promise/avoid-new -- a timer, which has no promise form in the browser
   await new Promise((resolve) => {
     setTimeout(resolve, 0);

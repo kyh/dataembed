@@ -21,12 +21,12 @@ export const CHART_KINDS = ["bar", "line", "area", "pie"] as const;
 export const chartKindSchema = z.enum(CHART_KINDS);
 export type ChartKind = z.infer<typeof chartKindSchema>;
 
-export interface SeriesEntry {
+interface SeriesEntry {
   key: string;
   label: string;
 }
 
-export interface SeriesRow extends SeriesEntry {
+interface SeriesRow extends SeriesEntry {
   values: (number | null)[];
 }
 

@@ -5,15 +5,10 @@ import { z } from "zod";
 
 import { jsonObjectSchema } from "../crm/value-schema";
 
-export const THREAD_STOP_REASONS = [
-  "endTurn",
-  "budgetReached",
-  "retriesExhausted",
-  "other",
-] as const;
+const THREAD_STOP_REASONS = ["endTurn", "budgetReached", "retriesExhausted", "other"] as const;
 export type ThreadStopReason = (typeof THREAD_STOP_REASONS)[number];
 
-export const THREAD_TOOL_RUNNERS = ["dataembed", "sandbox", "other"] as const;
+const THREAD_TOOL_RUNNERS = ["dataembed", "sandbox", "other"] as const;
 export type ThreadToolRunner = (typeof THREAD_TOOL_RUNNERS)[number];
 
 export const threadEventSchema = z.discriminatedUnion("kind", [

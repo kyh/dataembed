@@ -54,7 +54,7 @@ export interface AgentRequestPrincipal {
   userId: string;
 }
 
-export interface ApprovedCall {
+interface ApprovedCall {
   id: string;
   inputHash: string;
   procedure: string;

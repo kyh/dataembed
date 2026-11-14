@@ -21,11 +21,11 @@ interface ListRecordsOptions {
 }
 
 /** The API's record service, scoped to the caller's workspace. */
-export interface RecordsApi {
+interface RecordsApi {
   list: (options: ListRecordsOptions) => Promise<RecordPage>;
 }
 
-export interface ObjectSchema {
+interface ObjectSchema {
   attributes: Attribute[];
   object: CrmObject;
 }
@@ -93,7 +93,7 @@ export class ActionRefusalError extends Error {
 }
 
 /** `execute` refuses what its caller asked wrong with `ActionRefusalError`. */
-export interface ActionDefinition<
+interface ActionDefinition<
   TInput extends z.ZodObject = z.ZodObject,
   TSettings extends object = UntypedSettings,
   K extends ActionTargetKind = ActionTargetKind,

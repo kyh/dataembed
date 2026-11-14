@@ -20,7 +20,7 @@ import { contributionWhenSchema } from "./when";
 import { utf8Length } from "../text";
 
 export const MAX_WORKSPACE_PLUGIN_PANELS = 10;
-export const WORKSPACE_PLUGIN_MAX_BYTES = 512 * 1024;
+const WORKSPACE_PLUGIN_MAX_BYTES = 512 * 1024;
 
 export const isWorkspacePluginId = (id: string | null) => id?.startsWith("ws-") === true;
 
@@ -29,7 +29,7 @@ const specBodySchema = z.strictObject({
   spec: uiSpecSchema.describe("The panel as nodes of the catalog, with the data they show"),
 });
 
-export const panelBodySchema = z.discriminatedUnion("kind", [specBodySchema, frameBodySchema]);
+const panelBodySchema = z.discriminatedUnion("kind", [specBodySchema, frameBodySchema]);
 
 /** One object, not a union by slot, so agents read its schema once. */
 const workspacePanelSchema = recordPanelDeclarationSchema
@@ -41,7 +41,6 @@ const workspacePanelSchema = recordPanelDeclarationSchema
     message: WHEN_NEEDS_RECORD_SLOT,
     path: ["when"],
   });
-export type WorkspacePanel = z.infer<typeof workspacePanelSchema>;
 
 export const workspacePluginManifestSchema = pluginIdentitySchema
   .extend({
@@ -72,7 +71,7 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       });
     }
   });
-export type WorkspacePluginManifest = z.infer<typeof workspacePluginManifestSchema>;
+type WorkspacePluginManifest = z.infer<typeof workspacePluginManifestSchema>;
 
 /** A spec is parsed where it renders, so one stored by an older version still shows. */
 const storedBodySchema = z.discriminatedUnion("kind", [
@@ -134,7 +133,7 @@ export const changedPluginName = (change: { after: LayerFields; before: LayerFie
   return names[0] ?? null;
 };
 
-export const workspacePluginVersionSchema = z
+const workspacePluginVersionSchema = z
   .enum(["everyone", "mine", "mine_over_everyone"])
   .describe(
     "Which version the reader sees: everyone's; their own, which only they have; or their own over everyone's, which everyone else still sees",

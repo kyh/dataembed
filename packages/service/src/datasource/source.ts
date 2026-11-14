@@ -118,7 +118,7 @@ export interface MatchedId {
   row: SourceRow;
 }
 
-export interface MatchedValue {
+interface MatchedValue {
   at: number;
   row: SourceRow;
 }

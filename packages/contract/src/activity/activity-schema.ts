@@ -13,7 +13,7 @@ export const RECORD_ACTIVITY_KINDS = [
   "record_deleted",
   "comment",
 ] as const;
-export const recordActivityKindSchema = z.enum(RECORD_ACTIVITY_KINDS);
+const recordActivityKindSchema = z.enum(RECORD_ACTIVITY_KINDS);
 export type RecordActivityKind = z.infer<typeof recordActivityKindSchema>;
 
 export const ACTIVITY_KINDS = [
@@ -28,12 +28,12 @@ export const ACTIVITY_KINDS = [
   "attribute_updated",
   "object_updated",
 ] as const;
-export const activityKindSchema = z.enum(ACTIVITY_KINDS);
+const activityKindSchema = z.enum(ACTIVITY_KINDS);
 export type ActivityKind = z.infer<typeof activityKindSchema>;
 
 const createdValueSchema = z.object({ after: jsonValueSchema, attributeId: z.string() });
 
-export const recordChangeSchema = z.object({
+const recordChangeSchema = z.object({
   after: jsonValueSchema,
   attributeId: z.string(),
   before: jsonValueSchema,
@@ -60,7 +60,7 @@ const clearable = <
 const clearedChangeSchema = z.object({ attributeId: z.string() });
 
 /** A delete keeps no copy of the row. */
-export const recordActivityBodySchema = z.discriminatedUnion("kind", [
+const recordActivityBodySchema = z.discriminatedUnion("kind", [
   clearable(
     { changes: z.array(createdValueSchema), kind: z.literal("record_created") },
     { changes: z.array(clearedChangeSchema), kind: z.literal("record_created") },
@@ -211,7 +211,7 @@ export type ConfigActivityBody = Extract<
   }
 >;
 
-export const UNDO_REFUSAL_CODES = [
+const UNDO_REFUSAL_CODES = [
   "final",
   "cleared",
   "no_change",
@@ -224,7 +224,7 @@ const undoneBySchema = z.object({ actorName: z.string(), createdAt: z.string(), 
 export type UndoneBy = z.infer<typeof undoneBySchema>;
 
 /** `undoable` promises the log and the caller's permission; a change since is found only by undoing. */
-export const undoStateSchema = z.discriminatedUnion("state", [
+const undoStateSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("undoable") }),
   z.object({ by: undoneBySchema, state: z.literal("undone") }),
   z.object({ code: z.enum(UNDO_REFUSAL_CODES), reason: z.string(), state: z.literal("refused") }),
@@ -248,7 +248,7 @@ export const activityEntrySchema = z.intersection(
 );
 export type ActivityEntry = z.infer<typeof activityEntrySchema>;
 
-export const MAX_ACTIVITY_PAGE = 200;
+const MAX_ACTIVITY_PAGE = 200;
 
 /** Shared by the feed panel's read and the page's prefetch, so they hit one cache entry. */
 export const HOME_FEED_SIZE = 20;

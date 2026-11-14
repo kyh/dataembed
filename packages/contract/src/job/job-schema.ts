@@ -2,11 +2,11 @@ import { z } from "zod";
 
 import { objectRefSchema } from "../crm/ref-schema";
 
-export const JOB_KINDS = ["fill", "import"] as const;
+const JOB_KINDS = ["fill", "import"] as const;
 export const jobKindSchema = z.enum(JOB_KINDS);
 export type JobKind = z.infer<typeof jobKindSchema>;
 
-export const ENDED_JOB_STATUSES = ["done", "cancelled", "outOfBudget", "failed"] as const;
+const ENDED_JOB_STATUSES = ["done", "cancelled", "outOfBudget", "failed"] as const;
 export type EndedJobStatus = (typeof ENDED_JOB_STATUSES)[number];
 
 const cents = z.number().int().nonnegative();

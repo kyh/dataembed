@@ -34,7 +34,7 @@ export const actorSchema = z.object({
 });
 export type Actor = z.infer<typeof actorSchema>;
 
-export const sourceRefSchema = z.object({
+const sourceRefSchema = z.object({
   title: z.string().max(500).optional(),
   /** http(s) only: sources are written by AI and plugins and rendered as links. */
   url: z.url({ protocol: /^https?$/u }).max(2000),

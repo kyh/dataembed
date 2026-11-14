@@ -82,7 +82,7 @@ export const apiKeyRefInput = z.object({
     .describe("The key's name (or its id, when two of the workspace's keys share a name)"),
 });
 
-export const agentModelSchema = z.object({
+const agentModelSchema = z.object({
   id: z.string(),
   name: z.string(),
   pricing: z

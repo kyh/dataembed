@@ -58,7 +58,7 @@ export const isMeasurable = (
   (attribute.filterVariant === "number" ||
     ((fn === "min" || fn === "max") && attribute.filterVariant === "date"));
 
-export const aggregateGroupingSchema = z.object({
+const aggregateGroupingSchema = z.object({
   attributeId: attributeRefSchema,
   bucket: timeBucketSchema
     .optional()
@@ -66,7 +66,7 @@ export const aggregateGroupingSchema = z.object({
 });
 export type AggregateGrouping = z.infer<typeof aggregateGroupingSchema>;
 
-export const aggregateMeasureSchema = z.discriminatedUnion("fn", [
+const aggregateMeasureSchema = z.discriminatedUnion("fn", [
   z.object({ fn: z.literal("count") }),
   z.object({
     attributeId: attributeRefSchema.describe("A number (sum, avg, min, max) or a date (min, max)"),
@@ -75,7 +75,7 @@ export const aggregateMeasureSchema = z.discriminatedUnion("fn", [
 ]);
 export type AggregateMeasure = z.infer<typeof aggregateMeasureSchema>;
 
-export const aggregateSortSchema = z.object({
+const aggregateSortSchema = z.object({
   by: z.enum(["group", "measure"]).describe("The groups' values, or the first measure"),
   direction: sortDirectionSchema,
 });
@@ -111,11 +111,10 @@ export type AggregateKey = z.infer<typeof aggregateKeySchema>;
 export const aggregateValueSchema = z.union([z.number(), z.string(), z.null()]);
 export type AggregateValue = z.infer<typeof aggregateValueSchema>;
 
-export const aggregateGroupSchema = z.object({
+const aggregateGroupSchema = z.object({
   keys: z.array(aggregateKeySchema),
   values: z.array(aggregateValueSchema),
 });
-export type AggregateGroup = z.infer<typeof aggregateGroupSchema>;
 
 export const aggregateResultSchema = z.object({
   groups: z.array(aggregateGroupSchema),

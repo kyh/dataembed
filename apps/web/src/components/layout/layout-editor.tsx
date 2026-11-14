@@ -35,10 +35,7 @@ export const useSurfaceLayout = (target: LayoutTarget): Layout => {
 };
 
 /** A change is dropped unless this layout is editing (`edit-mode.ts`). */
-export type LayoutEditorAction =
-  | { type: "start" }
-  | { type: "stop" }
-  | { op: LayoutOp; type: "op" };
+type LayoutEditorAction = { type: "start" } | { type: "stop" } | { op: LayoutOp; type: "op" };
 
 export interface LayoutEditor {
   /** Announced to screen readers: what the last change did. */

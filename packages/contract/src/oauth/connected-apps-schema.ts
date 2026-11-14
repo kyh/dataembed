@@ -7,7 +7,7 @@ export interface AppIdentity {
   verifiedDomain: string | null;
 }
 
-export const connectedAppSchema = z.object({
+const connectedAppSchema = z.object({
   appName: z.string(),
   createdAt: z.string(),
   id: z.string(),

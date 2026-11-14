@@ -26,7 +26,7 @@ export const CONTRIBUTION_KINDS = [
 export type ContributionKind = (typeof CONTRIBUTION_KINDS)[number];
 
 /** Stored in typed columns and named by the host, so a core plugin's are bare. */
-export const TYPE_KINDS = [
+const TYPE_KINDS = [
   "connectionForms",
   "fieldTypes",
   "viewTypes",

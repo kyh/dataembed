@@ -25,7 +25,7 @@ const oauthProblem = (error: Error) => {
 };
 
 /** What a person answers on an OAuth page: each leaves it, back to the app or on to the next step. */
-export type OAuthAnswer =
+type OAuthAnswer =
   | { kind: "allow"; scope: string }
   /** The app hears `access_denied`. */
   | { kind: "deny" }

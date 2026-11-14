@@ -5,7 +5,7 @@ import type { DdlColumnType } from "@repo/contract/crm/field-type-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { IconName } from "@repo/contract/icon";
 
-export interface FieldStorage {
+interface FieldStorage {
   /** What a new field of the type is added as (`schema.change`). */
   column: DdlColumnType;
 }

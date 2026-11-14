@@ -13,7 +13,7 @@ export const MEMBER_ROLES = ["owner", "admin", "member"] as const;
 export const memberRoleSchema = z.enum(MEMBER_ROLES);
 export type MemberRole = z.infer<typeof memberRoleSchema>;
 
-export const invitedRoleSchema = memberRoleSchema.exclude(["owner"]);
+const invitedRoleSchema = memberRoleSchema.exclude(["owner"]);
 export type InvitedRole = z.infer<typeof invitedRoleSchema>;
 
 export const roleInSentence = (role: MemberRole) => (role === "member" ? "a member" : `an ${role}`);
@@ -46,13 +46,13 @@ export type WorkspaceList = z.infer<typeof workspaceListSchema>;
 
 const refusedSchema = z.object({ allowed: z.literal(false), reason: z.string() });
 
-export const permitSchema = z.discriminatedUnion("allowed", [
+const permitSchema = z.discriminatedUnion("allowed", [
   z.object({ allowed: z.literal(true) }),
   refusedSchema,
 ]);
 export type Permit = z.infer<typeof permitSchema>;
 
-export const roleChangeSchema = z.discriminatedUnion("allowed", [
+const roleChangeSchema = z.discriminatedUnion("allowed", [
   z.object({
     allowed: z.literal(true),
     /** Strongest first, theirs included: the picker's options. */
@@ -90,7 +90,7 @@ export type WorkspaceMembers = z.infer<typeof workspaceMembersSchema>;
  * removed, or joining through another). accepted, declined and revoked are final.
  */
 export const INVITATION_STATUSES = ["open", "expired", "accepted", "declined", "revoked"] as const;
-export const invitationStatusSchema = z.enum(INVITATION_STATUSES);
+const invitationStatusSchema = z.enum(INVITATION_STATUSES);
 export type InvitationStatus = z.infer<typeof invitationStatusSchema>;
 
 const invitationSchema = z.object({
@@ -103,7 +103,7 @@ const invitationSchema = z.object({
   role: invitedRoleSchema,
 });
 
-export const pendingInvitationSchema = invitationSchema.extend({
+const pendingInvitationSchema = invitationSchema.extend({
   status: invitationStatusSchema.extract(["open", "expired"]),
 });
 export type PendingInvitation = z.infer<typeof pendingInvitationSchema>;

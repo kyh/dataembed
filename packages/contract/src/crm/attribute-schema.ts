@@ -22,7 +22,7 @@ export const CORE_ATTRIBUTE_TYPES = [
   "json",
 ] as const;
 
-export const coreAttributeTypeSchema = z.enum(CORE_ATTRIBUTE_TYPES);
+const coreAttributeTypeSchema = z.enum(CORE_ATTRIBUTE_TYPES);
 export type CoreAttributeType = z.infer<typeof coreAttributeTypeSchema>;
 
 export const attributeTypeSchema = z.union([coreAttributeTypeSchema, qualifiedIdSchema]);
@@ -157,7 +157,7 @@ export const filterVariantSchema = z.enum([
 export type FilterVariant = z.infer<typeof filterVariantSchema>;
 
 /** Decided by the record service's rules (`crm/capabilities.ts`): every client offers them. */
-export const attributeCapabilitiesSchema = z.object({
+const attributeCapabilitiesSchema = z.object({
   /** Null when its column is gone or its type is no longer registered. */
   filterVariant: filterVariantSchema.nullable(),
   sortable: z.boolean(),
