@@ -18,6 +18,7 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode, tableChanged } from "../testing/errors";
+import { sessionClientFor } from "../testing/router-client";
 import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { deleteAttribute, updateAttribute } from "./attributes";
@@ -37,7 +38,8 @@ import {
   updateRecords,
 } from "./records";
 import { getDataSource, syncDataSourceRef } from "./data-sources";
-import { MISMATCH_RESYNC_MS, STALE_SYNC_MS } from "./source-health";
+import { MISMATCH_RESYNC_MS, STALE_SYNC_MS, startSync } from "./source-health";
+import { syncUnderClaim } from "./table-sync";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);
@@ -68,6 +70,11 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
   const objectNamed = async (slug: string) => {
     const { objects } = await listObjects(fixture.owner.workspace);
     return objects.find((object) => object.slug === slug);
+  };
+
+  const syncingNow = async () => {
+    const { syncing } = await listObjects(fixture.owner.workspace);
+    return syncing;
   };
 
   const missingNow = async (slug: string) => {
@@ -116,11 +123,10 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
     assert.equal(await missingNow("old_invoices"), true);
   });
 
-  test("an action on a missing table starts a sync, so it runs again once the table is back", async () => {
+  test("an action on a missing table is refused, and runs once a sync finds the table back", async () => {
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.invoices RENAME TO gone_invoices`);
     await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.gone_invoices RENAME TO invoices`);
-    await readAgo(MISMATCH_RESYNC_MS + 10_000);
     const fill: RegisteredAction = {
       description: "Fills invoices.",
       icon: "sparkles",
@@ -137,9 +143,28 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
       resolveActionTarget(fixture.owner.workspace, fill, target),
       tableChanged(/is gone from its database/u),
     );
-    await until(async () => (await missingNow("invoices")) === false, "invoices is back");
+    await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
     const resolved = await resolveActionTarget(fixture.owner.workspace, fill, target);
     assert.equal(resolved.kind, "object");
+  });
+
+  test("of two syncs, the later claim's tables stand: one that lost its claim commits nothing", async () => {
+    const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+    assert.ok(row);
+    const earlier = await startSync(row, "asked");
+    assert.ok(earlier);
+    await fixture.customer.unsafe(`CREATE TABLE ${fixture.S}.widgets (id int PRIMARY KEY)`);
+    const later = await startSync(earlier.source, "asked");
+    assert.ok(later);
+
+    await assert.rejects(syncUnderClaim(earlier), hasCode("CONFLICT", /synced again/u));
+    assert.equal(await objectNamed("widgets"), undefined, "the superseded sync made no object");
+    assert.equal(await syncingNow(), true, "the later claim still holds");
+
+    const synced = await syncUnderClaim(later);
+    assert.equal(synced.tables, 1);
+    assert.notEqual(await objectNamed("widgets"), undefined);
+    assert.equal(await syncingNow(), false);
   });
 
   test("listing objects syncs a source read long ago: new tables and columns appear", async () => {
@@ -148,9 +173,16 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
 ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     );
     await readAgo(STALE_SYNC_MS + 60_000);
-    // This listing finds the source stale: it answers with what was known and syncs after.
-    assert.equal(await objectNamed("orders"), undefined);
-    await until(async () => (await objectNamed("orders")) !== undefined, "orders appears");
+    // This listing finds the source stale: it answers with what was known, says a sync is under
+    // way, and syncs after.
+    const stale = await listObjects(fixture.owner.workspace);
+    assert.equal(stale.syncing, true);
+    assert.equal(
+      stale.objects.find((object) => object.slug === "orders"),
+      undefined,
+    );
+    await until(async () => !(await syncingNow()), "it lands");
+    assert.notEqual(await objectNamed("orders"), undefined, "orders appears");
     await until(async () => {
       const { attributes } = await getObject(fixture.owner.workspace, "customers");
       return attributes.some((attribute) => attribute.columnName === "email");
@@ -160,7 +192,7 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
   test("a source read recently isn't synced again by listing it", async () => {
     await fixture.customer.unsafe(`CREATE TABLE ${fixture.S}.refunds (id int PRIMARY KEY)`);
     await readAgo(60_000);
-    await listObjects(fixture.owner.workspace);
+    assert.equal(await syncingNow(), false);
     const [row] = await db
       .select({ at: dataSource.introspectedAt })
       .from(dataSource)
@@ -183,18 +215,21 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.away_invoices RENAME TO invoices`);
   });
 
-  test("a query on a dropped table syncs the source: its object is flagged missing", async () => {
+  test("a call refused because a table changed leaves a sync claimed: the objects say so until it lands", async () => {
     await fixture.customer.unsafe(`DROP TABLE ${fixture.S}.customers`);
     // Read longer ago than a mismatch waits for, not long enough to be stale for a listing.
     await readAgo(MISMATCH_RESYNC_MS + 10_000);
-    await assert.rejects(
-      listRecords(fixture.owner.workspace, { object: "customers" }),
-      tableChanged(),
-    );
-    await until(
-      async () => (await missingNow("customers")) === true,
-      "customers is flagged missing",
-    );
+    const owner = sessionClientFor(fixture.owner.userId);
+    const workspace = fixture.owner.slug;
+    await assert.rejects(owner.records.list({ object: "customers", workspace }), tableChanged());
+    // Claimed before the refusal answered, so the very next listing already says so.
+    assert.equal(await syncingNow(), true);
+    await until(async () => !(await syncingNow()), "it lands");
+    assert.equal(await missingNow("customers"), true, "customers is flagged missing");
+
+    // Known missing now: refused before any statement, and within the window no second sync.
+    await assert.rejects(owner.records.list({ object: "customers", workspace }), tableChanged());
+    assert.equal(await syncingNow(), false);
   });
 
   test("every record operation refuses a table flagged missing before the source is asked", async () => {

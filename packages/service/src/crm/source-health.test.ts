@@ -127,6 +127,24 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
 
   const refused: TestConnectionResult = { kind: "unreachable", message: "Refused.", ok: false };
 
+  /** A sync's outcome is recorded under the claim it started with. */
+  const claim = async () => {
+    const attempt = await startSync(await stored(), "asked");
+    assert.ok(attempt);
+    return attempt;
+  };
+
+  const failSync = async (cause: unknown) => {
+    const { source, startedAt } = await claim();
+    return await recordHealth(source, { cause, kind: "syncFailed", startedAt });
+  };
+
+  const syncErrorAfter = async (cause: unknown) => {
+    await failSync(cause);
+    const { syncError } = await stored();
+    return syncError;
+  };
+
   /** Evidence cleared, last synced `readAgo` ms back. */
   const reset = (readAgo: number) =>
     db
@@ -167,40 +185,35 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
 
     await recordHealth(source, { kind: "checked", result: refused });
     assert.equal(await stateNow(), "connection_failed");
-    await recordHealth(source, { cause: new Error("x"), kind: "syncFailed" });
+    await failSync(new Error("x"));
     await recordHealth(source, { kind: "checked", result: passed });
     assert.equal(await stateNow(), "sync_failed", "a passing check leaves the failed sync");
 
     await recordHealth(source, { kind: "checked", result: refused });
-    await recordHealth(source, { kind: "synced", startedAt: new Date() });
+    const attempt = await claim();
+    await recordHealth(attempt.source, { kind: "synced", startedAt: attempt.startedAt });
     assert.equal(await stateNow(), "ok");
   });
 
   test("a failed sync keeps a client-safe message", async () => {
     await reset(0);
-    const source = await stored();
-    const messageOf = async (cause: unknown) => {
-      await recordHealth(source, { cause, kind: "syncFailed" });
-      const { syncError } = await stored();
-      return syncError;
-    };
     assert.equal(
-      await messageOf(new ORPCError("BAD_REQUEST", { message: "No such schema." })),
+      await syncErrorAfter(new ORPCError("BAD_REQUEST", { message: "No such schema." })),
       "No such schema.",
     );
     assert.equal(
-      await messageOf(new Error("connect ECONNREFUSED 10.0.0.7:5432")),
+      await syncErrorAfter(new Error("connect ECONNREFUSED 10.0.0.7:5432")),
       "Its tables couldn't be read. Sync it to try again.",
     );
   });
 
   test("evidence gathered under a replaced connection is dropped", async () => {
     await reset(60_000);
-    const earlier = await stored();
+    const { source: earlier, startedAt } = await claim();
     const replaced = { ...earlier, secretVersion: earlier.secretVersion - 1 };
     await recordHealth(replaced, { kind: "checked", result: refused });
-    await recordHealth(replaced, { kind: "synced", startedAt: new Date() });
-    await recordHealth(replaced, { cause: new Error("x"), kind: "syncFailed" });
+    assert.equal(await recordHealth(replaced, { kind: "synced", startedAt }), false);
+    await recordHealth(replaced, { cause: new Error("x"), kind: "syncFailed", startedAt });
     const later = await stored();
     assert.deepEqual(
       [later.checkedAt, later.connectionError, later.introspectedAt, later.syncError],
@@ -221,7 +234,7 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
 
   test("a failure backs off like a success; asking always claims", async () => {
     await reset(STALE_SYNC_MS + 60_000);
-    await recordHealth(await stored(), { cause: new Error("x"), kind: "syncFailed" });
+    await failSync(new Error("x"));
     assert.equal(await startSync(await stored(), "mismatch"), null);
 
     await db
@@ -245,6 +258,31 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
       [synced.introspectedAt?.getTime(), synced.syncClaimedAt],
       [attempt.startedAt.getTime(), null],
     );
+  });
+
+  test("a sync's outcome is dropped once a later sync claimed the source", async () => {
+    await reset(STALE_SYNC_MS + 60_000);
+    const first = await claim();
+    const second = await claim();
+    assert.ok(second.startedAt > first.startedAt, "a later claim is a later moment");
+    assert.equal(
+      await recordHealth(first.source, { kind: "synced", startedAt: first.startedAt }),
+      false,
+    );
+    assert.equal(
+      await recordHealth(first.source, {
+        cause: new Error("x"),
+        kind: "syncFailed",
+        startedAt: first.startedAt,
+      }),
+      false,
+    );
+    assert.equal(await stateNow(), "syncing", "the later claim still holds");
+    assert.equal(
+      await recordHealth(second.source, { kind: "synced", startedAt: second.startedAt }),
+      true,
+    );
+    assert.equal(await stateNow(), "ok");
   });
 
   test("a cause can't be stored half written", async () => {

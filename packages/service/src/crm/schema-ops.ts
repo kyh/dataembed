@@ -36,7 +36,7 @@ import { attributeLabelColumns, objectNameColumns } from "./metadata-store";
 import { fieldLabelTaken, objectNameTaken, storableLabel } from "./names";
 import { singularize } from "./slugs";
 import { openSource } from "./sources";
-import { syncInBackground, syncRecorded } from "./table-sync";
+import { syncRecorded, syncSoon } from "./table-sync";
 
 interface PlannedColumn {
   config: AttributeConfig;
@@ -409,7 +409,7 @@ export const applySchemaChange = async (
   try {
     return await setUp(workspace, plan);
   } catch (error) {
-    syncInBackground(plan.source, "asked");
+    await syncSoon(plan.source, "asked");
     throw notSetUp(plan, error);
   }
 };

@@ -125,7 +125,7 @@ export const openScope = async (
   load?: LoadObjectRows,
 ): Promise<RecordScope> => {
   const rows = await objectRows(workspace, ref, load);
-  assertTablePresent({ object: rows.object, source: rows.dataSource });
+  assertTablePresent(rows);
   return scopeOf(workspace, rows);
 };
 

@@ -157,14 +157,17 @@ field's config) stays in `useState` beside it: form paths can't be typed over `J
 
 An object is its table: hiding one (`isHidden`, write scope, as for a field) only declutters the
 sidebar, home and command menu (`isListed`); it stays readable, writable and in `describe`. A source
-re-reads its tables in the background (`syncInBackground`, one claim on `sync_claimed_at`) when
-listed over 5 minutes stale or when a query hits a vanished table or column; a vanished table's
-object is flagged `missing`, never deleted, and a field is deleted only once its column is gone.
-`crm/drift.ts` refuses a missing table's records up front, and a vanished table or column is
-PRECONDITION_FAILED with the `table-changed` reason (`refusalReasonOf`), on which the web client
-reads `objects` again, now and once the sync had time (`query-client.ts`). An object's key changes
-only through `designateKey`. Only `table-sync.ts` opens sources without that hook
-(`source-handles.ts`); everything else uses `openSource`.
+re-reads its tables after the response (`syncSoon`) when listed over 5 minutes stale or when a
+call is refused because a table or column vanished; a vanished table's object is flagged
+`missing`, never deleted, and a field is deleted only once its column is gone. `crm/drift.ts`
+refuses a missing table's records up front, and a vanished table or column is PRECONDITION_FAILED
+with the `table-changed` reason (`refusalReasonOf`). The sync is one state, never a guessed wait:
+its claim on `sync_claimed_at` is taken before the answer that started it (`requireWorkspace`
+claims after a `table-changed` refusal), `objects.list` says `syncing` while a claim is live, and
+the query client reads the objects again until it lands (`followTableSync`, `query-client.ts`).
+The claim is also the fence: a sync commits only while it still holds the claim it started under
+(`syncUnderClaim`), so the later of two syncs stands. An object's key changes only through
+`designateKey`.
 
 Record, view, layout, field and object writes return the `activityIds` they logged (`activity`
 table): config writes (views, layers, field and object settings) log in their own transaction,

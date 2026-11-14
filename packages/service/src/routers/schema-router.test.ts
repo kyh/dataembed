@@ -15,7 +15,7 @@ import { dataSource } from "@repo/db/drizzle-schema";
 import { member } from "@repo/db/drizzle-schema-auth";
 import type { z } from "zod";
 
-import { recordHealth } from "../crm/source-health";
+import { recordHealth, startSync } from "../crm/source-health";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { approvedRun } from "../testing/approvals";
 import type { ConnectedFixture } from "../testing/connected-source";
@@ -198,7 +198,13 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   test("the sync after a change records how it went on the source: a failure shown before is cleared", async () => {
     const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
     assert.ok(row);
-    await recordHealth(row, { cause: new Error("x"), kind: "syncFailed" });
+    const attempt = await startSync(row, "asked");
+    assert.ok(attempt);
+    await recordHealth(row, {
+      cause: new Error("x"),
+      kind: "syncFailed",
+      startedAt: attempt.startedAt,
+    });
     const stateNow = async () => {
       const got = await owner().dataSources.get({
         dataSource: fixture.dataSourceId,

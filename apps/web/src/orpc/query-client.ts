@@ -59,24 +59,51 @@ export const invalidateReads = async (
   ]);
 };
 
-/** About how long the sync a refusal starts takes to land what changed. */
-export const TABLE_SYNC_SETTLE_MS = 3000;
-
 /**
  * The shown objects don't match the source: a table or column vanished (`table-changed`), or a
- * schema change ran without its fields being set up (`schema-ran`). Either way the refusal
- * started a sync: read now and again once it has had time, since the server answers before it runs.
+ * schema change ran without its fields being set up (`schema-ran`). Either way the refusal left
+ * a table sync claimed, so the objects are read again: that read says the sync is under way
+ * (`syncing`), and `followTableSync` reads on from there.
  */
 const refreshObjectsOn = (queryClient: QueryClient, error: Error) => {
   const reason = refusalReasonOf(error);
-  if (reason !== "table-changed" && reason !== "schema-ran") {
-    return;
-  }
-  const refresh = () => {
+  if (reason === "table-changed" || reason === "schema-ran") {
     void invalidateReads(queryClient, ["objects"]);
-  };
-  refresh();
-  setTimeout(refresh, TABLE_SYNC_SETTLE_MS);
+  }
+};
+
+/** How often the objects are read while one of their sources syncs. */
+export const TABLE_SYNC_POLL_MS = 2000;
+
+const OBJECTS_LIST_KEY = generateOperationKey(["objects", "list"]);
+
+const syncingSchema = z.object({ syncing: z.literal(true) });
+
+const saysSyncing = (data: unknown): data is z.infer<typeof syncingSchema> =>
+  syncingSchema.safeParse(data).success;
+
+/**
+ * A table sync runs after the response that claimed it (a refusal, or a listing of a source read
+ * long ago). `objects.list` says so, so whoever shows it reads it again while it does, and once it
+ * lands everything else of the objects is read again too: fields came or went. The list itself
+ * just answered, so it is only marked.
+ */
+const followTableSync = (queryClient: QueryClient) => {
+  queryClient.setQueryDefaults(OBJECTS_LIST_KEY, {
+    refetchInterval: (query) => (saysSyncing(query.state.data) ? TABLE_SYNC_POLL_MS : false),
+  });
+  // By what the list holds, however it came to hold it: a page can hydrate one mid-sync.
+  const syncing = new WeakSet<Query>();
+  queryClient.getQueryCache().subscribe(({ query }) => {
+    if (!partialMatchKey(query.queryKey, OBJECTS_LIST_KEY)) {
+      return;
+    }
+    if (saysSyncing(query.state.data)) {
+      syncing.add(query);
+    } else if (syncing.delete(query)) {
+      void invalidateReads(queryClient, ["objects"], [query.queryKey]);
+    }
+  });
 };
 
 const orpcMutationKey = z.tuple([z.array(z.string()), z.object({ type: z.literal("mutation") })]);
@@ -176,5 +203,8 @@ export const createQueryClient = (environment: QueryClientEnvironment = "browser
       },
     }),
   });
+  if (environment === "browser") {
+    followTableSync(queryClient);
+  }
   return queryClient;
 };

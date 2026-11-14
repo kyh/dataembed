@@ -30,8 +30,9 @@ import { NAME_INDEXES, objectNameTaken, storableLabel, withNameIndex } from "./n
 import { bindingOf, loadObjectSchema, noObjectNamed, resolveAttribute } from "./metadata";
 import { designateKey, keyText } from "./object-key";
 import { planReorder, positionCase } from "./reorder";
+import { isSyncing } from "./source-health";
 import { openSource } from "./sources";
-import { syncInBackground } from "./table-sync";
+import { syncSoon } from "./table-sync";
 import { listViewsByObject } from "./views";
 
 export const listObjects = async (workspace: WorkspaceContext) => {
@@ -60,10 +61,13 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       )
       .groupBy(attribute.objectId),
   ]);
-  // So tables made or dropped in the database show up without anyone syncing.
-  for (const source of sources) {
-    syncInBackground(source, "listed");
-  }
+  // So tables made or dropped in the database show up without anyone syncing: a source read too
+  // long ago is claimed here and synced after the response.
+  const claimed = await Promise.all(sources.map((source) => syncSoon(source, "listed")));
+  const now = new Date();
+  const syncing = sources.some(
+    (source, index) => claimed[index] === true || isSyncing(source, now),
+  );
   const accessModes = new Map(sources.map((source) => [source.id, source]));
   const visibleFields = new Map(fieldCounts.map((row) => [row.objectId, row.count]));
   return {
@@ -78,6 +82,7 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       };
       return [listed];
     }),
+    syncing,
   };
 };
 

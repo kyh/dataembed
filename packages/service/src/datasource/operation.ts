@@ -15,7 +15,6 @@ export interface SourceTarget {
 
 export interface OperationOptions {
   accessMode: AccessMode;
-  onSchemaMismatch?: () => void;
   statementTimeoutMs: number;
 }
 
@@ -42,9 +41,6 @@ export const operationsOf = (target: SourceTarget, options: OperationOptions): O
       if (error instanceof DataSourceError && error.connectionKind !== null) {
         // The pool is forgotten at once; the transactions in it drain to their own end.
         target.forget();
-      }
-      if (error instanceof DataSourceError && error.code === "schema_mismatch") {
-        options.onSchemaMismatch?.();
       }
       throw error;
     }

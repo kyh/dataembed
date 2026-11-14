@@ -22,7 +22,7 @@ import { closeTestPools } from "../testing/workspace-fixture";
 import { getDataSource, syncDataSourceRef, testDataSource, updateConnection } from "./data-sources";
 import { getObject, updateObject } from "./objects";
 import { listRecords, relatedRecords, searchRecords, updateRecord, updateRecords } from "./records";
-import { dataSourceSecretAad } from "./source-handles";
+import { dataSourceSecretAad } from "./sources";
 import { createView } from "./views";
 
 const FIXTURE = (S: string) => `

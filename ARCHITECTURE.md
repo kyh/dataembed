@@ -152,11 +152,13 @@ mode included, only through the irreversible `dataSources.updateConnection`.
 (keys, enum and `CHECK … IN` options, single-column foreign keys as references), records a key a
 keyless table gained (`designateKey`, `crm/object-key.ts`: never changing one), and flags a
 vanished one `missing`, never deleting it; an admin deletes a field only once its column is gone.
-The record service opens sources with `openSource` (`crm/sources.ts`), which resyncs in the
-background (`syncInBackground`, one claim on `sync_claimed_at`) after a statement hits a vanished
-table; `crm/drift.ts` refuses a table or column already known missing before any statement.
-Listing objects resyncs sources over five minutes stale. Hiding an object only declutters the
-sidebar, home and command menu.
+The record service opens sources with `openSource` (`crm/sources.ts`); `crm/drift.ts` refuses a
+table or column already known missing before any statement. A sync runs after the response
+(`syncSoon`) for a source listed over five minutes stale, or after a call refused because a table
+or column changed (`resyncAfterRefusal`, at `requireWorkspace`). Its claim on `sync_claimed_at`
+is taken before that answer and is its fencing token: `objects.list` says `syncing` while one is
+live, and a sync commits only under the claim it started with (`syncUnderClaim`). Hiding an object
+only declutters the sidebar, home and command menu.
 
 ## The record service
 
@@ -335,7 +337,8 @@ applies a mutation's declared `invalidates` once it settles, failed or not, and 
 until its reads land. A mutation's options hold only its own (navigation, a toast, optimistic
 record values through `optimisticWrites`, `components/records/optimistic-writes.ts`, their read in
 `meta.updated`); a failure is a toast unless `meta.errorToast` is false. A refusal saying a table
-changed, or that a schema change ran, reads objects again.
+changed, or that a schema change ran, reads objects again; while `objects.list` says a table sync
+is under way it is read every two seconds, and everything else of the objects once it lands.
 
 **The database client.** The grid is `@repo/datagrid` (`components/records`); a reference opens a
 record peek that stacks and another page closes (`components/record/record-peek-stack.ts`);

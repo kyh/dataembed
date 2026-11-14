@@ -9,9 +9,10 @@ import { db } from "@repo/db/drizzle-client";
 import { dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
+import type { DbExecutor } from "./db-executor";
 import type { DataSourceRow } from "./dto";
 import { toClientError } from "./errors";
-import { canOpenSecrets } from "./source-handles";
+import { canOpenSecrets } from "./sources";
 
 /** How long a source's tables are taken as read when listed, and how long a sync's claim holds. */
 export const STALE_SYNC_MS = 5 * 60 * 1000;
@@ -27,10 +28,11 @@ const WINDOWS = {
   mismatch: MISMATCH_RESYNC_MS,
 } satisfies Record<Exclude<SyncTrigger, "asked">, number>;
 
+/** A sync's outcome names the claim it ran under (`startedAt`): only that claim's holder ends it. */
 export type HealthEvent =
   | { kind: "checked"; result: TestConnectionResult }
   | { kind: "synced"; startedAt: Date }
-  | { kind: "syncFailed"; cause: unknown };
+  | { cause: unknown; kind: "syncFailed"; startedAt: Date };
 
 export interface SyncAttempt {
   source: DataSourceRow;
@@ -80,14 +82,17 @@ export const startSync = async (
     cutoff === null
       ? undefined
       : sql`coalesce(${lastActivity} < ${cutoff.toISOString()}::timestamptz, true)`;
+  // The claim is the sync's fencing token (`recordHealth`), so it is later than the one it
+  // replaces even when both fall in one millisecond.
+  const claim = sql`greatest(${startedAt.toISOString()}::timestamptz, ${dataSource.syncClaimedAt} + interval '1 millisecond')`;
   const [claimed] = await db
     .update(dataSource)
-    .set({ syncClaimedAt: startedAt })
+    .set({ syncClaimedAt: claim })
     .where(
       and(eq(dataSource.organizationId, source.organizationId), eq(dataSource.id, source.id), due),
     )
     .returning();
-  return claimed ? { source: claimed, startedAt } : null;
+  return claimed?.syncClaimedAt ? { source: claimed, startedAt: claimed.syncClaimedAt } : null;
 };
 
 const failureMessage = (cause: unknown) => {
@@ -133,12 +138,16 @@ const columnsOf = (event: HealthEvent, now: Date): HealthColumns => {
   }
 };
 
-/** Dropped once its connection was replaced: evidence about the old one says nothing of the new. */
+/**
+ * Dropped (false) once its connection was replaced: evidence about the old one says nothing of the
+ * new. A sync's outcome is dropped too once a later sync claimed the source: that one's stands.
+ */
 export const recordHealth = async (
   source: Pick<DataSourceRow, "id" | "organizationId" | "secretVersion">,
   event: HealthEvent,
-) => {
-  await db
+  executor: DbExecutor = db,
+): Promise<boolean> => {
+  const written = await executor
     .update(dataSource)
     .set(columnsOf(event, new Date()))
     .where(
@@ -146,11 +155,18 @@ export const recordHealth = async (
         eq(dataSource.organizationId, source.organizationId),
         eq(dataSource.id, source.id),
         eq(dataSource.secretVersion, source.secretVersion),
+        event.kind === "checked" ? undefined : eq(dataSource.syncClaimedAt, event.startedAt),
       ),
-    );
+    )
+    .returning({ id: dataSource.id });
+  return written.length > 0;
 };
 
-/** The worst cause first. A claim older than the lease is a crashed sync's, so it no longer counts. */
+/** A claim older than the lease is a crashed sync's, so it no longer counts. */
+export const isSyncing = (source: Pick<DataSourceRow, "syncClaimedAt">, now = new Date()) =>
+  source.syncClaimedAt !== null && now.getTime() - source.syncClaimedAt.getTime() < STALE_SYNC_MS;
+
+/** The worst cause first. */
 export const healthOf = (row: DataSourceRow, now = new Date()): SourceHealth => {
   if (!canOpenSecrets(row)) {
     return { state: "credentials_unreadable" };
@@ -163,7 +179,7 @@ export const healthOf = (row: DataSourceRow, now = new Date()): SourceHealth => 
       state: "connection_failed",
     };
   }
-  if (row.syncClaimedAt !== null && now.getTime() - row.syncClaimedAt.getTime() < STALE_SYNC_MS) {
+  if (row.syncClaimedAt !== null && isSyncing(row, now)) {
     return { since: row.syncClaimedAt.toISOString(), state: "syncing" };
   }
   if (row.syncError !== null && row.syncFailedAt !== null) {

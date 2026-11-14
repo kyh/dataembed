@@ -31,7 +31,7 @@ import { prepareFirstObjects } from "./sample-presets";
 import { singularize, toSlug, uniqueSlug } from "./slugs";
 import type { SyncAttempt, SyncCandidate, SyncTrigger } from "./source-health";
 import { recordHealth, startSync } from "./source-health";
-import { openSourceHandle } from "./source-handles";
+import { openSource } from "./sources";
 
 const LABEL_COLUMNS = [
   "name",
@@ -56,7 +56,7 @@ interface ImportTable extends Omit<IntrospectedTableDetail, "columns"> {
 export const tableKey = (schema: string, table: string) => `${schema}\u0000${table}`;
 
 const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
-  const tables = await openSourceHandle(source).reader.introspect(source.schemas);
+  const tables = await openSource(source).reader.introspect(source.schemas);
   return tables.map((table) => ({
     ...table,
     columns: table.columns.map((column) => ({
@@ -487,10 +487,18 @@ const syncObject = async (
   return { added: added.length, missing, object: keyed };
 };
 
-export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceSync> => {
+/**
+ * `first` runs as the transaction's first statement, before any name is taken: a sync under a
+ * claim ends the claim there, so its tables and its outcome commit together or not at all.
+ */
+export const syncDataSource = async (
+  source: DataSourceRow,
+  first?: (tx: DbTransaction) => Promise<void>,
+): Promise<DataSourceSync> => {
   const snapshot = await tableSnapshot(source);
   const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
   return await inNamingTransaction(async (tx) => {
+    await first?.(tx);
     const existing = await lockObjectsOfSource(tx, source.organizationId, source.id);
     const attributesByObject = await loadAttributeRowsByObject(
       tx,
@@ -533,13 +541,30 @@ export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceS
   });
 };
 
-const runSync = async ({ source, startedAt }: SyncAttempt): Promise<DataSourceSync> => {
+/** A later sync claimed the source while this one read its tables: this one's snapshot is the older. */
+const superseded = () =>
+  conflict("This data source was synced again while this sync ran: the later sync's tables stand.");
+
+/**
+ * The claim is the fence: the sync commits only while it still holds the claim it started under,
+ * so of two syncs the later one's tables always stand, and "syncing" ends with the commit.
+ */
+export const syncUnderClaim = async ({
+  source,
+  startedAt,
+}: SyncAttempt): Promise<DataSourceSync> => {
+  let holdsClaim = true;
   try {
-    const sync = await syncDataSource(source);
-    await recordHealth(source, { kind: "synced", startedAt });
-    return sync;
+    return await syncDataSource(source, async (tx) => {
+      holdsClaim = await recordHealth(source, { kind: "synced", startedAt }, tx);
+      if (!holdsClaim) {
+        throw superseded();
+      }
+    });
   } catch (error) {
-    await recordHealth(source, { cause: error, kind: "syncFailed" });
+    if (holdsClaim) {
+      await recordHealth(source, { cause: error, kind: "syncFailed", startedAt });
+    }
     throw error;
   }
 };
@@ -549,19 +574,20 @@ export const syncRecorded = async (source: DataSourceRow): Promise<DataSourceSyn
   if (attempt === null) {
     throw notFound("That data source was disconnected.");
   }
-  return await runSync(attempt);
+  return await syncUnderClaim(attempt);
 };
 
-export const syncInBackground = (source: SyncCandidate, trigger: SyncTrigger) => {
+/**
+ * Claims the sync now and runs it after the response. True when it claimed: whoever reads the
+ * source next sees it syncing (`isSyncing`), so nothing waits a guessed while for it.
+ */
+export const syncSoon = async (source: SyncCandidate, trigger: SyncTrigger): Promise<boolean> => {
+  const attempt = await startSync(source, trigger);
+  if (attempt === null) {
+    return false;
+  }
   scheduleBackground(async () => {
-    const attempt = await startSync(source, trigger);
-    if (attempt) {
-      await runSync(attempt);
-    }
+    await syncUnderClaim(attempt);
   }, `sync data source ${source.id}`);
-};
-
-/** After a statement or a refusal finds a table or column gone. */
-export const resyncSoon = (source: SyncCandidate) => {
-  syncInBackground(source, "mismatch");
+  return true;
 };
