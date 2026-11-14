@@ -9,7 +9,7 @@ import { db } from "@repo/db/drizzle-client";
 import { organization } from "@repo/db/drizzle-schema-auth";
 import postgres from "postgres";
 
-import { DataSourceError } from "../datasource/errors";
+import { connectionKindOf, DataSourceError } from "../datasource/errors";
 import { causesOf, isDatabaseUnavailable, toDataSourceError } from "../datasource/driver-error";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { closeTestPools } from "../testing/workspace-fixture";
@@ -40,7 +40,7 @@ describe("an unavailable database", { skip: dbSuiteSkip }, () => {
       const failure = await raised(sqlstate);
       assert.equal(isDatabaseUnavailable(failure), true, sqlstate);
       assert.ok(failure.cause instanceof postgres.PostgresError);
-      const wrapped = new DataSourceError("query", "The database rejected the query.", {
+      const wrapped = new DataSourceError({ code: "query" }, "The database rejected the query.", {
         cause: failure.cause,
       });
       assert.equal(isDatabaseUnavailable(wrapped), true, `${sqlstate}, wrapped`);
@@ -57,7 +57,7 @@ describe("an unavailable database", { skip: dbSuiteSkip }, () => {
       const failure = await raised(sqlstate);
       const error = toDataSourceError(failure.cause);
       assert.equal(error.code, "connection", sqlstate);
-      assert.equal(error.connectionKind, "unreachable", sqlstate);
+      assert.equal(connectionKindOf(error), "unreachable", sqlstate);
     }
   });
 
@@ -109,7 +109,7 @@ describe("unique violations", { skip: dbSuiteSkip }, () => {
       assert.equal(isUniqueViolation(failure), true);
       assert.ok(failure.cause instanceof postgres.PostgresError);
       assert.equal(isUniqueViolation(failure.cause), true);
-      const wrapped = new DataSourceError("unique_violation", "Already taken.", {
+      const wrapped = new DataSourceError({ code: "unique_violation" }, "Already taken.", {
         cause: failure.cause,
       });
       assert.equal(isUniqueViolation(wrapped), true);

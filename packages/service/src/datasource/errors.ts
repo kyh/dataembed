@@ -22,6 +22,17 @@ export type DataSourceErrorCode =
   | "unique_violation"
   | "validation";
 
+/** The codes of a connection that failed, or was lost under a COMMIT. */
+export type ConnectionCode = "commit_lost" | "connection";
+
+/**
+ * What failed. Only a failed connection says how (`connectionKind`), and it always does: no other
+ * failure can carry one.
+ */
+type DataSourceFailure =
+  | { code: ConnectionCode; connectionKind: ConnectionErrorKind }
+  | { code: Exclude<DataSourceErrorCode, ConnectionCode> };
+
 interface IdConflict {
   id: string;
   repeated: boolean;
@@ -31,37 +42,61 @@ interface DataSourceErrorDetails {
   cause?: Error;
   column?: string | null;
   conflict?: IdConflict | null;
-  connectionKind?: ConnectionErrorKind | null;
 }
 
 export class DataSourceError extends Error {
-  readonly code: DataSourceErrorCode;
+  readonly failure: DataSourceFailure;
   readonly column: string | null;
   readonly conflict: IdConflict | null;
-  readonly connectionKind: ConnectionErrorKind | null;
 
-  constructor(code: DataSourceErrorCode, message: string, details: DataSourceErrorDetails = {}) {
+  constructor(failure: DataSourceFailure, message: string, details: DataSourceErrorDetails = {}) {
     super(message, details.cause ? { cause: details.cause } : undefined);
     this.name = "DataSourceError";
-    this.code = code;
+    this.failure = failure;
     this.column = details.column ?? null;
     this.conflict = details.conflict ?? null;
-    this.connectionKind = details.connectionKind ?? null;
+  }
+
+  get code() {
+    return this.failure.code;
   }
 }
 
-export const connectionError = (kind: ConnectionErrorKind, message: string, cause?: Error) =>
-  new DataSourceError("connection", message, { cause, connectionKind: kind });
+/** How the connection failed, when that is what `cause` is: null for anything else. */
+export const connectionKindOf = (cause: unknown) =>
+  cause instanceof DataSourceError && "connectionKind" in cause.failure
+    ? cause.failure.connectionKind
+    : null;
+
+export const CONNECTION_ERROR_MESSAGES: Record<ConnectionErrorKind, string> = {
+  auth: "Authentication failed. Check the user name and password.",
+  blocked_host:
+    "This host resolves to a private or reserved network address, which data sources may not use.",
+  database_not_found: "The database does not exist on this server.",
+  permission:
+    "This user isn't allowed to connect to this database: grant it CONNECT on the database.",
+  timeout: "The connection timed out.",
+  tls: "The TLS connection failed. Check that the server accepts TLS connections and that its certificate is valid for this host — for a server whose certificate comes from its own CA, add that CA certificate.",
+  unknown: "Couldn't connect to the database.",
+  unreachable:
+    "Couldn't reach the database server. Check the host and port, and that it accepts connections from the internet.",
+};
+
+export const connectionError = (
+  kind: ConnectionErrorKind,
+  message = CONNECTION_ERROR_MESSAGES[kind],
+  cause?: Error,
+) => new DataSourceError({ code: "connection", connectionKind: kind }, message, { cause });
 
 export const lostCommitError = (kind: ConnectionErrorKind, cause?: Error) =>
   new DataSourceError(
-    "commit_lost",
+    { code: "commit_lost", connectionKind: kind },
     "Lost the connection to the database while saving: the change may have been saved. Check before trying again.",
-    { cause, connectionKind: kind },
+    { cause },
   );
 
 export const validationError = (message: string, column: string | null = null, cause?: Error) =>
-  new DataSourceError("validation", message, { cause, column });
+  new DataSourceError({ code: "validation" }, message, { cause, column });
 
 /** `what` names the number in the refusal: "Page size must be between 1 and 200." */
 export const assertBetween = (value: number, min: number, max: number, what: string) => {
@@ -71,14 +106,14 @@ export const assertBetween = (value: number, min: number, max: number, what: str
 };
 
 export const notFoundError = (message = "Record not found.") =>
-  new DataSourceError("not_found", message);
+  new DataSourceError({ code: "not_found" }, message);
 
 export const staleError = (message: string, column: string) =>
-  new DataSourceError("stale", message, { column });
+  new DataSourceError({ code: "stale" }, message, { column });
 
 export const conflictError = (conflict: IdConflict) =>
   new DataSourceError(
-    "conflict",
+    { code: "conflict" },
     conflict.repeated
       ? `Two of the records name id ${conflict.id}.`
       : `A record with id ${conflict.id} already exists.`,
@@ -86,20 +121,22 @@ export const conflictError = (conflict: IdConflict) =>
   );
 
 export const timeoutError = (cause?: Error) =>
-  new DataSourceError("timeout", "The database took too long to respond.", { cause });
+  new DataSourceError({ code: "timeout" }, "The database took too long to respond.", { cause });
 
 export const readOnlyError = (cause?: Error) =>
-  new DataSourceError("read_only", "This data source is read-only.", { cause });
+  new DataSourceError({ code: "read_only" }, "This data source is read-only.", { cause });
 
 export const permissionError = (cause?: Error) =>
-  new DataSourceError("permission", "The database user is not allowed to do this.", { cause });
+  new DataSourceError({ code: "permission" }, "The database user is not allowed to do this.", {
+    cause,
+  });
 
 export const schemaMismatchError = (cause?: Error) =>
   new DataSourceError(
-    "schema_mismatch",
+    { code: "schema_mismatch" },
     "The table changed in its database, so its data source is being synced. Try again once the sync lands.",
     { cause },
   );
 
 export const queryError = (message = "The database rejected the query.", cause?: Error) =>
-  new DataSourceError("query", message, { cause });
+  new DataSourceError({ code: "query" }, message, { cause });

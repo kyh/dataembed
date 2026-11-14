@@ -1,9 +1,12 @@
 import type {
+  ConnectionErrorKind,
   ConnectionWarning,
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
 import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 
+import { CONNECTION_ERROR_MESSAGES } from "./errors";
+import type { ConnectionCode, DataSourceErrorCode } from "./errors";
 import type {
   AggregateQuery,
   CountQuery,
@@ -24,17 +27,51 @@ import {
   readRow,
 } from "./compile";
 import { compileAggregate, readAggregate } from "./compile-aggregate";
-import { classifyConnectionError } from "./connect";
+import { toDataSourceError } from "./driver-error";
 import { introspectSchemas } from "./introspect";
 import type { Operations } from "./operation";
 import { firstNumber, firstRow, matchIn } from "./operation";
 import type { SqlQuery } from "./sql";
 import { arrayLiteral } from "./sql";
 
-const failedTest = (cause: unknown): TestConnectionResult => ({
-  ok: false,
-  ...classifyConnectionError(cause instanceof Error ? cause : new Error(String(cause))),
-});
+/**
+ * What a test calls a failure that isn't the connection's own. Every code is here, so a new one
+ * says which it is.
+ */
+const TEST_FAILURE_KINDS: Record<
+  Exclude<DataSourceErrorCode, ConnectionCode>,
+  ConnectionErrorKind
+> = {
+  busy: "unknown",
+  conflict: "unknown",
+  constraint: "unknown",
+  not_found: "unknown",
+  permission: "permission",
+  query: "unknown",
+  read_only: "unknown",
+  schema_mismatch: "unknown",
+  stale: "unknown",
+  timeout: "timeout",
+  unique_violation: "unknown",
+  validation: "unknown",
+};
+
+/**
+ * A failed connection says how itself. Of the rest, a missing privilege and a timeout keep their
+ * own words; a failure the test has no kind for is worded as unknown.
+ */
+const failedTest = (cause: unknown): TestConnectionResult => {
+  const error = toDataSourceError(cause);
+  if ("connectionKind" in error.failure) {
+    return { kind: error.failure.connectionKind, message: error.message, ok: false };
+  }
+  const kind = TEST_FAILURE_KINDS[error.failure.code];
+  return {
+    kind,
+    message: kind === "unknown" ? CONNECTION_ERROR_MESSAGES.unknown : error.message,
+    ok: false,
+  };
+};
 
 /** `160004` → `16.4`; `90624` → `9.6.24` (before 10, the second number was part of the major). */
 const versionOf = (serverVersionNum: string) => {
@@ -51,7 +88,7 @@ const versionOf = (serverVersionNum: string) => {
 const TEST_QUERY: SqlQuery = {
   params: [],
   text: `SELECT current_setting('server_version_num') AS "version",
-  (pg_is_in_recovery() OR current_setting('default_transaction_read_only') = 'on')::text AS "read_only",
+  pg_is_in_recovery()::text AS "in_recovery",
   coalesce((SELECT (rolsuper OR rolbypassrls)::text FROM pg_catalog.pg_roles WHERE rolname = current_user), 'false') AS "overprivileged"`,
 };
 
@@ -73,15 +110,20 @@ const NO_SCHEMA_PRIVILEGE: ConnectionWarning = {
     "Schema changes are allowed, but this user can't create in these schemas: grant it CREATE on them, or choose read & write.",
 };
 
-const READ_ONLY_SERVER: ConnectionWarning = {
+// Only a replica refuses a write. `default_transaction_read_only` is no more than a default, and
+// every write begins READ WRITE (`transaction.ts`).
+const REPLICA: ConnectionWarning = {
   code: "read_only_server",
   message:
-    "This server only allows reads (a replica, or default_transaction_read_only is on), so record writes will fail: connect to the primary, or choose read-only.",
+    "This server is a replica, which only allows reads, so record writes will fail: connect to the primary, or choose read-only.",
 };
 
-/** Every read but `test` runs READ ONLY (`Operations.read`), whatever the source's mode. */
+/**
+ * Every read, `test` included, runs READ ONLY (`Operations.read`), whatever the source's mode: a
+ * replica refuses a transaction that begins any other way.
+ */
 export const createPostgresReader = (operations: Operations): SourceReader => {
-  const { options, read, run, target } = operations;
+  const { options, read, target } = operations;
 
   const count: SourceReader["count"] = async (query: CountQuery, { cap, timeoutMs }) => {
     const capped = compileCappedCount(query, cap);
@@ -119,15 +161,13 @@ export const createPostgresReader = (operations: Operations): SourceReader => {
   const test: SourceReader["test"] = async (schemas) => {
     try {
       const checksSchema = options.accessMode === "schema_write" && schemas !== undefined;
-      const [facts, privilege] = await run(async (scope) => [
+      const [facts, privilege] = await read(async (scope) => [
         await firstRow(scope, TEST_QUERY),
         checksSchema ? await firstRow(scope, schemaPrivilegeQuery(schemas)) : undefined,
       ]);
       const warnings = [
         ...(facts?.overprivileged === "true" ? [OVERPRIVILEGED] : []),
-        ...(facts?.read_only === "true" && canWriteRows(options.accessMode)
-          ? [READ_ONLY_SERVER]
-          : []),
+        ...(facts?.in_recovery === "true" && canWriteRows(options.accessMode) ? [REPLICA] : []),
         ...(privilege?.can_create === "false" ? [NO_SCHEMA_PRIVILEGE] : []),
       ];
       const version = versionOf(facts?.version ?? "");

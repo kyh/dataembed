@@ -9,7 +9,7 @@ import type postgres from "postgres";
 import { withDeadline } from "../deadline";
 import { assertBetween, lostCommitError, queryError, timeoutError } from "./errors";
 import type { TextRow } from "./compile";
-import { classifyConnectionError, isConnectionFailure } from "./connect";
+import { connectionFailureOf } from "./connect";
 import { toDataSourceError } from "./driver-error";
 import {
   DEADLINE_GRACE_MS,
@@ -85,12 +85,9 @@ const afterFailure = <T>(state: TransactionState<T>, readOnly: boolean, cause: u
     if (readOnly) {
       return state.result.value;
     }
-    const lost = cause instanceof Error && isConnectionFailure(cause);
-    if (lost || state.abandoned) {
-      throw lostCommitError(
-        lost ? classifyConnectionError(cause).kind : "timeout",
-        cause instanceof Error ? cause : undefined,
-      );
+    const lost = cause instanceof Error ? connectionFailureOf(cause) : null;
+    if (lost !== null || state.abandoned) {
+      throw lostCommitError(lost ?? "timeout", cause instanceof Error ? cause : undefined);
     }
   }
   throw toDataSourceError(cause);

@@ -1,18 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { DataSourceError } from "./errors";
-import {
-  classifyConnectionError,
-  isConnectionFailure,
-  normalizeHost,
-  resolveHost,
-  tlsOptionsFor,
-} from "./connect";
+import { connectionKindOf } from "./errors";
+import { connectionFailureOf, normalizeHost, resolveHost, tlsOptionsFor } from "./connect";
 import { isBlockedAddress, parseIpv4, parseIpv6 } from "./ip-address";
-
-const connectionKindOf = (error: Error) =>
-  error instanceof DataSourceError ? error.connectionKind : null;
 
 const hasConnectionKind = (kind: string) => (thrown: Error) => connectionKindOf(thrown) === kind;
 
@@ -364,8 +355,8 @@ describe("tlsOptionsFor", () => {
   });
 });
 
-describe("classifyConnectionError", () => {
-  test("maps network and TLS codes to kinds with fixed messages", () => {
+describe("connectionFailureOf", () => {
+  test("maps network and TLS codes to kinds", () => {
     const cases = [
       ["ECONNREFUSED", "unreachable"],
       ["ENOTFOUND", "unreachable"],
@@ -374,12 +365,9 @@ describe("classifyConnectionError", () => {
       ["ETIMEDOUT", "timeout"],
       ["DEPTH_ZERO_SELF_SIGNED_CERT", "tls"],
       ["ERR_TLS_CERT_ALTNAME_INVALID", "tls"],
-      ["SOMETHING_ELSE", "unknown"],
     ] as const;
     for (const [code, kind] of cases) {
-      const classified = classifyConnectionError(withCode(code));
-      assert.equal(classified.kind, kind, code);
-      assert.doesNotMatch(classified.message, new RegExp(code, "u"));
+      assert.equal(connectionFailureOf(withCode(code)), kind, code);
     }
   });
 
@@ -388,26 +376,13 @@ describe("classifyConnectionError", () => {
       new Error("Client network socket disconnected before secure TLS connection was established"),
       { code: "ECONNRESET" },
     );
-    assert.equal(classifyConnectionError(handshake).kind, "tls");
-    assert.equal(classifyConnectionError(withCode("ECONNRESET")).kind, "unreachable");
-  });
-
-  test("keeps the kind of an error we raised ourselves", () => {
-    const blocked = classifyConnectionError(
-      Object.assign(new DataSourceError("connection", "nope", { connectionKind: "blocked_host" })),
-    );
-    assert.deepEqual(blocked, { kind: "blocked_host", message: "nope" });
-  });
-
-  test("never leaks raw error text", () => {
-    const classified = classifyConnectionError(new Error("password=hunter2 host=10.0.0.5"));
-    assert.equal(classified.kind, "unknown");
-    assert.doesNotMatch(classified.message, /hunter2|10\.0\.0\.5/u);
+    assert.equal(connectionFailureOf(handshake), "tls");
+    assert.equal(connectionFailureOf(withCode("ECONNRESET")), "unreachable");
   });
 
   test("tells connection failures from query errors", () => {
-    assert.equal(isConnectionFailure(withCode("ECONNRESET")), true);
-    assert.equal(isConnectionFailure(withCode("57014")), false);
-    assert.equal(isConnectionFailure(new Error("plain")), false);
+    assert.equal(connectionFailureOf(withCode("SOMETHING_ELSE")), null);
+    assert.equal(connectionFailureOf(withCode("57014")), null);
+    assert.equal(connectionFailureOf(new Error("plain")), null);
   });
 });
