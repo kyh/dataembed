@@ -70,6 +70,19 @@ interface ObjectDraft {
   singular: string;
 }
 
+const draftOf = (object: CrmObject): ObjectDraft => ({
+  description: object.description ?? "",
+  icon: undefined,
+  labelAttributeId: object.labelAttributeId,
+  plural: object.labelPlural,
+  singular: object.labelSingular,
+});
+
+/**
+ * Its defaults are the object as the page last read it: a form nobody typed in follows them, and
+ * one with edits keeps them whatever else changes the object (the switch beside it, a table sync,
+ * another person's save).
+ */
 const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
   const id = useId();
@@ -95,25 +108,27 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
       },
     }),
   );
-  const defaultValues: ObjectDraft = {
-    description: object.description ?? "",
-    icon: undefined,
-    labelAttributeId: object.labelAttributeId,
-    plural: object.labelPlural,
-    singular: object.labelSingular,
-  };
   const form = useAppForm({
-    defaultValues,
-    onSubmit: ({ value }) => {
-      update.mutate({
-        description: value.description.trim() === "" ? null : value.description.trim(),
-        icon: value.icon,
-        labelAttribute: value.labelAttributeId,
-        labelPlural: value.plural.trim(),
-        labelSingular: value.singular.trim(),
-        object: object.id,
-        workspace,
-      });
+    defaultValues: draftOf(object),
+    onSubmit: ({ formApi, value }) => {
+      update.mutate(
+        {
+          description: value.description.trim() === "" ? null : value.description.trim(),
+          icon: value.icon,
+          labelAttribute: value.labelAttributeId,
+          labelPlural: value.plural.trim(),
+          labelSingular: value.singular.trim(),
+          object: object.id,
+          workspace,
+        },
+        {
+          // What was stored, no longer this form's edits, so it follows the object again. The
+          // defaults stay the page's: a reset to its own would be undone by the next render.
+          onSuccess: ({ object: saved }) => {
+            formApi.reset(draftOf(saved), { keepDefaultValues: true });
+          },
+        },
+      );
     },
   });
   // The current record-name field always stays listed (marked when hidden), so the select never
@@ -386,7 +401,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
       {!maySetKey && object.primaryKey === null ? (
         <AdminOnlyNote>{keylessMessage(object)}</AdminOnlyNote>
       ) : null}
-      <GeneralForm key={JSON.stringify(object)} object={object} attributes={attributes} />
+      <GeneralForm object={object} attributes={attributes} />
       {mayHide ? <VisibilityForm object={object} /> : null}
       <FieldsTable object={object} attributes={attributes} />
       {!mayDeleteFields &&
