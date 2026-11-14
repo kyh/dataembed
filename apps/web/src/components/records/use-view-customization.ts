@@ -13,6 +13,8 @@ import type { ViewSaveOutcome } from "./use-view-layer";
 
 export interface ViewCustomization {
   mine: readonly string[];
+  /** A reset or a save for everyone is on its way. */
+  pending: boolean;
   /** All parts when none are named. */
   reset: (paths?: readonly string[]) => void;
   /** Absent for whoever may not. */
@@ -27,12 +29,14 @@ export const useViewCustomization = (
   const workspace = useWorkspaceSlug();
   const offerUndo = useUndo();
   const mayShare = useMayCall(["views", "saveForEveryone"]);
-  const { mutate: update } = useMutation(orpc.views.update.mutationOptions());
-  const { mutate: share } = useMutation(orpc.views.saveForEveryone.mutationOptions());
+  const { isPending: resetting, mutate: update } = useMutation(orpc.views.update.mutationOptions());
+  const { isPending: sharing, mutate: share } = useMutation(
+    orpc.views.saveForEveryone.mutationOptions(),
+  );
   const { id, mine, objectId } = view;
 
-  // Kept while the view and the viewer's rights stay: the grid's column menu depends on it.
-  return useMemo(() => {
+  // Kept while the view and the viewer's rights stay: the grid's column menu depends on `reset`.
+  const writes = useMemo(() => {
     const ref = { object: objectId, view: id, workspace };
     /** Runs `write` once the draft's pending changes settle (`flush` never rejects). */
     const afterFlush = (write: (outcome: ViewSaveOutcome) => void) => {
@@ -60,6 +64,8 @@ export const useViewCustomization = (
           );
         }
       });
-    return { mine, reset, saveForEveryone: mayShare ? saveForEveryone : undefined };
-  }, [flush, id, mayShare, mine, objectId, offerUndo, share, update, workspace]);
+    return { reset, saveForEveryone: mayShare ? saveForEveryone : undefined };
+  }, [flush, id, mayShare, objectId, offerUndo, share, update, workspace]);
+  const pending = resetting || sharing;
+  return useMemo(() => ({ ...writes, mine, pending }), [mine, pending, writes]);
 };
