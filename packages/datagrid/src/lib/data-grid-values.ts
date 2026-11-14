@@ -455,15 +455,22 @@ const quoteTsvField = (field: string) => `"${field.replaceAll('"', '""')}"`;
  * Rows of fields as clipboard text: a line per row, a tab between fields. A field is quoted, as
  * spreadsheets quote one, only when it holds a tab or a line break or opens with a quote, so a
  * cell pastes elsewhere as the text it is (papaparse's writer quotes any field with a quote or an
- * outer space). `parseTsv` reads the fields back, a CRLF inside one as LF.
+ * outer space). A blank cell that is the whole last row of several is quoted too: bare, the line
+ * ending before it would read as the end of the text. `parseTsv` reads the fields back, a CRLF
+ * inside one as LF.
  */
 export const formatTsv = (rows: string[][]): string =>
   rows
-    .map((row) =>
-      row
-        .map((field) => (NEEDS_QUOTES_PATTERN.test(field) ? quoteTsvField(field) : field))
-        .join("\t"),
-    )
+    .map((row, index) => {
+      const blankLastRow = index > 0 && index === rows.length - 1 && row.length === 1;
+      return row
+        .map((field) =>
+          NEEDS_QUOTES_PATTERN.test(field) || (blankLastRow && field === "")
+            ? quoteTsvField(field)
+            : field,
+        )
+        .join("\t");
+    })
     .join("\n");
 
 const matchSelectOption = (text: string, options: CellSelectOption[]): string | undefined => {
@@ -614,32 +621,30 @@ const quoteLedFieldsQuoted = (text: string) => {
  * spreadsheet's or this grid's own (`formatTsv`), which quote a field that holds a line break.
  * Text with none is anything else's (a web page's table quotes nothing): its multi-line values are
  * re-joined when a line has fewer tabs than the widest row, and lines that never add up to a full
- * row are dropped.
+ * row are dropped. Text with no tab at all is one column, each line a cell, a blank one too.
  */
-export const parseTsv = (clipboardText: string, fallbackColumnCount: number): string[][] => {
-  // A row ends in LF or CRLF, and a clipboard may hand back either for the other.
-  const text = clipboardText.replaceAll("\r\n", "\n");
+export const parseTsv = (clipboardText: string): string[][] => {
+  if (clipboardText === "") {
+    return [];
+  }
+  // A row ends in LF or CRLF, and a clipboard may hand back either for the other. The text's
+  // last line ending ends its last row: it opens no blank one.
+  const text = clipboardText.replaceAll("\r\n", "\n").replace(/\n$/u, "");
   const fields = quoteLedFieldsQuoted(text);
   if (fields.quoted) {
     // The line ending is given: papaparse would guess it by pairing quotes, a cell's own included.
-    // A blank line is a row whose one cell is blank, but the text's last line ending ends a row.
-    const parsed = Papa.parse<string[]>(fields.text.replace(/\n$/u, ""), {
-      delimiter: "\t",
-      newline: "\n",
-    });
+    const parsed = Papa.parse<string[]>(fields.text, { delimiter: "\t", newline: "\n" });
     if (parsed.errors.length === 0) {
       return parsed.data;
     }
   }
 
   const lines = text.split("\n");
-  const maxTabCount = Math.max(0, ...lines.map(countTabs));
-  const columnCount = maxTabCount > 0 ? maxTabCount + 1 : fallbackColumnCount;
-  if (columnCount <= 0) {
-    return [];
+  const expectedTabCount = Math.max(0, ...lines.map(countTabs));
+  if (expectedTabCount === 0) {
+    return lines.map((line) => [line]);
   }
 
-  const expectedTabCount = columnCount - 1;
   const rows: string[][] = [];
   let buffer = "";
   let bufferTabCount = 0;
@@ -661,7 +666,5 @@ export const parseTsv = (clipboardText: string, fallbackColumnCount: number): st
     }
   }
 
-  return rows.length > 0
-    ? rows
-    : lines.filter((line) => line.length > 0).map((line) => line.split("\t"));
+  return rows;
 };

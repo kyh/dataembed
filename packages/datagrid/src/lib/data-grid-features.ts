@@ -1247,7 +1247,7 @@ const getAnchoredTarget = (
   text: string,
 ): PasteTarget | null => {
   const dataColumnIds = getDataColumnIds(table);
-  const target = getPasteTarget(table, anchor, parseTsv(text, dataColumnIds.length), dataColumnIds);
+  const target = getPasteTarget(table, anchor, parseTsv(text), dataColumnIds);
   return target.rowIndex === -1 || target.columnIndex === -1 ? null : target;
 };
 
