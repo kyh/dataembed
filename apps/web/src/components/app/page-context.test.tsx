@@ -33,8 +33,8 @@ const DEAL: PageContext = {
 const HOME: PageContext = { page: "home", sections: ["core-home/objects"] };
 
 /** Exactly `expected`, key for key: nothing left over from another page. */
-const assertShows = (container: HTMLElement, expected: PageContext) => {
-  assert.equal(container.querySelector("output")?.textContent, JSON.stringify(expected));
+const assertShows = (container: HTMLElement, expected: PageContext, message?: string) => {
+  assert.equal(container.querySelector("output")?.textContent, JSON.stringify(expected), message);
 };
 
 const strict = (pages: ReactNode) => (
@@ -82,6 +82,23 @@ describe("page context", () => {
       </PageContextProvider>,
     );
     assertShows(container, DEAL);
+  });
+
+  test("a peek over the page shows, and the page under it shows again once it leaves", async () => {
+    const pages = (selected: string[], peek: boolean) =>
+      strict(
+        <>
+          <Page key="object" context={companies(selected)} />
+          {peek ? <Page key="peek" context={DEAL} /> : null}
+        </>,
+      );
+    const { container, render } = await mount(pages(["1"], false));
+    await render(pages(["1"], true));
+    assertShows(container, DEAL);
+    await render(pages(["1", "2"], true));
+    assertShows(container, DEAL, "the page under it republishes in its place");
+    await render(pages(["1", "2"], false));
+    assertShows(container, companies(["1", "2"]));
   });
 
   test("equal content rebuilt as a new object doesn't re-render readers", async () => {
