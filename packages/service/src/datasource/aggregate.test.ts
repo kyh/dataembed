@@ -60,7 +60,13 @@ const numberOf = (text: string | null): AggregateValue => {
 const textSchema = z.string().nullable();
 
 describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
-  const admin = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
+  // A source read pins `extra_float_digits` (transaction.ts), so the SQL it is checked against
+  // does too: local Supabase's server default is 0, which rounds a float's text to 15 digits.
+  const admin = postgres(customerDatabaseUrl(), {
+    connection: { extra_float_digits: 3 },
+    max: 1,
+    onnotice: () => null,
+  });
   const { password, ...endpoint } = customerEndpoint();
   const source = createExternalSource({
     ...endpoint,
