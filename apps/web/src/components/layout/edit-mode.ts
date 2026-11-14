@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 
-import { useIsDesktop } from "./shell-aside-store";
+import { useIsDesktop } from "@/hooks/use-is-desktop";
 
 /**
  * A layout's edit mode. One editor holds it at a time across the app (the sidebar and the page

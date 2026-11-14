@@ -9,7 +9,7 @@ import { z } from "zod";
 
 import { rpcOk } from "../mcp-e2e/people";
 import type { Check, Run } from "./harness";
-import { gone, open, ownWorkspace, shown, toast, visit } from "./harness";
+import { eventually, gone, open, ownWorkspace, shown, toast, visit } from "./harness";
 
 const QUESTION = "Which deals close this month?";
 const FOLLOW_UP = "And next month?";
@@ -103,6 +103,12 @@ export const ai: Check = {
 
     await toggle.click();
     await shown(dock);
+    // Its cookie is written a moment after the click; from then on the server renders it docked.
+    await eventually(async () => {
+      const answer = await page.request.get(page.url());
+      const html = await answer.text();
+      assert.ok(html.includes("data-side-panel"), "the server renders the copilot docked");
+    });
     if (mockModelOn(run)) {
       await converse(dock);
       await sandboxKeepsFiles(dock);

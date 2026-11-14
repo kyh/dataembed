@@ -11,20 +11,24 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useShortcutHint } from "@/hooks/use-mod-shortcut";
 import { orpc } from "@/orpc/client";
 
+import type { Aside } from "./aside-provider";
+import { useAside } from "./aside-provider";
 import { asideOccupantOf } from "./shell-aside";
-import { toggleAside, useAsideOpen } from "./shell-aside-store";
 
 /**
- * The page header's side-panel button: opens and closes the panel (also the `sidePanel` shortcut,
- * ⌘J or Ctrl+J). It sits outside the shell layout's hydration scope, so it reads the layout
- * without suspending: on the server and until hydrated it is a disabled button with a fixed icon
- * (the server and the first client render match), inert so a click before its handler exists is
- * never lost; once the layout is known its tooltip names the occupant and the shortcut as the
- * device spells it, and with no occupant it renders nothing.
+ * It sits outside the shell layout's hydration scope, so it reads the layout without suspending: on
+ * the server and until hydrated it is a disabled button with a fixed icon (the server and the first
+ * client render match), inert so a click before its handler exists is never lost; once the layout
+ * is known its tooltip names the occupant and the shortcut as the device spells it, and with no
+ * occupant it renders nothing. Pressed as the panel shows, which the server knows from the cookie.
  */
-export const AsideToggle = () => {
+const AsideToggleButton = ({
+  aside: { isDesktop, open: docked, openMobile, toggle },
+}: {
+  aside: Aside;
+}) => {
   const workspace = useWorkspaceSlug();
-  const open = useAsideOpen();
+  const open = isDesktop ? docked : openMobile;
   const hydrated = useIsHydrated();
   const hint = useShortcutHint("sidePanel");
   const layout = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }))
@@ -39,12 +43,12 @@ export const AsideToggle = () => {
       <TooltipTrigger
         render={
           <Button
-            variant={open && occupant ? "secondary" : "ghost"}
+            variant={open ? "secondary" : "ghost"}
             size="icon-sm"
             aria-pressed={occupant ? open : undefined}
             aria-label={label}
             disabled={!occupant}
-            onClick={toggleAside}
+            onClick={toggle}
           />
         }
       >
@@ -56,4 +60,13 @@ export const AsideToggle = () => {
       </TooltipContent>
     </Tooltip>
   );
+};
+
+/**
+ * The page header's side-panel button: opens and closes the panel (also the `sidePanel` shortcut,
+ * ⌘J or Ctrl+J). Nothing outside a workspace's shell, which alone has the panel.
+ */
+export const AsideToggle = () => {
+  const aside = useAside();
+  return aside ? <AsideToggleButton aside={aside} /> : null;
 };

@@ -128,6 +128,8 @@ const NewThread = ({
 export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
   const { orpc, slug } = useHost();
   const [view, setView] = useState<"chat" | "history">("chat");
+  // Null on the server, the stored id once hydrating: both render the threads loading, since no
+  // snapshot carries `agent.list`. Prefetching it would make the docked panel mismatch.
   const [activeId, setActiveId] = useState<string | null>(() => readStored(threadKeyOf(slug)));
   const [started, setStarted] = useState<AgentThread | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
