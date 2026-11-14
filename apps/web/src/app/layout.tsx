@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
 import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
+import { Toaster } from "@repo/ui/components/sonner";
 import { TooltipProvider } from "@repo/ui/components/tooltip";
 
-import { THEME_SCRIPT } from "@/components/app/theme-script";
-import { ThemedToaster } from "@/components/app/themed-toaster";
+import { ThemeProvider } from "@/components/app/theme-provider";
 import { siteConfig } from "@/lib/site-config";
 import { ORPCReactProvider } from "@/orpc/react";
 
@@ -50,24 +50,19 @@ export const viewport: Viewport = {
   ],
 };
 
-// The theme script flips `dark` on <html> before paint, so the server's class can differ from
-// the client's on that one element; hydration warnings are suppressed there and nowhere else.
+// next-themes sets the theme's class and color-scheme on <html> before paint, so the server's
+// attributes can differ from the client's on that one element; hydration warnings are suppressed
+// there and nowhere else.
 const RootLayout = (props: LayoutProps<"/">) => (
-  <html
-    lang="en"
-    className={`dark ${inter.variable} ${geistMono.variable}`}
-    suppressHydrationWarning
-  >
-    <head>
-      {/* oxlint-disable-next-line react/no-danger -- a constant snippet of ours, with no input in it; a plain inline script runs while the HTML parses, before first paint (next/script's beforeInteractive waits for Next's runtime) */}
-      <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
-    </head>
+  <html lang="en" className={`${inter.variable} ${geistMono.variable}`} suppressHydrationWarning>
     <body className="bg-background text-foreground font-sans antialiased">
-      <TooltipProvider>
-        <ORPCReactProvider>{props.children}</ORPCReactProvider>
-        <ThemedToaster />
-        <GlobalAlertDialog />
-      </TooltipProvider>
+      <ThemeProvider>
+        <TooltipProvider>
+          <ORPCReactProvider>{props.children}</ORPCReactProvider>
+          <Toaster />
+          <GlobalAlertDialog />
+        </TooltipProvider>
+      </ThemeProvider>
     </body>
   </html>
 );

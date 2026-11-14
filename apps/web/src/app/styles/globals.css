@@ -14,15 +14,14 @@
 /* The copilot renders replies with streamdown, which styles its markdown with Tailwind classes. */
 @source "../../../node_modules/streamdown/dist/*.js";
 
-/* `dark:` follows the `.dark` class on <html> (set before paint by the theme script in the root
-   layout), not the OS media query, so it always agrees with the active tokens. The site is light
-   whatever the app's theme, so `dark:` never applies inside it. */
+/* `dark:` follows the `.dark` class next-themes sets on <html> before paint (the root layout's
+   ThemeProvider), not the OS media query, so it always agrees with the active tokens. The site is
+   light whatever the app's theme, so `dark:` never applies inside it. */
 @custom-variant dark (&:where(.dark, .dark *):not(:where(.site, .site *)));
 
 /* `@repo/ui` ships the dark palette on :root; this is its light counterpart, active whenever
    <html> is not `.dark`. Same token names, so every component themes without changes. */
 :root:not(.dark) {
-  color-scheme: light;
   --background: oklch(1 0 0);
   --foreground: oklch(0.141 0.005 285.823);
   --card: oklch(1 0 0);
@@ -49,10 +48,6 @@
   --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
   --sidebar-border: oklch(0.92 0.004 286.32);
   --sidebar-ring: oklch(0.705 0.015 286.067);
-}
-
-:root.dark {
-  color-scheme: dark;
 }
 
 /* The site (the marketing pages, not-found and error: `SiteTheme`) has one light palette whatever

@@ -2,6 +2,7 @@
 
 import { use, useState } from "react";
 import Link from "next/link";
+import { useTheme } from "next-themes";
 import {
   ChevronsUpDownIcon,
   LogOutIcon,
@@ -28,7 +29,6 @@ import { authClient } from "@/auth/auth-client";
 import { initialOf } from "@/lib/initial";
 
 import { SidebarNavigate } from "./sidebar-navigate";
-import { themeSchema, useTheme } from "./theme";
 import { useWorkspaceSlug } from "./workspace-provider";
 
 interface UserMenuProps {
@@ -89,15 +89,7 @@ export const UserMenu = ({ email, name }: UserMenuProps) => {
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLabel>Theme</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={theme}
-            onValueChange={(value) => {
-              const parsed = themeSchema.safeParse(value);
-              if (parsed.success) {
-                setTheme(parsed.data);
-              }
-            }}
-          >
+          <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
             {THEMES.map((option) => (
               <DropdownMenuRadioItem key={option.value} value={option.value}>
                 <option.icon />
