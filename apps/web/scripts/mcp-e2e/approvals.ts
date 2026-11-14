@@ -1,7 +1,7 @@
 // The run approves held calls in the app; the agent that asked reads the answer (`approvals_get`).
 import assert from "node:assert/strict";
 
-import { ranApprovalSchema } from "@repo/contract/approval/approval-schema";
+import { allowanceSchema, ranApprovalSchema } from "@repo/contract/approval/approval-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
@@ -17,6 +17,8 @@ export interface Approver {
 }
 
 const decidedOf = z.object({ approval: ranApprovalSchema });
+const allowancesOf = z.object({ allowances: z.array(allowanceSchema) });
+const revokedOf = z.object({ allowance: allowanceSchema });
 const answeredOf = z.object({
   approval: z.object({
     run: z.object({ result: jsonValueSchema.optional(), state: z.literal("succeeded") }),
@@ -31,17 +33,45 @@ export const callHeld = async (agent: Agent, name: string, args: JsonObject = {}
   return approval;
 };
 
-/** Approves `approval` as `approver`, which runs it: why the change failed, or null. */
-export const approve = async (approver: Approver, approval: string) => {
+/**
+ * Approves `approval` as `approver`, which runs it: why the change failed, or null. `always` also
+ * lets the agent that asked make that call again without asking.
+ */
+export const approve = async (
+  approver: Approver,
+  approval: string,
+  { always = false }: { always?: boolean } = {},
+) => {
   const decided = await rpcOk(
     approver.person,
     "approvals/approve",
-    { approval },
+    { always, approval },
     decidedOf,
     approver.workspace,
   );
   const { run } = decided.approval;
   return run.state === "failed" ? run.error : null;
+};
+
+/** Revokes, as `approver`, every allowance the workspace has: the tools they allowed. */
+export const revokeAllowances = async (approver: Approver) => {
+  const { allowances } = await rpcOk(
+    approver.person,
+    "approvals/allowances",
+    {},
+    allowancesOf,
+    approver.workspace,
+  );
+  for (const { id } of allowances) {
+    await rpcOk(
+      approver.person,
+      "approvals/revokeAllowance",
+      { allowance: id },
+      revokedOf,
+      approver.workspace,
+    );
+  }
+  return allowances.map(({ procedure }) => procedure);
 };
 
 export const callApproved = async (

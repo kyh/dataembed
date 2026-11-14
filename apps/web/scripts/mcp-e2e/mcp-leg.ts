@@ -18,7 +18,7 @@ import { z } from "zod";
 import type { Agent } from "./agents";
 import { callFails, callOk, connectAgent, mcpStatus, v1 } from "./agents";
 import type { Approver } from "./approvals";
-import { approve, callApproved, callApprovedFails, callHeld } from "./approvals";
+import { approve, callApproved, callApprovedFails, callHeld, revokeAllowances } from "./approvals";
 import type { Person } from "./people";
 import { SCRATCH_SCHEMA, scratchConnection } from "./scratch-database";
 import { keyTokenOf, listedViewsOf, membersOf, workspaceOf } from "./shapes";
@@ -943,7 +943,12 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
     name: `${leg.workspace.name} (renamed)`,
   });
   const byAnAdmin: Approver = { person: leg.admin, workspace: leg.workspace.slug };
-  await callApproved(byAnAdmin, owner, "workspace_rename", { name: leg.workspace.name });
+  const again = await callHeld(owner, "workspace_rename", {
+    name: `${leg.workspace.name} (renamed again)`,
+  });
+  assert.equal(await approve(byAnAdmin, again, { always: true }), null, "always allowed, it ran");
+  await callOk(owner, "workspace_rename", { name: leg.workspace.name });
+  assert.deepEqual(await revokeAllowances(byAnAdmin), ["workspace.rename"]);
   console.log("  delete what was made");
   await deleteWhatWasMade(owner, made, records, approver);
 };
