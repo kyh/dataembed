@@ -11,8 +11,15 @@ import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import { AuthForm } from "./auth-form";
 import { attemptOnLoad } from "./sign-in-attempt";
 
-const formHtml = (type: "login" | "register") =>
-  renderToStaticMarkup(<AuthForm type={type} githubEnabled nextPath="/workspaces" />);
+const formHtml = (type: "login" | "register", passwordResetEnabled = true) =>
+  renderToStaticMarkup(
+    <AuthForm
+      type={type}
+      githubEnabled
+      passwordResetEnabled={passwordResetEnabled}
+      nextPath="/workspaces"
+    />,
+  );
 
 /** Each input of the form, as `[name, autocomplete, required]`. */
 const inputsOf = (type: "login" | "register") => {
@@ -43,6 +50,12 @@ describe("AuthForm", () => {
     assert.doesNotMatch(formHtml("login"), /By creating an account/u);
   });
 
+  test("signing in offers a password reset while the deployment sends email; signing up doesn't", () => {
+    assert.match(formHtml("login"), /href="\/auth\/password-reset"[^>]*>Forgot password\?</u);
+    assert.doesNotMatch(formHtml("login", false), /Forgot password/u);
+    assert.doesNotMatch(formHtml("register"), /Forgot password/u);
+  });
+
   test("each input tells a password manager what it holds, and is required", () => {
     assert.deepEqual(inputsOf("register"), [
       ["email", "email", true],
@@ -60,7 +73,14 @@ describe("AuthForm", () => {
     const root = createRoot(container);
     t.after(() => settled(() => root.unmount()));
     await settled(() =>
-      root.render(<AuthForm type="register" githubEnabled={false} nextPath="/workspaces" />),
+      root.render(
+        <AuthForm
+          type="register"
+          githubEnabled={false}
+          passwordResetEnabled
+          nextPath="/workspaces"
+        />,
+      ),
     );
     const email = container.querySelector('input[name="email"]');
     const password = container.querySelector('input[name="password"]');
@@ -96,6 +116,7 @@ describe("AuthForm", () => {
         <AuthForm
           type="register"
           githubEnabled
+          passwordResetEnabled
           nextPath="/workspaces"
           initial={attemptOnLoad({ error: SIGN_UP_NOT_APPROVED })}
         />,
@@ -111,6 +132,7 @@ describe("AuthForm", () => {
       <AuthForm
         type="register"
         githubEnabled
+        passwordResetEnabled
         nextPath="/workspaces"
         initial={attemptOnLoad({ error: "state_mismatch" })}
       />,

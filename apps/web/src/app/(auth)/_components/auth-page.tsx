@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { githubSignInEnabled } from "@repo/service/auth/auth";
+import { githubSignInEnabled, sendsEmail } from "@repo/service/auth/auth";
 
+import type { AuthFormType } from "./auth-form";
 import { AuthForm } from "./auth-form";
+import { AuthFormSkeleton } from "./auth-form-skeleton";
 import type { PageSearchParams } from "@/auth/next-path";
 import { authPageHref, oauthQueryOf, safeNextPath } from "@/auth/next-path";
 import { attemptOnLoad } from "./sign-in-attempt";
@@ -11,14 +13,13 @@ interface AuthPageProps {
   searchParams: Promise<PageSearchParams>;
 }
 
-type AuthFormType = "login" | "register";
-
 const Form = async ({ searchParams, type }: AuthPageProps & { type: AuthFormType }) => {
   const params = await searchParams;
   return (
     <AuthForm
       type={type}
       githubEnabled={githubSignInEnabled}
+      passwordResetEnabled={sendsEmail}
       nextPath={safeNextPath(params.next)}
       initial={attemptOnLoad(params)}
     />
@@ -27,10 +28,11 @@ const Form = async ({ searchParams, type }: AuthPageProps & { type: AuthFormType
 
 /**
  * `?next=` and `?error=` are read on the server, not with useSearchParams, so the whole form
- * arrives in one piece, streamed behind Suspense while the heading stays in the prerendered shell.
+ * arrives in one piece, with what the deployment offers (GitHub, a password reset), streamed into
+ * a skeleton of its own size while the heading stays in the prerendered shell.
  */
 export const AuthFormSlot = ({ searchParams, type }: AuthPageProps & { type: AuthFormType }) => (
-  <Suspense fallback={<div className="min-h-64" />}>
+  <Suspense fallback={<AuthFormSkeleton type={type} />}>
     <Form searchParams={searchParams} type={type} />
   </Suspense>
 );

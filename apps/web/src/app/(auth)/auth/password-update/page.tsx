@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { UpdatePasswordForm } from "@/app/(auth)/_components/auth-form";
+import { UpdatePasswordFormSkeleton } from "@/app/(auth)/_components/auth-form-skeleton";
 import { firstSearchParam } from "@/auth/next-path";
 
 export const metadata: Metadata = {
@@ -19,7 +20,7 @@ const Page = ({ searchParams }: PageProps<"/auth/password-update">) => (
     <div className="flex flex-col gap-2 text-center">
       <h1 className="text-lg font-light">Update your Password</h1>
     </div>
-    <Suspense fallback={<div className="min-h-32" />}>
+    <Suspense fallback={<UpdatePasswordFormSkeleton />}>
       <Form searchParams={searchParams} />
     </Suspense>
   </div>

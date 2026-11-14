@@ -79,9 +79,36 @@ const Notice = ({ attempt }: { attempt: SignInAttempt }) => {
   }
 };
 
+/** What creating an account agrees to, under the sign-up form. */
+export const SignUpTerms = () => (
+  <p className="text-muted-foreground px-8 text-center text-sm">
+    By creating an account you agree to the{" "}
+    <a href="/terms" target="_blank" rel="noreferrer" className="underline">
+      Terms of Use
+    </a>{" "}
+    and acknowledge the{" "}
+    <a href="/privacy" target="_blank" rel="noreferrer" className="underline">
+      Privacy Policy
+    </a>
+    .
+  </p>
+);
+
+const PasswordResetLink = () => (
+  <p className="text-muted-foreground px-8 text-center text-sm">
+    <Link href="/auth/password-reset" className="underline">
+      Forgot password?
+    </Link>
+  </p>
+);
+
+export type AuthFormType = "login" | "register";
+
 type AuthFormProps = {
-  type: "login" | "register";
+  type: AuthFormType;
   githubEnabled: boolean;
+  /** The deployment sends email, so signing in offers a password reset. */
+  passwordResetEnabled: boolean;
   nextPath: string;
   initial?: SettledAttempt;
 } & React.HTMLAttributes<HTMLDivElement>;
@@ -90,6 +117,7 @@ export const AuthForm = ({
   className,
   type,
   githubEnabled,
+  passwordResetEnabled,
   nextPath,
   initial = IDLE,
   ...props
@@ -218,19 +246,8 @@ export const AuthForm = ({
           {type === "login" ? "Sign in" : "Create account"}
         </Button>
       </form>
-      {type === "register" && (
-        <p className="text-muted-foreground px-8 text-center text-sm">
-          By creating an account you agree to the{" "}
-          <a href="/terms" target="_blank" rel="noreferrer" className="underline">
-            Terms of Use
-          </a>{" "}
-          and acknowledge the{" "}
-          <a href="/privacy" target="_blank" rel="noreferrer" className="underline">
-            Privacy Policy
-          </a>
-          .
-        </p>
-      )}
+      {type === "login" && passwordResetEnabled && <PasswordResetLink />}
+      {type === "register" && <SignUpTerms />}
     </div>
   );
 };
