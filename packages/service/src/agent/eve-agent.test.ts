@@ -19,7 +19,12 @@ import { agentSessionRow, createAgentSession } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { eveAuthOf } from "../testing/fake-agent-platform";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  addMember,
+  closeTestPools,
+  createTestWorkspace,
+  setMemberRole,
+} from "../testing/workspace-fixture";
 import {
   agentToolNamesFor,
   budgetSpent,
@@ -128,6 +133,43 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     await retire(thread);
     assert.deepEqual(await sessionOpening(authOf(thread)), {});
     assert.equal(await sessionContext(authOf(thread)), "");
+  });
+
+  test("a session's context says what it is, whom it acts for and the day, as they are that turn", async () => {
+    const thread = await createAgentSession(fixture.organizationId, memberId);
+    const auth = authOf(thread, memberId);
+    const started = await sessionContext(auth, new Date("2026-03-01T23:59:00Z"));
+    assert.ok(
+      started.includes(
+        `a copilot conversation in dataembed's side panel, with Moe (member of the workspace "${fixture.slug}")`,
+      ),
+      started,
+    );
+    assert.match(started, /Today is 2026-03-01 \(UTC\)/u);
+    await setMemberRole(fixture.organizationId, memberId, "admin");
+    const nextWeek = await sessionContext(auth, new Date("2026-03-08T00:00:00Z"));
+    assert.match(nextWeek, /with Moe \(admin of the workspace/u);
+    assert.match(nextWeek, /Today is 2026-03-08 \(UTC\)/u);
+    assert.doesNotMatch(nextWeek, /2026-03-01|member of/u);
+    await setMemberRole(fixture.organizationId, memberId, "member");
+
+    const job = await createAgentSession(fixture.organizationId, fixture.userId, "fill");
+    const jobs = await sessionContext(authOf(job));
+    assert.match(jobs, /a job, not a conversation: "Test session"/u);
+    assert.ok(jobs.includes(`It runs for Eve (owner of the workspace "${fixture.slug}")`), jobs);
+    assert.match(jobs, new RegExp(`Today is ${new Date().toISOString().slice(0, 4)}`, "u"));
+  });
+
+  test("a session that can't act now is told so, and why, in place of whom it acts for", async () => {
+    const job = await createAgentSession(fixture.organizationId, fixture.userId, "import");
+    await db
+      .update(agentSession)
+      .set({ cancelRequestedAt: new Date() })
+      .where(eq(agentSession.id, job));
+    assert.equal(
+      await sessionContext(authOf(job)),
+      "This session can't act in dataembed now: This agent session was stopped.",
+    );
   });
 
   test("a session reads the workspace's notes as they are now, so an edit reaches it", async () => {

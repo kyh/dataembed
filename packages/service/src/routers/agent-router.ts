@@ -31,6 +31,6 @@ export const agentRouter = {
     thread: await sendThreadMessage(deploymentAgentRuntime(), context.workspace, input),
   })),
   start: inWorkspace.start.handler(async ({ context, input }) => ({
-    thread: await startThread(deploymentAgentRuntime(), context.workspace, input.workspace, input),
+    thread: await startThread(deploymentAgentRuntime(), context.workspace, input),
   })),
 };

@@ -15,7 +15,7 @@ import { agentSessionRow, deferredRuntime, fakeEveRuntime } from "../testing/age
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
-import { createFakeAgentPlatform, replyLines } from "../testing/fake-agent-platform";
+import { createFakeAgentPlatform, eveAuthOf, replyLines } from "../testing/fake-agent-platform";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
@@ -28,6 +28,7 @@ import {
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
 import { THREAD_BUDGET_CENTS } from "./budgets";
+import { sessionContext } from "./eve-agent";
 import type { AgentRuntime } from "./runtime";
 import {
   deleteThread,
@@ -66,7 +67,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
   let afterResponse: () => Promise<void>;
 
   const startedRow = async (message = "Which companies are in Berlin?") => {
-    const thread = await startThread(runtime, fixture.workspace, fixture.slug, {
+    const thread = await startThread(runtime, fixture.workspace, {
       context: PAGE,
       message,
     });
@@ -95,9 +96,12 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     const row = await startedRow();
     assert.equal(row.thread.title, "Which companies are in Berlin?");
     assert.equal(row.budgetCents, THREAD_BUDGET_CENTS);
-    assert.match(row.context, /copilot conversation.*Tess/u);
     assert.equal(row.eveSessionId, fake.sessionFor(row.id, 1));
     const session = fake.session(row.eveSessionId);
+    assert.match(
+      await sessionContext(eveAuthOf(session.caller)),
+      /copilot conversation.*with Tess \(owner of the workspace/u,
+    );
     assert.deepEqual(session.caller, {
       agentSessionId: row.id,
       eveSessionNumber: 1,
@@ -116,7 +120,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     const listed = await listThreads(fixture.workspace);
     fake.failNext("unavailable");
     assert.equal(
-      await codeOf(startThread(runtime, fixture.workspace, fixture.slug, { message: "Hi" })),
+      await codeOf(startThread(runtime, fixture.workspace, { message: "Hi" })),
       "SERVICE_UNAVAILABLE",
     );
     assert.deepEqual(await listThreads(fixture.workspace), listed);
@@ -140,7 +144,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       },
     };
     assert.equal(
-      await codeOf(startThread(runtime, fixture.workspace, fixture.slug, { message: "Hi" })),
+      await codeOf(startThread(runtime, fixture.workspace, { message: "Hi" })),
       "CONFLICT",
     );
     assert.equal(fake.session(made).ended, true);
@@ -150,7 +154,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       platform: { ...runtime.platform, end: () => Promise.reject(new Error("timed out")) },
     };
     assert.equal(
-      await codeOf(startThread(runtime, fixture.workspace, fixture.slug, { message: "Hi" })),
+      await codeOf(startThread(runtime, fixture.workspace, { message: "Hi" })),
       "CONFLICT",
     );
     const lines = logged.mock.calls.map(({ arguments: [line] }) => String(line));
@@ -205,7 +209,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     const unhooked = createFakeAgentPlatform();
     unhooked.respond((message, turnId) => replyLines(`Unseen: ${message.text}`, turnId));
     const quiet = deferredRuntime(unhooked).runtime;
-    const thread = await startThread(quiet, fixture.workspace, fixture.slug, { message: "First" });
+    const thread = await startThread(quiet, fixture.workspace, { message: "First" });
     const row = await agentSessionRow(thread.id);
     assert.ok(row?.eveSessionId);
     assert.deepEqual(await historyText(row.id), []);
@@ -258,10 +262,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "copilot" });
     try {
       const off = hasCode("PRECONDITION_FAILED", /The Copilot plugin \(copilot\) is turned off/u);
-      await assert.rejects(
-        startThread(runtime, fixture.workspace, fixture.slug, { message: "Hi" }),
-        off,
-      );
+      await assert.rejects(startThread(runtime, fixture.workspace, { message: "Hi" }), off);
       await assert.rejects(
         sendThreadMessage(runtime, fixture.workspace, { message: "Still there?", thread: row.id }),
         off,
@@ -310,7 +311,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
   test("with AI off nothing starts, and the list says why", async () => {
     assert.equal(
-      await codeOf(startThread(null, fixture.workspace, fixture.slug, { message: "Hi" })),
+      await codeOf(startThread(null, fixture.workspace, { message: "Hi" })),
       "PRECONDITION_FAILED",
     );
     const asOwner = routerClientFor({

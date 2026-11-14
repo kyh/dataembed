@@ -17,7 +17,6 @@ import type { AgentApi, JobRequest } from "@repo/plugin-sdk/server";
 import { forbidden, notFound } from "../crm/errors";
 import { requireObjectRow } from "../crm/metadata";
 import { accessRefusal, procedureAccess } from "../workspace/procedure-access";
-import { slugOf } from "../workspace/resolve-workspace";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { jobBudgetCents } from "./budgets";
 import { launchSession } from "./launch";
@@ -204,23 +203,14 @@ export const startJob = async (
   if (initiator.agentSession !== null && initiator.agentSession.kind !== "thread") {
     throw forbidden("A job can't start another job: do the work in this one.");
   }
-  const { role, userId } = initiator;
+  const { userId } = initiator;
   const object =
     request.objectId === undefined
       ? null
       : await requireObjectRow(db, initiator.organizationId, request.objectId);
-  const title = displayName(request.title, MAX_TITLE_CHARS);
   const total = request.total ?? null;
-  const [person, slug] = await Promise.all([
-    db.query.user.findFirst({ columns: { name: true }, where: { id: userId } }),
-    slugOf(initiator.organizationId),
-  ]);
-  const startedBy = person?.name ?? null;
+  const person = await db.query.user.findFirst({ columns: { name: true }, where: { id: userId } });
   const row = await launchSession(live, initiator, {
-    context: [
-      `This session is a job, not a conversation: "${title}". Nobody reads along or answers questions, so work from the task alone. When it is done, end your turn with a last message saying what you did and what you couldn't.`,
-      `It runs for ${startedBy ?? "a member"} (${role} of the workspace "${slug}"), with what their role allows.`,
-    ],
     message: request.task,
     principal: { kind: "person", scope: initiator.scope, userId },
     values: {
@@ -228,10 +218,10 @@ export const startJob = async (
       kind: request.kind,
       objectId: object?.id ?? null,
       progressTotal: total,
-      title,
+      title: displayName(request.title, MAX_TITLE_CHARS),
     },
   });
-  return toJob(initiator, row, { done: 0, startedBy });
+  return toJob(initiator, row, { done: 0, startedBy: person?.name ?? null });
 };
 
 /** What a plugin action's context starts jobs with: as `initiator`'s person, never the plugin. */

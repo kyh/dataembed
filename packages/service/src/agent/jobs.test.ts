@@ -21,7 +21,7 @@ import { fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
-import { replyLines } from "../testing/fake-agent-platform";
+import { eveAuthOf, replyLines } from "../testing/fake-agent-platform";
 import { routerClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
@@ -34,6 +34,7 @@ import {
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
 import { FILL_BUDGET_MAX_CENTS, IMPORT_BUDGET_CENTS, jobBudgetCents } from "./budgets";
+import { sessionContext } from "./eve-agent";
 import { cancelJob, getJob, jobStarter, listJobs, startJob } from "./jobs";
 import type { AgentRuntime } from "./runtime";
 import { agentSessionPrincipal } from "./session-principal";
@@ -174,8 +175,11 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     );
     const row = await rowOf(job.id);
     assert.deepEqual(row.principal, { kind: "person", scope: "admin", userId: fixture.userId });
-    assert.match(row.context, /a job, not a conversation.*Jo/su);
     const session = fake.session(await eveSessionOf(job.id));
+    assert.match(
+      await sessionContext(eveAuthOf(session.caller)),
+      /a job, not a conversation: "Fill industry".*It runs for Jo \(owner of the workspace/su,
+    );
     assert.deepEqual(session.caller, {
       agentSessionId: job.id,
       eveSessionNumber: 1,

@@ -11,9 +11,10 @@ import { callAgentTool } from "../agent-tools/call";
 import { workspaceNotes } from "../agent-tools/workspace-notes";
 import { APP_URL } from "../auth/app-url";
 import { countAgentSessionRequest, RATE_LIMITS } from "../rate-limit";
+import { slugOf } from "../workspace/resolve-workspace";
 import { credentialWorkspace } from "../workspace/workspace-context";
 import { eveCallerOf } from "./eve-admission";
-import type { AgentRuntime } from "./runtime";
+import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { deploymentAgentRuntime } from "./runtime";
 import { agentSessionPrincipal } from "./session-principal";
 import type { EveTransition } from "./session-state";
@@ -37,17 +38,55 @@ const actingPrincipal = (auth: EveAuth) => {
   return agentSessionPrincipal(agentSessionId, organizationId, userId);
 };
 
+/** What the session is, by its kind; `forWhom` names its person, their role and the workspace. */
+const sessionIntro = (
+  { kind, title }: Pick<AgentSessionRow, "kind" | "title">,
+  forWhom: string,
+) => {
+  switch (kind) {
+    case "thread": {
+      return [
+        `This session is a copilot conversation in dataembed's side panel, with ${forWhom}. You act for them, with what their role allows.`,
+      ];
+    }
+    case "fill":
+    case "import": {
+      return [
+        `This session is a job, not a conversation: "${title}". Nobody reads along or answers questions, so work from the task alone. When it is done, end your turn with a last message saying what you did and what you couldn't.`,
+        `It runs for ${forWhom}, with what their role allows.`,
+      ];
+    }
+    default: {
+      throw kind satisfies never;
+    }
+  }
+};
+
 /**
- * What the session is and whom it acts for, then the workspace's notes as they are now, so an edit
- * reaches threads already open; empty once it is retired.
+ * What the session is, whom it acts for and the day, then the workspace's notes. Composed each turn
+ * from the row, its person as they stand now and the clock, so a thread that goes on next week reads
+ * that day, a changed role and an edited note; empty once it is retired.
  */
-export const sessionContext = async (auth: EveAuth) => {
+export const sessionContext = async (auth: EveAuth, now = new Date()) => {
   const [row, acting] = await Promise.all([sessionRow(auth), actingPrincipal(auth)]);
   if (row === null) {
     return "";
   }
-  const notes = acting.ok ? await workspaceNotes(credentialWorkspace(acting.principal)) : null;
-  return notes === null ? row.context : `${row.context}\n\n${notes}`;
+  if (!acting.ok) {
+    return `This session can't act in dataembed now: ${acting.message}`;
+  }
+  const { organizationId, role, userId } = acting.principal;
+  const [person, slug, notes] = await Promise.all([
+    db.query.user.findFirst({ columns: { name: true }, where: { id: userId } }),
+    slugOf(organizationId),
+    workspaceNotes(credentialWorkspace(acting.principal)),
+  ]);
+  const forWhom = `${person?.name ?? "a member"} (${role} of the workspace "${slug}")`;
+  return [
+    ...sessionIntro(row, forWhom),
+    `Today is ${now.toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`,
+    ...(notes === null ? [] : [notes]),
+  ].join("\n\n");
 };
 
 /** A new eve session's title, and the thread so far when it goes on from an earlier one. */

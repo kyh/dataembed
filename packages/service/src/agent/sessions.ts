@@ -68,14 +68,10 @@ export const ownThread = async (workspace: WorkspaceContext, threadId: string) =
 export const startThread = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
-  slug: string,
   input: StartThreadInput,
 ): Promise<AgentThread> => {
   const live = requireRuntime(runtime);
   const row = await launchSession(live, workspace, {
-    context: [
-      `This session is a copilot conversation in dataembed's side panel, with ${workspace.actor.name} (${workspace.role} of the workspace "${slug}"). You act for them, with what their role allows.`,
-    ],
     message: input.message,
     pageContext: input.context,
     principal: { kind: "person", userId: workspace.userId },
