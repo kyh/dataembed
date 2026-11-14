@@ -15,6 +15,7 @@ import { z } from "zod";
 
 import { clearOldActivityValues } from "../crm/activity";
 import { updateAttribute } from "../crm/attributes";
+import { recordHealth, startSync } from "../crm/source-health";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -1010,6 +1011,21 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         slug: "people",
       },
     );
+  });
+
+  test("objects_list says a table sync is under way, and nothing of one otherwise", async () => {
+    const listing = z.object({ syncing: z.boolean().optional() });
+    assert.equal(listing.parse(await ok(copilot, "objects_list")).syncing, undefined);
+
+    const source = await db.query.dataSource.findFirst({
+      where: { organizationId: fixture.organizationId },
+    });
+    assert.ok(source);
+    const attempt = await startSync(source, "asked");
+    assert.ok(attempt);
+    assert.equal(listing.parse(await ok(copilot, "objects_list")).syncing, true);
+    await recordHealth(attempt.source, { kind: "synced", startedAt: attempt.startedAt });
+    assert.equal(listing.parse(await ok(copilot, "objects_list")).syncing, undefined);
   });
 
   test("records filter by the record a reference points at", async () => {

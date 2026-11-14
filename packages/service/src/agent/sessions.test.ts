@@ -13,7 +13,7 @@ import { authenticateApiKey } from "../api-keys/api-key-auth";
 import { setPluginEnabled } from "../plugins/runtime";
 import { agentSessionRow, deferredRuntime, fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
+import { hasCode, violatesCheck } from "../testing/errors";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
 import { createFakeAgentPlatform, eveAuthOf, replyLines } from "../testing/fake-agent-platform";
 import { routerClientFor } from "../testing/router-client";
@@ -255,6 +255,20 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     );
     const sent = fake.session(rotated.eveSessionId ?? "").sent.map(({ text }) => text);
     assert.deepEqual(sent.toSorted(), ["Second", "Third"]);
+  });
+
+  test("a session row ends with how it ended, and only then", async () => {
+    const row = await startedRow();
+    const stored = (values: Partial<typeof agentSession.$inferInsert>) =>
+      db.update(agentSession).set(values).where(eq(agentSession.id, row.id));
+    const refused = violatesCheck("agent_session_ended_check");
+    await assert.rejects(stored({ endedAt: new Date() }), refused, "working, yet ended");
+    await assert.rejects(stored({ status: "ended" }), refused, "ended, with no end");
+    await assert.rejects(
+      stored({ endedAt: new Date(), status: "ended" }),
+      refused,
+      "ended, without how",
+    );
   });
 
   test("a thread that spent its budget takes no more messages", async () => {

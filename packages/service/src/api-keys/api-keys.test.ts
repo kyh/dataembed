@@ -11,6 +11,7 @@ import { apikey } from "@repo/db/drizzle-schema-auth";
 
 import { apiKeyAuth } from "../auth/api-keys";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { violatesCheck } from "../testing/errors";
 import { backendOf, waiterOn } from "../testing/row-locks";
 import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
@@ -261,6 +262,21 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     });
     await revoking;
     assert.equal(await statusOf(child.id), "revoked");
+  });
+
+  test("a key has one issuer at most: a key or a connected app, never both", async () => {
+    await assert.rejects(
+      db.insert(apiKeyIssuer).values({
+        createdBy: fixture.userId,
+        creatorMemberId: fixture.memberId,
+        issuedByConsentId: "a-consent",
+        issuedByKeyId: "a-key",
+        keyId: "a-child",
+        organizationId: fixture.organizationId,
+        scope: "read",
+      }),
+      violatesCheck("api_key_issuer_one_issuer_check"),
+    );
   });
 
   test("an expired key is refused, and leaves the list once presented", async () => {
