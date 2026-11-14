@@ -15,8 +15,10 @@ import type { RecordUpdate } from "./use-record-list";
 const iconOf = (attribute: Attribute) =>
   iconComponent(appRegistry.fieldType(attribute.type)?.declaration.icon);
 
+/** Key fields come last, so Add filter and Add sort start on a field people read, not an id. */
 export const gridFieldsOf = (attributes: readonly Attribute[]) => {
-  const filterFields: FilterField[] = attributes.flatMap((attribute) =>
+  const keysLast = attributes.toSorted((a, b) => Number(a.isPrimaryKey) - Number(b.isPrimaryKey));
+  const filterFields: FilterField[] = keysLast.flatMap((attribute) =>
     attribute.filterVariant === null
       ? []
       : [
@@ -29,7 +31,7 @@ export const gridFieldsOf = (attributes: readonly Attribute[]) => {
           },
         ],
   );
-  const sortFields: SortField[] = attributes
+  const sortFields: SortField[] = keysLast
     .filter((attribute) => attribute.sortable)
     .map((attribute) => ({ icon: iconOf(attribute), id: attribute.id, label: attribute.label }));
   return { filterFields, sortFields };

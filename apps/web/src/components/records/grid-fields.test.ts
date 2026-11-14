@@ -76,3 +76,19 @@ test("offers the filters and sorts the server takes, as each attribute says", ()
     ["name"],
   );
 });
+
+test("offers key fields last, so Add filter and Add sort start on another", () => {
+  const { filterFields, sortFields } = gridFieldsOf([
+    attribute("id", { isPrimaryKey: true }),
+    attribute("name"),
+    attribute("email"),
+  ]);
+  assert.deepEqual(
+    filterFields.map((field) => field.id),
+    ["name", "email", "id"],
+  );
+  assert.deepEqual(
+    sortFields.map((field) => field.id),
+    ["name", "email", "id"],
+  );
+});
