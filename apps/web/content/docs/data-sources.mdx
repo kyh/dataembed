@@ -82,7 +82,8 @@ Only **configuration and activity**, never your rows:
 - the connection (host, port, database, user, schemas, encryption, CA, access) and the **password, encrypted** with AES-256-GCM, never sent back;
 - the objects and fields it read from your tables, and their settings (labels, icons, options, hidden);
 - views, page layouts and plugins;
-- the **activity log**: each change made through Dataembed, with the values before and after, cleared after 90 days.
+- the **activity log**: each change made through Dataembed, with the values before and after, cleared after 90 days;
+- [approvals](./agents.mdx#approvals): what an agent asked to do and what it answered, encrypted, deleted after 90 days.
 
 The copilot is the exception: rows it reads are part of the thread, kept no longer than the thread itself. What a thread shows of them is cleared after 90 days.
 
