@@ -1,5 +1,5 @@
 // Lint fences plugins' imports; this reads what lint can't see: package.json exports, dependencies
-// and versions, and raw `.call`s.
+// and versions. (A raw `.call` doesn't compile: the host's oRPC utils have none.)
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
@@ -31,14 +31,6 @@ const packageOf = (id: string) =>
     JSON.parse(readFileSync(new URL(`${id}/package.json`, PLUGINS_DIR), "utf-8")),
   );
 
-const sourcesOf = (id: string) =>
-  readdirSync(new URL(`${id}/src/`, PLUGINS_DIR), { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && /\.tsx?$/u.test(entry.name))
-    .map((entry) => {
-      const path = `${entry.parentPath}/${entry.name}`;
-      return { path, text: readFileSync(path, "utf-8") };
-    });
-
 /** What a plugin may depend on; `react` and `@tanstack/react-query` only as peers. */
 const ALLOWED_DEPENDENCIES = new Set([
   "@base-ui/utils",
@@ -53,10 +45,6 @@ const ALLOWED_DEPENDENCIES = new Set([
 const COPILOT_DEPENDENCIES = new Set(["streamdown"]);
 const ALLOWED_PEERS = new Set(["@tanstack/react-query", "react"]);
 const TOOLING = /^(?:@kyh\/tsconfig|@types\/.+|react-dom|tsx|typescript)$/u;
-
-/** The member path before each `.call(` in a source: `host.orpc.records.list`, `fn`. */
-const rawCallsOf = (text: string) =>
-  [...text.matchAll(/(?<path>[\w$.]*)\s*\.call\(/gu)].map((match) => match.groups?.path ?? "");
 
 describe("plugin boundaries", () => {
   test("every plugin package is bundled, and every bundled manifest is a package or a core module", () => {
@@ -124,30 +112,5 @@ describe("plugin boundaries", () => {
         .map(([name, spec]) => `${name}@${spec}`);
       assert.deepEqual(pinned, [], `${id} versions`);
     }
-  });
-
-  test("no plugin source makes a raw `.call(`: every write is a mutation", () => {
-    for (const id of pluginDirs) {
-      for (const { path, text } of sourcesOf(id)) {
-        assert.deepEqual(rawCallsOf(text), [], path);
-      }
-    }
-  });
-
-  test("the scan finds what it looks for", () => {
-    const calls = rawCallsOf(
-      [
-        "useHost().orpc.records.get.call({ recordId });",
-        "orpc.records.get\n  .call({ recordId });",
-        "host.orpc.records.list.call({ object });",
-        "handler.call(this, event);",
-      ].join("\n"),
-    );
-    assert.deepEqual(calls, [
-      ".orpc.records.get",
-      "orpc.records.get",
-      "host.orpc.records.list",
-      "handler",
-    ]);
   });
 });

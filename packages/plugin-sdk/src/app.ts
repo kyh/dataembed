@@ -4,7 +4,7 @@ import { createContext, createElement, use, useCallback, useMemo, useState } fro
 import type { ComponentType, Context, ReactNode } from "react";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
-import type { RouterUtils } from "@orpc/tanstack-query";
+import type { RouterUtils, SharedUtils } from "@orpc/tanstack-query";
 
 import type { ContractClient, ContractPath } from "@repo/contract";
 import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
@@ -227,6 +227,18 @@ export interface HostComponents {
 }
 
 /**
+ * oRPC's utils with no procedure's raw `call`, which would bypass the mutation cache. A namespace
+ * keeps its own `key()` and loses the `call` of each procedure below it.
+ */
+type WithoutRawCall<TUtils> = TUtils extends { call: unknown }
+  ? Omit<TUtils, "call">
+  : {
+      [K in keyof TUtils]: K extends keyof SharedUtils<unknown>
+        ? TUtils[K]
+        : WithoutRawCall<TUtils[K]>;
+    };
+
+/**
  * Plugin UI's only way into the app. Every member is fixed for the workspace, so the value never
  * changes while its pages are open and no consumer re-renders because of it.
  */
@@ -244,8 +256,8 @@ export interface PluginHost {
     type: (type: string) => { icon: IconName; label: string; multiline: boolean } | null;
   };
   navigate: (href: `/${string}`, options?: { replace?: boolean }) => void;
-  /** Writes go through `mutationOptions()`, never a raw `.call`, so their invalidations apply. */
-  orpc: RouterUtils<ContractClient>;
+  /** Writes go through `mutationOptions()`, so their invalidations apply: there is no raw `call`. */
+  orpc: WithoutRawCall<RouterUtils<ContractClient>>;
   showError: (problem: Error | string) => void;
   /** The workspace's slug (the URL's), for hrefs and what every call names (`workspace`). */
   slug: string;

@@ -265,3 +265,8 @@ export const useMisspeltMeta = () =>
     // @ts-expect-error -- MutationMeta's key is `updated`
     meta: { update: [] },
   });
+
+/** A raw call would bypass the mutation cache, so the host's utils have none. */
+export const useRawCall = () =>
+  // @ts-expect-error -- a procedure's utils carry no `call`: a write is `mutationOptions()`
+  useHost().orpc.records.update.call;
