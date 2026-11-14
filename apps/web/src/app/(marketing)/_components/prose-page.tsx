@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cn } from "cn";
 
-import { formatPinnedDate } from "@repo/datagrid/lib/data-grid-values";
+import { formatPinnedLongDate } from "@repo/datagrid/lib/data-grid-values";
 import { Text } from "@/components/site/text";
 import { JsonLd } from "@/lib/agent/json-ld";
 import { buildProsePageGraph } from "@/lib/agent/structured-data";
@@ -119,7 +119,7 @@ export const ProsePageView = ({ page }: { page: ProsePage }) => {
               <Text variant="textSM" className="text-muted-foreground">
                 <strong className="text-foreground font-medium">{legal.revisedLabel}</strong>{" "}
                 <time dateTime={legal.revised.toISOString().slice(0, 10)}>
-                  {formatPinnedDate(legal.revised)}
+                  {formatPinnedLongDate(legal.revised)}
                 </time>
               </Text>
             </div>

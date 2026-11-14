@@ -345,6 +345,10 @@ export const formatDateForDisplay = (
 };
 
 const PINNED_DATE_FORMAT = new Intl.DateTimeFormat("en-US", { timeZone: "UTC" });
+const PINNED_LONG_DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "long",
+  timeZone: "UTC",
+});
 const PINNED_DATE_TIME_FORMAT = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
   timeStyle: "short",
@@ -359,6 +363,10 @@ const PINNED_DATE_TIME_FORMAT = new Intl.DateTimeFormat("en-US", {
  */
 export const formatPinnedDate = (value: Date | string | number): string =>
   PINNED_DATE_FORMAT.format(new Date(value));
+
+/** A date pinned like `formatPinnedDate`, its month written out for prose: "October 25, 2026". */
+export const formatPinnedLongDate = (value: Date | string | number): string =>
+  PINNED_LONG_DATE_FORMAT.format(new Date(value));
 
 /** A date and time pinned like `formatPinnedDate`, naming its zone: "Oct 25, 2026, 3:04 PM UTC". */
 export const formatPinnedDateTime = (value: Date | string | number): string =>

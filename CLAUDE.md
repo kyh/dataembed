@@ -257,7 +257,8 @@ logged and the delete goes on).
   "temporary" layers: delete whatever a change replaces.
 - **Dates.** Record and grid values use `formatDateForDisplay` from
   `@repo/datagrid/lib/data-grid-values` (the viewer's locale and time zone, 4-digit year); text
-  that mustn't depend on the viewer uses `formatPinnedDate` / `formatPinnedDateTime` (en-US, UTC).
+  that mustn't depend on the viewer uses `formatPinnedDate`, `formatPinnedLongDate` or
+  `formatPinnedDateTime` (en-US, UTC).
 - **Numbers.** Record and grid values use `formatNumberCellValue` from the same module: the digits
   stored, however many, in the viewer's locale, or `en-US` until hydrated on a server-rendered page.
   A record total (`RecordTotal`: exact, estimate, at_least) shows only through `countLabel`.

@@ -1,4 +1,4 @@
-import { formatPinnedDate } from "@repo/datagrid/lib/data-grid-values";
+import { formatPinnedLongDate } from "@repo/datagrid/lib/data-grid-values";
 import { APP_URL } from "@repo/service/auth/app-url";
 import { MARKDOWN_CONTENT_TYPE } from "@/lib/agent/accept";
 import {
@@ -27,7 +27,7 @@ const buildBody = async (
     return {
       body: renderPageMarkdown(
         {
-          dateline: legal && `**${legal.revisedLabel}** ${formatPinnedDate(legal.revised)}`,
+          dateline: legal && `**${legal.revisedLabel}** ${formatPinnedLongDate(legal.revised)}`,
           description,
           heading,
         },

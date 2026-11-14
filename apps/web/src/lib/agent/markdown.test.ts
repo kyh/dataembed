@@ -37,11 +37,11 @@ describe("renderPageMarkdown", () => {
 
   test("puts a dateline between the description and the body", () => {
     const body = renderPageMarkdown(
-      { dateline: "**Effective as of** 11/8/2026", description: "d", heading: "T" },
+      { dateline: "**Effective as of** November 8, 2026", description: "d", heading: "T" },
       "body",
       ORIGIN,
     );
-    assert.match(body, /^# T\n\n> d\n\n\*\*Effective as of\*\* 11\/8\/2026\n\nbody\n/u);
+    assert.match(body, /^# T\n\n> d\n\n\*\*Effective as of\*\* November 8, 2026\n\nbody\n/u);
   });
 });
 

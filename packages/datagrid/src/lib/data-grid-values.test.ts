@@ -11,6 +11,7 @@ import {
   formatNumberCellValue,
   formatPinnedDate,
   formatPinnedDateTime,
+  formatPinnedLongDate,
   getEmptyCellValue,
   getIsSameCellValue,
   getNumberCellValue,
@@ -507,6 +508,7 @@ describe("date-time cells", () => {
     // 02:00 UTC on the 26th is still the 25th in New York: the pinned date is the UTC one.
     assert.equal(formatPinnedDate("2026-10-26T02:00:00.000Z"), "10/26/2026");
     assert.equal(formatPinnedDate(Date.UTC(2026, 0, 5)), "1/5/2026");
+    assert.equal(formatPinnedLongDate("2026-10-26T02:00:00.000Z"), "October 26, 2026");
     assert.equal(
       plainSpaces(formatPinnedDateTime("2026-10-25T15:04:00.000Z")),
       "Oct 25, 2026, 3:04 PM UTC",
