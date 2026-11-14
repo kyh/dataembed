@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ORPCError } from "@orpc/client";
 
-import type { QueryRead, ReadState } from "./read-state";
-import { joinReads, readFailureOf, readStateOf, unreadable } from "./read-state";
+import type { PagedRead, QueryRead, ReadState } from "./read-state";
+import { joinReads, nextPageOf, readFailureOf, readStateOf, unreadable } from "./read-state";
 
 const ROWS = ["Acme"];
 const ignore = () => null;
@@ -84,6 +84,72 @@ test("unreadable is final, in its own words", () => {
   assert.deepEqual(unreadable("x"), {
     failure: { kind: "invalid", message: "x" },
     kind: "unavailable",
+  });
+});
+
+const paged = (answer: Partial<PagedRead> = {}): PagedRead => ({
+  error: null,
+  fetchNextPage: ignore,
+  hasNextPage: true,
+  isFetchNextPageError: false,
+  isFetching: false,
+  isFetchingNextPage: false,
+  refetch: ignore,
+  ...answer,
+});
+
+describe("nextPageOf", () => {
+  test("offers the next page while one remains, then none", () => {
+    let fetched = 0;
+    const more = nextPageOf(
+      paged({
+        fetchNextPage: () => {
+          fetched += 1;
+        },
+      }),
+    );
+    assert.ok(more.kind === "available");
+    more.load();
+    assert.equal(fetched, 1);
+    assert.equal(nextPageOf(paged({ hasNextPage: false })).kind, "none");
+  });
+
+  test("waits while a refresh of the loaded pages runs, which a page asked for would cancel", () => {
+    assert.equal(nextPageOf(paged({ isFetching: true })).kind, "loading");
+    assert.equal(nextPageOf(paged({ isFetching: true, isFetchingNextPage: true })).kind, "loading");
+  });
+
+  test("a failed next page shows its failure, and its retry asks for that page again", () => {
+    let fetched = 0;
+    const more = nextPageOf(
+      paged({
+        error: transient(),
+        fetchNextPage: () => {
+          fetched += 1;
+        },
+        isFetchNextPageError: true,
+      }),
+    );
+    assert.ok(more.kind === "failed" && more.read.kind === "failed");
+    assert.equal(more.read.failure.message, "Down for a moment");
+    more.read.retry();
+    assert.equal(fetched, 1);
+  });
+
+  test("a stale cursor reads the list again rather than the same page", () => {
+    let refetched = 0;
+    const more = nextPageOf(
+      paged({
+        error: new ORPCError("CONFLICT", { message: "Changed" }),
+        isFetchNextPageError: true,
+        refetch: () => {
+          refetched += 1;
+        },
+      }),
+    );
+    assert.ok(more.kind === "failed" && more.read.kind === "failed");
+    more.read.retry();
+    assert.equal(refetched, 1);
   });
 });
 

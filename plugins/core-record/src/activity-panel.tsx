@@ -34,7 +34,8 @@ import { sameJson, valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { ActivityUndo, ReadFallback, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
-import { readStateOf } from "@repo/plugin-sdk/read-state";
+import type { PagedRead } from "@repo/plugin-sdk/read-state";
+import { nextPageOf, readStateOf } from "@repo/plugin-sdk/read-state";
 
 import type { ShownProvenance } from "./provenance";
 import { provenanceShown } from "./provenance";
@@ -310,6 +311,34 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
   );
 };
 
+const LoadMore = ({ list }: { list: PagedRead }) => {
+  const more = nextPageOf(list);
+  switch (more.kind) {
+    case "none": {
+      return null;
+    }
+    case "failed": {
+      return <ReadFallback read={more.read} />;
+    }
+    case "loading":
+    case "available": {
+      return (
+        <Button
+          variant="ghost"
+          size="xs"
+          loading={more.kind === "loading"}
+          onClick={more.kind === "available" ? more.load : undefined}
+        >
+          Load more
+        </Button>
+      );
+    }
+    default: {
+      return more satisfies never;
+    }
+  }
+};
+
 const PAGE_SIZE = 50;
 
 /** Newest first, a page at a time: Load more reads the next older page. */
@@ -361,18 +390,7 @@ const Timeline = ({
           <EntryItem key={entry.id} entry={entry} object={object} attributesById={attributesById} />
         ))}
       </ol>
-      {query.hasNextPage ? (
-        <Button
-          variant="ghost"
-          size="xs"
-          loading={query.isFetchingNextPage}
-          onClick={() => {
-            void query.fetchNextPage();
-          }}
-        >
-          Load more
-        </Button>
-      ) : null}
+      <LoadMore list={query} />
     </div>
   );
 };
