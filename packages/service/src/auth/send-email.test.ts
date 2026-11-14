@@ -98,7 +98,9 @@ describe("delivering an email", () => {
     assert.equal(await deliverEmail(MESSAGE, RESEND), "sent");
     const [url, init] = fetched.mock.calls[0]?.arguments ?? [];
     assert.equal(String(url), "https://api.resend.com/emails");
-    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer re_test");
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get("authorization"), "Bearer re_test");
+    assert.ok(headers.get("idempotency-key"));
     assert.deepEqual(JSON.parse(String(init?.body)), {
       from: VERIFIED,
       subject: MESSAGE.subject,
@@ -107,12 +109,17 @@ describe("delivering an email", () => {
     });
   });
 
-  test("Resend refusing it is failed, never a throw, and the log names the label, not the address", async (t) => {
-    t.mock.method(globalThis, "fetch", () =>
-      Promise.resolve(new Response('{"message":"Invalid from"}', { status: 422 })),
+  test("Resend refusing it is failed, never a throw or a retry, and the log names the label, not the address", async (t) => {
+    const fetched = t.mock.method(globalThis, "fetch", () =>
+      Promise.resolve(
+        new Response('{"statusCode":422,"message":"Invalid from","name":"invalid_from_address"}', {
+          status: 422,
+        }),
+      ),
     );
     const errors = t.mock.method(console, "error", () => {});
     assert.equal(await deliverEmail(MESSAGE, RESEND), "failed");
+    assert.equal(fetched.mock.callCount(), 1);
     const logged = linesOf(errors);
     assert.match(logged, /invitation inv_123/u);
     assert.match(logged, /422/u);
@@ -123,6 +130,20 @@ describe("delivering an email", () => {
     t.mock.method(globalThis, "fetch", () => Promise.reject(new TypeError("fetch failed")));
     t.mock.method(console, "error", () => {});
     assert.equal(await deliverEmail(MESSAGE, RESEND), "failed");
+  });
+
+  test("a send Resend may not have got is tried once more under the same key, so it can't go out twice", async (t) => {
+    const fetched = t.mock.method(globalThis, "fetch", () =>
+      Promise.resolve(new Response('{"id":"email_1"}', { status: 200 })),
+    );
+    fetched.mock.mockImplementationOnce(() => Promise.reject(new TypeError("fetch failed")));
+    assert.equal(await deliverEmail(MESSAGE, RESEND), "sent");
+    const keys = fetched.mock.calls.map(({ arguments: [, init] }) =>
+      new Headers(init?.headers).get("idempotency-key"),
+    );
+    assert.equal(keys.length, 2);
+    assert.ok(keys[0]);
+    assert.equal(keys[0], keys[1]);
   });
 
   test("a development server logs it, address and body included", async (t) => {

@@ -2,7 +2,11 @@
 // never throws: it answers what became of the message. Callers deliver after their change commits,
 // so a send never fails or rolls back what it announces. Outside log mode no log line holds an
 // address or a body: reset and verification bodies carry live tokens.
+import { randomUUID } from "node:crypto";
+
 import type { EmailDelivery } from "@repo/contract/email-delivery";
+import type { ErrorResponse } from "resend";
+import { Resend } from "resend";
 
 import { env } from "../env";
 
@@ -56,36 +60,33 @@ export const emailModeWarning = (mode: EmailMode): string | null => {
   }
 };
 
-// One POST, no retry and no timeout: a timeout could call a send that went out failed, and a
-// retry would then email twice.
-const postToResend = async (
+/** No answer, or a server error: the send may yet go through, or may have gone out already. */
+const mayHaveFailedInTransit = ({ statusCode }: ErrorResponse) =>
+  statusCode === null || statusCode >= 500;
+
+// A send whose fate is unknown is tried once more under the same key, which Resend answers with
+// the first try's outcome: an email that went out isn't sent twice.
+const sendThroughResend = async (
   message: EmailMessage,
   mode: Extract<EmailMode, { kind: "resend" }>,
 ): Promise<EmailDelivery> => {
+  const email = { from: mode.from, subject: message.subject, text: message.text, to: message.to };
+  const options = { idempotencyKey: randomUUID() };
   try {
-    const response = await fetch("https://api.resend.com/emails", {
-      body: JSON.stringify({
-        from: mode.from,
-        subject: message.subject,
-        text: message.text,
-        to: message.to,
-      }),
-      headers: {
-        authorization: `Bearer ${mode.apiKey}`,
-        "content-type": "application/json",
-      },
-      method: "POST",
-    });
-    if (response.ok) {
+    const resend = new Resend(mode.apiKey);
+    const send = () => resend.emails.send(email, options);
+    const first = await send();
+    const { error } = first.error && mayHaveFailedInTransit(first.error) ? await send() : first;
+    if (error === null) {
       return "sent";
     }
     console.error(
-      `[send-email] ${message.label}: Resend refused it (${response.status})`,
-      await response.text(),
+      `[send-email] ${message.label}: Resend didn't send it (${error.statusCode ?? "no answer"})`,
+      error.message,
     );
     return "failed";
   } catch (error) {
-    console.error(`[send-email] ${message.label}: Resend couldn't be reached`, error);
+    console.error(`[send-email] ${message.label}: the Resend client failed`, error);
     return "failed";
   }
 };
@@ -96,7 +97,7 @@ export const deliverEmail = async (
 ): Promise<EmailDelivery> => {
   switch (mode.kind) {
     case "resend": {
-      return await postToResend(message, mode);
+      return await sendThroughResend(message, mode);
     }
     case "log": {
       console.log(`[send-email] ${message.label}: not sent (RESEND_API_KEY unset), logged here`);

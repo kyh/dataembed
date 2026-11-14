@@ -33,6 +33,7 @@
     "p-map": "catalog:",
     "p-timeout": "catalog:",
     "postgres": "catalog:",
+    "resend": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
