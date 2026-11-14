@@ -10,9 +10,13 @@ test("CSV quotes what needs it and ends every line with CRLF", () => {
       ["Acme, Inc.", 'said "hi"'],
       ["two\nlines", null],
       ["plain", "text"],
+      [" padded", "end "],
     ],
   });
-  assert.equal(csv, 'name,note\r\n"Acme, Inc.","said ""hi"""\r\n"two\nlines",\r\nplain,text\r\n');
+  assert.equal(
+    csv,
+    'name,note\r\n"Acme, Inc.","said ""hi"""\r\n"two\nlines",\r\nplain,text\r\n" padded","end "\r\n',
+  );
 });
 
 test("CSV writes a cell a spreadsheet would run as text, but leaves numbers alone", () => {

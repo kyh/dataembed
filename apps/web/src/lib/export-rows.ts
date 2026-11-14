@@ -1,3 +1,5 @@
+import Papa from "papaparse";
+
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { isDecimalText, valueText } from "@repo/contract/crm/value-text";
 import { asciiSlug } from "@repo/contract/text";
@@ -24,17 +26,14 @@ const FORMULA_START = /^[=+\-@\t\r]/u;
 export const unguardFormula = (cell: string) =>
   cell.startsWith("'") && FORMULA_START.test(cell.slice(1)) ? cell.slice(1) : cell;
 
-const csvCell = (value: JsonValue) => {
+const guardedText = (value: JsonValue) => {
   const text = valueText(value);
-  const safe = FORMULA_START.test(text) && !isDecimalText(text) ? `'${text}` : text;
-  return /[",\r\n]/u.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+  return FORMULA_START.test(text) && !isDecimalText(text) ? `'${text}` : text;
 };
 
-const CRLF = "\r\n";
-
-/** RFC 4180; lists comma-joined and objects as JSON, as the grid shows them. */
+/** RFC 4180, every line ending in CRLF; lists comma-joined and objects as JSON, as the grid shows them. */
 export const toCsv = ({ columns, rows }: ExportTable): string =>
-  [columns, ...rows].map((row) => row.map(csvCell).join(",")).join(CRLF) + CRLF;
+  `${Papa.unparse({ data: rows.map((row) => row.map(guardedText)), fields: [...columns] })}\r\n`;
 
 /** Column names as JSON keys: a repeated one (two `count` columns) gets `_2`, `_3`, … */
 const uniqueKeys = (columns: readonly string[]) => {
