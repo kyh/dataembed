@@ -44,21 +44,26 @@ const saysTableChanged = (cause: unknown) =>
 /**
  * A call refused because a table or column changed leaves a sync claimed before it answers, for
  * each of the workspace's sources not read within the mismatch window: whoever lists the objects
- * next is told it is under way (`syncing`), and reads again when it lands.
+ * next is told it is under way (`syncing`), and reads again when it lands. Never throws: the
+ * caller is on its way out with the refusal, which a failed claim must not replace.
  */
 export const resyncAfterRefusal = async (organizationId: string, cause: unknown) => {
   if (!saysTableChanged(cause)) {
     return;
   }
-  const sources = await db
-    .select({
-      id: dataSource.id,
-      introspectedAt: dataSource.introspectedAt,
-      organizationId: dataSource.organizationId,
-      syncClaimedAt: dataSource.syncClaimedAt,
-      syncFailedAt: dataSource.syncFailedAt,
-    })
-    .from(dataSource)
-    .where(eq(dataSource.organizationId, organizationId));
-  await Promise.all(sources.map((source) => syncSoon(source, "mismatch")));
+  try {
+    const sources = await db
+      .select({
+        id: dataSource.id,
+        introspectedAt: dataSource.introspectedAt,
+        organizationId: dataSource.organizationId,
+        syncClaimedAt: dataSource.syncClaimedAt,
+        syncFailedAt: dataSource.syncFailedAt,
+      })
+      .from(dataSource)
+      .where(eq(dataSource.organizationId, organizationId));
+    await Promise.all(sources.map((source) => syncSoon(source, "mismatch")));
+  } catch (error) {
+    console.error("[drift] the sync a table-changed refusal asks for couldn't be claimed", error);
+  }
 };
