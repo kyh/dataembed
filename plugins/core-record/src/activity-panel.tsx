@@ -2,7 +2,7 @@
 
 import type { LucideIcon } from "lucide-react";
 import { ArrowRightIcon, MessageSquareIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
@@ -26,7 +26,6 @@ import { sameJson, valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { ActivityUndo, ReadFallback, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
-import type { ReadState } from "@repo/plugin-sdk/read-state";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 
 const KIND_ICONS: Record<RecordActivityKind, LucideIcon> = {
@@ -240,15 +239,33 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
   );
 };
 
+const PAGE_SIZE = 50;
+
+/** Newest first, a page at a time: Load more reads the next older page. */
 const Timeline = ({
   attributesById,
-  events,
   object,
+  recordId,
 }: {
   attributesById: ReadonlyMap<string, Attribute>;
-  events: ReadState<ActivityPage>;
   object: CrmObject;
+  recordId: string;
 }) => {
+  const { orpc, slug } = useHost();
+  const query = useInfiniteQuery(
+    orpc.activity.list.infiniteOptions({
+      getNextPageParam: (last: ActivityPage) => last.nextCursor ?? undefined,
+      initialPageParam: undefined,
+      input: (cursor: string | undefined) => ({
+        cursor,
+        limit: PAGE_SIZE,
+        object: object.id,
+        recordId,
+        workspace: slug,
+      }),
+    }),
+  );
+  const events = readStateOf(query);
   if (events.kind !== "ready") {
     return (
       <ReadFallback
@@ -262,35 +279,41 @@ const Timeline = ({
       />
     );
   }
-  const { entries } = events.data;
+  const entries = events.data.pages.flatMap((page) => page.entries);
   if (entries.length === 0) {
     return <p className="text-sm text-muted-foreground">No activity yet.</p>;
   }
   return (
-    <ol className="relative before:absolute before:top-3 before:bottom-3 before:left-3 before:w-px before:bg-border">
-      {entries.map((entry) => (
-        <EntryItem key={entry.id} entry={entry} object={object} attributesById={attributesById} />
-      ))}
-    </ol>
+    <div className="flex flex-col items-start gap-3">
+      <ol className="relative w-full before:absolute before:top-3 before:bottom-3 before:left-3 before:w-px before:bg-border">
+        {entries.map((entry) => (
+          <EntryItem key={entry.id} entry={entry} object={object} attributesById={attributesById} />
+        ))}
+      </ol>
+      {query.hasNextPage ? (
+        <Button
+          variant="ghost"
+          size="xs"
+          loading={query.isFetchingNextPage}
+          onClick={() => {
+            void query.fetchNextPage();
+          }}
+        >
+          Load more
+        </Button>
+      ) : null}
+    </div>
   );
 };
 
 export const ActivityPanel = ({ context }: PanelProps<"record.aside" | "record.tabs">) => {
   const { attributes, object, recordId } = context;
-  const { orpc, slug } = useHost();
-  const events = readStateOf(
-    useQuery(
-      orpc.activity.list.queryOptions({
-        input: { limit: 100, object: object.id, recordId, workspace: slug },
-      }),
-    ),
-  );
   const attributesById = new Map(attributes.map((attribute) => [attribute.id, attribute]));
 
   return (
     <div className="flex flex-col gap-4">
       <CommentBox object={object} recordId={recordId} />
-      <Timeline attributesById={attributesById} events={events} object={object} />
+      <Timeline attributesById={attributesById} object={object} recordId={recordId} />
     </div>
   );
 };
