@@ -126,6 +126,13 @@ export const timeoutError = (cause?: Error) =>
 export const readOnlyError = (cause?: Error) =>
   new DataSourceError({ code: "read_only" }, "This data source is read-only.", { cause });
 
+export const replicaError = (cause?: Error) =>
+  new DataSourceError(
+    { code: "read_only" },
+    "This server is a replica, which only allows reads: connect the data source to its primary, or make it read-only.",
+    { cause },
+  );
+
 export const permissionError = (cause?: Error) =>
   new DataSourceError({ code: "permission" }, "The database user is not allowed to do this.", {
     cause,

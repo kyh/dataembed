@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 
-import { connectionError, permissionError, queryError, timeoutError } from "./errors";
+import { connectionError, permissionError, queryError, replicaError, timeoutError } from "./errors";
 import type { Operations } from "./operation";
 import { createPostgresReader } from "./reader";
 import type { TransactionScope } from "./transaction";
@@ -30,10 +30,7 @@ const replica = (accessMode: AccessMode): Operations => {
   return {
     options: { accessMode, statementTimeoutMs: 5000 },
     read: (work) => work(scope),
-    run: (work) =>
-      accessMode === "read_only"
-        ? work(scope)
-        : Promise.reject(queryError("This table or view does not support this change.")),
+    run: (work) => (accessMode === "read_only" ? work(scope) : Promise.reject(replicaError())),
     target,
   };
 };
