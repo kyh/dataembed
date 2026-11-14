@@ -65,9 +65,12 @@ export interface SettingsSectionLink {
   section: SettingsSectionId;
 }
 
-/** Nothing links to the bare `/<slug>/settings`: `next.config.ts` redirects it to General. */
+/** Every settings page sits below it; `next.config.ts` redirects it to General. */
+export const settingsRootHref = (workspace: string): `/${string}` =>
+  workspacePath(workspace, "/settings");
+
 export const settingsHref = (workspace: string, section: SettingsSectionId): `/${string}` =>
-  workspacePath(workspace, `/settings/${section}`);
+  `${settingsRootHref(workspace)}/${section}`;
 
 const settingsPageHref = (
   workspace: string,

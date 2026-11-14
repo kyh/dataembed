@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckIcon, ChevronsUpDownIcon, PlusIcon, SettingsIcon, UsersIcon } from "lucide-react";
+import { CheckIcon, ChevronsUpDownIcon, PlusIcon } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,7 +18,7 @@ import {
 import { Spinner } from "@repo/ui/components/spinner";
 import { cn } from "cn";
 
-import { settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
+import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { initialOf } from "@/lib/initial";
 import { orpc } from "@/orpc/client";
@@ -98,7 +98,6 @@ interface WorkspaceSwitcherProps {
 /** The list is read again each time the menu opens, so it never offers a stale choice. */
 export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) => {
   const queryClient = useQueryClient();
-  const workspace = useWorkspaceSlug();
   const [creating, setCreating] = useState(false);
 
   return (
@@ -127,21 +126,6 @@ export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) 
               <PlusIcon />
               Create workspace…
             </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuLinkItem
-              closeOnClick
-              render={<Link href={settingsHref(workspace, "members")} onNavigate={onNavigate} />}
-            >
-              <UsersIcon />
-              Members
-            </DropdownMenuLinkItem>
-            <DropdownMenuLinkItem
-              closeOnClick
-              render={<Link href={settingsHref(workspace, "workspace")} onNavigate={onNavigate} />}
-            >
-              <SettingsIcon />
-              Workspace settings
-            </DropdownMenuLinkItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

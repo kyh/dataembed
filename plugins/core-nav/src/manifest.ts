@@ -46,7 +46,7 @@ export const manifest = definePluginManifest({
       {
         default: { order: 30 },
         description:
-          "Links to the workspace's settings pages (the user menu keeps a Settings link when this is hidden).",
+          "A link to the workspace's settings (the user menu keeps one when this is hidden).",
         icon: "settings",
         id: "settings",
         slot: "shell.sidebar",
