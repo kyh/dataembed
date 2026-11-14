@@ -106,9 +106,9 @@ export const DeleteWorkspaceDialog = ({
               Delete {workspace.name}?
             </DialogTitle>
             <DialogDescription>
-              Everyone loses access. Its views, layouts, plugins, API keys, activity and its sample
-              database are deleted; connected databases aren&apos;t touched. This can&apos;t be
-              undone.
+              Everyone loses access. Its members, invitations, objects, views, layouts, plugins, API
+              keys, activity and sample database are deleted; connected databases aren&apos;t
+              touched. This can&apos;t be undone.
             </DialogDescription>
           </DialogHeader>
           <FieldGroup>
