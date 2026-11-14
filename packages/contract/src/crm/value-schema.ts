@@ -8,16 +8,8 @@ export interface JsonObject {
   [key: string]: JsonValue;
 }
 
-export const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
-  z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.null(),
-    z.array(jsonValueSchema),
-    z.record(z.string(), jsonValueSchema),
-  ]),
-);
+/** One instance: the agent catalog knows a free-form JSON field by it. */
+export const jsonValueSchema: z.ZodType<JsonValue> = z.json();
 
 export const jsonObjectSchema: z.ZodType<JsonObject> = z.record(z.string(), jsonValueSchema);
 
