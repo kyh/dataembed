@@ -292,8 +292,10 @@ export const useObjects = () => {
 };
 
 /**
- * A FieldValueContext's labels: those a read brought (`loaded`) plus those remembered since, which
- * win. Whoever builds the context calls it, so a field's picker writes where its chip reads.
+ * A FieldValueContext's labels: those a read brought (`loaded`), plus those remembered since for
+ * the records no read has named yet (a record just picked). A read's label wins: the record may
+ * have been renamed since. Whoever builds the context calls it, so a field's picker writes where
+ * its chip reads.
  */
 export const useReferenceLabels = (
   loaded: ReferenceLabels,
@@ -309,8 +311,8 @@ export const useReferenceLabels = (
   );
   return useMemo(() => {
     const labels = mergeReferenceLabels([
-      { referenceLabels: loaded },
       { referenceLabels: remembered },
+      { referenceLabels: loaded },
     ]);
     return {
       labelOf: (targetObjectId, recordId) => referenceLabelOf(labels, targetObjectId, recordId),
