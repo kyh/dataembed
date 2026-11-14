@@ -13,6 +13,7 @@ import {
 import {
   CreateWorkspaceButton,
   CreateWorkspaceFields,
+  NEW_WORKSPACE_DESCRIPTION,
   useCreateWorkspaceForm,
 } from "./create-workspace-form";
 
@@ -21,7 +22,7 @@ interface CreateWorkspaceDialogProps {
   open: boolean;
 }
 
-/** Name a new workspace; it opens once created, with People, Companies and Deals to start. */
+/** Name a new workspace; it opens once created, empty until a database is connected. */
 export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDialogProps) => {
   const create = useCreateWorkspaceForm();
 
@@ -47,10 +48,7 @@ export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDia
         >
           <DialogHeader>
             <DialogTitle>Create a workspace</DialogTitle>
-            <DialogDescription>
-              You&apos;ll be its owner. It starts with People, Companies and Deals, and you can
-              invite people once it&apos;s open.
-            </DialogDescription>
+            <DialogDescription>{NEW_WORKSPACE_DESCRIPTION}</DialogDescription>
           </DialogHeader>
           <CreateWorkspaceFields create={create} />
           <DialogFooter>

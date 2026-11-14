@@ -59,7 +59,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Creates a workspace the signed-in person owns, set up with People, Companies and Deals and a few sample records. The answer names it, with its slug: its pages are at /<slug>.",
+          "Creates an empty workspace the signed-in person owns, with no data source yet. The answer names it, with its slug: its pages are at /<slug>.",
         summary: "Create a workspace",
       }),
       access({

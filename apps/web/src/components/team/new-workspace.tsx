@@ -3,12 +3,13 @@
 import {
   CreateWorkspaceButton,
   CreateWorkspaceFields,
+  NEW_WORKSPACE_DESCRIPTION,
   useCreateWorkspaceForm,
 } from "./create-workspace-form";
 
 /**
  * The page a person without a workspace lands on (sign-up couldn't make theirs, or they left or
- * deleted every one): name one, and it opens, with People, Companies and Deals to start.
+ * deleted every one): name one, and it opens, empty until a database is connected.
  */
 export const NewWorkspace = () => {
   const create = useCreateWorkspaceForm();
@@ -24,8 +25,7 @@ export const NewWorkspace = () => {
       <div className="flex flex-col gap-2 text-center">
         <h1 className="text-xl font-semibold tracking-tight">Create a workspace</h1>
         <p className="text-sm text-balance text-muted-foreground">
-          You&apos;re not in a workspace yet. Make one to start: you&apos;ll be its owner, it comes
-          with People, Companies and Deals, and you can invite people once it&apos;s open.
+          You&apos;re not in a workspace yet. Make one to start. {NEW_WORKSPACE_DESCRIPTION}
         </p>
       </div>
       <CreateWorkspaceFields create={create} />
