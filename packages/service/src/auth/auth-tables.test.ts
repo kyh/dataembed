@@ -8,7 +8,6 @@ import { getColumns, is, Table } from "drizzle-orm";
 
 import { apiKeyAuth } from "./api-keys";
 import { getAuth } from "./auth";
-import { eveTokenAuth } from "./eve-tokens";
 
 // better-auth checks its tables against the schema only at startup; this runs that check in the
 // gate, which has no database, and adds what it skips (unknown columns, NOT NULL parity), for each
@@ -16,7 +15,7 @@ import { eveTokenAuth } from "./eve-tokens";
 // only its own. Both sides match on export key and property name, as the drizzle adapter resolves
 // them. Making people's instance seeds the OAuth resource, so the pool is closed afterwards.
 
-const instances = { apiKeys: apiKeyAuth(), eveTokens: eveTokenAuth(), people: getAuth() };
+const instances = { apiKeys: apiKeyAuth(), people: getAuth() };
 const peopleTables = getAuthTables(getAuth().options);
 
 after(async () => {

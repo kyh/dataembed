@@ -202,7 +202,7 @@ its eve sessions are short (a thread idle a week goes on in a new one, its histo
 
 The app is eve's only client: every call goes through `agent/platform.ts` (tests:
 `testing/fake-agent-platform.ts`; `next dev` with `AGENT_MOCK_MODEL=true`: eve's mock model),
-signed with a token minted for that call (`agent/eve-token.ts`, better-auth's jwt plugin) that the
+signed with a token minted for that call (`agent/eve-token.ts`, a key derived from the auth secret) that the
 channel admits only for its own session (`agent/eve-admission.ts`). The agent reaches dataembed
 only through its dataembed tools, built in process from the agent catalog
 (`apps/web/agent/tools/dataembed.ts`), the same ones MCP serves: dataembed is the gate, so an

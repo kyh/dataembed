@@ -161,17 +161,6 @@ export const rateLimit = pgTable.withRLS("rate_limit", {
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
 
-/** The jwt plugin's signing keys (`auth/eve-tokens.ts`), each private half sealed with the auth secret. */
-export const jwks = pgTable.withRLS("jwks", {
-  alg: text("alg"),
-  createdAt: timestamp("created_at").notNull(),
-  crv: text("crv"),
-  expiresAt: timestamp("expires_at"),
-  id: text("id").primaryKey(),
-  privateKey: text("private_key").notNull(),
-  publicKey: text("public_key").notNull(),
-});
-
 // Mirrors @better-auth/api-key's `getAuthTables` (the service's auth-tables test checks it): a key
 // belongs to a workspace (`reference_id`), and goes with it. `api_key_issuer` holds what the plugin
 // can't, through composite keys on `(reference_id, id)`: keep that index.

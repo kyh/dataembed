@@ -1,9 +1,11 @@
 // Only the app calls eve: it signs one of these for each call, so a token that leaks opens one
-// session, as one person, for minutes. better-auth's jwt plugin signs and checks them
-// (`auth/eve-tokens.ts`); eve's channel admits with them (`eve-admission.ts`).
+// session, as one person, for minutes. Signed and checked with a key of this purpose alone,
+// derived from the auth secret (`crypto/derive-secret.ts`): eve's channel runs in this deployment
+// and admits with them (`eve-admission.ts`), so no key is stored or served.
+import { signJWT, verifyJWT } from "better-auth/crypto";
 import { z } from "zod";
 
-import { eveTokenAuth } from "../auth/eve-tokens";
+import { deriveSecret } from "../crypto/derive-secret";
 
 export const EVE_TOKEN_TTL_SECONDS = 5 * 60;
 
@@ -33,25 +35,23 @@ export type VerifiedEveToken =
 export const eveOperationId = (agentSessionId: string, eveSessionNumber: number) =>
   `${agentSessionId}.${eveSessionNumber}`;
 
-export const mintEveToken = async (subject: EveTokenSubject, now = Date.now()) => {
-  const iat = Math.floor(now / 1000);
-  const payload: z.infer<typeof claimsSchema> & { exp: number; iat: number } = {
+const signingSecret = () => deriveSecret("eve-token").toString("base64url");
+
+export const mintEveToken = async (subject: EveTokenSubject) => {
+  const payload: z.infer<typeof claimsSchema> = {
     agentSessionId: subject.agentSessionId,
     eveSessionNumber: subject.eveSessionNumber,
-    exp: iat + EVE_TOKEN_TTL_SECONDS,
-    iat,
     organizationId: subject.organizationId,
     sub: subject.userId,
   };
   if (subject.eveSessionId !== null) {
     payload.eveSessionId = subject.eveSessionId;
   }
-  const { token } = await eveTokenAuth().api.signJWT({ body: { payload } });
-  return token;
+  return await signJWT(payload, signingSecret(), EVE_TOKEN_TTL_SECONDS);
 };
 
 export const verifyEveToken = async (token: string): Promise<VerifiedEveToken> => {
-  const { payload } = await eveTokenAuth().api.verifyJWT({ body: { token } });
+  const payload: unknown = await verifyJWT(token, signingSecret());
   const claims = claimsSchema.safeParse(payload);
   if (!claims.success) {
     return { message: "The agent token is invalid or expired.", ok: false };

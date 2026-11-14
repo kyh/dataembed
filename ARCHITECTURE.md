@@ -281,7 +281,7 @@ the deployment's OIDC token on Vercel, `AI_GATEWAY_API_KEY` elsewhere.
 In `packages/service/src/agent`:
 
 - `platform.ts` is the only module importing eve's client; every call carries a token minted for
-  it alone (`eve-token.ts`, better-auth's jwt plugin, 5 minutes) that `eve-admission.ts` admits
+  it alone (`eve-token.ts`, HS256 under a key derived from the auth secret, 5 minutes) that `eve-admission.ts` admits
   only for its own session. Tests swap in `packages/service/src/testing/fake-agent-platform.ts`;
   `next dev` with `AGENT_MOCK_MODEL=true` runs eve's mock model.
 - **Sessions.** A copilot thread or a job is an `agent_session` row and one eve session at a time.

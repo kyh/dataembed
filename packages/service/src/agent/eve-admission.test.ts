@@ -106,8 +106,11 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("without a valid token, a request is unauthenticated", async () => {
-    const expired = await mintEveToken(acting, Date.now() - EVE_TOKEN_TTL_SECONDS * 1000);
+  test("without a valid token, a request is unauthenticated", async (context) => {
+    const longAgo = Date.now() - (EVE_TOKEN_TTL_SECONDS + 60) * 1000;
+    context.mock.timers.enable({ apis: ["Date"], now: longAgo });
+    const expired = await mintEveToken(acting);
+    context.mock.timers.reset();
     for (const presented of [null, "", "not-a-token", expired]) {
       assert.equal(await refusal(request("POST", session(), presented)), 401);
     }
