@@ -17,7 +17,7 @@ export const ROLE_DESCRIPTIONS = {
 /** What became of an invitation's email, and what to do about it. */
 export const INVITATION_EMAIL_NOTES = {
   failed:
-    "The email didn't go out: share the link yourself, or Resend it from Pending invitations.",
+    "The email didn't go out: share the link yourself, or press Resend in Pending invitations.",
   logged: "No email in development: it's in the server's log.",
   off: "This deployment sends no email: share the link yourself.",
   sent: "We emailed it too: share the link if it doesn't arrive.",
