@@ -109,7 +109,11 @@ const sortedKeys = (value: JsonValue): JsonValue => {
   );
 };
 
-/** Postgres jsonb hands objects back in its own key order. */
+/**
+ * Postgres jsonb hands objects back in its own key order. Approval input hashes are stored in this
+ * form, so a library's canonical JSON (RFC 8785 orders integer-like keys as text) would stop
+ * pending approvals from matching.
+ */
 export const canonicalJson = (value: JsonValue) => JSON.stringify(sortedKeys(value));
 
 /** Equal whatever their key order; absent is not null. */

@@ -169,6 +169,10 @@ describe("canonicalJson", () => {
       '{"\\u0000a":1,"B":1,"a":1,"b":1}',
     );
   });
+
+  test("puts integer-like keys first, in numeric order, as a JS object holds them", () => {
+    assert.equal(canonicalJson(inOrder(["b", 1], ["10", 2], ["9", 3])), '{"9":3,"10":2,"b":1}');
+  });
 });
 
 describe("sameJson", () => {
