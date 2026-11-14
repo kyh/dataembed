@@ -50,6 +50,7 @@ export const TextCellEditor = <TData extends RowData>({
     }
   });
 
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the contentEditable's text, DOM focus and caret as the editor opens: its text is the browser's, not React's
   React.useEffect(() => {
     if (contentRef.current) {
       open(contentRef.current, seed);

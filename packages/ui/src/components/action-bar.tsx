@@ -27,6 +27,7 @@ const ActionBar = ({ onOpenChange, ...props }: ActionBarProps) => {
   const isHydrated = useIsHydrated();
   const context = React.useMemo(() => ({ onOpenChange }), [onOpenChange]);
 
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the document's keydown listener: Escape asks to close the bar wherever focus is
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) {

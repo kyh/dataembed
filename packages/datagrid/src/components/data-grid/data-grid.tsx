@@ -92,6 +92,7 @@ const useViewportInsets = (
 ): ViewportInsets => {
   const [insets, setInsets] = React.useState(EMPTY_INSETS);
 
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- a ResizeObserver on the grid, its sticky header and its footer, first measured before paint: their sizes are the browser's layout to tell
   React.useLayoutEffect(() => {
     const dataGrid = dataGridRef.current;
     if (!dataGrid) {
@@ -179,6 +180,7 @@ const useRowVirtualizer = ({
 
   // Rows aren't measured in the DOM: they are `rowSize` tall, so a new size re-measures them all.
   const measuredRowSizeRef = React.useRef(rowSize);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- TanStack Virtual's row virtualizer, an object of its own: the grid's handlers reach this render's through the ref, and a new row size measures its rows again before paint
   React.useLayoutEffect(() => {
     rowVirtualizerRef.current = rowVirtualizer;
     if (measuredRowSizeRef.current !== rowSize) {
@@ -240,6 +242,7 @@ const useColumnWindow = <TData extends RowData>({
     scrollPaddingStart: startWidth + VIEWPORT_OFFSET,
   });
 
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the ref through which the grid's handlers reach TanStack Virtual's column virtualizer: a render may not write a ref, so it takes this render's at commit
   React.useLayoutEffect(() => {
     columnVirtualizerRef.current = columnVirtualizer;
   });
@@ -267,7 +270,7 @@ const useEndReached = <TData extends RowData>(
   rows: GridRows<TData>,
 ) => {
   const latchRef = React.useRef<EndLatch>(null);
-  // After every render: the latch makes a repeat free, and callers may rebuild `status` each time.
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the read of the next page (`status.more.load`), started once the rendered rows near the end; after every render, since the latch makes a repeat free and callers may rebuild `status` each time
   React.useEffect(() => {
     const next = endReached(status, latchRef.current, { lastRenderedIndex, rows });
     latchRef.current = next.latch;

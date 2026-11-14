@@ -59,6 +59,7 @@ export const useExportRecords = (query: ObjectViewQuery, name: string) => {
   const [progress, setProgress] = useState<number | null>(null);
   // Set before the first await: the synchronous guard against a second start.
   const running = useRef<AbortController | null>(null);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the export under way (its AbortController): leaving the page stops its reads, which only a cleanup sees
   useEffect(() => () => running.current?.abort(), []);
 
   const cancel = () => running.current?.abort();

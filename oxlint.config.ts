@@ -80,6 +80,7 @@ export default defineConfig({
     { files: nextPackages, plugins: next.plugins, rules: next.rules },
   ],
   rules: {
+    "dataembed/no-unexplained-effect": "error",
     "dataembed/require-suppression-reason": "error",
     // Sequential awaits in loops are deliberate here (rate-limited source reads, ordered writes).
     "no-await-in-loop": "off",

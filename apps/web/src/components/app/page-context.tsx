@@ -28,6 +28,7 @@ export const useSetPageContext = (context: PageContext) => {
   // Pages rebuild their context every render: republish only when its content changes.
   const key = JSON.stringify(context);
   const latest = useEffectEvent(() => context);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: mirrors the page's context up into the provider's state, where plugin UI outside the page reads it, and takes it back as the page leaves; a page can't set the provider's state while it renders
   useEffect(() => {
     if (setContext === null) {
       return;

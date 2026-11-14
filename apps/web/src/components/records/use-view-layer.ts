@@ -322,16 +322,17 @@ export const useViewLayer = (view: View, attributes: readonly Attribute[]) => {
   const saveStatus = useSyncExternalStore(store.subscribe, store.status, store.status);
   const config = useMemo(() => sanitizeDraft(draft, attributes, viewTypeOf), [attributes, draft]);
 
-  // The fields the latest render saw, for saves that run after it (on a timer, on unmount).
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: mirrors the fields the latest render saw into the save store, for saves that run after it (on a timer, on unmount); goes when the view layer becomes an overlay of pending writes
   useEffect(() => {
     store.prepareWith((next) => sanitizeDraft(next, attributes, viewTypeOf));
   }, [attributes, store]);
 
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: mirrors the stored view into the save store, which takes a change made elsewhere into the draft; goes when the view layer becomes an overlay of pending writes
   useEffect(() => {
     store.stored(view.config);
   }, [store, view.config]);
 
-  // Leaving the view (switching tabs, navigating within the app) saves what's pending.
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the save store's timer and the save it holds back: leaving the view (switching tabs, navigating within the app) sends what's pending, which only a cleanup sees
   useEffect(() => store.leave, [store]);
 
   const update = useCallback(

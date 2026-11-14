@@ -13,6 +13,7 @@ const focusDropped = () =>
 /** Controls that go with the viewer's role would drop focus on the body: it goes to the heading. */
 export const useFocusHeadingWhenControlsGo = (headingRef: HeadingRef, hasControls: boolean) => {
   const had = useRef(hasControls);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus, which would drop to the body: the controls go when any read says the viewer's role changed, a background one included, so no handler is there to move it
   useEffect(() => {
     if (had.current && !hasControls && focusDropped()) {
       headingRef.current?.focus();

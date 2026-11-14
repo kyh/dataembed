@@ -133,6 +133,7 @@ export const ActiveJobs = ({ object }: { object: CrmObject }) => {
   const watched = jobs.filter((job) => isJobActive(job) || seen.has(job.id));
   const shown = watched.filter((job) => !dismissed.has(job.id));
   const lastRunning = useRef<ReadonlyMap<string, number>>(new Map());
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the query cache's records: a job writes them on the server, where no client mutation's `invalidates` applies, so a poll of the jobs that shows one moved on or stopped reads them again
   useEffect(() => {
     const before = lastRunning.current;
     const running = runningProgress(data?.jobs ?? []);

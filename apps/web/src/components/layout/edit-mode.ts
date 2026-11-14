@@ -142,6 +142,7 @@ export const useEditMode = () => {
   const [on, setOn] = useState(false);
   const mode = editModeOf(factsOf(sideOf(editorId, held), on, wide));
   const owns = ownsEditMode(mode);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the app's one edit-mode claim (the store above): held while this editor owns edit mode and is shown, released when it unmounts or its page is hidden, which only a cleanup sees
   useEffect(() => {
     if (!owns || !claim(editorId)) {
       return;

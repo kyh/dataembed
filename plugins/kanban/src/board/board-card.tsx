@@ -58,6 +58,7 @@ const BoardCardBody = ({
   const others = columns.filter((column) => column.value !== current.value);
   const canMove = movable && others.length > 0;
   const canOpen = object.primaryKey !== null;
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus: the card a "Move to" moved gives its menu focus as it mounts in its new column (`moveFocus`); the handler that moved it ran before this menu was there
   useEffect(() => {
     moveFocus.cardMounted(card.id, menu.current);
   }, [card.id, moveFocus]);

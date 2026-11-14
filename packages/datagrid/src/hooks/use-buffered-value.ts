@@ -70,6 +70,7 @@ export const useBufferedValue = <T>(
   const send = useStableCallback(onChange);
   // oxlint-disable-next-line react/hook-use-state -- made once for the component's life: nothing sets it
   const [buffer] = React.useState(() => createValueBuffer<T>({ delayMs, send, show: setPending }));
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the buffer's timer and the edit it holds back: an unmount sends it, which only a cleanup sees
   React.useEffect(() => buffer.flush, [buffer]);
   return {
     commit: buffer.commit,

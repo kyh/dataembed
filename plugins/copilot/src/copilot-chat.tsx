@@ -187,6 +187,7 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
 
   // Back from the list, typing goes to the chat again: a hidden composer keeps no focus, and the
   // chat stays mounted, so its autoFocus doesn't run.
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus: back from the list of threads, the composer can take it only once the render that unhides it has committed
   useEffect(() => {
     if (view === "chat") {
       composer.current?.focus();

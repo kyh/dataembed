@@ -22,6 +22,7 @@ export const useImportRun = () => {
   const [run, setRun] = useState<ImportRun>({ phase: "idle" });
   const going = useRef<AbortController | null>(null);
 
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the run under way (its AbortController): leaving the page stops it, which only a cleanup sees
   useEffect(() => () => going.current?.abort(), []);
 
   const start = async (request: ImportRequest): Promise<SettledImportRun | null> => {

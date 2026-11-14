@@ -150,7 +150,7 @@ export const useLayoutEditor = (
 
   // oxlint-disable-next-line react/hook-use-state -- made once for the editor's life: nothing sets it
   const [moveFocus] = useState(createMoveFocus);
-  // After the frames' own effects: a frame of this commit has had its turn.
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus that follows a "Move to" (`moveFocus`): after the frames' own effects, a frame of this commit has had its turn, so a section still followed mounted nowhere and is let go
   useEffect(() => {
     moveFocus.settled();
   });
@@ -229,6 +229,7 @@ const pageNameOf = (layout: Layout) => {
 /** Not while a dialog, sheet or menu has the key, nor the side panel: it isn't being customized. */
 const useEscapeToLeave = (owned: boolean, leave: () => void) => {
   const onEscape = useEffectEvent(leave);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the window's keydown listener, while this layout holds edit mode
   useEffect(() => {
     if (!owned) {
       return;

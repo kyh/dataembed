@@ -39,6 +39,7 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
   );
   const interrupt = useMutation(orpc.agent.interrupt.mutationOptions());
 
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the thread's EventSource (the relay's SSE): open while this thread shows, closed when it goes or another takes its place
   useEffect(() => {
     let source: EventSource | null = null;
     const open = () => {

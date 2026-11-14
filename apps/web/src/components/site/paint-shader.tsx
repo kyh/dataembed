@@ -276,6 +276,7 @@ export const PaintShader = ({ seed, className }: { seed: number; className?: str
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const reducedMotion = useReducedMotion();
 
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the canvas, which the shared WebGL painter draws from mount until the cleanup, anew for another seed or motion preference
   useEffect(() => {
     const canvas = canvasRef.current;
     return canvas ? paint(canvas, seed, !reducedMotion) : undefined;

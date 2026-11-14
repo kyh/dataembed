@@ -31,6 +31,7 @@ export const ScrollWindow = ({
   const inset = useTransform(() => Math.min(Math.max(scrollY.get(), 0), height.get()));
   const clipPath = useMotionTemplate`inset(${inset}px 0px 0px 0px round ${radius})`;
 
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- a ResizeObserver on the tile and the wide-screen media query's listener: the clip follows the height and corner radius the browser laid the tile out with
   useEffect(() => {
     const tile = tileRef.current;
     if (!tile || reducedMotion) {

@@ -31,7 +31,6 @@ import {
   ROLE_LABELS,
 } from "./team-labels";
 
-/** Focus moves to the title, since the controls that held it are gone. */
 const InvitationReady = ({
   onDone,
   onInviteAnother,
@@ -46,6 +45,7 @@ const InvitationReady = ({
   workspaceName: string;
 }) => {
   const titleRef = useRef<HTMLHeadingElement>(null);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus, which moves to the title as this mounts: the form's controls that held it are gone, and the title isn't there yet when the invitation is answered
   useEffect(() => {
     titleRef.current?.focus();
   }, []);

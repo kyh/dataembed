@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 export const useElementHeight = () => {
   const ref = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(480);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- a ResizeObserver on the element: its height is the browser's layout to tell
   useEffect(() => {
     const element = ref.current;
     if (!element) {

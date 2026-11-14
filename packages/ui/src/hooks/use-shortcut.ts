@@ -23,6 +23,7 @@ export const useShortcut = (
   { inTextFields = false } = {},
 ): void => {
   const press = useEffectEvent(onPress);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the window's keydown listener, while `enabled`
   useEffect(() => {
     if (!enabled) {
       return;

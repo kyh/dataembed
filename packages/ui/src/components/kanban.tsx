@@ -261,7 +261,7 @@ const Kanban = <T,>({
       ),
     [value, getItemValue],
   );
-  // Every committed change of `value`, so a landing ends once its card left where it was.
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: mirrors every committed change of `value` into the drag store, so a landing ends once its card left where it was; the store is no React state because dnd-kit asks for its words before a render
   React.useEffect(() => {
     store.step({ type: "synced" }, ids);
   }, [store, ids]);

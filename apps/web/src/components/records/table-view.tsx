@@ -169,11 +169,13 @@ export const TableView = ({
 
   const rowAdd = grid.table.getRowAddStatus();
   const selectedRowIds = useSelectedRowIds(grid.table);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: mirrors the records checked in the grid (read from its store above) into the page's state through `onSelectionChange`; the grid has no selection callback to call it from
   useEffect(() => onSelectionChange(selectedRowIds), [onSelectionChange, selectedRowIds]);
   // Keyed on content: `query` is rebuilt on every view-config edit, and a column resize mustn't
   // uncheck rows.
   const listKey = JSON.stringify([query.filter, query.search, query.sorts]);
   const selectedForListKey = useRef(listKey);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- resets the grid's own store, where records are checked, when the filter, search or sorts change, since they list other records; a `key` would remount the grid, its scroll and focus with it
   useEffect(() => {
     if (selectedForListKey.current !== listKey) {
       selectedForListKey.current = listKey;
