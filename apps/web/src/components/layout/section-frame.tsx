@@ -54,7 +54,7 @@ const SectionBadges = ({
     {section.state === "not_applicable" ? (
       <Badge variant="outline">Doesn&apos;t apply here</Badge>
     ) : null}
-    {mine || everyones ? <Badge variant="outline">Set by {mine ? "You" : "Everyone"}</Badge> : null}
+    {mine || everyones ? <Badge variant="outline">{mine ? "Just me" : "Everyone"}</Badge> : null}
   </span>
 );
 

@@ -434,8 +434,8 @@ describe("a layout's edit mode", () => {
     });
     const { page } = await mountWorkspace(t, { home, withSlot: true });
     await settled(() => page().dispatch({ type: "start" }));
-    assert.doesNotMatch(frameHeading("One"), /Set by/u);
-    assert.match(frameHeading("Two"), /Set by Everyone/u);
+    assert.doesNotMatch(frameHeading("One"), /Just me|Everyone/u);
+    assert.match(frameHeading("Two"), /Everyone/u);
     const ones = await openMenu("One");
     assert.ok(!ones.includes("Reset this section"));
   });

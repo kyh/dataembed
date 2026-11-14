@@ -353,7 +353,7 @@ export const LayoutEditorToolbar = () => {
           {previewError ? (
             <output className="block text-sm text-destructive">{previewError}</output>
           ) : (
-            <p className="text-sm text-muted-foreground">Your changes apply to you only</p>
+            <p className="text-sm text-muted-foreground">Changes save to Just me</p>
           )}
         </>
       ) : (

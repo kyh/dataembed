@@ -98,9 +98,7 @@ export const ConfigureSectionSheet = <S extends Exclude<SlotId, "shell.aside">>(
       <SheetContent side="right" className="w-full gap-0 overflow-y-auto">
         <SheetHeader>
           <SheetTitle>Configure {section.title}</SheetTitle>
-          <SheetDescription>
-            What it shows on this page. The change is part of what you save.
-          </SheetDescription>
+          <SheetDescription>What it shows on this page. Changes save to Just me.</SheetDescription>
         </SheetHeader>
         {renderEditor()}
       </SheetContent>
