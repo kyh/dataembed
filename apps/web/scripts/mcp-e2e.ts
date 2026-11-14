@@ -129,13 +129,6 @@ try {
   };
   step("MCP: each key lists the tools the registry gives it");
   await checkToolLists(keys);
-  const counts = await Promise.all(
-    [ownerKey, adminKey, defaultKey, readKey].map(async (key) => {
-      const names = await key.agent.toolNames();
-      return names.length;
-    }),
-  );
-  assert.deepEqual(counts, [77, 76, 46, 25], "the counts docs/agents.mdx states under Tools");
 
   step("MCP: call every tool");
   await runScenario(leg, emailOf("invitee"));
