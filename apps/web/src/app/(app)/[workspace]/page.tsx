@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { HOME_FEED_SIZE } from "@repo/contract/activity/activity-schema";
 import { mayCall } from "@repo/contract/procedure-access";
-import { workspacePath } from "@repo/contract/workspace/workspace-paths";
+import { settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
 import { HomeView, HomeViewSkeleton } from "@/components/home/home-view";
@@ -27,7 +27,7 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]">, "params">) => {
     prefetchLayoutSettled({ surface: "home", workspace }),
   ]);
   if (summary.dataSourceCount === 0 && mayCall(["dataSources", "create"], summary.workspace.role)) {
-    redirect(workspacePath(workspace, "/connect"));
+    redirect(settingsHref(workspace, "data-sources"));
   }
   return (
     <HydrateClient>

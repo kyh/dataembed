@@ -46,7 +46,7 @@ describe("get started steps", () => {
     assert.deepEqual(
       stepsOf("owner").map((step) => step.href),
       [
-        `/${SLUG}/connect`,
+        `/${SLUG}/settings/data-sources`,
         `/${SLUG}/settings/plugins`,
         `/${SLUG}/settings/ai`,
         `/${SLUG}/settings/members`,

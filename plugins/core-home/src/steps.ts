@@ -1,7 +1,7 @@
 // No copilot step: the page header's side-panel toggle is the copilot's way in.
 import type { ContractPath } from "@repo/contract";
 import type { IconName } from "@repo/contract/icon";
-import { objectHref, settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
+import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 /** Who gets the setup steps: those who may call this (connect a database, the first step). */
 export const SETUP_PROCEDURE = ["dataSources", "create"] as const satisfies ContractPath;
@@ -25,7 +25,7 @@ export const setupSteps = (slug: string, facts: SetupFacts): Step[] => [
   {
     description: "Work on records that live in your own Postgres, right where they are.",
     done: facts.ownDatabase,
-    href: workspacePath(slug, "/connect"),
+    href: settingsHref(slug, "data-sources"),
     icon: "database",
     title: "Connect your database",
   },

@@ -2,10 +2,9 @@
 
 import { useState } from "react";
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { Button, buttonVariants } from "@repo/ui/components/button";
+import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
@@ -95,26 +94,10 @@ export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Butto
   );
 };
 
-const SampleAction = ({ available, sample }: { available: boolean; sample: DataSource | null }) => {
-  const workspace = useWorkspaceSlug();
-  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
-  if (sample) {
-    return (
-      <Link
-        href={sourceHref(workspace, objects.data.objects, sample)}
-        className={buttonVariants({ variant: "outline" })}
-      >
-        Open the sample
-      </Link>
-    );
-  }
-  if (!available) {
-    return <p className="text-xs text-muted-foreground">This server has no sample database.</p>;
-  }
-  return <UseSampleButton />;
-};
-
-/** The sample stays when a database of the workspace's own is connected later. */
+/**
+ * A workspace's first source, offered while it has none. The sample stays when a database of the
+ * workspace's own is connected later.
+ */
 export const ConnectChoice = () => {
   const workspace = useWorkspaceSlug();
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
@@ -122,7 +105,6 @@ export const ConnectChoice = () => {
   const open = useOpenConnectedSource();
   const [connecting, setConnecting] = useState(false);
   const form = appRegistry.connectionForm;
-  const sample = sources.data.dataSources.find((source) => source.sample !== null) ?? null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -141,7 +123,13 @@ export const ConnectChoice = () => {
         <ChoiceCard
           icon="layout-template"
           title="Use the sample database"
-          action={<SampleAction available={sources.data.sample.available} sample={sample} />}
+          action={
+            sources.data.sample.available ? (
+              <UseSampleButton />
+            ) : (
+              <p className="text-xs text-muted-foreground">This server has no sample database.</p>
+            )
+          }
         >
           Companies, people and deals in a database of this workspace&apos;s own, to try things on.
           It stays when you connect yours.

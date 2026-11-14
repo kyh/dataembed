@@ -80,7 +80,7 @@ export const HomeView = () => {
   const editor = useLayoutEditor(HOME, parseOptions);
   useSetPageContext({ page: "home", sections: shownSectionIds(editor.layout) });
   const { dataSourceCount, objectCount, workspace } = summary.data;
-  // Those who may connect one are sent to the connect page instead (the page's gate).
+  // Those who may connect one are sent to Settings → Data sources instead (the page's gate).
   const mayConnect = useMayCall(["dataSources", "create"]);
 
   return (

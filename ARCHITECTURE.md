@@ -322,7 +322,7 @@ the copilot (`plugins/copilot/src/copilot-writes.ts`) passes it to `useHost().ap
 ## The web app
 
 Paths here are in `apps/web/src`. Workspace pages sit under the slug, `app/(app)/[workspace]`:
-home (a workspace without sources sends whoever may connect one to `/connect`), `objects/[slug]`
+home (a workspace without sources sends whoever may connect one to `settings/data-sources`), `objects/[slug]`
 (a table, board or chart view), `objects/[slug]/[recordId]`, `sql` (the console), and
 `settings/*` (AI holds the agents' model, API keys, connected apps and approvals). Each page gates itself with
 `requireMember`. `app/(auth)` has sign-in, invitations and OAuth consent, `app/(operator)` the

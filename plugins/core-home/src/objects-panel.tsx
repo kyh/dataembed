@@ -6,7 +6,7 @@ import { Icon } from "@repo/ui/components/icon";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
 import { formatCount } from "@repo/contract/text";
-import { objectHref, settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
+import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { Link, useHost, useObjects } from "@repo/plugin-sdk/app";
 
 const objectSubtitle = (object: CrmObject): string =>
@@ -29,7 +29,7 @@ export const ObjectsPanel = () => {
   if (objects.length === 0) {
     return (
       <NoObjects
-        href={workspacePath(slug, "/connect")}
+        href={settingsHref(slug, "data-sources")}
         text="No tables yet: connect your database, or try the sample."
       />
     );

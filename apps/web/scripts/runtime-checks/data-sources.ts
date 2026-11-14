@@ -69,9 +69,9 @@ const syncedTable = async (page: Page, slug: string) => {
 const connectTheSample = async (page: Page, slug: string) => {
   // The redirect can come once the home has streamed, as a load of its own: settled again, so the
   // click lands on a hydrated button.
-  await page.waitForURL(new RegExp(`/${slug}/connect$`, "u"));
+  await page.waitForURL(new RegExp(`${settingsHref(slug, "data-sources")}$`, "u"));
   await settled(page);
-  await shown(page.getByRole("heading", { name: "Where do your records live?" }));
+  await shown(page.getByRole("heading", { exact: true, name: "Data sources" }));
   await page.getByRole("button", { exact: true, name: "Use the sample" }).click();
   await page.waitForURL(new RegExp(`/${slug}/objects/companies$`, "u"));
   await settled(page);
