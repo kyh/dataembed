@@ -2,7 +2,13 @@
 
 import type { ComponentProps, ReactNode } from "react";
 import { Collapsible } from "@base-ui/react/collapsible";
-import { BanIcon, ChevronRightIcon, CircleAlertIcon, CircleDashedIcon } from "lucide-react";
+import {
+  BanIcon,
+  ChevronRightIcon,
+  CircleAlertIcon,
+  CircleDashedIcon,
+  CircleStopIcon,
+} from "lucide-react";
 import { cn } from "cn";
 
 import { Spinner } from "@repo/ui/components/spinner";
@@ -10,9 +16,10 @@ import { ShimmerText } from "@repo/ui/components/ai/shimmer-text";
 
 /**
  * The status of one step an agent took (a tool call, a reasoning block, a plan step). It comes
- * from data, never from a timer; `denied` is a step a person refused.
+ * from data, never from a timer; `denied` is a step a person refused, `stopped` one cut short,
+ * which may or may not have taken effect.
  */
-export type TraceStatus = "pending" | "running" | "done" | "error" | "denied";
+export type TraceStatus = "pending" | "running" | "done" | "error" | "denied" | "stopped";
 
 export const Trace = ({ className, ...props }: ComponentProps<"div">) => (
   <div
@@ -32,6 +39,9 @@ const StatusIcon = ({ icon, status }: { icon: ReactNode; status: TraceStatus }) 
     }
     case "denied": {
       return <BanIcon />;
+    }
+    case "stopped": {
+      return <CircleStopIcon />;
     }
     case "pending": {
       return <CircleDashedIcon />;

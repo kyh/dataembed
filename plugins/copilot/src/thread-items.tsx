@@ -34,17 +34,15 @@ const STATUS_LABELS: Record<TraceStatus, ToolLabel> = {
   error: "failed",
   pending: "approval",
   running: "running",
+  stopped: "stopped",
 };
 
-/** `label` when the line isn't its status's own: a stopped call looks like one not done. */
 const ToolRow = ({
   call,
-  label,
   result,
   status,
 }: {
   call: ToolCall;
-  label?: ToolLabel;
   result?: string;
   status: TraceStatus;
 }) => {
@@ -55,7 +53,7 @@ const ToolRow = ({
     <TraceItem
       status={status}
       icon={TOOL_ICONS[display.icon]}
-      label={display[label ?? STATUS_LABELS[status]]}
+      label={display[STATUS_LABELS[status]]}
     >
       {input || result ? (
         <div className="flex flex-col gap-1.5">
@@ -225,7 +223,7 @@ const CallBlockImpl = ({ call }: { call: ToolCall }) => {
       return <ToolRow call={call} status="error" result={step.result} />;
     }
     case "stopped": {
-      return <ToolRow call={call} status="denied" label="stopped" />;
+      return <ToolRow call={call} status="stopped" />;
     }
     default: {
       throw step satisfies never;
