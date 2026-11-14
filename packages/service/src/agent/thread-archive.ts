@@ -42,9 +42,13 @@ export const archiveThreadEvents = async (thread: Thread, events: readonly Archi
     .onConflictDoNothing();
 };
 
+/** A thread's next message waits on this read, inside its rotation's transaction. */
+const ARCHIVE_READ_MS = 10_000;
+
 /**
  * Archives what eve recorded of one of the thread's sessions that no hook did. A read that fails
- * partway still archives what it read: eve deletes an ended session's own copy.
+ * partway, or runs out of time, still archives what it read: eve deletes an ended session's own
+ * copy.
  */
 export const archiveEveSession = async (
   platform: AgentPlatform,
@@ -52,8 +56,9 @@ export const archiveEveSession = async (
   eveSessionId: string,
 ) => {
   const events: ArchivedEvent[] = [];
+  const read = { follow: false, signal: AbortSignal.timeout(ARCHIVE_READ_MS) };
   try {
-    for await (const recorded of platform.stream(caller, eveSessionId, { follow: false })) {
+    for await (const recorded of platform.stream(caller, eveSessionId, read)) {
       const at = { ...recorded.meta.position, session: caller.eveSessionNumber };
       const event = recordedThreadEvent(recorded, at);
       if (event !== null) {
