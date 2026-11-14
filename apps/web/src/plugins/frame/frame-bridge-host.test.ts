@@ -309,7 +309,8 @@ describe("a frame's bridge", () => {
       objects.filter((object) => !cached(object)),
       ["o1"],
     );
-    assert.deepEqual(frame.inbox, [], "a read it let go isn't one the frame holds");
+    // A cue for the read it let go would reach the frame ahead of this answer.
+    await read(MAX_READS_OBSERVED + 2, "o0");
   });
 
   test("hands what else the frame asks to the panel, and drops what doesn't parse", async (t) => {
