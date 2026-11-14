@@ -1,11 +1,23 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import postgres from "postgres";
+
 import { connectionKindOf } from "./errors";
 import { toDataSourceError } from "./driver-error";
 
 const withCode = (code: string) =>
   Object.assign(new Error(`failure ${code} at 10.0.0.5`), { code });
+
+// A 42501 as the driver parses it: a field the server didn't send is absent.
+const refused = (severity: Partial<Pick<postgres.PostgresError, "severity" | "severity_local">>) =>
+  toDataSourceError(
+    Object.assign(new postgres.PostgresError('permission denied for database "crm"'), {
+      code: "42501",
+      message: 'permission denied for database "crm"',
+      ...severity,
+    }),
+  );
 
 describe("toDataSourceError", () => {
   test("a socket's or the driver's failure is the connection's, by kind, in fixed words", () => {
@@ -26,6 +38,20 @@ describe("toDataSourceError", () => {
     const error = toDataSourceError(withCode("57014"));
     assert.equal(error.code, "timeout");
     assert.equal(connectionKindOf(error), null);
+  });
+
+  test("a session refused CONNECT is the connection's, though only S says FATAL (a pooler's relay)", () => {
+    for (const severity of [
+      { severity: "FATAL", severity_local: "FATAL" },
+      { severity_local: "FATAL" },
+    ]) {
+      const error = refused(severity);
+      assert.equal(error.code, "connection", JSON.stringify(severity));
+      assert.equal(connectionKindOf(error), "permission", JSON.stringify(severity));
+    }
+    const statement = refused({ severity: "ERROR", severity_local: "ERROR" });
+    assert.equal(statement.code, "permission");
+    assert.equal(connectionKindOf(statement), null);
   });
 
   test("anything else is a rejected query, and never shows raw error text", () => {

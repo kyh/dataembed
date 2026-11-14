@@ -65,9 +65,10 @@ const unauthorized: ServerErrorRule = (error) =>
   connectionError(/\b(?:SSL|encryption)\b/u.test(error.message) ? "tls" : "auth", undefined, error);
 
 // The server ends a session (FATAL) whose role may not connect to the database; a statement's
-// (ERROR) is about what that statement touched.
+// (ERROR) is about what that statement touched. A pooler's own ErrorResponse (PgBouncer relaying a
+// failed server login) carries the severity only in S (`severity_local`), not V.
 const denied: ServerErrorRule = (error) =>
-  error.severity === "FATAL"
+  error.severity === "FATAL" || error.severity_local === "FATAL"
     ? connectionError("permission", undefined, error)
     : permissionError(error);
 
