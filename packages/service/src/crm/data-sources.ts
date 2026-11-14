@@ -61,7 +61,7 @@ const seesConnection = (workspace: WorkspaceContext) => ({
 
 const dto = async (row: DataSourceRow, workspace: WorkspaceContext): Promise<DataSource> => {
   const counts = await countsOf(row.organizationId, row.id);
-  return toDataSource(row, counts(row.id), seesConnection(workspace));
+  return await toDataSource(row, counts(row.id), seesConnection(workspace));
 };
 
 export const listDataSources = async (workspace: WorkspaceContext) => {
@@ -73,7 +73,9 @@ export const listDataSources = async (workspace: WorkspaceContext) => {
     countsOf(workspace.organizationId),
   ]);
   return {
-    dataSources: rows.map((row) => toDataSource(row, counts(row.id), seesConnection(workspace))),
+    dataSources: await Promise.all(
+      rows.map((row) => toDataSource(row, counts(row.id), seesConnection(workspace))),
+    ),
     sample: { available: sampleAvailable() },
   };
 };
@@ -135,7 +137,7 @@ const insertSource = async (organizationId: string, source: NewSource) => {
       organizationId,
       sampleBuiltAt: source.sampleBuiltAt,
       schemas: source.schemas,
-      secrets: sealSecrets(credentials, organizationId, id),
+      secrets: await sealSecrets(credentials, organizationId, id),
     })
     .returning();
   if (!row) {
@@ -290,7 +292,7 @@ export const updateConnection = async (
     ...settings,
     connection,
     secretVersion: row.secretVersion + 1,
-    secrets: sealSecrets(credentials, workspace.organizationId, row.id),
+    secrets: await sealSecrets(credentials, workspace.organizationId, row.id),
   });
   await recordHealth(updated, { kind: "checked", result: checked });
   // What the old settings opened; the next call opens anew under the new secret version.
@@ -326,14 +328,15 @@ export const testDataSource = async (
   ref: string,
 ): Promise<TestConnectionResult> => {
   const row = await requireDataSourceRef(db, workspace.organizationId, ref);
-  if (!canOpenSecrets(row)) {
+  if (!(await canOpenSecrets(row))) {
     return {
       kind: "auth",
       message: "The stored credentials can't be read anymore. Enter them again.",
       ok: false,
     };
   }
-  const result = await openSource(row).reader.test(row.schemas);
+  const handle = await openSource(row);
+  const result = await handle.reader.test(row.schemas);
   await recordHealth(row, { kind: "checked", result });
   return result;
 };

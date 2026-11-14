@@ -95,10 +95,10 @@ export interface RecordScope {
   workspace: ActingContext;
 }
 
-const scopeOf = (
+const scopeOf = async (
   workspace: ActingContext,
   { attributes, dataSource: source, object }: ObjectSchemaRows,
-): RecordScope => {
+): Promise<RecordScope> => {
   const byColumn = new Map(attributes.map((row) => [row.columnName, row]));
   const byId = new Map(attributes.map((row) => [row.id, row]));
   return {
@@ -107,7 +107,7 @@ const scopeOf = (
     binding: bindingOf(object, attributes),
     byId,
     dto: toCrmObject(object, source),
-    handle: openSource(source),
+    handle: await openSource(source),
     label: object.labelAttributeId ? (byId.get(object.labelAttributeId) ?? null) : null,
     object,
     source,
@@ -126,11 +126,11 @@ export const openScope = async (
 ): Promise<RecordScope> => {
   const rows = await objectRows(workspace, ref, load);
   assertTablePresent({ object: rows.object, source: rows.dataSource });
-  return scopeOf(workspace, rows);
+  return await scopeOf(workspace, rows);
 };
 
 const loadScope = async (workspace: ActingContext, ref: string, load?: LoadObjectRows) =>
-  scopeOf(workspace, await objectRows(workspace, ref, load));
+  await scopeOf(workspace, await objectRows(workspace, ref, load));
 
 type OpenReached = (objectId: string) => Promise<RecordScope>;
 

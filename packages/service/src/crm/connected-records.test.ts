@@ -411,7 +411,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       await db
         .update(dataSource)
         .set({
-          secrets: otherKey.seal(
+          secrets: await otherKey.seal(
             JSON.stringify({ password }),
             dataSourceSecretAad(row.organizationId, row.id),
           ),

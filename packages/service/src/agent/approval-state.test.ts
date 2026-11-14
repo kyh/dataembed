@@ -63,7 +63,10 @@ const copilot = (session: string) =>
 
 const RENAME = { name: "Renamed" };
 
-const heldRow = (own: JsonObject = RENAME, procedure = "workspace.rename"): StoredApproval => {
+const heldRow = async (
+  own: JsonObject = RENAME,
+  procedure = "workspace.rename",
+): Promise<StoredApproval> => {
   const id = randomUUID();
   return {
     agentSessionId: null,
@@ -74,7 +77,7 @@ const heldRow = (own: JsonObject = RENAME, procedure = "workspace.rename"): Stor
     error: null,
     expiresAt: new Date(NOW.getTime() + APPROVAL_TTL_MS),
     id,
-    input: sealSecret(JSON.stringify(own), approvalInputAad(ORG, id)),
+    input: await sealSecret(JSON.stringify(own), approvalInputAad(ORG, id)),
     inputHash: hashApprovalInput(own),
     organizationId: ORG,
     outcome: null,
@@ -91,13 +94,13 @@ const heldRow = (own: JsonObject = RENAME, procedure = "workspace.rename"): Stor
 };
 
 /** Approved and answered `{ done: true }`, sealed as a replay seals it. */
-const answeredRow = (asked: Partial<StoredApproval>): StoredApproval => {
-  const row = { ...heldRow(), ...asked };
+const answeredRow = async (asked: Partial<StoredApproval>): Promise<StoredApproval> => {
+  const row = { ...(await heldRow()), ...asked };
   return {
     ...row,
     decidedAt: NOW,
     outcome: "Renamed.",
-    result: sealSecret(JSON.stringify({ done: true }), approvalResultAad(ORG, row.id)),
+    result: await sealSecret(JSON.stringify({ done: true }), approvalResultAad(ORG, row.id)),
     status: "approved",
   };
 };
@@ -109,8 +112,8 @@ const runOf = (approval: Approval) =>
   approval.status === "approved" ? approval.run : assert.fail(`${approval.status}, not approved`);
 
 describe("an approval's state", () => {
-  test("every stored shape reads as exactly one state", () => {
-    const held = heldRow();
+  test("every stored shape reads as exactly one state", async () => {
+    const held = await heldRow();
     const decidedAt = new Date(NOW.getTime() - 1000);
     const after = (ms: number) => new Date(decidedAt.getTime() + ms);
     const approved: StoredApproval = { ...held, decidedAt, status: "approved" };
@@ -150,7 +153,7 @@ describe("an approval's state", () => {
     ];
     for (const [name, row, now, expected] of stored) {
       assert.deepEqual(approvalStateAt(row, now), expected, name);
-      const view = approvalView(owner, row, now, null);
+      const view = await approvalView(owner, row, now, null);
       assert.equal(view.status, expected.status, name);
       assert.equal("decide" in view, expected.status === "pending", `${name}: decide`);
       assert.equal("run" in view, expected.status === "approved", `${name}: run`);
@@ -158,33 +161,36 @@ describe("an approval's state", () => {
     }
   });
 
-  test("a decided row without decided_at is a broken row, not a state", () => {
-    assert.throws(() => approvalStateAt({ ...heldRow(), status: "approved" }, NOW), /decided_at/u);
+  test("a decided row without decided_at is a broken row, not a state", async () => {
+    const row: StoredApproval = { ...(await heldRow()), status: "approved" };
+    assert.throws(() => approvalStateAt(row, NOW), /decided_at/u);
   });
 
-  test("an app's row without the scope it asked with is a broken row, not a requester", () => {
-    assert.throws(
-      () => requesterOf({ ...heldRow(), requesterKind: "oauth", requesterScope: null }),
-      /requester_scope/u,
-    );
+  test("an app's row without the scope it asked with is a broken row, not a requester", async () => {
+    const row: StoredApproval = {
+      ...(await heldRow()),
+      requesterKind: "oauth",
+      requesterScope: null,
+    };
+    assert.throws(() => requesterOf(row), /requester_scope/u);
   });
 
-  test("a card never offers to run what its asker can no longer do, in approve's words", () => {
-    assert.deepEqual(
-      decideOf(approvalView(owner, heldRow(), NOW, "This API key has been revoked.")).approve,
-      { ok: false, reason: "Rename script can't make this change: This API key has been revoked." },
-    );
+  test("a card never offers to run what its asker can no longer do, in approve's words", async () => {
+    const view = await approvalView(owner, await heldRow(), NOW, "This API key has been revoked.");
+    assert.deepEqual(decideOf(view).approve, {
+      ok: false,
+      reason: "Rename script can't make this change: This API key has been revoked.",
+    });
   });
 
-  test("everyone reading an approval reads what it hits; a seal that won't open reads as none", () => {
-    const row = heldRow();
-    const targets = sealSecret("Acme; not found: 9", approvalTargetsAad(ORG, row.id));
-    assert.equal(
-      approvalView(member, { ...row, targets }, NOW, null).targets,
-      "Acme; not found: 9",
-    );
-    const elsewhere = sealSecret("Acme", approvalTargetsAad(ORG, randomUUID()));
-    assert.equal(approvalView(member, { ...row, targets: elsewhere }, NOW, null).targets, null);
+  test("everyone reading an approval reads what it hits; a seal that won't open reads as none", async () => {
+    const row = await heldRow();
+    const targets = await sealSecret("Acme; not found: 9", approvalTargetsAad(ORG, row.id));
+    const sealed = await approvalView(member, { ...row, targets }, NOW, null);
+    assert.equal(sealed.targets, "Acme; not found: 9");
+    const elsewhere = await sealSecret("Acme", approvalTargetsAad(ORG, randomUUID()));
+    const misplaced = await approvalView(member, { ...row, targets: elsewhere }, NOW, null);
+    assert.equal(misplaced.targets, null);
   });
 });
 
@@ -206,9 +212,9 @@ const shown = (expected: Expected) =>
   "ok" in expected ? expected : { ok: false, reason: expected.reason };
 
 describe("deciding an approval", () => {
-  test("approve and reject are offered exactly when they'd be accepted, in the words they refuse with", () => {
-    const renamed = heldRow();
-    const other = heldRow({ name: "Other" });
+  test("approve and reject are offered exactly when they'd be accepted, in the words they refuse with", async () => {
+    const renamed = await heldRow();
+    const other = await heldRow({ name: "Other" });
     const ok: Expected = { ok: true };
     const readBack: Expected = { code: "CONFLICT", reason: READ_BACK };
     const verdicts: [string, WorkspaceContext, StoredApproval, Expected, Expected][] = [
@@ -218,7 +224,7 @@ describe("deciding an approval", () => {
       [
         "an admin, on an owner's change",
         admin,
-        heldRow({ confirmName: "Rae's workspace" }, "workspace.delete"),
+        await heldRow({ confirmName: "Rae's workspace" }, "workspace.delete"),
         {
           code: "FORBIDDEN",
           reason: "You can't approve this change. Only a workspace owner can do this.",
@@ -228,7 +234,7 @@ describe("deciding an approval", () => {
       [
         "a change agents can no longer make",
         owner,
-        heldRow({}, "gone.nowhere"),
+        await heldRow({}, "gone.nowhere"),
         { code: "CONFLICT", reason: "Agents can no longer make this change, so it can't run." },
         ok,
       ],
@@ -252,7 +258,10 @@ describe("deciding an approval", () => {
         owner,
         {
           ...renamed,
-          input: sealSecret(JSON.stringify({ name: "Swapped" }), approvalInputAad(ORG, renamed.id)),
+          input: await sealSecret(
+            JSON.stringify({ name: "Swapped" }),
+            approvalInputAad(ORG, renamed.id),
+          ),
         },
         readBack,
         ok,
@@ -275,28 +284,28 @@ describe("deciding an approval", () => {
       ],
     ];
     for (const [name, reader, row, approve, reject] of verdicts) {
-      const verdict = approvability(reader, row);
+      const verdict = await approvability(reader, row);
       assert.deepEqual(
         verdict.ok ? { ok: true } : { code: verdict.code, reason: verdict.reason },
         approve,
         name,
       );
       assert.deepEqual(
-        decideOf(approvalView(reader, row, NOW, null)),
+        decideOf(await approvalView(reader, row, NOW, null)),
         { approve: shown(approve), reject: shown(reject) },
         name,
       );
     }
   });
 
-  test("only the credential that asked reads what it answered; everyone reads its outcome", () => {
-    const byKey = answeredRow({});
-    const byApp = answeredRow({
+  test("only the credential that asked reads what it answered; everyone reads its outcome", async () => {
+    const byKey = await answeredRow({});
+    const byApp = await answeredRow({
       requesterId: "consent-1",
       requesterKind: "oauth",
       requesterScope: "admin",
     });
-    const byAgent = answeredRow({
+    const byAgent = await answeredRow({
       agentSessionId: "session-1",
       requesterId: "user-Rae",
       requesterKind: "agent",
@@ -327,7 +336,7 @@ describe("deciding an approval", () => {
       ["another session of the same person", copilot("session-2"), byAgent, anyoneElse],
     ];
     for (const [name, reader, row, expected] of readers) {
-      assert.deepEqual(runOf(approvalView(reader, row, NOW, null)), expected, name);
+      assert.deepEqual(runOf(await approvalView(reader, row, NOW, null)), expected, name);
     }
   });
 });

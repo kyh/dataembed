@@ -58,13 +58,13 @@ after(async () => {
 });
 
 describe("a source's health verdict", () => {
-  test("a source just connected is ok", () => {
-    assert.deepEqual(healthOf(rowOf(), NOW), { state: "ok" });
+  test("a source just connected is ok", async () => {
+    assert.deepEqual(await healthOf(rowOf(), NOW), { state: "ok" });
   });
 
-  test("a failed check says when, why and what kind", () => {
+  test("a failed check says when, why and what kind", async () => {
     const row = rowOf({ connectionError: "Wrong password.", connectionErrorKind: "auth" });
-    assert.deepEqual(healthOf(row, NOW), {
+    assert.deepEqual(await healthOf(row, NOW), {
       at: BORN.toISOString(),
       kind: "auth",
       message: "Wrong password.",
@@ -72,9 +72,9 @@ describe("a source's health verdict", () => {
     });
   });
 
-  test("a claim is syncing until its lease runs out, then the last outcome shows", () => {
+  test("a claim is syncing until its lease runs out, then the last outcome shows", async () => {
     const claimed = minutesBefore(1);
-    assert.deepEqual(healthOf(rowOf({ syncClaimedAt: claimed }), NOW), {
+    assert.deepEqual(await healthOf(rowOf({ syncClaimedAt: claimed }), NOW), {
       since: claimed.toISOString(),
       state: "syncing",
     });
@@ -84,29 +84,27 @@ describe("a source's health verdict", () => {
       syncError: "Its tables couldn't be read.",
       syncFailedAt: failedAt,
     });
-    assert.deepEqual(healthOf(crashed, NOW), {
+    assert.deepEqual(await healthOf(crashed, NOW), {
       at: failedAt.toISOString(),
       message: "Its tables couldn't be read.",
       state: "sync_failed",
     });
   });
 
-  test("the worst cause shows first", () => {
+  test("the worst cause shows first", async () => {
     const causes: Partial<DataSourceRow>[] = [
       { secrets: "no longer opens" },
       { connectionError: "Refused.", connectionErrorKind: "unreachable" },
       { syncClaimedAt: minutesBefore(1) },
       { syncError: "Its tables couldn't be read.", syncFailedAt: minutesBefore(2) },
     ];
-    const states = causes.map(
-      (_, index) => healthOf(rowOf(Object.assign({}, ...causes.slice(index))), NOW).state,
+    const verdicts = await Promise.all(
+      causes.map((_, index) => healthOf(rowOf(Object.assign({}, ...causes.slice(index))), NOW)),
     );
-    assert.deepEqual(states, [
-      "credentials_unreadable",
-      "connection_failed",
-      "syncing",
-      "sync_failed",
-    ]);
+    assert.deepEqual(
+      verdicts.map((health) => health.state),
+      ["credentials_unreadable", "connection_failed", "syncing", "sync_failed"],
+    );
   });
 });
 
@@ -121,7 +119,7 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
   };
 
   const stateNow = async () => {
-    const health = healthOf(await stored());
+    const health = await healthOf(await stored());
     return health.state;
   };
 

@@ -151,8 +151,8 @@ export const recordHealth = async (
 };
 
 /** The worst cause first. A claim older than the lease is a crashed sync's, so it no longer counts. */
-export const healthOf = (row: DataSourceRow, now = new Date()): SourceHealth => {
-  if (!canOpenSecrets(row)) {
+export const healthOf = async (row: DataSourceRow, now = new Date()): Promise<SourceHealth> => {
+  if (!(await canOpenSecrets(row))) {
     return { state: "credentials_unreadable" };
   }
   if (row.connectionError !== null && row.connectionErrorKind !== null) {

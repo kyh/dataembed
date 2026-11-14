@@ -31,7 +31,8 @@ export const runSqlQuery = async (
 ): Promise<SqlResult> => {
   const row = await requireDataSourceRef(db, workspace.organizationId, input.dataSource);
   try {
-    return await openSource(row).sql(input.sql, {
+    const handle = await openSource(row);
+    return await handle.sql(input.sql, {
       rowCap: input.limit,
       timeoutMs: SQL_STATEMENT_TIMEOUT_MS,
     });

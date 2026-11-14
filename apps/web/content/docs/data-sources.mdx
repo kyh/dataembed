@@ -79,7 +79,7 @@ A source shows its state, each failure with its fix: **Connected**, **Syncing**,
 
 Only **configuration and activity**, never your rows:
 
-- the connection (host, port, database, user, schemas, encryption, CA, access) and the **password, encrypted** with AES-256-GCM, never sent back;
+- the connection (host, port, database, user, schemas, encryption, CA, access) and the **password, encrypted** with XChaCha20-Poly1305, never sent back;
 - the objects and fields it read from your tables, and their settings (labels, icons, options, hidden);
 - views, page layouts and plugins;
 - the **activity log**: each change made through Dataembed, with the values before and after, cleared after 90 days.

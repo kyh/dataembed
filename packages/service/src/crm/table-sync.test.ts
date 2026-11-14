@@ -124,7 +124,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     const stored = await db.query.dataSource.findFirst({ where: { id: dataSourceId } });
     assert.equal("password" in (stored?.connection ?? {}), false);
     if (password !== "") {
-      assert.match(stored?.secrets ?? "", /^v1\./u);
+      assert.match(stored?.secrets ?? "", /^\$ba\$1\$/u);
       assert.equal(stored?.secrets?.includes(password), false);
     }
   });

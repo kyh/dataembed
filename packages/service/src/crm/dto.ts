@@ -89,16 +89,16 @@ export const toView = (
  * `connection: false` (members) nulls where it connects, keeping what it is and how it's doing.
  * The sample's connection is dataembed's, so it is null for everyone.
  */
-export const toDataSource = (
+export const toDataSource = async (
   row: DataSourceRow,
   counts: { objects: number },
   { connection }: { connection: boolean },
-): DataSource => ({
+): Promise<DataSource> => ({
   accessMode: row.accessMode,
   checkedAt: row.checkedAt.toISOString(),
   connection: connection && row.sampleBuiltAt === null ? connectionOfStored(row.connection) : null,
   createdAt: row.createdAt.toISOString(),
-  health: healthOf(row),
+  health: await healthOf(row),
   id: row.id,
   introspectedAt: row.introspectedAt?.toISOString() ?? null,
   name: row.name,

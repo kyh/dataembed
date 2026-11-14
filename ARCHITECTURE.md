@@ -61,8 +61,13 @@ fails when a second push would change anything.
   members, invitations, `rate_limit`, `apikey` (the api-key plugin's, sha256 only), the `oauth_*`
   tables.
 
-Credentials we must read back are AES-256-GCM envelopes bound to their row
-(`crypto/secret-box.ts`), keyed by `DATA_ENCRYPTION_KEY`, else derived from the auth secret.
+Credentials we must read back, and an approval's input, targets and answer, are sealed with
+better-auth's `symmetricEncrypt` (`crypto/secret-box.ts`): XChaCha20-Poly1305 in its versioned
+`$ba$<version>$` envelope. The sealed payload names its row, and opening refuses any other. The
+key is `DATA_ENCRYPTION_KEY`, else derived from the auth secret; listing versions
+(`2:<new>,1:<old>`) rotates it, the first sealing and every one opening. A secret under a version
+no longer listed, or in any other format, is refused: a source's password is entered again, and a
+pending approval can't run.
 
 ## The contract
 

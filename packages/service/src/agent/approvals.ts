@@ -147,7 +147,9 @@ export const listApprovals = async (workspace: WorkspaceContext, status?: Approv
     .limit(LIST_LIMIT);
   const gone = await askersGone(rows, now);
   return {
-    approvals: rows.map((row, at) => approvalView(workspace, row, now, gone[at] ?? null)),
+    approvals: await Promise.all(
+      rows.map((row, at) => approvalView(workspace, row, now, gone[at] ?? null)),
+    ),
   };
 };
 
@@ -155,7 +157,7 @@ export const getApproval = async (workspace: WorkspaceContext, approvalId: strin
   const now = new Date();
   const row = await loadApproval(workspace.organizationId, approvalId);
   const [gone = null] = await askersGone([row], now);
-  return { approval: approvalView(workspace, row, now, gone) };
+  return { approval: await approvalView(workspace, row, now, gone) };
 };
 
 /** Refuses one no longer waiting, in the words its state gives. */
@@ -209,7 +211,7 @@ const runApproved = async (
   const [replay] = await Promise.allSettled([
     call(procedure, { ...own, workspace: workspaceSlug }, { context }),
   ]);
-  return ranOf(row, replay);
+  return await ranOf(row, replay);
 };
 
 /** Null without `always`; refused once our agent's session is gone, as approve would be. */
@@ -234,7 +236,7 @@ export const approveApproval = async (
 ) => {
   const now = new Date();
   const row = await loadPending(workspace, approvalId, now);
-  const approvable = approvability(workspace, row);
+  const approvable = await approvability(workspace, row);
   if (!approvable.ok) {
     throw refusalError(approvable);
   }
@@ -260,7 +262,7 @@ export const approveApproval = async (
   );
   await recordRun(row, ran);
   const decided = { at: now, byName: workspace.actor.name };
-  return { approval: approvedView(workspace, row, decided, ran) };
+  return { approval: await approvedView(workspace, row, decided, ran) };
 };
 
 export const rejectApproval = async (workspace: WorkspaceContext, approvalId: string) => {
@@ -271,5 +273,5 @@ export const rejectApproval = async (workspace: WorkspaceContext, approvalId: st
     throw refusalError(rejectable);
   }
   await claimOrRefuse(db, row, "rejected", workspace.userId, now);
-  return { approval: rejectedView(row, { at: now, byName: workspace.actor.name }) };
+  return { approval: await rejectedView(row, { at: now, byName: workspace.actor.name }) };
 };

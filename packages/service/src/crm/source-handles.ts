@@ -33,20 +33,20 @@ export const dataSourceSecretAad = (organizationId: string, dataSourceId: string
 
 export const cacheKeyOf = (row: DataSourceRow) => `${row.id}:${row.secretVersion}`;
 
-const credentialsOf = (row: DataSourceRow): JsonObject =>
+const credentialsOf = async (row: DataSourceRow): Promise<JsonObject> =>
   row.secrets === null
     ? {}
     : jsonObjectSchema.parse(
-        JSON.parse(openSecret(row.secrets, dataSourceSecretAad(row.organizationId, row.id))),
+        JSON.parse(await openSecret(row.secrets, dataSourceSecretAad(row.organizationId, row.id))),
       );
 
-export const openSourceHandle = (
+export const openSourceHandle = async (
   row: DataSourceRow,
   onSchemaMismatch?: () => void,
-): SourceHandle => {
+): Promise<SourceHandle> => {
   let credentials: JsonObject;
   try {
-    credentials = credentialsOf(row);
+    credentials = await credentialsOf(row);
   } catch (error) {
     throw toClientError(error);
   }
@@ -61,9 +61,9 @@ export const openSourceHandle = (
   );
 };
 
-export const canOpenSecrets = (row: DataSourceRow) => {
+export const canOpenSecrets = async (row: DataSourceRow) => {
   try {
-    credentialsOf(row);
+    await credentialsOf(row);
     return true;
   } catch (error) {
     if (error instanceof SecretBoxError) {

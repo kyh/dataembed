@@ -2,79 +2,91 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { describe, test } from "node:test";
 
+import { symmetricEncrypt } from "better-auth/crypto";
+
 import { hkdfSecret } from "./derive-secret";
 import { createSecretBox, SecretBoxError } from "./secret-box";
 
-const explicitKey = randomBytes(32).toString("base64");
+const newKey = () => randomBytes(32).toString("base64");
+const explicitKey = newKey();
 const authSecret = "test-auth-secret-with-enough-entropy";
 const aad = "org_1:data_source:00000000-0000-4000-8000-000000000001";
 
-const tamper = (envelope: string, index: number) => {
-  const parts = envelope.split(".");
-  const part = parts[index] ?? "";
-  const bytes = Buffer.from(part, "base64url");
-  bytes[0] = (bytes[0] ?? 0) === 0 ? 1 : 0;
-  parts[index] = bytes.toString("base64url");
-  return parts.join(".");
-};
+const boxOf = (dataEncryptionKey: string) =>
+  createSecretBox({ authSecret: undefined, dataEncryptionKey });
+
+const part = (bytes: number) => randomBytes(bytes).toString("base64url");
+
+/** The AES-256-GCM layout sealed before better-auth's: `v1.<kid>.<iv>.<tag>.<ct>`. */
+const oldEnvelope = ["v1", part(6), part(12), part(16), part(24)].join(".");
 
 describe("secret box", () => {
-  const box = createSecretBox({ authSecret: undefined, dataEncryptionKey: explicitKey });
+  const box = boxOf(explicitKey);
 
-  test("round-trips text, including empty and non-ASCII", () => {
+  test("round-trips text, including empty and non-ASCII", async () => {
     for (const plaintext of ["hunter2", "", "pässwörd 🔑", "x".repeat(5000)]) {
-      assert.equal(box.open(box.seal(plaintext, aad), aad), plaintext);
+      assert.equal(await box.open(await box.seal(plaintext, aad), aad), plaintext);
     }
   });
 
-  test("produces v1.<kid>.<iv>.<tag>.<ct> with a fresh IV each time", () => {
-    const first = box.seal("same", aad);
-    const second = box.seal("same", aad);
-    assert.notEqual(first, second);
-    const [version, kid, iv, tag] = first.split(".");
-    assert.equal(first.split(".").length, 5);
-    assert.equal(version, "v1");
-    assert.equal(kid?.length, 8);
-    assert.equal(Buffer.from(iv ?? "", "base64url").length, 12);
-    assert.equal(Buffer.from(tag ?? "", "base64url").length, 16);
+  test("seals in better-auth's versioned envelope, never the same twice", async () => {
+    const first = await box.seal("same", aad);
+    assert.match(first, /^\$ba\$1\$[\da-f]+$/u);
+    assert.notEqual(first, await box.seal("same", aad));
   });
 
-  test("rejects a tampered IV, tag or ciphertext", () => {
-    const envelope = box.seal("secret value", aad);
-    for (const index of [2, 3, 4]) {
-      assert.throws(() => box.open(tamper(envelope, index), aad), SecretBoxError);
+  test("rejects a tampered ciphertext", async () => {
+    const envelope = await box.seal("secret value", aad);
+    const flipped = envelope.at(-1) === "0" ? "1" : "0";
+    await assert.rejects(box.open(`${envelope.slice(0, -1)}${flipped}`, aad), SecretBoxError);
+  });
+
+  test("opens only where it was sealed", async () => {
+    const envelope = await box.seal("secret value", aad);
+    await assert.rejects(box.open(envelope, `${aad}x`), SecretBoxError);
+    await assert.rejects(box.open(envelope, "org_2:data_source:other"), SecretBoxError);
+  });
+
+  test("requires additional authenticated data", async () => {
+    await assert.rejects(box.seal("x", ""), SecretBoxError);
+    await assert.rejects(box.open(await box.seal("x", aad), ""), SecretBoxError);
+  });
+
+  test("refuses the old format, unknown envelopes and payloads it didn't seal", async () => {
+    const notOurs = await symmetricEncrypt({
+      data: "a bare token",
+      key: { currentVersion: 1, keys: new Map([[1, explicitKey]]) },
+    });
+    for (const envelope of [oldEnvelope, "", "$ba$1$zz", "$ba$x$00", "deadbeef", notOurs]) {
+      await assert.rejects(box.open(envelope, aad), SecretBoxError, envelope);
     }
   });
 
-  test("rejects the wrong additional authenticated data", () => {
-    const envelope = box.seal("secret value", aad);
-    assert.throws(() => box.open(envelope, `${aad}x`), SecretBoxError);
-    assert.throws(() => box.open(envelope, "org_2:data_source:other"), SecretBoxError);
-  });
-
-  test("requires additional authenticated data", () => {
-    assert.throws(() => box.seal("x", ""), SecretBoxError);
-  });
-
-  test("rejects malformed envelopes", () => {
-    for (const envelope of ["", "v1.a.b.c", "v2.a.b.c.d", "v1.kid.!!.tag.ct", "v1.a.b.c.d.e"]) {
-      assert.throws(() => box.open(envelope, aad), SecretBoxError);
-    }
-  });
-
-  test("falls back to a key derived from BETTER_AUTH_SECRET", () => {
+  test("falls back to a key derived from BETTER_AUTH_SECRET", async () => {
     const derived = createSecretBox({ authSecret, dataEncryptionKey: undefined });
-    assert.equal(derived.open(derived.seal("pw", aad), aad), "pw");
+    assert.equal(await derived.open(await derived.seal("pw", aad), aad), "pw");
   });
 
-  test("with DATA_ENCRYPTION_KEY set, it is the only key: the derived one opens nothing", () => {
+  test("with DATA_ENCRYPTION_KEY set, it is the only key: the derived one opens nothing", async () => {
     const derived = createSecretBox({ authSecret, dataEncryptionKey: undefined });
     const both = createSecretBox({ authSecret, dataEncryptionKey: explicitKey });
-    const sealedBefore = derived.seal("before the key was set", aad);
-    assert.throws(() => both.open(sealedBefore, aad), /no longer configured/u);
-    const fresh = both.seal("fresh", aad);
-    assert.equal(box.open(fresh, aad), "fresh", "the auth secret plays no part");
-    assert.throws(() => derived.open(fresh, aad), /no longer configured/u);
+    await assert.rejects(both.open(await derived.seal("before", aad), aad), SecretBoxError);
+    const fresh = await both.seal("fresh", aad);
+    assert.equal(await box.open(fresh, aad), "fresh", "the auth secret plays no part");
+    await assert.rejects(derived.open(fresh, aad), SecretBoxError);
+  });
+
+  test("rotates: the first version seals, the rest still open, a retired one opens nothing", async () => {
+    const newer = newKey();
+    const before = await box.seal("before", aad);
+    const rotated = boxOf(`2:${newer}, 1:${explicitKey}`);
+    assert.equal(await rotated.open(before, aad), "before");
+    const after = await rotated.seal("after", aad);
+    assert.match(after, /^\$ba\$2\$/u);
+    await assert.rejects(box.open(after, aad), SecretBoxError);
+    const retired = boxOf(`2:${newer}`);
+    assert.equal(await retired.open(after, aad), "after");
+    await assert.rejects(retired.open(before, aad), SecretBoxError);
   });
 
   test("rejects a missing or malformed key", () => {
@@ -82,18 +94,16 @@ describe("secret box", () => {
       () => createSecretBox({ authSecret: undefined, dataEncryptionKey: undefined }),
       SecretBoxError,
     );
-    assert.throws(
-      () => createSecretBox({ authSecret: undefined, dataEncryptionKey: "too-short" }),
-      /32 random bytes/u,
-    );
-    assert.throws(
-      () =>
-        createSecretBox({
-          authSecret: undefined,
-          dataEncryptionKey: randomBytes(16).toString("base64"),
-        }),
-      /32 random bytes/u,
-    );
+    for (const malformed of [
+      "too-short",
+      randomBytes(16).toString("base64"),
+      `2:${newKey()},2:${newKey()}`,
+      `x:${newKey()}`,
+      `2:${newKey()},${newKey()}`,
+      `2:${newKey()},1:too-short`,
+    ]) {
+      assert.throws(() => boxOf(malformed), /32 random bytes/u, malformed);
+    }
   });
 });
 

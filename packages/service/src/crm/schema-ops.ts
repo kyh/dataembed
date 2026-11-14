@@ -401,7 +401,8 @@ export const applySchemaChange = async (
     throw forbidden(refusal);
   }
   try {
-    await openSource(plan.source).applySchema(plan.statements);
+    const handle = await openSource(plan.source);
+    await handle.applySchema(plan.statements);
   } catch (error) {
     throw postgresErrorOf(error, DUPLICATES) === null ? error : alreadyThere(plan);
   }

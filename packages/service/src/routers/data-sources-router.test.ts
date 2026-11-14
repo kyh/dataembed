@@ -71,7 +71,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     });
     assert.ok(row.secrets);
     assert.deepEqual(
-      JSON.parse(openSecret(row.secrets, dataSourceSecretAad(row.organizationId, row.id))),
+      JSON.parse(await openSecret(row.secrets, dataSourceSecretAad(row.organizationId, row.id))),
       { password: connection.password },
     );
   });

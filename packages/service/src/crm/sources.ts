@@ -10,18 +10,18 @@ import { cacheKeyOf, dataSourceSecretAad, openSourceHandle } from "./source-hand
 import { resyncSoon } from "./table-sync";
 
 /** A statement naming a vanished table or column resyncs the source after the response, throttled. */
-export const openSource = (row: DataSourceRow): SourceHandle =>
+export const openSource = (row: DataSourceRow): Promise<SourceHandle> =>
   openSourceHandle(row, () => {
     resyncSoon(row);
   });
 
-export const sealSecrets = (credentials: JsonObject, organizationId: string, id: string) => {
+export const sealSecrets = async (credentials: JsonObject, organizationId: string, id: string) => {
   const kept = Object.entries(credentials).filter(([, value]) => value !== "" && value !== null);
   if (kept.length === 0) {
     return null;
   }
   try {
-    return sealSecret(
+    return await sealSecret(
       JSON.stringify(Object.fromEntries(kept)),
       dataSourceSecretAad(organizationId, id),
     );

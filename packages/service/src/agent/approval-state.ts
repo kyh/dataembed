@@ -183,9 +183,9 @@ export const requesterRefusal = (row: Pick<StoredApproval, "requesterLabel">, wh
 /** Why the credential that asked can no longer act (revoked, ended), or null while it can. */
 export type AskerGone = string | null;
 
-const storedInput = (row: Pick<StoredApproval, "id" | "input" | "organizationId">) => {
+const storedInput = async (row: Pick<StoredApproval, "id" | "input" | "organizationId">) => {
   try {
-    const text = openSecret(row.input, approvalInputAad(row.organizationId, row.id));
+    const text = await openSecret(row.input, approvalInputAad(row.organizationId, row.id));
     return jsonObjectSchema.safeParse(JSON.parse(text)).data ?? null;
   } catch {
     return null;
@@ -197,8 +197,8 @@ interface Held {
   tool: AgentToolInfo | undefined;
 }
 
-const heldIn = (row: StoredApproval): Held => ({
-  input: storedInput(row),
+const heldIn = async (row: StoredApproval): Promise<Held> => ({
+  input: await storedInput(row),
   tool: agentToolAt(row.procedure),
 });
 
@@ -259,8 +259,8 @@ const approvabilityOf = (
  * Whether `reader` may approve `row` as far as anything but the database can tell: what approve
  * refuses with. Only the requester's access now (approve reads it next) and a lost race remain.
  */
-export const approvability = (reader: WorkspaceContext, row: StoredApproval) =>
-  approvabilityOf(reader, row, heldIn(row), null);
+export const approvability = async (reader: WorkspaceContext, row: StoredApproval) =>
+  approvabilityOf(reader, row, await heldIn(row), null);
 
 export const rejectability = (reader: WorkspaceContext): Verdict<object> => {
   const decider = deciderRefusal(reader, REJECT_ACCESS, "reject changes agents ask for");
@@ -297,17 +297,17 @@ const askedBy = ({ actor, agentSession }: WorkspaceContext, row: StoredApproval)
   }
 };
 
-const succeeded = (
+const succeeded = async (
   reader: WorkspaceContext,
   row: StoredApproval,
   { outcome, sealed }: { outcome: string | null; sealed: JsonValue },
-): Extract<ApprovalRun, { state: "succeeded" }> => {
+): Promise<Extract<ApprovalRun, { state: "succeeded" }>> => {
   if (!isText(sealed) || !askedBy(reader, row)) {
     return { outcome, state: "succeeded" };
   }
   try {
     const result: JsonValue = JSON.parse(
-      openSecret(sealed, approvalResultAad(row.organizationId, row.id)),
+      await openSecret(sealed, approvalResultAad(row.organizationId, row.id)),
     );
     return { outcome, result, state: "succeeded" };
   } catch {
@@ -315,18 +315,18 @@ const succeeded = (
   }
 };
 
-const targetsIn = (row: StoredApproval) => {
+const targetsIn = async (row: StoredApproval) => {
   if (row.targets === null) {
     return null;
   }
   try {
-    return openSecret(row.targets, approvalTargetsAad(row.organizationId, row.id));
+    return await openSecret(row.targets, approvalTargetsAad(row.organizationId, row.id));
   } catch {
     return null;
   }
 };
 
-const askedFields = (row: StoredApproval, { input, tool }: Held) => ({
+const askedFields = async (row: StoredApproval, { input, tool }: Held) => ({
   agentSessionId: row.agentSessionId,
   createdAt: row.createdAt.toISOString(),
   id: row.id,
@@ -334,7 +334,7 @@ const askedFields = (row: StoredApproval, { input, tool }: Held) => ({
   procedure: row.procedure,
   requester: { kind: row.requesterKind, label: row.requesterLabel },
   summary: row.summary,
-  targets: targetsIn(row),
+  targets: await targetsIn(row),
 });
 
 interface Decided {
@@ -348,15 +348,15 @@ const decidedFields = ({ at, byName }: Decided) => ({
 });
 
 /** `askerGone`: read for a pending approval, so its card never offers what approve would refuse. */
-export const approvalView = (
+export const approvalView = async (
   reader: WorkspaceContext,
   row: StoredApproval,
   now: Date,
   askerGone: AskerGone,
-): Approval => {
+): Promise<Approval> => {
   const state = approvalStateAt(row, now);
-  const held = heldIn(row);
-  const asked = askedFields(row, held);
+  const held = await heldIn(row);
+  const asked = await askedFields(row, held);
   switch (state.status) {
     case "pending": {
       return {
@@ -385,7 +385,7 @@ export const approvalView = (
         ...asked,
         ...decidedFields({ at: state.decidedAt, byName: row.decidedByName }),
         byAllowance: row.byAllowance,
-        run: run.state === "succeeded" ? succeeded(reader, row, run) : run,
+        run: run.state === "succeeded" ? await succeeded(reader, row, run) : run,
         status: "approved",
       };
     }
@@ -396,21 +396,24 @@ export const approvalView = (
 };
 
 /** A person's approval, built from what ran, not read back: deleting the workspace takes it too. */
-export const approvedView = (
+export const approvedView = async (
   reader: WorkspaceContext,
   row: StoredApproval,
   decided: Decided,
   ran: Ran,
-): RanApproval => ({
-  ...askedFields(row, heldIn(row)),
+): Promise<RanApproval> => ({
+  ...(await askedFields(row, await heldIn(row))),
   ...decidedFields(decided),
   byAllowance: false,
-  run: ran.state === "succeeded" ? succeeded(reader, row, ran) : ran,
+  run: ran.state === "succeeded" ? await succeeded(reader, row, ran) : ran,
   status: "approved",
 });
 
-export const rejectedView = (row: StoredApproval, decided: Decided): RejectedApproval => ({
-  ...askedFields(row, heldIn(row)),
+export const rejectedView = async (
+  row: StoredApproval,
+  decided: Decided,
+): Promise<RejectedApproval> => ({
+  ...(await askedFields(row, await heldIn(row))),
   ...decidedFields(decided),
   status: "rejected",
 });

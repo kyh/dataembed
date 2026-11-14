@@ -151,10 +151,10 @@ interface RunningApproval {
 }
 
 /** Its answer can carry a secret (a minted key), so it's sealed for the one that asked. */
-export const ranOf = (
+export const ranOf = async (
   { id, organizationId, procedure }: RunningApproval,
   settled: PromiseSettledResult<unknown>,
-): Ran => {
+): Promise<Ran> => {
   if (settled.status === "rejected") {
     if (settled.reason instanceof ORPCError) {
       return { error: settled.reason.message, state: "failed" };
@@ -163,7 +163,7 @@ export const ranOf = (
     return { error: "It failed unexpectedly.", state: "failed" };
   }
   // Apart from the call: the change ran, so a fault sealing its answer mustn't record it as failed.
-  const sealed = sealSecret(
+  const sealed = await sealSecret(
     JSON.stringify(settled.value) ?? "null",
     approvalResultAad(organizationId, id),
   );
@@ -205,7 +205,7 @@ const runAllowed = async <T extends { output: unknown }>(
   const running = started(run);
   const [settled] = await Promise.allSettled([outputOf(running)]);
   try {
-    await recordRun(approval, ranOf(approval, settled));
+    await recordRun(approval, await ranOf(approval, settled));
   } catch (error) {
     console.error("[approvals] an allowed change went unrecorded", error);
   }
@@ -258,7 +258,7 @@ export const holdForApproval = async <T extends { output: unknown }>(
   const asked = {
     agentSessionId: requester.agentSessionId,
     id,
-    input: sealSecret(JSON.stringify(own), approvalInputAad(organizationId, id)),
+    input: await sealSecret(JSON.stringify(own), approvalInputAad(organizationId, id)),
     inputHash,
     organizationId,
     procedure,
@@ -267,7 +267,8 @@ export const holdForApproval = async <T extends { output: unknown }>(
     requesterLabel: requester.label,
     requesterScope: requester.scope,
     summary,
-    targets: targets === null ? null : sealSecret(targets, approvalTargetsAad(organizationId, id)),
+    targets:
+      targets === null ? null : await sealSecret(targets, approvalTargetsAad(organizationId, id)),
   };
   if (allowance) {
     await db.insert(pendingApproval).values({

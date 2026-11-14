@@ -115,7 +115,8 @@ const scanKey = async (
   timeoutMessage: () => string,
 ): Promise<KeyCheck> => {
   try {
-    return await openSource(source).reader.checkKey(binding, columns);
+    const handle = await openSource(source);
+    return await handle.reader.checkKey(binding, columns);
   } catch (error) {
     if (error instanceof DataSourceError && error.code === "timeout") {
       throw new ORPCError("GATEWAY_TIMEOUT", { cause: error, message: timeoutMessage() });

@@ -56,7 +56,8 @@ interface ImportTable extends Omit<IntrospectedTableDetail, "columns"> {
 export const tableKey = (schema: string, table: string) => `${schema}\u0000${table}`;
 
 const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
-  const tables = await openSourceHandle(source).reader.introspect(source.schemas);
+  const handle = await openSourceHandle(source);
+  const tables = await handle.reader.introspect(source.schemas);
   return tables.map((table) => ({
     ...table,
     columns: table.columns.map((column) => ({
