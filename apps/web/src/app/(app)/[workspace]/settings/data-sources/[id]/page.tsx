@@ -4,10 +4,18 @@ import { dataSourceSettingsHref, settingsHref } from "@repo/contract/workspace/w
 import { requireMember } from "@/auth/require-member";
 import { FailureState } from "@/components/app/error-state";
 import { DataSourceDetail } from "@/components/data-sources/data-source-detail";
-import { fetchRead, HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { titleFromRead } from "@/lib/page-metadata";
+import { fetchQuery, fetchRead, HydrateClient, orpc, prefetch } from "@/orpc/server";
 
-export const metadata: Metadata = {
-  title: "Data source",
+export const generateMetadata = async ({
+  params,
+}: PageProps<"/[workspace]/settings/data-sources/[id]">): Promise<Metadata> => {
+  const { id, workspace } = await params;
+  return titleFromRead(
+    () => fetchQuery(orpc.dataSources.get.queryOptions({ input: { dataSource: id, workspace } })),
+    ({ dataSource }) => dataSource.name,
+    "Data source",
+  );
 };
 
 const Page = async ({ params }: PageProps<"/[workspace]/settings/data-sources/[id]">) => {

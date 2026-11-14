@@ -173,6 +173,24 @@ const assertEntryRedirects = async (person: Person) => {
   assert.notEqual(workspaceOfPath(to), null, `${APP_ENTRY_PATH} leads to a workspace, not ${to}`);
 };
 
+/** A page of one object, record or plugin is titled by it, so its tabs and history tell apart. */
+const assertTitledByWhatTheyShow = async (run: Run) => {
+  const { slug } = run.shared;
+  const { close, page } = await open(run, run.owner, `/${slug}/objects/companies`);
+  const globex = await gridRowId(page, "Globex");
+  await close();
+  const titles = [
+    { path: `/${slug}/objects/companies`, title: "Companies" },
+    { path: `/${slug}/objects/companies/${globex}`, title: "Globex" },
+    { path: objectSettingsHref(slug, "companies"), title: "Companies settings" },
+    { path: pluginSettingsHref(slug, "web-search"), title: "Web search plugin" },
+  ];
+  for (const { path, title } of titles) {
+    const html = await serverHtml(run.owner, path);
+    assert.ok(html.includes(`<title>${title} | Dataembed</title>`), `${path} is titled ${title}`);
+  }
+};
+
 export const consoleIconsHydration: Check = {
   id: 14,
   run: async (run) => {
@@ -186,6 +204,7 @@ export const consoleIconsHydration: Check = {
     await assertLandingNamesDeployment(run);
     await assertEntryRedirects(run.owner);
     await assertEntryRedirects(run.member);
+    await assertTitledByWhatTheyShow(run);
 
     await assertGatedControls(run, run.owner);
     await assertGatedControls(run, run.member);

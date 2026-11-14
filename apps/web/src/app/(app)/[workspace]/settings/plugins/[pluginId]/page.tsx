@@ -3,12 +3,20 @@ import { pluginSettingsHref, settingsHref } from "@repo/contract/workspace/works
 
 import { requireMember } from "@/auth/require-member";
 import { FailureState } from "@/components/app/error-state";
-import { fetchRead, HydrateClient, orpc } from "@/orpc/server";
+import { titleFromRead } from "@/lib/page-metadata";
+import { fetchQuery, fetchRead, HydrateClient, orpc } from "@/orpc/server";
 
 import { PluginDetail } from "../_components/plugin-detail";
 
-export const metadata: Metadata = {
-  title: "Plugin",
+export const generateMetadata = async ({
+  params,
+}: PageProps<"/[workspace]/settings/plugins/[pluginId]">): Promise<Metadata> => {
+  const { pluginId, workspace } = await params;
+  return titleFromRead(
+    () => fetchQuery(orpc.plugins.get.queryOptions({ input: { pluginId, workspace } })),
+    ({ plugin }) => `${plugin.name} plugin`,
+    "Plugin",
+  );
 };
 
 const Page = async ({ params }: PageProps<"/[workspace]/settings/plugins/[pluginId]">) => {

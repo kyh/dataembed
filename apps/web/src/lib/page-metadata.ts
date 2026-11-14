@@ -70,5 +70,22 @@ export const pageMetadata = ({
   };
 };
 
+/**
+ * A per-viewer page's title from its own read, which the request's query client shares with the
+ * page. The read is access-checked as the page's is, and any failure keeps `fallback`: a tab never
+ * names what its viewer may not read, and a title never fails the page.
+ */
+export const titleFromRead = async <T>(
+  read: () => Promise<T>,
+  title: (data: T) => string,
+  fallback: string,
+): Promise<Metadata> => {
+  try {
+    return { title: title(await read()) };
+  } catch {
+    return { title: fallback };
+  }
+};
+
 /** For auth, dashboard and per-viewer pages: never in a search index. */
 export const noIndex: Metadata["robots"] = { follow: false, index: false };

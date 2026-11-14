@@ -5,10 +5,18 @@ import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { requireMember } from "@/auth/require-member";
 import { backHome, FailureState } from "@/components/app/error-state";
 import { RecordsView, RecordsViewSkeleton } from "@/components/records/records-view";
-import { fetchRead, HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { titleFromRead } from "@/lib/page-metadata";
+import { fetchQuery, fetchRead, HydrateClient, orpc, prefetch } from "@/orpc/server";
 
-export const metadata: Metadata = {
-  title: "Records",
+export const generateMetadata = async ({
+  params,
+}: PageProps<"/[workspace]/objects/[slug]">): Promise<Metadata> => {
+  const { slug, workspace } = await params;
+  return titleFromRead(
+    () => fetchQuery(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
+    ({ object }) => object.labelPlural,
+    "Records",
+  );
 };
 
 // The slug is URL data and the records are per-viewer, so the gate, the prefetch and the grid

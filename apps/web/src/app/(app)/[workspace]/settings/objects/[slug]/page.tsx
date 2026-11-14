@@ -4,10 +4,18 @@ import { objectSettingsHref, settingsHref } from "@repo/contract/workspace/works
 import { requireMember } from "@/auth/require-member";
 import { FailureState } from "@/components/app/error-state";
 import { ObjectSettings } from "@/components/objects/object-settings";
-import { fetchRead, HydrateClient, orpc } from "@/orpc/server";
+import { titleFromRead } from "@/lib/page-metadata";
+import { fetchQuery, fetchRead, HydrateClient, orpc } from "@/orpc/server";
 
-export const metadata: Metadata = {
-  title: "Object settings",
+export const generateMetadata = async ({
+  params,
+}: PageProps<"/[workspace]/settings/objects/[slug]">): Promise<Metadata> => {
+  const { slug, workspace } = await params;
+  return titleFromRead(
+    () => fetchQuery(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
+    ({ object }) => `${object.labelPlural} settings`,
+    "Object settings",
+  );
 };
 
 const Page = async ({ params }: PageProps<"/[workspace]/settings/objects/[slug]">) => {

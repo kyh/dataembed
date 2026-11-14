@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { prosePages } from "./agent/site-pages";
-import { docPageCard, pageMetadata, prosePageCard } from "./page-metadata";
+import { docPageCard, pageMetadata, prosePageCard, titleFromRead } from "./page-metadata";
 
 describe("pageMetadata", () => {
   const metadata = pageMetadata({ description: "About us.", path: "/about", title: "About" });
@@ -50,5 +50,19 @@ describe("cards", () => {
       "/og/docs/api/image.png",
     );
     assert.equal(docPageCard({ data: { title: "Docs" }, slugs: [] }).url, "/og/docs/image.png");
+  });
+});
+
+const labelOf = ({ label }: { label: string }) => label;
+const answered = () => Promise.resolve({ label: "Globex" });
+const refused = () => Promise.reject(new Error("Not a member of this workspace"));
+
+describe("titleFromRead", () => {
+  test("titles the page by what its read answers", async () => {
+    assert.deepEqual(await titleFromRead(answered, labelOf, "Record"), { title: "Globex" });
+  });
+
+  test("a refused or failed read keeps the page's fixed title", async () => {
+    assert.deepEqual(await titleFromRead(refused, labelOf, "Record"), { title: "Record" });
   });
 });
