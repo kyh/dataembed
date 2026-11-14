@@ -21,7 +21,7 @@ import { operationsOf } from "./operation";
 import type { ExternalConnection } from "./pool-cache";
 import { evictExternalPool, getExternalPool, withSideConnection } from "./pool-cache";
 import { createPostgresReader } from "./reader";
-import { assertSingleReadStatement, runReadOnlySql } from "./sql-console";
+import { runReadOnlySql } from "./sql-console";
 import { createPostgresWriter } from "./writer";
 
 /** Connections per pool. Small: serverless instances each hold their own pools. */
@@ -52,10 +52,8 @@ export const createExternalSource = (
   return {
     applySchema: (statements) => runSchemaStatements(operations, statements),
     reader: createPostgresReader(operations),
-    sql: async (text, sqlOptions) => {
-      assertSingleReadStatement(text);
-      return await withSideConnection(connection, (side) => runReadOnlySql(side, text, sqlOptions));
-    },
+    sql: (text, sqlOptions) =>
+      withSideConnection(connection, (side) => runReadOnlySql(side, text, sqlOptions)),
     writer: createPostgresWriter(operations),
   };
 };

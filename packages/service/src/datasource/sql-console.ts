@@ -29,70 +29,13 @@ export const SQL_BATCH_ROWS = 100;
 const MAX_SQL_CELL_BYTES = MAX_SQL_CELL_CHARS * 3;
 const SQL_LOCK_TIMEOUT_MS = 2000;
 
-const READ_KEYWORDS: ReadonlySet<string> = new Set([
-  "explain",
-  "select",
-  "show",
-  "table",
-  "values",
-  "with",
-]);
-
-/** Every other word a Postgres statement starts with: refused as a write, any other as a typo. */
-const STATEMENT_KEYWORDS: ReadonlySet<string> = new Set([
-  "abort",
-  "alter",
-  "analyze",
-  "begin",
-  "call",
-  "checkpoint",
-  "close",
-  "cluster",
-  "comment",
-  "commit",
-  "copy",
-  "create",
-  "deallocate",
-  "declare",
-  "delete",
-  "discard",
-  "do",
-  "drop",
-  "end",
-  "execute",
-  "fetch",
-  "grant",
-  "import",
-  "insert",
-  "listen",
-  "load",
-  "lock",
-  "merge",
-  "move",
-  "notify",
-  "prepare",
-  "reassign",
-  "refresh",
-  "reindex",
-  "release",
-  "reset",
-  "revoke",
-  "rollback",
-  "savepoint",
-  "security",
-  "set",
-  "start",
-  "truncate",
-  "unlisten",
-  "update",
-  "vacuum",
-]);
-
-const READS = "SELECT, WITH, VALUES, TABLE, EXPLAIN or SHOW";
-
-/** SQLSTATE of a syntax error: what the server says of more than one statement too. */
-const SYNTAX_ERROR = "42601";
+/** What a read-only transaction refuses: a write, or a lock taken to write. */
 const READ_ONLY_SQL = "25006";
+const SYNTAX_ERROR = "42601";
+/** A parameter with no value: what Postgres says of `$1` in a plain query. */
+const UNDEFINED_PARAMETER = "42P02";
+/** Where Parse refuses more than one statement. Matched by routine: the message may be translated. */
+const PARSE_ROUTINE = "exec_parse_message";
 
 /** Its message is the server's own (the caller wrote the query); `position` counts characters from 1. */
 export class SqlError extends Error {
@@ -107,173 +50,24 @@ export class SqlError extends Error {
   }
 }
 
-const isSpace = (char: string) => /\s/u.test(char);
-const isWordStart = (char: string) => /[\p{L}_]/u.test(char);
-const isWordPart = (char: string) => /[\p{L}\p{N}_$]/u.test(char);
-const DOLLAR_TAG = /^\$(?:[\p{L}_][\p{L}\p{N}_]*)?\$/u;
-/** A character outside the BMP: two UTF-16 units, one character to Postgres. */
-const ASTRAL = /[\u{10000}-\u{10FFFF}]/gu;
-
-/** The index past a `/* … *\/` comment starting at `start` (they nest); the end when unclosed. */
-const pastBlockComment = (text: string, start: number) => {
-  let depth = 0;
-  let index = start;
-  while (index < text.length) {
-    if (text.startsWith("/*", index)) {
-      depth += 1;
-      index += 2;
-    } else if (text.startsWith("*/", index)) {
-      depth -= 1;
-      index += 2;
-      if (depth === 0) {
-        return index;
-      }
-    } else {
-      index += 1;
-    }
+/** The console's own rules say so when they refuse; any other refusal is in the server's words. */
+const messageOf = (error: postgres.PostgresError) => {
+  if (error.code === READ_ONLY_SQL) {
+    return `Only queries that read run here: ${error.message}.`;
   }
-  return index;
-};
-
-/** `backslashes`: an `E'…'` string, where a backslash escapes the next character. */
-const pastQuoted = (text: string, start: number, quote: string, backslashes: boolean) => {
-  let index = start + 1;
-  while (index < text.length) {
-    const char = text[index];
-    if (backslashes && char === "\\") {
-      index += 2;
-    } else if (char === quote) {
-      if (text[index + 1] !== quote) {
-        return index + 1;
-      }
-      index += 2;
-    } else {
-      index += 1;
-    }
+  if (error.code === SYNTAX_ERROR && error.routine === PARSE_ROUTINE) {
+    return "Run one statement at a time.";
   }
-  return index;
-};
-
-interface Token {
-  kind: "other" | "parameter" | "semicolon" | "word";
-  start: number;
-  text: string;
-}
-
-interface Lexed {
-  end: number;
-  token: Token;
-}
-
-const otherToken = (text: string, start: number, end: number): Lexed => ({
-  end,
-  token: { kind: "other", start, text: text.slice(start, end) },
-});
-
-const tokenAt = (text: string, index: number): Lexed => {
-  const char = text.charAt(index);
-  const next = text.charAt(index + 1);
-  if (char === ";") {
-    return { end: index + 1, token: { kind: "semicolon", start: index, text: char } };
-  }
-  if (char === "'" || char === '"') {
-    return otherToken(text, index, pastQuoted(text, index, char, false));
-  }
-  if ((char === "e" || char === "E") && next === "'") {
-    return otherToken(text, index, pastQuoted(text, index + 1, "'", true));
-  }
-  if (char === "$" && /\d/u.test(next)) {
-    return { end: index + 2, token: { kind: "parameter", start: index, text: char } };
-  }
-  const tag = char === "$" ? DOLLAR_TAG.exec(text.slice(index))?.[0] : undefined;
-  if (tag) {
-    const close = text.indexOf(tag, index + tag.length);
-    return otherToken(text, index, close === -1 ? text.length : close + tag.length);
-  }
-  if (isWordStart(char)) {
-    let end = index + 1;
-    while (end < text.length && isWordPart(text.charAt(end))) {
-      end += 1;
-    }
-    return {
-      end,
-      token: { kind: "word", start: index, text: text.slice(index, end).toLowerCase() },
-    };
-  }
-  return otherToken(text, index, index + 1);
-};
-
-const tokensOf = (text: string): Token[] => {
-  const tokens: Token[] = [];
-  let index = 0;
-  while (index < text.length) {
-    if (isSpace(text.charAt(index))) {
-      index += 1;
-    } else if (text.startsWith("--", index)) {
-      const lineEnd = text.indexOf("\n", index);
-      index = lineEnd === -1 ? text.length : lineEnd + 1;
-    } else if (text.startsWith("/*", index)) {
-      index = pastBlockComment(text, index);
-    } else {
-      const { end, token } = tokenAt(text, index);
-      tokens.push(token);
-      index = end;
-    }
-  }
-  return tokens;
-};
-
-/** A token's place as Postgres counts positions: characters (code points), from 1. */
-const positionOf = (text: string, token: Token) =>
-  text.slice(0, token.start).replaceAll(ASTRAL, "_").length + 1;
-
-const startsRead = (token: Token) =>
-  token.kind === "word" ? READ_KEYWORDS.has(token.text) : token.text === "(";
-
-/** A pre-check for clear errors only: the server decides what may run. */
-export const assertSingleReadStatement = (text: string) => {
-  const tokens = tokensOf(text);
-  const [first] = tokens;
-  if (!first || first.kind === "semicolon") {
-    throw new SqlError("Write a query to run.", SYNTAX_ERROR);
-  }
-  if (first.kind === "word" && STATEMENT_KEYWORDS.has(first.text)) {
-    throw new SqlError(
-      `Only queries that read run here: ${READS}.`,
-      READ_ONLY_SQL,
-      positionOf(text, first),
-    );
-  }
-  if (!startsRead(first)) {
-    const what =
-      first.kind === "word" ? text.slice(first.start, first.start + first.text.length) : "This";
-    throw new SqlError(
-      `${what} doesn't start a query: start with ${READS}.`,
-      SYNTAX_ERROR,
-      positionOf(text, first),
-    );
-  }
-  const separator = tokens.find((token) => token.kind === "semicolon");
-  if (
-    separator &&
-    tokens.some((token) => token.kind !== "semicolon" && token.start > separator.start)
-  ) {
-    throw new SqlError("Run one statement at a time.", SYNTAX_ERROR, positionOf(text, separator));
-  }
-  const parameter = tokens.find((token) => token.kind === "parameter");
-  if (parameter) {
-    throw new SqlError(
-      "Parameters ($1, …) aren't supported: write the values into the query.",
-      SYNTAX_ERROR,
-      positionOf(text, parameter),
-    );
-  }
+  return error.message;
 };
 
 const toSqlFailure = (cause: unknown) => {
+  if (cause instanceof SqlError) {
+    return cause;
+  }
   if (cause instanceof postgres.PostgresError && !isConnectionState(cause.code)) {
     const position = Math.trunc(Number(cause.position));
-    return new SqlError(cause.message, cause.code, position > 0 ? position : null, cause);
+    return new SqlError(messageOf(cause), cause.code, position > 0 ? position : null, cause);
   }
   return toDataSourceError(cause);
 };
@@ -335,7 +129,7 @@ export interface SqlRunOptions {
 }
 
 // `max: 1` alone lets a plain BEGIN through. The deadline (timeout plus a grace) covers a server that
-// ignores `statement_timeout`. No pre-check: callers run `assertSingleReadStatement` first.
+// ignores `statement_timeout`.
 export const runReadOnlySql = async (
   sql: DataSourceSql,
   text: string,
@@ -352,7 +146,15 @@ export const runReadOnlySql = async (
     try {
       await sql.unsafe(`BEGIN READ ONLY; ${openingStatement(timeout)}`);
       // Described apart: a cursor's result names no columns once it has read more than a batch.
-      const { columns } = await sql.unsafe(text).describe();
+      const { columns, types } = await sql.unsafe(text).describe();
+      // Bound with no values, a statement that takes some fails as a protocol violation, which
+      // reads as a lost connection.
+      if (types.length > 0) {
+        throw new SqlError(
+          "Parameters ($1, …) aren't supported: write the values into the query.",
+          UNDEFINED_PARAMETER,
+        );
+      }
       const collected = textRows(cap);
       const started = performance.now();
       // A cursor goes over the extended protocol; each batch is cut to text before the next.

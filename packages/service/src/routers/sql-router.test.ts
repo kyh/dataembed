@@ -129,11 +129,12 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
     const write = await sqlRefusal(
       client.sql.query({ ...input, sql: `DELETE FROM ${fixture.S}.deals` }),
     );
-    assert.deepEqual(write.data, { code: "25006", position: 1 });
+    assert.deepEqual(write.data, { code: "25006", position: null });
+    assert.match(write.message, /^Only queries that read run here: .*\(SQLSTATE 25006\)$/u);
     const typo = await sqlRefusal(client.sql.query({ ...input, sql: "SELEC 1" }));
     assert.match(
       typo.message,
-      /^SELEC doesn't start a query.*SQLSTATE 42601, at line 1, column 1\)$/u,
+      /^syntax error at or near "SELEC" \(SQLSTATE 42601, at line 1, column 1\)$/u,
     );
     const atEnd = await sqlRefusal(
       client.sql.query({ ...input, sql: `SELECT id FROM ${fixture.S}.deals\nWHERE` }),

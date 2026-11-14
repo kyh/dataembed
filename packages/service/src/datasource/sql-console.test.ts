@@ -1,4 +1,3 @@
-// The server's boundary runs without the pre-check, so each escape reaches the server.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -16,80 +15,12 @@ import type { ExternalConnection } from "./pool-cache";
 import { closeExternalPools, withSideConnection } from "./pool-cache";
 import type { SqlRunOptions } from "./sql-console";
 import {
-  assertSingleReadStatement,
   MAX_SQL_CELL_CHARS,
   MAX_SQL_RESULT_CHARS,
   runReadOnlySql,
   SQL_BATCH_ROWS,
   SqlError,
 } from "./sql-console";
-
-const refusal = (text: string) => {
-  try {
-    assertSingleReadStatement(text);
-  } catch (error) {
-    assert.ok(error instanceof SqlError, String(error));
-    return { code: error.code, position: error.position };
-  }
-  return null;
-};
-
-describe("the pre-check", () => {
-  test("reads pass, with comments, a trailing semicolon and any case", () => {
-    for (const text of [
-      "SELECT 1",
-      "select 1;",
-      "  -- the count\nselect count(*) from deals ;  ",
-      "/* a /* nested */ comment */ SELECT 1",
-      "WITH d AS (SELECT 1) SELECT * FROM d",
-      "VALUES (1), (2)",
-      "TABLE deals",
-      "EXPLAIN SELECT 1",
-      "show search_path",
-      "SELECT ';', 'it''s; fine', \"semi;colon\" FROM t",
-      "SELECT E'a\\'; DROP TABLE t; --' AS x",
-      "SELECT $$; DELETE FROM t$$, $tag$ $1 ; $tag$",
-      "SELECT price$1 FROM t",
-      "(SELECT 1) UNION (SELECT 2)",
-    ]) {
-      assert.equal(refusal(text), null, text);
-    }
-  });
-
-  test("a second statement is refused at its semicolon, wherever it hides", () => {
-    assert.deepEqual(refusal("SELECT 1; DROP TABLE t"), { code: "42601", position: 9 });
-    assert.deepEqual(refusal("SELECT 1;; COMMIT"), { code: "42601", position: 9 });
-    assert.deepEqual(refusal("SELECT 'a';\n/* */ DELETE FROM t"), { code: "42601", position: 11 });
-    assert.deepEqual(refusal("SELECT $$x$$; COMMIT"), { code: "42601", position: 13 });
-  });
-
-  test("only reads start a statement", () => {
-    assert.deepEqual(refusal("DELETE FROM t"), { code: "25006", position: 1 });
-    assert.deepEqual(refusal("  -- hi\n COMMIT; DELETE FROM t"), { code: "25006", position: 10 });
-    assert.equal(refusal("SET search_path = x")?.code, "25006");
-    assert.equal(refusal("do $$ begin end $$")?.code, "25006");
-  });
-
-  test("what starts no statement is a syntax error, not a write refused", () => {
-    assert.deepEqual(refusal("SELEC 1"), { code: "42601", position: 1 });
-    assert.deepEqual(refusal("'SELECT' 1"), { code: "42601", position: 1 });
-    assert.throws(() => assertSingleReadStatement("\n  Selec 1"), {
-      message:
-        "Selec doesn't start a query: start with SELECT, WITH, VALUES, TABLE, EXPLAIN or SHOW.",
-      position: 4,
-    });
-  });
-
-  test("blank text, and parameters, are refused", () => {
-    assert.deepEqual(refusal(""), { code: "42601", position: null });
-    assert.deepEqual(refusal(" -- nothing\n ;"), { code: "42601", position: null });
-    assert.deepEqual(refusal("SELECT $1"), { code: "42601", position: 8 });
-  });
-
-  test("positions count characters, as Postgres does", () => {
-    assert.deepEqual(refusal("SELECT '😀'; SELECT 1"), { code: "42601", position: 11 });
-  });
-});
 
 const connection = (): ExternalConnection => {
   const { password, ...endpoint } = customerEndpoint();
@@ -124,10 +55,10 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
     assert.fail(`${text} ran`);
   };
 
-  const sqlState = async (text: string) => {
+  const refusal = async (text: string) => {
     const error = await failure(text);
     assert.ok(error instanceof SqlError, String(error));
-    return error.code;
+    return { code: error.code, message: error.message, position: error.position };
   };
 
   const countOf = async (table: string) => {
@@ -217,23 +148,52 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
     assert.equal(result.truncated, true);
   });
 
-  test("two statements never run: Parse refuses them, and the table stays", async () => {
-    assert.equal(await sqlState(`SELECT 1; DROP TABLE ${S}.t`), "42601");
-    assert.equal(await sqlState(`COMMIT; DELETE FROM ${S}.t`), "42601");
+  test("two statements never run: Parse refuses them, one at a time, and the table stays", async () => {
+    assert.deepEqual(await refusal(`SELECT 1; DROP TABLE ${S}.t`), {
+      code: "42601",
+      message: "Run one statement at a time.",
+      position: null,
+    });
+    for (const text of [`COMMIT; DELETE FROM ${S}.t`, "SELECT ';'; -- and\n SELECT 2"]) {
+      const refused = await refusal(text);
+      assert.equal(refused.code, "42601", text);
+    }
     assert.equal(await countOf("t"), 120);
   });
 
-  test("writes are refused by the read-only transaction", async () => {
-    assert.equal(
-      await sqlState(`WITH d AS (DELETE FROM ${S}.t RETURNING *) SELECT count(*) FROM d`),
-      "25006",
-    );
-    assert.equal(await sqlState(`SELECT nextval('${S}.seq')`), "25006");
-    assert.equal(await sqlState(`SELECT * FROM ${S}.t FOR UPDATE`), "25006");
-    assert.equal(await sqlState(`EXPLAIN ANALYZE DELETE FROM ${S}.t`), "25006");
+  test("writes are refused by the read-only transaction, which the message says", async () => {
+    assert.deepEqual(await refusal(`DELETE FROM ${S}.t`), {
+      code: "25006",
+      message: "Only queries that read run here: cannot execute DELETE in a read-only transaction.",
+      position: null,
+    });
+    for (const text of [
+      `WITH d AS (DELETE FROM ${S}.t RETURNING *) SELECT count(*) FROM d`,
+      `SELECT nextval('${S}.seq')`,
+      `SELECT * FROM ${S}.t FOR UPDATE`,
+      `EXPLAIN ANALYZE DELETE FROM ${S}.t`,
+    ]) {
+      const refused = await refusal(text);
+      assert.equal(refused.code, "25006", text);
+      assert.match(refused.message, /^Only queries that read run here: /u, text);
+    }
     assert.equal(await countOf("t"), 120);
     const [sequence] = await customer.unsafe(`SELECT last_value::int, is_called FROM ${S}.seq`);
     assert.equal(sequence?.is_called, false);
+  });
+
+  test("a parameter is refused before anything binds it", async () => {
+    assert.deepEqual(await refusal("SELECT $1"), {
+      code: "42P02",
+      message: "Parameters ($1, …) aren't supported: write the values into the query.",
+      position: null,
+    });
+  });
+
+  test("a query of comments alone answers at once, with nothing", async () => {
+    const result = await raw("-- nothing to run\n/* yet */");
+    assert.deepEqual(result.columns, []);
+    assert.deepEqual(result.rows, []);
   });
 
   test("a COMMIT alone ends nothing of ours: the work is rolled back all the same", async () => {
@@ -270,9 +230,14 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
     assert.equal(error.code, "42703");
     assert.match(error.message, /nope/u);
     assert.equal(error.position, 8);
+    assert.deepEqual(await refusal("\n  SELEC 1"), {
+      code: "42601",
+      message: 'syntax error at or near "SELEC"',
+      position: 4,
+    });
   });
 
-  test("through a source: the pre-check answers first, then the server", async () => {
+  test("through a source, the server refuses a write and runs a read", async () => {
     const source = createExternalSource(connection());
     await assert.rejects(
       source.sql(`DELETE FROM ${S}.t`, OPTIONS),

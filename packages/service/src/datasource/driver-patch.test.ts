@@ -332,5 +332,27 @@ for (const [whose, url = ""] of databases) {
         await sql.end({ timeout: 1 });
       }
     });
+
+    test("H9 a cursor over a query of comments alone ends at once, with no rows", async () => {
+      const sql = proxied(sessionName());
+      try {
+        const batches: unknown[] = [];
+        const ended = await timed(
+          Promise.race([
+            sql.unsafe("-- nothing").cursor(10, (batch) => {
+              batches.push(batch);
+            }),
+            sleep(3000, "still waiting after 3 s"),
+          ]),
+        );
+        assert.equal(ended.error, null);
+        assert.notEqual(ended.value, "still waiting after 3 s");
+        assert.deepEqual(batches, []);
+        const [row] = await sql.unsafe("SELECT 3 AS three");
+        assert.equal(row?.three, 3);
+      } finally {
+        await sql.end({ timeout: 1 });
+      }
+    });
   });
 }

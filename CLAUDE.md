@@ -334,8 +334,9 @@ Each is a choice a change could quietly undo, then why it stands.
 - **Data sources need verified TLS in production** (`disable` is for development): credentials and
   rows cross the internet.
 - **Customer SQL is read-only by the server's rules**: one statement in a `READ ONLY` transaction
-  that always rolls back, on its own connection. The source's role is the real limit, so any member
-  with read scope may run it.
+  that always rolls back, on its own connection, with no check of ours first: what Postgres refuses
+  (a second statement, a write) is its error, worded plainly. The source's role is the real limit,
+  so any member with read scope may run it.
 - **The sample is a schema and a role per workspace** on a server of its own, at `schema_write` (a
   safe place to try DDL), kept after a workspace connects its own, never rebuilt; local for now.
 - **Small by choice**: a hand-rolled UI spec renderer (no `@json-render`), charts as a core-views

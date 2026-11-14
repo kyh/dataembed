@@ -1,7 +1,7 @@
 ---
 title: Query
 description: Ask your data questions — read-only SQL, counts and sums per group, charts, and exports.
-lastModified: 2026-11-11
+lastModified: 2026-11-13
 ---
 
 Four ways to get numbers and rows out, each open to every member, with the `read` scope for agents.
@@ -11,7 +11,7 @@ Four ways to get numbers and rows out, each open to every member, with the `read
 **SQL console** in the sidebar (`/<workspace>/sql`) runs SQL against a data source you pick. Your objects are its tables, your fields their columns.
 
 - **One statement that reads**: `SELECT`, `WITH`, `VALUES`, `TABLE`, `EXPLAIN` or `SHOW`. **Run**, or **⌘↵** / **Ctrl+↵**.
-- It runs in a `READ ONLY` transaction that always rolls back, on a connection of its own, as the data source's role: what that role can't read, the console can't either.
+- It runs in a `READ ONLY` transaction that always rolls back, on a connection of its own, as the data source's role. Postgres itself refuses a second statement or a write, and what that role can't read, the console can't either.
 - **Read-only · stops after 30 s.** At most 1,000 rows and 10,000 characters per cell; a bigger result is cut, and says so. Times are in UTC.
 - An error shows Postgres's message and SQLSTATE and, where Postgres says, the line and column, with a caret under the spot, which the editor selects.
 - A result names its source, its rows and its time; while a run goes, the last result stays, dimmed.
