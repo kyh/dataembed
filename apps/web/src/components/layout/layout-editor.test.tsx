@@ -17,7 +17,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { z } from "zod";
 
-import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import type {
   Layout,
   LayoutDoc,
@@ -107,36 +106,6 @@ const update = (op: LayoutOp) => ({
   procedure: "layouts.update",
 });
 
-type LayerEntry = Extract<ActivityEntry, { cleared?: false; kind: "layer_updated" }>;
-
-/** A change to a layer as the feed lists it: the viewer's own to the home page, unless told. */
-const layerChange = (
-  id: string,
-  change: Partial<Pick<LayerEntry, "audience" | "revertsId" | "target" | "undo">> = {},
-): LayerEntry => ({
-  actor: { id: "u1", name: "Owen", type: "user" },
-  after: {},
-  agentSessionId: null,
-  audience: "me",
-  before: {},
-  createdAt: "2026-11-08T09:00:00.000Z",
-  id,
-  kind: "layer_updated",
-  objectId: null,
-  objectLabel: null,
-  recordId: null,
-  revertsId: null,
-  target: { kind: "home" },
-  undo: { state: "undoable" },
-  viewName: null,
-  ...change,
-});
-
-/** What the toolbar's Undo reads: the latest layer changes. */
-const activityKey = orpc.activity.list.queryKey({
-  input: { kinds: ["layer_updated"], limit: 50, object: undefined, workspace },
-});
-
 const callSchema = z.object({ json: z.unknown() });
 const readSchema = z.object({ json: z.object({ surface: z.enum(["home", "shell"]) }) });
 
@@ -149,8 +118,8 @@ const WAITING: EditMode = { kind: "paused", reason: "elsewhere" };
 
 /**
  * Holds every write until the test answers it, the way a layout write answers: with the layout
- * `answer` is given. A read of a layout (each write invalidates them) answers at once, with the
- * last layout a write answered for its surface; a read of the activity with none.
+ * `answer` is given and the activity entries it logged. A read of a layout (each write invalidates
+ * them) answers at once, with the last layout a write answered for its surface.
  */
 const holdCalls = (t: TestContext) => {
   const waiting: { input: unknown; procedure: string; respond: (response: Response) => void }[] =
@@ -165,9 +134,6 @@ const holdCalls = (t: TestContext) => {
         const layout = stored.get(surface) ?? layoutOf(surface);
         return Promise.resolve(Response.json({ json: { layout } }));
       }
-      case "activity.list": {
-        return Promise.resolve(Response.json({ json: { entries: [], nextCursor: null } }));
-      }
       default: {
         const { promise, resolve } = Promise.withResolvers<Response>();
         waiting.push({ input: callSchema.parse(body).json, procedure, respond: resolve });
@@ -176,11 +142,11 @@ const holdCalls = (t: TestContext) => {
     }
   });
   return {
-    answer: (index: number, layout: Layout) => {
+    answer: (index: number, layout: Layout, activityIds: readonly string[] = []) => {
       const call = waiting[index];
       assert.ok(call, `call ${index}`);
       stored.set(layout.surface, layout);
-      call.respond(Response.json({ json: { activityIds: [], layout } }));
+      call.respond(Response.json({ json: { activityIds, layout } }));
     },
     /** The procedure and input of each write that reached the server, in order. */
     received: () => waiting.map(({ input, procedure }) => ({ input, procedure })),
@@ -227,18 +193,15 @@ const Editor = ({
 /**
  * A page's editor beside the sidebar's, as the app has them, in the document (menus portal into
  * it): `showPage` hides and shows the page as Next does a route the person left and came back to.
- * The page is `home`, its main slot drawn only when `withSlot`; the viewer is `summary`'s, and the
- * feed lists `activity`.
+ * The page is `home`, its main slot drawn only when `withSlot`; the viewer is `summary`'s.
  */
 const mountWorkspace = async (
   t: TestContext,
   {
-    activity = [],
     home = layoutOf("home"),
     summary = OWNER,
     withSlot = false,
   }: {
-    activity?: ActivityEntry[];
     home?: Layout;
     summary?: WorkspaceSummary;
     withSlot?: boolean;
@@ -260,7 +223,6 @@ const mountWorkspace = async (
     layout: layoutOf("shell"),
   });
   queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), summary);
-  queryClient.setQueryData(activityKey, { entries: activity, nextCursor: null });
   const editors = new Map<LayoutTarget, LayoutEditor>();
   const editorOf = (target: LayoutTarget) => {
     const editor = editors.get(target);
@@ -461,39 +423,40 @@ describe("a layout's edit mode", () => {
     await idle();
   });
 
-  test("Undo undoes the viewer's latest change to the page, passing over undos and others'", async (t) => {
+  test("Undo goes back through the viewer's changes to the page, newest first", async (t) => {
     const server = holdCalls(t);
-    const { idle, page } = await mountWorkspace(t, {
-      activity: [
-        layerChange("undo-entry", { revertsId: "older" }),
-        layerChange("sidebar", { target: { kind: "shell" } }),
-        layerChange("everyones", { audience: "everyone" }),
-        layerChange("refused", {
-          undo: {
-            code: "forbidden",
-            reason: "Only the person who made it can undo it.",
-            state: "refused",
-          },
-        }),
-        layerChange("latest-mine"),
-        layerChange("older"),
-      ],
-    });
+    const { page, queryClient } = await mountWorkspace(t);
+    /** Once the writes so far have landed: a pending undo's button is only aria-disabled. */
+    const undoReady = () => settledUntil(() => queryClient.isMutating() === 0 && !page().undoing);
     await settled(() => page().dispatch({ type: "start" }));
-    assert.equal(undoButton().disabled, false);
-    await click(undoButton());
+    await settled(() => {
+      const { dispatch } = page();
+      dispatch({ op: HIDE_ONE, type: "op" });
+      dispatch({ op: HIDE_TWO, type: "op" });
+    });
     await settledUntil(() => server.received().length === 1);
-    assert.deepEqual(server.received(), [
-      { input: { activityIds: ["latest-mine"], workspace }, procedure: "activity.undo" },
+    server.answer(0, layoutOf("home"), ["hid-one"]);
+    await settledUntil(() => server.received().length === 2);
+    server.answer(1, layoutOf("home"), ["hid-two"]);
+    await undoReady();
+
+    await click(undoButton());
+    await settledUntil(() => server.received().length === 3);
+    server.answer(2, layoutOf("home"), ["undid-two"]);
+    await undoReady();
+    await click(undoButton());
+    await settledUntil(() => server.received().length === 4);
+    assert.deepEqual(server.received().slice(2), [
+      { input: { activityIds: ["hid-two"], workspace }, procedure: "activity.undo" },
+      { input: { activityIds: ["hid-one"], workspace }, procedure: "activity.undo" },
     ]);
-    server.answer(0, layoutOf("home"));
-    await idle();
+    server.answer(3, layoutOf("home"), ["undid-one"]);
+    await undoReady();
+    assert.equal(undoButton().disabled, true, "an undo's own entries aren't undone in turn");
   });
 
-  test("Undo is disabled while the viewer has no change to the page to undo", async (t) => {
-    const { page } = await mountWorkspace(t, {
-      activity: [layerChange("sidebar", { target: { kind: "shell" } })],
-    });
+  test("Undo is disabled until the viewer changes the page", async (t) => {
+    const { page } = await mountWorkspace(t);
     await settled(() => page().dispatch({ type: "start" }));
     assert.equal(undoButton().disabled, true);
   });

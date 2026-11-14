@@ -3,7 +3,7 @@
 import { createContext, use, useEffect, useEffectEvent, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronDownIcon, Undo2Icon, UsersIcon } from "lucide-react";
-import { useMutation, useMutationState, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useMutationState, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -13,7 +13,6 @@ import {
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
 
-import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import type { Layout, LayoutOp, LayoutTarget } from "@repo/contract/layout/layout-schema";
 import { placesSection, updateLayoutInput } from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
@@ -56,6 +55,9 @@ export interface LayoutEditor {
   resetMine: () => void;
   saveForEveryone?: (sectionId?: string) => void;
   sharing: boolean;
+  /** Undoes the viewer's latest change made here; absent while there is none. */
+  undoLast?: () => void;
+  undoing: boolean;
 }
 
 const LayoutEditorContext = createContext<LayoutEditor | null>(null);
@@ -113,8 +115,9 @@ const isOf = (target: LayoutTarget, input: LayoutTarget) =>
 /**
  * Each change saves to the viewer's own layer as it is made, one at a time (`scope`). The page
  * shows in-flight changes (`useMutationState`) until the layout is read again, so it goes straight
- * on to the saved one (an op applied twice meanwhile is harmless: each sets a state). Edit mode,
- * one layout at a time, is `edit-mode.ts`.
+ * on to the saved one (an op applied twice meanwhile is harmless: each sets a state). Undo goes
+ * back through the changes made here, newest first; an undo's own entries never join them. Edit
+ * mode, one layout at a time, is `edit-mode.ts`.
  */
 export const useLayoutEditor = (
   target: LayoutTarget,
@@ -125,7 +128,21 @@ export const useLayoutEditor = (
   const mayShare = useMayCall(["layouts", "saveForEveryone"]);
   const offerUndo = useUndo();
   const scope = { id: `layout:${target.surface}:${target.object ?? ""}` };
-  const change = useMutation(orpc.layouts.update.mutationOptions({ scope }));
+  const [undoable, setUndoable] = useState<readonly (readonly string[])[]>([]);
+  // Here, not per call: TanStack runs a call's own onSuccess only for the latest one, and changes
+  // queue up in one scope.
+  const change = useMutation(
+    orpc.layouts.update.mutationOptions({
+      onSuccess: ({ activityIds }) => {
+        if (activityIds.length > 0) {
+          setUndoable((stack) => [...stack, activityIds]);
+        }
+      },
+      scope,
+    }),
+  );
+  const undo = useMutation(orpc.activity.undo.mutationOptions({ scope }));
+  const latest = undoable.at(-1);
   const forEveryone = useMutation(orpc.layouts.saveForEveryone.mutationOptions({ scope }));
   const onTheirWay = useMutationState({
     filters: { mutationKey: orpc.layouts.update.mutationKey(), status: "pending" },
@@ -185,6 +202,13 @@ export const useLayoutEditor = (
         ),
     }),
     sharing: forEveryone.isPending,
+    ...(latest && {
+      undoLast: () => {
+        setUndoable((stack) => stack.slice(0, -1));
+        undo.mutate({ activityIds: [...latest], workspace });
+      },
+    }),
+    undoing: undo.isPending,
   };
 };
 
@@ -273,37 +297,10 @@ const ResetMenu = () => {
   );
 };
 
-const isMyUndoableChange = (entry: ActivityEntry, layout: Layout) =>
-  entry.kind === "layer_updated" &&
-  entry.audience === "me" &&
-  entry.target.kind === layout.surface &&
-  (entry.target.kind !== "record" || entry.target.objectId === layout.object?.id) &&
-  entry.revertsId === null &&
-  entry.undo.state === "undoable";
-
-/** An undo's own entry is passed over, so pressing it again goes further back. */
 const UndoButton = () => {
-  const { layout } = useLayoutEditorContext();
-  const workspace = useWorkspaceSlug();
-  const { data } = useQuery(
-    orpc.activity.list.queryOptions({
-      input: { kinds: ["layer_updated"], limit: 50, object: layout.object?.id, workspace },
-    }),
-  );
-  const latest = data?.entries.find((entry) => isMyUndoableChange(entry, layout));
-  const undo = useMutation(orpc.activity.undo.mutationOptions());
+  const { undoLast, undoing } = useLayoutEditorContext();
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      disabled={!latest}
-      loading={undo.isPending}
-      onClick={() => {
-        if (latest) {
-          undo.mutate({ activityIds: [latest.id], workspace });
-        }
-      }}
-    >
+    <Button variant="ghost" size="sm" disabled={!undoLast} loading={undoing} onClick={undoLast}>
       <Undo2Icon />
       Undo
     </Button>
