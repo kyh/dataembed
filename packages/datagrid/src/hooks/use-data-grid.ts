@@ -325,6 +325,7 @@ export const useDataGrid = <TData extends RowData>({
     selectGridLayoutState,
   );
 
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- a ref kept on this render's table for the listeners and callbacks that outlive it, written after commit as React requires of a ref
   useIsoLayoutEffect(() => {
     tableRef.current = table;
   });

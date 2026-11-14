@@ -81,13 +81,14 @@ describe("dataembed/no-unexplained-effect", () => {
     "  useEffect(() => undefined, []);",
     "  useLayoutEffect(() => undefined, []);",
     "  React.useInsertionEffect(() => undefined, []);",
+    "  useIsoLayoutEffect(() => undefined);",
     "  return null;",
     "};",
   ].join("\n");
 
   test("every effect hook is reported, however it is reached", async () => {
     const found = await effectReports("panel.tsx", effects);
-    assert.equal(found.length, 3, found.join("\n"));
+    assert.equal(found.length, 4, found.join("\n"));
   });
 
   test("an effect that says what it keeps in step passes", async () => {

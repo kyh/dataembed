@@ -1,7 +1,13 @@
 import { defineRule } from "@oxlint/plugins";
 import type { ESTree } from "@oxlint/plugins";
 
-const EFFECT_HOOKS = new Set(["useEffect", "useInsertionEffect", "useLayoutEffect"]);
+/** React's, and Base UI's layout effect that runs on the server too. */
+const EFFECT_HOOKS = new Set([
+  "useEffect",
+  "useInsertionEffect",
+  "useIsoLayoutEffect",
+  "useLayoutEffect",
+]);
 
 const TEST_FILE = /\.(?:test|type-test)\.[cm]?[jt]sx?$/u;
 

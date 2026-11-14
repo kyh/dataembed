@@ -600,7 +600,7 @@ const DataGridViewport = <TData extends RowData>({
   });
   const isScrolling = rowVirtualizer.isScrolling || columnVirtualizer.isScrolling;
 
-  // Rows and columns mount here as the virtualizers move: a cell focus waited for may be in now.
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the DOM's focus: rows and columns mount here as the virtualizers move, so a cell focus waited for may be in now
   useIsoLayoutEffect(() => completePendingFocus());
   const deferredIsScrolling = React.useDeferredValue(isScrolling);
 
