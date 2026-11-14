@@ -51,6 +51,8 @@ export interface LayoutEditor {
   resetForEveryone?: (sectionId?: string) => void;
   resetMine: () => void;
   saveForEveryone?: (sectionId?: string) => void;
+  /** One of the viewer's own changes, a reset among them, is on its way. */
+  saving: boolean;
   sharing: boolean;
   /** Undoes the viewer's latest change made here; absent while there is none. */
   undoLast?: () => void;
@@ -198,6 +200,7 @@ export const useLayoutEditor = (
           { onSuccess: ({ activityIds }) => offerUndo("Saved for everyone", activityIds) },
         ),
     }),
+    saving: change.isPending,
     sharing: forEveryone.isPending,
     ...(latest && {
       undoLast: () => {

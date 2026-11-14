@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 
 import type { View } from "@repo/contract/crm/view-schema";
@@ -33,6 +33,9 @@ export const useViewCustomization = (
   const { isPending: sharing, mutate: share } = useMutation(
     orpc.views.saveForEveryone.mutationOptions(),
   );
+  // From the click to the write it leads to: the draft is flushed in between, with neither
+  // mutation pending yet.
+  const [asked, setAsked] = useState(false);
   const { id, mine, objectId } = view;
 
   // Kept while the view and the viewer's rights stay: the grid's column menu depends on `reset`.
@@ -41,7 +44,10 @@ export const useViewCustomization = (
     /** Runs `write` once the draft's pending changes settle (`flush` never rejects). */
     const afterFlush = (write: (outcome: ViewSaveOutcome) => void) => {
       const run = async () => {
-        write(await flush());
+        setAsked(true);
+        const outcome = await flush();
+        write(outcome);
+        setAsked(false);
       };
       void run();
     };
@@ -66,6 +72,6 @@ export const useViewCustomization = (
       });
     return { reset, saveForEveryone: mayShare ? saveForEveryone : undefined };
   }, [flush, id, mayShare, objectId, offerUndo, share, update, workspace]);
-  const pending = resetting || sharing;
+  const pending = asked || resetting || sharing;
   return useMemo(() => ({ ...writes, mine, pending }), [mine, pending, writes]);
 };
