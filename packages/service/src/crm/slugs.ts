@@ -24,33 +24,3 @@ export const uniqueSlug = (base: string, taken: ReadonlySet<string>) => {
     }
   }
 };
-
-const IRREGULAR_PLURALS = new Map([
-  ["children", "child"],
-  ["men", "man"],
-  ["people", "person"],
-  ["women", "woman"],
-]);
-
-/** A naive English singular for table-derived labels ("Companies" → "Company", "People" → "Person"). */
-export const singularize = (plural: string) => {
-  const irregular = IRREGULAR_PLURALS.get(plural.toLowerCase());
-  if (irregular !== undefined) {
-    return plural.charAt(0) === plural.charAt(0).toUpperCase()
-      ? `${irregular.charAt(0).toUpperCase()}${irregular.slice(1)}`
-      : irregular;
-  }
-  if (/ies$/iu.test(plural)) {
-    return `${plural.slice(0, -3)}y`;
-  }
-  if (/(?:ss|us|is)$/iu.test(plural)) {
-    return plural;
-  }
-  if (/(?:ches|shes|sses|xes|zes)$/iu.test(plural)) {
-    return plural.slice(0, -2);
-  }
-  if (/s$/iu.test(plural)) {
-    return plural.slice(0, -1);
-  }
-  return plural;
-};

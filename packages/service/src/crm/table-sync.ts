@@ -6,7 +6,7 @@ import { newOptionColor } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
 import type { DataSourceSync } from "@repo/contract/data-source/data-source-schema";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
-import { humanize } from "@repo/contract/text";
+import { humanize, singularNoun } from "@repo/contract/text";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject, view } from "@repo/db/drizzle-schema";
@@ -28,7 +28,7 @@ import {
 import { freeName, withSuffix } from "./names";
 import { designateKey } from "./object-key";
 import { prepareFirstObjects } from "./sample-presets";
-import { singularize, toSlug, uniqueSlug } from "./slugs";
+import { toSlug, uniqueSlug } from "./slugs";
 import type { SyncAttempt, SyncCandidate, SyncTrigger } from "./source-health";
 import { recordHealth, startSync } from "./source-health";
 import { openSourceHandle } from "./source-handles";
@@ -186,7 +186,7 @@ const insertTableObject = async (
     description: table.comment,
     icon: table.kind === "table" || table.kind === "partitioned_table" ? "table" : "eye",
     labelPlural,
-    labelSingular: withSuffix(singularize(base), suffix),
+    labelSingular: withSuffix(singularNoun(base), suffix),
     organizationId: source.organizationId,
     position: taken.position,
     primaryKey: table.primaryKey,

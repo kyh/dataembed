@@ -12,6 +12,7 @@ import {
   listSome,
   pluralize,
   pluralNoun,
+  singularNoun,
   truncate,
 } from "./text";
 
@@ -59,6 +60,34 @@ describe("pluralize", () => {
   test("pluralNoun is the noun alone", () => {
     assert.equal(pluralNoun(1, "table"), "table");
     assert.equal(pluralNoun(5, "table"), "tables");
+  });
+
+  test("pluralNoun spells English plurals, not just an added s", () => {
+    assert.equal(pluralNoun(2, "entry"), "entries");
+    assert.equal(pluralNoun(2, "status"), "statuses");
+    assert.equal(pluralNoun(2, "person"), "people");
+  });
+});
+
+describe("singularNoun", () => {
+  test("takes a table's plural label to its singular", () => {
+    assert.equal(singularNoun("Companies"), "Company");
+    assert.equal(singularNoun("Deals"), "Deal");
+    assert.equal(singularNoun("Addresses"), "Address");
+    assert.equal(singularNoun("Boxes"), "Box");
+    assert.equal(singularNoun("Status"), "Status");
+    assert.equal(singularNoun("Statuses"), "Status");
+    assert.equal(singularNoun("Constructors"), "Constructor");
+    assert.equal(singularNoun("Movies"), "Movie");
+    assert.equal(singularNoun("Series"), "Series");
+    assert.equal(singularNoun("Analyses"), "Analysis");
+  });
+
+  test("knows irregular plurals, in the label's case", () => {
+    assert.equal(singularNoun("People"), "Person");
+    assert.equal(singularNoun("people"), "person");
+    assert.equal(singularNoun("Children"), "Child");
+    assert.equal(singularNoun("Women"), "Woman");
   });
 });
 

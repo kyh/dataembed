@@ -15,12 +15,14 @@
   "dependencies": {
     "@orpc/contract": "catalog:",
     "@orpc/openapi": "catalog:",
+    "pluralize": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
     "@orpc/client": "catalog:",
     "@types/node": "catalog:",
+    "@types/pluralize": "catalog:",
     "lucide-react": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:"

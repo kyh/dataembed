@@ -26,6 +26,7 @@ catalog:
   "@tanstack/table-core": 9.3.1
   "@types/node": ^24.19.2
   "@types/papaparse": ^5.5.2
+  "@types/pluralize": ^0.0.33
   "@types/react": ^19.3.0
   "@types/react-dom": ^19.3.0
   ai: ^7.0.152
@@ -46,6 +47,7 @@ catalog:
   p-map: 7.1.1
   p-timeout: 8.0.0
   papaparse: ^5.7.0
+  pluralize: ^8.0.0
   postgres: ^3.4.9
   react: ^19.3.1
   react-day-picker: ^10.0.2

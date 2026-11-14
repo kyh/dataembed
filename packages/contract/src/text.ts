@@ -1,3 +1,5 @@
+import nouns from "pluralize";
+
 import type { RecordTotal } from "./record/record-schema";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -34,7 +36,10 @@ const utf8 = new TextEncoder();
 
 export const utf8Length = (text: string) => utf8.encode(text).length;
 
-export const pluralNoun = (count: number, noun: string) => (count === 1 ? noun : `${noun}s`);
+export const pluralNoun = (count: number, noun: string) =>
+  count === 1 ? noun : nouns.plural(noun);
+
+export const singularNoun = (noun: string) => nouns.singular(noun);
 
 const countFormatter = new Intl.NumberFormat("en-US");
 

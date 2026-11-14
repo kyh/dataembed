@@ -12,7 +12,7 @@ import type {
   SchemaTarget,
 } from "@repo/contract/schema/schema-op-schema";
 import { NEW_TABLE_COLUMNS } from "@repo/contract/schema/schema-op-schema";
-import { humanize } from "@repo/contract/text";
+import { humanize, singularNoun } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -34,7 +34,6 @@ import { parseAttributeConfig } from "./field-types";
 import { loadAttributeRows, loadObjectSchema, requireDataSourceRef } from "./metadata";
 import { attributeLabelColumns, objectNameColumns } from "./metadata-store";
 import { fieldLabelTaken, objectNameTaken, storableLabel } from "./names";
-import { singularize } from "./slugs";
 import { openSource } from "./sources";
 import { syncInBackground, syncRecorded } from "./table-sync";
 
@@ -335,7 +334,7 @@ const nameObject = async (
 ) => {
   const [named] = await executor
     .update(crmObject)
-    .set({ ...objectNameColumns(label), labelSingular: singularize(label) })
+    .set({ ...objectNameColumns(label), labelSingular: singularNoun(label) })
     .where(and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)))
     .returning();
   await executor
