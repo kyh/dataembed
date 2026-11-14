@@ -428,6 +428,13 @@ describe("clipboard", () => {
     );
   });
 
+  it("writes a cell as the text it is: a quote or an outer space in it quotes nothing", () => {
+    assert.equal(formatTsv([['24" monitor']]), '24" monitor');
+    assert.equal(formatTsv([[" x ", 'say "hi"']]), ' x \tsay "hi"');
+    const tags = serializeCellValue(["enterprise", "smb"], "multi-select");
+    assert.equal(formatTsv([[tags]]), tags);
+  });
+
   it("reads back the TSV it wrote, a later row's first field too", () => {
     const rows = [
       ["plain", "x"],
@@ -504,6 +511,17 @@ describe("clipboard", () => {
     assert.deepEqual(parseTsv('"Hello" she said\tb\nc\td', 2), [
       ['"Hello" she said', "b"],
       ["c", "d"],
+    ]);
+  });
+
+  it("reads a quote-led cell beside a quoted one as the text it is", () => {
+    assert.deepEqual(parseTsv('"Hello" she said\tx\ty\n"multi\nline"\tp\tq', 3), [
+      ['"Hello" she said', "x", "y"],
+      ["multi\nline", "p", "q"],
+    ]);
+    assert.deepEqual(parseTsv('"multi\nline"\n"Hello" she said', 1), [
+      ["multi\nline"],
+      ['"Hello" she said'],
     ]);
   });
 

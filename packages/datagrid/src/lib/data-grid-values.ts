@@ -16,8 +16,14 @@ import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-
 
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/u;
 const TIME_OF_DAY_PATTERN = /^(?<hours>\d{2}):(?<minutes>\d{2})(?::\d{2}(?:\.\d+)?)?$/u;
-/** A quote that opens a field: the text's first character, or the one after a tab or line break. */
-const QUOTED_FIELD_PATTERN = /(?:^|[\t\n])"/u;
+/** What a field can't hold bare: a tab or a line break would end it, a leading quote would open one. */
+const NEEDS_QUOTES_PATTERN = /^"|[\t\n\r]/u;
+/**
+ * A field that opens with a quote, at the text's start or after a tab or line break. `quoted` when
+ * the quote that closes it ends the field (a tab, a line break or the text's end follows): any
+ * other is a cell's own text, up to the next tab or line break.
+ */
+const QUOTE_LED_FIELD_PATTERN = /(?<=^|[\t\n])"(?:(?<quoted>(?:[^"]|"")*"(?=[\t\n]|$))|[^\t\n]*)/gu;
 
 const TRUTHY_BOOLEANS = new Set(["true", "1", "yes", "checked"]);
 const VALID_BOOLEANS = new Set([...TRUTHY_BOOLEANS, "false", "0", "no", "unchecked"]);
@@ -443,13 +449,22 @@ export const serializeCellValue = (value: CellValue, variant: CellVariant | unde
   }
 };
 
+const quoteTsvField = (field: string) => `"${field.replaceAll('"', '""')}"`;
+
 /**
- * Rows of fields as clipboard text: a line per row, a tab between fields, and a field quoted as
- * spreadsheets quote one (a tab, a line break, a quote or an outer space in it). `parseTsv` reads
- * it back as it was.
+ * Rows of fields as clipboard text: a line per row, a tab between fields. A field is quoted, as
+ * spreadsheets quote one, only when it holds a tab or a line break or opens with a quote, so a
+ * cell pastes elsewhere as the text it is (papaparse's writer quotes any field with a quote or an
+ * outer space). `parseTsv` reads the fields back, a CRLF inside one as LF.
  */
 export const formatTsv = (rows: string[][]): string =>
-  Papa.unparse(rows, { delimiter: "\t", newline: "\n" });
+  rows
+    .map((row) =>
+      row
+        .map((field) => (NEEDS_QUOTES_PATTERN.test(field) ? quoteTsvField(field) : field))
+        .join("\t"),
+    )
+    .join("\n");
 
 const matchSelectOption = (text: string, options: CellSelectOption[]): string | undefined => {
   const lower = text.toLowerCase();
@@ -577,6 +592,24 @@ export const parsePastedCellValue = (text: string, cellOpts?: CellOpts): PastedV
 const countTabs = (line: string): number => line.split("\t").length - 1;
 
 /**
+ * Quotes each quote-led field that is a cell's own text, so every field that opens with a quote
+ * is a quoted one. `quoted` says whether the text had a quoted field to begin with.
+ */
+const quoteLedFieldsQuoted = (text: string) => {
+  let quoted = false;
+  let read = 0;
+  let result = "";
+  for (const match of text.matchAll(QUOTE_LED_FIELD_PATTERN)) {
+    const [field] = match;
+    const isQuoted = match.groups?.quoted !== undefined;
+    quoted ||= isQuoted;
+    result += text.slice(read, match.index) + (isQuoted ? field : quoteTsvField(field));
+    read = match.index + field.length;
+  }
+  return { quoted, text: result + text.slice(read) };
+};
+
+/**
  * Parses tab-separated clipboard text into rows of fields. Text with a quoted field is a
  * spreadsheet's or this grid's own (`formatTsv`), which quote a field that holds a line break.
  * Text with none is anything else's (a web page's table quotes nothing): its multi-line values are
@@ -586,16 +619,16 @@ const countTabs = (line: string): number => line.split("\t").length - 1;
 export const parseTsv = (clipboardText: string, fallbackColumnCount: number): string[][] => {
   // A row ends in LF or CRLF, and a clipboard may hand back either for the other.
   const text = clipboardText.replaceAll("\r\n", "\n");
-  if (QUOTED_FIELD_PATTERN.test(text)) {
+  const fields = quoteLedFieldsQuoted(text);
+  if (fields.quoted) {
     // The line ending is given: papaparse would guess it by pairing quotes, a cell's own included.
-    const quoted = Papa.parse<string[]>(text, {
+    const parsed = Papa.parse<string[]>(fields.text, {
       delimiter: "\t",
       newline: "\n",
       skipEmptyLines: true,
     });
-    // Quotes that close no field are a cell's own text: the text quotes nothing after all.
-    if (quoted.errors.length === 0) {
-      return quoted.data;
+    if (parsed.errors.length === 0) {
+      return parsed.data;
     }
   }
 
