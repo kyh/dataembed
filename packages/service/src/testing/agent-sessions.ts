@@ -20,7 +20,6 @@ export const createAgentSession = async (
     .insert(agentSession)
     .values({
       budgetCents: 100,
-      context: "",
       kind,
       organizationId,
       principal,

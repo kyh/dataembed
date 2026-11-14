@@ -24,7 +24,7 @@ export interface AgentMessage {
   pageContext?: JsonObject;
 }
 
-export interface AgentStreamOptions {
+interface AgentStreamOptions {
   /** The first line to read; negative counts back from the tail. */
   startIndex?: number;
   /**

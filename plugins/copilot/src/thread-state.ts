@@ -14,7 +14,7 @@ import type { JsonObject } from "@repo/contract/crm/value-schema";
 // before it would show from its middle, and waits for its message instead.
 
 /** Where a call stands. All but running are final: no later event moves them. */
-export type ToolCallStep =
+type ToolCallStep =
   | { kind: "running" }
   | { kind: "done"; result: string }
   | { kind: "failed"; result: string }
@@ -42,13 +42,13 @@ export type ThreadItem =
     }
   | { call: ToolCall; id: string; kind: "tool" };
 
-export type Turn =
+type Turn =
   | { kind: "unknown" }
   | { kind: "running" }
   | { kind: "idle"; stopReason: ThreadStopReason };
 
 /** `opening` until the history is replayed; `lost` once the browser stopped trying. */
-export type Stream = "opening" | "live" | "reconnecting" | "lost";
+type Stream = "opening" | "live" | "reconnecting" | "lost";
 
 /**
  * A message the person sent that the stream hasn't shown yet. `key` is the panel's own name for

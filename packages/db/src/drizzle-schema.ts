@@ -235,8 +235,6 @@ export const agentSession = pgTable.withRLS(
     budgetCents: integer("budget_cents").notNull(),
     /** A job a person cancelled: its tools are refused from then on. */
     cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
-    /** What the session is and whom it acts for: its system context, on every model call. */
-    context: text("context").notNull(),
     costCents: integer("cost_cents").default(0).notNull(),
     createdAt: createdAt(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),

@@ -27,15 +27,12 @@ export interface FakeHookCall {
   position: { index: number; line: number };
 }
 
-export type FakeAgentHook = (call: FakeHookCall) => Promise<void>;
+type FakeAgentHook = (call: FakeHookCall) => Promise<void>;
 
 /** The lines a turn records after a message reaches it. */
-export type FakeAgentScript = (
-  message: AgentMessage,
-  turnId: string,
-) => readonly (readonly Fact[])[];
+type FakeAgentScript = (message: AgentMessage, turnId: string) => readonly (readonly Fact[])[];
 
-export interface FakeEveSession {
+interface FakeEveSession {
   caller: AgentCaller;
   /** How many cancels reached a running turn. */
   cancels: number;

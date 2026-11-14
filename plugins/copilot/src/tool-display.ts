@@ -93,7 +93,7 @@ export type ApprovalValue =
   | { kind: "none"; text: string }
   | { kind: "text"; text: string };
 
-export interface ApprovalField {
+interface ApprovalField {
   key: string;
   label: string;
   value: ApprovalValue;

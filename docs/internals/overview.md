@@ -364,7 +364,8 @@ one per workspace, kept after the workspace connects its own; nothing rebuilds i
 
 ## Tests and checks
 
-- `pnpm verify`: typecheck, lint (every rule an error), format, and `node:test` in every package.
+- `pnpm verify`: typecheck, lint (every rule an error), format, knip (nothing exported, listed
+  or kept that nothing uses), and `node:test` in every package.
 - Suites needing Postgres skip without `TEST_POSTGRES_URL` (`testing/db-suite.ts`); connected
   sources use `TEST_DATASOURCE_URL`, sample suites `SAMPLE_DATABASE_URL`. Fixtures are in
   `testing/`: a throwaway workspace with the Sales tables (`testing/workspace-fixture.ts`), the

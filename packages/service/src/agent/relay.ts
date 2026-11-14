@@ -32,10 +32,10 @@ import {
 const HEARTBEAT_MS = 15_000;
 
 /** Closed this long after it opens, inside the route's `maxDuration` (300 s), to be reopened. */
-export const RELAY_MAX_MS = 280_000;
+const RELAY_MAX_MS = 280_000;
 
 /** How often a thread with no live eve session is read for its next. */
-export const NEXT_SESSION_POLL_MS = 2000;
+const NEXT_SESSION_POLL_MS = 2000;
 
 const RECONNECT_MS = 1000;
 

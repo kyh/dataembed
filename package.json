@@ -23,7 +23,7 @@
     "knip": "POSTGRES_URL=postgresql://placeholder@127.0.0.1:5432/placeholder knip",
     "typecheck": "tsc --noEmit && turbo run typecheck",
     "test": "turbo run test",
-    "verify": "pnpm typecheck && pnpm lint && pnpm format && pnpm test",
+    "verify": "pnpm typecheck && pnpm lint && pnpm format && pnpm knip && pnpm test",
     "bootstrap": "tsx scripts/bootstrap.ts"
   },
   "devDependencies": {

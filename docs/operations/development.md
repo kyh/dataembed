@@ -99,7 +99,7 @@ pnpm bootstrap        # first run: .env, local Postgres, schema, seeded dev user
 pnpm dev              # start all
 pnpm dev:web          # web only
 pnpm build            # build all
-pnpm verify           # typecheck · lint · format · test (the gate)
+pnpm verify           # typecheck · lint · format · knip · test (the gate)
 pnpm lint             # oxlint (ultracite presets, every rule an error)
 pnpm typecheck        # tsc (apps/web generates Next's route types first: next typegen)
 pnpm test             # node:test

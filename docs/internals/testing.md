@@ -8,7 +8,7 @@ How to check a change, from the static gate to the running app, and the rules fo
 Static gate (CI runs it too):
 
 ```sh
-pnpm verify           # typecheck · lint · format · test
+pnpm verify           # typecheck · lint · format · knip · test
 ```
 
 - **Tests** are `node:test` + tsx. Database suites run when `TEST_POSTGRES_URL` points at a

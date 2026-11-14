@@ -55,7 +55,7 @@ export const launchSession = async (
   // `context` holds nothing: what a session is told is composed each turn (`eve-agent.ts`).
   const [row] = await db
     .insert(agentSession)
-    .values({ ...values, context: "", organizationId, principal, userId: principal.userId })
+    .values({ ...values, organizationId, principal, userId: principal.userId })
     .returning();
   if (!row) {
     throw new Error("The agent session wasn't created.");
