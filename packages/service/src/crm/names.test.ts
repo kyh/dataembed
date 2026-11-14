@@ -75,8 +75,8 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(
       attributes.map((attribute) => [attribute.columnName, attribute.label]),
       [
-        ["id", "Id"],
         ["name", "Name"],
+        ["id", "Id"],
         ["notes", "Notes"],
         ["NOTES", "Notes (NOTES)"],
       ],

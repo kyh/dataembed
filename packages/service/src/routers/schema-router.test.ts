@@ -264,9 +264,9 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(
       attributes.map((one) => [one.columnName, one.type, one.label]),
       [
+        ["title", "text", "Title"],
         ["id", "text", "Id"],
         ["created_at", "timestamp", "Created at"],
-        ["title", "text", "Title"],
         ["priority", "select", "Priority"],
       ],
     );

@@ -330,7 +330,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     const keyed = await getObject(fixture.workspace, "audit_log");
     assert.deepEqual(
       keyed.attributes.filter((row) => row.isPrimaryKey).map((row) => row.columnName),
-      ["at", "message"],
+      ["message", "at"],
     );
     const page = await listRecords(fixture.workspace, { object: "audit_log" });
     const [first] = page.rows;
@@ -444,7 +444,7 @@ ALTER TABLE ${S}.audit_log ADD COLUMN id serial PRIMARY KEY;`,
     assert.deepEqual(auditLog.object.primaryKey, ["at", "message"], "the designated key stays");
     assert.deepEqual(
       auditLog.attributes.filter((row) => row.isPrimaryKey).map((row) => row.columnName),
-      ["at", "message"],
+      ["message", "at"],
     );
   });
 

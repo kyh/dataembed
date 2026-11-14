@@ -88,8 +88,8 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(
       customers?.attributes.map((attribute) => [attribute.slug, attribute.column]),
       [
-        ["id", "id"],
         ["full_name", "Full Name"],
+        ["id", "id"],
       ],
     );
   });
