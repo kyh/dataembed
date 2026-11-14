@@ -68,9 +68,19 @@ describe("pluginsNeedingSetup", () => {
     ]);
   });
 
-  test("actions on records or attributes alone don't count", () => {
-    const columns = plugin("columns", [action("columns", "attribute", [])]);
-    assert.deepEqual(ids(pluginsNeedingSetup([columns], writable)), []);
+  test("actions on a field or on records count too, where the object is offered them", () => {
+    const column = plugin("column", [action("column", "attribute", ["update"])]);
+    const selection = plugin("selection", [action("selection", "records", ["update"])]);
+    assert.deepEqual(ids(pluginsNeedingSetup([column, selection], writable)), [
+      "column",
+      "selection",
+    ]);
+    assert.deepEqual(ids(pluginsNeedingSetup([column, selection], readOnly)), []);
+  });
+
+  test("a workspace action alone doesn't count", () => {
+    const tidy = plugin("tidy", [action("tidy", "workspace", [])]);
+    assert.deepEqual(ids(pluginsNeedingSetup([tidy], writable)), []);
   });
 
   test("plugins that are ready or turned off don't need setup, reading their state", () => {

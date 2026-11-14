@@ -9,8 +9,8 @@ export type PluginNeedingSetup = Pick<BundledPluginInfo, "icon" | "id" | "name">
 };
 
 /**
- * On, not ready, and with an action for this object. An unready plugin's actions are hidden, so
- * this says why, and where to fix it.
+ * On, not ready, and with an action on this object (on it, its records or one of its fields). An
+ * unready plugin's actions are hidden, so this says why, and where to fix it.
  */
 export const pluginsNeedingSetup = (
   plugins: readonly BundledPluginInfo[],
@@ -18,9 +18,7 @@ export const pluginsNeedingSetup = (
 ): PluginNeedingSetup[] =>
   plugins.flatMap(({ actions, icon, id, name, status }) =>
     status.state === "needs_configuration" &&
-    actions.some(
-      (action) => action.target === "object" && actionOfferProblem(action, { object }) === null,
-    )
+    actions.some((action) => actionOfferProblem(action, { object }) === null)
       ? [{ icon, id, name, reason: status.reason }]
       : [],
   );
