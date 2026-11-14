@@ -16,12 +16,14 @@
     "@orpc/contract": "catalog:",
     "@orpc/openapi": "catalog:",
     "@sindresorhus/slugify": "catalog:",
+    "big.js": "catalog:",
     "pluralize": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
     "@orpc/client": "catalog:",
+    "@types/big.js": "catalog:",
     "@types/node": "catalog:",
     "@types/pluralize": "catalog:",
     "lucide-react": "catalog:",

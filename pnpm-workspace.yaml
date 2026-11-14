@@ -25,6 +25,7 @@ catalog:
   "@tanstack/react-query": ^5.104.5
   "@tanstack/react-table": ^9.3.1
   "@tanstack/table-core": 9.3.1
+  "@types/big.js": ^7.0.0
   "@types/node": ^24.19.2
   "@types/papaparse": ^5.5.2
   "@types/pluralize": ^0.0.33
@@ -32,6 +33,7 @@ catalog:
   "@types/react-dom": ^19.3.0
   ai: ^7.0.152
   better-auth: ^1.7.20
+  big.js: ^7.0.1
   class-variance-authority: ^0.7.1
   cn: ^0.4.0
   dotenv-cli: ^11.0.0

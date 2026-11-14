@@ -1,3 +1,5 @@
+import { Big } from "big.js";
+
 import type { JsonValue } from "./value-schema";
 import { isCalendarDate, isJsonObject, jsonValueSchema } from "./value-schema";
 
@@ -35,15 +37,6 @@ export const isNumericText = (text: string) => text.length <= 100 && isDecimalTe
 /** A double holds every decimal of up to this many significant digits. */
 export const MAX_EXACT_DIGITS = 15;
 
-/** Not `/0+$/`: it retries from every zero of a run, quadratic in a numeric's many digits. */
-const withoutTrailingZeros = (digits: string) => {
-  let end = digits.length;
-  while (digits[end - 1] === "0") {
-    end -= 1;
-  }
-  return digits.slice(0, end);
-};
-
 /** A decimal's exact value, `0.digits × 10^point`: its digits have no outer zeros, zero none. */
 export interface Decimal {
   digits: string;
@@ -56,31 +49,29 @@ const MAX_POINT = 131_072;
 
 /**
  * Null past `MAX_POINT` too: only text holds such a number, and no one could read its zeros
- * written out.
+ * written out. big.js reads no leading `+`.
  */
-export const parseDecimal = (text: string): Decimal | null => {
+const readDecimal = (text: string) => {
   if (!isDecimalText(text)) {
     return null;
   }
-  const [mantissa = "", exponent = "0"] = text.split(/[eE]/u);
-  const [whole = "", fraction = ""] = mantissa.replace(/^[+-]/u, "").split(".");
-  const written = `${whole}${fraction}`;
-  const unpadded = written.replace(/^0+/u, "");
-  const digits = withoutTrailingZeros(unpadded);
-  if (digits === "") {
-    return { digits, negative: false, point: 0 };
+  const decimal = new Big(text.startsWith("+") ? text.slice(1) : text);
+  return Math.abs(decimal.e + 1) > MAX_POINT ? null : decimal;
+};
+
+export const parseDecimal = (text: string): Decimal | null => {
+  const decimal = readDecimal(text);
+  if (decimal === null) {
+    return null;
   }
-  const point = whole.length - written.length + unpadded.length + Number(exponent);
-  return Math.abs(point) > MAX_POINT ? null : { digits, negative: text.startsWith("-"), point };
+  return decimal.eq(0)
+    ? { digits: "", negative: false, point: 0 }
+    : { digits: decimal.c.join(""), negative: decimal.s < 0, point: decimal.e + 1 };
 };
 
 export const isSameDecimal = (a: string, b: string) => {
-  const [first, second] = [parseDecimal(a), parseDecimal(b)];
-  return first === null || second === null
-    ? a === b
-    : first.digits === second.digits &&
-        first.negative === second.negative &&
-        first.point === second.point;
+  const [first, second] = [readDecimal(a), readDecimal(b)];
+  return first === null || second === null ? a === b : first.eq(second);
 };
 
 /** The one wording of a written value's refusal: the record service's, and the inline editor's. */
