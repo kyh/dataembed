@@ -120,25 +120,26 @@ const followTableSync = (queryClient: QueryClient) => {
         query.state.status !== "error" && saysSyncing(query) ? TABLE_SYNC_POLL_MS : false,
     });
   }
-  // By what a read holds, however it came to hold it: a page can hydrate one mid-sync.
+  // By what a read holds, however it came to hold it: a page can hydrate one mid-sync. Judged
+  // once per answer, so a read still holding its old answer isn't taken for one that says so now.
   const syncing = new Set<Query>();
-  // One landing, however many reads followed it: the others answer within the round it starts.
-  let reading = false;
-  const readSynced = async (landed: Query) => {
-    reading = true;
-    try {
-      await invalidateReads(queryClient, SYNCED_READS, [landed.queryKey]);
-    } finally {
-      reading = false;
-    }
-  };
+  const judged = new WeakMap<Query, number>();
   queryClient.getQueryCache().subscribe(({ query, type }) => {
     if (type === "removed") {
       syncing.delete(query);
-    } else if (saysSyncing(query)) {
+      return;
+    }
+    if (judged.get(query) === query.state.dataUpdatedAt) {
+      return;
+    }
+    judged.set(query, query.state.dataUpdatedAt);
+    if (saysSyncing(query)) {
       syncing.add(query);
-    } else if (syncing.delete(query) && !reading) {
-      void readSynced(query);
+    } else if (syncing.delete(query)) {
+      // One landing, however many reads followed it: the others are read again below, and one
+      // that then says another sync runs is followed anew.
+      syncing.clear();
+      void invalidateReads(queryClient, SYNCED_READS, [query.queryKey]);
     }
   });
 };
