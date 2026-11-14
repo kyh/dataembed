@@ -13,7 +13,8 @@ refuses a missing table's records up front, and a vanished table or column is PR
 with the `table-changed` reason (`refusalReasonOf`). The sync is one state, never a guessed wait:
 its claim on `sync_claimed_at` is taken before the answer that started it (`requireWorkspace`
 claims after a `table-changed` refusal), `objects.list` says `syncing` while a claim is live, and
-the query client reads the objects again until it lands (`followTableSync`, `query-client.ts`).
+the query client reads it again until it lands, then everything a sync changes (`followTableSync`,
+`query-client.ts`).
 The claim is also the sync's version, from our database's clock: syncs of one source commit one
 at a time on its row, and one commits its tables only while no sync claimed after it has
 (`recordHealth`), so the later of two stands whichever reads its tables faster. The earlier one is

@@ -30,13 +30,7 @@ import { ContributionBoundary, UnknownContribution } from "@/plugins/contributio
 import { appRegistry } from "@/plugins/registry";
 
 import { ConnectSourceDialog } from "./connect-source-dialog";
-import {
-  AccessPill,
-  healthProblem,
-  SourcePill,
-  StatusPill,
-  SYNC_POLL_MS,
-} from "./data-source-badges";
+import { AccessPill, healthProblem, SourcePill, StatusPill } from "./data-source-badges";
 
 const Detail = ({ label, children }: { children: ReactNode; label: string }) => (
   <div className="flex flex-col gap-0.5">
@@ -301,14 +295,12 @@ const SourceActions = ({ actions, offered, onDisconnected, source }: SourceActio
 /** The sample's connection is dataembed's, so it isn't shown or edited. */
 const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () => void }) => {
   const workspace = useWorkspaceSlug();
-  const source = useSuspenseQuery({
-    ...orpc.dataSources.get.queryOptions({ input: { dataSource: id, workspace } }),
-    refetchInterval: (query) =>
-      query.state.data?.dataSource.health.state === "syncing" ? SYNC_POLL_MS : false,
-  });
+  // Both say while a sync runs, and the query client reads them again until it lands, then
+  // everything the sync changed (`followTableSync`).
+  const source = useSuspenseQuery(
+    orpc.dataSources.get.queryOptions({ input: { dataSource: id, workspace } }),
+  );
   const { dataSource } = source.data;
-  // A background sync's tables arrive through this read itself: it says while one runs, and the
-  // query client reads it again until it lands (`followTableSync`).
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
   const actions = useSourceActions(dataSource);
 

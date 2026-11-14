@@ -72,36 +72,73 @@ const refreshObjectsOn = (queryClient: QueryClient, error: Error) => {
   }
 };
 
-/** How often the objects are read while one of their sources syncs. */
+/** How often a read that says a table sync is under way is read again. */
 export const TABLE_SYNC_POLL_MS = 2000;
 
-const OBJECTS_LIST_KEY = generateOperationKey(["objects", "list"]);
+const syncingSource = z.object({ health: z.object({ state: z.literal("syncing") }) });
 
-const syncingSchema = z.object({ syncing: z.literal(true) });
+/** The reads that say a table sync is under way, each in its own words. */
+const SYNC_SIGNALS = [
+  {
+    key: generateOperationKey(["objects", "list"]),
+    saysSo: z.object({ syncing: z.literal(true) }),
+  },
+  {
+    key: generateOperationKey(["dataSources", "get"]),
+    saysSo: z.object({ dataSource: syncingSource }),
+  },
+  {
+    key: generateOperationKey(["dataSources", "list"]),
+    saysSo: z.object({
+      dataSources: z
+        .array(z.unknown())
+        .refine((sources) => sources.some((source) => syncingSource.safeParse(source).success)),
+    }),
+  },
+];
 
-const saysSyncing = (data: unknown): data is z.infer<typeof syncingSchema> =>
-  syncingSchema.safeParse(data).success;
+const saysSyncing = (query: Pick<Query, "queryKey" | "state">) =>
+  SYNC_SIGNALS.some(
+    ({ key, saysSo }) =>
+      partialMatchKey(query.queryKey, key) && saysSo.safeParse(query.state.data).success,
+  );
+
+/** What a sync someone asked for changes is what one that ran on its own changed. */
+const SYNCED_READS = invalidationsOf(["dataSources", "sync"]);
 
 /**
  * A table sync runs after the response that claimed it (a refusal, or a listing of a source read
- * long ago). `objects.list` says so, so whoever shows it reads it again while it does, and once it
- * lands everything else of the objects is read again too: fields came or went. The list itself
+ * long ago). The objects and the sources say so, so whoever shows one reads it again while it does
+ * (not past a failed read: the next one that answers takes it up), and once it lands everything a
+ * sync changes is read again: fields came or went, and records with them. The read that said so
  * just answered, so it is only marked.
  */
 const followTableSync = (queryClient: QueryClient) => {
-  queryClient.setQueryDefaults(OBJECTS_LIST_KEY, {
-    refetchInterval: (query) => (saysSyncing(query.state.data) ? TABLE_SYNC_POLL_MS : false),
-  });
-  // By what the list holds, however it came to hold it: a page can hydrate one mid-sync.
-  const syncing = new WeakSet<Query>();
-  queryClient.getQueryCache().subscribe(({ query }) => {
-    if (!partialMatchKey(query.queryKey, OBJECTS_LIST_KEY)) {
-      return;
+  for (const { key } of SYNC_SIGNALS) {
+    queryClient.setQueryDefaults(key, {
+      refetchInterval: (query) =>
+        query.state.status !== "error" && saysSyncing(query) ? TABLE_SYNC_POLL_MS : false,
+    });
+  }
+  // By what a read holds, however it came to hold it: a page can hydrate one mid-sync.
+  const syncing = new Set<Query>();
+  // One landing, however many reads followed it: the others answer within the round it starts.
+  let reading = false;
+  const readSynced = async (landed: Query) => {
+    reading = true;
+    try {
+      await invalidateReads(queryClient, SYNCED_READS, [landed.queryKey]);
+    } finally {
+      reading = false;
     }
-    if (saysSyncing(query.state.data)) {
+  };
+  queryClient.getQueryCache().subscribe(({ query, type }) => {
+    if (type === "removed") {
+      syncing.delete(query);
+    } else if (saysSyncing(query)) {
       syncing.add(query);
-    } else if (syncing.delete(query)) {
-      void invalidateReads(queryClient, ["objects"], [query.queryKey]);
+    } else if (syncing.delete(query) && !reading) {
+      void readSynced(query);
     }
   });
 };
