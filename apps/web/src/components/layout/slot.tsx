@@ -26,7 +26,7 @@ import { SectionFrame } from "./section-frame";
 
 const SLOT_FRAMES = {
   "home.main": "titled",
-  "record.aside": "bare",
+  "record.aside": "titled",
   "record.tabs": "tabs",
   "shell.aside": "bare",
   "shell.sidebar": "bare",
