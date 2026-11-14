@@ -15,7 +15,7 @@ export type ActionTargetKind = z.infer<typeof actionTargetKindSchema>;
 
 const actionTargetSchema = z
   .object({
-    /** For `attribute` actions: a field of `object` (id, slug or label). */
+    /** For `attribute` actions: a field of `object` (id or slug). */
     attributeId: attributeRefSchema.optional(),
     object: objectRefSchema.optional(),
     recordIds: z.array(recordIdSchema).max(MAX_RECORDS_PER_WRITE).optional(),

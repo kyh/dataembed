@@ -279,7 +279,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       ...record("deals"),
       ops: [
         { id: RELATED, op: "show" },
-        { id: FIELDS, op: "configure", options: { attributes: ["stage", "Name"] } },
+        { id: FIELDS, op: "configure", options: { attributes: ["stage", "name"] } },
       ],
     });
     const fields = sectionOf(mine.layout, FIELDS);

@@ -278,7 +278,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const big = pageSchema.parse(
       await ok(copilot, "records_list", {
-        filter: { conditions: [{ attributeId: "Employees", operator: "gt", value: 800 }] },
+        filter: { conditions: [{ attributeId: "employees", operator: "gt", value: 800 }] },
         object: "companies",
         sorts: [{ attributeId: "employees", direction: "desc" }],
       }),
@@ -455,9 +455,9 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         records: [
           {
             values: {
-              "Job title": "CFO",
               company: initech,
               email: "sam@initech.example",
+              job_title: "CFO",
               name: "Sam Lee",
             },
           },

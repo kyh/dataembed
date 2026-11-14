@@ -21,37 +21,29 @@ const ATTRIBUTES = [
   attribute("a6", "region", "Owner"),
 ];
 
-/** Joins characters, and is seen by nobody (escaped: a formatter keeps it out of the source). */
-const ZERO_WIDTH_JOINER = String.fromCodePoint(0x20_0d);
-
 const refusedWith = (message: string) => (error: Error) =>
   "code" in error && error.code === "BAD_REQUEST" && error.message === message;
 
+const noField = (ref: string) =>
+  refusedWith(`Deals has no field "${ref}". Its fields: name, stage, street, owner, region.`);
+
 describe("attribute references", () => {
-  test("by id, by slug in any case, or by label whatever its case, width or invisible characters", () => {
+  test("by id or by slug, as written", () => {
     assert.equal(resolveAttribute("Deals", ATTRIBUTES, "a4").id, "a4");
-    assert.equal(resolveAttribute("Deals", ATTRIBUTES, " OWNER ").id, "a4");
-    for (const label of [
-      "deal owner",
-      "DEAL OWNER",
-      "Ｄｅａｌ ｏｗｎｅｒ",
-      `Deal${ZERO_WIDTH_JOINER} owner`,
-    ]) {
-      assert.equal(resolveAttribute("Deals", ATTRIBUTES, label).id, "a4", JSON.stringify(label));
+    assert.equal(resolveAttribute("Deals", ATTRIBUTES, " owner ").id, "a4");
+    assert.equal(resolveAttribute("Deals", ATTRIBUTES, "region").id, "a6");
+  });
+
+  test("a label names no field: Owner is region's label and, case aside, another field's slug", () => {
+    for (const ref of ["Owner", "OWNER", "Deal owner", "deal owner", "Pipeline stage", "Straße"]) {
+      assert.throws(() => resolveAttribute("Deals", ATTRIBUTES, ref), noField(ref), ref);
     }
-    assert.equal(resolveAttribute("Deals", ATTRIBUTES, "STRASSE").id, "a3");
-    assert.equal(resolveAttribute("Deals", ATTRIBUTES, "pipeline Stage ").id, "a2");
-    // A slug wins over another attribute's label.
-    assert.equal(resolveAttribute("Deals", ATTRIBUTES, "Owner").id, "a4");
   });
 
   test("a reference that names nothing is refused with the slugs", () => {
     // Hidden attributes resolve, but aren't offered.
-    assert.equal(resolveAttribute("Deals", ATTRIBUTES, "score").id, "a5");
-    assert.throws(
-      () => resolveAttribute("Deals", ATTRIBUTES, "amount"),
-      refusedWith('Deals has no field "amount". Its fields: name, stage, street, owner, region.'),
-    );
+    assert.equal(resolveAttribute("Deals", ATTRIBUTES, "secret_score").id, "a5");
+    assert.throws(() => resolveAttribute("Deals", ATTRIBUTES, "amount"), noField("amount"));
   });
 
   test("one attribute named twice in a call is refused", () => {
@@ -64,7 +56,7 @@ describe("attribute references", () => {
       refusedWith("Name is given more than once."),
     );
     assert.deepEqual(
-      resolveKeyedAttributes("Deals", ATTRIBUTES, { "Deal owner": "Ada", street: "Main" }).map(
+      resolveKeyedAttributes("Deals", ATTRIBUTES, { owner: "Ada", street: "Main" }).map(
         ({ attribute: row, value }) => [row.id, value],
       ),
       [
@@ -73,7 +65,7 @@ describe("attribute references", () => {
       ],
     );
     assert.throws(
-      () => resolveKeyedAttributes("Deals", ATTRIBUTES, { NAME: "x", name: "y" }),
+      () => resolveKeyedAttributes("Deals", ATTRIBUTES, { a1: "x", name: "y" }),
       refusedWith("Name is given more than once."),
     );
   });

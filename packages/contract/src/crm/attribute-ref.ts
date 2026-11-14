@@ -1,11 +1,10 @@
 /**
  * `attributeRef()` marks an option in its JSON Schema (`ATTRIBUTE_REF_KEY`), so forms offer the
- * object's fields and agents may name one by slug or label. Stored as the field's id; top
- * level of the options only.
+ * object's fields and agents may name one by slug. Stored as the field's id; top level of the
+ * options only.
  */
 import { z } from "zod";
 
-import { nameKey } from "../workspace/display-name";
 import { unwrapped } from "../zod-walk";
 import type { JsonObject, JsonValue } from "./value-schema";
 
@@ -102,16 +101,18 @@ export type RefResolution<T extends RefAttribute> =
       reason: "unknown" | "wrong_type";
     };
 
+/**
+ * By id or slug, never by label: a label is unique only among labels, so one could name another
+ * field's slug, and a rename would point the same ref at a different field.
+ */
 export const findRef = <T extends RefAttribute>(
   attributes: readonly T[],
   ref: string,
 ): T | null => {
   const name = ref.trim();
-  const key = nameKey(name);
   return (
     attributes.find((attribute) => attribute.id === name) ??
-    attributes.find((attribute) => attribute.slug === name.toLowerCase()) ??
-    attributes.find((attribute) => nameKey(attribute.label) === key) ??
+    attributes.find((attribute) => attribute.slug === name) ??
     null
   );
 };

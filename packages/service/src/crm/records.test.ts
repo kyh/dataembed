@@ -280,7 +280,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       columns: columns.map((column) => ({ attributeId: column, hidden: false })),
       filter: {
         conditions: [
-          { attributeId: "Industry", operator: "eq" as const, value: "retail" },
+          { attributeId: "industry", operator: "eq" as const, value: "retail" },
           { attributeId: "name", operator: "iLike" as const, value: "" },
         ],
         join: "and" as const,
@@ -314,7 +314,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       (error: Error) =>
         hasCode("BAD_REQUEST")(error) && error.message === "Each field can appear in a view once.",
     );
-    // Slugs and labels are stored as ids; a sort on an unsortable (JSON) attribute and a condition
+    // Slugs are stored as ids; a sort on an unsortable (JSON) attribute and a condition
     // without its value are dropped.
     const { view } = await createView(fixture.workspace, {
       config: config(["name"]),
