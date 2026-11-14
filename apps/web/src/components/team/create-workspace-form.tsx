@@ -12,7 +12,10 @@ import { orpc } from "@/orpc/client";
 
 import { typedWorkspaceName } from "./workspace-name";
 
-/** Promises no tables and no sample: creating one connects no data source, and a server may have no sample. */
+/**
+ * Promises no tables and no sample: creating one connects no data source, and a server may have no
+ * sample.
+ */
 export const NEW_WORKSPACE_DESCRIPTION =
   "You'll be its owner. It starts empty: connect your database once it's open, and invite people.";
 
