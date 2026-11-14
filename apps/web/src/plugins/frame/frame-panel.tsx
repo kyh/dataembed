@@ -220,16 +220,9 @@ export const FramePanel = ({
   title: string;
 }) => {
   // The document, the calls it may make and the workspace they run in go together: a change to
-  // any loads it anew.
+  // any loads it anew. Made once per body, not per render: the document may be 256 KB.
   const { slug } = useHost();
-  const frameKey = JSON.stringify([slug, body.html, body.calls]);
-  return (
-    <FrameDocument
-      key={frameKey}
-      calls={body.calls}
-      context={context}
-      html={body.html}
-      title={title}
-    />
-  );
+  const { calls, html } = body;
+  const frameKey = useMemo(() => JSON.stringify([slug, html, calls]), [calls, html, slug]);
+  return <FrameDocument key={frameKey} calls={calls} context={context} html={html} title={title} />;
 };
