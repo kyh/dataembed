@@ -5,7 +5,6 @@ import { CodeSnippet } from "@/components/app/code-snippet";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import {
   apiBaseUrl,
-  claudeCodeCommand,
   claudeCodeSignInCommand,
   curlExample,
   mcpEndpoint,
@@ -22,8 +21,8 @@ const Step = ({ children, title }: { children: React.ReactNode; title: string })
 
 /**
  * How to point an external agent at the workspace: the MCP URL, which clients connect to by
- * signing in; the same with an API key for clients that only send a header; and the OpenAPI
- * surface for scripts.
+ * signing in; the MCP config with an API key for clients that only send a header; and the OpenAPI
+ * surface for scripts. A key's own Claude Code command is in the dialog that shows its token.
  */
 export const ConnectAgent = ({ origin }: { origin: string }) => {
   const workspace = useWorkspaceSlug();
@@ -47,16 +46,10 @@ export const ConnectAgent = ({ origin }: { origin: string }) => {
       </Step>
       <Step title="With an API key">
         <p className="text-xs text-muted-foreground">
-          For clients that only send a header, and for scripts. Replace{" "}
+          For clients that only send a header: add this to{" "}
+          <code className="font-mono">.cursor/mcp.json</code>, or the{" "}
+          <code className="font-mono">mcpServers</code> config of your client, and replace{" "}
           <code className="font-mono">{TOKEN_PLACEHOLDER}</code> with a key from above.
-        </p>
-        <CodeSnippet
-          code={claudeCodeCommand(origin, TOKEN_PLACEHOLDER)}
-          label="Copy the Claude Code command with a key"
-        />
-        <p className="text-xs text-muted-foreground">
-          Or add this to <code className="font-mono">.cursor/mcp.json</code>, or the{" "}
-          <code className="font-mono">mcpServers</code> config of your client.
         </p>
         <CodeSnippet code={mcpServersJson(origin, TOKEN_PLACEHOLDER)} label="Copy the MCP config" />
       </Step>
