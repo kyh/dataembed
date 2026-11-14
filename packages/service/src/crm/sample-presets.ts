@@ -1,4 +1,3 @@
-// A uuid makes a poor first column, filter or sort, so each table leads with its record name.
 import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
 import type { SampleFieldDisplay } from "@repo/plugin-sdk/contributions/samples";
@@ -8,7 +7,7 @@ import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import type { RegisteredSample } from "../plugins/registry";
 import { getPluginRegistry } from "../plugins/registry";
 import type { DbExecutor, DbTransaction } from "./db-executor";
-import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
+import type { DataSourceRow } from "./dto";
 import { loadAttributeRowsByObject } from "./metadata";
 import { insertViewFromInput } from "./views";
 
@@ -64,26 +63,6 @@ export const applyFieldDisplays = async (
   }
 };
 
-const leadWithLabels = async (
-  executor: DbExecutor,
-  objects: readonly ObjectRow[],
-  attributesByObject: ReadonlyMap<string, readonly AttributeRow[]>,
-) => {
-  for (const object of objects) {
-    const attributes = attributesByObject.get(object.id) ?? [];
-    const label = attributes.find((row) => row.id === object.labelAttributeId);
-    if (!label) {
-      continue;
-    }
-    const ordered = [label, ...attributes.filter((row) => row.id !== label.id)];
-    for (const [position, row] of ordered.entries()) {
-      if (row.position !== position) {
-        await executor.update(attribute).set({ position }).where(eq(attribute.id, row.id));
-      }
-    }
-  }
-};
-
 /** In the caller's transaction: every read and write goes through `executor`. */
 export const applySamplePresets = async (
   executor: DbExecutor,
@@ -111,7 +90,6 @@ export const applySamplePresets = async (
     source.organizationId,
     objects.map((object) => object.id),
   );
-  await leadWithLabels(executor, objects, presented);
   for (const view of binding.views ?? []) {
     const object = byTable.get(view.table);
     if (object) {
@@ -135,7 +113,7 @@ export const applySamplePresets = async (
 
 /**
  * Run by the sync whose transaction creates a source's first objects, in that transaction: the
- * sample gets its presets (icons, object order, field displays, label-first fields, views); a
+ * sample gets its presets (icons, object order, field displays, views); a
  * connected source gets nothing.
  */
 export const prepareFirstObjects = async (tx: DbTransaction, source: DataSourceRow) => {

@@ -110,16 +110,17 @@ const columnAttributeRow = (
   };
 };
 
-const labelAttributeOf = (object: ObjectRow, attributes: readonly AttributeRow[]) => {
+const labelColumnOf = (object: ObjectRow, columns: readonly ImportColumn[]) => {
   for (const name of LABEL_COLUMNS) {
-    const match = attributes.find((row) => row.columnName === name && !row.isArray);
+    const match = columns.find((column) => column.name === name && !column.isArray);
     if (match) {
       return match;
     }
   }
   return (
-    attributes.find(
-      (row) => row.type === "text" && !isKeyColumn(object, row.columnName) && !row.isArray,
+    columns.find(
+      (column) =>
+        column.plainType === "text" && !isKeyColumn(object, column.name) && !column.isArray,
     ) ?? null
   );
 };
@@ -194,14 +195,19 @@ const insertTableObject = async (
     sourceTable: table.name,
   });
   taken.position += 1;
+  // The label leads: a uuid key makes a poor first column, filter or sort.
+  const labelColumn = labelColumnOf(object, table.columns);
+  const columns = labelColumn
+    ? [labelColumn, ...table.columns.filter((column) => column !== labelColumn)]
+    : table.columns;
   const attributes = await insertColumnAttributes(
     tx,
     object,
-    table.columns,
+    columns,
     { labels: new Set(), slugs: new Set() },
     0,
   );
-  const label = labelAttributeOf(object, attributes);
+  const label = attributes.find((row) => row.columnName === labelColumn?.name);
   if (label) {
     await tx
       .update(crmObject)

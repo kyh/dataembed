@@ -165,6 +165,11 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     );
     assert.deepEqual(contacts.object.primaryKey, ["id"]);
     assert.equal(contacts.object.labelAttributeId, attributeOf(contacts, "full_name").id);
+    assert.deepEqual(
+      contacts.attributes.slice(0, 3).map((row) => row.columnName),
+      ["full_name", "id", "email"],
+      "the label leads, the other columns keep the table's order",
+    );
     assert.equal(attributeOf(contacts, "full_name").description, "Name as the contact writes it");
     assert.equal(attributeOf(contacts, "email").type, "email");
     assert.equal(attributeOf(contacts, "tags").type, "multi_select");
