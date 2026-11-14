@@ -123,8 +123,9 @@ export const sendLifecycle = (dispatch: (action: ThreadAction) => void) => ({
   },
 });
 
-/** A thread's first message as its start answered it. */
+/** A thread's first message as its start answered it, with the page it was written on. */
 export interface SentMessage {
+  context: JsonObject;
   messageId: string;
   text: string;
 }
@@ -133,10 +134,7 @@ export interface SentMessage {
 export const threadStartedWith = (first: SentMessage | null): ThreadState =>
   first === null
     ? EMPTY_THREAD
-    : {
-        ...EMPTY_THREAD,
-        outbox: [{ ...first, context: {}, key: first.messageId, kind: "accepted" }],
-      };
+    : { ...EMPTY_THREAD, outbox: [{ ...first, key: first.messageId, kind: "accepted" }] };
 
 export type ThreadAction =
   | ThreadEvent

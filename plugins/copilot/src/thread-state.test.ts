@@ -443,10 +443,10 @@ describe("a thread as the panel shows it", () => {
   });
 
   test("a thread just started shows its first message until its history brings it", () => {
-    const opened = threadStartedWith({ messageId: "1:dlv_1", text: "Hi" });
+    const opened = threadStartedWith({ context: PAGE, messageId: "1:dlv_1", text: "Hi" });
     assert.deepEqual(threadPhase(opened), { kind: "opening" });
     assert.deepEqual(opened.outbox, [
-      { context: {}, key: "1:dlv_1", kind: "accepted", messageId: "1:dlv_1", text: "Hi" },
+      { context: PAGE, key: "1:dlv_1", kind: "accepted", messageId: "1:dlv_1", text: "Hi" },
     ]);
     const replayed = threadReducer(opened, said("1:dlv_1", "Hi"));
     assert.deepEqual(replayed.outbox, []);

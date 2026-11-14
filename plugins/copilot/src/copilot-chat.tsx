@@ -15,6 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 import { cn } from "cn";
 
 import type { AgentThread } from "@repo/contract/agent/agent-schema";
+import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
@@ -87,8 +88,12 @@ const NewThread = ({
   const starting = useMutation(
     orpc.agent.start.mutationOptions({
       meta: { errorToast: false },
-      onSuccess: ({ messageId, thread }, { message }) =>
-        onStarted(thread, { messageId, text: message }),
+      onSuccess: ({ messageId, thread }, { context, message }) =>
+        onStarted(thread, {
+          context: jsonObjectSchema.safeParse(context).data ?? {},
+          messageId,
+          text: message,
+        }),
     }),
   );
   const start = (message: string, context: JsonObject) => {

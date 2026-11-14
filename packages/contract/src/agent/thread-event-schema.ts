@@ -19,8 +19,10 @@ export const threadEventSchema = z.discriminatedUnion("kind", [
     text: z.string(),
   }),
   /**
-   * A person's message the agent never read: its turn was stopped, or it was refused, before the
-   * message's turn came. It isn't carried into the next turn, so it is theirs to send again.
+   * A person's message that settled unanswered. One the thread hasn't shown was never read (its
+   * turn was stopped, or it was refused, before the message's turn came) and isn't carried into
+   * the next turn: it is theirs to send again. One it has shown was read, in a session that then
+   * failed.
    */
   z.object({ id: z.string(), kind: z.literal("messageUnread"), messageId: z.string() }),
   /**
