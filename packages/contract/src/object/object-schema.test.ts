@@ -1,13 +1,27 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { crmObjectSchema, recordCount, toKeyColumns } from "./object-schema";
+import {
+  crmObjectSchema,
+  deleteRecordsPrompt,
+  recordCount,
+  recordsChanged,
+  toKeyColumns,
+} from "./object-schema";
+
+const companies = { labelPlural: "Companies", labelSingular: "Company" };
 
 describe("recordCount", () => {
   test("counts records in the object's own words", () => {
-    const companies = { labelPlural: "Companies", labelSingular: "Company" };
     assert.equal(recordCount(companies, 1), "1 company");
     assert.equal(recordCount(companies, 3), "3 companies");
+  });
+
+  test("words a write the same for one record or several", () => {
+    assert.equal(recordsChanged(companies, 1, "updated"), "Company updated");
+    assert.equal(recordsChanged(companies, 3, "deleted"), "3 companies deleted");
+    assert.equal(deleteRecordsPrompt(companies, 1).title, "Delete this company?");
+    assert.equal(deleteRecordsPrompt(companies, 3).title, "Delete 3 companies?");
   });
 });
 

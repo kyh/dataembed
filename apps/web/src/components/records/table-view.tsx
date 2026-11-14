@@ -10,7 +10,7 @@ import { Icon } from "@repo/ui/components/icon";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
-import { recordCount } from "@repo/contract/object/object-schema";
+import { deleteRecordsPrompt } from "@repo/contract/object/object-schema";
 import { referenceLabelOf } from "@repo/contract/record/record-schema";
 import { countLabel } from "@repo/contract/text";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
@@ -69,7 +69,7 @@ export const TableView = ({
 
   const filtered = query.filter.conditions.length > 0 || query.search !== "";
   const listQuery = { ...query, object: object.id };
-  const list = useRecordList(listQuery);
+  const list = useRecordList(listQuery, object);
   const references = useReferenceLabels(list.referenceLabels);
   const {
     cancel: handleCancelExport,
@@ -119,7 +119,8 @@ export const TableView = ({
   };
 
   const deleteRecords = async (recordIds: string[]): Promise<RowsDeleteOutcome> => {
-    const dialog = alertDialog.open(`Delete ${recordCount(object, recordIds.length)}?`, {
+    const { description, title } = deleteRecordsPrompt(object, recordIds.length);
+    const dialog = alertDialog.open(title, {
       action: {
         label: "Delete",
         onClick: async () => {
@@ -127,7 +128,7 @@ export const TableView = ({
         },
         variant: "destructive",
       },
-      description: "They're deleted from your database. This can't be undone.",
+      description,
     });
     return (await dialog.outcome) === "confirmed" ? "deleted" : "kept";
   };

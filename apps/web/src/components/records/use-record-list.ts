@@ -11,9 +11,10 @@ import type { InfiniteData } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import type { RecordNouns } from "@repo/contract/object/object-schema";
+import { recordsChanged } from "@repo/contract/object/object-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import { mergeReferenceLabels, withTotal } from "@repo/contract/record/record-schema";
-import { pluralize } from "@repo/contract/text";
 import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
 import { toastUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -119,7 +120,7 @@ const useUndoSteps = (workspace: string) => {
  * Writes put their answers into the loaded rows and only mark the list stale (`meta.updated`): a
  * re-sort would move the rows a person just touched away mid-edit.
  */
-export const useRecordList = (params: ObjectViewQuery) => {
+export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   const options = orpc.records.list.infiniteOptions({
@@ -167,7 +168,7 @@ export const useRecordList = (params: ObjectViewQuery) => {
       updates,
       workspace,
     });
-    return { activityIds, message: `Updated ${pluralize(records.length, "record")}` };
+    return { activityIds, message: recordsChanged(nouns, records.length, "updated") };
   };
   // On the undo stack as it's issued, so undo takes it even before it's saved.
   const updateMany = (updates: RecordUpdate[]) => {
@@ -209,7 +210,7 @@ export const useRecordList = (params: ObjectViewQuery) => {
             return index === 0 ? withTotal(next, -deleted) : next;
           }),
         );
-        toast.success(`Deleted ${pluralize(deleted, "record")}`);
+        toast.success(recordsChanged(nouns, deleted, "deleted"));
       },
     }),
   );

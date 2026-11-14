@@ -9,6 +9,7 @@ import { toast } from "@repo/ui/components/sonner";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { deleteRecordsPrompt, recordsChanged } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
@@ -50,7 +51,7 @@ export const useRecordEditor = ({
       onMutate: ({ recordId: id, values }) => writes.start([{ recordId: id, values }]),
       onSuccess: ({ activityIds, record: saved }, _variables, write) => {
         writes.stored(write, [saved]);
-        offerUndo(`${object.labelSingular} updated`, activityIds);
+        offerUndo(recordsChanged(object, 1, "updated"), activityIds);
       },
     }),
   );
@@ -67,7 +68,7 @@ export const useRecordEditor = ({
         queryClient.removeQueries({
           queryKey: orpc.records.key({ input: { object: object.id, recordId } }),
         });
-        toast.success(`${object.labelSingular} deleted`);
+        toast.success(recordsChanged(object, 1, "deleted"));
         onDeleted();
       },
     }),
@@ -99,8 +100,9 @@ export const useRecordEditor = ({
   };
 
   const confirmDelete = () => {
+    const { description, title } = deleteRecordsPrompt(object, 1);
     setDialog(
-      alertDialog.open(`Delete this ${object.labelSingular.toLowerCase()}?`, {
+      alertDialog.open(title, {
         action: {
           label: "Delete",
           onClick: async () => {
@@ -108,7 +110,7 @@ export const useRecordEditor = ({
           },
           variant: "destructive",
         },
-        description: "This can't be undone.",
+        description,
       }),
     );
   };

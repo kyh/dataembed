@@ -102,10 +102,23 @@ export const refusedWriteMessage = (
 export const isListed = (object: Pick<CrmObject, "isHidden" | "missing">) =>
   !object.isHidden && !object.missing;
 
-export const recordCount = (
-  object: Pick<CrmObject, "labelPlural" | "labelSingular">,
-  count: number,
-) => `${count} ${(count === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}`;
+export type RecordNouns = Pick<CrmObject, "labelPlural" | "labelSingular">;
+
+export const recordCount = (object: RecordNouns, count: number) =>
+  `${count} ${(count === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}`;
+
+/** A record write's toast, from the grid or a record's page: "Deal updated", "3 deals deleted". */
+export const recordsChanged = (object: RecordNouns, count: number, verb: "deleted" | "updated") =>
+  `${count === 1 ? object.labelSingular : recordCount(object, count)} ${verb}`;
+
+/** The confirm before records are deleted, from the grid or a record's page. */
+export const deleteRecordsPrompt = (object: RecordNouns, count: number) => ({
+  description: `${count === 1 ? "It's" : "They're"} deleted from your database. This can't be undone.`,
+  title:
+    count === 1
+      ? `Delete this ${object.labelSingular.toLowerCase()}?`
+      : `Delete ${recordCount(object, count)}?`,
+});
 
 export const listedObjectSchema = crmObjectSchema.extend({
   visibleFieldCount: z.number(),
