@@ -404,13 +404,16 @@ const ERROR_CODES = {
   plugin_deleted: "CONFLICT",
 } as const satisfies Record<UndoRefusalCode, Refusal["code"]>;
 
-const cantUndo = (id: string, verdict: Exclude<Verdict, { state: "undoable" }>) =>
-  verdict.state === "undone"
-    ? conflict(`Can't undo ${id}: ${verdict.by.actorName} undid it already.`)
-    : refusalError({
-        code: ERROR_CODES[verdict.code],
-        reason: `Can't undo ${id}: ${verdict.reason}`,
-      });
+/** Names the entry only among several: a lone one is the one the caller asked to undo. */
+const cantUndo = (
+  { id, several }: { id: string; several: boolean },
+  verdict: Exclude<Verdict, { state: "undoable" }>,
+) => {
+  const prefix = several ? `Can't undo ${id}` : "Can't undo";
+  return verdict.state === "undone"
+    ? conflict(`${prefix}: ${verdict.by.actorName} undid it already.`)
+    : refusalError({ code: ERROR_CODES[verdict.code], reason: `${prefix}: ${verdict.reason}` });
+};
 
 const summarizedManifests = (fields: LayerFields): LayerFields =>
   Object.fromEntries(
@@ -596,6 +599,7 @@ const undoConfig = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
   { body, row }: ConfigEntry,
+  several: boolean,
 ): Promise<string[]> => {
   switch (body.kind) {
     case "layer_updated": {
@@ -611,7 +615,7 @@ const undoConfig = async (
       // Again with its layer locked: a delete that committed meanwhile would come back otherwise.
       const deleted = await pluginDeletedSince(tx, workspace.organizationId, [row.id]);
       if (deleted.size > 0) {
-        throw cantUndo(row.id, PLUGIN_DELETED);
+        throw cantUndo({ id: row.id, several }, PLUGIN_DELETED);
       }
       return activityIds;
     }
@@ -649,7 +653,7 @@ const undoConfigChanges = async (workspace: WorkspaceContext, entries: readonly 
     return await db.transaction(async (tx) => {
       const ids: string[] = [];
       for (const entry of newestFirst) {
-        ids.push(...(await undoConfig(tx, workspace, entry)));
+        ids.push(...(await undoConfig(tx, workspace, entry, newestFirst.length > 1)));
       }
       return ids;
     });
@@ -684,7 +688,7 @@ export const undoActivity = async (
   const entries: UndoableEntry[] = [];
   for (const { entry, verdict } of await verdictsOf(workspace, rows)) {
     if (verdict.state !== "undoable") {
-      throw cantUndo(entry.row.id, verdict);
+      throw cantUndo({ id: entry.row.id, several: ids.length > 1 }, verdict);
     }
     entries.push({ ...entry, body: verdict.body });
   }

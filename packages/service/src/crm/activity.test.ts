@@ -190,7 +190,15 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     assert.equal(await nameOf(record.id), "Before");
     await assert.rejects(
       undoActivity(fixture.workspace, { activityIds: [edited] }),
-      hasCode("CONFLICT", /undid it already/u),
+      hasCode("CONFLICT", /^Can't undo: .+ undid it already\.$/u),
+    );
+    const other = await company("Other");
+    const otherEdited = await rename(fixture.workspace, other.id, "Other after");
+    await assert.rejects(
+      undoActivity(fixture.workspace, { activityIds: [otherEdited, edited] }),
+      (error: Error) =>
+        hasCode("CONFLICT")(error) && error.message.startsWith(`Can't undo ${edited}: `),
+      "among several, the refusal names the entry",
     );
     const original = await entryOf(record.id, edited);
     assert.ok(original.undo.state === "undone");
@@ -342,7 +350,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     const owners = await rename(fixture.workspace, record.id, "By the owner");
     await assert.rejects(
       undoActivity(member(), { activityIds: [owners] }),
-      hasCode("FORBIDDEN", /Only the person who made it/u),
+      hasCode("FORBIDDEN", /^Can't undo: Only the person who made it/u),
     );
     const membersFeed = await listActivity(member(), { limit: 50 });
     const ownersEntry = membersFeed.entries.find((entry) => entry.id === owners);
