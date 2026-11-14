@@ -1,5 +1,3 @@
-import type { TraceStatus } from "@repo/ui/components/ai/trace";
-
 import { agentToolNamed, callTitle } from "@repo/contract/agent-catalog";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
@@ -18,6 +16,9 @@ interface ToolDisplay {
 }
 
 export type ToolIcon = "read" | "add" | "change" | "outside" | "tool";
+
+/** Where a tool call stands, from the thread's data, never a timer; `denied` is one a person refused. */
+export type ToolStatus = "pending" | "running" | "done" | "error" | "denied";
 
 export const describeToolCall = (toolName: string, input: JsonObject): ToolDisplay => {
   const tool = agentToolNamed(toolName);
@@ -193,7 +194,7 @@ export const approvalGroups = (toolName: string, input: JsonObject): ApprovalGro
 
 interface HeldOutcome {
   note: string;
-  status: TraceStatus;
+  status: ToolStatus;
 }
 
 const byName = ({ decidedByName }: { decidedByName: string | null }) =>

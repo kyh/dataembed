@@ -3,8 +3,6 @@
 import { useEffect, useState } from "react";
 import { cn } from "cn";
 
-import { ShimmerText } from "@repo/ui/components/ai/shimmer-text";
-
 /** Each column lights 90 ms after the one before, the middle row leading. */
 const CELLS = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map((id, index) => ({
   id,
@@ -69,7 +67,7 @@ export const LoadingState = ({ className, label }: LoadingStateProps) => (
     className={cn("flex w-fit items-center gap-2.5 text-muted-foreground", className)}
   >
     <LoaderGrid />
-    <ShimmerText className="text-[13px] font-medium">{label}</ShimmerText>
+    <span className="shimmer text-[13px] font-medium">{label}</span>
     <Elapsed />
   </output>
 );

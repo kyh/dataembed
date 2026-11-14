@@ -52,11 +52,13 @@ tools in process, and external agents call the same ones over MCP.
   bindings are in-app, `apps/web/src/plugins/core-views.tsx`). That makes 12. Of our packages,
   plugins import only plugin-sdk, contract, ui, datagrid (lint-enforced)
 - `packages/db` - Drizzle schema + client, local Supabase config (`supabase/config.toml`)
-- `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner) + `components/ai`, the
-  form kit (`src/lib/form`, `components/form/*`) and recharts (`series-chart.tsx`)
+- `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner, the chat parts: message,
+  bubble, trace, item, input-group) + `components/ai` (the agent loader), the form kit
+  (`src/lib/form`, `components/form/*`) and recharts (`series-chart.tsx`)
   - `src/components/*` — primitives, `src/styles/globals.css` — tokens (`shadcn add` puts any
     hooks or utils a component brings in `src/hooks`, `src/lib`)
-  - Add components: `cd packages/ui && pnpm dlx shadcn@latest add <name>`
+  - Add components: `cd packages/ui && pnpm dlx shadcn@latest add <name>`; never let it overwrite
+    a file we changed (`button.tsx` adds `loading`, `input-group.tsx` focuses a textarea too)
 - `packages/datagrid` - vendored tablecn data grid (TanStack Table v9)
 
 ### Contract-first API

@@ -52,8 +52,8 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
 
-  /* The pixel-grid loader's per-cell pulse (components/ai/loading-state). The AI components'
-     `shimmer` comes from shadcn/tailwind.css. */
+  /* The pixel-grid loader's per-cell pulse (components/ai/loading-state). Its label's and the
+     trace's `shimmer` comes from shadcn/tailwind.css. */
   --animate-ai-pixel: ai-pixel 650ms ease-in-out infinite;
 
   @keyframes ai-pixel {

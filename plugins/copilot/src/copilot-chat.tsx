@@ -5,8 +5,6 @@ import type { ReactNode, Ref } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { HistoryIcon, PlusIcon, XIcon } from "lucide-react";
 import { LoadingState } from "@repo/ui/components/ai/loading-state";
-import { Message, MessageContent } from "@repo/ui/components/ai/message";
-import type { PromptInputStatus } from "@repo/ui/components/ai/prompt-input";
 import { Button } from "@repo/ui/components/button";
 import { Kbd } from "@repo/ui/components/kbd";
 import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
@@ -21,8 +19,10 @@ import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 
 import { CopilotComposer } from "./copilot-composer";
+import type { ComposerStatus } from "./copilot-composer";
 import { CopilotError } from "./copilot-error";
 import { CopilotWelcome } from "./copilot-welcome";
+import { PersonMessage } from "./person-message";
 import { ThreadConversation } from "./thread-conversation";
 import { ThreadList } from "./thread-list";
 
@@ -65,7 +65,7 @@ const HeaderButton = ({
 );
 
 /** The welcome says in full why the copilot isn't available. */
-const startStatus = (unavailable: string | null, pending: boolean): PromptInputStatus => {
+const startStatus = (unavailable: string | null, pending: boolean): ComposerStatus => {
   if (unavailable !== null) {
     return { kind: "off", reason: "The copilot isn't available here." };
   }
@@ -101,9 +101,7 @@ const NewThread = ({
           <CopilotWelcome unavailable={unavailable} />
         ) : (
           <div className="flex flex-col gap-5 px-3 py-4">
-            <Message from="user">
-              <MessageContent>{sent.message}</MessageContent>
-            </Message>
+            <PersonMessage>{sent.message}</PersonMessage>
             {starting.isPending ? <LoadingState label="Starting the thread" /> : null}
             {starting.error ? (
               <CopilotError

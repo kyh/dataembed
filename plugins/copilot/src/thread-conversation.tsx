@@ -3,26 +3,28 @@
 import type { ReactNode, Ref } from "react";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { LoadingState } from "@repo/ui/components/ai/loading-state";
-import { Message, MessageContent } from "@repo/ui/components/ai/message";
-import { acceptsSend } from "@repo/ui/components/ai/prompt-input";
-import type { PromptInputStatus } from "@repo/ui/components/ai/prompt-input";
-import { Trace } from "@repo/ui/components/ai/trace";
 import { Button } from "@repo/ui/components/button";
+import { Message, MessageContent } from "@repo/ui/components/message";
+import { Trace } from "@repo/ui/components/trace";
 
 import type { AgentThread } from "@repo/contract/agent/agent-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 
-import { CopilotComposer } from "./copilot-composer";
+import { acceptsSend, CopilotComposer } from "./copilot-composer";
+import type { ComposerStatus } from "./copilot-composer";
 import { CopilotError } from "./copilot-error";
 import { CopilotMarkdown } from "./copilot-markdown";
+import { PersonMessage } from "./person-message";
 import { CallBlock } from "./thread-items";
 import { hasText, threadPhase } from "./thread-state";
 import type { Outbox, ThreadItem, ThreadPhase, ToolCall } from "./thread-state";
 import { useStickToBottom } from "./use-stick-to-bottom";
 import { useThread } from "./use-thread";
 
+type MessageItem = Extract<ThreadItem, { kind: "message" }>;
+
 type Block =
-  | { item: Extract<ThreadItem, { kind: "message" }>; kind: "message" }
+  | { item: MessageItem; kind: "message" }
   | { calls: ToolCall[]; id: string; kind: "trace" };
 
 const toBlocks = (items: readonly ThreadItem[]): Block[] => {
@@ -41,6 +43,18 @@ const toBlocks = (items: readonly ThreadItem[]): Block[] => {
   }
   return blocks;
 };
+
+/** The copilot's replies take the full width with no bubble, so markdown has room. */
+const ThreadMessage = ({ item }: { item: MessageItem }) =>
+  item.role === "person" ? (
+    <PersonMessage>{item.text}</PersonMessage>
+  ) : (
+    <Message>
+      <MessageContent className="leading-relaxed">
+        <CopilotMarkdown streaming={item.streaming !== null}>{item.text}</CopilotMarkdown>
+      </MessageContent>
+    </Message>
+  );
 
 const NewThreadButton = ({ onNew }: { onNew: () => void }) => (
   <Button type="button" variant="outline" size="xs" className="w-fit" onClick={onNew}>
@@ -104,11 +118,7 @@ const PhaseFooter = ({ onNew, onRetry, phase }: PhaseFooterProps) => {
   }
 };
 
-const composerStatus = (
-  phase: ThreadPhase,
-  sending: boolean,
-  stop: () => void,
-): PromptInputStatus => {
+const composerStatus = (phase: ThreadPhase, sending: boolean, stop: () => void): ComposerStatus => {
   switch (phase.kind) {
     case "opening":
     case "ready":
@@ -137,18 +147,12 @@ const OutboxBubble = ({ onResend, outbox }: { onResend: (() => void) | null; out
       return null;
     }
     case "sending": {
-      return (
-        <Message from="user" className="opacity-60">
-          <MessageContent>{outbox.text}</MessageContent>
-        </Message>
-      );
+      return <PersonMessage className="opacity-60">{outbox.text}</PersonMessage>;
     }
     case "failed": {
       return (
         <>
-          <Message from="user">
-            <MessageContent>{outbox.text}</MessageContent>
-          </Message>
+          <PersonMessage>{outbox.text}</PersonMessage>
           <CopilotError message={outbox.message} onRetry={onResend ?? undefined} />
         </>
       );
@@ -187,20 +191,7 @@ export const ThreadConversation = ({ composerRef, onNew, thread }: ThreadConvers
         <div ref={contentRef} className="flex flex-col gap-5 px-3 py-4">
           {blocks.map((block) =>
             block.kind === "message" ? (
-              <Message
-                key={block.item.id}
-                from={block.item.role === "person" ? "user" : "assistant"}
-              >
-                <MessageContent>
-                  {block.item.role === "person" ? (
-                    block.item.text
-                  ) : (
-                    <CopilotMarkdown streaming={block.item.streaming !== null}>
-                      {block.item.text}
-                    </CopilotMarkdown>
-                  )}
-                </MessageContent>
-              </Message>
+              <ThreadMessage key={block.item.id} item={block.item} />
             ) : (
               <Trace key={block.id}>
                 {block.calls.map((call) => (

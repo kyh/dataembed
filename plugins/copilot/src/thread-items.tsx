@@ -1,13 +1,38 @@
 "use client";
 
 import { memo } from "react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { DatabaseIcon, GlobeIcon, PencilIcon, PlusIcon, WrenchIcon } from "lucide-react";
+import {
+  BanIcon,
+  CircleAlertIcon,
+  CircleDashedIcon,
+  DatabaseIcon,
+  GlobeIcon,
+  PencilIcon,
+  PlusIcon,
+  ShieldQuestionIcon,
+  WrenchIcon,
+} from "lucide-react";
 import { cn } from "cn";
-import { ApprovalCard } from "@repo/ui/components/ai/approval-card";
-import { TraceCode, TraceItem } from "@repo/ui/components/ai/trace";
-import type { TraceStatus } from "@repo/ui/components/ai/trace";
+import { Button } from "@repo/ui/components/button";
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemFooter,
+  ItemMedia,
+  ItemTitle,
+} from "@repo/ui/components/item";
+import { Spinner } from "@repo/ui/components/spinner";
+import {
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@repo/ui/components/trace";
 
 import { agentToolNamed } from "@repo/contract/agent-catalog";
 import { jsonText } from "@repo/contract/crm/value-text";
@@ -16,7 +41,7 @@ import { readStateOf } from "@repo/plugin-sdk/read-state";
 
 import type { ToolCall } from "./thread-state";
 import { alwaysAllowNote, approvalGroups, describeToolCall, heldOutcome } from "./tool-display";
-import type { ApprovalValue, ToolIcon } from "./tool-display";
+import type { ApprovalValue, ToolIcon, ToolStatus } from "./tool-display";
 
 const IRREVERSIBLE_NOTE = "It can't be undone. Allowed, it runs at once as the copilot.";
 
@@ -28,6 +53,48 @@ const TOOL_ICONS: Record<ToolIcon, ReactNode> = {
   tool: <WrenchIcon />,
 };
 
+const StatusIcon = ({ icon, status }: { icon: ToolIcon; status: ToolStatus }) => {
+  switch (status) {
+    case "running": {
+      return <Spinner />;
+    }
+    case "error": {
+      return <CircleAlertIcon />;
+    }
+    case "denied": {
+      return <BanIcon />;
+    }
+    case "pending": {
+      return <CircleDashedIcon />;
+    }
+    case "done": {
+      return TOOL_ICONS[icon];
+    }
+    default: {
+      throw status satisfies never;
+    }
+  }
+};
+
+/** The trace line has no state of its own for a call done or denied: it shows plain. */
+const LINE_STATUS: Record<ToolStatus, ComponentProps<typeof TraceLine>["status"]> = {
+  denied: undefined,
+  done: undefined,
+  error: "error",
+  pending: "pending",
+  running: "running",
+};
+
+const ToolDetail = ({ className, ...props }: ComponentProps<"pre">) => (
+  <pre
+    className={cn(
+      "max-h-48 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-snug whitespace-pre-wrap",
+      className,
+    )}
+    {...props}
+  />
+);
+
 const ToolRow = ({
   call,
   result,
@@ -35,10 +102,10 @@ const ToolRow = ({
 }: {
   call: ToolCall;
   result?: string;
-  status: TraceStatus;
+  status: ToolStatus;
 }) => {
   const display = describeToolCall(call.name, call.input);
-  const labels: Record<TraceStatus, string> = {
+  const labels: Record<ToolStatus, string> = {
     denied: display.denied,
     done: display.done,
     error: display.failed,
@@ -47,17 +114,29 @@ const ToolRow = ({
   };
   const shown = jsonText(call.input, 2);
   const input = shown === "{}" ? "" : shown;
+  const line = (
+    <TraceLine status={LINE_STATUS[status]}>
+      <TraceIcon>
+        <StatusIcon icon={display.icon} status={status} />
+      </TraceIcon>
+      <TraceTitle className={cn(status === "denied" && "line-through decoration-1")}>
+        {labels[status]}
+      </TraceTitle>
+    </TraceLine>
+  );
+  if (!input && !result) {
+    return line;
+  }
   return (
-    <TraceItem status={status} icon={TOOL_ICONS[display.icon]} label={labels[status]}>
-      {input || result ? (
-        <div className="flex flex-col gap-1.5">
-          {input ? <TraceCode>{input}</TraceCode> : null}
-          {result ? (
-            <TraceCode className={cn(status === "error" && "text-destructive")}>{result}</TraceCode>
-          ) : null}
-        </div>
-      ) : null}
-    </TraceItem>
+    <TraceCollapsible>
+      <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+      <TraceCollapsibleContent className="flex flex-col gap-1.5 text-xs">
+        {input ? <ToolDetail>{input}</ToolDetail> : null}
+        {result ? (
+          <ToolDetail className={cn(status === "error" && "text-destructive")}>{result}</ToolDetail>
+        ) : null}
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
   );
 };
 
@@ -113,11 +192,11 @@ const ProposedValues = ({ call }: { call: ToolCall }) => {
     return null;
   }
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 basis-full flex-col gap-2 pl-6.5 text-xs">
       {groups.map((group, index) => (
         <div key={index} className="flex flex-col gap-1 rounded-md bg-muted/60 p-2">
           {group.heading ? (
-            <p className="text-xs font-medium text-muted-foreground">{group.heading}</p>
+            <p className="font-medium text-muted-foreground">{group.heading}</p>
           ) : null}
           <ApprovalRows value={{ fields: group.fields, kind: "fields" }} />
         </div>
@@ -177,26 +256,66 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
     } else if (reject.isPending) {
       responding = "deny";
     }
+    const answering = responding !== null;
     const decide = (always: boolean) =>
       approve.mutate({ always, approval: approval.id, workspace: slug });
+    const description = [
+      approval.targets === null ? null : `${approval.targets}.`,
+      IRREVERSIBLE_NOTE,
+      alwaysAllowNote(call.name),
+    ]
+      .filter(Boolean)
+      .join(" ");
     return (
-      <ApprovalCard
-        title={approval.summary}
-        description={[
-          approval.targets === null ? null : `${approval.targets}.`,
-          IRREVERSIBLE_NOTE,
-          alwaysAllowNote(call.name),
-        ]
-          .filter(Boolean)
-          .join(" ")}
-        tone="destructive"
-        responding={responding}
-        onAllowOnce={() => decide(false)}
-        onAlwaysAllow={() => decide(true)}
-        onDeny={() => reject.mutate({ approval: approval.id, workspace: slug })}
+      <Item
+        render={<section aria-label="Approval required" />}
+        variant="outline"
+        size="sm"
+        className="border-destructive/40 bg-card text-card-foreground shadow-xs"
       >
+        <ItemMedia variant="icon" className="text-destructive">
+          <ShieldQuestionIcon />
+        </ItemMedia>
+        <ItemContent className="min-w-0">
+          <ItemTitle className="line-clamp-none wrap-break-word">{approval.summary}</ItemTitle>
+          <ItemDescription className="line-clamp-none text-xs wrap-break-word">
+            {description}
+          </ItemDescription>
+        </ItemContent>
         <ProposedValues call={call} />
-      </ApprovalCard>
+        <ItemFooter className="flex-wrap justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={answering}
+            loading={responding === "deny"}
+            onClick={() => reject.mutate({ approval: approval.id, workspace: slug })}
+          >
+            Deny
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={answering}
+            loading={responding === "alwaysAllow"}
+            onClick={() => decide(true)}
+          >
+            Always allow
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={answering}
+            loading={responding === "allowOnce"}
+            onClick={() => decide(false)}
+          >
+            Allow once
+          </Button>
+        </ItemFooter>
+      </Item>
     );
   }
   const outcome = heldOutcome(approval);
