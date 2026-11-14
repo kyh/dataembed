@@ -37,6 +37,7 @@
     "@tanstack/react-hotkeys": "catalog:",
     "@tanstack/react-pacer": "catalog:",
     "@tanstack/react-query": "catalog:",
+    "@tanstack/react-store": "catalog:",
     "@tanstack/react-table": "catalog:",
     "@uiw/react-codemirror": "catalog:",
     "ai": "catalog:",

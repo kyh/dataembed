@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useState } from "react";
+import { createAtom, useSelector } from "@tanstack/react-store";
 
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 
@@ -84,46 +85,25 @@ export const editModeStep = (facts: EditFacts, event: EditEvent): EditStep => {
 export const ownsEditMode = (mode: EditMode) =>
   mode.kind === "editing" || (mode.kind === "paused" && mode.reason === "narrow");
 
-type Listener = () => void;
-
-const listeners = new Set<Listener>();
-let holder: string | null = null;
-
-const notify = () => {
-  for (const listener of listeners) {
-    listener();
-  }
-};
-
-const subscribe = (listener: Listener) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
+/** The editor holding edit mode. Never set on the server: edit mode starts with a click. */
+const holder = createAtom<string | null>(null);
 
 /** Whether `editor` now holds edit mode; the holder may claim again. */
 const claim = (editor: string) => {
-  if (holder !== null && holder !== editor) {
+  const held = holder.get();
+  if (held !== null && held !== editor) {
     return false;
   }
-  holder = editor;
-  notify();
+  holder.set(editor);
   return true;
 };
 
 /** Only the holder releases. */
 const release = (editor: string) => {
-  if (holder === editor) {
-    holder = null;
-    notify();
+  if (holder.get() === editor) {
+    holder.set(null);
   }
 };
-
-const getHolder = () => holder;
-
-// Nothing edits on the server: edit mode starts with a click.
-const getServerHolder = () => null;
 
 const sideOf = (editor: string, held: string | null) => {
   if (held === null) {
@@ -138,7 +118,7 @@ const factsOf = (side: "me" | "none" | "other", on: boolean, wide: boolean): Edi
 export const useEditMode = () => {
   const editorId = useId();
   const wide = useIsDesktop();
-  const held = useSyncExternalStore(subscribe, getHolder, getServerHolder);
+  const held = useSelector(holder);
   const [on, setOn] = useState(false);
   const mode = editModeOf(factsOf(sideOf(editorId, held), on, wide));
   const owns = ownsEditMode(mode);
@@ -152,7 +132,7 @@ export const useEditMode = () => {
   // The live claim, not `on`, gates a write: Done releases it at once, so a drop that follows in
   // the same event finds edit mode over before React renders again.
   const send = (event: EditEvent): EditStep => {
-    const step = editModeStep(factsOf(sideOf(editorId, holder), on, wide), event);
+    const step = editModeStep(factsOf(sideOf(editorId, holder.get()), on, wide), event);
     if (step.ok) {
       if (step.next.holder === "me") {
         claim(editorId);

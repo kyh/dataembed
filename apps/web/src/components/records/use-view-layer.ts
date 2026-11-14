@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
+import { createStore, useSelector } from "@tanstack/react-store";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
@@ -123,32 +124,25 @@ interface ViewEditsOptions {
  * a change elsewhere.
  */
 export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions) => {
-  let draft = saved;
+  const state = createStore<{ draft: ViewConfig; status: ViewSaveStatus }>({
+    draft: saved,
+    status: SAVED,
+  });
   let known = saved;
   let prepare = asIs;
   let phase: Phase = { kind: "saved" };
-  let status: ViewSaveStatus = SAVED;
   let draining: Promise<ViewSaveOutcome> = Promise.resolve("saved");
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const listeners = new Set<() => void>();
 
-  const notify = () => {
-    for (const listener of listeners) {
-      listener();
-    }
-  };
+  const draft = () => state.get().draft;
 
-  const show = (next: ViewConfig) => {
-    draft = next;
-    notify();
-  };
+  const show = (next: ViewConfig) => state.setState((current) => ({ ...current, draft: next }));
 
   const enter = (next: Phase) => {
     phase = next;
     const shown = statusOf(next);
-    if (shown.kind !== status.kind || shown.kind === "failed") {
-      status = shown;
-      notify();
+    if (shown.kind !== state.get().status.kind || shown.kind === "failed") {
+      state.setState((current) => ({ ...current, status: shown }));
     }
   };
 
@@ -158,16 +152,16 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
     const options = changesOptions(known, now, type);
     known = now;
     if (options || Object.keys(parts).length > 0) {
-      show({ ...draft, ...parts, options: options ? now.options : draft.options });
+      show({ ...draft(), ...parts, options: options ? now.options : draft().options });
     }
-    if (phase.kind === "failed" && nextViewSave(known, prepare(draft), type) === null) {
+    if (phase.kind === "failed" && nextViewSave(known, prepare(draft()), type) === null) {
       enter({ kind: "saved" });
     }
   };
 
   /** Sends what the draft hasn't saved, again for a flush asked for meanwhile, then settles. */
   const drain = async (held: ViewConfig | null, retrying: boolean): Promise<ViewSaveOutcome> => {
-    const next = prepare(draft);
+    const next = prepare(draft());
     const save = nextViewSave(known, next, type);
     if (save === null) {
       enter({ kind: "saved" });
@@ -250,7 +244,7 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
 
   return {
     change: (edit: (previous: ViewConfig) => ViewConfig) => {
-      show(edit(draft));
+      show(edit(draft()));
       clearTimeout(timer);
       timer = setTimeout(flush, delayMs);
       if (phase.kind === "saved" || phase.kind === "failed") {
@@ -259,7 +253,6 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
         enter({ ...phase, after: "wait" });
       }
     },
-    current: () => draft,
     /** Only a refused save is dropped: anything else is still on its way. */
     discard: () => {
       if (phase.kind === "failed") {
@@ -274,19 +267,13 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
     prepareWith: (preparing: (next: ViewConfig) => ViewConfig) => {
       prepare = preparing;
     },
-    status: () => status,
+    state,
     stored: (config: ViewConfig) => {
       if (phase.kind === "waiting" || phase.kind === "saving") {
         phase = { ...phase, held: config };
       } else {
         absorb(config);
       }
-    },
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
     },
   };
 };
@@ -318,8 +305,8 @@ export const useViewLayer = (view: View, attributes: readonly Attribute[]) => {
       type: view.type,
     }),
   );
-  const draft = useSyncExternalStore(store.subscribe, store.current, store.current);
-  const saveStatus = useSyncExternalStore(store.subscribe, store.status, store.status);
+  const draft = useSelector(store.state, (state) => state.draft);
+  const saveStatus = useSelector(store.state, (state) => state.status);
   const config = useMemo(() => sanitizeDraft(draft, attributes, viewTypeOf), [attributes, draft]);
 
   // The fields the latest render saw, for saves that run after it (on a timer, on unmount).
