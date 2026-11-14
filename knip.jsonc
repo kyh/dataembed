@@ -3,22 +3,13 @@
   // Every package is private and consumed only inside this repo, so an export nothing imports is
   // dead code, entry files included.
   "includeEntryExports": true,
-  // Read by their tools, not by our code: eve takes each agent file's default export, fumadocs
-  // and drizzle-kit their config's.
-  "ignoreIssues": {
-    "apps/web/agent/**": ["exports"],
-    "apps/web/source.config.ts": ["exports"],
-    "packages/db/drizzle.config.ts": ["exports"],
-  },
   "workspaces": {
     ".": {
       "entry": ["scripts/*.ts"],
-      // The config files' default exports are read by their tools.
-      "includeEntryExports": false,
     },
     "apps/web": {
-      // eve loads the agent by file (`agent/tools/<name>.ts`), and the scripts run by path.
-      "entry": ["agent/**/*.ts", "scripts/*.ts", "source.config.ts"],
+      // The scripts run by path.
+      "entry": ["scripts/*.ts"],
       // Tailwind runs through the shared PostCSS config and the stylesheets, which knip can't read.
       "ignoreDependencies": ["@tailwindcss/postcss", "postcss", "tailwindcss"],
     },
@@ -27,7 +18,7 @@
       "ignoreDependencies": ["oxlint"],
     },
     "packages/db": {
-      "entry": ["scripts/*.ts", "drizzle.config.ts"],
+      "entry": ["scripts/*.ts"],
     },
     "packages/service": {
       "entry": ["src/seed.ts"],
