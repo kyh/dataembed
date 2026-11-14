@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { buttonVariants } from "@repo/ui/components/button";
+import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 
@@ -37,5 +38,23 @@ export const InvitationPanel = ({
       ) : null}
     </div>
     {actions ? <div className="flex flex-col gap-2">{actions}</div> : null}
+  </div>
+);
+
+/**
+ * Holds the panel's place, box for box, while the page reads the session: as a link opened signed
+ * out shows it, two lines of title over its text (three lines on a phone, two from `sm`), and two
+ * buttons. Each bar sets the type of the text it holds, so its `lh` lines are that text's.
+ */
+export const InvitationPanelSkeleton = () => (
+  <div className="flex flex-col gap-6">
+    <div className="flex flex-col items-center gap-2">
+      <Skeleton className="h-[2lh] w-64 text-xl" />
+      <Skeleton className="h-[3lh] w-72 text-sm sm:h-[2lh]" />
+    </div>
+    <div className="flex flex-col gap-2">
+      <Skeleton className="h-9" />
+      <Skeleton className="h-9" />
+    </div>
   </div>
 );

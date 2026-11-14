@@ -3,10 +3,13 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { invitationPath } from "@repo/contract/workspace/workspace-paths";
 import { buttonVariants } from "@repo/ui/components/button";
-import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { authPageHref } from "@/auth/next-path";
-import { HomeButton, InvitationPanel } from "@/components/team/invitation-panel";
+import {
+  HomeButton,
+  InvitationPanel,
+  InvitationPanelSkeleton,
+} from "@/components/team/invitation-panel";
 import { InvitationView } from "@/components/team/invitation-view";
 import { getSession } from "@/lib/auth-server";
 import { fetchRead, HydrateClient, orpc } from "@/orpc/server";
@@ -74,15 +77,7 @@ const Invitation = async ({ params }: Pick<PageProps<"/invite/[id]">, "params">)
 
 const Page = ({ params }: PageProps<"/invite/[id]">) => (
   <div className="mx-auto flex w-full flex-col justify-center px-4 sm:w-[380px] sm:px-0">
-    <Suspense
-      fallback={
-        <div className="flex flex-col items-center gap-3">
-          <Skeleton className="h-7 w-64" />
-          <Skeleton className="h-4 w-56" />
-          <Skeleton className="mt-4 h-9 w-full" />
-        </div>
-      }
-    >
+    <Suspense fallback={<InvitationPanelSkeleton />}>
       <Invitation params={params} />
     </Suspense>
   </div>
