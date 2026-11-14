@@ -27,8 +27,8 @@ const ask: ThreadEvent = {
 
 const listed: ThreadEvent = {
   id: "r1",
-  isError: false,
   kind: "toolResult",
+  outcome: "done",
   summary: "a.txt",
   toolUseId: "t1",
 };
@@ -37,7 +37,14 @@ const use: ThreadEvent = {
   name: "records_delete",
   runner: "dataembed",
 };
-const held: ThreadEvent = { approvalId: "a1", id: "p1", kind: "approvalPending", toolUseId: "t1" };
+const held: ThreadEvent = {
+  approvalId: "a1",
+  id: "p1",
+  kind: "toolResult",
+  outcome: "held",
+  toolUseId: "t1",
+};
+const stopped: ThreadEvent = { id: "r3", kind: "toolResult", outcome: "stopped", toolUseId: "t1" };
 
 const stepOf = (state: ThreadState) => {
   const [item] = state.items;
@@ -115,11 +122,16 @@ describe("a thread as the panel shows it", () => {
     assert.deepEqual(stepOf(fold([use, held])), { approvalId: "a1", kind: "held" });
   });
 
+  test("a call its turn stopped is stopped, not failed", () => {
+    assert.deepEqual(stepOf(fold([ask, stopped])), { kind: "stopped" });
+  });
+
   test("a settled call takes no later event", () => {
-    const failed: ThreadEvent = { ...listed, id: "r2", isError: true, summary: "Boom" };
+    const failed: ThreadEvent = { ...listed, id: "r2", outcome: "failed", summary: "Boom" };
     assert.deepEqual(stepOf(fold([ask, failed, listed])), { kind: "failed", result: "Boom" });
     assert.deepEqual(stepOf(fold([use, held, listed])), { approvalId: "a1", kind: "held" });
     assert.deepEqual(stepOf(fold([use, listed, failed])), { kind: "done", result: "a.txt" });
+    assert.deepEqual(stepOf(fold([ask, stopped, listed])), { kind: "stopped" });
   });
 
   test("it opens until the history is replayed, whatever that history says", () => {

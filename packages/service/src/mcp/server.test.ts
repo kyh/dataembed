@@ -24,7 +24,6 @@ import { rateLimit, user } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { approveApproval } from "../agent/approvals";
-import { pendingApprovalIdIn } from "../agent-tools/call-outcome";
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
 import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../oauth/oauth-auth";
@@ -104,7 +103,7 @@ const callHeld = async (client: Client, name: string, args: JsonObject) => {
   const text = textOf(result);
   assert.equal(result.isError, true, `${name} should wait for approval: ${text}`);
   const { approval } = pendingApprovalData.parse(result.structuredContent);
-  assert.equal(pendingApprovalIdIn(text), approval.id);
+  assert.ok(text.includes(`approval ${approval.id}: `), text);
   return { approval, text };
 };
 

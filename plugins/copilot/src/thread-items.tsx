@@ -16,7 +16,7 @@ import { readStateOf } from "@repo/plugin-sdk/read-state";
 
 import type { ToolCall } from "./thread-state";
 import { approvalGroups, describeToolCall, heldOutcome } from "./tool-display";
-import type { ApprovalValue, ToolIcon } from "./tool-display";
+import type { ApprovalValue, ToolIcon, ToolLabel } from "./tool-display";
 
 const IRREVERSIBLE_NOTE = "It can't be undone. Approved, it runs at once as the copilot.";
 
@@ -28,27 +28,35 @@ const TOOL_ICONS: Record<ToolIcon, ReactNode> = {
   tool: <WrenchIcon />,
 };
 
+const STATUS_LABELS: Record<TraceStatus, ToolLabel> = {
+  denied: "denied",
+  done: "done",
+  error: "failed",
+  pending: "approval",
+  running: "running",
+};
+
+/** `label` when the line isn't its status's own: a stopped call looks like one not done. */
 const ToolRow = ({
   call,
+  label,
   result,
   status,
 }: {
   call: ToolCall;
+  label?: ToolLabel;
   result?: string;
   status: TraceStatus;
 }) => {
   const display = describeToolCall(call.name, call.input);
-  const labels: Record<TraceStatus, string> = {
-    denied: display.denied,
-    done: display.done,
-    error: display.failed,
-    pending: display.approval,
-    running: display.running,
-  };
   const shown = jsonText(call.input, 2);
   const input = shown === "{}" ? "" : shown;
   return (
-    <TraceItem status={status} icon={TOOL_ICONS[display.icon]} label={labels[status]}>
+    <TraceItem
+      status={status}
+      icon={TOOL_ICONS[display.icon]}
+      label={display[label ?? STATUS_LABELS[status]]}
+    >
       {input || result ? (
         <div className="flex flex-col gap-1.5">
           {input ? <TraceCode>{input}</TraceCode> : null}
@@ -215,6 +223,9 @@ const CallBlockImpl = ({ call }: { call: ToolCall }) => {
     }
     case "failed": {
       return <ToolRow call={call} status="error" result={step.result} />;
+    }
+    case "stopped": {
+      return <ToolRow call={call} status="denied" label="stopped" />;
     }
     default: {
       throw step satisfies never;

@@ -46,11 +46,24 @@ const report = (event: ThreadEvent) => {
       break;
     }
     case "toolResult": {
-      console.log(`  ← ${event.isError ? "error: " : ""}${event.summary.slice(0, 160)}`);
-      break;
-    }
-    case "approvalPending": {
-      console.log(`  ⏸ approval ${event.approvalId}`);
+      switch (event.outcome) {
+        case "done":
+        case "failed": {
+          console.log(`  ← ${event.outcome}: ${event.summary.slice(0, 160)}`);
+          break;
+        }
+        case "stopped": {
+          console.log("  ← stopped");
+          break;
+        }
+        case "held": {
+          console.log(`  ⏸ approval ${event.approvalId}`);
+          break;
+        }
+        default: {
+          throw event satisfies never;
+        }
+      }
       break;
     }
     case "message": {
@@ -163,7 +176,7 @@ try {
   assert.ok(calls.length > 0, "the agent called a dataembed tool");
   const answered = new Set(
     ofKind(read, "toolResult")
-      .filter((result) => !result.isError)
+      .filter((result) => result.outcome === "done")
       .map((result) => result.toolUseId),
   );
   assert.ok(
@@ -187,8 +200,8 @@ try {
     workspace,
   );
   const asked = await followTurn(followed);
-  const [pending] = ofKind(asked, "approvalPending");
-  assert.ok(pending, "the rename waits for approval");
+  const pending = ofKind(asked, "toolResult").find((result) => result.outcome === "held");
+  assert.ok(pending?.outcome === "held", "the rename waits for approval");
   const { approvals } = await rpcOk(
     owner,
     "approvals/list",

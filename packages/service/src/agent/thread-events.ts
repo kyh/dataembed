@@ -12,7 +12,7 @@ import { truncate } from "@repo/contract/text";
 import type { CallSettled, Fact, JsonValue, Progress, TurnSettled } from "eve/events";
 import { z } from "zod";
 
-import { pendingApprovalIdIn } from "../agent-tools/call-outcome";
+import { agentCallOutcomeSchema } from "../agent-tools/call-outcome";
 
 /** A tool result as the panel shows it; the agent read it whole. */
 const MAX_SUMMARY_CHARS = 2000;
@@ -76,22 +76,44 @@ const shownInput = (runner: ThreadToolRunner, name: string, input: JsonValue | u
   return masked !== undefined && isJsonObject(masked) ? masked : {};
 };
 
-const toolResultOf = (id: string, toolUseId: string, { data }: CallSettled): ThreadEvent => {
-  if (data.outcome === "completed") {
-    const summary = truncate(textOf(data.output), MAX_SUMMARY_CHARS);
-    return { id, isError: false, kind: "toolResult", summary, toolUseId };
-  }
-  const message = data.error?.message ?? data.reason ?? data.outcome;
-  const approvalId = pendingApprovalIdIn(message);
-  return approvalId === null
-    ? {
-        id,
-        isError: true,
-        kind: "toolResult",
-        summary: truncate(message, MAX_SUMMARY_CHARS),
-        toolUseId,
+type ToolResult = Extract<ThreadEvent, { kind: "toolResult" }>;
+
+const summarized = (text: string) => truncate(text, MAX_SUMMARY_CHARS);
+
+const toolResultOf = (id: string, toolUseId: string, { data }: CallSettled): ToolResult => {
+  const result: Pick<ToolResult, "id" | "kind" | "toolUseId"> = {
+    id,
+    kind: "toolResult",
+    toolUseId,
+  };
+  switch (data.outcome) {
+    // A dataembed tool answers its outcome as data (`runAgentTool`), so a call eve completed may
+    // still be held or failed; any other tool's output is what it answered.
+    case "completed": {
+      const outcome = agentCallOutcomeSchema.safeParse(data.output).data;
+      if (outcome === undefined) {
+        return { ...result, outcome: "done", summary: summarized(textOf(data.output)) };
       }
-    : { approvalId, id, kind: "approvalPending", toolUseId };
+      if (outcome.kind === "held") {
+        return { ...result, approvalId: outcome.approval.id, outcome: "held" };
+      }
+      return {
+        ...result,
+        outcome: outcome.kind === "ran" ? "done" : "failed",
+        summary: summarized(outcome.text),
+      };
+    }
+    // Its turn stopped first (the person's stop, the budget), or the model was asked again.
+    case "interrupted":
+    case "abandoned": {
+      return { ...result, outcome: "stopped" };
+    }
+    // It threw or was refused, or settled in a way a newer eve added.
+    default: {
+      const why = data.error?.message ?? data.reason ?? data.outcome;
+      return { ...result, outcome: "failed", summary: summarized(why) };
+    }
+  }
 };
 
 /** Whether the budget hook stopped the turn. */

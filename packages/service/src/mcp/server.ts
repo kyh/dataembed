@@ -57,7 +57,7 @@ const errorResult = (message: string): CallToolResult => ({
 });
 
 // A held call's approval is data too, so a client follows it with approvals_get without reading
-// the sentence; the text stays, since a thread's history keeps only text.
+// the sentence; the text stays for the model, which reads nothing else.
 const toolResultOf = (outcome: AgentCallOutcome): CallToolResult => {
   switch (outcome.kind) {
     case "ran": {

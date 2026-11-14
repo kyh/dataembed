@@ -62,6 +62,7 @@ describe("describeToolCall", () => {
       failed: "Failed: List records: companies",
       icon: "read",
       running: "List records: companies…",
+      stopped: "Stopped: List records: companies",
     });
     assert.equal(
       describeToolCall("workspace_remove_member", { email: "ada@acme.com" }).approval,

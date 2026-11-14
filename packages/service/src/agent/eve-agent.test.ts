@@ -26,6 +26,7 @@ import {
   setMemberRole,
 } from "../testing/workspace-fixture";
 import {
+  agentCallModelOutput,
   agentToolNamesFor,
   budgetSpent,
   recordEveFact,
@@ -207,33 +208,34 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
 
   test("a tool runs as the session's person, who is read afresh at every call", async () => {
     const thread = await createAgentSession(fixture.organizationId, fixture.userId);
-    const read = await runAgentTool(
-      authOf(thread),
-      toolNamed(toolNameOf(["workspace", "get"])),
-      {},
-    );
-    assert.match(read, /Eve's workspace/u);
-    await assert.rejects(
-      runAgentTool(authOf(thread), toolNamed(RENAME), { name: "Renamed by the agent" }),
-      /approv/iu,
-      "an irreversible call is held, and the model reads why",
-    );
+    const get = toolNamed(toolNameOf(["workspace", "get"]));
+    const read = await runAgentTool(authOf(thread), get, {});
+    assert.equal(read.kind, "ran");
+    assert.match(read.text, /Eve's workspace/u);
+    assert.deepEqual(agentCallModelOutput(read), { type: "text", value: read.text });
+
+    const renamed = await runAgentTool(authOf(thread), toolNamed(RENAME), {
+      name: "Renamed by the agent",
+    });
+    assert.ok(renamed.kind === "held", "an irreversible call is held");
     const held = await db.query.pendingApproval.findFirst({ where: { agentSessionId: thread } });
-    assert.equal(held?.procedure, "workspace.rename");
+    assert.deepEqual([held?.procedure, held?.id], ["workspace.rename", renamed.approval.id]);
+    assert.match(renamed.text, /approv/iu, "and the model reads why");
+    assert.deepEqual(agentCallModelOutput(renamed), { type: "error-text", value: renamed.text });
+
     const limited = { count: RATE_LIMITS.agentSession.max, lastRequest: Date.now() };
     await db
       .insert(rateLimit)
       .values({ ...limited, id: randomUUID(), key: agentSessionLimitKey(thread) })
       .onConflictDoUpdate({ set: limited, target: rateLimit.key });
-    await assert.rejects(
-      runAgentTool(authOf(thread), toolNamed(toolNameOf(["workspace", "get"])), {}),
-      { message: RATE_LIMITS.agentSession.message },
-    );
+    const refused = await runAgentTool(authOf(thread), get, {});
+    assert.deepEqual(refused, { kind: "failed", text: RATE_LIMITS.agentSession.message });
+    assert.deepEqual(agentCallModelOutput(refused), { type: "error-text", value: refused.text });
     await retire(thread);
-    await assert.rejects(
-      runAgentTool(authOf(thread), toolNamed(toolNameOf(["workspace", "get"])), {}),
-      { message: "This agent session has ended." },
-    );
+    assert.deepEqual(await runAgentTool(authOf(thread), get, {}), {
+      kind: "failed",
+      text: "This agent session has ended.",
+    });
     await db.delete(pendingApproval).where(eq(pendingApproval.agentSessionId, thread));
   });
 

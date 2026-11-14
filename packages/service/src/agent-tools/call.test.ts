@@ -32,7 +32,6 @@ import {
 } from "../testing/workspace-fixture";
 import type { CredentialPrincipal } from "../orpc-context";
 import { callAgentTool } from "./call";
-import { pendingApprovalIdIn } from "./call-outcome";
 import { MAX_READ_RESULT_CHARS } from "./compact";
 import { findAgentTool } from "./registry";
 
@@ -91,13 +90,13 @@ const refused = async (principal: CredentialPrincipal, name: string, args: JsonO
   return outcome.text;
 };
 
-/** The approval it waits as, which its text names for the copilot to read back. */
+/** The approval it waits as, which its text names for the model to follow. */
 const held = async (principal: CredentialPrincipal, name: string, args: JsonObject) => {
   const outcome = await outcomeOf(principal, name, args);
   if (outcome.kind !== "held") {
     return assert.fail(`${name} should wait for approval: ${outcome.text}`);
   }
-  assert.equal(pendingApprovalIdIn(outcome.text), outcome.approval.id);
+  assert.ok(outcome.text.includes(`approval ${outcome.approval.id}: `), outcome.text);
   return outcome.approval.id;
 };
 

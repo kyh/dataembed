@@ -4,10 +4,12 @@
 import type { AgentSessionEnding } from "@repo/contract/agent/agent-schema";
 import { db } from "@repo/db/drizzle-client";
 import type { Fact, Progress, TurnSettled } from "eve/events";
+import type { ToolModelOutput } from "eve/tools";
 
 import type { AgentTool, AgentToolInput } from "../agent-tools/registry";
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { callAgentTool } from "../agent-tools/call";
+import type { AgentCallOutcome } from "../agent-tools/call-outcome";
 import { workspaceNotes } from "../agent-tools/workspace-notes";
 import { APP_URL } from "../auth/app-url";
 import { countAgentSessionRequest, RATE_LIMITS } from "../rate-limit";
@@ -114,23 +116,28 @@ export const agentToolsNamed = (names: readonly string[]) =>
   });
 
 /**
- * Read afresh at every call, so a cancelled job or a removed member is refused at once. A refusal or
- * a held call throws: the model reads its message (`thread-events.ts` finds a held call's approval).
+ * Read afresh at every call, so a cancelled job or a removed member is refused at once. It answers
+ * the call's outcome whole: eve records it for the thread (`thread-events.ts`), and the model reads
+ * only its text (`agentCallModelOutput`).
  */
-export const runAgentTool = async (auth: EveAuth, tool: AgentTool, input: AgentToolInput) => {
+export const runAgentTool = async (
+  auth: EveAuth,
+  tool: AgentTool,
+  input: AgentToolInput,
+): Promise<AgentCallOutcome> => {
   const acting = await actingPrincipal(auth);
   if (!acting.ok) {
-    throw new Error(acting.message);
+    return { kind: "failed", text: acting.message };
   }
   if (!(await countAgentSessionRequest(acting.principal.agentSessionId))) {
-    throw new Error(RATE_LIMITS.agentSession.message);
+    return { kind: "failed", text: RATE_LIMITS.agentSession.message };
   }
-  const outcome = await callAgentTool(acting.principal, tool, input, APP_URL);
-  if (outcome.kind !== "ran") {
-    throw new Error(outcome.text);
-  }
-  return outcome.text;
+  return callAgentTool(acting.principal, tool, input, APP_URL);
 };
+
+/** What the model reads of a call: its text, as an error's unless the call ran. */
+export const agentCallModelOutput = ({ kind, text }: AgentCallOutcome): ToolModelOutput =>
+  kind === "ran" ? { type: "text", value: text } : { type: "error-text", value: text };
 
 const jobEndingOf = (settled: TurnSettled): AgentSessionEnding => {
   switch (settled.data.outcome) {

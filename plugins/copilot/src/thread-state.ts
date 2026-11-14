@@ -12,11 +12,13 @@ import type { JsonObject } from "@repo/contract/crm/value-schema";
 // streams only from a start seen on this connection: a reconnect replays no delta, so a reply begun
 // before it would show from its middle, and waits for its message instead.
 
-/** Where a call stands. Done, failed and held are final: no later event moves them. */
+/** Where a call stands. All but running are final: no later event moves them. */
 export type ToolCallStep =
   | { kind: "running" }
   | { kind: "done"; result: string }
   | { kind: "failed"; result: string }
+  /** Its turn stopped before it finished, or the model was asked again: neither done nor failed. */
+  | { kind: "stopped" }
   /** Didn't run: it can't be undone, so it waits for an owner or admin. */
   | { approvalId: string; kind: "held" };
 
@@ -136,21 +138,26 @@ const withDelta = (
   };
 };
 
-type StepEvent = Extract<ThreadEvent, { kind: "approvalPending" | "toolResult" }>;
-
-const stepAfter = (step: ToolCallStep, event: StepEvent): ToolCallStep => {
+const stepAfter = (
+  step: ToolCallStep,
+  result: Extract<ThreadEvent, { kind: "toolResult" }>,
+): ToolCallStep => {
   if (step.kind !== "running") {
     return step;
   }
-  switch (event.kind) {
-    case "toolResult": {
-      return { kind: event.isError ? "failed" : "done", result: event.summary };
+  switch (result.outcome) {
+    case "done":
+    case "failed": {
+      return { kind: result.outcome, result: result.summary };
     }
-    case "approvalPending": {
-      return { approvalId: event.approvalId, kind: "held" };
+    case "stopped": {
+      return { kind: "stopped" };
+    }
+    case "held": {
+      return { approvalId: result.approvalId, kind: "held" };
     }
     default: {
-      throw event satisfies never;
+      throw result satisfies never;
     }
   }
 };
@@ -241,8 +248,7 @@ export const threadReducer = (state: ThreadState, action: ThreadAction): ThreadS
     case "toolUse": {
       return withToolUse(state, action);
     }
-    case "toolResult":
-    case "approvalPending": {
+    case "toolResult": {
       return withCall(state, action.toolUseId, (call) => ({
         ...call,
         step: stepAfter(call.step, action),

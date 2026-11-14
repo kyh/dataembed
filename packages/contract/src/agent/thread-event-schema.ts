@@ -33,19 +33,32 @@ export const threadEventSchema = z.discriminatedUnion("kind", [
     name: z.string(),
     runner: z.enum(THREAD_TOOL_RUNNERS),
   }),
-  z.object({
-    id: z.string(),
-    isError: z.boolean(),
-    kind: z.literal("toolResult"),
-    summary: z.string(),
-    toolUseId: z.string(),
-  }),
-  z.object({
-    approvalId: z.string(),
-    id: z.string(),
-    kind: z.literal("approvalPending"),
-    toolUseId: z.string(),
-  }),
+  /** What became of a call, once. */
+  z.discriminatedUnion("outcome", [
+    z.object({
+      id: z.string(),
+      kind: z.literal("toolResult"),
+      outcome: z.enum(["done", "failed"]),
+      /** What it answered, or why it failed, shortened. */
+      summary: z.string(),
+      toolUseId: z.string(),
+    }),
+    /** Neither done nor failed: its turn stopped first, or the model was asked again. */
+    z.object({
+      id: z.string(),
+      kind: z.literal("toolResult"),
+      outcome: z.literal("stopped"),
+      toolUseId: z.string(),
+    }),
+    /** Didn't run: it can't be undone, so it waits as this approval. */
+    z.object({
+      approvalId: z.string(),
+      id: z.string(),
+      kind: z.literal("toolResult"),
+      outcome: z.literal("held"),
+      toolUseId: z.string(),
+    }),
+  ]),
   z.discriminatedUnion("status", [
     /** The agent is working. */
     z.object({ id: z.string(), kind: z.literal("status"), status: z.literal("running") }),
