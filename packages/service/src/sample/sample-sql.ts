@@ -23,6 +23,21 @@ const lockStatements = (name: string) => [
   `SELECT pg_advisory_xact_lock(hashtext(${quoteLiteral(name)}))`,
 ];
 
+/**
+ * A sample's tables are too small for autovacuum to analyze, and unanalyzed they have no row
+ * estimate to show. Only this schema's: a bare ANALYZE walks every table on the shared server.
+ */
+const analyzeStatement = (name: string) => `DO $$
+DECLARE
+  sample_table record;
+BEGIN
+  FOR sample_table IN
+    SELECT schemaname, tablename FROM pg_catalog.pg_tables WHERE schemaname = ${quoteLiteral(name)}
+  LOOP
+    EXECUTE format('ANALYZE %I.%I', sample_table.schemaname, sample_table.tablename);
+  END LOOP;
+END $$`;
+
 export interface SampleBuild {
   database: string;
   builtAt: Date;
@@ -64,6 +79,7 @@ END $$`,
     `SET LOCAL ROLE ${role}`,
     `SET LOCAL search_path = ${role}`,
     build.sql,
+    analyzeStatement(name),
     "RESET ROLE",
   ];
 };

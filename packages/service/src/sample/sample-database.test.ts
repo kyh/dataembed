@@ -66,15 +66,18 @@ describe("a sample's statements", () => {
     assert.throws(() => dropSampleStatements("public", new Date()), /not a sample name/u);
   });
 
-  test("wait for the sample's lock, then run its SQL as its role on its schema", () => {
+  test("wait for the sample's lock, then run its SQL as its role on its schema, and analyze it", () => {
     const statements = buildSampleStatements({ ...build, sql: "SELECT 1" });
     assert.match(statements[1] ?? "", /pg_advisory_xact_lock/u);
-    assert.deepEqual(statements.slice(-4), [
+    assert.deepEqual(statements.slice(-5, -2), [
       `SET LOCAL ROLE "${name}"`,
       `SET LOCAL search_path = "${name}"`,
       "SELECT 1",
-      "RESET ROLE",
     ]);
+    const [analyze, reset] = statements.slice(-2);
+    assert.match(analyze ?? "", /EXECUTE format\('ANALYZE %I\.%I'/u);
+    assert.ok(analyze?.includes(`WHERE schemaname = E'${name}'`), "only the sample's own tables");
+    assert.equal(reset, "RESET ROLE");
   });
 });
 
@@ -134,6 +137,12 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       );
       assert.ok(dataSource.sample);
       await assertPresets(owner.workspace);
+      const { objects } = await listObjects(owner.workspace);
+      assert.deepEqual(
+        objects.map((object) => object.approxRows),
+        [20, 40, 30],
+        "home's cards have a row estimate to show",
+      );
       const pages = await Promise.all(
         ["companies", "people", "deals"].map((object) =>
           listRecords(owner.workspace, { limit: 1, object }),
