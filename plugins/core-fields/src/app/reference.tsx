@@ -14,7 +14,6 @@ import type {
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import {
   Command,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
@@ -79,20 +78,12 @@ const RecordPicker = ({
     }),
   );
   const plural = target.labelPlural.toLowerCase();
+  const found = results.kind === "ready" ? results.data.results : [];
 
   return (
     <Command shouldFilter={false} className="w-72">
       <CommandInput value={query} onValueChange={setQuery} placeholder={`Search ${plural}…`} />
       <CommandList>
-        {results.kind === "loading" ? (
-          <div className="flex justify-center py-6">
-            <Spinner />
-          </div>
-        ) : (
-          <CommandEmpty>
-            {results.kind === "ready" ? `No ${plural} found.` : <ReadFallback read={results} />}
-          </CommandEmpty>
-        )}
         {selectedId === null ? null : (
           <CommandGroup>
             <CommandItem value="__clear__" onSelect={onClear} className="text-muted-foreground">
@@ -101,18 +92,29 @@ const RecordPicker = ({
             </CommandItem>
           </CommandGroup>
         )}
-        <CommandGroup>
-          {(results.kind === "ready" ? results.data.results : []).map((result) => (
-            <CommandItem
-              key={result.id}
-              value={result.id}
-              data-checked={result.id === selectedId}
-              onSelect={() => onSelect(result.id, result.label)}
-            >
-              <span className="truncate">{result.label}</span>
-            </CommandItem>
-          ))}
-        </CommandGroup>
+        {/* Not cmdk's Empty: it counts Clear as an item, so it would never show. */}
+        {found.length === 0 ? (
+          <div className="flex justify-center px-3 py-6 text-center text-sm">
+            {results.kind === "ready" ? (
+              `No ${plural} found.`
+            ) : (
+              <ReadFallback read={results} loading={<Spinner />} />
+            )}
+          </div>
+        ) : (
+          <CommandGroup>
+            {found.map((result) => (
+              <CommandItem
+                key={result.id}
+                value={result.id}
+                data-checked={result.id === selectedId}
+                onSelect={() => onSelect(result.id, result.label)}
+              >
+                <span className="truncate">{result.label}</span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
       </CommandList>
     </Command>
   );
