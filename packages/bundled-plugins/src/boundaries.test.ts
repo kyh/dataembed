@@ -4,6 +4,12 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
+import { contract } from "@repo/contract";
+import {
+  getAsyncIteratorObjectSchemasDetails,
+  getRouterContract,
+  ProcedureContract,
+} from "@orpc/contract";
 import { z } from "zod";
 
 import { BUNDLED_APPS } from "./app";
@@ -51,13 +57,22 @@ const ALLOWED_DEPENDENCIES = new Set([
   "lucide-react",
   "zod",
 ]);
-const COPILOT_DEPENDENCIES = new Set(["streamdown"]);
+const COPILOT_DEPENDENCIES = new Set(["@orpc/client", "streamdown"]);
 const ALLOWED_PEERS = new Set(["@tanstack/react-query", "react"]);
 const TOOLING = /^(?:@kyh\/tsconfig|@types\/.+|react-dom|tsx|typescript)$/u;
 
 /** The member path before each `.call(` in a source: `host.orpc.records.list`, `fn`. */
 const rawCallsOf = (text: string) =>
   [...text.matchAll(/(?<path>[\w$.]*)\s*\.call\(/gu)].map((match) => match.groups?.path ?? "");
+
+/** A call path's procedure streams its output, which no query caches: `orpc.agent.threadEvents`. */
+const streams = (path: string) => {
+  const procedure = getRouterContract(contract, path.split(".").slice(-2));
+  return (
+    procedure instanceof ProcedureContract &&
+    getAsyncIteratorObjectSchemasDetails(procedure["~orpc"].outputSchemas) !== undefined
+  );
+};
 
 describe("plugin boundaries", () => {
   test("every plugin package is bundled, and every bundled manifest is a package or a core module", () => {
@@ -127,10 +142,14 @@ describe("plugin boundaries", () => {
     }
   });
 
-  test("no plugin source makes a raw `.call(`: every write is a mutation", () => {
+  test("no plugin source makes a raw `.call(` but to follow a stream: every write is a mutation", () => {
     for (const id of pluginDirs) {
       for (const { path, text } of sourcesOf(id)) {
-        assert.deepEqual(rawCallsOf(text), [], path);
+        assert.deepEqual(
+          rawCallsOf(text).filter((call) => !streams(call)),
+          [],
+          path,
+        );
       }
     }
   });

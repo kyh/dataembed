@@ -1,3 +1,4 @@
+import type { RetryLinkPluginContext } from "@orpc/client/plugins";
 import type { RouterContract, RouterContractClient } from "@orpc/contract";
 import { getRouterContract, ProcedureContract } from "@orpc/contract";
 
@@ -52,4 +53,5 @@ export const accessAt = (path: readonly string[]): Access | undefined => {
   return procedure instanceof ProcedureContract ? getAccess(procedure) : undefined;
 };
 
-export type ContractClient = RouterContractClient<Contract>;
+/** A call may say how it retries: a stream (`agent.threadEvents`) reconnects as an EventSource would. */
+export type ContractClient = RouterContractClient<Contract, RetryLinkPluginContext>;

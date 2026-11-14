@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@orpc/client": "catalog:",
     "@repo/contract": "workspace:^",
     "@repo/plugin-sdk": "workspace:^",
     "@repo/ui": "workspace:*",

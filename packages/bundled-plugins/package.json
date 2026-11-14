@@ -32,6 +32,7 @@
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
+    "@orpc/contract": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "tsx": "catalog:",

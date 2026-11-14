@@ -5,7 +5,12 @@ import { countCredentialRequest, RATE_LIMITS } from "@repo/service/rate-limit";
 import { onError } from "@orpc/server";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 
-import { crossOriginBlocked, isCrossOrigin, reportUnexpectedError } from "@/orpc/http";
+import {
+  crossOriginBlocked,
+  isCrossOrigin,
+  reportUnexpectedError,
+  streamsEndAfter,
+} from "@/orpc/http";
 import { OPENAPI_PREFIX } from "@/orpc/openapi-spec";
 
 // The same router and posture as `/api/orpc`, spoken as plain JSON for callers
@@ -14,6 +19,7 @@ import { OPENAPI_PREFIX } from "@/orpc/openapi-spec";
 const handler = new OpenAPIHandler(appRouter, {
   clientInterceptors: [onError(reportUnexpectedError)],
   errorStatusMap: ERROR_STATUS_MAP,
+  plugins: streamsEndAfter(80_000),
 });
 
 const handleRequest = async (req: NextRequest) => {

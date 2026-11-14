@@ -167,6 +167,7 @@ describe("the agent surface", () => {
       "agent.list",
       "agent.sendMessage",
       "agent.start",
+      "agent.threadEvents",
     ]) {
       assert.ok(excluded.has(path), path);
     }

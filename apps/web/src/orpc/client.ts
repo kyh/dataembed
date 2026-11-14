@@ -1,6 +1,8 @@
 import { createORPCClient, onError, ORPCError } from "@orpc/client";
 import type { Client } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
+import type { RetryLinkPluginContext } from "@orpc/client/plugins";
+import { RetryLinkPlugin } from "@orpc/client/plugins";
 import { createTanstackQueryUtils, ProcedureUtils } from "@orpc/tanstack-query";
 
 import type { ContractClient } from "@repo/contract";
@@ -19,7 +21,7 @@ export const onNotAMember = (listener: () => void) => {
   };
 };
 
-const link = new RPCLink({
+const link = new RPCLink<RetryLinkPluginContext>({
   interceptors: [
     // oxlint-disable-next-line promise/prefer-await-to-callbacks -- an oRPC interceptor, not an error-first callback
     onError((error) => {
@@ -49,6 +51,8 @@ const link = new RPCLink({
       "The browser RPC link doesn't run on the server: prefetch this read in the page (@/orpc/server).",
     );
   },
+  // A call retries only when it asks to (`context.retry`): a stream, as an EventSource would.
+  plugins: [new RetryLinkPlugin()],
   url: "/api/orpc",
 });
 

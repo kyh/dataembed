@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ProcedureContract } from "@orpc/contract";
+import { getAsyncIteratorObjectSchemaDetails, ProcedureContract } from "@orpc/contract";
 import { z } from "zod";
 
 import { getAccess } from "./access";
@@ -20,7 +20,7 @@ const everyProcedure = () =>
     }),
   );
 
-test("every output is one zod schema, which strips what a handler returns to what it declares", () => {
+test("every output is one zod schema, or a stream of one, which strips what a handler returns to what it declares", () => {
   const procedures = everyProcedure();
   const callers = new Set(procedures.map(({ procedure }) => getAccess(procedure)?.callers));
   assert.deepEqual(
@@ -31,6 +31,8 @@ test("every output is one zod schema, which strips what a handler returns to wha
   for (const { path, procedure } of procedures) {
     const outputs = procedure["~orpc"].outputSchemas ?? [];
     assert.equal(outputs.length, 1, path);
-    assert.ok(outputs[0] instanceof z.ZodType, path);
+    const [output] = outputs;
+    const yielded = getAsyncIteratorObjectSchemaDetails(output)?.yieldSchema;
+    assert.ok((yielded ?? output) instanceof z.ZodType, path);
   }
 });

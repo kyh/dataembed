@@ -1,3 +1,4 @@
+import { asyncIteratorObject } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
@@ -10,6 +11,7 @@ import {
   startThreadInput,
   threadRefInput,
 } from "./agent-schema";
+import { threadStreamEventSchema } from "./thread-event-schema";
 
 const REASON =
   "A copilot conversation is the person's own: they start, follow and delete it in the copilot panel. Agents reach dataembed through these tools instead.";
@@ -21,7 +23,6 @@ const threads = (kind: "read" | "write"): PeopleAccess =>
 
 const threadOutput = z.object({ thread: agentThreadSchema });
 
-/** What a thread says streams from the relay (`./thread-event-schema`), not from here. */
 export const agentContract = {
   delete: workspaceBase
     .meta(
@@ -96,4 +97,16 @@ export const agentContract = {
     )
     .input(startThreadInput)
     .output(threadOutput),
+
+  threadEvents: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "What a copilot conversation says: its history, then what happens live. A reconnect sends the last event id it got and resumes after it.",
+        summary: "Follow a copilot thread",
+      }),
+      access(threads("read")),
+    )
+    .input(threadRefInput)
+    .output(asyncIteratorObject(threadStreamEventSchema)),
 };

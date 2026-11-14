@@ -201,9 +201,10 @@ spec `chart`/`aggregateStat` nodes), never paging records to count. recharts liv
 
 A thread is an agent session (`packages/service/src/agent/sessions.ts`): the `agent` namespace
 starts, steers and deletes it, for people only. The browser reads what it says only from the relay
-(`/api/agent/[workspace]/threads/[threadId]/events`, SSE of the contract's `ThreadEvent`, history
-then live, resumed by `Last-Event-ID`), never from the platform; the panel folds them in one view
-machine (`plugins/copilot/src/thread-state.ts`). Every session starts through `agent/launch.ts`;
+(`agent.threadEvents`, an oRPC stream of the contract's `ThreadEvent`, history then live, resumed
+by `lastEventId`; served at its own route for its longer `maxDuration`, which the stream ends
+before), never from the platform; the panel folds them in one view machine
+(`plugins/copilot/src/thread-state.ts`). Every session starts through `agent/launch.ts`;
 its eve sessions are short (a thread idle a week goes on in a new one, its history ours:
 `thread_event`), and a delete tombstones the row first and purges after the response.
 
@@ -237,7 +238,7 @@ logged and the delete goes on).
   server (`@repo/plugin-sdk/server`), the host API in the browser (`useHost`, `FieldValue`,
   `RecordLink` from `@repo/plugin-sdk/app`). `oxlint.config.ts` fences its imports, and
   `packages/bundled-plugins/src/boundaries.test.ts` adds what lint can't see: its dependencies,
-  its exports, and no raw `.call(`.
+  its exports, and no raw `.call(` but a stream's.
 - **Auth gating is per page.** Every page of a workspace calls `requireMember(workspace, path)`
   itself: signed out it sends the viewer to sign in, and a workspace they aren't a member of is
   not found. It sits behind `<Suspense>` or a `loading.tsx` in the page's own folder (a parent's

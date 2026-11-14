@@ -7,12 +7,12 @@
  */
 import assert from "node:assert/strict";
 
+import type { ContractClient } from "@repo/contract";
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
-import {
-  THREAD_EVENTS_READY,
-  threadEventSchema,
-  threadEventsPath,
-} from "@repo/contract/agent/thread-event-schema";
+import { createORPCClient, getEventMeta } from "@orpc/client";
+import { RPCLink } from "@orpc/client/fetch";
+import type { RetryLinkPluginContext } from "@orpc/client/plugins";
+import { RetryLinkPlugin } from "@orpc/client/plugins";
 import { z } from "zod";
 
 import type { Person } from "./mcp-e2e/people";
@@ -67,30 +67,22 @@ const report = (event: ThreadEvent) => {
   }
 };
 
-const threadEventsOf = async function* threadEventsOf(
-  body: ReadableStream<Uint8Array>,
-): AsyncGenerator<ThreadEvent> {
-  const decoder = new TextDecoder();
-  let buffered = "";
-  for await (const chunk of body) {
-    buffered += decoder.decode(chunk, { stream: true });
-    const frames = buffered.split("\n\n");
-    buffered = frames.pop() ?? "";
-    for (const frame of frames) {
-      const lines = frame.split("\n");
-      const data = lines.find((line) => line.startsWith("data: "));
-      if (data !== undefined && !lines.includes(`event: ${THREAD_EVENTS_READY}`)) {
-        yield threadEventSchema.parse(JSON.parse(data.slice("data: ".length)));
-      }
-    }
-  }
-};
+/** The person's calls as their browser makes them; a stream reconnects as the copilot's does. */
+const clientOf = (person: Person): ContractClient =>
+  createORPCClient(
+    new RPCLink<RetryLinkPluginContext>({
+      fetch: (url, init) => browserFetch(person, new URL(url).pathname, init),
+      origin: person.origin,
+      plugins: [new RetryLinkPlugin()],
+      url: "/api/orpc",
+    }),
+  );
 
 interface FollowedThread {
-  /** The last recorded event received, which a reconnect resumes after. */
-  cursor: string | null;
+  client: ContractClient;
+  /** The last recorded event received, which the next turn resumes after. */
+  cursor: string | undefined;
   id: string;
-  person: Person;
   workspace: string;
 }
 
@@ -100,40 +92,29 @@ const endsTurn = (turn: readonly ThreadEvent[], event: ThreadEvent) =>
   event.status !== "running" &&
   ofKind(turn, "status").some((status) => status.status === "running");
 
-/** The relay closes every few minutes: resumes from the cursor until the turn ends. */
-const listen = async (
-  thread: FollowedThread,
-  turn: ThreadEvent[],
-  signal: AbortSignal,
-): Promise<ThreadEvent[]> => {
-  const headers = new Headers({ accept: "text/event-stream" });
-  if (thread.cursor !== null) {
-    headers.set("last-event-id", thread.cursor);
-  }
-  const response = await browserFetch(
-    thread.person,
-    threadEventsPath(thread.workspace, thread.id),
+/** The stream ends every few minutes and reconnects after the cursor, until the turn ends. */
+const followTurn = async (thread: FollowedThread): Promise<ThreadEvent[]> => {
+  const turn: ThreadEvent[] = [];
+  const events = await thread.client.agent.threadEvents(
+    { thread: thread.id, workspace: thread.workspace },
     {
-      headers,
-      signal,
+      context: { retry: Number.POSITIVE_INFINITY },
+      lastEventId: thread.cursor,
+      signal: AbortSignal.timeout(TURN_MS),
     },
   );
-  assert.equal(response.status, 200, `the thread's events: ${response.status}`);
-  assert.ok(response.body, "the thread's events have a body");
-  for await (const event of threadEventsOf(response.body)) {
-    if ("id" in event) {
-      thread.cursor = event.id;
-    }
-    report(event);
-    turn.push(event);
-    if (endsTurn(turn, event)) {
-      return turn;
+  for await (const event of events) {
+    thread.cursor = getEventMeta(event)?.id ?? thread.cursor;
+    if (event.kind !== "caughtUp") {
+      report(event);
+      turn.push(event);
+      if (endsTurn(turn, event)) {
+        return turn;
+      }
     }
   }
-  return listen(thread, turn, signal);
+  return assert.fail("the thread's events ended before the turn did");
 };
-
-const followTurn = (thread: FollowedThread) => listen(thread, [], AbortSignal.timeout(TURN_MS));
 
 const workspaceName = async (person: Person, workspace: string) => {
   const summary = await rpcOk(person, "workspace/get", {}, summaryOf, workspace);
@@ -157,7 +138,12 @@ try {
     threadOf,
     workspace,
   );
-  const followed: FollowedThread = { cursor: null, id: thread.id, person: owner, workspace };
+  const followed: FollowedThread = {
+    client: clientOf(owner),
+    cursor: undefined,
+    id: thread.id,
+    workspace,
+  };
   const read = await followTurn(followed);
   const calls = ofKind(read, "toolUse").filter((call) => call.runner === "dataembed");
   assert.ok(calls.length > 0, "the agent called a dataembed tool");

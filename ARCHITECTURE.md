@@ -21,7 +21,7 @@ path is in `packages/service/src` unless its section names another root; `@repo/
 
 ```
 apps/web/                  Next.js 16 (cacheComponents): the app, docs, marketing, and route
-                           handlers for oRPC, OpenAPI, MCP, the relay and crons; `agent/` is
+                           handlers for oRPC, OpenAPI, MCP and crons; `agent/` is
                            the eve agent, served at `/eve/v1`
 packages/contract/         the oRPC contract: zod inputs and outputs, access meta, the agent
                            catalog, CRM schemas, layers, layouts, slots, UI specs
@@ -93,14 +93,13 @@ procedure is missing or mistyped. Each feature is a `<feature>-schema.ts` and a
 
 ## Requests and principals
 
-| Route                 | Speaks                    | Credential                          |
-| --------------------- | ------------------------- | ----------------------------------- |
-| `/api/orpc`           | oRPC, for the web app     | the session cookie; a bearer is 401 |
-| `/api/v1`             | OpenAPI (`/openapi.json`) | API key `de_…`, or the cookie       |
-| `/api/mcp`            | MCP, stateless            | API key, OAuth `deo_…`              |
-| `/api/agent/…/events` | the relay (SSE)           | the cookie                          |
-| `/eve/v1`             | eve, for the app alone    | a token minted per call             |
-| `/api/cron/*`         | Vercel Cron               | the `CRON_SECRET` bearer            |
+| Route         | Speaks                    | Credential                          |
+| ------------- | ------------------------- | ----------------------------------- |
+| `/api/orpc`   | oRPC, for the web app     | the session cookie; a bearer is 401 |
+| `/api/v1`     | OpenAPI (`/openapi.json`) | API key `de_…`, or the cookie       |
+| `/api/mcp`    | MCP, stateless            | API key, OAuth `deo_…`              |
+| `/eve/v1`     | eve, for the app alone    | a token minted per call             |
+| `/api/cron/*` | Vercel Cron               | the `CRON_SECRET` bearer            |
 
 Those a browser can call refuse another origin (`apps/web/src/orpc/http.ts`). `createORPCContext`
 (`orpc-context.ts`) resolves the credential once into a `RequestPrincipal`: anonymous, session,
@@ -295,8 +294,11 @@ In `packages/service/src/agent`:
 - **Threads** (`sessions.ts`): the `agent` namespace, people only. A thread idle a week goes on in
   a new eve session, its history carried over: what it said is ours (`thread_event`, written by
   the record hook, cleared after `ACTIVITY_VALUES_KEPT_DAYS`). The browser reads a thread only
-  from the relay (`relay.ts`): SSE of the contract's `ThreadEvent`, history then live, resumed by
-  `Last-Event-ID`. The panel folds it in one view machine (`plugins/copilot/src/thread-state.ts`).
+  from the relay (`relay.ts`), the `agent.threadEvents` stream: the contract's `ThreadEvent`,
+  history then live, resumed by `lastEventId`. Its route (`api/orpc/agent/threadEvents`) outlives
+  the rest of `/api/orpc`, and every route ends a stream before its `maxDuration`
+  (`streamsEndAfter`), as a drop the browser reconnects from. The panel folds it in one view
+  machine (`plugins/copilot/src/thread-state.ts`).
 - **Jobs** (`jobs.ts`): AI fill and web-search imports, started by `ctx.agent.startJob`. A job
   acts as the person who ran the action, with that call's scope, under a budget by kind
   (`budgets.ts`: model spend; search and the sandbox aren't counted). Its progress is its

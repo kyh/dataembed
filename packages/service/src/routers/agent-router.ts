@@ -1,5 +1,6 @@
 /** Copilot threads; what each says streams from the relay (`agent/relay.ts`). */
 import { agentUnavailableReason } from "../agent/availability";
+import { followThread } from "../agent/relay";
 import { deploymentAgentRuntime } from "../agent/runtime";
 import {
   deleteThread,
@@ -33,4 +34,10 @@ export const agentRouter = {
   start: inWorkspace.start.handler(async ({ context, input }) => ({
     thread: await startThread(deploymentAgentRuntime(), context.workspace, input.workspace, input),
   })),
+  threadEvents: inWorkspace.threadEvents.handler(({ context, input, lastEventId, signal }) =>
+    followThread(deploymentAgentRuntime(), context.workspace, input.thread, {
+      lastEventId,
+      signal,
+    }),
+  ),
 };

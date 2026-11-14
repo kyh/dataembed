@@ -160,8 +160,8 @@ apps/web/src/app/
   (operator)/          operator (the waitlist), full width for its tables
   (app)/[workspace]/   a workspace by slug: home · connect · objects/[slug] · sql · settings/*
   (docs)/docs/         fumadocs; content in apps/web/content/docs
-  api/                 auth · orpc · v1 (OpenAPI) · mcp · agent (thread relay) · cron · search ·
-                       markdown · [...path] (JSON 404)
+  api/                 auth · orpc (agent/threadEvents: the thread relay) · v1 (OpenAPI) · mcp ·
+                       cron · search · markdown · [...path] (JSON 404)
 apps/web/agent/        the eve agent: its model, instructions, channel, hooks, tools, sandbox
   og/                  social cards for docs and prose pages
 apps/web/src/plugins/  the plugin host, the in-app views, workspace plugins (ui-spec, frame)

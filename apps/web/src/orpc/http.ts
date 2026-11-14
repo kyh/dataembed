@@ -1,5 +1,8 @@
 import { orpcErrorResponse } from "@repo/service/error-status";
+import type { ORPCContext } from "@repo/service/orpc-context";
 import { ORPCError } from "@orpc/server";
+import type { StandardHandlerPlugin } from "@orpc/server/standard";
+import { SignalSyncHandlerPlugin, TimeoutHandlerPlugin } from "@orpc/server/plugins";
 
 /**
  * CSRF: `SameSite=Lax` keys on site, not origin, so a sibling subdomain (or another port in dev)
@@ -26,3 +29,13 @@ export const reportUnexpectedError = (error: Error | undefined) => {
   }
   console.error(">>> oRPC Error", error);
 };
+
+/**
+ * Ends a stream (`agent.threadEvents`) `ms` after it starts, before its route's `maxDuration` cuts
+ * it off. It ends as a dropped connection does, so the caller reconnects where it left off; the
+ * stream also stops once its caller is gone.
+ */
+export const streamsEndAfter = (ms: number): StandardHandlerPlugin<ORPCContext>[] => [
+  new TimeoutHandlerPlugin({ streamingTimeout: ms, timeout: null }),
+  new SignalSyncHandlerPlugin(),
+];

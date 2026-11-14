@@ -1,4 +1,4 @@
-// A projection, so the browser never sees eve's own types. A reconnect (`Last-Event-ID`) resumes
+// A projection, so the browser never sees eve's own types. A reconnect (`lastEventId`) resumes
 // after the last recorded event and may race it: the same event can arrive twice, so handle each by
 // its id. A text start or delta has no id.
 import { z } from "zod";
@@ -71,8 +71,12 @@ export const threadEventSchema = z.discriminatedUnion("kind", [
 ]);
 export type ThreadEvent = z.infer<typeof threadEventSchema>;
 
-/** The SSE event type that ends the history: what follows happens live. */
-export const THREAD_EVENTS_READY = "ready";
-
-export const threadEventsPath = (workspace: string, threadId: string) =>
-  `/api/agent/${encodeURIComponent(workspace)}/threads/${encodeURIComponent(threadId)}/events`;
+/**
+ * What `agent.threadEvents` streams: the thread's events, and once per connection where its
+ * history ends (`caughtUp`): what follows happens live.
+ */
+export const threadStreamEventSchema = z.union([
+  threadEventSchema,
+  z.object({ kind: z.literal("caughtUp") }),
+]);
+export type ThreadStreamEvent = z.infer<typeof threadStreamEventSchema>;
