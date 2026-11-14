@@ -152,6 +152,9 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
 
   const openThread = (threadId: string | null) => {
     setActiveId(threadId);
+    // A started thread's first message is for the conversation that opens with its start: one
+    // opened again later reads its history, which has that message or says what became of it.
+    setStarted((before) => (before?.thread.id === threadId ? before : null));
     writeStored(threadKeyOf(slug), threadId);
     setView("chat");
   };
