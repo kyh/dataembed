@@ -21,7 +21,7 @@ import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-typ
 
 import type { BoardColumn } from "./columns";
 import { columnKeyOf } from "./columns";
-import type { MoveFocus } from "./move-focus";
+import type { BoardMoveFocus } from "./move-focus";
 
 const isEmpty = (value: RecordRow["values"][string] | undefined) =>
   value === undefined || value === null || value === "";
@@ -33,7 +33,7 @@ interface BoardCardProps {
   current: BoardColumn;
   fields: readonly Attribute[];
   movable: boolean;
-  moveFocus: MoveFocus;
+  moveFocus: BoardMoveFocus;
   /** Stable while the board's data holds, so a drag or an announcement re-renders no card. */
   onMove: (recordId: string, column: BoardColumn) => void;
   title: string;

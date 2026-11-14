@@ -25,8 +25,8 @@ import { orpc } from "@/orpc/client";
 import type { EditBlock, EditMode } from "./edit-mode";
 import { ownsEditMode, useEditMode } from "./edit-mode";
 import { previewLayout, titleIn } from "./layout-preview";
-import type { MoveFocus } from "./move-focus";
-import { createMoveFocus } from "./move-focus";
+import type { MoveFocus } from "@repo/ui/lib/move-focus";
+import { createMoveFocus } from "@repo/ui/lib/move-focus";
 
 export const useSurfaceLayout = (target: LayoutTarget): Layout => {
   const workspace = useWorkspaceSlug();

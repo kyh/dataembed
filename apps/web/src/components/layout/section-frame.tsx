@@ -105,7 +105,7 @@ export const SectionFrame = ({
     useLayoutEditorContext();
   const menu = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    moveFocus.frameMounted(section.id, menu.current);
+    moveFocus.mounted(section.id, menu.current);
   }, [moveFocus, section.id]);
   const op = (next: LayoutOp) => dispatch({ op: next, type: "op" });
   const tabs = slot === "record.tabs";

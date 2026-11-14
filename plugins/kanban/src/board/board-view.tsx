@@ -43,8 +43,8 @@ import {
   withGroupHidden,
 } from "./columns";
 import { cardsOf, compareRows } from "./move";
-import type { MoveFocus } from "./move-focus";
-import { createMoveFocus } from "./move-focus";
+import type { BoardMoveFocus } from "./move-focus";
+import { createBoardMoveFocus } from "./move-focus";
 import { NewCard, useAddCard } from "./new-card";
 import type { ColumnListParams, ColumnPhase } from "./use-board-column";
 import {
@@ -155,7 +155,7 @@ interface ColumnProps {
   column: BoardColumn;
   fields: readonly Attribute[];
   movable: boolean;
-  moveFocus: MoveFocus;
+  moveFocus: BoardMoveFocus;
   newCard: { add: (label: string) => Promise<void>; pending: boolean } | null;
   onAddingChange: (adding: boolean) => void;
   onHide: () => void;
@@ -362,7 +362,7 @@ const Board = ({
   const [announcement, setAnnouncement] = useState("");
   const [addingTo, setAddingTo] = useState<string | null>(null);
   // oxlint-disable-next-line react/hook-use-state -- made once for the board's life: nothing sets it
-  const [moveFocus] = useState(createMoveFocus);
+  const [moveFocus] = useState(createBoardMoveFocus);
 
   const titleOf = useCallback(
     (card: RecordRow) => recordTitle(object, attributes, card.values, host.fields.format),
