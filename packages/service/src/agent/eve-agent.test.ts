@@ -13,6 +13,7 @@ import { rateLimit, user } from "@repo/db/drizzle-schema-auth";
 import type { Fact } from "eve/events";
 
 import { findAgentTool } from "../agent-tools/registry";
+import { setPluginEnabled, updatePluginSettings } from "../plugins/runtime";
 import { agentSessionLimitKey, RATE_LIMITS } from "../rate-limit";
 import { agentSessionRow, createAgentSession } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -127,6 +128,24 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     await retire(thread);
     assert.deepEqual(await sessionOpening(authOf(thread)), {});
     assert.equal(await sessionContext(authOf(thread)), "");
+  });
+
+  test("a session reads the workspace's notes as they are now, so an edit reaches it", async () => {
+    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
+    const noteThat = (instructions: string) =>
+      updatePluginSettings(fixture.workspace, {
+        pluginId: "copilot-instructions",
+        settings: { instructions },
+      });
+    await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "copilot-instructions" });
+    await noteThat("Deals are in EUR.");
+    assert.match(await sessionContext(authOf(thread)), /# Workspace notes.*Deals are in EUR\./su);
+    await noteThat("Deals are in USD.");
+    const edited = await sessionContext(authOf(thread));
+    assert.match(edited, /Deals are in USD\./u);
+    assert.doesNotMatch(edited, /EUR/u);
+    await noteThat("");
+    assert.doesNotMatch(await sessionContext(authOf(thread)), /Workspace notes/u);
   });
 
   test("its tools are its person's now, and none once it can't act", async () => {

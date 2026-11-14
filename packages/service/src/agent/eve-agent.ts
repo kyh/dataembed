@@ -8,6 +8,7 @@ import type { Fact, Progress, TurnSettled } from "eve/events";
 import type { AgentTool, AgentToolInput } from "../agent-tools/registry";
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { callAgentTool } from "../agent-tools/call";
+import { workspaceNotes } from "../agent-tools/workspace-notes";
 import { APP_URL } from "../auth/app-url";
 import { countAgentSessionRequest, RATE_LIMITS } from "../rate-limit";
 import { credentialWorkspace } from "../workspace/workspace-context";
@@ -31,10 +32,22 @@ const sessionRow = async (auth: EveAuth) => {
   return row && row.deletedAt === null ? row : null;
 };
 
-/** What the session is and whom it acts for, on every model call; empty once it is retired. */
+const actingPrincipal = (auth: EveAuth) => {
+  const { agentSessionId, organizationId, userId } = eveCallerOf(auth);
+  return agentSessionPrincipal(agentSessionId, organizationId, userId);
+};
+
+/**
+ * What the session is and whom it acts for, then the workspace's notes as they are now, so an edit
+ * reaches threads already open; empty once it is retired.
+ */
 export const sessionContext = async (auth: EveAuth) => {
-  const row = await sessionRow(auth);
-  return row?.context ?? "";
+  const [row, acting] = await Promise.all([sessionRow(auth), actingPrincipal(auth)]);
+  if (row === null) {
+    return "";
+  }
+  const notes = acting.ok ? await workspaceNotes(credentialWorkspace(acting.principal)) : null;
+  return notes === null ? row.context : `${row.context}\n\n${notes}`;
 };
 
 /** A new eve session's title, and the thread so far when it goes on from an earlier one. */
@@ -45,11 +58,6 @@ export const sessionOpening = async (auth: EveAuth) => {
   }
   const history = row.kind === "thread" ? await threadTranscript(row.id) : [];
   return history.length === 0 ? { title: row.title } : { history, title: row.title };
-};
-
-const actingPrincipal = (auth: EveAuth) => {
-  const { agentSessionId, organizationId, userId } = eveCallerOf(auth);
-  return agentSessionPrincipal(agentSessionId, organizationId, userId);
 };
 
 /** The tools the session's person may call now: none once it can't act. */
