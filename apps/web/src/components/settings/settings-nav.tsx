@@ -5,6 +5,7 @@ import type { ReactNode, Ref } from "react";
 import Link from "next/link";
 import { ArrowLeftIcon } from "lucide-react";
 import { Icon } from "@repo/ui/components/icon";
+import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { SETTINGS_SECTIONS, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { NavLink } from "@/components/app/nav-link";
@@ -45,6 +46,8 @@ interface SettingsSectionProps {
   title: ReactNode;
 }
 
+const SECTION_CLASS_NAME = "mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 md:px-8";
+
 /** A settings page body: a heading with optional actions, then the content. */
 export const SettingsSection = ({
   actions,
@@ -53,7 +56,7 @@ export const SettingsSection = ({
   headingRef,
   title,
 }: SettingsSectionProps) => (
-  <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 md:px-8">
+  <div className={SECTION_CLASS_NAME}>
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         <h2
@@ -72,6 +75,26 @@ export const SettingsSection = ({
       {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
     </div>
     {children}
+  </div>
+);
+
+const SKELETON_ROWS = 3;
+
+/** A settings page while it loads, in SettingsSection's frame: a heading, then a list's rows. */
+export const SettingsSectionSkeleton = () => (
+  <div className={SECTION_CLASS_NAME}>
+    <div>
+      <Skeleton className="h-7 w-40" />
+      <Skeleton className="mt-1 h-5 w-full max-w-md" />
+    </div>
+    <ul className="divide-y rounded-lg border">
+      {Array.from({ length: SKELETON_ROWS }, (_, row) => (
+        <li key={row} className="flex items-center gap-3 px-4 py-3">
+          <Skeleton className="size-9 shrink-0" />
+          <Skeleton className="h-4 w-48" />
+        </li>
+      ))}
+    </ul>
   </div>
 );
 
