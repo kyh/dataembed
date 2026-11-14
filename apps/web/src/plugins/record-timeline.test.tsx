@@ -33,6 +33,16 @@ const entry = (id: string, body: JsonObject): JsonObject => ({
 
 const note = (id: string, message: string) => entry(id, { kind: "comment", message });
 
+/** The name changed, with `provenance` for it. */
+const update = (id: string, provenance: JsonObject) =>
+  entry(id, {
+    changes: [{ after: "Acme Inc", attributeId: NAME.id, before: "Acme", provenance }],
+    kind: "record_updated",
+  });
+
+// oxlint-disable-next-line no-script-url -- the address a source must never link to
+const SCRIPT_URL = "javascript:alert(1)";
+
 /** Answers each read of the timeline with `pageAfter(cursor)`, and keeps what each asked. */
 const timelineServer = (t: TestContext, pageAfter: (cursor: string | null) => JsonObject) => {
   const asked: JsonObject[] = [];
@@ -93,5 +103,45 @@ describe("a record's timeline", () => {
     assert.match(container.textContent ?? "", /Called them today/u, "the newer entries stay");
     assert.equal(asked.at(-1)?.cursor, older);
     assert.equal(buttonNamed("Load more", container), undefined, "nothing older is left");
+  });
+
+  test("shows where a written value came from: its model, reasoning and sources", async (t) => {
+    timelineServer(t, () => ({
+      entries: [
+        update("u1", {
+          model: "anthropic/claude-opus-5.5",
+          reasoning: "Its About page says so.",
+          sources: [
+            { title: "About Acme", url: "https://acme.com/about" },
+            { title: "A script", url: SCRIPT_URL },
+          ],
+        }),
+      ],
+      nextCursor: null,
+    }));
+    const container = await mountTimeline(t);
+    await settledUntil(() => (container.textContent ?? "").includes("anthropic/claude-opus-5.5"));
+    assert.match(container.textContent ?? "", /Its About page says so\./u);
+    const links = [...container.querySelectorAll("a")];
+    assert.deepEqual(
+      links.map((link) => [link.textContent, link.href, link.target, link.rel]),
+      [["About Acme", "https://acme.com/about", "_blank", "noreferrer"]],
+      "only a web address is a link",
+    );
+    assert.match(container.textContent ?? "", /A script/u);
+    assert.equal(buttonNamed("Show more", container), undefined, "short enough to show whole");
+  });
+
+  test("keeps long reasoning to a couple of lines until asked for more", async (t) => {
+    timelineServer(t, () => ({
+      entries: [update("u1", { reasoning: "The page lists it. ".repeat(40) })],
+      nextCursor: null,
+    }));
+    const container = await mountTimeline(t);
+    await settledUntil(() => buttonNamed("Show more", container) !== undefined);
+    assert.equal(buttonNamed("Show more", container)?.getAttribute("aria-expanded"), "false");
+
+    await click(buttonNamed("Show more", container));
+    assert.equal(buttonNamed("Show less", container)?.getAttribute("aria-expanded"), "true");
   });
 });
