@@ -1,6 +1,12 @@
 import { z } from "zod";
 
 import { emailDeliverySchema } from "../email-delivery";
+import type { WorkspaceNameProblem } from "./display-name";
+import {
+  collapseDisplayText,
+  WORKSPACE_NAME_MAX_LENGTH,
+  workspaceNameProblem,
+} from "./display-name";
 
 /** A stored role that lists several reads as its strongest. */
 export const MEMBER_ROLES = ["owner", "admin", "member"] as const;
@@ -148,23 +154,39 @@ export const emailSchema = z
   .check(z.email())
   .describe("An email address (compared case-insensitively)");
 
-/** As typed; it is stored on one line and shorter. */
+/** As typed: a name is stored on one line, so it may be typed longer than it is kept. */
 const TYPED_NAME_MAX_LENGTH = 200;
 
+const WORKSPACE_NAME_REFUSALS: Record<WorkspaceNameProblem, string> = {
+  empty: "A workspace name needs something visible in it",
+  "too-long": `A workspace name takes at most ${WORKSPACE_NAME_MAX_LENGTH} characters`,
+};
+
+/** The whole rule: it parses to the name as stored, so nothing after it checks or reshapes one. */
 const workspaceNameSchema = z
   .string()
-  .min(1)
   .max(TYPED_NAME_MAX_LENGTH)
+  .transform(collapseDisplayText)
+  .superRefine((name, ctx) => {
+    const problem = workspaceNameProblem(name);
+    if (problem !== null) {
+      ctx.addIssue({ code: "custom", message: WORKSPACE_NAME_REFUSALS[problem] });
+    }
+  })
   .describe(
-    "The workspace's name: one line of at most 60 characters with something visible in it (whitespace runs become one space)",
+    `The workspace's name: one line of at most ${WORKSPACE_NAME_MAX_LENGTH} characters with something visible in it (whitespace runs become one space)`,
   );
 
 export const workspaceNameInput = z.object({ name: workspaceNameSchema });
 
 export const deleteWorkspaceInput = z.object({
-  confirmName: workspaceNameSchema.describe(
-    "The workspace's name exactly as workspace_get shows it, to confirm the deletion (nothing is deleted when it doesn't match)",
-  ),
+  confirmName: z
+    .string()
+    .min(1)
+    .max(TYPED_NAME_MAX_LENGTH)
+    .describe(
+      "The workspace's name exactly as workspace_get shows it, to confirm the deletion (nothing is deleted when it doesn't match)",
+    ),
 });
 
 export const inviteInput = z.object({

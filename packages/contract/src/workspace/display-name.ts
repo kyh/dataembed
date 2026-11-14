@@ -25,8 +25,10 @@ const INVISIBLE_ON_ITS_OWN =
 export const hasVisibleText = (text: string) =>
   text.replaceAll(INVISIBLE_ON_ITS_OWN, "").length > 0;
 
-/** Takes the name as stored (`collapseDisplayText`); the forms and the service decide by it. */
-export const workspaceNameProblem = (collapsed: string): "empty" | "too-long" | null => {
+export type WorkspaceNameProblem = "empty" | "too-long";
+
+/** Takes the name as stored (`collapseDisplayText`); the input schema and the forms decide by it. */
+export const workspaceNameProblem = (collapsed: string): WorkspaceNameProblem | null => {
   if (!hasVisibleText(collapsed)) {
     return "empty";
   }

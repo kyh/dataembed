@@ -196,6 +196,11 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       );
     }
     assert.equal(await workspaceName(), "Rae's renamed", "nothing an agent asked for ran");
+    // A name the contract refuses is answered at once: nobody is asked to approve what can't run.
+    await assert.rejects(
+      routerClientFor(key).workspace.rename({ name: "a".repeat(61), workspace: fixture.slug }),
+      { code: "BAD_REQUEST" },
+    );
   });
 
   test("an approval shows people a call's secrets masked, and stores none in the clear", async () => {
