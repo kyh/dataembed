@@ -1,3 +1,6 @@
+// First: the secret box needs a key and the Sales sample is on localhost (see test-env).
+import "@repo/service/testing/test-env";
+
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { NextRequest } from "next/server";
@@ -17,8 +20,6 @@ const databaseUrl = process.env.TEST_POSTGRES_URL;
 const skip = databaseUrl ? false : "TEST_POSTGRES_URL is unset";
 if (databaseUrl) {
   process.env.POSTGRES_URL = databaseUrl;
-  // The Sales sample's schema is on the local test database.
-  process.env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS = "true";
 }
 
 const base = "http://localhost:3000/api/v1";
