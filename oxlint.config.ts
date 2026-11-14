@@ -70,6 +70,8 @@ const eveToolSlots = {
 export default defineConfig({
   extends: [core, react, antiSlop],
   ignorePatterns: [...(core.ignorePatterns ?? []), ".claude", ".codex"],
+  // The repo's own rules (`packages/lint`).
+  jsPlugins: ["./packages/lint/src/index.ts"],
   // A clean gate: a disable directive that suppresses nothing fails it, and so would a warning.
   options: { denyWarnings: true, reportUnusedDisableDirectives: "error" },
   overrides: [
@@ -78,6 +80,7 @@ export default defineConfig({
     { files: nextPackages, plugins: next.plugins, rules: next.rules },
   ],
   rules: {
+    "dataembed/require-suppression-reason": "error",
     // Sequential awaits in loops are deliberate here (rate-limited source reads, ordered writes).
     "no-await-in-loop": "off",
   },

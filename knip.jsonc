@@ -1,0 +1,45 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Every package is private and consumed only inside this repo, so an export nothing imports is
+  // dead code, entry files included.
+  "includeEntryExports": true,
+  // Read by their tools, not by our code: eve takes each agent file's default export, fumadocs
+  // and drizzle-kit their config's.
+  "ignoreIssues": {
+    "apps/web/agent/**": ["exports"],
+    "apps/web/source.config.ts": ["exports"],
+    "packages/db/drizzle.config.ts": ["exports"],
+  },
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.ts"],
+      // The config files' default exports are read by their tools.
+      "includeEntryExports": false,
+    },
+    "apps/web": {
+      // eve loads the agent by file (`agent/tools/<name>.ts`), and the scripts run by path.
+      "entry": ["agent/**/*.ts", "scripts/*.ts", "source.config.ts"],
+      // Tailwind runs through the shared PostCSS config and the stylesheets, which knip can't read.
+      "ignoreDependencies": ["@tailwindcss/postcss", "postcss", "tailwindcss"],
+    },
+    "packages/lint": {
+      // The rule tests run its binary by path.
+      "ignoreDependencies": ["oxlint"],
+    },
+    "packages/db": {
+      "entry": ["scripts/*.ts", "drizzle.config.ts"],
+    },
+    "packages/service": {
+      "entry": ["src/seed.ts"],
+    },
+    "packages/ui": {
+      // shadcn's registry files export a component's whole family, used or not: `shadcn add`
+      // writes them, so they stay as it writes them.
+      "includeEntryExports": false,
+    },
+    "packages/datagrid": {
+      // Vendored from tablecn: kept close to upstream.
+      "includeEntryExports": false,
+    },
+  },
+}
