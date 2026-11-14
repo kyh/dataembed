@@ -242,6 +242,13 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await read(platform.stream(caller, "sess_1")), ["0.0 session.started"]);
     assert.equal(faltering.length, 2);
     t.mock.restoreAll();
+    const bounded = stubEve(t, () =>
+      Response.json({ error: "Session stream unavailable." }, { status: 503 }),
+    );
+    const failedOnce = await failureOf(read(platform.stream(caller, "sess_1", { follow: false })));
+    assert.equal(failedOnce.failure, "unavailable");
+    assert.equal(bounded.length, 1, "a bounded read's open was tried again");
+    t.mock.restoreAll();
     const gone = [
       Response.json({ error: "Session not found." }, { status: 404 }),
       Response.json({ code: "session_not_active" }, { status: 409 }),

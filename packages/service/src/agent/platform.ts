@@ -186,6 +186,12 @@ const createdSchema = z.object({ deliveryId: z.string().min(1), sessionId: z.str
  */
 const STREAM_RECONNECT: ReconnectOptions = { retryableStatuses: [425, 500, 502, 503, 504] };
 
+/**
+ * A bounded read runs where a caller waits, inside a transaction while a thread rotates, so a
+ * failed open fails at once. A lease's end is not a failed attempt: the read still goes on past it.
+ */
+const BOUNDED_READ_RECONNECT: ReconnectOptions = { ...STREAM_RECONNECT, maxAttempts: 1 };
+
 const pageContextOf = ({ pageContext }: AgentMessage) =>
   pageContext === undefined || Object.keys(pageContext).length === 0
     ? {}
@@ -240,7 +246,12 @@ export const deploymentAgentPlatform = (): AgentPlatform => ({
     [Symbol.asyncIterator]: async function* events() {
       const session = clientFor(caller, sessionId).sessions.attach(sessionId);
       try {
-        yield* session.stream({ follow, reconnect: STREAM_RECONNECT, signal, startIndex });
+        yield* session.stream({
+          follow,
+          reconnect: follow ? STREAM_RECONNECT : BOUNDED_READ_RECONNECT,
+          signal,
+          startIndex,
+        });
       } catch (error) {
         throw platformError(error);
       }
