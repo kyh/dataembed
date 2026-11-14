@@ -29,6 +29,7 @@
     "drizzle-orm": "catalog:",
     "eve": "catalog:",
     "next": "catalog:",
+    "p-timeout": "catalog:",
     "postgres": "catalog:",
     "zod": "catalog:"
   },

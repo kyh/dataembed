@@ -6,9 +6,9 @@ import { and, eq, isNotNull, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
+import pTimeout, { TimeoutError } from "p-timeout";
 
 import type { DbExecutor } from "../crm/db-executor";
-import { DeadlineError, withDeadline } from "../deadline";
 import { mapWithConcurrency } from "../map-with-concurrency";
 import type { AgentPlatform } from "./platform";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
@@ -115,9 +115,9 @@ export const purgeWorkspaceSessions = async (
     }
   });
   try {
-    await withDeadline(purges, WORKSPACE_PURGE_MS);
+    await pTimeout(purges, { milliseconds: WORKSPACE_PURGE_MS });
   } catch (error) {
-    if (!(error instanceof DeadlineError)) {
+    if (!(error instanceof TimeoutError)) {
       throw error;
     }
     console.warn(

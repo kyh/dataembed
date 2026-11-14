@@ -6,9 +6,9 @@
 // past the caps, so a huge result is never fetched.
 import type { SqlResult } from "@repo/contract/sql/sql-schema";
 import { MAX_SQL_ROWS } from "@repo/contract/sql/sql-schema";
+import pTimeout from "p-timeout";
 import postgres from "postgres";
 
-import { withDeadline } from "../deadline";
 import { timeoutError } from "./errors";
 import { isConnectionState, toDataSourceError } from "./driver-error";
 import {
@@ -381,11 +381,12 @@ export const runReadOnlySql = async (
     }
   };
   try {
-    return await withDeadline(run(), timeout + DEADLINE_GRACE_MS, {
-      error: timeoutError,
-      onExpire: () => {
+    return await pTimeout(run(), {
+      fallback: () => {
         void sql.end({ timeout: 0 });
+        throw timeoutError();
       },
+      milliseconds: timeout + DEADLINE_GRACE_MS,
     });
   } catch (error) {
     throw toSqlFailure(error);

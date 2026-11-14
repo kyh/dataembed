@@ -4,9 +4,9 @@
 // them before parsing it. A client deadline backs up `statement_timeout`; a write whose COMMIT got
 // no answer may have been saved (`lostCommitError`).
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
+import pTimeout from "p-timeout";
 import type postgres from "postgres";
 
-import { withDeadline } from "../deadline";
 import { assertBetween, lostCommitError, queryError, timeoutError } from "./errors";
 import type { TextRow } from "./compile";
 import { classifyConnectionError, isConnectionFailure } from "./connect";
@@ -143,14 +143,15 @@ export const runTransaction = async <T>(
   );
 
   try {
-    await withDeadline(transaction, options.statementTimeoutMs + DEADLINE_GRACE_MS, {
-      error: timeoutError,
-      onExpire: () => {
+    await pTimeout(transaction, {
+      fallback: () => {
         state.abandoned = true;
         for (const pending of inflight) {
           pending.cancel();
         }
+        throw timeoutError();
       },
+      milliseconds: options.statementTimeoutMs + DEADLINE_GRACE_MS,
     });
   } catch (error) {
     return afterFailure(state, readOnly, error);

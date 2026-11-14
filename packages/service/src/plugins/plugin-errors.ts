@@ -4,11 +4,11 @@
 import { firstLine } from "@repo/contract/text";
 import { ActionRefusalError } from "@repo/plugin-sdk/server";
 import { ORPCError } from "@orpc/server";
+import { TimeoutError } from "p-timeout";
 import { z } from "zod";
 
 import { toClientError } from "../crm/errors";
 import { causesOf } from "../datasource/driver-error";
-import { DeadlineError } from "../deadline";
 
 const MAX_MESSAGE_CHARS = 500;
 
@@ -39,7 +39,7 @@ export const pluginFailureMessage = (cause: unknown): string => {
     return "Unexpected error.";
   }
   const { message, name } = parsed.data;
-  if (cause instanceof DeadlineError) {
+  if (cause instanceof TimeoutError) {
     return message;
   }
   if (isTimeout(name)) {
@@ -66,7 +66,7 @@ export const toPluginClientError = (cause: unknown, pluginName: string) => {
   const message = `${pluginName}: ${pluginFailureMessage(cause)}`;
   const parsed = failure.safeParse(client);
   const name = parsed.success ? parsed.data.name : "Error";
-  if (cause instanceof DeadlineError || isTimeout(name)) {
+  if (cause instanceof TimeoutError || isTimeout(name)) {
     return new ORPCError("GATEWAY_TIMEOUT", { cause, message });
   }
   return new ORPCError("INTERNAL_SERVER_ERROR", { cause, message });

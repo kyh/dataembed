@@ -10,8 +10,8 @@ import type {
 } from "@repo/contract/activity/activity-schema";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
+import pTimeout from "p-timeout";
 
-import { withDeadline } from "../deadline";
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { DbExecutor } from "./db-executor";
 import { causeOf, objectLogName } from "./write-failures";
@@ -92,8 +92,9 @@ export const logBestEffort = async (
   what: string,
 ): Promise<string[]> => {
   try {
-    return await withDeadline(insertActivity(db, workspace, entries), BEST_EFFORT_DEADLINE_MS, {
+    return await pTimeout(insertActivity(db, workspace, entries), {
       message: "Logging the activity took too long.",
+      milliseconds: BEST_EFFORT_DEADLINE_MS,
     });
   } catch (error) {
     // `causeOf` names no values: the entries hold customer data.

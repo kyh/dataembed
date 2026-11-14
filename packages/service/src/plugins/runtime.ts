@@ -10,12 +10,12 @@ import type {
 import { truncate } from "@repo/contract/text";
 import { db } from "@repo/db/drizzle-client";
 import type { AgentApi, PluginContext } from "@repo/plugin-sdk/server";
+import pTimeout from "p-timeout";
 
 import { toCrmObject } from "../crm/dto";
 import { badRequest, forbidden, notFound, preconditionFailed } from "../crm/errors";
 import { loadObjectSchema } from "../crm/metadata";
 import { createPluginApis } from "../crm/plugin-apis";
-import { withDeadline } from "../deadline";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { pluginWorkspace } from "../workspace/workspace-context";
 import { resolveActionTarget } from "./action-target";
@@ -147,8 +147,9 @@ export const runPluginAction = async (
   const target = await resolveActionTarget(workspace, action, input.target);
   const ctx = requestContext(workspace, plugin, installation, ACTION_TIMEOUT_MS, agent);
   try {
-    const outcome = await withDeadline(execute({ ctx, target }), ctx.signal, {
+    const outcome = await pTimeout(execute({ ctx, target }), {
       message: ACTION_TIMEOUT_MESSAGE,
+      milliseconds: ACTION_TIMEOUT_MS,
     });
     return outcome.kind === "job"
       ? { job: outcome.job, kind: "job", message: outcome.message ?? null }
@@ -215,9 +216,9 @@ export const collectPluginInstructions = async (
           INSTRUCTIONS_TIMEOUT_MS,
           NO_JOBS,
         );
-        const parts = await withDeadline(
+        const parts = await pTimeout(
           Promise.all(plugin.instructions.map((contribute) => contribute({ ctx }))),
-          ctx.signal,
+          { milliseconds: INSTRUCTIONS_TIMEOUT_MS },
         );
         const text = parts.filter(Boolean).join("\n\n").trim();
         return text
