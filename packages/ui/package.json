@@ -27,6 +27,7 @@
     "cmdk": "^1.1.1",
     "cn": "catalog:",
     "lucide-react": "catalog:",
+    "next-themes": "catalog:",
     "react-day-picker": "catalog:",
     "recharts": "3.8.0",
     "sonner": "^2.0.8",
