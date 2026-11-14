@@ -340,7 +340,7 @@ Each is a choice a change could quietly undo, then why it stands.
 - **The sample is a schema and a role per workspace** on a server of its own, at `schema_write` (a
   safe place to try DDL), kept after a workspace connects its own, never rebuilt; local for now.
 - **Small by choice**: a hand-rolled UI spec renderer (no `@json-render`), charts as a core-views
-  view type (no new package), a textarea SQL editor, client-side export capped at 50,000 rows.
+  view type (no new package), client-side export capped at 50,000 rows.
 
 ## Commands
 

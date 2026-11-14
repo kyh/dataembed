@@ -20,6 +20,7 @@
   "dependencies": {
     "@base-ui/utils": "catalog:",
     "@better-auth/oauth-provider": "catalog:",
+    "@codemirror/lang-sql": "catalog:",
     "@orpc/client": "catalog:",
     "@orpc/openapi": "catalog:",
     "@orpc/server": "catalog:",
@@ -35,6 +36,7 @@
     "@tanstack/react-form": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-table": "catalog:",
+    "@uiw/react-codemirror": "catalog:",
     "ai": "catalog:",
     "better-auth": "catalog:",
     "class-variance-authority": "catalog:",

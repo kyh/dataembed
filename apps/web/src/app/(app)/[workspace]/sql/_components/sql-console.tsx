@@ -1,15 +1,14 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import { useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { PlayIcon, SquareTerminalIcon } from "lucide-react";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { Textarea } from "@repo/ui/components/textarea";
 import { useModKeyHint } from "@repo/ui/hooks/use-shortcut";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
@@ -17,19 +16,30 @@ import type { ErrorLocation } from "@repo/contract/sql/error-location";
 import { formatCount, pluralize } from "@repo/contract/text";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { ExportMenu } from "@/components/app/export-menu";
-import { InlineScript } from "@/components/app/inline-script";
 import { PageHeader } from "@/components/app/page-header";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { downloadTable } from "@/lib/export-rows";
 import { orpc } from "@/orpc/client";
 
+import type { SqlEditorHandle } from "./sql-editor";
 import { SqlResultGrid } from "./sql-result-grid";
-import { draftScript, useSqlDraft } from "./use-sql-draft";
+import { useSqlDraft } from "./use-sql-draft";
 import type { SqlRun, SqlRunDone } from "./use-sql-run";
 import { useSqlRun } from "./use-sql-run";
 
 const TITLE = "SQL console";
 const ICON = <SquareTerminalIcon />;
+/** The editor's height, the same in the static shell, before CodeMirror loads and after. */
+const EDITOR_HEIGHT = "h-40";
+
+/** CodeMirror is large and only this page needs it; it can't render on the server either. */
+const SqlEditor = dynamic(
+  async () => {
+    const { SqlEditor: Editor } = await import("./sql-editor");
+    return Editor;
+  },
+  { ssr: false },
+);
 
 const SqlErrorNotice = ({
   location,
@@ -115,10 +125,12 @@ const NoSources = ({ workspace }: { workspace: string }) => (
 
 const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource[]] }) => {
   const workspace = useWorkspaceSlug();
-  const editorId = useId();
-  const editor = useRef<HTMLTextAreaElement>(null);
+  const editor = useRef<SqlEditorHandle>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const source = sources.find((candidate) => candidate.id === picked) ?? sources[0];
+  const { data: completion } = useQuery(
+    orpc.objects.tables.queryOptions({ input: { dataSource: source.id, workspace } }),
+  );
   const { setSql, sql } = useSqlDraft(workspace);
   const { run, start } = useSqlRun({ source, sql });
   const runHint = useModKeyHint("↵");
@@ -129,17 +141,9 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
       : async () => {
           const settled = await start();
           if (settled.phase === "failed" && settled.location !== null) {
-            const { offset } = settled.location;
-            editor.current?.focus();
-            editor.current?.setSelectionRange(offset, offset + 1);
+            editor.current?.pointAt(settled.location.offset);
           }
         };
-  const runOnShortcut = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-      event.preventDefault();
-      void runAndPoint?.();
-    }
-  };
 
   const shown = run.phase === "done" ? run : null;
   return (
@@ -184,23 +188,19 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
             </Button>
           </div>
         </div>
-        <label htmlFor={editorId} className="sr-only">
-          Query
-        </label>
-        <Textarea
-          ref={editor}
-          id={editorId}
-          value={sql}
-          rows={6}
-          spellCheck={false}
-          autoCapitalize="off"
-          autoCorrect="off"
-          placeholder="SELECT * FROM companies LIMIT 10"
-          className="max-h-[40dvh] min-h-32 resize-y font-mono text-sm md:text-sm"
-          onChange={(event) => setSql(event.target.value)}
-          onKeyDown={runOnShortcut}
-        />
-        <InlineScript html={draftScript(workspace, editorId)} />
+        <div
+          className={`${EDITOR_HEIGHT} max-h-[40dvh] min-h-32 resize-y overflow-hidden rounded-md border border-input font-mono text-sm shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30`}
+        >
+          <SqlEditor
+            ref={editor}
+            completion={completion}
+            value={sql}
+            onChange={setSql}
+            onRun={() => {
+              void runAndPoint?.();
+            }}
+          />
+        </div>
         <RunStatus run={run} />
       </div>
       <RunResult run={run} />
@@ -227,7 +227,7 @@ export const SqlConsoleSkeleton = () => (
     <PageHeader icon={ICON} title={TITLE} />
     <div className="flex flex-col gap-2 px-4 py-3">
       <Skeleton className="h-9 w-56" />
-      <Skeleton className="h-32 w-full" />
+      <Skeleton className={`${EDITOR_HEIGHT} w-full`} />
     </div>
   </>
 );
