@@ -218,6 +218,9 @@ catalogs:
     next-themes:
       specifier: ^0.4.6
       version: 0.4.6
+    p-map:
+      specifier: 7.1.1
+      version: 7.1.1
     p-timeout:
       specifier: 8.0.0
       version: 8.0.0
@@ -718,6 +721,9 @@ importers:
       next:
         specifier: 'catalog:'
         version: 16.4.3(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      p-map:
+        specifier: 'catalog:'
+        version: 7.1.1
       p-timeout:
         specifier: 'catalog:'
         version: 8.0.0
@@ -5737,6 +5743,10 @@ packages:
   p-locate@3.0.0:
     resolution: {integrity: sha512-x+12w/To+4GFfgJhBEpiDcLozRJGegY+Ei7/z0tSLkMmxGZNybVMSfWj9aJn8Z5Fc7dBUNJOOVgPv2H7IwulSQ==}
     engines: {node: '>=6'}
+
+  p-map@7.1.1:
+    resolution: {integrity: sha512-6Lh3jQPLthYujSrlw6ccWXBGZTkoTCz27Hd92g79LH/kjAbgoEu0t442cCCNbegPSJsA0lwDX8z0bcKtkpA32g==}
+    engines: {node: '>=18'}
 
   p-timeout@8.0.0:
     resolution: {integrity: sha512-IHjMTvwSvMPKVfGAVTRxI+Ea6Vu5soB0oaC3fuEc58EI01T36AiVclDTTYoHBO8M1gjxqAvgkRLm33TGUCzEDw==}
@@ -10874,6 +10884,8 @@ snapshots:
   p-locate@3.0.0:
     dependencies:
       p-limit: 2.3.0
+
+  p-map@7.1.1: {}
 
   p-timeout@8.0.0: {}
 

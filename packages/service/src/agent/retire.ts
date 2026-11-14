@@ -6,10 +6,9 @@ import { and, eq, isNotNull, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
-import pTimeout, { TimeoutError } from "p-timeout";
+import pMap from "p-map";
 
 import type { DbExecutor } from "../crm/db-executor";
-import { mapWithConcurrency } from "../map-with-concurrency";
 import type { AgentPlatform } from "./platform";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { callerOf } from "./runtime";
@@ -104,20 +103,24 @@ export const purgeWorkspaceSessions = async (
     .select(retiredColumns)
     .from(agentSession)
     .where(and(eq(agentSession.organizationId, organizationId), isNotNull(agentSession.deletedAt)));
-  const purges = mapWithConcurrency(rows, WORKSPACE_PURGE_CONCURRENCY, async (row) => {
-    try {
-      await purgeAgentSession(runtime.platform, row);
-    } catch (error) {
-      console.error(
-        `[agent] couldn't delete agent session ${row.id}; the agent cron retries it`,
-        error,
-      );
-    }
-  });
+  const deadline = AbortSignal.timeout(WORKSPACE_PURGE_MS);
   try {
-    await pTimeout(purges, { milliseconds: WORKSPACE_PURGE_MS });
+    await pMap(
+      rows,
+      async (row) => {
+        try {
+          await purgeAgentSession(runtime.platform, row);
+        } catch (error) {
+          console.error(
+            `[agent] couldn't delete agent session ${row.id}; the agent cron retries it`,
+            error,
+          );
+        }
+      },
+      { concurrency: WORKSPACE_PURGE_CONCURRENCY, signal: deadline },
+    );
   } catch (error) {
-    if (!(error instanceof TimeoutError)) {
+    if (!deadline.aborted) {
       throw error;
     }
     console.warn(
