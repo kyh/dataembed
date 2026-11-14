@@ -12,7 +12,7 @@ import type { RecordPage } from "@repo/contract/record/record-schema";
 import { orpc } from "@/orpc/client";
 
 import type { FrameBridgeOptions, FrameContextMessage, FrameWindow } from "./frame-bridge-host";
-import { frameConnection, openFrameBridge } from "./frame-bridge-host";
+import { frameConnection, MAX_READS_OBSERVED, openFrameBridge } from "./frame-bridge-host";
 
 const WORKSPACE = "acme-k3x9q0";
 const OTHER_WORKSPACE = "other-q1w2e3";
@@ -234,6 +234,7 @@ describe("a frame's bridge", () => {
   });
 
   test("lets go of a write's mutation once it answers, refused or not", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
     const answers = [
       answering({ record: { id: "8", values: {} } }),
       answering({ code: "CONFLICT", defined: false, message: "Changed since" }, 409),
@@ -249,7 +250,7 @@ describe("a frame's bridge", () => {
       });
       assert.partialDeepStrictEqual(await frame.next(), { id, ok });
     }
-    await setTimeout(20);
+    t.mock.timers.tick(0);
     assert.equal(queryClient.getMutationCache().getAll().length, 0);
   });
 
@@ -282,6 +283,33 @@ describe("a frame's bridge", () => {
     await read(2);
     await queryClient.invalidateQueries({ queryKey: orpc.records.key() });
     assert.deepEqual(await frame.next(), { type: "invalidate" });
+  });
+
+  test("keeps only the reads the frame made most recently, and hears nothing of one it let go", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    fakeServer(t, answering(PAGE));
+    const { frame, queryClient } = bridged(t, ["records.list"]);
+    const read = async (id: number, object: string) => {
+      frame.post({ id, input: { object }, path: "records.list", type: "call" });
+      assert.deepEqual(await frame.next(), { data: PAGE, id, ok: true, type: "result" });
+    };
+    const objects = Array.from({ length: MAX_READS_OBSERVED + 1 }, (_, index) => `o${index}`);
+    for (const [id, object] of objects.slice(0, -1).entries()) {
+      await read(id, object);
+    }
+    // Read again, the first is among the most recent: the second is the oldest.
+    await read(MAX_READS_OBSERVED, "o0");
+    await read(MAX_READS_OBSERVED + 1, objects.at(-1) ?? "");
+    t.mock.timers.tick(HOUR_MS);
+    const cached = (object: string) =>
+      queryClient.getQueryData(
+        orpc.records.list.queryKey({ input: { object, workspace: WORKSPACE } }),
+      ) !== undefined;
+    assert.deepEqual(
+      objects.filter((object) => !cached(object)),
+      ["o1"],
+    );
+    assert.deepEqual(frame.inbox, [], "a read it let go isn't one the frame holds");
   });
 
   test("hands what else the frame asks to the panel, and drops what doesn't parse", async (t) => {

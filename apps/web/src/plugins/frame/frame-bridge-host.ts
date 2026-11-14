@@ -70,14 +70,19 @@ const CONSENT_REFUSALS = {
 /** A query as the cache holds it, whatever it reads. */
 type CachedQuery = QueryCacheNotifyEvent["query"];
 
+/** A frame reading more distinct inputs than this stops hearing of changes to its oldest. */
+export const MAX_READS_OBSERVED = 50;
+
 /**
- * The reads a frame made, each observed until its bridge closes. The cache collects a query nothing
- * observes after five minutes, and an invalidation reaches only the queries in it: unobserved, a
- * frame idle that long would never hear that what it read changed. Observing fetches nothing.
+ * The reads a frame made most recently, each observed until its bridge closes or newer ones push it
+ * out. The cache collects a query nothing observes after five minutes, and an invalidation reaches
+ * only the queries in it: unobserved, a frame idle that long would never hear that what it read
+ * changed. Observing fetches nothing; observing every input a frame ever read would keep each one's
+ * rows in the tab for the panel's life.
  */
 const frameReads = (queryClient: QueryClient) => {
-  // Each read's query, with what stops observing it. By the cache's own entry, not its key: a read
-  // the app dropped and the frame made again is another.
+  // Each read's query, with what stops observing it, least recently read first. By the cache's own
+  // entry, not its key: a read the app dropped and the frame made again is another.
   const observed = new Map<CachedQuery, () => void>();
   return {
     /** Whether `query` was one of them, until the cache dropped it: its observer goes with it. */
@@ -86,8 +91,15 @@ const frameReads = (queryClient: QueryClient) => {
       const options = procedureUtilsAt(path).queryOptions({ input });
       const observer = new QueryObserver(queryClient, { ...options, enabled: false });
       const query = observer.getCurrentQuery();
-      if (!observed.has(query)) {
-        observed.set(query, observer.subscribe(noop));
+      const stop = observed.get(query) ?? observer.subscribe(noop);
+      observed.delete(query);
+      observed.set(query, stop);
+      for (const [oldest, stopOldest] of observed) {
+        if (observed.size <= MAX_READS_OBSERVED) {
+          break;
+        }
+        stopOldest();
+        observed.delete(oldest);
       }
       return queryClient.fetchQuery(options);
     },
