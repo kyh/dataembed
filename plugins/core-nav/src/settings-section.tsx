@@ -4,8 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
 
+import { roleReaches } from "@repo/contract/access";
 import { SETTINGS_SECTIONS, settingsHref } from "@repo/contract/workspace/workspace-paths";
-import { NavLink, useHost, useMayCall } from "@repo/plugin-sdk/app";
+import { NavLink, useHost, useWorkspaceRole } from "@repo/plugin-sdk/app";
 
 import { SectionLabel } from "./section-label";
 
@@ -30,7 +31,7 @@ const WaitingApprovals = () => {
 
 export const SettingsSection = () => {
   const { slug } = useHost();
-  const mayApprove = useMayCall(["approvals", "approve"]);
+  const mayApprove = roleReaches(useWorkspaceRole(), "admin");
   return (
     <div className="flex flex-col gap-px">
       <SectionLabel>Settings</SectionLabel>
