@@ -73,9 +73,11 @@ const sendLink = async (message: EmailMessage) => {
   }
 };
 
-// Without a provider better-auth gets no senders, so it refuses a reset or a verification up front
-// rather than promising a link.
-const sendsEmail = EMAIL_MODE.kind !== "off";
+/**
+ * Off, better-auth gets no senders, so it refuses a reset or a verification up front rather than
+ * promising a link, and the login page offers no reset.
+ */
+export const sendsEmail = EMAIL_MODE.kind !== "off";
 
 export const clientAddressOf = (headers: Headers) =>
   getIP(headers, { advanced: { ipAddress: clientIp.ipAddress } });
