@@ -242,13 +242,20 @@ const CreateTableForm = ({
               {csv.name} · {pluralize(csv.table.rows.length, "row")},{" "}
               {pluralize(columns.length, "column")}
             </span>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setCsv(null)}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={creating.busy}
+              onClick={() => setCsv(null)}
+            >
               Remove
             </Button>
           </div>
         ) : (
           <CsvFileInput
             label="Start from a CSV file"
+            disabled={creating.busy}
             onPicked={(picked) => {
               setCsv(picked);
               if (form.getFieldValue("label").trim() === "") {
@@ -283,6 +290,7 @@ const CreateTableForm = ({
               autoFocus
               maxLength={80}
               placeholder="Projects"
+              disabled={creating.busy}
             />
           )}
         </form.AppField>
@@ -295,6 +303,7 @@ const CreateTableForm = ({
               autoCapitalize="off"
               autoComplete="off"
               className="[&_input]:font-mono"
+              disabled={creating.busy}
             />
           )}
         </form.AppField>
@@ -316,6 +325,7 @@ const CreateTableForm = ({
                   label: candidate.name,
                   value: candidate.id,
                 }))}
+                disabled={creating.busy}
               />
             )}
           </form.AppField>
@@ -326,6 +336,7 @@ const CreateTableForm = ({
               <field.SelectField
                 label="Schema"
                 options={source.schemas.map((schema) => ({ label: schema, value: schema }))}
+                disabled={creating.busy}
               />
             )}
           </form.AppField>

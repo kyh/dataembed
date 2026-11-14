@@ -423,7 +423,13 @@ const AddFieldForm = ({
             }}
           >
             {(field) => (
-              <field.TextField label="Name" autoFocus maxLength={80} placeholder="Deal stage" />
+              <field.TextField
+                label="Name"
+                autoFocus
+                maxLength={80}
+                placeholder="Deal stage"
+                disabled={schemaChange.applying}
+              />
             )}
           </form.AppField>
           <form.AppField name="name" validators={{ onChange: columnNameSchema }}>
@@ -436,11 +442,18 @@ const AddFieldForm = ({
                 autoCapitalize="off"
                 autoComplete="off"
                 className="[&_input]:font-mono"
+                disabled={schemaChange.applying}
               />
             )}
           </form.AppField>
           <form.AppField name="type" listeners={{ onChange: () => setConfig({}) }}>
-            {(field) => <field.SelectField label="Type" options={typeOptions} />}
+            {(field) => (
+              <field.SelectField
+                label="Type"
+                options={typeOptions}
+                disabled={schemaChange.applying}
+              />
+            )}
           </form.AppField>
           <TypeConfig
             attribute={null}
