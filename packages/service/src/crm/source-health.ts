@@ -76,6 +76,13 @@ export const isSyncDue = (
   now = new Date(),
 ) => isDue(source, new Date(now.getTime() - WINDOWS[trigger]));
 
+type SyncMoment =
+  | typeof dataSource.introspectedAt
+  | typeof dataSource.syncClaimedAt
+  | typeof dataSource.syncFailedAt;
+
+const later = (at: SyncMoment) => sql`${at} + interval '1 millisecond'`;
+
 /** One conditional UPDATE, so of the requests that find a source due at once only one syncs it. */
 export const startSync = async (
   source: SyncCandidate,
@@ -93,10 +100,11 @@ export const startSync = async (
       ? undefined
       : sql`coalesce(${lastActivity} < ${cutoff.toISOString()}::timestamptz, true)`;
   // The claim is the sync's version (`recordHealth`), so it is later than the claim it replaces
-  // and than the last sync that committed, even within one millisecond. Our database's clock
-  // gives it, so servers whose clocks differ still claim in order; to the millisecond, which is
-  // all a Date carries back.
-  const claim = sql`greatest(date_trunc('milliseconds', clock_timestamp()), ${dataSource.syncClaimedAt} + interval '1 millisecond', ${dataSource.introspectedAt} + interval '1 millisecond')`;
+  // and than the last sync that ended, committed or failed, even within one millisecond. Our
+  // database's clock gives it, so servers whose clocks differ still claim in order; to the
+  // millisecond, which is all a Date carries back. (The windows above are this server's clock
+  // against it: a few seconds between the two are nothing to them.)
+  const claim = sql`greatest(date_trunc('milliseconds', clock_timestamp()), ${later(dataSource.syncClaimedAt)}, ${later(dataSource.introspectedAt)}, ${later(dataSource.syncFailedAt)})`;
   const [claimed] = await db
     .update(dataSource)
     .set({ syncClaimedAt: claim })
@@ -160,7 +168,8 @@ const released = (startedAt: Date) =>
 /**
  * Dropped (false) once its connection was replaced: evidence about the old one says nothing of the
  * new. A sync's outcome is dropped too once a sync claimed after it has committed: that one read
- * the tables later, so its tables and its outcome stand.
+ * the tables later, so its tables and its outcome stand. A claim ends with its own sync alone, so
+ * one that fails leaves an earlier sync still reading to commit unannounced.
  */
 export const recordHealth = async (
   source: Pick<DataSourceRow, "id" | "organizationId" | "secretVersion">,

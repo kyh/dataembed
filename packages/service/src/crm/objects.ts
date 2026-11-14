@@ -36,7 +36,7 @@ import { listViewsByObject } from "./views";
 
 export const listObjects = async (workspace: WorkspaceContext) => {
   // The sources first: a listing that says no sync is under way then holds what the last one
-  // left, since a sync's tables and the end of its claim commit together.
+  // to end its claim left, since a sync's tables and the end of its claim commit together.
   const sources = await db
     .select({
       accessMode: dataSource.accessMode,

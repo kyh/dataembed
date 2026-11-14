@@ -9,7 +9,7 @@ import { isKeyColumn } from "@repo/contract/object/object-schema";
 import { humanize } from "@repo/contract/text";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject, view } from "@repo/db/drizzle-schema";
+import { attribute, crmObject, dataSource, view } from "@repo/db/drizzle-schema";
 
 import { scheduleBackground } from "../background";
 import { attributeTypeOf } from "../datasource/type-map";
@@ -547,6 +547,22 @@ export const syncDataSource = async (
   });
 };
 
+/** What a sync read is no longer the source: it was disconnected, or connected elsewhere, since. */
+const assertSameSource = async (tx: DbTransaction, source: DataSourceRow) => {
+  const [stored] = await tx
+    .select({ secretVersion: dataSource.secretVersion })
+    .from(dataSource)
+    .where(and(eq(dataSource.organizationId, source.organizationId), eq(dataSource.id, source.id)));
+  if (!stored) {
+    throw notFound("That data source was disconnected.");
+  }
+  if (stored.secretVersion !== source.secretVersion) {
+    throw conflict(
+      `The connection of "${source.name}" was changed while it synced: nothing was read from the old one.`,
+    );
+  }
+};
+
 /**
  * Syncs of one source commit one at a time, in the order they claimed. Each records its outcome
  * with the statement that locks the source's row, and only while no sync claimed after it has
@@ -558,10 +574,13 @@ export const syncUnderClaim = async ({
   startedAt,
 }: SyncAttempt): Promise<DataSourceSync> => {
   try {
-    return await syncDataSource(
-      source,
-      async (tx) => await recordHealth(source, { kind: "synced", startedAt }, tx),
-    );
+    return await syncDataSource(source, async (tx) => {
+      const recorded = await recordHealth(source, { kind: "synced", startedAt }, tx);
+      if (!recorded) {
+        await assertSameSource(tx, source);
+      }
+      return recorded;
+    });
   } catch (error) {
     await recordHealth(source, { cause: error, kind: "syncFailed", startedAt });
     throw error;

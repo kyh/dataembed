@@ -183,6 +183,27 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
     assert.equal(await syncingNow(), false);
   });
 
+  test("a sync whose source was connected elsewhere meanwhile says so, and reads nothing in", async () => {
+    const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+    assert.ok(row);
+    const attempt = await startSync(row, "asked");
+    assert.ok(attempt);
+    await fixture.customer.unsafe(`CREATE TABLE ${fixture.S}.levers (id int PRIMARY KEY)`);
+    const connectedAs = (secretVersion: number) =>
+      db
+        .update(dataSource)
+        .set({ secretVersion, syncClaimedAt: null })
+        .where(eq(dataSource.id, fixture.dataSourceId));
+    await connectedAs(row.secretVersion + 1);
+    await assert.rejects(
+      syncUnderClaim(attempt),
+      hasCode("CONFLICT", /was changed while it synced/u),
+    );
+    assert.equal(await objectNamed("levers"), undefined);
+    await connectedAs(row.secretVersion);
+    await fixture.customer.unsafe(`DROP TABLE ${fixture.S}.levers`);
+  });
+
   test("two syncs asked for at once both answer", async () => {
     const answers = await Promise.all([
       syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId),
