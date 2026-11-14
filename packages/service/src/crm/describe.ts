@@ -286,8 +286,10 @@ export const describeWorkspace = async (
   input: DescribeWorkspaceInput,
   options: RegistryOptions = {},
 ): Promise<WorkspaceDescription> => {
-  const [{ objects }, { dataSources }, one, viewTypes] = await Promise.all([
-    listObjects(workspace),
+  // The listing first: it may claim a sync of a source read long ago, and the sources read after
+  // it then say so (`health`), where one read beside it could still say all is well.
+  const { objects } = await listObjects(workspace);
+  const [{ dataSources }, one, viewTypes] = await Promise.all([
     listDataSources(workspace),
     input.object ? getObject(workspace, input.object) : null,
     describeViewTypes(workspace.organizationId),
