@@ -209,6 +209,20 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     assert.deepEqual([score.type, score.config.max], ["rating", 3]);
   });
 
+  test("two changes made at once are both set up: neither's sync is refused for the other's", async () => {
+    const [website, stars] = await Promise.all([
+      added(toDeals({ name: "website", type: "url" })),
+      added(toDeals({ config: { max: 4 }, name: "stars", type: "rating" })),
+    ]);
+    assert.deepEqual(
+      [website.field.type, stars.field.type, stars.field.config.max],
+      ["url", "rating", 4],
+    );
+    const site = await fieldOf("deals", "website");
+    const rating = await fieldOf("deals", "stars");
+    assert.deepEqual([site.type, rating.type], ["url", "rating"]);
+  });
+
   test("the sync after a change records how it went on the source: a failure shown before is cleared", async () => {
     const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
     assert.ok(row);

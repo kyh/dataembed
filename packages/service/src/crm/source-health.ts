@@ -28,7 +28,10 @@ const WINDOWS = {
   mismatch: MISMATCH_RESYNC_MS,
 } satisfies Record<Exclude<SyncTrigger, "asked">, number>;
 
-/** A sync's outcome names the claim it ran under (`startedAt`): only that claim's holder ends it. */
+/**
+ * A sync's outcome names the claim it ran under (`startedAt`), which is also its version: claims
+ * only grow, and a sync read its tables after it claimed.
+ */
 export type HealthEvent =
   | { kind: "checked"; result: TestConnectionResult }
   | { kind: "synced"; startedAt: Date }
@@ -66,6 +69,13 @@ const isDue = (source: SyncCandidate, cutoff: Date) => {
   return times.length === 0 || Math.max(...times) < cutoff.getTime();
 };
 
+/** Whether `trigger` would claim the source as it was read. An asked sync is not a matter of due. */
+export const isSyncDue = (
+  source: SyncCandidate,
+  trigger: Exclude<SyncTrigger, "asked">,
+  now = new Date(),
+) => isDue(source, new Date(now.getTime() - WINDOWS[trigger]));
+
 /** One conditional UPDATE, so of the requests that find a source due at once only one syncs it. */
 export const startSync = async (
   source: SyncCandidate,
@@ -82,9 +92,11 @@ export const startSync = async (
     cutoff === null
       ? undefined
       : sql`coalesce(${lastActivity} < ${cutoff.toISOString()}::timestamptz, true)`;
-  // The claim is the sync's fencing token (`recordHealth`), so it is later than the one it
-  // replaces even when both fall in one millisecond.
-  const claim = sql`greatest(${startedAt.toISOString()}::timestamptz, ${dataSource.syncClaimedAt} + interval '1 millisecond')`;
+  // The claim is the sync's version (`recordHealth`), so it is later than the claim it replaces
+  // and than the last sync that committed, even within one millisecond. Our database's clock
+  // gives it, so servers whose clocks differ still claim in order; to the millisecond, which is
+  // all a Date carries back.
+  const claim = sql`greatest(date_trunc('milliseconds', clock_timestamp()), ${dataSource.syncClaimedAt} + interval '1 millisecond', ${dataSource.introspectedAt} + interval '1 millisecond')`;
   const [claimed] = await db
     .update(dataSource)
     .set({ syncClaimedAt: claim })
@@ -124,13 +136,12 @@ const columnsOf = (event: HealthEvent, now: Date): HealthColumns => {
       return {
         ...connected(now),
         introspectedAt: event.startedAt,
-        syncClaimedAt: null,
         syncError: null,
         syncFailedAt: null,
       };
     }
     case "syncFailed": {
-      return { syncClaimedAt: null, syncError: failureMessage(event.cause), syncFailedAt: now };
+      return { syncError: failureMessage(event.cause), syncFailedAt: now };
     }
     default: {
       throw event satisfies never;
@@ -138,24 +149,36 @@ const columnsOf = (event: HealthEvent, now: Date): HealthColumns => {
   }
 };
 
+/** A sync's outcome is news only while no sync claimed after it has committed. */
+const notSuperseded = (startedAt: Date) =>
+  sql`coalesce(${dataSource.introspectedAt} < ${startedAt.toISOString()}::timestamptz, true)`;
+
+/** Only its holder ends a claim: a sync a later one replaced leaves that one's standing. */
+const released = (startedAt: Date) =>
+  sql`case when ${dataSource.syncClaimedAt} = ${startedAt.toISOString()}::timestamptz then null else ${dataSource.syncClaimedAt} end`;
+
 /**
  * Dropped (false) once its connection was replaced: evidence about the old one says nothing of the
- * new. A sync's outcome is dropped too once a later sync claimed the source: that one's stands.
+ * new. A sync's outcome is dropped too once a sync claimed after it has committed: that one read
+ * the tables later, so its tables and its outcome stand.
  */
 export const recordHealth = async (
   source: Pick<DataSourceRow, "id" | "organizationId" | "secretVersion">,
   event: HealthEvent,
   executor: DbExecutor = db,
 ): Promise<boolean> => {
+  const columns = columnsOf(event, new Date());
   const written = await executor
     .update(dataSource)
-    .set(columnsOf(event, new Date()))
+    .set(
+      event.kind === "checked" ? columns : { ...columns, syncClaimedAt: released(event.startedAt) },
+    )
     .where(
       and(
         eq(dataSource.organizationId, source.organizationId),
         eq(dataSource.id, source.id),
         eq(dataSource.secretVersion, source.secretVersion),
-        event.kind === "checked" ? undefined : eq(dataSource.syncClaimedAt, event.startedAt),
+        event.kind === "checked" ? undefined : notSuperseded(event.startedAt),
       ),
     )
     .returning({ id: dataSource.id });

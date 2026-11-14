@@ -156,10 +156,10 @@ keyless table gained (`designateKey`, `crm/object-key.ts`: never changing one), 
 vanished one `missing`, never deleting it; an admin deletes a field only once its column is gone.
 The record service opens sources with `openSource` (`crm/sources.ts`); `crm/drift.ts` refuses a
 table or column already known missing before any statement. A sync runs after the response
-(`syncSoon`) for a source listed over five minutes stale, or after a call refused because a table
-or column changed (`resyncAfterRefusal`, at `requireWorkspace`). Its claim on `sync_claimed_at`
-is taken before that answer and is its fencing token: `objects.list` says `syncing` while one is
-live, and a sync commits only under the claim it started with (`syncUnderClaim`). Hiding an object
+(`syncSoon`) for a source listed over five minutes stale, or after a call that found a table or
+column changed (`resyncAfterRefusal`, at `requireWorkspace`). Its claim on `sync_claimed_at` is
+taken before that answer and is its version: `objects.list` says `syncing` while one is live, and
+a sync commits its tables only while no sync claimed after it has (`syncUnderClaim`). Hiding an object
 only declutters the sidebar, home and command menu.
 
 ## The record service

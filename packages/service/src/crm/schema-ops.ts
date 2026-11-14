@@ -43,7 +43,7 @@ import { attributeLabelColumns, objectNameColumns } from "./metadata-store";
 import { fieldLabelTaken, objectNameTaken, storableLabel } from "./names";
 import { singularize } from "./slugs";
 import { openSource } from "./sources";
-import { syncRecorded, syncSoon } from "./table-sync";
+import { syncAfterResponse, syncRecorded } from "./table-sync";
 
 interface PlannedColumn {
   config: AttributeConfig;
@@ -424,6 +424,15 @@ const notSetUp = (plan: Plan, cause: unknown) => {
   return schemaRan(`${plan.summary}, but ${unset}. Don't make this change again.`, cause);
 };
 
+/** Never throws: the caller is on its way out with the refusal, which a failed claim must not replace. */
+const syncAfterFailedSetUp = async (plan: Plan) => {
+  try {
+    await syncAfterResponse(plan.source);
+  } catch (error) {
+    console.error(`[schema] the sync after "${plan.summary}" couldn't be claimed`, error);
+  }
+};
+
 export const applySchemaChange = async (
   workspace: WorkspaceContext,
   input: SchemaChangeInput,
@@ -440,7 +449,7 @@ export const applySchemaChange = async (
   try {
     return await setUp(workspace, plan);
   } catch (error) {
-    await syncSoon(plan.source, "asked");
+    await syncAfterFailedSetUp(plan);
     throw notSetUp(plan, error);
   }
 };

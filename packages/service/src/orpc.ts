@@ -174,7 +174,7 @@ export const requireWorkspace = base.middleware(async ({ context, next, procedur
   try {
     return await next({ context: { workspace } });
   } catch (error) {
-    await resyncAfterRefusal(workspace.organizationId, error);
+    await resyncAfterRefusal(workspace.organizationId, [error]);
     throw error;
   }
 });

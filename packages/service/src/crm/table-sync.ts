@@ -30,7 +30,7 @@ import { designateKey } from "./object-key";
 import { prepareFirstObjects } from "./sample-presets";
 import { singularize, toSlug, uniqueSlug } from "./slugs";
 import type { SyncAttempt, SyncCandidate, SyncTrigger } from "./source-health";
-import { recordHealth, startSync } from "./source-health";
+import { isSyncDue, isSyncing, recordHealth, startSync } from "./source-health";
 import { openSource } from "./sources";
 
 const LABEL_COLUMNS = [
@@ -487,18 +487,24 @@ const syncObject = async (
   return { added: added.length, missing, object: keyed };
 };
 
+/** What a sync that left a later one's tables standing found: nothing of its own. */
+const NOTHING_FOUND: DataSourceSync = { added: 0, missing: 0, tables: 0 };
+
 /**
- * `first` runs as the transaction's first statement, before any name is taken: a sync under a
- * claim ends the claim there, so its tables and its outcome commit together or not at all.
+ * `applies` runs as the transaction's first statement, before any name is taken, and says whether
+ * this sync's tables are still news: a sync under a claim records its outcome there, so its tables
+ * and its outcome commit together or not at all.
  */
 export const syncDataSource = async (
   source: DataSourceRow,
-  first?: (tx: DbTransaction) => Promise<void>,
+  applies?: (tx: DbTransaction) => Promise<boolean>,
 ): Promise<DataSourceSync> => {
   const snapshot = await tableSnapshot(source);
   const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
   return await inNamingTransaction(async (tx) => {
-    await first?.(tx);
+    if (applies !== undefined && !(await applies(tx))) {
+      return NOTHING_FOUND;
+    }
     const existing = await lockObjectsOfSource(tx, source.organizationId, source.id);
     const attributesByObject = await loadAttributeRowsByObject(
       tx,
@@ -532,8 +538,8 @@ export const syncDataSource = async (
     }
     // Read again: the sync re-typed fields and added new columns' and tables' ones.
     await relinkReferences(tx, source.organizationId, [...synced, ...created], tables);
-    // Once per source: object_source_table_idx lets one transaction create its first objects; a
-    // concurrent first sync collides, retries and finds them.
+    // Once per source: a first sync that isn't under a claim (a fixture's) and meets another
+    // collides on object_source_table_idx, retries and finds the objects.
     if (existing.length === 0 && created.length > 0) {
       await prepareFirstObjects(tx, source);
     }
@@ -541,30 +547,23 @@ export const syncDataSource = async (
   });
 };
 
-/** A later sync claimed the source while this one read its tables: this one's snapshot is the older. */
-const superseded = () =>
-  conflict("This data source was synced again while this sync ran: the later sync's tables stand.");
-
 /**
- * The claim is the fence: the sync commits only while it still holds the claim it started under,
- * so of two syncs the later one's tables always stand, and "syncing" ends with the commit.
+ * Syncs of one source commit one at a time, in the order they claimed. Each records its outcome
+ * with the statement that locks the source's row, and only while no sync claimed after it has
+ * committed (`recordHealth`). One that reads its tables slower than a later one is skipped, not
+ * refused: its caller asked for the tables as they were then or later, and the later sync's are.
  */
 export const syncUnderClaim = async ({
   source,
   startedAt,
 }: SyncAttempt): Promise<DataSourceSync> => {
-  let holdsClaim = true;
   try {
-    return await syncDataSource(source, async (tx) => {
-      holdsClaim = await recordHealth(source, { kind: "synced", startedAt }, tx);
-      if (!holdsClaim) {
-        throw superseded();
-      }
-    });
+    return await syncDataSource(
+      source,
+      async (tx) => await recordHealth(source, { kind: "synced", startedAt }, tx),
+    );
   } catch (error) {
-    if (holdsClaim) {
-      await recordHealth(source, { cause: error, kind: "syncFailed", startedAt });
-    }
+    await recordHealth(source, { cause: error, kind: "syncFailed", startedAt });
     throw error;
   }
 };
@@ -577,17 +576,33 @@ export const syncRecorded = async (source: DataSourceRow): Promise<DataSourceSyn
   return await syncUnderClaim(attempt);
 };
 
-/**
- * Claims the sync now and runs it after the response. True when it claimed: whoever reads the
- * source next sees it syncing (`isSyncing`), so nothing waits a guessed while for it.
- */
-export const syncSoon = async (source: SyncCandidate, trigger: SyncTrigger): Promise<boolean> => {
-  const attempt = await startSync(source, trigger);
-  if (attempt === null) {
-    return false;
-  }
+const runAfterResponse = (attempt: SyncAttempt) => {
   scheduleBackground(async () => {
     await syncUnderClaim(attempt);
-  }, `sync data source ${source.id}`);
+  }, `sync data source ${attempt.source.id}`);
+};
+
+/**
+ * Claims the sync now and runs it after the response. True when a sync of the source is under way
+ * as far as this call can tell (`isSyncing`, or the claim it went for was taken first): whoever
+ * lists the objects is told, so nothing waits a guessed while for it.
+ */
+export const syncSoon = async (
+  source: SyncCandidate,
+  trigger: Exclude<SyncTrigger, "asked">,
+): Promise<boolean> => {
+  const attempt = await startSync(source, trigger);
+  if (attempt === null) {
+    return isSyncing(source) || isSyncDue(source, trigger);
+  }
+  runAfterResponse(attempt);
   return true;
+};
+
+/** A sync someone asked for and nobody waits on: claimed now, run after the response. */
+export const syncAfterResponse = async (source: SyncCandidate) => {
+  const attempt = await startSync(source, "asked");
+  if (attempt !== null) {
+    runAfterResponse(attempt);
+  }
 };

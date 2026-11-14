@@ -257,11 +257,15 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("a sync's outcome is dropped once a later sync claimed the source", async () => {
+  test("a sync's outcome is dropped once a sync claimed after it has committed", async () => {
     await reset(STALE_SYNC_MS + 60_000);
     const first = await claim();
     const second = await claim();
     assert.ok(second.startedAt > first.startedAt, "a later claim is a later moment");
+    assert.equal(
+      await recordHealth(second.source, { kind: "synced", startedAt: second.startedAt }),
+      true,
+    );
     assert.equal(
       await recordHealth(first.source, { kind: "synced", startedAt: first.startedAt }),
       false,
@@ -274,12 +278,40 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
       }),
       false,
     );
+    const synced = await stored();
+    assert.equal(synced.introspectedAt?.getTime(), second.startedAt.getTime());
+    assert.equal(await stateNow(), "ok");
+  });
+
+  test("an earlier sync that ends first is recorded, and leaves the later sync's claim standing", async () => {
+    await reset(STALE_SYNC_MS + 60_000);
+    const first = await claim();
+    const second = await claim();
+    assert.equal(
+      await recordHealth(first.source, { kind: "synced", startedAt: first.startedAt }),
+      true,
+    );
     assert.equal(await stateNow(), "syncing", "the later claim still holds");
     assert.equal(
       await recordHealth(second.source, { kind: "synced", startedAt: second.startedAt }),
       true,
     );
     assert.equal(await stateNow(), "ok");
+  });
+
+  test("a claim is later than the last sync that committed, whatever this server's clock says", async () => {
+    const ahead = new Date(Date.now() + 60 * 60_000);
+    await db
+      .update(dataSource)
+      .set({ introspectedAt: ahead, syncClaimedAt: null, syncFailedAt: null })
+      .where(eq(dataSource.id, id));
+    const attempt = await startSync(await stored(), "asked");
+    assert.ok(attempt);
+    assert.ok(attempt.startedAt > ahead);
+    assert.equal(
+      await recordHealth(attempt.source, { kind: "synced", startedAt: attempt.startedAt }),
+      true,
+    );
   });
 
   test("a cause can't be stored half written", async () => {

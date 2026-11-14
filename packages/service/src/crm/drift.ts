@@ -44,11 +44,12 @@ const saysTableChanged = (cause: unknown) =>
 /**
  * A call refused because a table or column changed leaves a sync claimed before it answers, for
  * each of the workspace's sources not read within the mismatch window: whoever lists the objects
- * next is told it is under way (`syncing`), and reads again when it lands. Never throws: the
- * caller is on its way out with the refusal, which a failed claim must not replace.
+ * next is told it is under way (`syncing`), and reads again when it lands. So does a call that
+ * answers past such a failure (a search that skips the object). Never throws: the caller is on its
+ * way out with its answer, which a failed claim must not replace.
  */
-export const resyncAfterRefusal = async (organizationId: string, cause: unknown) => {
-  if (!saysTableChanged(cause)) {
+export const resyncAfterRefusal = async (organizationId: string, causes: readonly unknown[]) => {
+  if (!causes.some(saysTableChanged)) {
     return;
   }
   try {
