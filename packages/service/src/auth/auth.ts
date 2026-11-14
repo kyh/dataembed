@@ -55,8 +55,11 @@ if (process.env.VERCEL && env.OPERATOR_EMAILS.size === 0) {
   );
 }
 
-/** A credential link that didn't go out fails its request, so the person sees it and asks again. */
-const sendLink = async (message: EmailMessage) => {
+/**
+ * better-auth's verification endpoint awaits this, so a link that didn't go out fails the request:
+ * the operator sees it and asks again.
+ */
+const sendVerificationLink = async (message: EmailMessage) => {
   const delivery = await deliverEmail(message);
   switch (delivery) {
     case "sent":
@@ -193,9 +196,11 @@ const createAuth = () =>
         await revokePersonGrants(user.id);
       },
       revokeSessionsOnPasswordReset: true,
+      // Run in the background (`backgroundTasks`), so a failure reaches only the log, which
+      // `deliverEmail` writes.
       sendResetPassword: sendsEmail
         ? async ({ user, url }) => {
-            await sendLink({
+            await deliverEmail({
               label: "password reset",
               subject: "Reset your Dataembed password",
               text: `Click the link below to reset your Dataembed password:\n\n${url}\n\nIf you didn't request this, you can safely ignore this email.`,
@@ -208,7 +213,7 @@ const createAuth = () =>
     emailVerification: sendsEmail
       ? {
           sendVerificationEmail: async ({ user, url }) => {
-            await sendLink({
+            await sendVerificationLink({
               label: "verification",
               subject: "Verify your Dataembed email address",
               text: `Click the link below to verify your email address on Dataembed:\n\n${url}\n\nIf you didn't request this, you can safely ignore this email.`,
