@@ -26,6 +26,6 @@ its session's activity entries name. The model is the workspace's (`ai.setModel`
 call: `agent/models.ts`). eve's hooks move the row as turns start and settle
 (`agent/session-state.ts`, the only writer of its status); cron routes answer through `serveCron`
 (`cron.ts`: the bearer, one 401), and the agent cron retries what a response or a hook didn't
-finish. A finished job's session is deleted; a removed member's and a leaver's are retired; a
+finish. A finished job's eve session is ended and its row kept; a removed member's and a leaver's are retired; a
 deleted workspace's are deleted before it is, or the delete is refused (with AI off, those left are
 logged and the delete goes on).
