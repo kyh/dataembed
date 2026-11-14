@@ -1,22 +1,19 @@
+import type {
+  BreadcrumbList,
+  Graph,
+  Organization,
+  QuantitativeValue,
+  SoftwareApplication,
+  TechArticle,
+  WebPage,
+  WebSite,
+} from "schema-dts";
+
 import { siteConfig } from "@/lib/site-config";
 
 import { absoluteUrl } from "./markdown";
 import { siteSummary } from "./site-overview";
 import type { ProsePage } from "./site-pages";
-
-/** `undefined` because `JSON.stringify` drops it: that's how an optional field is left out. */
-type JsonLdValue =
-  | string
-  | number
-  | boolean
-  | null
-  | undefined
-  | JsonLdValue[]
-  | { [key: string]: JsonLdValue };
-
-export interface JsonLdNode {
-  [key: string]: JsonLdValue;
-}
 
 const ORGANIZATION_ID = `${siteConfig.url}/#organization`;
 const WEBSITE_ID = `${siteConfig.url}/#website`;
@@ -24,6 +21,13 @@ const APPLICATION_ID = `${siteConfig.url}/#application`;
 const CONTACT_URL = absoluteUrl("/contact", siteConfig.url);
 
 const sameAs = [siteConfig.authorGithub, siteConfig.x];
+
+/** schema.org sizes are a Distance or a QuantitativeValue, never a bare number; E37 is pixels. */
+const LOGO_SIZE = {
+  "@type": "QuantitativeValue",
+  unitCode: "E37",
+  value: 96,
+} satisfies QuantitativeValue;
 
 /**
  * No `address` or `telephone`: a one-person project has neither, and inventing them to satisfy a
@@ -44,14 +48,14 @@ export const ORGANIZATION = {
   founder: { "@type": "Person", name: "Kaiyu Hsu", url: "https://kyh.io" },
   logo: {
     "@type": "ImageObject",
-    height: 96,
+    height: LOGO_SIZE,
     url: absoluteUrl("/favicon/favicon-96x96.png", siteConfig.url),
-    width: 96,
+    width: LOGO_SIZE,
   },
   name: siteConfig.name,
   sameAs,
   url: siteConfig.url,
-} satisfies JsonLdNode;
+} satisfies Organization;
 
 const WEBSITE = {
   "@id": WEBSITE_ID,
@@ -61,7 +65,7 @@ const WEBSITE = {
   name: siteConfig.name,
   publisher: { "@id": ORGANIZATION_ID },
   url: siteConfig.url,
-} satisfies JsonLdNode;
+} satisfies WebSite;
 
 const SOFTWARE_APPLICATION = {
   "@id": APPLICATION_ID,
@@ -89,12 +93,12 @@ const SOFTWARE_APPLICATION = {
   publisher: { "@id": ORGANIZATION_ID },
   sameAs,
   url: siteConfig.url,
-} satisfies JsonLdNode;
+} satisfies SoftwareApplication;
 
 export const HOME_GRAPH = {
   "@context": "https://schema.org",
   "@graph": [ORGANIZATION, WEBSITE, SOFTWARE_APPLICATION],
-} satisfies JsonLdNode;
+} satisfies Graph;
 
 export const buildProsePageGraph = (page: ProsePage) => {
   const url = absoluteUrl(page.path, siteConfig.url);
@@ -111,9 +115,9 @@ export const buildProsePageGraph = (page: ProsePage) => {
         isPartOf: { "@id": WEBSITE_ID },
         name: page.title,
         url,
-      },
+      } satisfies WebPage,
     ],
-  } satisfies JsonLdNode;
+  } satisfies Graph;
 };
 
 interface DocPageInput {
@@ -145,7 +149,7 @@ export const buildDocBreadcrumbs = (page: DocPageInput) => {
       name: crumb.name,
       position: index + 1,
     })),
-  } satisfies JsonLdNode;
+  } satisfies BreadcrumbList;
 };
 
 export const buildTechArticle = (page: DocPageInput) => {
@@ -154,29 +158,33 @@ export const buildTechArticle = (page: DocPageInput) => {
     "@id": `${url}#article`,
     "@type": "TechArticle",
     author: { "@id": ORGANIZATION_ID },
-    breadcrumb: { "@id": `${url}#breadcrumb` },
     dateModified: page.lastModified.toISOString(),
     description: page.description,
     headline: page.title,
     image: absoluteUrl(page.image, siteConfig.url),
     inLanguage: "en-US",
     isPartOf: { "@id": WEBSITE_ID },
-    mainEntityOfPage: url,
+    // An article has no `breadcrumb`; the page it is the main entity of does.
+    mainEntityOfPage: {
+      "@id": url,
+      "@type": "WebPage",
+      breadcrumb: { "@id": `${url}#breadcrumb` },
+    },
     name: page.title,
     publisher: { "@id": ORGANIZATION_ID },
     url,
-  } satisfies JsonLdNode;
+  } satisfies TechArticle;
 };
 
 export const buildDocPageGraph = (page: DocPageInput) =>
   ({
     "@context": "https://schema.org",
     "@graph": [ORGANIZATION, buildTechArticle(page), buildDocBreadcrumbs(page)],
-  }) satisfies JsonLdNode;
+  }) satisfies Graph;
 
 /**
  * The output lands in a `<script>` body, so any `<` that could start a
  * `</script>` is escaped; `\u003c` parses back to `<`.
  */
-export const serializeJsonLd = (node: JsonLdNode): string =>
-  JSON.stringify(node).replaceAll("<", "\\u003c");
+export const serializeJsonLd = (graph: Graph): string =>
+  JSON.stringify(graph).replaceAll("<", "\\u003c");

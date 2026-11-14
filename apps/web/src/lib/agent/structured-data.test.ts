@@ -95,8 +95,12 @@ describe("docs pages", () => {
 
 describe("serializeJsonLd", () => {
   test("escapes < so a value cannot close the script tag", () => {
-    const serialized = serializeJsonLd({ name: "</script><script>" });
+    const graph = {
+      "@context": "https://schema.org",
+      "@graph": [{ "@type": "Thing", name: "</script><script>" }],
+    } as const;
+    const serialized = serializeJsonLd(graph);
     assert.ok(!serialized.includes("<"));
-    assert.deepEqual(JSON.parse(serialized), { name: "</script><script>" });
+    assert.deepEqual(JSON.parse(serialized), graph);
   });
 });

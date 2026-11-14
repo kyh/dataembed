@@ -73,6 +73,7 @@
     "just-bash": "catalog:",
     "playwright": "1.63.0",
     "postcss": "^8.5.31",
+    "schema-dts": "catalog:",
     "tailwindcss": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:"
