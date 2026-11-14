@@ -14,7 +14,7 @@ export const openCommandMenu = async (page: Page) => {
   const dialog = page.getByRole("dialog", { name: "Command menu" });
   await eventually(async () => {
     if (!(await dialog.isVisible())) {
-      await page.keyboard.press("Meta+K");
+      await page.keyboard.press("ControlOrMeta+K");
     }
     await dialog.waitFor({ timeout: SHOWS_MS });
   });

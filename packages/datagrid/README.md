@@ -298,8 +298,8 @@ rows.
   mapping (`view-layout`), select option colors (`select-option-colors`) and badge overflow
   (`badge-overflow`). Tested with `node:test` (`pnpm -F @repo/datagrid test`).
 - `src/hooks/` — `useDataGrid` and the focus, keyboard and pointer controllers, plus small
-  shared hooks (buffered values, list keys). Shortcuts, the grid's and its menus', are matched by
-  `getShortcut` and `useShortcut` from `@repo/ui`.
+  shared hooks (buffered values, list keys). Shortcuts, the grid's and its menus', are TanStack
+  Hotkeys: `matchesKeyboardEvent` and `useHotkey`.
 - `src/components/data-grid/` — the grid, its cells (`cells/`), header menu, context menu,
   paste dialog, the select column, and the toolbar pieces (filter, sort, row height, view, row
   count, action bar).

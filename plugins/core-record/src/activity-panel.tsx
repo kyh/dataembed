@@ -6,7 +6,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { useModKeyHint } from "@repo/ui/hooks/use-shortcut";
+import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { useAppForm } from "@repo/ui/lib/form";
 
 import type {
@@ -193,7 +193,7 @@ const EntryItem = ({
 const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string }) => {
   const { orpc, slug } = useHost();
   const comment = useMutation(orpc.activity.comment.mutationOptions());
-  const postHint = useModKeyHint("↵");
+  const postHint = useHotkeyLabel("Mod+Enter");
   const form = useAppForm({
     defaultValues: { message: "" },
     onSubmit: ({ formApi, value }) => {

@@ -9,7 +9,7 @@ import { Message, MessageContent } from "@repo/ui/components/ai/message";
 import type { PromptInputStatus } from "@repo/ui/components/ai/prompt-input";
 import { Button } from "@repo/ui/components/button";
 import { Kbd } from "@repo/ui/components/kbd";
-import { useModKeyHint } from "@repo/ui/hooks/use-shortcut";
+import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { readStored, writeStored } from "@repo/ui/lib/stored";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { cn } from "cn";
@@ -134,7 +134,7 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
   const [started, setStarted] = useState<AgentThread | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   // The host's side-panel shortcut, which closes the copilot docked there.
-  const closeHint = useModKeyHint("j");
+  const closeHint = useHotkeyLabel("Mod+J");
   const threads = readStateOf(
     useQuery(orpc.agent.list.queryOptions({ input: { workspace: slug } })),
   );

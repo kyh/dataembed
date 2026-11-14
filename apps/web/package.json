@@ -34,6 +34,7 @@
     "@repo/service": "workspace:*",
     "@repo/ui": "workspace:*",
     "@tanstack/react-form": "catalog:",
+    "@tanstack/react-hotkeys": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-table": "catalog:",
     "@uiw/react-codemirror": "catalog:",

@@ -128,7 +128,7 @@ export const ai: Check = {
     await visit(run, page, `/${slug}/objects/companies`);
     await gone(dock);
     await gone(toggle);
-    await page.keyboard.press("Meta+J");
+    await page.keyboard.press("ControlOrMeta+J");
     await gone(dock);
   },
   title: "AI: the copilot and a job",

@@ -2,6 +2,7 @@
 
 import type { SortDirection, SortItem } from "@repo/contract/crm/filter-schema";
 import { MAX_SORTS } from "@repo/contract/crm/filter-schema";
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { ArrowDownUpIcon } from "lucide-react";
 import * as React from "react";
 
@@ -10,7 +11,6 @@ import { Button } from "@repo/ui/components/button";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Sortable, SortableContent, SortableOverlay } from "@repo/ui/components/sortable";
-import { useShortcut } from "@repo/ui/hooks/use-shortcut";
 
 import type { SvgIcon } from "../../lib/data-grid-types";
 import { FieldPicker, getIsRemoveKey, MenuRow } from "./data-grid-menu-parts";
@@ -86,7 +86,7 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
   const sortedIds = new Set(value.map(getSortKey));
   const unsortedFields = fields.filter((field) => !sortedIds.has(field.id));
 
-  useShortcut("mod+shift+s", true, () => setOpen((previous) => !previous));
+  useHotkey("Mod+Shift+S", () => setOpen((previous) => !previous), { ignoreInputs: true });
 
   const onAdd = () => {
     const [field] = unsortedFields;

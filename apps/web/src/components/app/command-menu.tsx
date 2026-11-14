@@ -3,6 +3,7 @@
 import { createContext, use, useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -25,7 +26,7 @@ import { isListed } from "@repo/contract/object/object-schema";
 import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
 import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import { useActionRunner } from "@/components/plugins/action-runner";
-import { useModShortcut } from "@/hooks/use-mod-shortcut";
+import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
 
 import { buildCommandGroups } from "./command-items";
@@ -52,7 +53,7 @@ const useCommandMenuState = () => {
 
 export const CommandMenuProvider = ({ children }: { children: ReactNode }) => {
   const [open, setOpen] = useState(false);
-  useModShortcut("commandMenu", true, () => setOpen((current) => !current));
+  useHotkey(SHORTCUTS.commandMenu, () => setOpen((current) => !current));
   const state = useMemo(() => ({ open, setOpen }), [open]);
   return <CommandMenuContext value={state}>{children}</CommandMenuContext>;
 };

@@ -8,6 +8,7 @@ import { Field, FieldLabel } from "@repo/ui/components/field";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Switch } from "@repo/ui/components/switch";
+import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 
 import type { Layout, LayoutTarget } from "@repo/contract/layout/layout-schema";
 import { byDefaultPlace } from "@repo/contract/layout/resolve-layout";
@@ -21,7 +22,7 @@ import {
 import { panelOptionsParser } from "@/components/layout/panel-options";
 import { Slot } from "@/components/layout/slot";
 import { WorkspaceSwitcher } from "@/components/team/workspace-switcher";
-import { useShortcutHint } from "@/hooks/use-mod-shortcut";
+import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
 
 import { useOpenCommandMenu } from "./command-menu";
@@ -134,7 +135,7 @@ export const SidebarSections = () => (
 /** In the mobile sheet, closes the sheet first. */
 const SearchButton = ({ onNavigate }: { onNavigate?: () => void }) => {
   const openCommandMenu = useOpenCommandMenu();
-  const hint = useShortcutHint("commandMenu");
+  const hint = useHotkeyLabel(SHORTCUTS.commandMenu);
   return (
     <button
       type="button"

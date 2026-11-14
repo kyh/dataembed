@@ -10,6 +10,7 @@ import {
   OPERATORS_BY_VARIANT,
 } from "@repo/contract/crm/filter-schema";
 import type { FilterCondition, FilterGroup, FilterJoin } from "@repo/contract/crm/filter-schema";
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { ListFilterIcon } from "lucide-react";
 import * as React from "react";
 
@@ -18,7 +19,6 @@ import { Button } from "@repo/ui/components/button";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Sortable, SortableContent, SortableOverlay } from "@repo/ui/components/sortable";
-import { useShortcut } from "@repo/ui/hooks/use-shortcut";
 import { cn } from "cn";
 
 import { useBufferedValue } from "../../hooks/use-buffered-value";
@@ -195,10 +195,14 @@ export const DataGridFilterMenu = ({ fields, onChange, value }: DataGridFilterMe
   }));
   const activeCount = activeFilterGroup(filter.value).conditions.length;
 
-  useShortcut("mod+shift+f", true, () => {
-    filter.flush();
-    setOpen((previous) => !previous);
-  });
+  useHotkey(
+    "Mod+Shift+F",
+    () => {
+      filter.flush();
+      setOpen((previous) => !previous);
+    },
+    { ignoreInputs: true },
+  );
 
   const withConditions = (next: FilterCondition[]): FilterGroup => ({ conditions: next, join });
 

@@ -242,7 +242,7 @@ export const homeAndSidebar: Check = {
     await reload(page);
     await gone(toggle);
     await absent(nav(page).getByRole("link", { name: "Deals" }));
-    await page.keyboard.press("Meta+J");
+    await page.keyboard.press("ControlOrMeta+J");
     await staysAbsent(page.locator("[data-side-panel]"));
 
     await page.getByRole("button", { name: /Olive Owner/u }).click();

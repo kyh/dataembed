@@ -9,7 +9,7 @@ import { Button, buttonVariants } from "@repo/ui/components/button";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { useModKeyHint } from "@repo/ui/hooks/use-shortcut";
+import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { ErrorLocation } from "@repo/contract/sql/error-location";
@@ -133,7 +133,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
   );
   const { setSql, sql } = useSqlDraft(workspace);
   const { run, start } = useSqlRun({ source, sql });
-  const runHint = useModKeyHint("↵");
+  const runHint = useHotkeyLabel("Mod+Enter");
 
   const runAndPoint =
     start === null

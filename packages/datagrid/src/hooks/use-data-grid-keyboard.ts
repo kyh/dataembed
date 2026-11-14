@@ -1,7 +1,7 @@
+import { matchesKeyboardEvent } from "@tanstack/react-hotkeys";
+import type { HotkeyChord } from "@tanstack/react-hotkeys";
 import type { RowData, Table } from "@tanstack/react-table";
 import * as React from "react";
-
-import { getShortcut } from "@repo/ui/lib/shortcut";
 
 import {
   getColumnSizeBounds,
@@ -271,21 +271,21 @@ const handleCommandKeyDown = <TData extends RowData>(
   const clear = canEdit && !isUtilityCellFocused ? () => table.clearSelectedCells() : null;
   const { onRedo, onUndo } = table.options;
   const redo = canEdit && onRedo ? onRedo : null;
-  const commands = new Map<string, (() => void) | null>([
+  const commands: [HotkeyChord, (() => void) | null][] = [
     ["Backspace", clear],
     ["Delete", clear],
-    ["mod+a", () => table.select({ type: "all-cells" })],
+    ["Mod+A", () => table.select({ type: "all-cells" })],
     [
-      "mod+c",
+      "Mod+C",
       canCopy
         ? () => {
             void table.copySelectedCells();
           }
         : null,
     ],
-    ["mod+shift+z", redo],
+    ["Mod+Shift+Z", redo],
     [
-      "mod+v",
+      "Mod+V",
       canEdit && !isUtilityCellFocused
         ? () => {
             void table.pasteCells();
@@ -293,17 +293,17 @@ const handleCommandKeyDown = <TData extends RowData>(
         : null,
     ],
     [
-      "mod+x",
+      "Mod+X",
       canEdit && canCopy
         ? () => {
             void table.cutSelectedCells();
           }
         : null,
     ],
-    ["mod+y", redo],
-    ["mod+z", canEdit && onUndo ? onUndo : null],
+    ["Mod+Y", redo],
+    ["Mod+Z", canEdit && onUndo ? onUndo : null],
     [
-      "shift+Enter",
+      "Shift+Enter",
       // Held while adding or repeating, so the cell wrapper's Enter doesn't open an editor.
       table.getRowAddStatus().kind === "unavailable"
         ? null
@@ -315,13 +315,13 @@ const handleCommandKeyDown = <TData extends RowData>(
             }
           },
     ],
-  ]);
+  ];
 
-  const shortcut = getShortcut(event);
-  if (!commands.has(shortcut)) {
+  const match = commands.find(([hotkey]) => matchesKeyboardEvent(event, hotkey));
+  if (!match) {
     return false;
   }
-  const command = commands.get(shortcut);
+  const [, command] = match;
   if (command) {
     event.preventDefault();
     command();

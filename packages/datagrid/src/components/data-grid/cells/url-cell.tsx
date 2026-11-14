@@ -4,7 +4,7 @@ import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
 import { webLink } from "@repo/contract/crm/value-text";
-import { useIsApplePlatform } from "@repo/ui/hooks/use-shortcut";
+import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import { getTextCellValue } from "../../../lib/data-grid-values";
@@ -44,7 +44,7 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
   const link = webLink(value);
   const href = link?.kind === "link" ? link.href : undefined;
   const isBlocked = link?.kind === "blocked";
-  const openHint = useIsApplePlatform() ? "⌘-click to open" : "Ctrl-click to open";
+  const openHint = `${useHotkeyLabel("Mod")}-click to open`;
 
   const notifyBlocked = () => {
     cell.table.notify({ message: BLOCKED_LINK_MESSAGE, variant: "error" });

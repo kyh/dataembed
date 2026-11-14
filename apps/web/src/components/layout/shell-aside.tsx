@@ -1,10 +1,11 @@
 "use client";
 
 import { Suspense } from "react";
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 
 import type { Layout } from "@repo/contract/layout/layout-schema";
-import { useModShortcut } from "@/hooks/use-mod-shortcut";
+import { SHORTCUTS } from "@/lib/shortcuts";
 import { ContributionBoundary, UnknownContribution } from "@/plugins/contribution-boundary";
 import { appRegistry } from "@/plugins/registry";
 
@@ -29,7 +30,7 @@ const AsideOccupant = ({
 }) => {
   const layout = useSurfaceLayout({ surface: "shell" });
   const occupant = asideOccupantOf(layout);
-  useModShortcut("sidePanel", occupant !== null, toggle);
+  useHotkey(SHORTCUTS.sidePanel, toggle, { enabled: occupant !== null });
   if (!occupant) {
     return null;
   }

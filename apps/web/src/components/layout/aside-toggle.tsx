@@ -6,9 +6,10 @@ import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Button } from "@repo/ui/components/button";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { useShortcutHint } from "@/hooks/use-mod-shortcut";
+import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
 
 import type { Aside } from "./aside-provider";
@@ -30,7 +31,7 @@ const AsideToggleButton = ({
   const workspace = useWorkspaceSlug();
   const open = isDesktop ? docked : openMobile;
   const hydrated = useIsHydrated();
-  const hint = useShortcutHint("sidePanel");
+  const hint = useHotkeyLabel(SHORTCUTS.sidePanel);
   const layout = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }))
     .data?.layout;
   const occupant = hydrated && layout ? asideOccupantOf(layout) : undefined;
