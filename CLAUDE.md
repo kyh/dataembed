@@ -53,8 +53,8 @@ tools in process, and external agents call the same ones over MCP.
   plugins import only plugin-sdk, contract, ui, datagrid (lint-enforced)
 - `packages/db` - Drizzle schema + client, local Supabase config (`supabase/config.toml`)
 - `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner, the chat parts: message,
-  bubble, trace, item, input-group) + `components/ai` (the agent loader), the form kit
-  (`src/lib/form`, `components/form/*`) and recharts (`series-chart.tsx`)
+  bubble, trace, item, input-group, message-scroller) + `components/ai` (the agent loader), the
+  form kit (`src/lib/form`, `components/form/*`) and recharts (`series-chart.tsx`)
   - `src/components/*` — primitives, `src/styles/globals.css` — tokens (`shadcn add` puts any
     hooks or utils a component brings in `src/hooks`, `src/lib`)
   - Add components: `cd packages/ui && pnpm dlx shadcn@latest add <name>`; never let it overwrite

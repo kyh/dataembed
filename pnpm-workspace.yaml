@@ -20,6 +20,7 @@ catalog:
   "@orpc/server": 2.0.0-beta.45
   "@orpc/tanstack-query": 2.0.0-beta.45
   "@orpc/zod": 2.0.0-beta.45
+  "@shadcn/react": 0.3.1
   "@sindresorhus/slugify": ^3.0.1
   "@tailwindcss/postcss": ^4.3.3
   "@tanstack/react-form": ^1.33.5
