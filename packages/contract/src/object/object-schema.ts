@@ -134,6 +134,14 @@ export const listedObjectSchema = crmObjectSchema.extend({
 });
 export type ListedObject = z.infer<typeof listedObjectSchema>;
 
+/** A data source's tables as SQL names them: what a query is completed from. */
+export const sourceTablesSchema = z.object({
+  /** The schema an unqualified table name is read from. */
+  defaultSchema: z.string(),
+  tables: z.array(z.object({ columns: z.array(z.string()), name: z.string(), schema: z.string() })),
+});
+export type SourceTables = z.infer<typeof sourceTablesSchema>;
+
 export const objectWithSchemaSchema = z.object({
   attributes: z.array(attributeSchema),
   object: crmObjectSchema,

@@ -6,6 +6,7 @@ import { access, AGENT_READ } from "../access";
 import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
 import { attributeSchema } from "../crm/attribute-schema";
+import { dataSourceRefInput } from "../data-source/data-source-schema";
 import {
   attributeRefInput,
   crmObjectSchema,
@@ -15,6 +16,7 @@ import {
   reorderAttributesInput,
   reorderObjectsInput,
   setObjectKeyInput,
+  sourceTablesSchema,
   updateAttributeInput,
   updateObjectInput,
 } from "./object-schema";
@@ -89,6 +91,23 @@ export const objectContract = {
     )
     .input(setObjectKeyInput)
     .output(z.object({ object: crmObjectSchema })),
+
+  tables: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "A data source's tables as SQL names them: each object's schema, table and the columns still in it, hidden ones included, and the schema an unqualified table name is read from.",
+        summary: "List a data source's tables",
+      }),
+      access({
+        callers: "people",
+        kind: "read",
+        reason:
+          "Only the SQL console's completion reads it: workspace_describe names every table and column.",
+      }),
+    )
+    .input(dataSourceRefInput)
+    .output(sourceTablesSchema),
 
   update: workspaceBase
     .meta(

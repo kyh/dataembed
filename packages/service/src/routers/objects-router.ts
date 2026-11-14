@@ -1,4 +1,11 @@
-import { getObject, listObjects, reorderObjects, setObjectKey, updateObject } from "../crm/objects";
+import {
+  getObject,
+  listObjects,
+  listSourceTables,
+  reorderObjects,
+  setObjectKey,
+  updateObject,
+} from "../crm/objects";
 import { os, requireWorkspace } from "../orpc";
 
 const objects = os.objects.use(requireWorkspace);
@@ -10,5 +17,8 @@ export const objectsRouter = {
     reorderObjects(context.workspace, input),
   ),
   setKey: objects.setKey.handler(({ context, input }) => setObjectKey(context.workspace, input)),
+  tables: objects.tables.handler(({ context, input }) =>
+    listSourceTables(context.workspace, input.dataSource),
+  ),
   update: objects.update.handler(({ context, input }) => updateObject(context.workspace, input)),
 };

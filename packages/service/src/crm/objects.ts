@@ -6,6 +6,7 @@ import type {
   ObjectWithSchema,
   ReorderObjectsInput,
   SetObjectKeyInput,
+  SourceTables,
   UpdateObjectInput,
 } from "@repo/contract/object/object-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
@@ -27,7 +28,14 @@ import { toCrmObject, toObjectSchema } from "./dto";
 import { badRequest, conflict, notFound } from "./errors";
 import { objectNameColumns } from "./metadata-store";
 import { NAME_INDEXES, objectNameTaken, storableLabel, withNameIndex } from "./names";
-import { bindingOf, loadObjectSchema, noObjectNamed, resolveAttribute } from "./metadata";
+import {
+  bindingOf,
+  loadAttributeRowsByObject,
+  loadObjectSchema,
+  noObjectNamed,
+  requireDataSourceRef,
+  resolveAttribute,
+} from "./metadata";
 import { designateKey, keyText } from "./object-key";
 import { planReorder, positionCase } from "./reorder";
 import { openSource } from "./sources";
@@ -78,6 +86,45 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       };
       return [listed];
     }),
+  };
+};
+
+/**
+ * Where an unqualified table name is read from: the sample's role has its own schema on its search
+ * path (`sample-sql.ts`); a database people connected is taken at Postgres's default, public.
+ */
+const defaultSchemaOf = (source: DataSourceRow) =>
+  source.sampleBuiltAt === null ? "public" : (source.schemas[0] ?? "public");
+
+/** Hidden tables and columns too, since SQL reads them; not one that's gone. */
+export const listSourceTables = async (
+  workspace: WorkspaceContext,
+  ref: string,
+): Promise<SourceTables> => {
+  const source = await requireDataSourceRef(db, workspace.organizationId, ref);
+  const rows = await db
+    .select({ id: crmObject.id, name: crmObject.sourceTable, schema: crmObject.sourceSchema })
+    .from(crmObject)
+    .where(
+      and(
+        eq(crmObject.organizationId, workspace.organizationId),
+        eq(crmObject.dataSourceId, source.id),
+        eq(crmObject.drift, "ok"),
+      ),
+    )
+    .orderBy(asc(crmObject.sourceSchema), asc(crmObject.sourceTable));
+  const columns = await loadAttributeRowsByObject(
+    db,
+    workspace.organizationId,
+    rows.map((row) => row.id),
+  );
+  return {
+    defaultSchema: defaultSchemaOf(source),
+    tables: rows.map(({ id, name, schema }) => ({
+      columns: (columns.get(id) ?? []).filter(hasLiveColumn).map((column) => column.columnName),
+      name,
+      schema,
+    })),
   };
 };
 

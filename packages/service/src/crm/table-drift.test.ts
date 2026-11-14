@@ -21,7 +21,7 @@ import { hasCode, tableChanged } from "../testing/errors";
 import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { deleteAttribute, updateAttribute } from "./attributes";
-import { getObject, listObjects } from "./objects";
+import { getObject, listObjects, listSourceTables } from "./objects";
 import { aggregateRecords } from "./record-aggregate";
 import { importRecords } from "./record-import";
 import {
@@ -104,6 +104,12 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
     );
     // The old table's other name is a table of its own now.
     assert.equal(await missingNow("old_invoices"), false);
+    const completed = await listSourceTables(fixture.owner.workspace, fixture.dataSourceId);
+    assert.deepEqual(
+      completed.tables.map((table) => table.name),
+      ["customers", "leads", "notes", "old_invoices"],
+      "the SQL console doesn't complete a table that's gone",
+    );
 
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.old_invoices RENAME TO invoices`);
     await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
@@ -237,6 +243,12 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     const score = attributes.find((attribute) => attribute.columnName === "score");
     assert.equal(score?.drift, "missing");
     const attributeId = score.id;
+    const completed = await listSourceTables(workspace, fixture.dataSourceId);
+    assert.deepEqual(
+      completed.tables.find((table) => table.name === "leads")?.columns.toSorted(),
+      ["id", "name"],
+      "nor a column that's gone",
+    );
     const refusesScore = (error: Error) =>
       tableChanged(/^Score no longer exists in .+\.leads: it can't be filtered/u)(error) &&
       error instanceof ORPCError &&

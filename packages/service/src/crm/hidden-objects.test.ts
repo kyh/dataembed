@@ -16,7 +16,7 @@ import { closeTestPools } from "../testing/workspace-fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { undoActivity } from "./activity";
 import { describeWorkspace } from "./describe";
-import { getObject, listObjects, updateObject } from "./objects";
+import { getObject, listObjects, listSourceTables, updateObject } from "./objects";
 import { listRecords } from "./records";
 
 const FIXTURE = (S: string) => `
@@ -81,6 +81,21 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
       [
         ["full_name", "Full Name"],
         ["id", "id"],
+      ],
+    );
+  });
+
+  test("the SQL console completes a hidden table's name and columns too", async () => {
+    const { defaultSchema, tables } = await listSourceTables(
+      fixture.owner.workspace,
+      fixture.dataSourceId,
+    );
+    assert.equal(defaultSchema, "public");
+    assert.deepEqual(
+      tables.map(({ columns, name, schema }) => [schema, name, columns.toSorted()]),
+      [
+        [fixture.schema, "customers", ["Full Name", "id"]],
+        [fixture.schema, "payroll", ["id", "salary"]],
       ],
     );
   });

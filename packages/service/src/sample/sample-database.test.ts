@@ -19,7 +19,7 @@ import {
   updateConnection,
   updateDataSource,
 } from "../crm/data-sources";
-import { getObject, listObjects } from "../crm/objects";
+import { getObject, listObjects, listSourceTables } from "../crm/objects";
 import { listRecords } from "../crm/records";
 import { deleteWorkspace } from "../crm/team";
 import { env } from "../env";
@@ -151,6 +151,12 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       assert.deepEqual(
         pages.map((page) => page.total?.count),
         [20, 40, 30],
+      );
+      const completed = await listSourceTables(owner.workspace, dataSource.id);
+      assert.deepEqual(
+        [completed.defaultSchema, completed.tables.map((table) => table.name)],
+        [sampleName(owner.organizationId), ["companies", "deals", "people"]],
+        "the SQL console names its tables unqualified, as its role reads them",
       );
       const again = await createSample(owner.workspace);
       assert.equal(again.dataSource.id, dataSource.id);
