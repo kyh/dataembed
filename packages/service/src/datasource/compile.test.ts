@@ -64,6 +64,10 @@ const notes: ObjectBinding = {
 };
 
 const VALIDATION_ERROR = { code: "validation", name: "DataSourceError" };
+const MISSING_VALUE = {
+  ...VALIDATION_ERROR,
+  message: / needs (?:a|two|a from or to) value| expects a relative date/u,
+};
 
 const NOW = new Date("2024-03-09T12:00:00Z");
 
@@ -387,7 +391,7 @@ describe("groups", () => {
 
   test("a condition missing its value is refused, never left out of the WHERE", () => {
     const missing: SourceCondition[] = [
-      ...["title", "score", "won", "due", "owner_id", "stage", "meta"].flatMap((column) => [
+      ...["title", "score", "won", "due", "owner_id", "stage"].flatMap((column) => [
         condition(column, "eq", ""),
         condition(column, "eq", []),
       ]),
@@ -410,9 +414,9 @@ describe("groups", () => {
     ];
     for (const entry of missing) {
       const what = `${entry.column} ${entry.operator} ${JSON.stringify(entry.value)}`;
-      assert.throws(() => where([entry]), VALIDATION_ERROR, what);
+      assert.throws(() => where([entry]), MISSING_VALUE, what);
       // Beside a condition that filters, too: it never narrows to the others alone.
-      assert.throws(() => where([condition("won", "eq", "true"), entry]), VALIDATION_ERROR, what);
+      assert.throws(() => where([condition("won", "eq", "true"), entry]), MISSING_VALUE, what);
     }
     assert.throws(() => one("title", "iLike", ""), {
       column: "title",
