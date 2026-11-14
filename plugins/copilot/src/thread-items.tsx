@@ -15,10 +15,10 @@ import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 
 import type { ToolCall } from "./thread-state";
-import { approvalGroups, describeToolCall, heldOutcome } from "./tool-display";
+import { alwaysAllowNote, approvalGroups, describeToolCall, heldOutcome } from "./tool-display";
 import type { ApprovalValue, ToolIcon } from "./tool-display";
 
-const IRREVERSIBLE_NOTE = "It can't be undone. Approved, it runs at once as the copilot.";
+const IRREVERSIBLE_NOTE = "It can't be undone. Allowed, it runs at once as the copilot.";
 
 const TOOL_ICONS: Record<ToolIcon, ReactNode> = {
   add: <PlusIcon />,
@@ -150,7 +150,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
       onSuccess: async ({ approval }) => {
         const { run } = approval;
         if (run.state === "failed") {
-          showError(`Approved, but the change failed: ${run.error}`);
+          showError(`Allowed, but the change failed: ${run.error}`);
         }
         const path = agentToolNamed(call.name)?.path;
         if (path) {
@@ -171,21 +171,28 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
   }
   const { approval } = held.data;
   if (approval.status === "pending" && approval.decide.approve.ok) {
-    let responding: "approve" | "deny" | null = null;
+    let responding: "allowOnce" | "alwaysAllow" | "deny" | null = null;
     if (approve.isPending) {
-      responding = "approve";
+      responding = approve.variables.always === true ? "alwaysAllow" : "allowOnce";
     } else if (reject.isPending) {
       responding = "deny";
     }
+    const decide = (always: boolean) =>
+      approve.mutate({ always, approval: approval.id, workspace: slug });
     return (
       <ApprovalCard
         title={approval.summary}
-        description={[approval.targets, IRREVERSIBLE_NOTE].filter(Boolean).join(". ")}
+        description={[
+          approval.targets === null ? null : `${approval.targets}.`,
+          IRREVERSIBLE_NOTE,
+          alwaysAllowNote(call.name),
+        ]
+          .filter(Boolean)
+          .join(" ")}
         tone="destructive"
-        approveLabel="Approve and run"
-        denyLabel="Reject"
         responding={responding}
-        onApprove={() => approve.mutate({ approval: approval.id, workspace: slug })}
+        onAllowOnce={() => decide(false)}
+        onAlwaysAllow={() => decide(true)}
         onDeny={() => reject.mutate({ approval: approval.id, workspace: slug })}
       >
         <ProposedValues call={call} />

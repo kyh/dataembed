@@ -7,34 +7,38 @@ import { cn } from "cn";
 import { Button } from "@repo/ui/components/button";
 
 interface ApprovalCardProps {
-  approveLabel?: string;
+  allowOnceLabel?: string;
+  alwaysAllowLabel?: string;
   /** Detail of what would happen (the fields to change, the records to delete). */
   children?: ReactNode;
   className?: string;
   denyLabel?: string;
   description?: ReactNode;
   icon?: ReactNode;
-  onApprove: () => void;
+  onAllowOnce: () => void;
+  onAlwaysAllow: () => void;
   onDeny: () => void;
   /** An answer is on its way: the buttons show it and can't be pressed twice. */
-  responding?: "approve" | "deny" | null;
+  responding?: "allowOnce" | "alwaysAllow" | "deny" | null;
   title: ReactNode;
   /** `destructive` for deletes and other changes that can't be undone. */
   tone?: "default" | "destructive";
 }
 
 /**
- * Human-in-the-loop approval for one agent action: what it wants to do, the detail, and
- * Deny / Approve. Once answered, the action continues as an ordinary trace row.
+ * Human-in-the-loop approval for one agent action: what it wants to do, the detail, and Deny /
+ * Always allow / Allow once. Once answered, the action continues as an ordinary trace row.
  */
 export const ApprovalCard = ({
-  approveLabel = "Approve",
+  allowOnceLabel = "Allow once",
+  alwaysAllowLabel = "Always allow",
   children,
   className,
   denyLabel = "Deny",
   description,
   icon,
-  onApprove,
+  onAllowOnce,
+  onAlwaysAllow,
   onDeny,
   responding = null,
   title,
@@ -66,7 +70,7 @@ export const ApprovalCard = ({
         </div>
       </div>
       {children ? <div className="min-w-0 pl-6.5 text-xs">{children}</div> : null}
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button
           type="button"
           variant="outline"
@@ -79,13 +83,23 @@ export const ApprovalCard = ({
         </Button>
         <Button
           type="button"
+          variant="outline"
+          size="sm"
+          disabled={locked}
+          loading={responding === "alwaysAllow"}
+          onClick={onAlwaysAllow}
+        >
+          {alwaysAllowLabel}
+        </Button>
+        <Button
+          type="button"
           variant={tone === "destructive" ? "destructive" : "default"}
           size="sm"
           disabled={locked}
-          loading={responding === "approve"}
-          onClick={onApprove}
+          loading={responding === "allowOnce"}
+          onClick={onAllowOnce}
         >
-          {approveLabel}
+          {allowOnceLabel}
         </Button>
       </div>
     </section>

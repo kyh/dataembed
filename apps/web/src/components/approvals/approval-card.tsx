@@ -4,8 +4,10 @@ import { formatPinnedDateTime } from "@repo/datagrid/lib/data-grid-values";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 
+import { agentToolAt } from "@repo/contract/agent-catalog";
 import type {
   Approval,
+  ApprovalRequesterKind,
   ApprovalRun,
   ApprovalStatus,
 } from "@repo/contract/approval/approval-schema";
@@ -20,17 +22,17 @@ type Pending = Extract<Approval, { status: "pending" }>;
 const STATUS_BADGE = {
   expired: { label: "Expired", variant: "outline" },
   pending: { label: "Waiting", variant: "default" },
-  rejected: { label: "Rejected", variant: "outline" },
+  rejected: { label: "Denied", variant: "outline" },
 } as const satisfies Record<
   Exclude<ApprovalStatus, "approved">,
   { label: string; variant: string }
 >;
 
-/** "Approved" only for a change that ran. */
+/** "Allowed" only for a change that ran. */
 const RUN_BADGE = {
   failed: { label: "Failed", variant: "destructive" },
   running: { label: "Running", variant: "default" },
-  succeeded: { label: "Approved", variant: "secondary" },
+  succeeded: { label: "Allowed", variant: "secondary" },
   unknown: { label: "Outcome unknown", variant: "outline" },
 } as const satisfies Record<ApprovalRun["state"], { label: string; variant: string }>;
 
@@ -39,9 +41,11 @@ const badgeOf = (approval: Approval) =>
 
 const REQUESTER_KIND = { agent: "Agent", api_key: "API key", oauth: "Connected app" };
 
+const byName = (name: string | null) => name ?? "a former member";
+
 const DecidedBy = ({ name, verb, when }: { name: string | null; verb: string; when: string }) => (
   <span>
-    {verb} by {name ?? "a former member"} <TimeAgo value={when} />
+    {verb} by {byName(name)} <TimeAgo value={when} />
   </span>
 );
 
@@ -59,10 +63,14 @@ const Decision = ({ approval }: { approval: Approval }) => {
       return <span>Nobody decided in time</span>;
     }
     case "approved": {
-      return <DecidedBy name={approval.decidedByName} verb="Approved" when={approval.decidedAt} />;
+      return approval.byAllowance ? (
+        <span>Ran at once, always allowed by {byName(approval.decidedByName)}</span>
+      ) : (
+        <DecidedBy name={approval.decidedByName} verb="Allowed" when={approval.decidedAt} />
+      );
     }
     case "rejected": {
-      return <DecidedBy name={approval.decidedByName} verb="Rejected" when={approval.decidedAt} />;
+      return <DecidedBy name={approval.decidedByName} verb="Denied" when={approval.decidedAt} />;
     }
     default: {
       throw approval satisfies never;
@@ -131,43 +139,79 @@ const CallDetails = ({ approval }: { approval: Approval }) => {
   );
 };
 
+/** The decision on its way: its button shows it, and none can be pressed twice. */
+export type Responding = "allowOnce" | "alwaysAllow" | "deny" | null;
+
 interface Respond {
-  onApprove: () => void;
-  onReject: () => void;
-  /** A reject is on its way; an approve waits in its own confirm dialog. */
-  responding: "reject" | null;
+  onAllowOnce: () => void;
+  onAlwaysAllow: () => void;
+  onDeny: () => void;
+  responding: Responding;
 }
+
+/** A key's or an app's allowance lasts until it's revoked, shown on its row; a session's, not. */
+const ALWAYS_LASTS = {
+  agent: " Always allowed, it stops asking until its thread or job ends.",
+  api_key: "",
+  oauth: "",
+} as const satisfies Record<ApprovalRequesterKind, string>;
 
 /** Nothing for a reader who decides neither way; otherwise what they may do, or why not. */
 const Actions = ({
-  decide,
-  onApprove,
-  onReject,
+  approval,
+  onAllowOnce,
+  onAlwaysAllow,
+  onDeny,
   responding,
-}: Respond & { decide: Pending["decide"] }) => {
-  if (!decide.approve.ok && !decide.reject.ok) {
+}: Respond & { approval: Pending }) => {
+  const { approve, reject } = approval.decide;
+  if (!approve.ok && !reject.ok) {
     return null;
   }
+  const locked = responding !== null;
+  const { kind, label } = approval.requester;
+  const tool = agentToolAt(approval.procedure)?.summary ?? approval.procedure;
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      {decide.approve.ok ? null : (
-        <span className="mr-auto text-xs text-muted-foreground">{decide.approve.reason}</span>
-      )}
-      {decide.reject.ok ? (
+      <span className="mr-auto text-xs text-muted-foreground">
+        {approve.ok
+          ? `Runs at once as ${label}, and can't be undone.${ALWAYS_LASTS[kind]}`
+          : approve.reason}
+      </span>
+      {reject.ok ? (
         <Button
           type="button"
           variant="outline"
           size="sm"
-          loading={responding === "reject"}
-          onClick={onReject}
+          disabled={locked}
+          loading={responding === "deny"}
+          onClick={onDeny}
         >
-          Reject
+          Deny
         </Button>
       ) : null}
-      {decide.approve.ok ? (
-        <Button type="button" size="sm" disabled={responding !== null} onClick={onApprove}>
-          Approve and run
-        </Button>
+      {approve.ok ? (
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={locked}
+            loading={responding === "alwaysAllow"}
+            onClick={onAlwaysAllow}
+          >
+            Always allow “{tool}” for {label}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={locked}
+            loading={responding === "allowOnce"}
+            onClick={onAllowOnce}
+          >
+            Allow once
+          </Button>
+        </>
       ) : null}
     </div>
   );
@@ -192,7 +236,7 @@ export const ApprovalCard = ({ approval, ...respond }: Respond & { approval: App
       </div>
       {approval.status === "approved" ? <RunOutcome run={approval.run} /> : null}
       <CallDetails approval={approval} />
-      {approval.status === "pending" ? <Actions decide={approval.decide} {...respond} /> : null}
+      {approval.status === "pending" ? <Actions approval={approval} {...respond} /> : null}
     </article>
   );
 };

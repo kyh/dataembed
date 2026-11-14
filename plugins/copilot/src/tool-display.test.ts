@@ -12,7 +12,7 @@ import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 
-import { approvalGroups, describeToolCall, heldOutcome } from "./tool-display";
+import { alwaysAllowNote, approvalGroups, describeToolCall, heldOutcome } from "./tool-display";
 import type { ApprovalValue } from "./tool-display";
 
 const shownAs = (text: string) => ({ kind: "text", text });
@@ -502,7 +502,8 @@ describe("heldOutcome", () => {
     targets: null,
   };
   const decided = { decidedAt: "2026-11-09T10:05:00Z", decidedByName: "Ada" };
-  const waiting = `It can't be undone, so it waits for an owner or admin to approve it in ${AI_SETTINGS_LOCATION}.`;
+  const allowed = { ...decided, byAllowance: false };
+  const waiting = `It can't be undone, so it waits for an owner or admin to allow it in ${AI_SETTINGS_LOCATION}.`;
   const blocked = "You can't approve this change. Only a workspace owner can do this.";
 
   test("a held call's row follows its approval, saying what became of it", () => {
@@ -538,58 +539,69 @@ describe("heldOutcome", () => {
         { note: waiting, status: "pending" },
       ],
       [
-        { ...asked, ...decided, run: { outcome: null, state: "succeeded" }, status: "approved" },
-        { note: "Approved by Ada: it ran.", status: "done" },
+        { ...asked, ...allowed, run: { outcome: null, state: "succeeded" }, status: "approved" },
+        { note: "Allowed by Ada: it ran.", status: "done" },
       ],
       [
         {
           ...asked,
-          ...decided,
+          ...allowed,
           run: { outcome: "Deleted 2 records.", state: "succeeded" },
           status: "approved",
         },
-        { note: "Approved by Ada: Deleted 2 records.", status: "done" },
+        { note: "Allowed by Ada: Deleted 2 records.", status: "done" },
       ],
       [
         {
           ...asked,
-          ...decided,
+          ...allowed,
           decidedByName: null,
           run: { outcome: null, state: "succeeded" },
           status: "approved",
         },
-        { note: "Approved: it ran.", status: "done" },
+        { note: "Allowed: it ran.", status: "done" },
       ],
       [
-        { ...asked, ...decided, run: { state: "running" }, status: "approved" },
-        { note: "Approved by Ada: it's running.", status: "running" },
+        { ...asked, ...allowed, run: { state: "running" }, status: "approved" },
+        { note: "Allowed by Ada: it's running.", status: "running" },
       ],
       [
-        { ...asked, ...decided, run: { error: "Gone.", state: "failed" }, status: "approved" },
-        { note: "Approved, but the change failed: Gone.", status: "error" },
+        { ...asked, ...allowed, run: { error: "Gone.", state: "failed" }, status: "approved" },
+        { note: "Allowed, but the change failed: Gone.", status: "error" },
       ],
       [
-        { ...asked, ...decided, run: { state: "unknown" }, status: "approved" },
+        { ...asked, ...allowed, run: { state: "unknown" }, status: "approved" },
         {
-          note: "Approved by Ada, but it stopped before saying whether it ran.",
+          note: "Allowed by Ada, but it stopped before saying whether it ran.",
           status: "pending",
         },
       ],
       [
         { ...asked, ...decided, status: "rejected" },
-        { note: "Rejected by Ada: it won't run.", status: "denied" },
+        { note: "Denied by Ada: it won't run.", status: "denied" },
       ],
       [
         { ...asked, ...decided, decidedByName: null, status: "rejected" },
-        { note: "Rejected: it won't run.", status: "denied" },
+        { note: "Denied: it won't run.", status: "denied" },
       ],
       [
         { ...asked, expiresAt: "2026-11-10T10:00:00Z", status: "expired" },
-        { note: "Nobody approved it in time: it didn't run.", status: "denied" },
+        { note: "Nobody allowed it in time: it didn't run.", status: "denied" },
       ],
     ];
     for (const [approval, expected] of cases) {
       assert.deepEqual(heldOutcome(approval), expected, JSON.stringify(approval));
     }
+  });
+
+  test("Always allow says it reaches this thread and this tool, by the tool's title", () => {
+    assert.equal(
+      alwaysAllowNote("records_delete"),
+      "Always allow “Delete records” in this thread: it won't ask again.",
+    );
+    assert.equal(
+      alwaysAllowNote("gone_tool"),
+      "Always allow “Gone tool” in this thread: it won't ask again.",
+    );
   });
 });

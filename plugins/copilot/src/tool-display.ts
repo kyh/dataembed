@@ -203,17 +203,17 @@ const approvedOutcome = (approval: Extract<Approval, { status: "approved" }>): H
   const { run } = approval;
   switch (run.state) {
     case "succeeded": {
-      return { note: `Approved${byName(approval)}: ${run.outcome ?? "it ran."}`, status: "done" };
+      return { note: `Allowed${byName(approval)}: ${run.outcome ?? "it ran."}`, status: "done" };
     }
     case "running": {
-      return { note: `Approved${byName(approval)}: it's running.`, status: "running" };
+      return { note: `Allowed${byName(approval)}: it's running.`, status: "running" };
     }
     case "failed": {
-      return { note: `Approved, but the change failed: ${run.error}`, status: "error" };
+      return { note: `Allowed, but the change failed: ${run.error}`, status: "error" };
     }
     case "unknown": {
       return {
-        note: `Approved${byName(approval)}, but it stopped before saying whether it ran.`,
+        note: `Allowed${byName(approval)}, but it stopped before saying whether it ran.`,
         status: "pending",
       };
     }
@@ -232,7 +232,7 @@ export const heldOutcome = (approval: Approval): HeldOutcome => {
         note:
           !approve.ok && reject.ok
             ? approve.reason
-            : `It can't be undone, so it waits for an owner or admin to approve it in ${AI_SETTINGS_LOCATION}.`,
+            : `It can't be undone, so it waits for an owner or admin to allow it in ${AI_SETTINGS_LOCATION}.`,
         status: "pending",
       };
     }
@@ -240,13 +240,19 @@ export const heldOutcome = (approval: Approval): HeldOutcome => {
       return approvedOutcome(approval);
     }
     case "rejected": {
-      return { note: `Rejected${byName(approval)}: it won't run.`, status: "denied" };
+      return { note: `Denied${byName(approval)}: it won't run.`, status: "denied" };
     }
     case "expired": {
-      return { note: "Nobody approved it in time: it didn't run.", status: "denied" };
+      return { note: "Nobody allowed it in time: it didn't run.", status: "denied" };
     }
     default: {
       throw approval satisfies never;
     }
   }
+};
+
+/** What Always allow on a held call's card means: this thread stops asking for that tool. */
+export const alwaysAllowNote = (toolName: string) => {
+  const title = agentToolNamed(toolName)?.summary ?? (humanize(toolName) || "this tool");
+  return `Always allow “${title}” in this thread: it won't ask again.`;
 };

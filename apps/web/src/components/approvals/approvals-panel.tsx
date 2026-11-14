@@ -8,17 +8,17 @@ import {
 } from "@tanstack/react-query";
 import { ShieldCheckIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { toast } from "@repo/ui/components/sonner";
 
 import { agentToolAt } from "@repo/contract/agent-catalog";
 import type { Approval } from "@repo/contract/approval/approval-schema";
-import { approvalRefInput } from "@repo/contract/approval/approval-schema";
+import { approvalRefInput, approveInput } from "@repo/contract/approval/approval-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { EmptyNote } from "@/components/settings/settings-table";
 import { applyAgentCalls } from "@/orpc/agent-calls";
 import { orpc } from "@/orpc/client";
 
+import type { Responding } from "./approval-card";
 import { ApprovalCard } from "./approval-card";
 
 /** While an approved change runs, so its outcome shows when it lands. */
@@ -30,9 +30,29 @@ const WAITING_POLL_MS = 30_000;
 const isRunning = (approval: Approval) =>
   approval.status === "approved" && approval.run.state === "running";
 
+type Decision = Exclude<Responding, null>;
+
+/** The decision each approval has on its way, by approval id. */
+const useResponding = (): ReadonlyMap<string, Decision> => {
+  const allowing = useMutationState({
+    filters: { mutationKey: orpc.approvals.approve.mutationKey(), status: "pending" },
+    select: (mutation) => approveInput.safeParse(mutation.state.variables),
+  }).flatMap((input): [string, Decision][] =>
+    input.success ? [[input.data.approval, input.data.always ? "alwaysAllow" : "allowOnce"]] : [],
+  );
+  const denying = useMutationState({
+    filters: { mutationKey: orpc.approvals.reject.mutationKey(), status: "pending" },
+    select: (mutation) => approvalRefInput.safeParse(mutation.state.variables),
+  }).flatMap((input): [string, Decision][] =>
+    input.success ? [[input.data.approval, "deny"]] : [],
+  );
+  return new Map([...denying, ...allowing]);
+};
+
 /**
  * The changes agents asked for that can't be undone, newest first: waiting for an owner or admin,
- * or decided. Approving one runs it at once, as the agent that asked.
+ * or decided. Allowing one runs it at once, as the agent that asked; always allowing it also lets
+ * that agent make the same call from then on without asking.
  */
 export const ApprovalsPanel = () => {
   const workspace = useWorkspaceSlug();
@@ -45,15 +65,17 @@ export const ApprovalsPanel = () => {
   });
   const approve = useMutation(
     orpc.approvals.approve.mutationOptions({
-      onSuccess: async ({ approval }) => {
+      onSuccess: async ({ approval }, { always }) => {
         const { run } = approval;
         switch (run.state) {
           case "succeeded": {
-            toast.success(`Approved: ${run.outcome ?? "the change ran"}`);
+            toast.success(
+              `${always === true ? "Always allowed" : "Allowed"}: ${run.outcome ?? "the change ran"}`,
+            );
             break;
           }
           case "failed": {
-            toast.error(`Approved, but the change failed: ${run.error}`);
+            toast.error(`Allowed, but the change failed: ${run.error}`);
             break;
           }
           default: {
@@ -75,28 +97,11 @@ export const ApprovalsPanel = () => {
   const reject = useMutation(
     orpc.approvals.reject.mutationOptions({
       onSuccess: () => {
-        toast.success("Rejected: it won't run");
+        toast.success("Denied: it won't run");
       },
     }),
   );
-  const rejecting = new Set(
-    useMutationState({
-      filters: { mutationKey: orpc.approvals.reject.mutationKey(), status: "pending" },
-      select: (mutation) => approvalRefInput.safeParse(mutation.state.variables),
-    }).flatMap((input) => (input.success ? [input.data.approval] : [])),
-  );
-
-  const confirmApprove = (approval: Approval) => {
-    alertDialog.open("Approve and run this change?", {
-      action: {
-        label: "Approve and run",
-        onClick: async () => {
-          await approve.mutateAsync({ approval: approval.id, workspace });
-        },
-      },
-      description: `${approval.summary}. It runs at once as ${approval.requester.label}, and can't be undone.`,
-    });
-  };
+  const responding = useResponding();
 
   const { approvals } = data;
   return approvals.length === 0 ? (
@@ -109,9 +114,10 @@ export const ApprovalsPanel = () => {
         <li key={approval.id}>
           <ApprovalCard
             approval={approval}
-            responding={rejecting.has(approval.id) ? "reject" : null}
-            onApprove={() => confirmApprove(approval)}
-            onReject={() => reject.mutate({ approval: approval.id, workspace })}
+            responding={responding.get(approval.id) ?? null}
+            onAllowOnce={() => approve.mutate({ always: false, approval: approval.id, workspace })}
+            onAlwaysAllow={() => approve.mutate({ always: true, approval: approval.id, workspace })}
+            onDeny={() => reject.mutate({ approval: approval.id, workspace })}
           />
         </li>
       ))}
