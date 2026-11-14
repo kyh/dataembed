@@ -6,7 +6,10 @@ import { Button, buttonVariants } from "@repo/ui/components/button";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 
 import { invitationPath, workspacePath } from "@repo/contract/workspace/workspace-paths";
-import type { InvitationDetails } from "@repo/contract/workspace/workspace-schema";
+import type {
+  InvitationDetails,
+  InvitationStatus,
+} from "@repo/contract/workspace/workspace-schema";
 import { roleInSentence } from "@repo/contract/workspace/workspace-schema";
 import { authClient } from "@/auth/auth-client";
 import { authPageHref } from "@/auth/next-path";
@@ -119,9 +122,25 @@ const AlreadyMember = ({ invitation }: { invitation: InvitationDetails }) => {
   );
 };
 
-const ClosedInvitation = ({ message, title }: { message: string; title: string }) => (
-  <InvitationPanel title={title} actions={<HomeButton />}>
-    <p>{message}</p>
+const CLOSED_TITLES = {
+  accepted: "This invitation was already accepted",
+  declined: "This invitation was declined",
+  expired: "This invitation expired",
+  revoked: "This invitation was revoked",
+} satisfies Record<Exclude<InvitationStatus, "open">, string>;
+
+/** Closed, whatever became of it: the way in is a new invitation. */
+const ClosedInvitation = ({
+  invitation,
+  status,
+}: {
+  invitation: InvitationDetails;
+  status: keyof typeof CLOSED_TITLES;
+}) => (
+  <InvitationPanel title={CLOSED_TITLES[status]} actions={<HomeButton />}>
+    <p>
+      Ask {invitation.inviterName} for a new invitation to {invitation.workspaceName}.
+    </p>
   </InvitationPanel>
 );
 
@@ -153,37 +172,11 @@ export const InvitationView = ({
     case "already-member": {
       return <AlreadyMember invitation={invitation} />;
     }
-    case "expired": {
-      return (
-        <ClosedInvitation
-          title="This invitation expired"
-          message={`Ask ${invitation.inviterName} for a new one.`}
-        />
-      );
-    }
-    case "accepted": {
-      return (
-        <ClosedInvitation
-          title="This invitation was already accepted"
-          message={`Ask ${invitation.inviterName} if you need another invitation to ${invitation.workspaceName}.`}
-        />
-      );
-    }
-    case "revoked": {
-      return (
-        <ClosedInvitation
-          title="This invitation was revoked"
-          message={`Ask ${invitation.inviterName} if you still need access to ${invitation.workspaceName}.`}
-        />
-      );
-    }
+    case "expired":
+    case "accepted":
+    case "revoked":
     case "declined": {
-      return (
-        <ClosedInvitation
-          title="This invitation was declined"
-          message={`Ask ${invitation.inviterName} for a new one if you'd like to join ${invitation.workspaceName}.`}
-        />
-      );
+      return <ClosedInvitation invitation={invitation} status={state} />;
     }
     default: {
       return state satisfies never;
