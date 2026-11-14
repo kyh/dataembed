@@ -1,5 +1,5 @@
 // Semantics the grid, agents and MCP rely on: negative operators include NULL rows (as the grid
-// filters); a condition `conditionStatus` (contract filter-schema) calls incomplete is ignored;
+// filters); a blank is no value, and a condition with none is refused, never left out of the WHERE;
 // `inArray` on an array column means overlap; dates are calendar days in the query's zone,
 // `timestamp` read as UTC wall time; relative dates count whole calendar units; NULL booleans
 // count as false (an empty checkbox is unchecked).
@@ -94,19 +94,26 @@ const requireValid = (
   }
 };
 
+const missingValue = (column: PgColumn) =>
+  validationError(`A filter on "${column.column}" needs a value.`, column.column);
+
 const scalarValue = (value: ConditionValue, column: PgColumn) => {
-  if (!Array.isArray(value)) {
-    return value === "" ? null : value;
-  }
-  if (value.length > 1) {
+  const values = Array.isArray(value) ? value : [value];
+  if (values.length > 1) {
     throw validationError(`Expected one value for "${column.column}".`, column.column);
   }
-  const [first = ""] = value;
-  return first === "" ? null : first;
+  const [only = ""] = values;
+  if (only === "") {
+    throw missingValue(column);
+  }
+  return only;
 };
 
 const listValue = (value: ConditionValue, column: PgColumn) => {
   const values = (Array.isArray(value) ? value : [value]).filter((item) => item !== "");
+  if (values.length === 0) {
+    throw missingValue(column);
+  }
   if (values.length > MAX_LIST_VALUES) {
     throw validationError(
       `Too many values for "${column.column}" (max ${MAX_LIST_VALUES}).`,
@@ -121,6 +128,12 @@ const rangeValue = (value: ConditionValue, column: PgColumn) => {
     throw validationError(`"is between" on "${column.column}" needs two values.`, column.column);
   }
   const [from = "", to = ""] = value.map((item) => item.trim());
+  if (from === "" && to === "") {
+    throw validationError(
+      `"is between" on "${column.column}" needs a from or to value.`,
+      column.column,
+    );
+  }
   return { from: from === "" ? null : from, to: to === "" ? null : to };
 };
 
@@ -169,9 +182,6 @@ const likePattern = (operator: FilterOperator, text: string) => {
 
 const likeCondition = (context: FilterContext, column: PgColumn, condition: SourceCondition) => {
   const text = scalarValue(condition.value, column);
-  if (text === null) {
-    return null;
-  }
   const identifier = quoteIdent(column.column);
   const subject = column.kind === "text" ? identifier : `${identifier}::text`;
   const pattern = context.params.bind(likePattern(condition.operator, text), "text");
@@ -208,17 +218,11 @@ const textCondition = (context: FilterContext, column: PgColumn, condition: Sour
     requireValid(column, cast !== "uuid" || texts.every(isUuidText));
   if (operator === "eq" || operator === "ne") {
     const text = scalarValue(condition.value, column);
-    if (text === null) {
-      return null;
-    }
     checkUuids([text]);
     return `${expression} ${COMPARISON_SQL[operator]} ${context.params.bind(text, cast)}`;
   }
   if (operator === "inArray" || operator === "notInArray") {
     const values = listValue(condition.value, column);
-    if (values.length === 0) {
-      return null;
-    }
     checkUuids(values);
     const match = `${expression} = ANY(${context.params.bindList(values, cast)})`;
     return operator === "inArray"
@@ -255,9 +259,6 @@ const numberCondition = (context: FilterContext, column: PgColumn, condition: So
   const bindNumber = (text: string) => context.params.bind(text, numberCast(column, [text]));
   if (isComparison(operator)) {
     const text = scalarValue(condition.value, column);
-    if (text === null) {
-      return null;
-    }
     return `${identifier} ${COMPARISON_SQL[operator]} ${bindNumber(checkedNumber(column, text))}`;
   }
   if (operator === "isBetween") {
@@ -269,9 +270,6 @@ const numberCondition = (context: FilterContext, column: PgColumn, condition: So
   }
   if (operator === "inArray" || operator === "notInArray") {
     const values = listValue(condition.value, column).map((text) => checkedNumber(column, text));
-    if (values.length === 0) {
-      return null;
-    }
     const list = context.params.bindList(values, numberCast(column, values));
     const match = `${identifier} = ANY(${list})`;
     return operator === "inArray" ? match : `(${identifier} IS NULL OR NOT (${match}))`;
@@ -285,9 +283,6 @@ const booleanCondition = (context: FilterContext, column: PgColumn, condition: S
     throw unsupported(operator, column);
   }
   const text = scalarValue(condition.value, column);
-  if (text === null) {
-    return null;
-  }
   requireValid(column, text === "true" || text === "false");
   // An empty checkbox reads as unchecked: "is false" (and "is not true") include NULL.
   const checked = (operator === "eq") === (text === "true");
@@ -400,11 +395,7 @@ const relativeCondition = (context: FilterContext, column: PgColumn, text: strin
 const dateCondition = (context: FilterContext, column: PgColumn, condition: SourceCondition) => {
   const { operator } = condition;
   if (isComparison(operator)) {
-    const text = scalarValue(condition.value, column);
-    if (text === null) {
-      return null;
-    }
-    const value = parseDateValue(column, text.trim());
+    const value = parseDateValue(column, scalarValue(condition.value, column).trim());
     return value.kind === "day"
       ? dayComparison(context, column, operator, value.day)
       : instantComparison(context, column, operator, value.instant);
@@ -417,8 +408,7 @@ const dateCondition = (context: FilterContext, column: PgColumn, condition: Sour
     ]);
   }
   if (operator === "isRelativeToToday") {
-    const text = scalarValue(condition.value, column);
-    return text === null || text.trim() === "" ? null : relativeCondition(context, column, text);
+    return relativeCondition(context, column, scalarValue(condition.value, column));
   }
   throw unsupported(operator, column);
 };
@@ -429,9 +419,6 @@ const arrayCondition = (context: FilterContext, column: PgColumn, condition: Sou
     throw unsupported(operator, column);
   }
   const values = listValue(condition.value, column);
-  if (values.length === 0) {
-    return null;
-  }
   const { accepts, expected } = KIND_TEXT[column.kind];
   if (accepts) {
     requireValid(column, values.every(accepts), `values that are ${expected}`);

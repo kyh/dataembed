@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { conditionStatus, filterConditionSchema } from "@repo/contract/crm/filter-schema";
-
 import type { ListQuery, ObjectBinding, SourceCondition, SourceFilter } from "./source";
 import {
   compileCappedCount,
@@ -235,7 +233,10 @@ describe("number operators", () => {
       params: ["20"],
       text: `"amount" <= $1::text::numeric`,
     });
-    assert.equal(one("amount", "isBetween", ["", ""]).text, null);
+    assert.deepEqual(one("amount", "isBetween", ["10", " "]), {
+      params: ["10"],
+      text: `"amount" >= $1::text::numeric`,
+    });
     assert.throws(() => one("amount", "isBetween", "10"), VALIDATION_ERROR);
   });
 
@@ -379,65 +380,56 @@ describe("emptiness", () => {
 describe("groups", () => {
   test("joins with and/or", () => {
     assert.deepEqual(
-      where(
-        [
-          condition("title", "iLike", ""),
-          condition("score", "eq", "1"),
-          condition("won", "eq", "true"),
-        ],
-        {
-          join: "or",
-        },
-      ),
+      where([condition("score", "eq", "1"), condition("won", "eq", "true")], { join: "or" }),
       { params: ["1"], text: `("score" = $1::text::int8 OR "won" IS TRUE)` },
     );
   });
 
-  test("ignores a condition iff conditionStatus says incomplete", () => {
-    const lists = [["", ""], [" "], ["a", ""]];
-    const ranges = [
-      ["", ""],
-      [" ", ""],
-      ["1", ""],
-      ["", "2"],
+  test("a condition missing its value is refused, never left out of the WHERE", () => {
+    const missing: SourceCondition[] = [
+      ...["title", "score", "won", "due", "owner_id", "stage", "meta"].flatMap((column) => [
+        condition(column, "eq", ""),
+        condition(column, "eq", []),
+      ]),
+      condition("title", "iLike", ""),
+      condition("title", "notILike", ""),
+      condition("title", "startsWith", ""),
+      condition("score", "gt", ""),
+      condition("due", "lte", ""),
+      ...["title", "stage", "score", "tags"].flatMap((column) => [
+        condition(column, "inArray", []),
+        condition(column, "notInArray", ["", ""]),
+        condition(column, "inArray", ""),
+      ]),
+      ...["score", "due"].flatMap((column) => [
+        condition(column, "isBetween", ["", ""]),
+        condition(column, "isBetween", [" ", ""]),
+      ]),
+      condition("due", "isRelativeToToday", ""),
+      condition("due", "isRelativeToToday", "  "),
     ];
-    const cases: SourceCondition[] = [
-      ...["", " ", "a"].flatMap((value) => [
-        condition("title", "iLike", value),
-        condition("title", "eq", value),
-        condition("score", "eq", value),
-        condition("won", "eq", value),
-        condition("due", "eq", value),
-        condition("owner_id", "eq", value),
-      ]),
-      ...lists.flatMap((value) => [
-        condition("title", "inArray", value),
-        condition("stage", "notInArray", value),
-        condition("tags", "inArray", value),
-      ]),
-      ...ranges.flatMap((value) => [
-        condition("score", "isBetween", value),
-        condition("due", "isBetween", value),
-      ]),
-      ...["", "  ", "-7 days"].map((value) => condition("due", "isRelativeToToday", value)),
-      condition("title", "isEmpty"),
-      condition("tags", "isNotEmpty"),
-    ];
-    for (const entry of cases) {
-      const { column: attributeId, operator, value } = entry;
-      assert.ok(filterConditionSchema.safeParse({ attributeId, operator, value }).success);
-      let ignored: boolean;
-      try {
-        ignored = where([entry]).text === null;
-      } catch {
-        ignored = false;
-      }
-      assert.equal(
-        ignored,
-        conditionStatus(entry).kind === "incomplete",
-        `${entry.column} ${entry.operator} ${JSON.stringify(entry.value)}`,
-      );
+    for (const entry of missing) {
+      const what = `${entry.column} ${entry.operator} ${JSON.stringify(entry.value)}`;
+      assert.throws(() => where([entry]), VALIDATION_ERROR, what);
+      // Beside a condition that filters, too: it never narrows to the others alone.
+      assert.throws(() => where([condition("won", "eq", "true"), entry]), VALIDATION_ERROR, what);
     }
+    assert.throws(() => one("title", "iLike", ""), {
+      column: "title",
+      message: 'A filter on "title" needs a value.',
+    });
+    assert.throws(() => one("score", "isBetween", ["", ""]), {
+      message: '"is between" on "score" needs a from or to value.',
+    });
+  });
+
+  test("a blank is no value: beside one in a list it is left out, and spaces are text", () => {
+    assert.deepEqual(one("title", "inArray", ["a", ""]), {
+      params: ['{"a"}'],
+      text: `"title" = ANY($1::text::text[])`,
+    });
+    assert.deepEqual(one("title", "eq", " "), { params: [" "], text: `"title" = $1::text` });
+    assert.throws(() => one("score", "eq", " "), VALIDATION_ERROR);
   });
 
   test("only binding columns may be named", () => {
@@ -469,14 +461,11 @@ describe("groups", () => {
         text: `(("title" = $1::text OR "score" > $2::text::int8) AND "won" IS TRUE)`,
       },
     );
-    // A group that constrains nothing is left out; one condition needs no parentheses.
-    assert.deepEqual(
-      where([
-        { conditions: [condition("title", "eq", "")], join: "or" },
-        condition("won", "eq", "true"),
-      ]),
-      { params: [], text: `"won" IS TRUE` },
-    );
+    // A group with no conditions is left out; one condition needs no parentheses.
+    assert.deepEqual(where([{ conditions: [], join: "or" }, condition("won", "eq", "true")]), {
+      params: [],
+      text: `"won" IS TRUE`,
+    });
   });
 
   test("identifiers are quoted", () => {

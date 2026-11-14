@@ -331,46 +331,47 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     );
   });
 
-  test("a condition without its value is named as left out, and a view drops it", async () => {
+  test("a condition without its value is refused, by a read and a view alike: nothing lists every record", async () => {
+    const forgotten = { attributeId: "industry", operator: "eq" };
     const blank = { attributeId: "name", operator: "iLike", value: "" };
-    const listed = pageSchema
-      .extend({ ignoredConditions: z.array(z.string()) })
-      .parse(
-        await ok(copilot, "records_list", { filter: { conditions: [blank] }, object: "companies" }),
-      );
-    assert.deepEqual(listed.ignoredConditions, ["name iLike needs a value"]);
-    assert.ok(listed.records.length > 0, "the read went on without it");
-    const filtered = z.record(z.string(), z.json()).parse(
-      await ok(copilot, "records_list", {
-        filter: { conditions: [{ ...blank, value: "acme" }] },
+    const retail = { attributeId: "industry", operator: "eq", value: "retail" };
+    assert.equal(
+      await refused(copilot, "records_list", {
+        filter: { conditions: [forgotten] },
         object: "companies",
       }),
+      "Invalid input for records_list: filter.conditions.0.value: industry eq needs a value",
     );
-    assert.ok(!Object.hasOwn(filtered, "ignoredConditions"));
-
-    const presented = z.object({
-      view: z.object({
-        config: z.object({
-          filter: z.object({ conditions: z.array(z.object({ attributeId: z.string() })) }),
-        }),
+    assert.equal(
+      await refused(copilot, "records_aggregate", {
+        filter: { conditions: [retail, blank] },
+        measures: [{ fn: "count" }],
+        object: "companies",
       }),
-    });
-    const { view } = presented.parse(
-      await ok(copilot, "views_create", {
-        config: {
-          filter: {
-            conditions: [blank, { attributeId: "industry", operator: "eq", value: "retail" }],
-          },
-        },
+      "Invalid input for records_aggregate: filter.conditions.1.value: name iLike needs a value",
+    );
+    assert.equal(
+      await refused(copilot, "views_create", {
+        config: { filter: { conditions: [blank, retail] } },
         name: "Blank name",
         object: "companies",
       }),
+      "Invalid input for views_create: config.filter.conditions.0.value: name iLike needs a value",
     );
-    assert.deepEqual(
-      view.config.filter.conditions.map((condition) => condition.attributeId),
-      ["industry"],
+    await ok(copilot, "views_create", {
+      config: { filter: { conditions: [retail] } },
+      name: "Retail only",
+      object: "companies",
+    });
+    assert.equal(
+      await refused(copilot, "views_update", {
+        config: { filter: { conditions: [retail, forgotten] } },
+        object: "companies",
+        view: "Retail only",
+      }),
+      "Invalid input for views_update: config.filter.conditions.1.value: industry eq needs a value",
     );
-    await ok(copilot, "views_delete", { object: "companies", view: "Blank name" });
+    await ok(copilot, "views_delete", { object: "companies", view: "Retail only" });
   });
 
   test("refusals and invalid values come back as tool errors saying what to fix", async () => {

@@ -1,7 +1,5 @@
 import type { WorkspaceInput } from "@repo/contract/base";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { FilterGroup } from "@repo/contract/crm/filter-schema";
-import { CONDITION_NEEDS, conditionStatus } from "@repo/contract/crm/filter-schema";
 import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { attributeErrorData } from "@repo/contract/error-data";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
@@ -63,17 +61,6 @@ const writtenRecords = (
 const listedAttributes = (index: ObjectIndex, refs: readonly string[] | undefined) =>
   refs ? resolveAttributes(index.object.labelPlural, index.attributes, refs) : undefined;
 
-/** The conditions the read left out, so a forgotten value doesn't pass for matching every record. */
-const ignoredConditions = (filter: FilterGroup | undefined): JsonObject => {
-  const notes = (filter?.conditions ?? []).flatMap(({ attributeId, operator, value }) => {
-    const status = conditionStatus({ operator, value });
-    return status.kind === "incomplete"
-      ? [`${attributeId} ${operator} needs ${CONDITION_NEEDS[status.needs]}`]
-      : [];
-  });
-  return notes.length > 0 ? { ignoredConditions: notes } : {};
-};
-
 const presentRecordList = async (
   input: ListRecordsInput & WorkspaceInput,
   { context, view }: PresenterCall,
@@ -85,7 +72,6 @@ const presentRecordList = async (
   );
   const shown: readonly Attribute[] | undefined = listedAttributes(index, input.attributeIds);
   return {
-    ...ignoredConditions(input.filter),
     nextCursor: page.nextCursor,
     object: index.object.slug,
     records: page.rows.map((row) =>
@@ -167,7 +153,6 @@ const presentAggregate = async (
     ),
   ]);
   return {
-    ...ignoredConditions(input.filter),
     groups: result.groups.map((group): JsonObject => {
       const keys = group.keys.map((key, at): JsonValue => {
         const attribute = groupings[at];

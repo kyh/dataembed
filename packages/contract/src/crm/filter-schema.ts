@@ -102,6 +102,7 @@ export const RELATIVE_DATE_HELP =
 const scalarText = z.union([z.string().max(1000), z.number(), z.boolean()]).transform(String);
 
 const filterValueSchema = z.union([scalarText, z.array(scalarText).max(100)]);
+type FilterValue = z.infer<typeof filterValueSchema>;
 
 const LIST_OPERATORS: ReadonlySet<FilterOperator> = new Set(["inArray", "notInArray"]);
 const VALUELESS_OPERATORS: ReadonlySet<FilterOperator> = new Set(["isEmpty", "isNotEmpty"]);
@@ -110,6 +111,74 @@ export const isValuelessOperator = (operator: FilterOperator) => VALUELESS_OPERA
 
 export const isListOperator = (operator: FilterOperator) => LIST_OPERATORS.has(operator);
 
+export type ConditionNeed = "range" | "relativeDate" | "value";
+export type ConditionStatus = { kind: "active" } | { kind: "incomplete"; needs: ConditionNeed };
+
+/** Follows the word "needs"; the grid's hint and the schema's refusal share it. */
+export const CONDITION_NEEDS: Record<ConditionNeed, string> = {
+  range: "a from or to value",
+  relativeDate: 'a relative date such as "-7 days"',
+  value: "a value",
+};
+
+const ACTIVE: ConditionStatus = { kind: "active" };
+
+const incomplete = (needs: ConditionNeed): ConditionStatus => ({ kind: "incomplete", needs });
+
+/**
+ * Where a row of the grid's draft stands: a person picks the field and the operator before the
+ * value, so a draft holds conditions that filter nothing yet. A blank is no value (isBetween's ends
+ * trimmed, one blank end leaving that side open); a value that is there but malformed is active,
+ * for the record service to refuse.
+ */
+export const conditionStatus = ({
+  operator,
+  value,
+}: {
+  operator: FilterOperator;
+  value: FilterValue;
+}): ConditionStatus => {
+  if (isValuelessOperator(operator)) {
+    return ACTIVE;
+  }
+  const values = Array.isArray(value) ? value : [value];
+  if (operator === "isBetween") {
+    return values.some((end) => end.trim() !== "") ? ACTIVE : incomplete("range");
+  }
+  if (operator === "isRelativeToToday") {
+    return parseRelativeDate(values[0] ?? "") === null ? incomplete("relativeDate") : ACTIVE;
+  }
+  return values.some((item) => item !== "") ? ACTIVE : incomplete("value");
+};
+
+interface ParsedCondition {
+  attributeId: string;
+  operator: FilterOperator;
+  value: FilterValue;
+}
+
+/** Why a condition is refused, or null: one missing its value first, then one of the wrong shape. */
+const conditionProblem = ({ attributeId, operator, value }: ParsedCondition): string | null => {
+  const status = conditionStatus({ operator, value });
+  if (status.kind === "incomplete") {
+    return `${attributeId} ${operator} needs ${CONDITION_NEEDS[status.needs]}`;
+  }
+  if (isValuelessOperator(operator)) {
+    return null;
+  }
+  if (operator === "isBetween") {
+    return Array.isArray(value) && value.length === 2 ? null : "isBetween takes [from, to]";
+  }
+  if (isListOperator(operator)) {
+    return Array.isArray(value) ? null : `${operator} takes a non-empty list`;
+  }
+  return Array.isArray(value) ? `${operator} takes a single value` : null;
+};
+
+/**
+ * A condition that filters: one missing its value is refused, never read as matching every record
+ * (a draft sends `activeFilterGroup`). An operator that takes no value parses with "".
+ */
 export const filterConditionSchema = z
   .object({
     attributeId: attributeRefSchema,
@@ -121,40 +190,9 @@ export const filterConditionSchema = z
       ),
   })
   .superRefine((condition, ctx) => {
-    const { operator, value } = condition;
-    if (isValuelessOperator(operator)) {
-      return;
-    }
-    if (operator === "isBetween") {
-      if (!Array.isArray(value) || value.length !== 2) {
-        ctx.addIssue({ code: "custom", message: "isBetween takes [from, to]", path: ["value"] });
-      }
-      return;
-    }
-    if (isListOperator(operator)) {
-      if (!Array.isArray(value) || value.length === 0) {
-        ctx.addIssue({
-          code: "custom",
-          message: `${operator} takes a non-empty list`,
-          path: ["value"],
-        });
-      }
-      return;
-    }
-    if (Array.isArray(value)) {
-      ctx.addIssue({
-        code: "custom",
-        message: `${operator} takes a single value`,
-        path: ["value"],
-      });
-      return;
-    }
-    if (operator === "isRelativeToToday" && value.trim() !== "" && !parseRelativeDate(value)) {
-      ctx.addIssue({
-        code: "custom",
-        message: 'isRelativeToToday takes "<n> days|weeks|months", e.g. "-7 days"',
-        path: ["value"],
-      });
+    const problem = conditionProblem(condition);
+    if (problem !== null) {
+      ctx.addIssue({ code: "custom", message: problem, path: ["value"] });
     }
   });
 export type FilterCondition = z.infer<typeof filterConditionSchema>;
@@ -176,41 +214,7 @@ export const filterGroupOf = (attributeId: z.ZodString) =>
 export const filterGroupSchema = filterGroupOf(attributeRefSchema);
 export type FilterGroup = z.infer<typeof filterGroupSchema>;
 
-export type ConditionNeed = "range" | "relativeDate" | "value";
-export type ConditionStatus = { kind: "active" } | { kind: "incomplete"; needs: ConditionNeed };
-
-/** Follows the word "needs"; the grid's hint and the MCP note share it. */
-export const CONDITION_NEEDS: Record<ConditionNeed, string> = {
-  range: "a from or to value",
-  relativeDate: 'a relative date such as "-7 days"',
-  value: "a value",
-};
-
-const ACTIVE: ConditionStatus = { kind: "active" };
-
-const incomplete = (needs: ConditionNeed): ConditionStatus => ({ kind: "incomplete", needs });
-
-// Must match compile-filter.ts, which ignores exactly the conditions this calls incomplete: values
-// and lists as given, isBetween's ends trimmed (one blank end leaves that side open), relative
-// dates parsed. A value that is there but malformed is active, for the compiler to refuse.
-export const conditionStatus = ({
-  operator,
-  value,
-}: Pick<FilterCondition, "operator" | "value">): ConditionStatus => {
-  if (isValuelessOperator(operator)) {
-    return ACTIVE;
-  }
-  const values = Array.isArray(value) ? value : [value];
-  if (operator === "isBetween") {
-    return values.some((end) => end.trim() !== "") ? ACTIVE : incomplete("range");
-  }
-  if (operator === "isRelativeToToday") {
-    return parseRelativeDate(values[0] ?? "") === null ? incomplete("relativeDate") : ACTIVE;
-  }
-  return values.some((item) => item !== "") ? ACTIVE : incomplete("value");
-};
-
-/** The group minus incomplete conditions: what a query sends and a view stores. */
+/** A draft minus its incomplete conditions: what a query sends and a view stores. */
 export const activeFilterGroup = (group: FilterGroup): FilterGroup => ({
   conditions: group.conditions.filter((condition) => conditionStatus(condition).kind === "active"),
   join: group.join,
