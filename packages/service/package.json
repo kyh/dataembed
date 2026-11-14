@@ -29,6 +29,7 @@
     "drizzle-orm": "catalog:",
     "eve": "catalog:",
     "ipaddr.js": "catalog:",
+    "lru-cache": "catalog:",
     "next": "catalog:",
     "p-map": "catalog:",
     "p-timeout": "catalog:",

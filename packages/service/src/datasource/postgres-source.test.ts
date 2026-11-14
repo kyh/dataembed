@@ -1566,4 +1566,22 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       assert.ok(Date.now() - started < 900, "cancelled by the server, not after the sleep");
     });
   });
+
+  describe("the pool cache", () => {
+    test("past 50 pools, the least recently used one is drained", async () => {
+      const touched = connection();
+      const stale = connection();
+      const touchedSql = await getExternalPool(touched);
+      const staleSql = await getExternalPool(stale);
+      await getExternalPool(touched);
+      const others = Array.from({ length: 49 }, () => connection());
+      for (const other of others) {
+        await getExternalPool(other);
+      }
+      await assert.rejects(staleSql`SELECT 1`, { code: "CONNECTION_ENDED" });
+      assert.equal(await getExternalPool(touched), touchedSql);
+      await touchedSql`SELECT 1`;
+      await Promise.all([touched, ...others].map(({ cacheKey }) => evictExternalPool(cacheKey)));
+    });
+  });
 });

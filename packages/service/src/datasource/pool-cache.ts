@@ -3,6 +3,7 @@
 // deadline. Date types parse as raw strings, never JS `Date`s in the server's zone.
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
+import { LRUCache } from "lru-cache";
 import postgres from "postgres";
 
 import { assertBetween, DataSourceError, validationError } from "./errors";
@@ -122,8 +123,6 @@ interface PoolEntry {
   ready: Promise<{ sql: DataSourceSql; target: ResolvedHost }>;
 }
 
-const pools = new Map<string, PoolEntry>();
-
 const endEntry = async (entry: PoolEntry, timeout: number) => {
   try {
     const { sql } = await entry.ready;
@@ -133,20 +132,21 @@ const endEntry = async (entry: PoolEntry, timeout: number) => {
   }
 };
 
+// Only an eviction ends a pool here: whoever deletes one ends it, with a timeout of their own.
+const pools = new LRUCache<string, PoolEntry>({
+  dispose: (entry, _cacheKey, reason) => {
+    if (reason === "evict") {
+      void endEntry(entry, entry.drainS);
+    }
+  },
+  max: MAX_EXTERNAL_POOLS,
+});
+
 const removeEntry = (cacheKey: string, entry: PoolEntry, timeout = entry.drainS) => {
-  if (pools.get(cacheKey) === entry) {
+  if (pools.peek(cacheKey) === entry) {
     pools.delete(cacheKey);
   }
   return endEntry(entry, timeout);
-};
-
-const trimToCapacity = () => {
-  for (const [cacheKey, entry] of pools) {
-    if (pools.size <= MAX_EXTERNAL_POOLS) {
-      return;
-    }
-    void removeEntry(cacheKey, entry);
-  }
 };
 
 const resolveTarget = (connection: ExternalConnection) =>
@@ -161,7 +161,7 @@ const forgetOnFailure = async (cacheKey: string, entry: PoolEntry) => {
   try {
     await entry.ready;
   } catch {
-    if (pools.get(cacheKey) === entry) {
+    if (pools.peek(cacheKey) === entry) {
       pools.delete(cacheKey);
     }
   }
@@ -175,7 +175,6 @@ const openEntry = (connection: ExternalConnection) => {
   };
   pools.set(connection.cacheKey, entry);
   void forgetOnFailure(connection.cacheKey, entry);
-  trimToCapacity();
   return entry;
 };
 
@@ -202,36 +201,29 @@ const revalidate = async (connection: ExternalConnection, entry: PoolEntry) => {
 };
 
 export const getExternalPool = async (connection: ExternalConnection) => {
-  let entry = pools.get(connection.cacheKey);
-  if (entry && Date.now() - entry.checkedAt > RESOLVE_TTL_MS) {
-    void revalidate(connection, entry);
+  const cached = pools.get(connection.cacheKey);
+  if (cached && Date.now() - cached.checkedAt > RESOLVE_TTL_MS) {
+    void revalidate(connection, cached);
   }
-  if (entry) {
-    // Re-insert to mark it most recently used.
-    pools.delete(connection.cacheKey);
-    pools.set(connection.cacheKey, entry);
-  } else {
-    entry = openEntry(connection);
-  }
-  const { sql } = await entry.ready;
+  const { sql } = await (cached ?? openEntry(connection)).ready;
   return sql;
 };
 
 export const evictExternalPool = async (cacheKey: string) => {
-  const entry = pools.get(cacheKey);
+  const entry = pools.peek(cacheKey);
   if (entry) {
     await removeEntry(cacheKey, entry);
   }
 };
 
 export const closeExternalPools = async () => {
-  const entries = [...pools.entries()];
+  const entries = [...pools.values()];
   pools.clear();
-  await Promise.all(entries.map(([, entry]) => endEntry(entry, CLOSE_TIMEOUT_S)));
+  await Promise.all(entries.map((entry) => endEntry(entry, CLOSE_TIMEOUT_S)));
 };
 
 const sideAddressOf = async (connection: ExternalConnection) => {
-  const entry = pools.get(connection.cacheKey);
+  const entry = pools.peek(connection.cacheKey);
   if (entry) {
     try {
       const { target } = await entry.ready;
