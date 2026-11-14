@@ -46,6 +46,7 @@
     "github-slugger": "^2.0.0",
     "lucide-react": "catalog:",
     "motion": "catalog:",
+    "negotiator": "catalog:",
     "next": "catalog:",
     "next-themes": "catalog:",
     "papaparse": "catalog:",
@@ -53,6 +54,7 @@
     "react-dom": "catalog:",
     "react-error-boundary": "catalog:",
     "streamdown": "catalog:",
+    "vary": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -61,10 +63,12 @@
     "@modelcontextprotocol/client": "catalog:",
     "@tailwindcss/postcss": "catalog:",
     "@types/mdx": "^2.0.14",
+    "@types/negotiator": "catalog:",
     "@types/node": "catalog:",
     "@types/papaparse": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@types/vary": "catalog:",
     "dotenv-cli": "catalog:",
     "just-bash": "catalog:",
     "playwright": "1.63.0",
