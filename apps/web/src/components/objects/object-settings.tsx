@@ -27,7 +27,7 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { attributeDeleteProblem } from "@repo/contract/crm/attribute-schema";
 import { refusalReasonOf } from "@repo/contract/error-data";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { updateObjectInput } from "@repo/contract/object/object-schema";
+import { keylessMessage, updateObjectInput } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import {
   objectHref,
@@ -452,6 +452,9 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
     >
       {maySetKey && object.primaryKey === null ? (
         <RecordKeyForm object={object} attributes={attributes} />
+      ) : null}
+      {!maySetKey && object.primaryKey === null ? (
+        <AdminOnlyNote>{keylessMessage(object)}</AdminOnlyNote>
       ) : null}
       <GeneralForm key={JSON.stringify(object)} object={object} attributes={attributes} />
       {isAdmin ? <VisibilityForm object={object} /> : null}

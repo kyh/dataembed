@@ -11,6 +11,7 @@ import type {
 } from "@repo/contract/object/object-schema";
 import {
   isKeyColumn,
+  keylessMessage,
   objectCapabilitySchema,
   refusedWriteMessage,
 } from "@repo/contract/object/object-schema";
@@ -18,7 +19,6 @@ import {
 import { registeredFieldType } from "../plugins/registry";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { badRequest, forbidden, tableChanged } from "./errors";
-import { keylessMessage } from "./object-key";
 
 export type WriteMode = "create" | "update";
 

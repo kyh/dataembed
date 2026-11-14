@@ -104,6 +104,10 @@ export const refusedWriteMessage = (
   refusal: WriteRefusal,
 ) => `Records of ${object.labelPlural} can't be ${REFUSED_VERBS[write]}. ${refusal.message}`;
 
+/** How a keyless object is explained wherever it shows: its writes' `no_key` refusal included. */
+export const keylessMessage = (object: Pick<CrmObject, "labelPlural">) =>
+  `${object.labelPlural} has no key, so its records can be listed but not opened or changed until an owner or admin sets one.`;
+
 export const isListed = (object: Pick<CrmObject, "isHidden" | "missing">) =>
   !object.isHidden && !object.missing;
 

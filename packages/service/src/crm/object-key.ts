@@ -1,7 +1,7 @@
 // An object's key is `object.primary_key` alone (a field's `isPrimaryKey` is derived from it):
 // this module is its one transition and the one refusal for using a key an object doesn't have.
 import type { KeyColumns } from "@repo/contract/object/object-schema";
-import { toKeyColumns } from "@repo/contract/object/object-schema";
+import { keylessMessage, toKeyColumns } from "@repo/contract/object/object-schema";
 import { and, eq, isNull } from "@repo/db";
 import { crmObject } from "@repo/db/drizzle-schema";
 
@@ -46,10 +46,6 @@ export const designateKey = async (
     `${current.labelPlural} already has a key, ${keyText(current.primaryKey ?? [])}, and a key can't be changed.`,
   );
 };
-
-/** How every refusal of a keyless object is worded: its writes' `no_key` and `requireKey`. */
-export const keylessMessage = (object: Pick<ObjectRow, "labelPlural">) =>
-  `${object.labelPlural} has no key, so its records can be listed but not opened or changed until an owner or admin sets one.`;
 
 export const requireKey = (object: Pick<ObjectRow, "labelPlural" | "primaryKey">): KeyColumns => {
   const key = toKeyColumns(object.primaryKey ?? []);
