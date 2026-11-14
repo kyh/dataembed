@@ -2,9 +2,10 @@
 
 import { useRef, useState } from "react";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
-import { UserPlusIcon } from "lucide-react";
+import { LockIcon, UserPlusIcon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { toast } from "@repo/ui/components/sonner";
 
 import { mayCall } from "@repo/contract/procedure-access";
@@ -71,6 +72,39 @@ const RemoveButton = ({
   );
 };
 
+const MemberRole = ({
+  headingRef,
+  manages,
+  member,
+}: {
+  headingRef: HeadingRef;
+  manages: boolean;
+  member: WorkspaceMember;
+}) => {
+  if (member.changeRole.allowed) {
+    return <RoleSelect headingRef={headingRef} member={member} roles={member.changeRole.roles} />;
+  }
+  if (!manages) {
+    return ROLE_LABELS[member.role];
+  }
+  return (
+    <span className="inline-flex items-center gap-1">
+      {ROLE_LABELS[member.role]}
+      <Popover>
+        <PopoverTrigger
+          aria-label={`Why ${member.name}'s role can't be changed`}
+          className="rounded-sm p-0.5 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <LockIcon className="size-3" aria-hidden="true" />
+        </PopoverTrigger>
+        <PopoverContent align="start">
+          <p>{member.changeRole.reason}</p>
+        </PopoverContent>
+      </Popover>
+    </span>
+  );
+};
+
 const MemberRow = ({
   headingRef,
   manages,
@@ -92,13 +126,7 @@ const MemberRow = ({
     </td>
     <td className="py-3 pr-3 align-middle break-all text-muted-foreground">{member.email}</td>
     <td className="py-3 pr-3 align-middle">
-      {member.changeRole.allowed ? (
-        <RoleSelect headingRef={headingRef} member={member} roles={member.changeRole.roles} />
-      ) : (
-        <span title={manages ? member.changeRole.reason : undefined}>
-          {ROLE_LABELS[member.role]}
-        </span>
-      )}
+      <MemberRole headingRef={headingRef} manages={manages} member={member} />
     </td>
     <td className="py-3 pr-3 align-middle whitespace-nowrap">
       <LocalDate value={member.joinedAt} />
