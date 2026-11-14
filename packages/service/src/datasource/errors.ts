@@ -97,7 +97,7 @@ export const permissionError = (cause?: Error) =>
 export const schemaMismatchError = (cause?: Error) =>
   new DataSourceError(
     "schema_mismatch",
-    "The table no longer matches its saved definition. Sync the data source.",
+    "The table changed in its database and is being read again. Try again in a moment.",
     { cause },
   );
 
