@@ -77,10 +77,13 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
     return allowances.filter((allowance) => sameAgent(allowance.agent, agent));
   };
 
-  const newestApproval = async (): Promise<Approval> => {
-    const { approvals } = await as(fixture.userId).approvals.list({ workspace: fixture.slug });
+  const newestApproved = async (): Promise<Approval> => {
+    const { approvals } = await as(fixture.userId).approvals.list({
+      status: "approved",
+      workspace: fixture.slug,
+    });
     const [newest] = approvals;
-    assert.ok(newest, "an approval");
+    assert.ok(newest, "an approved one");
     return newest;
   };
 
@@ -112,7 +115,7 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
 
     const renamed = await rename(key.principal, "Second");
     assert.equal(renamed.workspace.name, "Second", "it ran without waiting");
-    const recorded = await newestApproval();
+    const recorded = await newestApproved();
     assert.ok(recorded.status === "approved", recorded.status);
     assert.deepEqual(
       [recorded.byAllowance, recorded.decidedByName, recorded.summary, recorded.run],
@@ -148,7 +151,7 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
     await alwaysAllowed(revoking("No such key"));
     const message = 'No API key named "Still no such key" in this workspace.';
     await assert.rejects(revoking("Still no such key"), { code: "NOT_FOUND", message });
-    const recorded = await newestApproval();
+    const recorded = await newestApproved();
     assert.ok(recorded.status === "approved", recorded.status);
     assert.deepEqual(
       [recorded.byAllowance, recorded.run],
@@ -164,9 +167,9 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
       organizationId: fixture.organizationId,
       procedure: "workspace.rename",
     });
-    const newest = await newestApproval();
+    const newest = await newestApproved();
     await assert.rejects(rename(key.principal, "Beyond its scope"), { code: "FORBIDDEN" });
-    const stillNewest = await newestApproval();
+    const stillNewest = await newestApproved();
     assert.equal(stillNewest.id, newest.id, "nothing ran, nothing recorded");
   });
 

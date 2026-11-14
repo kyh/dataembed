@@ -15,7 +15,7 @@ import type {
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { isText, jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { SQL } from "@repo/db";
-import { and, eq, lte, not, or } from "@repo/db";
+import { and, desc, eq, gt, lte, or, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { pendingApproval } from "@repo/db/drizzle-schema";
 
@@ -420,13 +420,19 @@ const lapsed = (now: Date) => lte(pendingApproval.expiresAt, now);
 
 const stored = (status: ApprovalStatus) => eq(pendingApproval.status, status);
 
+const waiting = (now: Date) =>
+  sql<boolean>`(${stored("pending")} and ${gt(pendingApproval.expiresAt, now)})`;
+
 /** Each lists exactly the rows `approvalStateAt` reads as that status. */
 export const STATUS_FILTERS = {
   approved: () => stored("approved"),
   expired: (now: Date) => or(stored("expired"), and(stored("pending"), lapsed(now))),
-  pending: (now: Date) => and(stored("pending"), not(lapsed(now))),
+  pending: waiting,
   rejected: () => stored("rejected"),
 } satisfies Record<ApprovalStatus, (now: Date) => SQL | undefined>;
+
+/** Orders the approvals someone still has to decide before the rest. */
+export const waitingFirst = (now: Date) => desc(waiting(now));
 
 /** Stores what a lapsed pending approval already reads as. */
 export const expireApprovals = async ({

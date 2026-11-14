@@ -454,6 +454,11 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
         storedExpired: "expired",
       },
     );
+    const firstDecided = approvals.findIndex((one) => one.status !== "pending");
+    assert.ok(
+      approvals.slice(firstDecided).every((one) => one.status !== "pending"),
+      "the ones waiting lead the list, however old",
+    );
     for (const status of APPROVAL_STATUSES) {
       const filtered = await client.approvals.list({ status, workspace: fixture.slug });
       assert.deepEqual(

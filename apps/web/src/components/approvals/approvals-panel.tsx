@@ -50,8 +50,8 @@ const useResponding = (): ReadonlyMap<string, Decision> => {
 };
 
 /**
- * The changes agents asked for that can't be undone, newest first: waiting for an owner or admin,
- * or decided. Allowing one runs it at once, as the agent that asked; always allowing it also lets
+ * The changes agents asked for that can't be undone: those waiting for an owner or admin first,
+ * then the decided, newest first. Allowing one runs it at once, as the agent that asked; always allowing it also lets
  * that agent make the same call from then on without asking.
  */
 export const ApprovalsPanel = () => {

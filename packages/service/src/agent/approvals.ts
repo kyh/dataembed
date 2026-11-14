@@ -34,6 +34,7 @@ import {
   requesterRefusal,
   SESSION_ENDED,
   STATUS_FILTERS,
+  waitingFirst,
 } from "./approval-state";
 import { agentSessionPrincipal } from "./session-principal";
 
@@ -142,7 +143,7 @@ export const listApprovals = async (workspace: WorkspaceContext, status?: Approv
         status === undefined ? undefined : STATUS_FILTERS[status](now),
       ),
     )
-    .orderBy(desc(pendingApproval.createdAt), desc(pendingApproval.id))
+    .orderBy(waitingFirst(now), desc(pendingApproval.createdAt), desc(pendingApproval.id))
     .limit(LIST_LIMIT);
   const gone = await askersGone(rows, now);
   return {
