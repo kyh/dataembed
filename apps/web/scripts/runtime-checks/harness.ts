@@ -14,8 +14,8 @@ import { membershipOf } from "../mcp-e2e/shapes";
 const ACTION_TIMEOUT_MS = 30_000;
 const EVENTUALLY_TIMEOUT_MS = 30_000;
 const STAYS_ABSENT_MS = 500;
-/** A call goes out just after the click that makes it, not with it. */
-const CALL_STARTS_MS = 100;
+/** Quiet this long, as Playwright's `networkidle` counts it: a call goes out just after its click. */
+const NETWORK_QUIET_MS = 500;
 
 export const DESKTOP = { height: 800, width: 1280 };
 export const PHONE = { height: 844, width: 390 };
@@ -114,28 +114,34 @@ export const eventually = async (
   }
 };
 
-const apiCalls = new WeakMap<Page, Set<Request>>();
+/** A docked copilot's thread stays open as long as its panel: it is never done. */
+const STREAMS = new Set(["/api/orpc/agent/threadEvents"]);
 
-const watchApiCalls = (page: Page) => {
-  const calls = new Set<Request>();
-  apiCalls.set(page, calls);
+const inFlight = new WeakMap<Page, Set<Request>>();
+
+const watchRequests = (page: Page) => {
+  const requests = new Set<Request>();
+  inFlight.set(page, requests);
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname.startsWith("/api/orpc/")) {
-      calls.add(request);
+    if (!STREAMS.has(new URL(request.url()).pathname)) {
+      requests.add(request);
     }
   });
-  page.on("requestfinished", (request) => calls.delete(request));
-  page.on("requestfailed", (request) => calls.delete(request));
-  // A call its document took with it reports neither.
-  page.on("domcontentloaded", () => calls.clear());
+  page.on("requestfinished", (request) => requests.delete(request));
+  page.on("requestfailed", (request) => requests.delete(request));
+  // A request its document took with it reports neither.
+  page.on("domcontentloaded", () => requests.clear());
 };
 
-/** Not `networkidle`: it fires once per load, so it says nothing of a call made since. */
+/**
+ * Not `networkidle`: it fires once per load, so it says nothing of a call made since, and a
+ * stream held open from the first load means it never fires at all.
+ */
 export const settled = async (page: Page) => {
-  await page.waitForLoadState("networkidle");
+  await page.waitForLoadState("load");
   await eventually(async () => {
-    await setTimeout(CALL_STARTS_MS, 0);
-    assert.equal(apiCalls.get(page)?.size, 0, "the page's API calls are done");
+    await setTimeout(NETWORK_QUIET_MS, 0);
+    assert.equal(inFlight.get(page)?.size, 0, "the page's requests are done");
   });
 };
 
@@ -162,7 +168,7 @@ export const open = async (
   context.setDefaultTimeout(ACTION_TIMEOUT_MS);
   watch(run, context);
   const page = await context.newPage();
-  watchApiCalls(page);
+  watchRequests(page);
   await page.setViewportSize(viewport);
   const session: Session = { close: () => context.close(), context, page };
   run.sessions.push(session);
