@@ -1,7 +1,8 @@
 "use client";
 
-import { use, useState } from "react";
+import { use } from "react";
 import Link from "next/link";
+import { useMutation } from "@tanstack/react-query";
 import {
   ChevronsUpDownIcon,
   LogOutIcon,
@@ -36,14 +37,6 @@ interface UserMenuProps {
   name: string;
 }
 
-const signOutAndLeave = async () => {
-  try {
-    await authClient.signOut();
-  } finally {
-    window.location.assign("/");
-  }
-};
-
 const THEMES = [
   { icon: SunIcon, label: "Light", value: "light" },
   { icon: MoonIcon, label: "Dark", value: "dark" },
@@ -55,16 +48,19 @@ const THEMES = [
  * Settings is always here, so a sidebar whose Settings section is hidden still reaches them.
  */
 export const UserMenu = ({ email, name }: UserMenuProps) => {
-  const [signingOut, setSigningOut] = useState(false);
+  const signOut = useMutation({
+    mutationFn: () => authClient.signOut({ fetchOptions: { throw: true } }),
+    // A page load, not a client navigation: the caches hold the account's data.
+    onSuccess: () => {
+      window.location.assign("/");
+    },
+  });
+  // Stays busy after success: the browser is leaving.
+  const signingOut = signOut.isPending || signOut.isSuccess;
   const { setTheme, theme } = useTheme();
   const workspace = useWorkspaceSlug();
   const onNavigate = use(SidebarNavigate);
   const initial = initialOf(name.trim() || email);
-
-  const handleSignOut = async () => {
-    setSigningOut(true);
-    await signOutAndLeave();
-  };
 
   return (
     <DropdownMenu>
@@ -107,7 +103,7 @@ export const UserMenu = ({ email, name }: UserMenuProps) => {
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={signingOut} onClick={handleSignOut}>
+        <DropdownMenuItem disabled={signingOut} onClick={() => signOut.mutate()}>
           <LogOutIcon />
           {signingOut ? "Signing out…" : "Sign out"}
         </DropdownMenuItem>

@@ -73,10 +73,8 @@ const AcceptInvitation = ({ invitation }: { invitation: InvitationDetails }) => 
  */
 const WrongAccount = ({ email, invitation }: { email: string; invitation: InvitationDetails }) => {
   const switchAccount = useMutation({
-    mutationFn: async () => {
-      await authClient.signOut();
-    },
-    onSettled: () => {
+    mutationFn: () => authClient.signOut({ fetchOptions: { throw: true } }),
+    onSuccess: () => {
       window.location.assign(authPageHref("/auth/login", invitationPath(invitation.id)));
     },
   });

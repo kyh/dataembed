@@ -4,19 +4,25 @@ import { useMutation } from "@tanstack/react-query";
 import { z } from "zod";
 
 import { authClient } from "@/auth/auth-client";
+import { authRefusalOf } from "@/auth/auth-refusal";
 import { usePageRestored } from "@/hooks/use-page-restored";
-
-/** A refused OAuth step, as better-auth's client hands it over (its body's fields included). */
-interface OAuthStepError {
-  message?: string | undefined;
-}
+import { showError } from "@/lib/show-error";
 
 /** The provider's own description of a refusal, in the body of its answer. */
 const describedSchema = z.object({ error_description: z.string().min(1) });
 
-const oauthErrorMessage = (error: OAuthStepError) =>
-  describedSchema.safeParse(error).data?.error_description ??
-  (error.message || "That didn't work. Start again from the app you're connecting.");
+/** A refused step in the provider's words; an answer that never came, as any failed call. */
+const oauthProblem = (error: Error) => {
+  const refusal = authRefusalOf(error);
+  if (refusal === null) {
+    return error;
+  }
+  return (
+    describedSchema.safeParse(refusal.body).data?.error_description ??
+    refusal.message ??
+    "That didn't work. Start again from the app you're connecting."
+  );
+};
 
 /** What a person answers on an OAuth page: each leaves it, back to the app or on to the next step. */
 export type OAuthAnswer =
@@ -27,10 +33,7 @@ export type OAuthAnswer =
 
 const consent = async (answer: { accept: true; scope: string } | { accept: false }) => {
   // better-auth's client follows the provider's answer back to the app.
-  const { error } = await authClient.oauth2.consent(answer);
-  if (error) {
-    throw new Error(oauthErrorMessage(error));
-  }
+  await authClient.oauth2.consent({ ...answer, fetchOptions: { throw: true } });
 };
 
 const send = (answer: OAuthAnswer): Promise<void> => {
@@ -57,7 +60,11 @@ const send = (answer: OAuthAnswer): Promise<void> => {
  * back from the back/forward cache. No mutation key: an answer changes no read.
  */
 export const useOAuthAnswer = () => {
-  const answer = useMutation({ mutationFn: send });
+  const answer = useMutation({
+    meta: { errorToast: false },
+    mutationFn: send,
+    onError: (error) => showError(oauthProblem(error)),
+  });
   usePageRestored(answer.reset);
   const sending = answer.isPending || answer.isSuccess ? (answer.variables?.kind ?? null) : null;
   return { send: answer.mutate, sending };
