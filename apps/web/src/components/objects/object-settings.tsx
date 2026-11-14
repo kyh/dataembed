@@ -32,7 +32,7 @@ import {
   objectSettingsHref,
   settingsHref,
 } from "@repo/contract/workspace/workspace-paths";
-import type { ObjectIconName } from "@repo/contract/icon";
+import { objectIconSchema } from "@repo/contract/icon";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -63,8 +63,8 @@ const singularName = contractRule(updateObjectInput.shape.labelSingular, "Enter 
 
 interface ObjectDraft {
   description: string;
-  /** An icon picked here; until then the form shows the stored one. */
-  icon: ObjectIconName | undefined;
+  /** The stored icon may be one objects can no longer pick: shown, sent only once another is picked. */
+  icon: string;
   labelAttributeId: string | null;
   plural: string;
   singular: string;
@@ -72,24 +72,41 @@ interface ObjectDraft {
 
 const draftOf = (object: CrmObject): ObjectDraft => ({
   description: object.description ?? "",
-  icon: undefined,
+  icon: object.icon,
   labelAttributeId: object.labelAttributeId,
   plural: object.labelPlural,
   singular: object.labelSingular,
 });
 
 /**
- * Its defaults are the object as the page last read it: a form nobody typed in follows them, and
- * one with edits keeps them whatever else changes the object (the switch beside it, a table sync,
- * another person's save).
+ * The form's own fields as stored. It is keyed by them: it starts over when one changes (a save,
+ * an undo, another person's edit) and keeps its edits through anything else read again (the
+ * switch beside it, a table sync).
  */
+const draftKeyOf = (object: CrmObject) => JSON.stringify(draftOf(object));
+
+/** Only what the draft changes is sent: a save never writes back a value the form merely showed. */
+const changesOf = (draft: ObjectDraft, object: CrmObject) => {
+  const description = draft.description.trim() === "" ? null : draft.description.trim();
+  const plural = draft.plural.trim();
+  const singular = draft.singular.trim();
+  return {
+    description: description === object.description ? undefined : description,
+    icon: draft.icon === object.icon ? undefined : objectIconSchema.safeParse(draft.icon).data,
+    labelAttribute:
+      draft.labelAttributeId === object.labelAttributeId ? undefined : draft.labelAttributeId,
+    labelPlural: plural === object.labelPlural ? undefined : plural,
+    labelSingular: singular === object.labelSingular ? undefined : singular,
+  };
+};
+
 const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
   const id = useId();
   const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
   const router = useRouter();
   const offerUndo = useUndo();
-  // Pending until the page reads the saved object, which the form compares its fields with.
+  // Pending until the page reads the saved object, which starts the form over on it.
   const update = useMutation(
     orpc.objects.update.mutationOptions({
       // A name another tab or an agent took after the page read the names: once its
@@ -112,18 +129,9 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
     defaultValues: draftOf(object),
     onSubmit: ({ formApi, value }) => {
       update.mutate(
+        { ...changesOf(value, object), object: object.id, workspace },
         {
-          description: value.description.trim() === "" ? null : value.description.trim(),
-          icon: value.icon,
-          labelAttribute: value.labelAttributeId,
-          labelPlural: value.plural.trim(),
-          labelSingular: value.singular.trim(),
-          object: object.id,
-          workspace,
-        },
-        {
-          // What was stored, no longer this form's edits, so it follows the object again. The
-          // defaults stay the page's: a reset to its own would be undone by the next render.
+          // What was stored, should the page not read it back: the form then still shows it.
           onSuccess: ({ object: saved }) => {
             formApi.reset(draftOf(saved), { keepDefaultValues: true });
           },
@@ -167,10 +175,8 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
                     <form.Field name="icon">
                       {(iconField) => (
                         <IconPicker
-                          value={iconField.state.value ?? object.icon}
-                          onChange={(icon) =>
-                            iconField.handleChange(icon === object.icon ? undefined : icon)
-                          }
+                          value={iconField.state.value}
+                          onChange={(icon) => iconField.handleChange(icon)}
                         />
                       )}
                     </form.Field>
@@ -401,7 +407,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
       {!maySetKey && object.primaryKey === null ? (
         <AdminOnlyNote>{keylessMessage(object)}</AdminOnlyNote>
       ) : null}
-      <GeneralForm object={object} attributes={attributes} />
+      <GeneralForm key={draftKeyOf(object)} object={object} attributes={attributes} />
       {mayHide ? <VisibilityForm object={object} /> : null}
       <FieldsTable object={object} attributes={attributes} />
       {!mayDeleteFields &&
