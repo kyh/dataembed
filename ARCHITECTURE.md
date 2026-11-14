@@ -55,8 +55,8 @@ fails when a second push would change anything.
 - `object`, `attribute`: a table and its columns, with keys, capabilities, `drift`, `is_hidden`,
   a field `type` and `config`.
 - `view` (a name and a place) and `layer` (everything layered).
-- `activity`; `agent_session` and `pending_approval`; `plugin_installation` (on or off, and
-  settings); `api_key_issuer` (a key's scope, creator and issuer); `waitlist`.
+- `activity`; `agent_session`, `pending_approval` and `approval_allowance`; `plugin_installation`
+  (on or off, and settings); `api_key_issuer` (a key's scope, creator and issuer); `waitlist`.
 - better-auth's (`packages/db/src/drizzle-schema-auth.ts`): users, sessions, organizations,
   members, invitations, `rate_limit`, `apikey` (the api-key plugin's, sha256 only), the `oauth_*`
   tables.
@@ -108,7 +108,8 @@ request): a person must be a member; a key, app or agent session acts only in it
 The context holds the actor, the acted-for person, their role now, and a scope: the credential's,
 capped by the role's ceiling (members write, owners and admins admin).
 `workspace/procedure-access.ts` checks callers, role, then scope, each refusal saying what fixes
-it. Last, `holdForApproval` holds an irreversible call by anything but a session (see Approvals).
+it. Last, `holdForApproval` holds an irreversible call by anything but a session, unless an
+allowance lets it run (see Approvals).
 A credential acts only while its person stands (`workspace/standing.ts`): a suspension pauses it,
 leaving ends it. A key is better-auth's api-key plugin's, on an instance never mounted
 (`auth/api-keys.ts`), so only `apiKeys.*` makes, lists and revokes one; `api_key_issuer` holds what
@@ -309,7 +310,13 @@ In `packages/service/src/agent`:
   row as one status: pending, expired, rejected, or approved with its run (running, succeeded,
   failed or unknown). A card names what a call hits when it's asked (a record delete's records by
   label, sealed like the input) and what its run came to (`approval-describers.ts`), and offers
-  approve only while the asker can still act.
+  approve only while the asker can still act. Approving with `always` also writes an
+  `approval_allowance` for that asker and procedure (`approval-allowances.ts`), keyed by exactly
+  one of its agent session, API key or OAuth consent, so it goes when they do (composite
+  foreign keys, cascading). While it stands, the asker's call to that procedure runs at once, as
+  its own call past every other check, and is recorded as an approved row with `by_allowance`,
+  `decided_by` naming who allowed it. Settings lists a key's or app's allowances on its row, where
+  an admin revokes one (`approvals.revokeAllowance`); a thread's end with it.
 
 **MCP** (`mcp/server.ts`) lists the tools the credential's role and scope allow
 (`agent-tools/registry.ts`), with instructions written for it (`mcp/instructions.ts`). A call runs

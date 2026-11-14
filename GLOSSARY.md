@@ -46,8 +46,14 @@ AI work a person starts from a plugin action, which then runs on its own within 
 _Avoid_: run, task, session
 
 **Approval**:
-An irreversible call from anything but a person's own session, held until an admin decides it.
+An irreversible call from anything but a person's own session, held until an admin decides it, or
+run at once under an allowance.
 _Avoid_: request, confirmation
+
+**Allowance**:
+An admin's standing answer for one agent and one tool: its later calls run at once, until its
+thread or job ends or the allowance is revoked.
+_Avoid_: permission, rule, auto-approve
 
 ### Plugins
 

@@ -92,7 +92,9 @@ session (eve's caller, in process: only its own workspace, checked against its l
 held there (`agent/approval-requests.ts`): a sealed `pending_approval` row and a
 `PENDING_APPROVAL` error; `approvals.approve` (any admin) replays it as the asker through
 `feature-routers.ts`, and only the asker (the key, the grant, or the very agent session) reads
-what it answered.
+what it answered. With `always` it also writes an `approval_allowance` (that asker, that
+procedure): the asker's later calls to it run at once, as its own call, recorded as approved rows
+(`by_allowance`).
 
 Every page of a workspace sits below its slug (`apps/web/src/app/(app)/[workspace]`): links are
 built with the slug (`@repo/contract/workspace/workspace-paths`), and every call passes it
@@ -294,6 +296,8 @@ Each is a choice a change could quietly undo, then why it stands.
   including the one before; a new key starts at write, enough for an agent's everyday work.
 - **Undo first, approve what can't be undone.** Reversible writes run at once with Undo; an
   `irreversible` call from anything but a person's session waits for any admin: one gate for all.
+  An admin may allow one requester one tool for good (a thread or job: until it ends; a key or
+  app: until revoked), and its calls still pass that gate, logged as approvals it ran.
 - **Parity by construction.** `callers: "agents"` makes a procedure an MCP and copilot tool, both
   built from the one agent catalog: no hand-written tool can drift from the contract.
 - **AI only through eve, its models through the AI Gateway.** One agent runs every AI job, on any

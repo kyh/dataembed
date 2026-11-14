@@ -28,10 +28,12 @@ Long work runs unattended as a **job** with its own budget: **Fill with AI** fil
 A change that can't be undone (deleting records, fields, plugins or a data source, a schema change, an object's key, a connection, API keys, the team, the workspace's name) doesn't run when an agent calls it, whichever agent and whatever its scope. It's held:
 
 - the call fails with `PENDING_APPROVAL` (HTTP 403) and an approval id, summary and expiry;
-- any **owner or admin** approves or rejects it: in **Settings → AI & agents → Approvals** (the sidebar counts those waiting), or with **Approve and run** / **Reject** on the copilot's card;
-- its card names what it would hit (a record delete names the records); one whose agent can no longer act (a revoked key, an ended session) can't be approved;
-- once approved, it runs **as the agent that asked**; only that agent reads what it answered (`approvals_get`), and everyone sees what it came to ("Deleted 2 records.");
+- any **owner or admin** answers it in one click, **Allow once**, **Always allow** or **Deny**: in **Settings → AI & agents → Approvals** (the sidebar counts those waiting), or on the copilot's card;
+- its card names what it would hit (a record delete names the records); one whose agent can no longer act (a revoked key, an ended session) can't be allowed;
+- once allowed, it runs **as the agent that asked**; only that agent reads what it answered (`approvals_get`), and everyone sees what it came to ("Deleted 2 records.");
 - unanswered, it expires after 24 hours.
+
+**Always allow** also lets that agent make that same call again without asking: a copilot thread or a job until it ends, an API key or a connected app until an owner or admin revokes it, on the key's or the app's row in **Settings → AI & agents**. Each such call runs at once, never beyond the agent's own scope, and shows in Approvals as allowed.
 
 A person signed in does these themselves, after a confirmation, without an approval.
 
