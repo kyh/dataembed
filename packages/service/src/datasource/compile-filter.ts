@@ -546,10 +546,14 @@ export const compileFilter = (
   );
 };
 
+/** Text to find with no column to find it in matches nothing, never every row. */
 export const compileSearch = (context: FilterContext, search: ListQuery["search"]) => {
   const text = search?.text.trim() ?? "";
-  if (!search || text === "" || search.columns.length === 0) {
+  if (!search || text === "") {
     return null;
+  }
+  if (search.columns.length === 0) {
+    return "FALSE";
   }
   if (text.length > MAX_SEARCH_LENGTH) {
     throw validationError(`Search text is too long (max ${MAX_SEARCH_LENGTH} characters).`);

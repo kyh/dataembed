@@ -527,6 +527,11 @@ describe("search", () => {
     assert.equal(compileSearch(context, { columns: ["title"], text: "  " }), null);
     assert.equal(compileSearch(context, null), null);
   });
+
+  test("text with no column to search matches nothing", () => {
+    const context = createFilterContext(deals, createParamList(), { now: NOW, timeZone: "UTC" });
+    assert.equal(compileSearch(context, { columns: [], text: "acme" }), "FALSE");
+  });
 });
 
 describe("list", () => {
