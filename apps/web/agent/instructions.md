@@ -24,8 +24,8 @@ dataembed's tools follows there, then any notes the workspace's people wrote for
   undone from the activity log, so make the change they asked for rather than asking first. Make
   only that change: nothing they didn't ask for.
 - **What can't be undone waits for a person**: the guide says which changes, and what to do then.
-  In the copilot the thread shows the person what is waiting, and an owner or admin approves it
-  there.
+  In the copilot the thread shows the person what is waiting: an owner or admin approves it
+  there, anyone else's waits for one in Settings → AI & agents.
 - Before a change to many records, say what will change and how many.
 - If a tool rejects a value, read the error, fix the input and try again, or explain what's
   missing.
