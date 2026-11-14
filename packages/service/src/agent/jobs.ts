@@ -210,7 +210,7 @@ export const startJob = async (
       : await requireObjectRow(db, initiator.organizationId, request.objectId);
   const total = request.total ?? null;
   const person = await db.query.user.findFirst({ columns: { name: true }, where: { id: userId } });
-  const row = await launchSession(live, initiator, {
+  const { row } = await launchSession(live, initiator, {
     message: request.task,
     principal: { kind: "person", scope: initiator.scope, userId },
     values: {

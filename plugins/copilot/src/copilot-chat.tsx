@@ -25,6 +25,7 @@ import { CopilotError } from "./copilot-error";
 import { CopilotWelcome } from "./copilot-welcome";
 import { ThreadConversation } from "./thread-conversation";
 import { ThreadList } from "./thread-list";
+import type { SentMessage } from "./thread-state";
 
 /** Where the thread last open in `workspace` is remembered: each has its own threads. */
 const threadKeyOf = (workspace: string) => `dataembed:copilot-thread:${workspace}`;
@@ -78,7 +79,7 @@ const NewThread = ({
   unavailable,
 }: {
   composerRef: Ref<HTMLTextAreaElement>;
-  onStarted: (thread: AgentThread) => void;
+  onStarted: (thread: AgentThread, first: SentMessage) => void;
   unavailable: string | null;
 }) => {
   const { orpc, slug } = useHost();
@@ -86,7 +87,8 @@ const NewThread = ({
   const starting = useMutation(
     orpc.agent.start.mutationOptions({
       meta: { errorToast: false },
-      onSuccess: ({ thread }) => onStarted(thread),
+      onSuccess: ({ messageId, thread }, { message }) =>
+        onStarted(thread, { messageId, text: message }),
     }),
   );
   const start = (message: string, context: JsonObject) => {
@@ -129,7 +131,7 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
   const { orpc, slug } = useHost();
   const [view, setView] = useState<"chat" | "history">("chat");
   const [activeId, setActiveId] = useState<string | null>(() => readStored(threadKeyOf(slug)));
-  const [started, setStarted] = useState<AgentThread | null>(null);
+  const [started, setStarted] = useState<{ first: SentMessage; thread: AgentThread } | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   // The host's side-panel shortcut, which closes the copilot docked there.
   const closeHint = useModKeyHint("j");
@@ -138,9 +140,10 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
   );
 
   const listed = threads.kind === "ready" ? threads.data.threads : [];
-  // A thread just started shows before the list refetches with it.
-  const active =
-    listed.find((thread) => thread.id === activeId) ?? (started?.id === activeId ? started : null);
+  // A thread just started shows before the list refetches with it, and with its first message
+  // before its history brings it.
+  const startedActive = started?.thread.id === activeId ? started : null;
+  const active = listed.find((thread) => thread.id === activeId) ?? startedActive?.thread ?? null;
 
   const openThread = (threadId: string | null) => {
     setActiveId(threadId);
@@ -154,6 +157,7 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
         <ThreadConversation
           key={active.id}
           composerRef={composer}
+          first={startedActive?.first ?? null}
           thread={active}
           onNew={() => openThread(null)}
         />
@@ -173,8 +177,8 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
         key={activeId}
         composerRef={composer}
         unavailable={threads.data.unavailable}
-        onStarted={(thread) => {
-          setStarted(thread);
+        onStarted={(thread, first) => {
+          setStarted({ first, thread });
           openThread(thread.id);
         }}
       />

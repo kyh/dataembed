@@ -100,7 +100,7 @@ describe("the relay", { skip: dbSuiteSkip }, () => {
   let runtime: AgentRuntime;
 
   const started = async (message = "Hi") => {
-    const thread = await startThread(runtime, fixture.workspace, { message });
+    const { thread } = await startThread(runtime, fixture.workspace, { message });
     return thread.id;
   };
 

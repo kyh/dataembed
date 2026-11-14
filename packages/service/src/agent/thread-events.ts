@@ -32,6 +32,9 @@ export interface ThreadPosition {
 
 export const cursorOf = ({ index, line, session }: ThreadPosition) => `${session}.${line}.${index}`;
 
+/** One of eve's own ids (a delivery, a part, a call) as the thread's events carry it. */
+export const threadEntityId = (session: number, eveId: string) => `${session}:${eveId}`;
+
 const CURSOR = /^(?<session>\d{1,9})\.(?<line>\d{1,9})\.(?<index>\d{1,9})$/u;
 
 /** Null for anything else: a browser's id from before, or none. */
@@ -144,7 +147,7 @@ export const recordedThreadEvent = (
   at: ThreadPosition,
 ): ThreadEvent | null => {
   const id = cursorOf(at);
-  const own = (entityId: string) => `${at.session}:${entityId}`;
+  const own = (eveId: string) => threadEntityId(at.session, eveId);
   switch (fact.type) {
     case "delivery.consumed": {
       const text = fact.data.parts.flatMap((part) => (part.kind === "text" ? [part.text] : []));
@@ -210,7 +213,7 @@ export const textStreamer = (session: number) => {
       return [];
     }
     const { delta, kind, partId } = event.data;
-    const messageId = `${session}:${partId}`;
+    const messageId = threadEntityId(session, partId);
     if (kind === "text") {
       streaming.add(partId);
       return [

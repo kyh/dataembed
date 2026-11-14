@@ -3,10 +3,11 @@ import type {
   ThreadStopReason,
   ThreadToolRunner,
 } from "@repo/contract/agent/thread-event-schema";
+import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 
 // The copilot panel's one view machine: the relay's events, its connection and the person's own
-// send fold into one state, and `threadPhase` alone decides what that state means for the panel
+// sends fold into one state, and `threadPhase` alone decides what that state means for the panel
 // (which of lost, opening and the turn wins). Folding an event again changes nothing, since
 // a reconnect may resend some, and the agent's message replaces the text its deltas built. A reply
 // streams only from a start seen on this connection: a reconnect replays no delta, so a reply begun
@@ -49,30 +50,86 @@ export type Turn =
 /** `opening` until the history is replayed; `lost` once the browser stopped trying. */
 export type Stream = "opening" | "live" | "reconnecting" | "lost";
 
-/** The person's message until the stream echoes it, which may come before or after the send. */
-export type Outbox =
-  | { kind: "empty" }
-  | { kind: "sending"; text: string }
-  | { kind: "failed"; message: string; text: string };
+/**
+ * A message the person sent that the stream hasn't shown yet. `key` is the panel's own name for
+ * it; the server names the message when it takes it, and the stream shows it under that id, before
+ * or after the send answers. Words never match one to the other: the same ones are sent twice.
+ * So a person's message the stream shows while a send is still on its way waits (`held`) for that
+ * send's answer, which says whether it is that message: it never shows twice.
+ */
+export type Outgoing =
+  /** On its way; `context` is the page it was written on, kept for sending it again. */
+  | { context: JsonObject; key: string; kind: "sending"; text: string }
+  /** Taken as message `messageId`: it leaves once the stream shows that message. */
+  | { key: string; kind: "accepted"; messageId: string; text: string }
+  | { context: JsonObject; key: string; kind: "failed"; message: string; text: string };
 
 export interface ThreadState {
   /** The last failure the platform gave up on; cleared once the agent works again. */
   error: string | null;
+  /**
+   * The stream's events from a person's message that a send on its way may be, in order: folded
+   * once that send is answered.
+   */
+  held: readonly ThreadEvent[];
   items: readonly ThreadItem[];
-  outbox: Outbox;
+  /** In the order sent. */
+  outbox: readonly Outgoing[];
   stream: Stream;
   turn: Turn;
 }
 
-const EMPTY_OUTBOX: Outbox = { kind: "empty" };
-
 export const EMPTY_THREAD: ThreadState = {
   error: null,
+  held: [],
   items: [],
-  outbox: EMPTY_OUTBOX,
+  outbox: [],
   stream: "opening",
   turn: { kind: "unknown" },
 };
+
+/** What `agent.sendMessage` takes of a message, as its input schema types it. */
+interface SentInput {
+  context?: unknown;
+  message: string;
+}
+
+let sends = 0;
+
+/**
+ * What a send does to the outbox, as the options of its mutation. `onMutate` names the send and
+ * answers that key, which the same send's answer or failure is given back: so each finds its own
+ * message however many are on their way.
+ */
+export const sendLifecycle = (dispatch: (action: ThreadAction) => void) => ({
+  onError: (error: Error, _sent: SentInput, key: string | undefined) => {
+    if (key !== undefined) {
+      dispatch({ key, kind: "sendFailed", message: error.message });
+    }
+  },
+  onMutate: ({ context, message }: SentInput) => {
+    sends += 1;
+    const key = `send-${sends}`;
+    const page = jsonObjectSchema.safeParse(context).data ?? {};
+    dispatch({ context: page, key, kind: "send", text: message });
+    return key;
+  },
+  onSuccess: ({ messageId }: { messageId: string }, _sent: SentInput, key: string) => {
+    dispatch({ key, kind: "sent", messageId });
+  },
+});
+
+/** A thread's first message as its start answered it. */
+export interface SentMessage {
+  messageId: string;
+  text: string;
+}
+
+/** A thread opened right after its start shows that message until its history brings it. */
+export const threadStartedWith = (first: SentMessage | null): ThreadState =>
+  first === null
+    ? EMPTY_THREAD
+    : { ...EMPTY_THREAD, outbox: [{ ...first, key: first.messageId, kind: "accepted" }] };
 
 export type ThreadAction =
   | ThreadEvent
@@ -80,8 +137,12 @@ export type ThreadAction =
   | { kind: "caughtUp" }
   | { kind: "streamError"; retrying: boolean }
   | { kind: "reopen" }
-  | { kind: "send"; text: string }
-  | { kind: "sendFailed"; message: string };
+  | { context: JsonObject; key: string; kind: "send"; text: string }
+  /** The server took it as message `messageId`. */
+  | { key: string; kind: "sent"; messageId: string }
+  | { key: string; kind: "sendFailed"; message: string }
+  /** A failed message leaves the outbox: it is sent anew, under another key. */
+  | { key: string; kind: "discard" };
 
 export type ThreadPhase =
   | { kind: "opening" }
@@ -205,15 +266,13 @@ const withMessage = (
     streaming: null,
     text: event.text,
   };
-  if (state.items.some((item) => item.id === event.id)) {
-    return { ...state, items: replaced(state.items, event.id, () => message) };
-  }
-  const echoed =
-    event.role === "person" && state.outbox.kind !== "empty" && state.outbox.text === event.text;
+  const shown = state.items.some((item) => item.id === event.id);
   return {
     ...state,
-    items: [...state.items, message],
-    outbox: echoed ? EMPTY_OUTBOX : state.outbox,
+    items: shown ? replaced(state.items, event.id, () => message) : [...state.items, message],
+    outbox: state.outbox.filter(
+      (outgoing) => outgoing.kind !== "accepted" || outgoing.messageId !== event.id,
+    ),
   };
 };
 
@@ -234,32 +293,75 @@ const withToolUse = (
   return { ...state, items: [...state.items, { call, id: event.id, kind: "tool" }] };
 };
 
-export const threadReducer = (state: ThreadState, action: ThreadAction): ThreadState => {
-  switch (action.kind) {
+const withEvent = (state: ThreadState, event: ThreadEvent): ThreadState => {
+  switch (event.kind) {
     case "message": {
-      return withMessage(state, action);
+      return withMessage(state, event);
     }
     case "textStart": {
-      return withStart(state, action.messageId);
+      return withStart(state, event.messageId);
     }
     case "textDelta": {
-      return withDelta(state, action);
+      return withDelta(state, event);
     }
     case "toolUse": {
-      return withToolUse(state, action);
+      return withToolUse(state, event);
     }
     case "toolResult": {
-      return withCall(state, action.toolUseId, (call) => ({
+      return withCall(state, event.toolUseId, (call) => ({
         ...call,
-        step: stepAfter(call.step, action),
+        step: stepAfter(call.step, event),
       }));
     }
     case "status": {
-      return withStatus(state, action);
+      return withStatus(state, event);
     }
     case "error": {
-      return action.retrying ? state : { ...state, error: action.message };
+      return event.retrying ? state : { ...state, error: event.message };
     }
+    default: {
+      throw event satisfies never;
+    }
+  }
+};
+
+/** Whether only a send's answer can tell if `event` is that send's message. */
+const mayBeOnItsWay = ({ items, outbox }: ThreadState, event: ThreadEvent) =>
+  event.kind === "message" &&
+  event.role === "person" &&
+  outbox.some((outgoing) => outgoing.kind === "sending") &&
+  !outbox.some((outgoing) => outgoing.kind === "accepted" && outgoing.messageId === event.id) &&
+  !items.some((item) => item.id === event.id);
+
+/** Events keep their order, so one behind a held message waits too. */
+const withStreamed = (state: ThreadState, event: ThreadEvent): ThreadState =>
+  state.held.length > 0 || mayBeOnItsWay(state, event)
+    ? { ...state, held: [...state.held, event] }
+    : withEvent(state, event);
+
+/** What waited folds, up to the next message another send still on its way may be. */
+const released = (state: ThreadState): ThreadState => {
+  const [next, ...rest] = state.held;
+  return next === undefined || mayBeOnItsWay(state, next)
+    ? state
+    : released({ ...withEvent(state, next), held: rest });
+};
+
+/** Its send answered or failed: the outbox says so, and what waited on the answer goes on. */
+const withAnswer = (
+  state: ThreadState,
+  key: string,
+  answered: (sending: Extract<Outgoing, { kind: "sending" }>) => Outgoing,
+): ThreadState =>
+  released({
+    ...state,
+    outbox: state.outbox.map((outgoing) =>
+      outgoing.key === key && outgoing.kind === "sending" ? answered(outgoing) : outgoing,
+    ),
+  });
+
+export const threadReducer = (state: ThreadState, action: ThreadAction): ThreadState => {
+  switch (action.kind) {
     case "caughtUp": {
       return { ...state, stream: "live" };
     }
@@ -271,15 +373,23 @@ export const threadReducer = (state: ThreadState, action: ThreadAction): ThreadS
       return { ...state, items: settled(state.items), stream: "opening" };
     }
     case "send": {
-      return { ...state, outbox: { kind: "sending", text: action.text } };
+      const { context, key, text } = action;
+      return { ...state, outbox: [...state.outbox, { context, key, kind: "sending", text }] };
+    }
+    case "sent": {
+      const { key, messageId } = action;
+      return withAnswer(state, key, ({ text }) => ({ key, kind: "accepted", messageId, text }));
     }
     case "sendFailed": {
-      return state.outbox.kind === "sending"
-        ? { ...state, outbox: { kind: "failed", message: action.message, text: state.outbox.text } }
-        : state;
+      const { key, message } = action;
+      return withAnswer(state, key, (sending) => ({ ...sending, kind: "failed", message }));
+    }
+    case "discard": {
+      const outbox = state.outbox.filter((outgoing) => outgoing.key !== action.key);
+      return released({ ...state, outbox });
     }
     default: {
-      throw action satisfies never;
+      return withStreamed(state, action);
     }
   }
 };

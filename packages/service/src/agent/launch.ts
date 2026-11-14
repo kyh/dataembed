@@ -38,7 +38,10 @@ const createEveSession = async (
   }
 };
 
-/** Answers the row as it started: running, or finished when a cancel or its turn came first. */
+/**
+ * Answers the row as it started (running, or finished when a cancel or its turn came first) and
+ * the delivery its first message is.
+ */
 export const launchSession = async (
   runtime: AgentRuntime,
   workspace: WorkspaceContext,
@@ -57,5 +60,6 @@ export const launchSession = async (
   if (!row) {
     throw new Error("The agent session wasn't created.");
   }
-  return markStarted(runtime, row, await createEveSession(runtime, row, message, pageContext));
+  const { deliveryId, sessionId } = await createEveSession(runtime, row, message, pageContext);
+  return { deliveryId, row: await markStarted(runtime, row, sessionId) };
 };

@@ -27,10 +27,10 @@ export const agentRouter = {
     threads: await listThreads(context.workspace),
     unavailable: agentUnavailableReason(),
   })),
-  sendMessage: inWorkspace.sendMessage.handler(async ({ context, input }) => ({
-    thread: await sendThreadMessage(deploymentAgentRuntime(), context.workspace, input),
-  })),
-  start: inWorkspace.start.handler(async ({ context, input }) => ({
-    thread: await startThread(deploymentAgentRuntime(), context.workspace, input),
-  })),
+  sendMessage: inWorkspace.sendMessage.handler(({ context, input }) =>
+    sendThreadMessage(deploymentAgentRuntime(), context.workspace, input),
+  ),
+  start: inWorkspace.start.handler(({ context, input }) =>
+    startThread(deploymentAgentRuntime(), context.workspace, input),
+  ),
 };

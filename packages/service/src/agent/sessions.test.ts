@@ -52,6 +52,14 @@ const codeOf = async (work: Promise<unknown>) => {
 
 const PAGE = { currentPage: { object: "companies", page: "object" } };
 
+/** The ids a thread's events give the person's messages, oldest first. */
+const personMessageIds = async (threadId: string) => {
+  const history = await threadHistory(threadId, null);
+  return history.flatMap(({ event }) =>
+    event.kind === "message" && event.role === "person" ? [event.id] : [],
+  );
+};
+
 const historyText = async (threadId: string) => {
   const history = await threadHistory(threadId, null);
   return history.flatMap(({ event }) =>
@@ -67,13 +75,13 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
   let afterResponse: () => Promise<void>;
 
   const startedRow = async (message = "Which companies are in Berlin?") => {
-    const thread = await startThread(runtime, fixture.workspace, {
+    const { messageId, thread } = await startThread(runtime, fixture.workspace, {
       context: PAGE,
       message,
     });
     const row = await agentSessionRow(thread.id);
     assert.ok(row?.eveSessionId, "the thread started");
-    return { ...row, eveSessionId: row.eveSessionId, thread };
+    return { ...row, eveSessionId: row.eveSessionId, messageId, thread };
   };
 
   before(async () => {
@@ -114,6 +122,11 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       "person: Which companies are in Berlin?",
       "agent: You said: Which companies are in Berlin?",
     ]);
+    assert.deepEqual(
+      await personMessageIds(row.id),
+      [row.messageId],
+      "the start names its message",
+    );
   });
 
   test("a start eve refuses leaves no thread", async () => {
@@ -134,12 +147,13 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       platform: {
         ...fake,
         createSession: async (caller, message) => {
-          made = await fake.createSession(caller, message);
+          const created = await fake.createSession(caller, message);
+          made = created.sessionId;
           await db
             .update(agentSession)
             .set({ deletedAt: new Date() })
             .where(eq(agentSession.id, caller.agentSessionId));
-          return made;
+          return created;
         },
       },
     };
@@ -164,13 +178,15 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("a message goes to the thread's eve session with the page", async () => {
+  test("a message goes to the thread's eve session with the page, and is named as its events name it", async () => {
     const row = await startedRow();
-    await sendThreadMessage(runtime, fixture.workspace, {
+    const sent = await sendThreadMessage(runtime, fixture.workspace, {
       context: PAGE,
       message: "And in Paris?",
       thread: row.id,
     });
+    assert.deepEqual(await personMessageIds(row.id), [row.messageId, sent.messageId]);
+    assert.notEqual(sent.messageId, row.messageId);
     assert.deepEqual(fake.session(row.eveSessionId).sent.at(-1), {
       pageContext: PAGE,
       text: "And in Paris?",
@@ -185,11 +201,13 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
   test("once its eve session ended, a message starts the next, and the history runs on", async () => {
     const row = await startedRow("First");
     await fake.expire(row.eveSessionId);
-    const thread = await sendThreadMessage(runtime, fixture.workspace, {
+    const second = await sendThreadMessage(runtime, fixture.workspace, {
       message: "Second",
       thread: row.id,
     });
-    assert.equal(thread.id, row.id);
+    assert.equal(second.thread.id, row.id);
+    assert.deepEqual(await personMessageIds(row.id), [row.messageId, second.messageId]);
+    assert.match(second.messageId, /^2:/u, "named in the session it went to");
     const rotated = await agentSessionRow(row.id);
     assert.equal(rotated?.eveSessionNumber, 2);
     assert.equal(rotated.eveSessionId, fake.sessionFor(row.id, 2));
@@ -209,7 +227,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     const unhooked = createFakeAgentPlatform();
     unhooked.respond((message, turnId) => replyLines(`Unseen: ${message.text}`, turnId));
     const quiet = deferredRuntime(unhooked).runtime;
-    const thread = await startThread(quiet, fixture.workspace, { message: "First" });
+    const { thread } = await startThread(quiet, fixture.workspace, { message: "First" });
     const row = await agentSessionRow(thread.id);
     assert.ok(row?.eveSessionId);
     assert.deepEqual(await historyText(row.id), []);
@@ -221,7 +239,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
   test("two messages racing to an ended eve session both reach the one next session", async () => {
     const row = await startedRow("First");
     await fake.expire(row.eveSessionId);
-    await Promise.all(
+    const racing = await Promise.all(
       ["Second", "Third"].map((message) =>
         sendThreadMessage(runtime, fixture.workspace, { message, thread: row.id }),
       ),
@@ -229,6 +247,12 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     const rotated = await agentSessionRow(row.id);
     assert.equal(rotated?.eveSessionNumber, 2);
     assert.equal(fake.sessionFor(row.id, 3), undefined);
+    const [, ...since] = await personMessageIds(row.id);
+    assert.deepEqual(
+      since.toSorted(),
+      racing.map(({ messageId }) => messageId).toSorted(),
+      "each is named as its own message",
+    );
     const sent = fake.session(rotated.eveSessionId ?? "").sent.map(({ text }) => text);
     assert.deepEqual(sent.toSorted(), ["Second", "Third"]);
   });

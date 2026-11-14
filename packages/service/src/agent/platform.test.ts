@@ -114,9 +114,12 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
   });
 
   test("creates its numbered session as its caller, with the page as client context", async (t) => {
-    const requests = stubEve(t, () => Response.json({ sessionId: "sess_1" }));
+    const requests = stubEve(t, () => receipt("sess_1"));
     const pageContext = { currentPage: { object: "companies", page: "object" } };
-    assert.equal(await platform.createSession(caller, { pageContext, text: "Hi" }), "sess_1");
+    assert.deepEqual(await platform.createSession(caller, { pageContext, text: "Hi" }), {
+      deliveryId: "dlv_1",
+      sessionId: "sess_1",
+    });
     await platform.createSession(
       { ...caller, eveSessionNumber: 2 },
       { pageContext: {}, text: "Hi" },
@@ -136,7 +139,11 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
   test("sends, cancels and ends only its own session, with that session's token", async (t) => {
     const requests = stubEve(t, () => receipt("sess_1"));
     const pageContext = { currentPage: { page: "home" } };
-    await platform.send(caller, "sess_1", { pageContext, text: "And next month?" });
+    assert.equal(
+      await platform.send(caller, "sess_1", { pageContext, text: "And next month?" }),
+      "dlv_1",
+      "a message is answered with its delivery's id",
+    );
     await platform.cancel(caller, "sess_1");
     assert.equal(await platform.end(caller, "sess_1"), "ended");
     assert.deepEqual(

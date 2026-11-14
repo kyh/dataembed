@@ -82,14 +82,23 @@ export const agentPlatformClientError = (cause: AgentPlatformError) => {
   }
 };
 
+/** A new eve session, and the delivery its first message is. */
+export interface AgentSessionCreated {
+  deliveryId: string;
+  sessionId: string;
+}
+
 export interface AgentPlatform {
   /**
    * Creates the caller's numbered eve session and starts its first turn. A retry answers the same
-   * eve session, never a second one.
+   * eve session and delivery, never a second one.
    */
-  createSession: (caller: AgentCaller, message: AgentMessage) => Promise<string>;
-  /** Steers a running turn, or starts the next one. */
-  send: (caller: AgentCaller, sessionId: string, message: AgentMessage) => Promise<void>;
+  createSession: (caller: AgentCaller, message: AgentMessage) => Promise<AgentSessionCreated>;
+  /**
+   * Steers a running turn, or starts the next one. Answers the message's delivery id: the one the
+   * session's stream records it as consumed under.
+   */
+  send: (caller: AgentCaller, sessionId: string, message: AgentMessage) => Promise<string>;
   /** Stops the running turn and the tasks it started; an idle session ignores it. */
   cancel: (caller: AgentCaller, sessionId: string) => Promise<void>;
   /** Retires the eve session for good, stopping whatever it runs: "gone" when it already was. */
@@ -168,7 +177,7 @@ const clientFor = (caller: AgentCaller, eveSessionId: string | null) =>
     headers: bypassHeaders(),
   });
 
-const createdSchema = z.object({ sessionId: z.string().min(1) });
+const createdSchema = z.object({ deliveryId: z.string().min(1), sessionId: z.string().min(1) });
 
 /**
  * eve ends every stream response after a minute, its lease, and its client then opens the next
@@ -204,7 +213,7 @@ export const deploymentAgentPlatform = (): AgentPlatform => ({
       if (!response.ok) {
         throw new ClientError(response.status, body, response.headers);
       }
-      return createdSchema.parse(JSON.parse(body)).sessionId;
+      return createdSchema.parse(JSON.parse(body));
     }),
 
   end: async (caller, sessionId) => {
@@ -223,7 +232,8 @@ export const deploymentAgentPlatform = (): AgentPlatform => ({
   send: (caller, sessionId, message) =>
     calling(async () => {
       const session = clientFor(caller, sessionId).sessions.attach(sessionId);
-      await session.send(message.text, pageContextOf(message));
+      const { deliveryId } = await session.send(message.text, pageContextOf(message));
+      return deliveryId;
     }),
 
   stream: (caller, sessionId, { follow = true, signal, startIndex = 0 } = {}) => ({

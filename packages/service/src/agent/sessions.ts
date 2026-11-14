@@ -22,6 +22,7 @@ import { requireCaller, requireRuntime } from "./runtime";
 import { sessionPluginOff } from "./session-principal";
 import { markRotated } from "./session-state";
 import { archiveEveSession } from "./thread-archive";
+import { threadEntityId } from "./thread-events";
 
 const MAX_TITLE_CHARS = 80;
 const MAX_THREADS_LISTED = 100;
@@ -34,6 +35,18 @@ const toThread = (row: AgentSessionRow): AgentThread => ({
 });
 
 export const THREAD_OUT_OF_BUDGET = "This thread has spent its budget. Start a new one.";
+
+/** A message as the thread took it: `messageId` is the id its events give it. */
+export interface SentThreadMessage {
+  messageId: string;
+  thread: AgentThread;
+}
+
+/** `row` is the thread as it runs the eve session the message's delivery went to. */
+const toSent = ({ deliveryId, row }: { deliveryId: string; row: AgentSessionRow }) => ({
+  messageId: threadEntityId(row.eveSessionNumber, deliveryId),
+  thread: toThread(row),
+});
 
 const platformFailure = (cause: unknown) =>
   cause instanceof AgentPlatformError ? agentPlatformClientError(cause) : cause;
@@ -69,9 +82,9 @@ export const startThread = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
   input: StartThreadInput,
-): Promise<AgentThread> => {
+): Promise<SentThreadMessage> => {
   const live = requireRuntime(runtime);
-  const row = await launchSession(live, workspace, {
+  const started = await launchSession(live, workspace, {
     message: input.message,
     pageContext: input.context,
     principal: { kind: "person", userId: workspace.userId },
@@ -81,7 +94,7 @@ export const startThread = async (
       title: displayName(input.message, MAX_TITLE_CHARS),
     },
   });
-  return toThread(row);
+  return toSent(started);
 };
 
 /** What the ended session recorded that its hooks didn't: a stranded one is still readable. */
@@ -111,28 +124,26 @@ const rotate = (platform: AgentPlatform, ended: AgentSessionRow, message: AgentM
       throw notFound("No such thread.");
     }
     if (row.eveSessionNumber !== ended.eveSessionNumber && row.eveSessionId !== null) {
-      await platform.send(requireCaller(row), row.eveSessionId, message);
-      return row;
+      const deliveryId = await platform.send(requireCaller(row), row.eveSessionId, message);
+      return { deliveryId, row };
     }
     if (row.eveSessionId !== null) {
       await archiveLeft(platform, row, row.eveSessionId);
     }
     const next = { ...row, eveSessionNumber: row.eveSessionNumber + 1 };
-    const rotated = await markRotated(
-      row,
-      await platform.createSession(requireCaller(next), message),
-    );
+    const { deliveryId, sessionId } = await platform.createSession(requireCaller(next), message);
+    const rotated = await markRotated(row, sessionId);
     if (rotated === null) {
       throw notFound("No such thread.");
     }
-    return rotated;
+    return { deliveryId, row: rotated };
   });
 
 const deliver = async (platform: AgentPlatform, row: AgentSessionRow, message: AgentMessage) => {
   if (row.eveSessionId !== null) {
     try {
-      await platform.send(requireCaller(row), row.eveSessionId, message);
-      return row;
+      const deliveryId = await platform.send(requireCaller(row), row.eveSessionId, message);
+      return { deliveryId, row };
     } catch (error) {
       if (!isSessionEnded(error)) {
         throw error;
@@ -146,7 +157,7 @@ export const sendThreadMessage = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
   input: SendThreadMessageInput,
-) => {
+): Promise<SentThreadMessage> => {
   const { platform } = requireRuntime(runtime);
   const row = await ownThread(workspace, input.thread);
   const pluginOff = await sessionPluginOff(row.organizationId, row.kind);
@@ -159,7 +170,7 @@ export const sendThreadMessage = async (
   const delivered = await throwingPlatformFailures(() =>
     deliver(platform, row, { pageContext: input.context, text: input.message }),
   );
-  return toThread(delivered);
+  return toSent(delivered);
 };
 
 /** An ended session has no turn to stop. */
