@@ -173,13 +173,17 @@ export type ActivityBody = z.infer<typeof activityBodySchema>;
 
 type ClearedKind = Extract<ActivityBody, { cleared: true }>["kind"];
 
+/** Total by type: a clearable kind left out would not compile, where it would keep its values forever. */
+// oxlint-disable-next-line sort-keys -- the order the index predicate lists the kinds in
+const CLEARED_KINDS: Record<ClearedKind, true> = {
+  record_created: true,
+  record_updated: true,
+  layer_updated: true,
+  view_deleted: true,
+};
+
 /** The index `activity_uncleared_idx` is built from these, in this order. */
-export const CLEARED_ACTIVITY_KINDS = [
-  "record_created",
-  "record_updated",
-  "layer_updated",
-  "view_deleted",
-] as const satisfies readonly ClearedKind[];
+export const CLEARED_ACTIVITY_KINDS: readonly string[] = Object.keys(CLEARED_KINDS);
 
 /** Only the prune clears: a `cleared` key logged, even false, would keep the entry's values forever. */
 type Logged<T> = T extends { cleared: true } ? never : Omit<T, "cleared">;
