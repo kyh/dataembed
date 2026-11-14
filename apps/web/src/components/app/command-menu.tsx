@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, use, useCallback, useMemo, useState } from "react";
+import { createContext, use, useCallback, useMemo, useReducer, useState } from "react";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -37,29 +37,57 @@ const RECORDS_PER_OBJECT = 5;
 
 interface CommandMenuState {
   open: boolean;
-  setOpen: (open: boolean) => void;
+  /**
+   * How many times it has opened. Each opening starts a fresh body (blank text, first item
+   * selected), even one that comes while the last closing is still animating and the popup
+   * hasn't unmounted.
+   */
+  opening: number;
 }
 
-const CommandMenuContext = createContext<CommandMenuState | null>(null);
+type CommandMenuAction = "close" | "open" | "toggle";
 
-const useCommandMenuState = () => {
-  const state = use(CommandMenuContext);
-  if (!state) {
+const CLOSED: CommandMenuState = { open: false, opening: 0 };
+
+const afterAction = (state: CommandMenuState, action: CommandMenuAction): CommandMenuState => {
+  switch (action) {
+    case "open": {
+      return state.open ? state : { open: true, opening: state.opening + 1 };
+    }
+    case "close": {
+      return state.open ? { ...state, open: false } : state;
+    }
+    case "toggle": {
+      return afterAction(state, state.open ? "close" : "open");
+    }
+    default: {
+      return action satisfies never;
+    }
+  }
+};
+
+type CommandMenuControl = CommandMenuState & { dispatch: (action: CommandMenuAction) => void };
+
+const CommandMenuContext = createContext<CommandMenuControl | null>(null);
+
+const useCommandMenuControl = () => {
+  const control = use(CommandMenuContext);
+  if (!control) {
     throw new Error("The command menu renders only inside CommandMenuProvider.");
   }
-  return state;
+  return control;
 };
 
 export const CommandMenuProvider = ({ children }: { children: ReactNode }) => {
-  const [open, setOpen] = useState(false);
-  useModShortcut("commandMenu", true, () => setOpen((current) => !current));
-  const state = useMemo(() => ({ open, setOpen }), [open]);
-  return <CommandMenuContext value={state}>{children}</CommandMenuContext>;
+  const [state, dispatch] = useReducer(afterAction, CLOSED);
+  useModShortcut("commandMenu", true, () => dispatch("toggle"));
+  const control = useMemo(() => ({ ...state, dispatch }), [state]);
+  return <CommandMenuContext value={control}>{children}</CommandMenuContext>;
 };
 
 export const useOpenCommandMenu = (): (() => void) => {
-  const { setOpen } = useCommandMenuState();
-  return useCallback(() => setOpen(true), [setOpen]);
+  const { dispatch } = useCommandMenuControl();
+  return useCallback(() => dispatch("open"), [dispatch]);
 };
 
 /** Mounted afresh at each opening, so reads happen then and the typed text starts blank. */
@@ -166,22 +194,12 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
 
 /** Picking an item closes the menu first; an action that takes input then opens its form. */
 export const CommandMenu = () => {
-  const { open, setOpen } = useCommandMenuState();
+  const { dispatch, open, opening } = useCommandMenuControl();
   const router = useRouter();
   const runner = useActionRunner(null);
-  // Each opening starts a fresh body (blank text, first item selected), even one that comes
-  // while the last closing is still animating and the popup hasn't unmounted.
-  const [opening, setOpening] = useState(0);
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setOpening((count) => count + 1);
-    }
-  }
 
   const pick = (run: CommandRun) => {
-    setOpen(false);
+    dispatch("close");
     if (run.kind === "navigate") {
       router.push(run.href);
     } else {
@@ -193,7 +211,7 @@ export const CommandMenu = () => {
     <>
       <CommandDialog
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(next) => dispatch(next ? "open" : "close")}
         title="Command menu"
         description="Go to a page, find a record or run an action"
         className="sm:max-w-lg max-sm:inset-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:rounded-none!"
