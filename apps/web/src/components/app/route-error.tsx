@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 
 import { failureOf } from "@repo/contract/failure";
 import type { ReadFailure } from "@repo/contract/failure";
+import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 import { readFailureOf } from "@repo/plugin-sdk/read-state";
 
 import { backHome, FailureState } from "./error-state";
@@ -17,7 +19,7 @@ export const PageFailure = ({
   read,
   withHeader,
 }: {
-  back: { href: string; label: string };
+  back: { href: string; label: string } | null;
   read: ReadFailure;
   /** Settings pages sit under the settings layout's own header. */
   withHeader: boolean;
@@ -52,6 +54,7 @@ export const RouteError = ({
   withHeader: boolean;
 }) => {
   const workspace = useWorkspaceSlug();
+  const onHome = usePathname() === workspacePath(workspace);
   // A query that threw keeps its error until reset; retrying without this would throw it again.
   const queries = useQueryErrorResetBoundary();
   useEffect(() => {
@@ -65,7 +68,7 @@ export const RouteError = ({
   return (
     <PageFailure
       read={readFailureOf(failureOf(error), tryAgain)}
-      back={backHome(workspace)}
+      back={onHome ? null : backHome(workspace)}
       withHeader={withHeader}
     />
   );

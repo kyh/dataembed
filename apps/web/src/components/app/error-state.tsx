@@ -10,8 +10,11 @@ import { PageHeader } from "./page-header";
 interface ErrorStateProps {
   /** Offered before the way out (e.g. "Try again"). */
   actions?: ReactNode;
-  /** Where the way out leads: the workspace's home (`backHome`), or the list a page is in. */
-  back: { href: string; label: string };
+  /**
+   * Where the way out leads: the workspace's home (`backHome`), the list a page is in, or none on
+   * home itself.
+   */
+  back: { href: string; label: string } | null;
   message: ReactNode;
   title: string;
   /** Settings pages sit under the settings layout's own header. */
@@ -32,9 +35,11 @@ export const ErrorState = ({ actions, back, message, title, withHeader }: ErrorS
       <p className="max-w-md text-balance">{message}</p>
       <div className="flex items-center gap-2">
         {actions}
-        <Link href={back.href} className={buttonVariants({ size: "sm", variant: "outline" })}>
-          {back.label}
-        </Link>
+        {back === null ? null : (
+          <Link href={back.href} className={buttonVariants({ size: "sm", variant: "outline" })}>
+            {back.label}
+          </Link>
+        )}
       </div>
     </div>
   </>
