@@ -339,18 +339,18 @@ export const GlobalAlertDialog = () => {
             )}
             <AlertDialogFooter>
               <Button
+                variant="ghost"
+                onClick={view.kind === "asking" ? view.cancel : undefined}
+                disabled={view.kind !== "asking"}
+              >
+                {prompt.cancel?.label ?? "Cancel"}
+              </Button>
+              <Button
                 variant={prompt.action.variant}
                 onClick={view.kind === "asking" ? view.confirm : undefined}
                 loading={view.kind === "running"}
               >
                 {prompt.action.label}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={view.kind === "asking" ? view.cancel : undefined}
-                disabled={view.kind !== "asking"}
-              >
-                {prompt.cancel?.label ?? "Cancel"}
               </Button>
             </AlertDialogFooter>
           </>
