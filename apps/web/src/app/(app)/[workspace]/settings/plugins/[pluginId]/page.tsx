@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
+import { pluginSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
-import { backHome, FailureState } from "@/components/app/error-state";
+import { FailureState } from "@/components/app/error-state";
 import { fetchRead, HydrateClient, orpc } from "@/orpc/server";
 
 import { PluginDetail } from "../_components/plugin-detail";
@@ -16,7 +16,13 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/plugins/[plugin
   await requireMember(workspace, pluginSettingsHref(workspace, pluginId));
   const plugin = await fetchRead(orpc.plugins.get.queryOptions({ input: { pluginId, workspace } }));
   if (plugin.kind === "unavailable") {
-    return <FailureState failure={plugin.failure} back={backHome(workspace)} withHeader={false} />;
+    return (
+      <FailureState
+        failure={plugin.failure}
+        back={{ href: settingsHref(workspace, "plugins"), label: "All plugins" }}
+        withHeader={false}
+      />
+    );
   }
   return (
     <HydrateClient>

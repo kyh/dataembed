@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
+import { dataSourceSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
-import { backHome, FailureState } from "@/components/app/error-state";
+import { FailureState } from "@/components/app/error-state";
 import { DataSourceDetail } from "@/components/data-sources/data-source-detail";
 import { fetchRead, HydrateClient, orpc, prefetch } from "@/orpc/server";
 
@@ -18,7 +18,13 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/data-sources/[i
     orpc.dataSources.get.queryOptions({ input: { dataSource: id, workspace } }),
   );
   if (source.kind === "unavailable") {
-    return <FailureState failure={source.failure} back={backHome(workspace)} withHeader={false} />;
+    return (
+      <FailureState
+        failure={source.failure}
+        back={{ href: settingsHref(workspace, "data-sources"), label: "All data sources" }}
+        withHeader={false}
+      />
+    );
   }
   return (
     <HydrateClient>

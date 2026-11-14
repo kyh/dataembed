@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
+import { objectSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
-import { backHome, FailureState } from "@/components/app/error-state";
+import { FailureState } from "@/components/app/error-state";
 import { ObjectSettings } from "@/components/objects/object-settings";
 import { fetchRead, HydrateClient, orpc } from "@/orpc/server";
 
@@ -17,7 +17,13 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/objects/[slug]"
     orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
   );
   if (schema.kind === "unavailable") {
-    return <FailureState failure={schema.failure} back={backHome(workspace)} withHeader={false} />;
+    return (
+      <FailureState
+        failure={schema.failure}
+        back={{ href: settingsHref(workspace, "objects"), label: "All objects" }}
+        withHeader={false}
+      />
+    );
   }
   return (
     <HydrateClient>
