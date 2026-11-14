@@ -25,8 +25,12 @@ const mountDialog = async (
     <PluginHostContext value={{ ...host, components: { ...host.components, FieldInput } }}>
       <RecordsGridProvider
         value={{
-          fieldContext: { labelOf: () => "", object: COMPANIES, objects: new Map() },
-          rememberLabel: () => null,
+          fieldContext: {
+            labelOf: () => "",
+            object: COMPANIES,
+            objects: new Map(),
+            remember: () => null,
+          },
         }}
       >
         <NewRecordDialog

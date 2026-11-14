@@ -32,7 +32,7 @@ export interface RecordSlotContext {
    * those reads land and never rejects; `refused` carries the message people and agents read (the
    * error toast still shows it).
    */
-  save: (attribute: Attribute, value: JsonValue, label?: string) => Promise<FieldSaveResult>;
+  save: (attribute: Attribute, value: JsonValue) => Promise<FieldSaveResult>;
 }
 
 /** A section may move only between additive slots of one surface, so a moved section's context type never changes. */

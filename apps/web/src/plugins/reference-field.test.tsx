@@ -65,10 +65,21 @@ const mountField = async (t: TestContext, ui: ReactNode) => {
 const shownIn = (container: Element) =>
   `${container.textContent ?? ""}${document.body.textContent ?? ""}`;
 
+/** What an editor did: each commit's arguments, and each label it remembered. */
+interface Heard {
+  committed: JsonValue[][];
+  remembered: string[][];
+}
+
+/** The record a search found, in the picker's list (which portals into the body). */
+const foundRecord = (label: string) =>
+  [...document.body.querySelectorAll("[cmdk-item]")].find((item) => item.textContent === label);
+
 /** The editor of a person's company, Acme (record 7) linked, with its picker open. */
 const openPicker = async (t: TestContext) => {
   const Editor = appRegistry.fieldType("record_reference")?.binding.Editor;
   assert.ok(Editor);
+  const heard: Heard = { committed: [], remembered: [] };
   const container = await mountField(
     t,
     <Editor
@@ -77,29 +88,42 @@ const openPicker = async (t: TestContext) => {
         labelOf: () => "Acme",
         object: PEOPLE,
         objects: new Map([[COMPANIES.id, COMPANIES]]),
+        remember: (...label) => heard.remembered.push(label),
       }}
-      onCommit={() => Promise.resolve({ kind: "saved" })}
+      onCommit={(...committed) => {
+        heard.committed.push(committed);
+        return Promise.resolve({ kind: "saved" });
+      }}
       recordId="1"
       value="7"
     />,
   );
   await click(buttonNamed("Change", container));
-  return container;
+  return { container, heard };
 };
 
 describe("a reference's record picker, with a record linked", () => {
   test("says when a search finds nothing", async (t) => {
     serverAnswering(t, { results: [] });
-    const container = await openPicker(t);
+    const { container } = await openPicker(t);
     await settledUntil(() => shownIn(container).includes("No companies found."));
     assert.match(shownIn(container), /Clear/u, "beside the way to unlink it");
   });
 
   test("says when a search fails, with a way to try again", async (t) => {
     serverFailing(t);
-    const container = await openPicker(t);
+    const { container } = await openPicker(t);
     await settledUntil(() => FAILED.test(shownIn(container)));
     assert.ok(buttonNamed("Try again"));
+  });
+
+  test("names the record it links, so its chip can show before the record is read again", async (t) => {
+    serverAnswering(t, { results: [{ id: "9", label: "Globex", object: COMPANIES.slug }] });
+    const { heard } = await openPicker(t);
+    await settledUntil(() => foundRecord("Globex") !== undefined);
+    await click(foundRecord("Globex"));
+    assert.deepEqual(heard.remembered, [[COMPANIES.id, "9", "Globex"]]);
+    assert.deepEqual(heard.committed, [["9"]], "the value alone is what's saved");
   });
 });
 

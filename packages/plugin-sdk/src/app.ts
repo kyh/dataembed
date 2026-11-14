@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, createElement, use } from "react";
+import { createContext, createElement, use, useCallback, useMemo, useState } from "react";
 import type { ComponentType, Context, ReactNode } from "react";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
@@ -16,6 +16,8 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTarget, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import { mayCall } from "@repo/contract/procedure-access";
+import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import { mergeReferenceLabels, referenceLabelOf } from "@repo/contract/record/record-schema";
 import type { MemberRole, WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 
 import type { ConnectionFormAppBinding } from "./contributions/connection-forms";
@@ -164,7 +166,7 @@ export interface FieldValueProps {
 }
 
 export interface FieldInputProps extends FieldValueProps {
-  onCommit: (value: JsonValue, label?: string) => Promise<FieldSaveResult>;
+  onCommit: (value: JsonValue) => Promise<FieldSaveResult>;
 }
 
 export interface RecordLinkProps {
@@ -275,6 +277,34 @@ export const useObjects = () => {
   const { orpc, slug } = useHost();
   return useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } })).data
     .objects;
+};
+
+/**
+ * A FieldValueContext's labels: those a read brought (`loaded`) plus those remembered since, which
+ * win. Whoever builds the context calls it, so a field's picker writes where its chip reads.
+ */
+export const useReferenceLabels = (
+  loaded: ReferenceLabels,
+): Pick<FieldValueContext, "labelOf" | "remember"> => {
+  const [remembered, setRemembered] = useState<ReferenceLabels>({});
+  const remember = useCallback(
+    (targetObjectId: string, recordId: string, label: string) =>
+      setRemembered((before) => ({
+        ...before,
+        [targetObjectId]: { ...before[targetObjectId], [recordId]: label },
+      })),
+    [],
+  );
+  return useMemo(() => {
+    const labels = mergeReferenceLabels([
+      { referenceLabels: loaded },
+      { referenceLabels: remembered },
+    ]);
+    return {
+      labelOf: (targetObjectId, recordId) => referenceLabelOf(labels, targetObjectId, recordId),
+      remember,
+    };
+  }, [loaded, remember, remembered]);
 };
 
 /** Suspends like useWorkspaceRole. */

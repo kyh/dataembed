@@ -11,7 +11,6 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { deleteRecordsPrompt } from "@repo/contract/object/object-schema";
-import { referenceLabelOf } from "@repo/contract/record/record-schema";
 import { countLabel } from "@repo/contract/text";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
@@ -22,13 +21,14 @@ import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
 import { useSelectedRowIds } from "@repo/datagrid/hooks/use-data-grid-selection";
 import { getDisplayColumns } from "@repo/datagrid/lib/data-grid-columns";
 import type { RowAddResult, RowsDeleteOutcome } from "@repo/datagrid/lib/data-grid-types";
+import { useReferenceLabels } from "@repo/plugin-sdk/app";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 import { ExportMenu } from "@/components/app/export-menu";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useElementHeight } from "@/hooks/use-element-height";
 
 import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog";
-import { RecordsGridProvider, useReferenceLabels } from "./records-context";
+import { RecordsGridProvider } from "./records-context";
 import type { RecordsGridContextValue } from "./records-context";
 import { RecordsEmptyState } from "./records-empty-state";
 import { useExportRecords } from "./use-export-records";
@@ -78,16 +78,8 @@ export const TableView = ({
   } = useExportRecords(listQuery, object.labelPlural);
 
   const gridContext = useMemo<RecordsGridContextValue>(
-    () => ({
-      fieldContext: {
-        labelOf: (targetObjectId, recordId) =>
-          referenceLabelOf(references.labels, targetObjectId, recordId),
-        object,
-        objects,
-      },
-      rememberLabel: references.remember,
-    }),
-    [object, objects, references.labels, references.remember],
+    () => ({ fieldContext: { ...references, object, objects } }),
+    [object, objects, references],
   );
 
   const createRecord = list.create;

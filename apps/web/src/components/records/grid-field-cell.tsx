@@ -15,7 +15,7 @@ import { useRecordsGrid } from "./records-context";
 /**
  * A field type's own cell in the records grid (`binding.Cell`), adapted from the grid's cell: the
  * row's value, the field context, and, while the grid has this cell editing, its edit session. A
- * commit writes like any cell edit; a label it names (a newly linked record) shows at once.
+ * commit writes like any cell edit.
  */
 export const GridFieldCell = ({
   attribute,
@@ -26,7 +26,7 @@ export const GridFieldCell = ({
   Cell: ComponentType<FieldCellProps>;
   cell: CellContext<DataGridFeatures, RecordRow>;
 }) => {
-  const { fieldContext, rememberLabel } = useRecordsGrid();
+  const { fieldContext } = useRecordsGrid();
   const { cell, row } = context;
 
   return createElement(Cell, {
@@ -38,17 +38,8 @@ export const GridFieldCell = ({
             cancel: () => {
               cell.endEdit(CANCEL);
             },
-            commit: (value, label) => {
-              const outcome = cell.endEdit({ kind: "pick", value });
-              const targetId = attribute.config.reference?.targetObjectId;
-              if (
-                outcome.kind === "committed" &&
-                label !== undefined &&
-                targetId !== undefined &&
-                value !== null
-              ) {
-                rememberLabel(targetId, String(value), label);
-              }
+            commit: (value) => {
+              cell.endEdit({ kind: "pick", value });
             },
           }
         : null,
