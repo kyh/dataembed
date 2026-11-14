@@ -320,7 +320,6 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
 
   const form = useAppForm({
     defaultValues: {
-      confirmPassword: "",
       password: "",
     },
     onSubmit: async ({ value }) => {
@@ -342,15 +341,9 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
       });
     },
     validators: {
-      onSubmit: z
-        .object({
-          confirmPassword: z.string(),
-          password: newPasswordSchema,
-        })
-        .refine((data) => data.password === data.confirmPassword, {
-          error: "Passwords don't match",
-          path: ["confirmPassword"],
-        }),
+      onSubmit: z.object({
+        password: newPasswordSchema,
+      }),
     },
   });
 
@@ -387,31 +380,6 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
               placeholder="Enter new password"
               autoComplete="new-password"
               description={NEW_PASSWORD_HINT}
-            />
-          )}
-        </form.AppField>
-        <form.AppField
-          name="confirmPassword"
-          validators={{
-            onChange: ({ value, fieldApi }) => {
-              if (!value) {
-                return { message: "Confirm your new password" };
-              }
-              if (fieldApi.form.getFieldValue("password") !== value) {
-                return { message: "Passwords don't match" };
-              }
-            },
-            // Checked again as the password changes too, so the mismatch shown is always current.
-            onChangeListenTo: ["password"],
-          }}
-        >
-          {(field) => (
-            <field.TextField
-              {...AUTH_INPUT_PROPS}
-              label="Confirm New Password"
-              type="password"
-              placeholder="Confirm new password"
-              autoComplete="new-password"
             />
           )}
         </form.AppField>
