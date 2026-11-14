@@ -1,6 +1,11 @@
-import type { PluginContributionInfo, PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import type {
+  BundledPluginInfo,
+  PluginContributionInfo,
+  PluginInfo,
+} from "@repo/contract/plugin/plugin-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import { pluralize } from "@repo/contract/text";
+import { parseObjectSchema } from "@/components/forms/json-schema";
 
 type ContributionKind = PluginContributionInfo["kind"];
 
@@ -51,4 +56,10 @@ export const addsLine = (plugin: PluginInfo): string | null => {
     return null;
   }
   return `Adds ${[...counts].map(([noun, count]) => pluralize(count, noun)).join(", ")}`;
+};
+
+/** One without settings has an empty object schema. */
+export const hasSettings = (plugin: BundledPluginInfo) => {
+  const { fields, unsupported } = parseObjectSchema(plugin.settings.schema);
+  return fields.length > 0 || unsupported.length > 0;
 };

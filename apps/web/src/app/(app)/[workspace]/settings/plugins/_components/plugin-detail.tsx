@@ -19,13 +19,12 @@ import {
   SettingsPanel,
   SettingsSection,
 } from "@/components/settings/settings-nav";
-import { parseObjectSchema } from "@/components/forms/json-schema";
 import { JsonSchemaForm } from "@/components/forms/json-schema-form";
 import { orpc } from "@/orpc/client";
 
 import { ContributionRow } from "./contribution-row";
 import { CoreBadge, CATEGORY_LABELS, PluginStateBadge } from "./plugin-badges";
-import { contributionLabel } from "./plugin-contributions";
+import { contributionLabel, hasSettings } from "./plugin-contributions";
 import { PluginEnabledSwitch } from "./plugin-list";
 import { switchedOn, useUpdatePluginSettings, usePluginToggle } from "./plugin-mutations";
 import type { PluginToggle } from "./plugin-mutations";
@@ -74,12 +73,6 @@ const PluginContributions = ({ plugin }: { plugin: BundledPluginInfo }) => {
       </ul>
     </SettingsPanel>
   );
-};
-
-/** One without settings has an empty object schema. */
-const hasSettings = (plugin: BundledPluginInfo) => {
-  const { fields, unsupported } = parseObjectSchema(plugin.settings.schema);
-  return fields.length > 0 || unsupported.length > 0;
 };
 
 /** Keyed by the values, so the form starts afresh once the page has the saved ones. */

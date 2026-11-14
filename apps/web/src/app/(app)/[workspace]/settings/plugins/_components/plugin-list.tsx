@@ -19,13 +19,12 @@ import { SettingsSection } from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
 
 import {
-  CoreBadge,
   CATEGORY_LABELS,
   PluginStateBadge,
   PluginStateNote,
   WorkspacePluginVersionBadge,
 } from "./plugin-badges";
-import { addsLine } from "./plugin-contributions";
+import { addsLine, hasSettings } from "./plugin-contributions";
 import { switchedOn, usePluginToggle } from "./plugin-mutations";
 import type { PluginToggle, ShownStatus } from "./plugin-mutations";
 
@@ -49,7 +48,7 @@ export const PluginEnabledSwitch = ({
 };
 
 const linkLabelOf = (plugin: PluginInfo) =>
-  plugin.origin === "bundled" && plugin.tier !== "core" ? "Configure" : "Details";
+  plugin.origin === "bundled" && hasSettings(plugin) ? "Configure" : "Details";
 
 const PluginCard = ({
   children,
@@ -126,6 +125,25 @@ const WorkspacePluginCard = ({ plugin }: { plugin: WorkspacePluginInfo }) => (
   <PluginCard plugin={plugin} footer={<WorkspacePluginVersionBadge version={plugin.version} />} />
 );
 
+const CorePluginRow = ({ plugin }: { plugin: BundledPluginInfo }) => {
+  const workspace = useWorkspaceSlug();
+  return (
+    <li>
+      <Link
+        href={pluginSettingsHref(workspace, plugin.id)}
+        className="flex items-center gap-3 px-4 py-3 outline-none hover:bg-accent/40 focus-visible:bg-accent/40"
+      >
+        <Icon name={plugin.icon} className="size-4 shrink-0 text-muted-foreground" />
+        <span className="shrink-0 text-sm font-medium">{plugin.name}</span>
+        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+          {plugin.description}
+        </span>
+        <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </Link>
+    </li>
+  );
+};
+
 export const PluginList = () => {
   const workspace = useWorkspaceSlug();
   const { data } = useSuspenseQuery(orpc.plugins.list.queryOptions({ input: { workspace } }));
@@ -168,9 +186,9 @@ export const PluginList = () => {
         )}
       </SettingsSection>
       <SettingsSection title="Core plugins" description="What the app is made of. Always on.">
-        <ul aria-label="Core plugins" className="grid gap-3 md:grid-cols-2">
+        <ul aria-label="Core plugins" className="divide-y rounded-lg border">
           {core.map((plugin) => (
-            <PluginCard key={plugin.id} plugin={plugin} footer={<CoreBadge />} />
+            <CorePluginRow key={plugin.id} plugin={plugin} />
           ))}
         </ul>
       </SettingsSection>
