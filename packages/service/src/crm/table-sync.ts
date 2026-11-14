@@ -432,8 +432,8 @@ const syncObject = async (
   for (const row of attributes) {
     const column = columns.get(row.columnName);
     if (!column) {
-      missing += 1;
       if (row.drift !== "missing") {
+        missing += 1;
         await tx.update(attribute).set({ drift: "missing" }).where(eq(attribute.id, row.id));
       }
       continue;

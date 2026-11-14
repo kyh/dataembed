@@ -118,6 +118,7 @@ export type DataSource = z.infer<typeof dataSourceSchema>;
 
 export const dataSourceSyncSchema = z.object({
   added: z.number(),
+  /** Fields this sync found gone from their table; one already flagged isn't counted again. */
   missing: z.number(),
   tables: z.number(),
 });

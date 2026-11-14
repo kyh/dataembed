@@ -384,6 +384,11 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     assert.equal(attributeOf(synced, "phone").type, "phone");
     const page = await listRecords(fixture.workspace, { object: "contacts" });
     assert.equal(page.rows.length, 3);
+    assert.deepEqual(
+      await syncDataSourceRef(fixture.workspace, dataSourceId),
+      { added: 0, missing: 0, tables: 0 },
+      "a field already flagged isn't counted again",
+    );
   });
 
   test("sync relinks a foreign key moved to another table and links a new one", async () => {
@@ -400,7 +405,7 @@ ALTER TABLE ${S}.contacts ADD COLUMN region_id int REFERENCES ${S}.regions (id);
     );
     assert.deepEqual(await syncDataSourceRef(fixture.workspace, dataSourceId), {
       added: 1,
-      missing: 1,
+      missing: 0,
       tables: 0,
     });
     const synced = await getObject(fixture.workspace, "contacts");
