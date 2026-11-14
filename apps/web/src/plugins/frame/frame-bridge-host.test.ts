@@ -67,12 +67,15 @@ interface Viewer {
 
 const AGREEING: Viewer = { acting: true, answer: () => Promise.resolve(true) };
 
-/** A mutation leaves the cache as soon as nothing holds it: one still there was never let go. */
+/**
+ * A mutation leaves the cache as soon as nothing holds it: one still there was never let go. A
+ * query's answer is fresh a while, as in the app.
+ */
 const queryClientForTest = () =>
   new QueryClient({
     defaultOptions: {
       mutations: { gcTime: 0, retry: false },
-      queries: { retry: false },
+      queries: { retry: false, staleTime: 30 * 1000 },
     },
   });
 
@@ -283,6 +286,41 @@ describe("a frame's bridge", () => {
     await read(2);
     await queryClient.invalidateQueries({ queryKey: orpc.records.key() });
     assert.deepEqual(await frame.next(), { type: "invalidate" });
+  });
+
+  test("tells the frame of a change to what it failed to read, so it tries again", async (t) => {
+    const answers = [
+      answering({ code: "INTERNAL_SERVER_ERROR", defined: false, message: "Down" }, 500),
+      answering(PAGE),
+    ];
+    fakeServer(t, () => answers.shift()?.() ?? assert.fail("a call too many"));
+    const { frame, queryClient } = bridged(t, ["records.list"]);
+    frame.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
+    assert.partialDeepStrictEqual(await frame.next(), { id: 0, ok: false });
+
+    await queryClient.invalidateQueries({ queryKey: orpc.records.key() });
+    assert.deepEqual(await frame.next(), { type: "invalidate" });
+    frame.post({ id: 1, input: { object: "deals" }, path: "records.list", type: "call" });
+    assert.deepEqual(await frame.next(), { data: PAGE, id: 1, ok: true, type: "result" });
+  });
+
+  test("reads again from the server when cued, though its read in flight answered since", async (t) => {
+    const written: RecordPage = { ...PAGE, total: { count: 1, kind: "exact" } };
+    const { promise: before, resolve: answerBefore } = Promise.withResolvers<Response>();
+    const answers = [() => before, () => Promise.resolve(Response.json({ json: written }))];
+    t.mock.method(globalThis, "fetch", () => answers.shift()?.() ?? assert.fail("a call too many"));
+    const { frame, queryClient } = bridged(t, ["records.list"]);
+    frame.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
+    while (queryClient.getQueryCache().getAll().length === 0) {
+      await setImmediate();
+    }
+    await queryClient.invalidateQueries({ queryKey: orpc.records.key() });
+    answerBefore(Response.json({ json: PAGE }));
+    assert.deepEqual(await frame.next(), { type: "invalidate" });
+    assert.deepEqual(await frame.next(), { data: PAGE, id: 0, ok: true, type: "result" });
+
+    frame.post({ id: 1, input: { object: "deals" }, path: "records.list", type: "call" });
+    assert.deepEqual(await frame.next(), { data: written, id: 1, ok: true, type: "result" });
   });
 
   test("keeps only the reads the frame made most recently, and hears nothing of one it let go", async (t) => {

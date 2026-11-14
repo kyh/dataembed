@@ -87,7 +87,7 @@ const frameReads = (queryClient: QueryClient) => {
   return {
     /** Whether `query` was one of them, until the cache dropped it: its observer goes with it. */
     dropped: (query: CachedQuery) => observed.delete(query),
-    fetch: (path: ProcedurePath, input: JsonObject) => {
+    fetch: async (path: ProcedurePath, input: JsonObject) => {
       const options = procedureUtilsAt(path).queryOptions({ input });
       const observer = new QueryObserver(queryClient, { ...options, enabled: false });
       const query = observer.getCurrentQuery();
@@ -101,7 +101,16 @@ const frameReads = (queryClient: QueryClient) => {
         stopOldest();
         observed.delete(oldest);
       }
-      return queryClient.fetchQuery(options);
+      try {
+        // The frame reads again when cued: an answer cached since may have been read before the
+        // write it was cued for finished, while nothing refetched this inactive query.
+        return await queryClient.fetchQuery({ ...options, staleTime: 0 });
+      } catch (error) {
+        // A failed fetch leaves the query invalidated, and invalidating it again dispatches
+        // nothing: the frame would never be cued to try again.
+        query.setState({ isInvalidated: false });
+        throw error;
+      }
     },
     has: (query: CachedQuery) => observed.has(query),
     release: () => {
