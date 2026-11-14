@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { cn } from "cn";
@@ -20,7 +21,7 @@ export const IconPicker = ({ disabled, onChange, value }: IconPickerProps) => (
     <PopoverTrigger
       disabled={disabled}
       aria-label="Choose an icon"
-      className="flex size-9 shrink-0 items-center justify-center rounded-md border border-input bg-input/30 outline-none hover:bg-input/50 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+      render={<Button variant="outline" size="icon" />}
     >
       <Icon name={value} className="size-4" />
     </PopoverTrigger>
