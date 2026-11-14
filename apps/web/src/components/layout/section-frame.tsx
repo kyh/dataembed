@@ -36,27 +36,25 @@ export type PageSlot = Exclude<SlotId, "shell.aside">;
 
 const isPageSlot = (slot: SlotId): slot is PageSlot => slot !== "shell.aside";
 
-const SLOT_NAMES: Record<PageSlot, string> = {
-  "home.main": "the home page",
-  "record.aside": "sidebar",
-  "record.tabs": "tabs",
-  "shell.sidebar": "sidebar",
-};
+/** Only by an item of its own: one move pins the order of every section in its slot. */
+const layerNames = (doc: LayoutDoc, id: string) => doc.items[id] !== undefined;
 
-/** Whether the layer names the section: an item of its own, or a place in a pinned order. */
-const layerNames = (doc: LayoutDoc, id: string) =>
-  doc.items[id] !== undefined || Object.values(doc.order).some((ids) => ids?.includes(id));
-
-const SectionBadges = ({ section }: { section: ResolvedSection }) => (
+const SectionBadges = ({
+  everyones,
+  mine,
+  section,
+}: {
+  everyones: boolean;
+  mine: boolean;
+  section: ResolvedSection;
+}) => (
   <span className="flex flex-wrap items-center gap-1">
     {section.hiddenBy === null ? null : <Badge variant="secondary">Hidden</Badge>}
     {section.state === "plugin_off" ? <Badge variant="outline">Plugin off</Badge> : null}
     {section.state === "not_applicable" ? (
       <Badge variant="outline">Doesn&apos;t apply here</Badge>
     ) : null}
-    {section.setBy === "default" ? null : (
-      <Badge variant="outline">Set by {section.setBy === "me" ? "You" : "Everyone"}</Badge>
-    )}
+    {mine || everyones ? <Badge variant="outline">Set by {mine ? "You" : "Everyone"}</Badge> : null}
   </span>
 );
 
@@ -120,10 +118,9 @@ export const SectionFrame = ({
   const configurable = optionsEditorOf(contribution) !== null;
   const hidden = section.hiddenBy !== null;
   const mine = layerNames(layout.layers.me.doc, section.id);
+  const everyones = layerNames(layout.layers.everyone.doc, section.id);
   const shareMine = mine ? saveForEveryone : undefined;
-  const resetEveryones = layerNames(layout.layers.everyone.doc, section.id)
-    ? resetForEveryone
-    : undefined;
+  const resetEveryones = everyones ? resetForEveryone : undefined;
 
   return (
     <SortableItem
@@ -139,7 +136,7 @@ export const SectionFrame = ({
         </SortableItemHandle>
         <Icon name={section.icon} className="size-4 text-muted-foreground" />
         <span className="text-sm font-medium">{section.title}</span>
-        <SectionBadges section={section} />
+        <SectionBadges everyones={everyones} mine={mine} section={section} />
         <DropdownMenu>
           <DropdownMenuTrigger
             ref={menu}
@@ -175,7 +172,7 @@ export const SectionFrame = ({
                   op({ id: section.id, op: "move", slot: destination });
                 }}
               >
-                Move to {SLOT_NAMES[destination]}
+                Move to {SLOTS[destination].title}
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />

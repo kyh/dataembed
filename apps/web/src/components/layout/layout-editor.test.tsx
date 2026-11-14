@@ -159,6 +159,10 @@ const openMenu = async (title: string) => {
   return menuItems().map((item) => item.textContent);
 };
 
+/** The text a section's frame heads it with: its title and badges. */
+const frameHeading = (title: string) =>
+  document.querySelector(`button[aria-label="${title} options"]`)?.parentElement?.textContent ?? "";
+
 /** Picks an item of the open menu by its text. */
 const pick = (text: string) => click(menuItems().find((item) => item.textContent === text));
 
@@ -421,6 +425,19 @@ describe("a layout's edit mode", () => {
     });
     server.answer(1, CHANGED);
     await idle();
+  });
+
+  test("a section is marked and reset for a change of its own, not for its place in a new order", async (t) => {
+    const home = layoutOf("home", {
+      everyone: doc({ items: { [TWO]: { hidden: true } } }),
+      me: doc({ order: { "home.main": [TWO, ONE] } }),
+    });
+    const { page } = await mountWorkspace(t, { home, withSlot: true });
+    await settled(() => page().dispatch({ type: "start" }));
+    assert.doesNotMatch(frameHeading("One"), /Set by/u);
+    assert.match(frameHeading("Two"), /Set by Everyone/u);
+    const ones = await openMenu("One");
+    assert.ok(!ones.includes("Reset this section"));
   });
 
   test("Undo goes back through the viewer's changes to the page, newest first", async (t) => {

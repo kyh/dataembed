@@ -59,7 +59,7 @@ export const mobile: Check = {
     const record = `/${slug}/objects/companies/${globex}`;
     await visit(run, page, record);
     await startCustomizing(page);
-    await sectionAction(page, "Related records", "Move to tabs");
+    await sectionAction(page, "Related records", "Move to Record tabs");
     await doneCustomizing(page);
 
     await page.setViewportSize(PHONE);

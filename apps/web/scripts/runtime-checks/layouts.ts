@@ -116,7 +116,7 @@ export const recordPage: Check = {
     const relatedMenu = page.getByRole("button", { exact: true, name: "Related records options" });
     await relatedMenu.focus();
     await page.keyboard.press("Enter");
-    await page.getByRole("menuitem", { exact: true, name: "Move to tabs" }).focus();
+    await page.getByRole("menuitem", { exact: true, name: "Move to Record tabs" }).focus();
     await page.keyboard.press("Enter");
     await focused(relatedMenu);
     await sectionAction(page, "Fields", "Configure…");
@@ -139,7 +139,7 @@ export const recordPage: Check = {
     await assertDefaultRecordPage(page);
 
     await startCustomizing(page);
-    await sectionAction(page, "Related records", "Move to tabs");
+    await sectionAction(page, "Related records", "Move to Record tabs");
     await sectionAction(page, "Activity", "Hide");
     await saveForEveryone(page);
     await doneCustomizing(page);
