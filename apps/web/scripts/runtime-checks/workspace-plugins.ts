@@ -163,17 +163,18 @@ export const pluginFrame: Check = {
       const peek = page.getByRole("dialog");
       await absent(peek);
 
+      const heading = (name: string) => peek.getByRole("heading", { exact: true, name });
       await frame.getByRole("button", { exact: true, name: "Open Globex" }).click();
-      await shown(peek.getByRole("heading", { name: "Globex" }));
+      await shown(heading("Globex"));
+      await page.waitForURL(new RegExp(`/${slug}/objects/companies/${GLOBEX_ID}$`, "u"));
       await peek.getByRole("link", { exact: true, name: "Globex pilot" }).click();
-      const crumbs = peek.getByRole("navigation", { name: "Peeked records" });
-      await shown(crumbs.getByRole("button", { exact: true, name: "Back" }));
-      await shown(peek.getByRole("heading", { name: "Globex pilot" }));
+      await shown(heading("Globex pilot"));
       await page.keyboard.press("Escape");
-      await shown(peek.getByRole("heading", { name: "Globex" }));
-      await gone(crumbs);
+      await shown(heading("Globex"));
+      await gone(heading("Globex pilot"));
       await page.keyboard.press("Escape");
       await gone(peek);
+      await page.waitForURL(new RegExp(`/${slug}$`, "u"));
 
       await frame.getByRole("button", { exact: true, name: "Leave" }).click();
       await shown(

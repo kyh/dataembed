@@ -1,5 +1,6 @@
 "use client";
 
+import NextLink from "next/link";
 import { Maximize2Icon, PlusIcon } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@repo/ui/components/button";
@@ -10,9 +11,10 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { getDataGridSelectColumn } from "@repo/datagrid/components/data-grid/data-grid-select-column";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
-import { RecordPeekLink } from "@/components/record/record-peek";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { appRegistry } from "@/plugins/registry";
 
 import { GridFieldCell } from "./grid-field-cell";
@@ -25,18 +27,22 @@ const ADD_FIELD_COLUMN_ID = "add-field";
 /** For a type this build lacks. */
 const UNKNOWN_TYPE_WIDTH = 180;
 
+const OpenRecordLink = ({ object, recordId }: { object: CrmObject; recordId: string }) => {
+  const workspace = useWorkspaceSlug();
+  return (
+    <NextLink
+      href={recordHref(workspace, object.slug, recordId)}
+      aria-label={`Open ${object.labelSingular.toLowerCase()}`}
+      className="-mx-2 flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none hover:bg-accent pointer-coarse:opacity-100 [[data-slot=data-grid-row]:hover_&]:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
+    >
+      <Maximize2Icon className="size-3.5" />
+    </NextLink>
+  );
+};
+
 const openColumn = (object: CrmObject): RecordColumn => ({
   cell: ({ row }) =>
-    object.primaryKey === null ? null : (
-      <RecordPeekLink
-        object={object.slug}
-        recordId={row.id}
-        aria-label={`Open ${object.labelSingular.toLowerCase()}`}
-        className="-mx-2 flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none hover:bg-accent pointer-coarse:opacity-100 [[data-slot=data-grid-row]:hover_&]:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
-      >
-        <Maximize2Icon className="size-3.5" />
-      </RecordPeekLink>
-    ),
+    object.primaryKey === null ? null : <OpenRecordLink object={object} recordId={row.id} />,
   enableCellSelection: false,
   enableHiding: false,
   enableOrdering: false,

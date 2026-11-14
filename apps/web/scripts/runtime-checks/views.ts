@@ -153,9 +153,10 @@ export const board: Check = {
     await page.getByRole("link", { exact: true, name: GLOBEX }).click();
     const peek = page.getByRole("dialog");
     await shown(stageOf(peek).getByText("Won"));
-    await peek.getByRole("link", { exact: true, name: "Open page" }).click();
     await page.waitForURL(new RegExp(`/${slug}/objects/deals/`, "u"));
-    await shown(stageOf(page).getByText("Won"));
+    await peek.getByRole("link", { exact: true, name: "Open page" }).click();
+    await gone(peek);
+    await shown(stageOf(page.getByRole("main")).getByText("Won"));
     await page.goBack();
     await settled(page);
 

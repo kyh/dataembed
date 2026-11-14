@@ -1,4 +1,4 @@
-/** Records beyond the grid: a CSV import, the record peek's stack, and chart views. */
+/** Records beyond the grid: a CSV import, the record peek, and chart views. */
 import assert from "node:assert/strict";
 
 import type { Locator, Page } from "playwright";
@@ -118,25 +118,25 @@ export const csvImport: Check = {
   title: "A CSV import, checked then run",
 };
 
-export const peekStack: Check = {
+export const peekRoute: Check = {
   id: 29,
   run: async (run) => {
     const { slug } = run.shared;
     const { page } = await open(run, run.member, `/${slug}/objects/deals`);
     const peek = page.getByRole("dialog");
     const heading = (name: string) => peek.getByRole("heading", { exact: true, name });
-    const crumbs = peek.getByRole("navigation", { name: "Peeked records" });
+    const deals = new RegExp(`/${slug}/objects/deals$`, "u");
+    const companies = new RegExp(`/${slug}/objects/companies$`, "u");
+    const globexPage = new RegExp(`/${slug}/objects/companies/${GLOBEX_ID}$`, "u");
 
     await page.getByRole("main").getByRole("link", { exact: true, name: "Globex" }).first().click();
     await shown(heading("Globex"));
-    await absent(crumbs);
+    await page.waitForURL(globexPage);
     await peek.getByRole("link", { exact: true, name: "Globex pilot" }).click();
     await shown(heading("Globex pilot"));
-    await shown(crumbs.getByRole("button", { exact: true, name: "Globex" }));
-
-    await peek.getByRole("link", { exact: true, name: "Globex" }).first().click();
+    await page.goBack();
+    await page.waitForURL(globexPage);
     await shown(heading("Globex"));
-    await gone(crumbs);
 
     const writes: string[] = [];
     page.on("request", (request) => {
@@ -144,7 +144,8 @@ export const peekStack: Check = {
         writes.push(request.url());
       }
     });
-    const name = peek.getByLabel("Name", { exact: true });
+    // A record peeked before stays in the page, hidden, until Back or Forward shows it again.
+    const name = peek.getByLabel("Name", { exact: true }).filter({ visible: true });
     await name.focus();
     await page.keyboard.type("x");
     await page.keyboard.press("Escape");
@@ -153,37 +154,26 @@ export const peekStack: Check = {
     await settled(page);
     assert.deepEqual(writes, [], "and writes nothing");
 
-    await peek.getByRole("link", { exact: true, name: "Globex supplier portal" }).click();
-    await shown(heading("Globex supplier portal"));
-    await crumbs.getByRole("button", { exact: true, name: "Back" }).click();
-    await shown(heading("Globex"));
-    await gone(crumbs);
-    assert.match(page.url(), /\/objects\/deals$/u, "the page stays where it was");
-
     await page.keyboard.press("Escape");
-    await gone(peek);
-
-    const deals = new RegExp(`/${slug}/objects/deals$`, "u");
-    const companies = new RegExp(`/${slug}/objects/companies$`, "u");
-    const globex = page.getByRole("main").getByRole("link", { exact: true, name: "Globex" });
-    await page
-      .getByRole("navigation", { name: "Workspace" })
-      .getByRole("link", { exact: true, name: "Companies" })
-      .click();
-    await page.waitForURL(companies);
-    await page.goBack();
     await page.waitForURL(deals);
-    await globex.first().click();
-    await shown(heading("Globex"));
+    await gone(peek);
+    await shown(page.getByRole("main").getByRole("link", { exact: true, name: "Globex" }));
     await page.goForward();
+    await page.waitForURL(globexPage);
+    await shown(heading("Globex"));
+
+    await peek.getByRole("link", { exact: true, name: "Companies" }).click();
     await page.waitForURL(companies);
     await gone(peek);
     await page.goBack();
-    await page.waitForURL(deals);
-    await shown(globex);
+    await page.waitForURL(globexPage);
+    await shown(heading("Globex"));
+
+    await reload(page);
     await absent(peek);
+    await shown(page.getByRole("main").getByRole("heading", { exact: true, name: "Globex" }));
   },
-  title: "The record peek's stack",
+  title: "The record peek: a record's URL over the page, its trail the history",
 };
 
 const figure = (page: Page) => page.getByRole("main").getByRole("figure");

@@ -349,8 +349,9 @@ record values through `optimisticWrites`, `components/records/optimistic-writes.
 `meta.updated`); a failure is a toast unless `meta.errorToast` is false. A refusal saying a table
 changed, or that a schema change ran, reads objects again.
 
-**The database client.** The grid is `@repo/datagrid` (`components/records`); a reference opens a
-record peek that stacks and another page closes (`components/record/record-peek-stack.ts`);
+**The database client.** The grid is `@repo/datagrid` (`components/records`); a reference links to
+the record's page, which the `@peek` intercepting route shows in a sheet over the page, Back and
+another page closing it (`app/(app)/[workspace]/@peek`);
 export runs in the browser, capped at 50,000 rows (`lib/export-rows.ts`); CSV import maps columns
 in the browser and sends batches, each checked then imported as checked
 (`components/records/import/import-run.ts`); charts read `records.aggregate`

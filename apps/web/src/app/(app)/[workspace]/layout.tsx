@@ -12,7 +12,6 @@ import { WorkspaceProvider } from "@/components/app/workspace-provider";
 import { ASIDE_COOKIE } from "@/components/layout/aside-cookie";
 import { AsideProvider } from "@/components/layout/aside-provider";
 import { ShellAside } from "@/components/layout/shell-aside";
-import { RecordPeekProvider } from "@/components/record/record-peek";
 import { getSession } from "@/lib/auth-server";
 import { noIndex } from "@/lib/page-metadata";
 import { HydrateClient, orpc, prefetchLayoutSettled, prefetchSettled } from "@/orpc/server";
@@ -27,7 +26,7 @@ export const metadata: Metadata = { robots: noIndex };
  * server never rendered. The frame is per request anyway, so it reads the side panel's cookie too:
  * the server docks the panel as it was left.
  */
-const WorkspaceFrame = async ({ children, params }: LayoutProps<"/[workspace]">) => {
+const WorkspaceFrame = async ({ children, params, peek }: LayoutProps<"/[workspace]">) => {
   const { workspace } = await params;
   const session = await getSession();
   if (!session?.user) {
@@ -50,22 +49,21 @@ const WorkspaceFrame = async ({ children, params }: LayoutProps<"/[workspace]">)
     <WorkspaceProvider slug={workspace}>
       <PageContextProvider>
         <PluginHostProvider>
-          <RecordPeekProvider>
-            <HydrateClient queries={snapshot}>
-              <AsideProvider defaultOpen={asideOpen}>
-                <AppShell
-                  aside={<ShellAside />}
-                  sidebar={{
-                    sections: <SidebarSections />,
-                    user: <UserMenu email={session.user.email} name={session.user.name} />,
-                    workspace: <WorkspaceName />,
-                  }}
-                >
-                  {children}
-                </AppShell>
-              </AsideProvider>
-            </HydrateClient>
-          </RecordPeekProvider>
+          <HydrateClient queries={snapshot}>
+            <AsideProvider defaultOpen={asideOpen}>
+              <AppShell
+                aside={<ShellAside />}
+                sidebar={{
+                  sections: <SidebarSections />,
+                  user: <UserMenu email={session.user.email} name={session.user.name} />,
+                  workspace: <WorkspaceName />,
+                }}
+              >
+                {children}
+              </AppShell>
+              {peek}
+            </AsideProvider>
+          </HydrateClient>
         </PluginHostProvider>
       </PageContextProvider>
     </WorkspaceProvider>

@@ -18,7 +18,7 @@ import {
   aggregateResultSchema,
 } from "@repo/contract/record/aggregate-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
-import { objectHref } from "@repo/contract/workspace/workspace-paths";
+import { objectHref, recordHref } from "@repo/contract/workspace/workspace-paths";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import { Link, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type { ReadState } from "@repo/plugin-sdk/read-state";
@@ -30,7 +30,6 @@ import { AggregateResultChart } from "@/components/charts/aggregate-chart";
 import { measureShown, NO_VALUE } from "@/components/charts/measure-text";
 import { StatCard } from "@/components/charts/stat-card";
 import type { Aggregate } from "@/components/charts/use-aggregate";
-import { RecordPeekLink } from "@/components/record/record-peek";
 import { orpc } from "@/orpc/client";
 
 import { SpecButton } from "./spec-button";
@@ -338,9 +337,9 @@ const SpecLink = ({ node }: { node: UiNodeOf<"link"> }) => {
   }
   if ("recordId" in to) {
     return (
-      <RecordPeekLink object={to.object} recordId={to.recordId} className={className}>
+      <Link href={recordHref(slug, to.object, to.recordId)} className={className}>
         {node.label}
-      </RecordPeekLink>
+      </Link>
     );
   }
   return (

@@ -183,9 +183,13 @@ logs each record it updated as a `record_updated` (the `activityIds` it returns,
 `records_imported` entry of counts. A workspace plugin's delete is final: undo refuses a change to
 it made before (`pluginDeletedSince`, checked again inside the undo's transaction). A page offers
 undo with `useUndo()`'s toast (`components/activity/use-undo.ts`), never a hand-rolled inverse
-write. A plain click on a link to a record (`RecordPeekLink`: `RecordLink`, the grid's open
-column) peeks at it in a sheet over the page (`record-peek.tsx`, a stack of ≤10, closed by another
-page); ⌘, Ctrl, Shift, Alt or middle click does what a link does.
+write. A link to a record (`RecordLink`, the grid's open column) is a plain link to its page, and
+a soft navigation there from within the workspace opens the peek instead: an intercepting route
+(`[workspace]/@peek/(.)objects/[slug]/[recordId]`) that shows the same `RecordView` in a sheet
+over the page (`record-peek.tsx`). Back closes it and the history is its trail; another page
+closes it (`@peek/page.tsx` and `@peek/[...rest]` match every page but a peek); a refresh, a
+shared link or Open page (a document load) opens the full page; ⌘, Ctrl, Shift, Alt or middle
+click does what a link does.
 
 Counts and totals are the source's: `records.aggregate` groups and measures in one read-only
 statement (`datasource/compile-aggregate.ts`), and every chart or stat reads it (the chart view,
@@ -237,7 +241,8 @@ logged and the delete goes on).
 - **Auth gating is per page.** Every page of a workspace calls `requireMember(workspace, path)`
   itself: signed out it sends the viewer to sign in, and a workspace they aren't a member of is
   not found. It sits behind `<Suspense>` or a `loading.tsx` in the page's own folder (a parent's
-  doesn't cover moving between its children). The other protected pages call
+  doesn't cover moving between its children); the `@peek` slot's empty pages render nothing, so
+  they have nothing to gate. The other protected pages call
   `requireUser({ next: "/literal-path" })` (an OAuth step: `{ oauthQuery }`).
   `apps/web/src/proxy.ts` only adds an optimistic 307 to login without a session cookie, for the
   paths in `src/auth/protected-routes.ts`.

@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 
-import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+import { APP_ENTRY_PATH, recordHref } from "@repo/contract/workspace/workspace-paths";
 import type {
   HostComponents,
   LinkProps,
@@ -25,7 +25,6 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { FieldInput } from "@/components/fields/field-input";
 import { FieldValueView } from "@/components/fields/field-value";
 import { formatFieldValue } from "@/components/fields/format-field-value";
-import { RecordPeekLink } from "@/components/record/record-peek";
 import { showError } from "@/lib/show-error";
 import { applyAgentCalls } from "@/orpc/agent-calls";
 import { orpc } from "@/orpc/client";
@@ -47,14 +46,16 @@ const NavLink = ({ children, href, matchPrefix }: NavLinkProps) => (
 
 // A keyless table's record ids are display-only; the hover cue a call site gives its link would
 // promise a click that goes nowhere.
-const RecordLink = ({ children, className, object, recordId }: RecordLinkProps) =>
-  object.primaryKey === null ? (
+const RecordLink = ({ children, className, object, recordId }: RecordLinkProps) => {
+  const workspace = useWorkspaceSlug();
+  return object.primaryKey === null ? (
     <span className={cn(className, "hover:no-underline")}>{children}</span>
   ) : (
-    <RecordPeekLink object={object.slug} recordId={recordId} className={className}>
+    <Link href={recordHref(workspace, object.slug, recordId)} className={className}>
       {children}
-    </RecordPeekLink>
+    </Link>
   );
+};
 
 const COMPONENTS: HostComponents = {
   ActivityUndo,

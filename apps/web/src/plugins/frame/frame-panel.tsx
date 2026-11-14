@@ -13,7 +13,6 @@ import { objectHref, recordHref, viewHref } from "@repo/contract/workspace/works
 import { useHost } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { toast } from "@repo/ui/components/sonner";
-import { useRecordPeek } from "@/components/record/use-record-peek";
 
 import type { FrameConnection, FrameContextMessage } from "./frame-bridge-host";
 import { frameConnection } from "./frame-bridge-host";
@@ -113,20 +112,12 @@ const FrameDocument = ({
   const srcDoc = useMemo(() => frameDocument(html), [html]);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const connection = useRef<FrameConnection | null>(null);
-  const peek = useRecordPeek();
   const object = context?.object;
   const recordId = context?.recordId;
 
   const confirm = useEffectEvent((call: string, input: JsonObject, signal: AbortSignal) =>
     confirmWrite(title, call, input, signal),
   );
-  const openRecord = useEffectEvent((target: string, id: string) => {
-    if (peek === null) {
-      host.navigate(recordHref(host.slug, target, id));
-    } else {
-      peek({ object: target, recordId: id });
-    }
-  });
   const contextMessage = useEffectEvent(() => contextMessageOf(context));
   const stop = useEffectEvent(() => {
     console.warn(`[plugins] ${title}'s frame loaded another page, so it was stopped`);
@@ -149,7 +140,7 @@ const FrameDocument = ({
         calls: declared.current,
         confirm: (call, input, signal) => confirm(call, input, signal),
         navigate: (to) => host.navigate(hrefOf(host.slug, to)),
-        openRecord: (target, id) => openRecord(target, id),
+        openRecord: (target, id) => host.navigate(recordHref(host.slug, target, id)),
         queryClient,
         resize: (next) => setHeight(clampHeight(next)),
         toast: (message, tone) => toast[tone](message),
