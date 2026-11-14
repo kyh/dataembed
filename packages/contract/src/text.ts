@@ -1,3 +1,4 @@
+import slugify from "@sindresorhus/slugify";
 import nouns from "pluralize";
 
 import type { RecordTotal } from "./record/record-schema";
@@ -79,11 +80,19 @@ const INITIALISMS = /(?<![\p{L}\p{M}\p{N}])(?:api|ca|id|ssl|url)(?=s?(?![\p{L}\p
 export const fieldLabel = (key: string) =>
   humanize(key).replaceAll(INITIALISMS, (word) => word.toUpperCase());
 
-/** NFKD first separates a letter from its marks, so the base letter stays ("café" → "cafe"). */
+/**
+ * Every ASCII symbol separates words. slugify would otherwise spell "&" as English "and", join
+ * English contractions ("Ada's" → "adas") and strip "^" and "`" as accents.
+ */
+const SEPARATING_SYMBOLS: [string, string][] = ["&", "'", "^", "`"].map((symbol) => [symbol, " "]);
+
+/**
+ * NFKC first: transliteration passes fullwidth letters and ligatures ("Ｓａｌｅｓ", "ﬁ") through,
+ * and the slug would drop them.
+ */
 export const asciiSlug = (text: string, separator: "_" | "-") =>
-  text
-    .normalize("NFKD")
-    .replaceAll(/\p{M}/gu, "")
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/gu, separator)
-    .replaceAll(separator === "_" ? /^_+|_+$/gu : /^-+|-+$/gu, "");
+  slugify(text.normalize("NFKC"), {
+    customReplacements: SEPARATING_SYMBOLS,
+    decamelize: false,
+    separator,
+  });

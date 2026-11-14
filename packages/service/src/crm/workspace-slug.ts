@@ -3,7 +3,7 @@
 import { asciiSlug } from "@repo/contract/text";
 import { generateRandomString } from "better-auth/crypto";
 
-/** The base for a name that has no ASCII letters or digits ("李明"). */
+/** The base for a name with nothing to spell in Latin letters or digits ("李明"). */
 export const FALLBACK_WORKSPACE_SLUG = "workspace";
 
 const MAX_BASE_LENGTH = 40;

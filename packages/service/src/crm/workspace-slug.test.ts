@@ -12,7 +12,7 @@ describe("workspaceSlug", () => {
   test("is the name's slug, then the suffix", () => {
     assert.equal(workspaceSlug("Acme Test", "abc123"), "acme-test-abc123");
     assert.equal(workspaceSlug("  Sales & Ops!! ", "k3x9q0"), "sales-ops-k3x9q0");
-    assert.equal(workspaceSlug("Café Ünited", "000000"), "cafe-united-000000");
+    assert.equal(workspaceSlug("Café Ünited", "000000"), "cafe-uenited-000000");
   });
 
   test("lowercases the name and hyphenates every run of other characters", () => {
@@ -23,15 +23,16 @@ describe("workspaceSlug", () => {
     assert.equal(baseOf("Project 123"), "project-123");
   });
 
-  test("keeps the base letter of accented characters, and no hyphen at either end", () => {
+  test("spells other scripts in Latin letters, and no hyphen at either end", () => {
     assert.equal(baseOf("café latte"), "cafe-latte");
-    assert.equal(baseOf("José Müller"), "jose-muller");
+    assert.equal(baseOf("José Müller"), "jose-mueller");
+    assert.equal(baseOf("Иван"), "ivan");
     assert.equal(baseOf("-hello-"), "hello");
     assert.equal(baseOf("!hello!"), "hello");
   });
 
-  test("falls back for a name with no ASCII letters or digits", () => {
-    for (const name of ["李明", "Иван", "", "!!!"]) {
+  test("falls back for a name with nothing to spell in Latin letters", () => {
+    for (const name of ["李明", "", "!!!"]) {
       assert.equal(workspaceSlug(name, "abcdef"), `${FALLBACK_WORKSPACE_SLUG}-abcdef`, name);
     }
   });

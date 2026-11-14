@@ -15,6 +15,7 @@
   "dependencies": {
     "@orpc/contract": "catalog:",
     "@orpc/openapi": "catalog:",
+    "@sindresorhus/slugify": "catalog:",
     "pluralize": "catalog:",
     "zod": "catalog:"
   },

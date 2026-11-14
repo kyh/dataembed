@@ -120,12 +120,27 @@ describe("asciiSlug", () => {
   test("keeps ASCII letters and digits, joined by the separator", () => {
     assert.equal(asciiSlug("  Sales & Ops!! ", "-"), "sales-ops");
     assert.equal(asciiSlug("Deal notes 2", "_"), "deal_notes_2");
+    assert.equal(asciiSlug("Ada Lovelace's workspace", "-"), "ada-lovelace-s-workspace");
   });
 
-  test("drops every combining mark, not just the Latin ones", () => {
-    assert.equal(asciiSlug("Café Ünited", "-"), "cafe-united");
-    assert.equal(asciiSlug("a\u20DDb", "_"), "ab");
+  test("every ASCII symbol separates words, with no English read into it", () => {
+    for (const symbol of " !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~") {
+      assert.equal(asciiSlug(`a${symbol}b`, "-"), "a-b", symbol);
+      assert.equal(asciiSlug(`a${symbol}s`, "_"), "a_s", symbol);
+    }
+  });
+
+  test("spells other scripts in Latin letters, where it can", () => {
+    assert.equal(asciiSlug("Café Ünited", "-"), "cafe-uenited");
+    assert.equal(asciiSlug("Cafe\u0301", "-"), "cafe");
+    assert.equal(asciiSlug("я люблю единорогов", "-"), "ya-lyublyu-edinorogov");
+    assert.equal(asciiSlug("Straße", "_"), "strasse");
     assert.equal(asciiSlug("李明", "-"), "");
+  });
+
+  test("reads fullwidth letters and ligatures as the letters they are", () => {
+    assert.equal(asciiSlug("Ｓａｌｅｓ", "-"), "sales");
+    assert.equal(asciiSlug("ﬁle", "_"), "file");
   });
 });
 
