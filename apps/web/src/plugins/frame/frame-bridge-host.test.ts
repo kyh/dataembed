@@ -65,11 +65,11 @@ interface Viewer {
 
 const AGREEING: Viewer = { acting: true, answer: () => Promise.resolve(true) };
 
-/** A query client that keeps its mutations: `clear()` leaves their collection timers running. */
+/** A mutation leaves the cache as soon as nothing holds it: one still there was never let go. */
 const queryClientForTest = () =>
   new QueryClient({
     defaultOptions: {
-      mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
+      mutations: { gcTime: 0, retry: false },
       queries: { retry: false },
     },
   });
@@ -196,6 +196,14 @@ describe("a frame's bridge", () => {
     for (const input of reads) {
       queryClient.setQueryData(orpc.records.list.queryKey({ input }), PAGE);
     }
+    const written: unknown[] = [];
+    t.after(
+      queryClient.getMutationCache().subscribe((event) => {
+        if (event.type === "added") {
+          written.push(event.mutation.options.mutationKey);
+        }
+      }),
+    );
     frame.post({
       id: 1,
       input: { object: "companies", recordId: "7", values: { tier: "key" } },
@@ -208,8 +216,7 @@ describe("a frame's bridge", () => {
       ok: true,
       type: "result",
     });
-    const [write] = queryClient.getMutationCache().getAll();
-    assert.deepEqual(write?.options.mutationKey, orpc.records.update.mutationKey());
+    assert.deepEqual(written, [orpc.records.update.mutationKey()]);
     assert.deepEqual(
       heard.asked,
       [["records.update", { object: "companies", recordId: "7", values: { tier: "key" } }]],
@@ -226,6 +233,26 @@ describe("a frame's bridge", () => {
     await queryClient.invalidateQueries({ queryKey: orpc.records.key() });
     await setTimeout(20);
     assert.deepEqual(frame.inbox, [{ type: "invalidate" }], "once, however many changed");
+  });
+
+  test("lets go of a write's mutation once it answers, refused or not", async (t) => {
+    const answers = [
+      answering({ record: { id: "8", values: {} } }),
+      answering({ code: "CONFLICT", defined: false, message: "Changed since" }, 409),
+    ];
+    fakeServer(t, () => answers.shift()?.() ?? assert.fail("a call too many"));
+    const { frame, queryClient } = bridged(t, ["records.create"]);
+    for (const [id, ok] of [true, false].entries()) {
+      frame.post({
+        id,
+        input: { object: "deals", values: {} },
+        path: "records.create",
+        type: "call",
+      });
+      assert.partialDeepStrictEqual(await frame.next(), { id, ok });
+    }
+    await setTimeout(20);
+    assert.equal(queryClient.getMutationCache().getAll().length, 0);
   });
 
   test("hands what else the frame asks to the panel, and drops what doesn't parse", async (t) => {

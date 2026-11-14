@@ -16,6 +16,7 @@ import {
   frameCallAllowed,
   frameMessageSchema,
 } from "@repo/contract/plugin/frame-bridge";
+import type { ProcedurePath } from "@repo/contract/procedure-path";
 import { procedureUtilsAt } from "@/orpc/client";
 
 /** More of a frame's calls than this at once are refused, not queued. */
@@ -66,6 +67,17 @@ const CONSENT_REFUSALS = {
   no: { code: "FORBIDDEN", message: "The viewer declined" },
 } as const satisfies Record<Exclude<Consent, "yes">, { code: string; message: string }>;
 
+/** As the app's mutations run, so the cache applies its invalidations. */
+const write = async (queryClient: QueryClient, path: ProcedurePath, input: JsonObject) => {
+  const observer = new MutationObserver(queryClient, procedureUtilsAt(path).mutationOptions());
+  try {
+    return await observer.mutate(input);
+  } finally {
+    // The cache collects a mutation only once nothing observes it.
+    observer.reset();
+  }
+};
+
 const answerOf = async (
   { id, input, path: name }: CallMessage,
   { calls, queryClient, viewerActing, workspace }: FrameBridgeOptions,
@@ -88,13 +100,14 @@ const answerOf = async (
     return refused(id, code, message);
   }
   const variables: JsonObject = { ...fields.data, workspace };
-  const utils = procedureUtilsAt(verdict.path);
   try {
     // Through the query client: reads share the app's cache, writes apply their invalidations.
     const data =
       verdict.kind === "read"
-        ? await queryClient.fetchQuery(utils.queryOptions({ input: variables }))
-        : await new MutationObserver(queryClient, utils.mutationOptions()).mutate(variables);
+        ? await queryClient.fetchQuery(
+            procedureUtilsAt(verdict.path).queryOptions({ input: variables }),
+          )
+        : await write(queryClient, verdict.path, variables);
     return { data, id, ok: true, type: "result" };
   } catch (error) {
     return error instanceof ORPCError
