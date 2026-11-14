@@ -1,7 +1,7 @@
 ---
 title: API
 description: The JSON API behind the app — operations, API keys, errors, undo and approvals.
-lastModified: 2026-11-11
+lastModified: 2026-11-13
 ---
 
 The app, the copilot and the MCP server all run on one typed API, open to scripts with an API key. [`/openapi.json`](/openapi.json) (OpenAPI 3.1) has every operation's input **and response schema**.
@@ -113,7 +113,7 @@ Errors are JSON, the HTTP status matching `code`:
 
 A refusal a client acts on carries `data.reason`: `name-taken` (read the names again), `list-changed` (a reorder didn't name the list as it is), `not-a-member` (the caller left or was removed), `table-changed` (read the objects again; `attributeId` names the field), `schema-ran` (the change stands and a sync has started: don't make it again) or `may-have-saved` (`BAD_GATEWAY`: the connection broke while committing, so read what it wrote before writing again). A record write refused over one field carries `data.attributeId`.
 
-Deleting a workspace answers `SERVICE_UNAVAILABLE` while any of its copilot threads or jobs can't be deleted at Anthropic yet, including one started during the delete: "N of the workspace's copilot threads and jobs couldn't be deleted at Anthropic yet, so the workspace wasn't deleted. Try again in a few minutes."
+Deleting a workspace answers `SERVICE_UNAVAILABLE` while any of its copilot threads or jobs can't be stopped yet, including one started during the delete: "N of the workspace's copilot threads and jobs couldn't be stopped yet, so the workspace wasn't deleted. Try again in a few minutes."
 
 ## Operations
 
