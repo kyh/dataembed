@@ -49,7 +49,7 @@ export const AiSettingsView = ({ origin }: { origin: string }) => {
           <AdminOnlyNote>Only workspace admins can create and revoke API keys.</AdminOnlyNote>
         )}
         <div className="border-t pt-5">
-          <ConnectAgent origin={origin} />
+          <ConnectAgent origin={origin} withKeys={mayManageKeys} />
         </div>
       </SettingsPanel>
       <SettingsPanel

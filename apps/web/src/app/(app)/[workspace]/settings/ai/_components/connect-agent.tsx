@@ -23,8 +23,9 @@ const Step = ({ children, title }: { children: React.ReactNode; title: string })
  * How to point an external agent at the workspace: the MCP URL, which clients connect to by
  * signing in; the MCP config with an API key for clients that only send a header; and the OpenAPI
  * surface for scripts. A key's own Claude Code command is in the dialog that shows its token.
+ * Without `withKeys` (they can't create a key) only signing in and the guides show.
  */
-export const ConnectAgent = ({ origin }: { origin: string }) => {
+export const ConnectAgent = ({ origin, withKeys }: { origin: string; withKeys: boolean }) => {
   const workspace = useWorkspaceSlug();
   return (
     <div className="flex flex-col gap-5">
@@ -44,25 +45,34 @@ export const ConnectAgent = ({ origin }: { origin: string }) => {
       <Step title="Claude Code">
         <CodeSnippet code={claudeCodeSignInCommand(origin)} label="Copy the Claude Code command" />
       </Step>
-      <Step title="With an API key">
-        <p className="text-xs text-muted-foreground">
-          For clients that only send a header: add this to{" "}
-          <code className="font-mono">.cursor/mcp.json</code>, or the{" "}
-          <code className="font-mono">mcpServers</code> config of your client, and replace{" "}
-          <code className="font-mono">{TOKEN_PLACEHOLDER}</code> with a key from above.
-        </p>
-        <CodeSnippet code={mcpServersJson(origin, TOKEN_PLACEHOLDER)} label="Copy the MCP config" />
-      </Step>
+      {withKeys ? (
+        <Step title="With an API key">
+          <p className="text-xs text-muted-foreground">
+            For clients that only send a header: add this to{" "}
+            <code className="font-mono">.cursor/mcp.json</code>, or the{" "}
+            <code className="font-mono">mcpServers</code> config of your client, and replace{" "}
+            <code className="font-mono">{TOKEN_PLACEHOLDER}</code> with a key from above.
+          </p>
+          <CodeSnippet
+            code={mcpServersJson(origin, TOKEN_PLACEHOLDER)}
+            label="Copy the MCP config"
+          />
+        </Step>
+      ) : null}
       <Step title="REST API (OpenAPI)">
-        <p className="text-xs text-muted-foreground">
-          Every operation is a JSON POST under{" "}
-          <code className="font-mono">{apiBaseUrl(origin)}</code>, with an API key and a body that
-          names the workspace (<code className="font-mono">{workspace}</code>).
-        </p>
-        <CodeSnippet
-          code={curlExample(origin, TOKEN_PLACEHOLDER, workspace)}
-          label="Copy the curl example"
-        />
+        {withKeys ? (
+          <>
+            <p className="text-xs text-muted-foreground">
+              Every operation is a JSON POST under{" "}
+              <code className="font-mono">{apiBaseUrl(origin)}</code>, with an API key and a body
+              that names the workspace (<code className="font-mono">{workspace}</code>).
+            </p>
+            <CodeSnippet
+              code={curlExample(origin, TOKEN_PLACEHOLDER, workspace)}
+              label="Copy the curl example"
+            />
+          </>
+        ) : null}
         <div className="flex flex-wrap gap-4 text-sm">
           <a
             href="/openapi.json"
