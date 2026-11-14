@@ -25,9 +25,11 @@ Liveness: `curl -s -o /dev/null -w '%{http_code}\n' localhost:3000/auth/login` â
 ## Fresh clone and cloud sessions
 
 A clone has everything but `node_modules`, `.env` and `.env.local`.
-`.codex/environments/environment.toml` runs `pnpm i` only: until `pnpm bootstrap` (or a
-`POSTGRES_URL`), a sandbox runs `pnpm verify` and `pnpm build` but no authed or data flow. Three
-things a cloud sandbox gets wrong, and their fixes:
+`.codex/environments/environment.toml` runs `pnpm i` only: until `pnpm bootstrap`, a sandbox runs
+`pnpm verify` but no authed or data flow, and `pnpm build` only with the placeholders CI sets (a
+`POSTGRES_URL` such as `postgresql://placeholder@127.0.0.1:5432/placeholder` and a
+`BETTER_AUTH_SECRET` of 32+ characters), since the build loads the database client, which throws
+without one. Three things a cloud sandbox gets wrong, and their fixes:
 
 - **Node.** The repo needs Node 24 (`engines`), and eve refuses anything older. If `node -v` says
   22, put a Node 24 first on `PATH` (in Claude's cloud sessions: `export PATH=/opt/node24/bin:$PATH`).

@@ -79,8 +79,10 @@ calling work done, walk this list and say which entries applied.
 - **The gate** is `pnpm verify`: typecheck, lint, format, knip, test. CI runs it with a schema
   push that a second push must leave unchanged, `pnpm build`, the runtime suite and the MCP e2e.
 - **While you iterate**, run what you touched: `cd <package> && pnpm test`, or one file with
-  `node --import tsx --test <file>`. Database suites run only with `TEST_POSTGRES_URL` set to a
-  database with the schema pushed.
+  `POSTGRES_URL=<url> node --import tsx --test <file>`: the database client throws on import
+  without one, and a placeholder (`postgresql://placeholder@127.0.0.1:5432/placeholder`, as the
+  test scripts use) is enough. Database suites run only with `TEST_POSTGRES_URL` set to a database
+  with the schema pushed.
 - **`pnpm build` catches what `verify` doesn't** (request data outside `<Suspense>`): build after
   changing a page or a layout.
 - **Then look at it.** `apps/web` is the only runtime surface. Start it and drive the flow with
@@ -185,7 +187,8 @@ Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`,
 - **Mutations go through oRPC or the better-auth client**, never Next Server Actions, and never
   call `invalidateQueries`: a write declares what it changes on the contract. A better-auth call
   is a mutation with `fetchOptions: { throw: true }`; one whose success leaves the page reads
-  `useLeaving`.
+  `useLeaving`. Sign-in and sign-up are the exception: their answer drives the form's own attempt
+  (`(auth)/_components/sign-in-attempt.ts`), which shows a refusal in the page.
 - **The plugin boundary.** A plugin reaches the app only through `@repo/plugin-sdk`
   (`PluginContext` on the server, `useHost()` in the browser). Lint and
   `packages/bundled-plugins/src/boundaries.test.ts` hold it.
