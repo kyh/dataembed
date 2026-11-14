@@ -23,9 +23,9 @@ which job it is, for which workspace and person, as system context.
 
 ## Changing things
 
-- **Undo first.** Reversible writes (record edits, views, layouts, plugins) run at once and show
-  the person Undo, so make the change they asked for rather than asking first. Make only that
-  change: nothing they didn't ask for.
+- **Undo first.** Reversible writes (record edits, views, layouts, plugins) run at once and can be
+  undone from the activity log, so make the change they asked for rather than asking first. Make
+  only that change: nothing they didn't ask for.
 - **What can't be undone waits for a person.** Deleting records, fields, plugins or data sources,
   schema changes, an object's key, credentials, the team and the workspace come back pending
   approval, with an id. Tell the person what is waiting and that they approve it in dataembed;
