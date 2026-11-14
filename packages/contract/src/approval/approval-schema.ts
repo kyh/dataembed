@@ -2,7 +2,11 @@ import { z } from "zod";
 
 import { jsonValueSchema } from "../crm/value-schema";
 
-export const APPROVAL_STATUSES = ["pending", "approved", "rejected", "expired"] as const;
+/** What a row stores. `expired` is read from its `expires_at`, never stored. */
+export const STORED_APPROVAL_STATUSES = ["pending", "approved", "rejected"] as const;
+export type StoredApprovalStatus = (typeof STORED_APPROVAL_STATUSES)[number];
+
+export const APPROVAL_STATUSES = [...STORED_APPROVAL_STATUSES, "expired"] as const;
 export const approvalStatusSchema = z.enum(APPROVAL_STATUSES);
 export type ApprovalStatus = z.infer<typeof approvalStatusSchema>;
 

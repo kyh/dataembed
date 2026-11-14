@@ -301,14 +301,14 @@ In `packages/service/src/agent`:
   `session-state.ts`, the only writer of its status; `phaseOf` reads a row as starting, working,
   finished or retired (tombstoned). The agent cron (`cron.ts`, every 15 minutes) ends a job's eve
   session once its turn settled, retires stuck starts, purges failed deletes, clears old thread
-  history and expires approvals. `retire.ts` tombstones a row, then ends its eve session after the
+  history and deletes approvals older than the days activity values are kept. `retire.ts` tombstones a row, then ends its eve session after the
   response. A finished job is released (eve session ended, row kept); a deleted workspace's
   sessions go first.
 - **Approvals.** An irreversible call by an API key, a connected app or an agent session becomes a
   sealed, hashed `pending_approval` row and a `PENDING_APPROVAL` error (`approval-requests.ts`). An
   owner or admin approves it in the app (`approvals.ts`), which replays exactly that input as the
   asker through the feature routers; only the asker reads the result. `approval-state.ts` reads a
-  row as one status: pending, expired, rejected, or approved with its run (running, succeeded,
+  row as one status: pending, expired (by its date, never stored), rejected, or approved with its run (running, succeeded,
   failed or unknown). A card names what a call hits when it's asked (a record delete's records by
   label, sealed like the input) and what its run came to (`approval-describers.ts`), and offers
   approve only while the asker can still act.

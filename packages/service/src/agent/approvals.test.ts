@@ -13,15 +13,14 @@ import { db } from "@repo/db/drizzle-client";
 import { pendingApproval } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
 import { call, getRouter, ORPCError, Procedure } from "@orpc/server";
-import postgres from "postgres";
 
 import { authenticateApiKey } from "../api-keys/api-key-auth";
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
-import { causesOf } from "../datasource/driver-error";
 import { featureRouters } from "../feature-routers";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
 import { getObject } from "../crm/objects";
 import { appRouter } from "../root-router";
+import { violatesCheck } from "../testing/errors";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { approvedRun, failureOf, heldAs } from "../testing/approvals";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -432,7 +431,6 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
         decidedAt: new Date(now - 6 * 60_000),
         status: "approved",
       }),
-      storedExpired: await heldAndStored("Stored expired", { status: "expired" }),
     };
     const client = as(fixture.userId);
     const { approvals } = await client.approvals.list({ workspace: fixture.slug });
@@ -451,7 +449,6 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
         rejected: "rejected",
         running: "approved:running",
         stale: "approved:unknown",
-        storedExpired: "expired",
       },
     );
     for (const status of APPROVAL_STATUSES) {
@@ -479,13 +476,13 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
 
   test("the store refuses rows no transition writes", async () => {
     const refused: [string, Partial<typeof pendingApproval.$inferInsert>][] = [
-      ["pending_approval_decided_check", { status: "approved" }],
+      ["pending_approval_decision_check", { status: "approved" }],
       [
-        "pending_approval_outcome_check",
+        "pending_approval_result_check",
         { decidedAt: new Date(), error: "Boom", status: "rejected" },
       ],
       [
-        "pending_approval_outcome_check",
+        "pending_approval_result_check",
         { decidedAt: new Date(), error: "Boom", result: "x", status: "approved" },
       ],
       [
@@ -497,17 +494,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       ["pending_approval_requester_check", { agentSessionId: randomUUID() }],
     ];
     for (const [constraint, fields] of refused) {
-      await assert.rejects(
-        heldAndStored("Refused", fields),
-        (error) =>
-          causesOf(error).some(
-            (cause) =>
-              cause instanceof postgres.PostgresError &&
-              cause.code === "23514" &&
-              cause.constraint_name === constraint,
-          ),
-        constraint,
-      );
+      await assert.rejects(heldAndStored("Refused", fields), violatesCheck(constraint), constraint);
     }
   });
 

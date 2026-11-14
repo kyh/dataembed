@@ -10,8 +10,8 @@ import { db } from "@repo/db/drizzle-client";
 import { dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
-import { causesOf } from "../datasource/driver-error";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { violatesCheck } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import type { DataSourceRow } from "./dto";
@@ -49,9 +49,6 @@ const rowOf = (overrides: Partial<DataSourceRow> = {}): DataSourceRow => ({
   updatedAt: BORN,
   ...overrides,
 });
-
-const violatesCheck = (error: Error) =>
-  causesOf(error).some((cause) => "code" in cause && cause.code === "23514");
 
 after(async () => {
   await closeTestPools();
@@ -289,11 +286,11 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
     await reset(0);
     await assert.rejects(
       db.update(dataSource).set({ connectionError: "Refused." }).where(eq(dataSource.id, id)),
-      violatesCheck,
+      violatesCheck(),
     );
     await assert.rejects(
       db.update(dataSource).set({ syncError: "Failed." }).where(eq(dataSource.id, id)),
-      violatesCheck,
+      violatesCheck(),
     );
   });
 });

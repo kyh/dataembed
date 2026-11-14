@@ -123,7 +123,6 @@ describe("an approval's state", () => {
     const stored: [string, StoredApproval, Date, ApprovalState][] = [
       ["pending", held, NOW, { status: "pending" }],
       ["pending at its time", held, held.expiresAt, { status: "expired" }],
-      ["stored expired", { ...held, status: "expired" }, NOW, { status: "expired" }],
       [
         "rejected",
         { ...held, decidedAt, status: "rejected" },

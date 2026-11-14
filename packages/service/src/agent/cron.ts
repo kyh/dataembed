@@ -6,7 +6,7 @@ import { agentSession } from "@repo/db/drizzle-schema";
 
 import { serveCron } from "../cron";
 import { env } from "../env";
-import { expireApprovals } from "./approval-state";
+import { pruneApprovals } from "./approval-state";
 import { purgeAgentSession, retiredColumns } from "./retire";
 import type { AgentRuntime } from "./runtime";
 import { deploymentAgentRuntime } from "./runtime";
@@ -20,9 +20,11 @@ const RELEASE_BATCH = 25;
 export const STRANDED_START_MS = 10 * 60_000;
 
 export interface AgentCronSummary {
-  expired: number;
   failed: number;
+  /** Thread events cleared after the days activity values are kept. */
   pruned: number;
+  /** Approvals deleted after the same days. */
+  prunedApprovals: number;
   purged: number;
   released: number;
   retired: number;
@@ -114,9 +116,9 @@ export const runAgentCron = async (
   // Only the purge waits: it ends what this run's retire tombstoned. The other steps read rows
   // that don't overlap.
   const retiring = retireStrandedStarts(sweep);
-  const [retired, expired, pruned, swept] = await Promise.all([
+  const [retired, prunedApprovals, pruned, swept] = await Promise.all([
     retiring,
-    expireApprovals(sweep),
+    pruneApprovals(now),
     pruneThreadEvents(now),
     runtime === null
       ? null
@@ -126,13 +128,13 @@ export const runAgentCron = async (
         ]),
   ]);
   if (swept === null) {
-    return { expired, failed: 0, pruned, purged: 0, released: 0, retired };
+    return { failed: 0, pruned, prunedApprovals, purged: 0, released: 0, retired };
   }
   const [purged, released] = swept;
   return {
-    expired,
     failed: purged.failed + released.failed,
     pruned,
+    prunedApprovals,
     purged: purged.done,
     released: released.done,
     retired,
