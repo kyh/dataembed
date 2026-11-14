@@ -9,14 +9,17 @@ import { Grid } from "./grid";
 import { MockCard } from "./mock-card";
 import { Wrapper } from "./wrapper";
 
+// Without the sample, as production runs: true on every server, so it is also the shell's.
+const CONNECT_DETAIL = "Your Postgres over verified TLS, every table at once.";
+
 const STEPS = [
   {
     detail: (
-      <AtRequestTime>
+      <AtRequestTime fallback={CONNECT_DETAIL}>
         {() =>
           sampleAvailable()
             ? "Your Postgres over verified TLS, or the sample database to start."
-            : "Your Postgres over verified TLS, every table at once."
+            : CONNECT_DETAIL
         }
       </AtRequestTime>
     ),
