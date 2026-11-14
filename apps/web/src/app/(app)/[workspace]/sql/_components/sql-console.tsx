@@ -17,13 +17,14 @@ import type { ErrorLocation } from "@repo/contract/sql/error-location";
 import { formatCount, pluralize } from "@repo/contract/text";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { ExportMenu } from "@/components/app/export-menu";
+import { InlineScript } from "@/components/app/inline-script";
 import { PageHeader } from "@/components/app/page-header";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { downloadTable } from "@/lib/export-rows";
 import { orpc } from "@/orpc/client";
 
 import { SqlResultGrid } from "./sql-result-grid";
-import { useSqlDraft } from "./use-sql-draft";
+import { draftScript, useSqlDraft } from "./use-sql-draft";
 import type { SqlRun, SqlRunDone } from "./use-sql-run";
 import { useSqlRun } from "./use-sql-run";
 
@@ -199,6 +200,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
           onChange={(event) => setSql(event.target.value)}
           onKeyDown={runOnShortcut}
         />
+        <InlineScript html={draftScript(workspace, editorId)} />
         <RunStatus run={run} />
       </div>
       <RunResult run={run} />

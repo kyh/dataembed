@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 import type { Check } from "./harness";
-import { gone, open, shown, takeExpected } from "./harness";
+import { gone, open, reload, shown, takeExpected } from "./harness";
 
 /** The sample's first three deals, by their fixed ids. */
 const QUERY = `SELECT name, amount FROM deals WHERE id IN (${[1, 2, 3]
@@ -48,6 +48,11 @@ export const sqlConsole: Check = {
     await shown(first.getByText("Acme annual plan"));
     // The refusal is the call's answer, which the browser logs as a failed request.
     assert.equal(takeExpected(run, /api\/orpc\/sql\/query: .* 4\d\d /u), 1, "one refused call");
+
+    await reload(page);
+    assert.equal(await editor.inputValue(), QUERY, "the draft survives a reload");
+    await editor.press("ControlOrMeta+Enter");
+    await shown(page.getByText(/^3 rows in /u));
   },
   title: "The SQL console",
 };
