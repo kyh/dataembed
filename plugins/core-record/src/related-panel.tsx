@@ -15,6 +15,9 @@ import { readStateOf } from "@repo/plugin-sdk/read-state";
 
 const DETAIL_COLUMNS = 3;
 
+/** The first detail fits a record page's aside and the peek (from 20rem); the others need 32rem. */
+const detailCell = (index: number) => (index === 0 ? "@xs:table-cell" : "@lg:table-cell");
+
 const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
   const host = useHost();
   const hydrated = useIsHydrated();
@@ -55,8 +58,11 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
               <th className="px-3 py-1.5 font-medium">Name</th>
-              {details.map((attribute) => (
-                <th key={attribute.id} className="hidden px-3 py-1.5 font-medium @lg:table-cell">
+              {details.map((attribute, index) => (
+                <th
+                  key={attribute.id}
+                  className={`hidden px-3 py-1.5 font-medium ${detailCell(index)}`}
+                >
                   {attribute.label}
                 </th>
               ))}
@@ -70,10 +76,10 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
                     {titleOf(row.values)}
                   </RecordLink>
                 </td>
-                {details.map((attribute) => (
+                {details.map((attribute, index) => (
                   <td
                     key={attribute.id}
-                    className="hidden max-w-48 truncate px-3 py-1.5 text-muted-foreground @lg:table-cell"
+                    className={`hidden max-w-48 truncate px-3 py-1.5 text-muted-foreground ${detailCell(index)}`}
                   >
                     {host.fields.format(attribute, row.values[attribute.id], { viewer: hydrated })}
                   </td>
