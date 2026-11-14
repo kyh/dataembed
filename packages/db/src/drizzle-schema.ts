@@ -354,7 +354,7 @@ export const pendingApproval = pgTable.withRLS(
     // `approval-state.ts` reads one state from these columns and trusts the rest. By decided_at,
     // since decided_by is nulled when its person is deleted. Push never alters a check's body:
     // rename one to change it, and those naming `status` when its enum loses a value (push
-    // retypes the column under them, and fails).
+    // retypes the column under them, and fails; it fails too while a row still holds that value).
     check(
       "pending_approval_decision_check",
       sql`(${table.status} = 'approved' or ${table.status} = 'rejected') = (${table.decidedAt} is not null)`,

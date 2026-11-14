@@ -124,7 +124,9 @@ cd packages/ui && pnpm dlx shadcn@latest add <name>
 `pnpm db:push` is destructive on a dirty database. On a database that holds an older schema it
 asks before it drops a table or when a CHECK took a new name; without a terminal it stops and
 prints the `--hints` to pass (`pnpm -F db with-env drizzle-kit push --hints '<json>'`), or
-`pnpm db:reset` rebuilds the local database from nothing.
+`pnpm db:reset` rebuilds the local database from nothing. It runs one statement at a time, in no
+transaction, and warns of none of this: an enum that lost a value fails halfway, its column left
+as text, while a row still holds that value. Rewrite those rows first, right before the push.
 
 ## Env
 
