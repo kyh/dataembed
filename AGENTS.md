@@ -154,7 +154,7 @@ tools, a rename held as an approval, the owner's approve, the rename stored.
 
 ```
 apps/web/src/app/
-  (marketing)/         landing, about, contact, privacy, terms
+  (marketing)/         landing; about, contact, privacy, terms: MDX in apps/web/content/pages
   (auth)/              auth/* (login, register, password reset) · invite/[id] · oauth/ (an MCP
                        client's workspace picker and consent) · workspaces
   (operator)/          operator (the waitlist), full width for its tables

@@ -1,20 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import {
-  renderDocMarkdown,
-  renderHomeMarkdown,
-  renderInline,
-  renderNotFoundMarkdown,
-  renderProsePageMarkdown,
-} from "./markdown";
-import type { ProsePage } from "./site-pages";
-import { findProsePage, privacyPage, prosePages, termsPage } from "./site-pages";
+import { renderHomeMarkdown, renderNotFoundMarkdown, renderPageMarkdown } from "./markdown";
+import { PROSE_PAGE_PATHS } from "./prose-paths";
 
 const ORIGIN = "http://127.0.0.1:3000";
 
+const prosePages = PROSE_PAGE_PATHS.map((url) => ({ title: url.slice(1), url }));
+
 describe("renderHomeMarkdown", () => {
-  const body = renderHomeMarkdown([{ title: "API", url: "/docs/api" }], ORIGIN);
+  const body = renderHomeMarkdown([{ title: "API", url: "/docs/api" }], prosePages, ORIGIN);
 
   test("leads with the product name and a when-to-use section", () => {
     assert.match(body, /^# Dataembed — /u);
@@ -22,8 +17,8 @@ describe("renderHomeMarkdown", () => {
   });
 
   test("links every prose page and doc on the serving deployment", () => {
-    for (const page of prosePages) {
-      assert.ok(body.includes(`(${ORIGIN}${page.path})`), page.path);
+    for (const path of PROSE_PAGE_PATHS) {
+      assert.ok(body.includes(`(${ORIGIN}${path})`), path);
     }
     assert.ok(body.includes(`(${ORIGIN}/docs/api)`));
   });
@@ -34,95 +29,19 @@ describe("renderHomeMarkdown", () => {
   });
 });
 
-describe("renderInline", () => {
-  test("keeps strong text and anchors, and makes on-site links absolute", () => {
-    assert.equal(
-      renderInline(
-        "See **this**, [the terms](/terms), [below](#index) and [mail](mailto:a@b.co).",
-        ORIGIN,
-      ),
-      `See **this**, [the terms](${ORIGIN}/terms), [below](#index) and [mail](mailto:a@b.co).`,
-    );
-  });
-});
-
-describe("renderProsePageMarkdown", () => {
-  test("renders the heading, summary, date and every section", () => {
-    const body = renderProsePageMarkdown(privacyPage, ORIGIN);
-    assert.match(body, /^# Privacy Policy\n\n> [^\n]+\n\nEffective as of November 8, 2026\.\n/u);
-    for (const block of privacyPage.blocks) {
-      if (block.kind === "heading") {
-        const marker = block.level === 3 ? "###" : "##";
-        assert.ok(body.includes(`\n${marker} ${block.text}\n`), block.text);
-      }
-    }
+describe("renderPageMarkdown", () => {
+  test("wraps a page body with its heading and description", () => {
+    const body = renderPageMarkdown({ description: "d", heading: "T" }, "\nbody\n", ORIGIN);
+    assert.match(body, /^# T\n\n> d\n\nbody\n\n---\n\n\[Dataembed\]/u);
   });
 
-  test("renders the terms' version line and numbered sections", () => {
-    const body = renderProsePageMarkdown(termsPage, ORIGIN);
-    assert.match(
-      body,
-      /^# Terms of Use\n\n> [^\n]+\n\n\*\*Version 4\.0 Last revised:\*\* November 8, 2026\n/u,
-    );
-    assert.ok(body.includes("\n## 1. Accounts\n"));
-    assert.ok(body.includes("\n## 11. Dispute Resolution\n"));
-    assert.ok(body.includes(`[dataembed.com/privacy](${ORIGIN}/privacy)`));
-  });
-
-  test("legal pages end with the General Legal credit, after a divider", () => {
-    for (const page of [privacyPage, termsPage]) {
-      assert.match(
-        renderProsePageMarkdown(page, ORIGIN),
-        /\n---\n\nThis template was prepared and made publicly available by General Legal, PC \("General Legal"\)\.[^\n]+ it is used to document\.\n\n---\n\n\[Dataembed\]/u,
-        page.path,
-      );
-    }
-  });
-
-  test("renders subsections, plain bullets, tables and dividers", () => {
-    const page: ProsePage = {
-      blocks: [
-        { kind: "heading", level: 3, text: "Sub" },
-        {
-          items: [{ text: "plain **bold** item" }, { href: "/about", label: "About" }],
-          kind: "list",
-        },
-        { columns: ["A", "B|C"], kind: "table", rows: [["1", "[two](/terms)"]] },
-        { kind: "divider" },
-      ],
-      description: "d",
-      heading: "H",
-      path: "/about",
-      schemaType: "WebPage",
-      title: "T",
-    };
-    const body = renderProsePageMarkdown(page, ORIGIN);
-    assert.ok(body.includes("\n### Sub\n"));
-    assert.ok(body.includes(`\n- plain **bold** item\n- [About](${ORIGIN}/about)\n`));
-    assert.ok(
-      body.includes(
-        `\n| A | B\\|C |\n| --- | --- |\n| 1 | [two](${ORIGIN}/terms) |\n\n---\n\n---\n`,
-      ),
-    );
-  });
-
-  test("trust pages carry enough real text to stand alone", () => {
-    for (const path of ["/about", "/contact", "/privacy", "/terms"]) {
-      const page = findProsePage(path);
-      assert.ok(page, path);
-      assert.ok(renderProsePageMarkdown(page, ORIGIN).length >= 500, path);
-    }
-  });
-});
-
-describe("renderDocMarkdown", () => {
-  test("wraps a doc body with its title and description", () => {
-    const body = renderDocMarkdown(
-      { description: "d", title: "T", url: "/docs/t" },
-      "\nbody\n",
+  test("puts a dateline between the description and the body", () => {
+    const body = renderPageMarkdown(
+      { dateline: "**Effective as of** 11/8/2026", description: "d", heading: "T" },
+      "body",
       ORIGIN,
     );
-    assert.match(body, /^# T\n\n> d\n\nbody\n/u);
+    assert.match(body, /^# T\n\n> d\n\n\*\*Effective as of\*\* 11\/8\/2026\n\nbody\n/u);
   });
 });
 

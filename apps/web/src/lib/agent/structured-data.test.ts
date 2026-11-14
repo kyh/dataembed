@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { aboutPage } from "./site-pages";
 import {
   buildDocBreadcrumbs,
   buildDocPageGraph,
@@ -48,6 +47,10 @@ describe("graphs", () => {
   });
 
   test("a prose page graph uses the page's schema type", () => {
+    const aboutPage = {
+      data: { description: "Who makes it.", schemaType: "AboutPage", title: "About" },
+      url: "/about",
+    } as const;
     const [, page] = buildProsePageGraph(aboutPage)["@graph"];
     assert.equal(page?.["@type"], "AboutPage");
     assert.equal(page?.url, "https://www.dataembed.com/about");

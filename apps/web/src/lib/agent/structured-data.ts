@@ -13,7 +13,6 @@ import { siteConfig } from "@/lib/site-config";
 
 import { absoluteUrl } from "./markdown";
 import { siteSummary } from "./site-overview";
-import type { ProsePage } from "./site-pages";
 
 const ORGANIZATION_ID = `${siteConfig.url}/#organization`;
 const WEBSITE_ID = `${siteConfig.url}/#website`;
@@ -100,20 +99,25 @@ export const HOME_GRAPH = {
   "@graph": [ORGANIZATION, WEBSITE, SOFTWARE_APPLICATION],
 } satisfies Graph;
 
-export const buildProsePageGraph = (page: ProsePage) => {
-  const url = absoluteUrl(page.path, siteConfig.url);
+interface ProsePageInput {
+  url: string;
+  data: { title: string; description: string; schemaType: WebPage["@type"] };
+}
+
+export const buildProsePageGraph = (page: ProsePageInput) => {
+  const url = absoluteUrl(page.url, siteConfig.url);
   return {
     "@context": "https://schema.org",
     "@graph": [
       ORGANIZATION,
       {
         "@id": `${url}#webpage`,
-        "@type": page.schemaType,
+        "@type": page.data.schemaType,
         about: { "@id": ORGANIZATION_ID },
-        description: page.description,
+        description: page.data.description,
         inLanguage: "en-US",
         isPartOf: { "@id": WEBSITE_ID },
-        name: page.title,
+        name: page.data.title,
         url,
       } satisfies WebPage,
     ],
