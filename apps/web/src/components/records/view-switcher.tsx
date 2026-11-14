@@ -35,6 +35,7 @@ import {
   SortableItem,
   SortableItemHandle,
 } from "@repo/ui/components/sortable";
+import { Tabs, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { cn } from "cn";
 
@@ -283,13 +284,10 @@ export const ViewSwitcher = ({
             <GripVerticalIcon className="size-3" />
           </SortableItemHandle>
         ) : null}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={isActive}
-          onClick={() => onSelect(view.id)}
+        <TabsTrigger
+          value={view.id}
           onDoubleClick={mayShare ? () => setRenamingId(view.id) : undefined}
-          className="flex h-full items-center gap-1.5 rounded-md px-2 font-medium outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="h-full flex-none border-0 py-0"
         >
           <Icon name={viewType?.declaration.icon ?? "table"} className="size-3.5" />
           <span className="max-w-40 truncate">{view.name}</span>
@@ -305,7 +303,7 @@ export const ViewSwitcher = ({
               <TooltipContent>You changed this view: only you see your changes</TooltipContent>
             </Tooltip>
           ) : null}
-        </button>
+        </TabsTrigger>
         {isActive ? (
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -387,7 +385,11 @@ export const ViewSwitcher = ({
   };
 
   return (
-    <div className="flex min-w-0 items-center gap-0.5">
+    <Tabs
+      value={active.id}
+      onValueChange={(next: string) => onSelect(next)}
+      className="min-w-0 items-center gap-0.5"
+    >
       <Sortable
         orientation="horizontal"
         value={ids}
@@ -395,9 +397,19 @@ export const ViewSwitcher = ({
         onValueChange={sendOrder}
       >
         <SortableContent
-          role="tablist"
-          aria-label={`${object.labelPlural} views`}
-          className="flex min-w-0 items-center gap-0.5 overflow-x-auto"
+          render={
+            <TabsList
+              variant="line"
+              aria-label={`${object.labelPlural} views`}
+              className="h-auto min-w-0 justify-start gap-0.5 overflow-x-auto p-0"
+              onKeyDown={(event) => {
+                // Arrows move between tabs only: on a drag handle they move the view being dragged.
+                if (!(event.target instanceof Element && event.target.matches('[role="tab"]'))) {
+                  event.preventBaseUIHandler();
+                }
+              }}
+            />
+          }
         >
           {shown.map((view, index) => (
             <SortableItem key={view.id} value={view.id} className="shrink-0">
@@ -479,6 +491,6 @@ export const ViewSwitcher = ({
         }}
         target={dialog}
       />
-    </div>
+    </Tabs>
   );
 };

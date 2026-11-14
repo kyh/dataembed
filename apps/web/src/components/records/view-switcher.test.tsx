@@ -74,6 +74,7 @@ const mountSwitcher = async (
   plugins: BundledPluginInfo[],
   active: View,
   views: View[] = [active],
+  onSelect: (id: string) => void = ignore,
 ) => {
   const queryClient = createQueryClient();
   // No garbage-collection timer is left to keep the test process alive.
@@ -102,7 +103,7 @@ const mountSwitcher = async (
               flush={() => Promise.resolve("saved")}
               object={DEALS}
               onRenamingChange={ignore}
-              onSelect={ignore}
+              onSelect={onSelect}
               plugins={plugins}
               renamingId={null}
               views={views}
@@ -154,6 +155,30 @@ describe("the view switcher", () => {
     const items = await openMenu(button(container, "Pipeline view options"));
     assert.ok(items.includes("Rename"), "the menu is open");
     assert.ok(!items.includes("Duplicate"));
+  });
+
+  test("a tab selects its view, and arrows on a drag handle stay on it", async (t) => {
+    const selected: string[] = [];
+    const pipeline = viewOf("table", "available");
+    const mine = { ...pipeline, id: "v2", name: "Mine", position: 1 };
+    const container = await mountSwitcher(t, READ, pipeline, [pipeline, mine], (id) => {
+      selected.push(id);
+    });
+    const tabs = [...container.querySelectorAll('[role="tab"]')];
+    assert.deepEqual(
+      tabs.map((tab) => tab.getAttribute("aria-selected")),
+      ["true", "false"],
+    );
+    await click(tabs[1]);
+    assert.deepEqual(selected, ["v2"]);
+
+    const handle = button(container, "Reorder Pipeline");
+    assert.ok(handle);
+    await settled(() => {
+      handle.focus();
+      handle.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" }));
+    });
+    assert.equal(document.activeElement, handle);
   });
 
   test("moving a view offers Undo of the move", async (t) => {
