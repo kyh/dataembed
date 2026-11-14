@@ -102,3 +102,24 @@ describe("a reference's record picker, with a record linked", () => {
     assert.ok(buttonNamed("Try again"));
   });
 });
+
+describe("a reference's settings", () => {
+  test("say why when the objects to link to can't be read", async (t) => {
+    serverFailing(t);
+    const ConfigForm = appRegistry.fieldType("record_reference")?.binding.ConfigForm;
+    assert.ok(ConfigForm);
+    const container = await mountField(
+      t,
+      <ConfigForm
+        attribute={null}
+        attributes={[]}
+        disabled={false}
+        object={PEOPLE}
+        onChange={() => null}
+        value={{}}
+      />,
+    );
+    await settledUntil(() => FAILED.test(shownIn(container)));
+    assert.ok(buttonNamed("Try again", container));
+  });
+});
