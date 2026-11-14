@@ -1,4 +1,10 @@
-import type { CellSelectionRange, CellSelectionState, RowData, Table } from "@tanstack/react-table";
+import type {
+  CellSelectionRange,
+  CellSelectionState,
+  RowData,
+  RowSelectionState,
+  Table,
+} from "@tanstack/react-table";
 
 import { getDataColumnIds, getDisplayColumns, getIsDataColumn } from "./data-grid-columns";
 import type { DataGridFeatures } from "./data-grid-features";
@@ -55,19 +61,6 @@ export type SelectionEvent =
   /** Escape, the action bar's close, a new query, a confirmed delete: only focus stays. */
   | { readonly type: "clear" };
 
-/**
- * The stored half of a rows selection; `anchorRowId` is where a Shift-click run starts. It may
- * name rows that left `data`: reads count only loaded rows (`parseSelection`), and the next
- * `select` stores only those. Kept until then on purpose: a row a refetch drops and brings back
- * was never unchecked by the person, so it comes back checked.
- */
-export interface CheckedRows {
-  readonly anchorRowId: string | null;
-  readonly rowIds: Readonly<Record<string, true>>;
-}
-
-export const NO_CHECKED_ROWS: CheckedRows = { anchorRowId: null, rowIds: {} };
-
 interface SelectionState {
   readonly anchorRowId: string | null;
   readonly selection: GridSelection;
@@ -115,13 +108,17 @@ const fromRows = (
   return isNonEmpty(rowIds) ? { focus, kind: "rows", rowIds } : noneAt(focus);
 };
 
-/** Reads the stored slices: checked loaded rows win, and unloaded ones are dropped. */
+/**
+ * Reads the stored slices: checked loaded rows win. `rowSelection` may name rows that left
+ * `data`, and the next `select` stores only loaded ones. Kept until then on purpose: a row a
+ * refetch drops and brings back was never unchecked by the person, so it comes back checked.
+ */
 export const parseSelection = (
   cellSelection: CellSelectionState,
-  checkedRows: CheckedRows,
+  rowSelection: RowSelectionState,
   loadedRowIds: readonly string[],
 ): GridSelection => {
-  const checked = new Set(Object.keys(checkedRows.rowIds));
+  const checked = new Set(Object.keys(rowSelection));
   const rows = fromRows(getFocusedCellPosition(cellSelection), checked, loadedRowIds);
   return rows.kind === "rows" ? rows : fromRanges(cellSelection);
 };
@@ -129,32 +126,26 @@ export const parseSelection = (
 const focusRanges = (focus: CellPosition | null): CellSelectionState =>
   focus === null ? [] : [getCellRange(focus)];
 
-/** The two table slices a selection is stored in. */
+/** TanStack's two slices a selection is stored in. */
 interface StoredSelection {
   cellSelection: CellSelectionState;
-  checkedRows: CheckedRows;
+  rowSelection: RowSelectionState;
 }
 
-export const serializeSelection = ({ anchorRowId, selection }: SelectionState): StoredSelection => {
+export const serializeSelection = (selection: GridSelection): StoredSelection => {
   switch (selection.kind) {
     case "none": {
-      return {
-        cellSelection: focusRanges(selection.focus),
-        checkedRows: { anchorRowId, rowIds: {} },
-      };
+      return { cellSelection: focusRanges(selection.focus), rowSelection: {} };
     }
     case "cells": {
-      return { cellSelection: [...selection.ranges], checkedRows: { anchorRowId, rowIds: {} } };
+      return { cellSelection: [...selection.ranges], rowSelection: {} };
     }
     case "rows": {
       return {
         cellSelection: focusRanges(selection.focus),
-        checkedRows: {
-          anchorRowId,
-          rowIds: Object.fromEntries(
-            selection.rowIds.map((rowId): [string, true] => [rowId, true]),
-          ),
-        },
+        rowSelection: Object.fromEntries(
+          selection.rowIds.map((rowId): [string, true] => [rowId, true]),
+        ),
       };
     }
     default: {

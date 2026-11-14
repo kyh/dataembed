@@ -106,7 +106,7 @@ const SelectRowCell = <TData extends RowData>({
   return (
     <SelectCheckbox
       aria-label={`Select row ${rowNumber}`}
-      checked={table.getIsSelected(row.id)}
+      checked={row.getIsSelected()}
       rowNumber={rowNumber}
       onCheckedChange={onCheckedChange}
       onClick={onClick}

@@ -235,7 +235,8 @@ view schema keeps. Without `view` the grid keeps its layout, sorts and row heigh
 - **Left to right.** The grid lays out and navigates left to right only, on any page: its
   wrapper sets `dir="ltr"`, and it takes no direction option.
 - **Selection.** The grid owns it, and it is one of three kinds: `none` (a lone focused cell),
-  `cells` (ranges) or `rows` (checked rows, which win over any ranges). Read it with
+  `cells` (ranges) or `rows` (checked rows, TanStack's `rowSelection`, which win over any
+  ranges). Read it with
   `table.getSelection()` or `useSelectedRowIds(table)` (`hooks/use-data-grid-selection`), and
   change it only with `table.select(event)` (`lib/data-grid-selection.ts` names the events). What
   `table.getIsSelected(rowId, columnId?)` highlights is what copy, cut, clear, fill and row

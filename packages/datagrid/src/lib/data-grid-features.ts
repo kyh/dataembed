@@ -13,6 +13,7 @@ import {
   createSortedRowModel,
   makeStateUpdater,
   metaHelper,
+  rowSelectionFeature,
   rowSortingFeature,
   setStateSlice,
   sortFn_alphanumeric,
@@ -62,12 +63,11 @@ import {
 import {
   getSelectionContext,
   getSelectionTargetCells,
-  NO_CHECKED_ROWS,
   parseSelection,
   serializeSelection,
   transitionSelection,
 } from "./data-grid-selection";
-import type { CheckedRows, GridSelection, SelectionEvent } from "./data-grid-selection";
+import type { GridSelection, SelectionEvent } from "./data-grid-selection";
 import type {
   CellPosition,
   CellUpdate,
@@ -305,14 +305,15 @@ interface Table_DataGridClipboard {
 }
 
 interface TableState_DataGridSelection {
+  /** Where a Shift-click run of checked rows starts. */
+  anchorRowId: string | null;
   cellDragAnchor: CellPosition | null;
-  checkedRows: CheckedRows;
   contextMenu: ContextMenuState;
 }
 
 interface TableOptions_DataGridSelection {
+  onAnchorRowIdChange?: OnChangeFn<string | null>;
   onCellDragAnchorChange?: OnChangeFn<CellPosition | null>;
-  onCheckedRowsChange?: OnChangeFn<CheckedRows>;
   onContextMenuChange?: OnChangeFn<ContextMenuState>;
 }
 
@@ -610,7 +611,7 @@ const dataGridCellEditingFeature: TableFeature = {
     };
     // Live as long as the table: the atoms belong to it.
     instance.atoms.cellSelection.subscribe(endOffSelection);
-    instance.atoms.checkedRows.subscribe(endOffSelection);
+    instance.atoms.rowSelection.subscribe(endOffSelection);
   },
 };
 
@@ -1582,15 +1583,16 @@ const dataGridClipboardFeature: TableFeature = {
 
 const select = (table: DataGridTable, event: SelectionEvent): GridSelection => {
   const before = table.getSelection();
-  const state = { anchorRowId: table.atoms.checkedRows.get().anchorRowId, selection: before };
+  const state = { anchorRowId: table.atoms.anchorRowId.get(), selection: before };
   const next = transitionSelection(state, event, getSelectionContext(table));
   if (next === state) {
     return before;
   }
-  const { cellSelection, checkedRows } = serializeSelection(next);
+  const { cellSelection, rowSelection } = serializeSelection(next.selection);
   table._reactivity.batch(() => {
+    setStateSlice(table, "anchorRowId", next.anchorRowId);
     setStateSlice(table, "cellSelection", cellSelection);
-    setStateSlice(table, "checkedRows", checkedRows);
+    setStateSlice(table, "rowSelection", rowSelection);
   });
   return table.getSelection();
 };
@@ -1602,9 +1604,7 @@ const getIsSelected = (table: DataGridTable, rowId: string, columnId?: string): 
       return false;
     }
     case "rows": {
-      const isChecked =
-        table.atoms.checkedRows.get().rowIds[rowId] === true &&
-        table.getRowModel().rowsById[rowId] !== undefined;
+      const isChecked = table.getRowModel().rowsById[rowId]?.getIsSelected() ?? false;
       return columnId === undefined
         ? isChecked
         : isChecked && getIsDataColumn(table.getAllFlatColumnsById()[columnId]);
@@ -1623,10 +1623,10 @@ const getIsSelected = (table: DataGridTable, rowId: string, columnId?: string): 
 };
 
 /**
- * The grid's selection (`lib/data-grid-selection.ts`): checked rows in a `checkedRows` slice next
- * to TanStack's cell ranges, read as one `GridSelection` in which checked loaded rows win. Raw cell
- * selection writes can't make it lie: ranges are ignored while rows are checked, and the next
- * `select` overwrites them.
+ * The grid's selection (`lib/data-grid-selection.ts`): TanStack's checked rows and cell ranges,
+ * read as one `GridSelection` in which checked loaded rows win, plus the Shift-click run's anchor.
+ * Raw cell selection writes can't make it lie: ranges are ignored while rows are checked, and the
+ * next `select` overwrites them.
  */
 const dataGridSelectionFeature: TableFeature = {
   constructTableAPIs: (table) => {
@@ -1654,12 +1654,12 @@ const dataGridSelectionFeature: TableFeature = {
         fn: () =>
           parseSelection(
             instance.atoms.cellSelection.get(),
-            instance.atoms.checkedRows.get(),
+            instance.atoms.rowSelection.get(),
             instance.getRowModel().rows.map((row) => row.id),
           ),
         memoDeps: () => [
           instance.atoms.cellSelection.get(),
-          instance.atoms.checkedRows.get(),
+          instance.atoms.rowSelection.get(),
           instance.getRowModel().rows,
         ],
       },
@@ -1675,15 +1675,15 @@ const dataGridSelectionFeature: TableFeature = {
   },
   getDefaultTableOptions: (table) => {
     const options: TableOptions_DataGridSelection = {
+      onAnchorRowIdChange: makeStateUpdater("anchorRowId", table),
       onCellDragAnchorChange: makeStateUpdater("cellDragAnchor", table),
-      onCheckedRowsChange: makeStateUpdater("checkedRows", table),
       onContextMenuChange: makeStateUpdater("contextMenu", table),
     };
     return options;
   },
   getInitialState: (initialState) => ({
+    anchorRowId: null,
     cellDragAnchor: null,
-    checkedRows: NO_CHECKED_ROWS,
     contextMenu: null,
     ...initialState,
   }),
@@ -1704,6 +1704,7 @@ export const dataGridFeatures = tableFeatures({
   dataGridNavigationFeature,
   dataGridRowHeightFeature,
   dataGridSelectionFeature,
+  rowSelectionFeature,
   rowSortingFeature,
   sortFns: {
     alphanumeric: sortFn_alphanumeric,
