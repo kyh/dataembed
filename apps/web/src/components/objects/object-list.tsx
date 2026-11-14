@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronRightIcon, PlusIcon } from "lucide-react";
+import { ChevronRightIcon, DatabaseIcon, PlusIcon } from "lucide-react";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
@@ -11,8 +11,9 @@ import { CreateTableDialog } from "@/components/schema/create-table-dialog";
 import { inOrder, ReorderArrows } from "@/components/settings/reorder";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { canChangeSchema } from "@repo/contract/data-source/data-source-schema";
+import { EmptyNote } from "@/components/settings/settings-table";
 import { formatCount } from "@repo/contract/text";
-import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
+import { objectSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
@@ -108,7 +109,20 @@ export const ObjectList = () => {
             </tbody>
           </table>
         </div>
-      ) : null}
+      ) : (
+        <EmptyNote icon={DatabaseIcon}>
+          <p>
+            No tables yet: connect a database in{" "}
+            <Link
+              href={settingsHref(workspace, "data-sources")}
+              className="font-medium text-foreground underline-offset-2 hover:underline"
+            >
+              Data sources
+            </Link>
+            .
+          </p>
+        </EmptyNote>
+      )}
       <CreateTableDialog open={creatingTable} onOpenChange={setCreatingTable} />
     </SettingsSection>
   );
