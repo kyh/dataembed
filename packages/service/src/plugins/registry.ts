@@ -12,6 +12,7 @@ import {
 } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { isJsonObject, jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
+import type { IconName } from "@repo/contract/icon";
 import type { ObjectCapability } from "@repo/contract/object/object-schema";
 import type { ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
 import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
@@ -65,7 +66,7 @@ export interface RegisteredSample extends RegisteredContributionBase {
 
 export interface RegisteredAction {
   description: string;
-  icon: string;
+  icon: IconName;
   id: string;
   input: z.ZodObject;
   pluginId: string;

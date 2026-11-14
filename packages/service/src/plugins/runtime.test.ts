@@ -73,7 +73,7 @@ const testKit = definePluginServer(manifest, (api) => {
         kind: "result",
         message: "Echoed",
       }),
-    icon: "repeat",
+    icon: "list-restart",
     id: "echo",
     input: echoInput,
     target: "workspace",
@@ -97,7 +97,7 @@ const testKit = definePluginServer(manifest, (api) => {
       scoredOn.push(object.slug);
       return Promise.resolve({ data: recordIds.length, kind: "result" });
     },
-    icon: "gauge",
+    icon: "activity",
     id: "score",
     input: z.object({}),
     target: "records",
@@ -106,7 +106,7 @@ const testKit = definePluginServer(manifest, (api) => {
   api.actions.register({
     description: "Changes its column.",
     execute: () => Promise.resolve({ kind: "result" }),
-    icon: "columns",
+    icon: "table",
     id: "column-tool",
     input: z.object({}),
     requires: ["update"],
@@ -116,7 +116,7 @@ const testKit = definePluginServer(manifest, (api) => {
   api.actions.register({
     description: "Fails with a multi-line error.",
     execute: () => Promise.reject(new Error("Boom happened\n    at secret/stack.ts:1")),
-    icon: "bomb",
+    icon: "zap",
     id: "explode",
     input: z.object({}),
     target: "workspace",
@@ -181,7 +181,7 @@ const capabilityKit = definePluginServer(capabilityManifest, (api) => {
       insertedInto.push(target.object.slug);
       return Promise.resolve({ kind: "result" });
     },
-    icon: "plus",
+    icon: "sparkles",
     id: "add-records",
     input: z.object({}),
     requires: ["insert"],

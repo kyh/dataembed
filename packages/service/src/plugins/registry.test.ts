@@ -200,7 +200,7 @@ describe("plugin load errors", () => {
     const action = {
       description: "Does nothing.",
       execute: () => Promise.resolve({ kind: "result" as const }),
-      icon: "box",
+      icon: "box" as const,
       id: "noop",
       input: z.object({}),
       target: "workspace" as const,

@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { IconName } from "@repo/contract/icon";
 import type { Job, JobKind } from "@repo/contract/job/job-schema";
 import type { CrmObject, ObjectCapability } from "@repo/contract/object/object-schema";
 import type { ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
@@ -103,7 +104,7 @@ export interface ActionDefinition<
     input: z.output<TInput>;
     target: ResolvedTargetOf<K>;
   }) => Promise<ActionOutcome>;
-  icon: string;
+  icon: IconName;
   id: string;
   input: TInput;
   /** Checked before listing or `execute` (an `attribute` action's `update`: on its field too). */

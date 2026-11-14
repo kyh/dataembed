@@ -51,7 +51,7 @@ export const listActionsInput = z.object({
 
 export const pluginActionInfoSchema = z.object({
   description: z.string(),
-  icon: z.string(),
+  icon: iconNameSchema,
   id: z.string(),
   /** JSON Schema. */
   input: jsonObjectSchema,
