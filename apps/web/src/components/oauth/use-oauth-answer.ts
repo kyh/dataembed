@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { authClient } from "@/auth/auth-client";
 import { authRefusalOf } from "@/auth/auth-refusal";
-import { usePageRestored } from "@/hooks/use-page-restored";
+import { useLeaving } from "@/hooks/use-leaving";
 import { showError } from "@/lib/show-error";
 
 /** The provider's own description of a refusal, in the body of its answer. */
@@ -55,9 +55,8 @@ const send = (answer: OAuthAnswer): Promise<void> => {
 };
 
 /**
- * `sending` is the answer pressed, from the press until the browser leaves: it stays set once the
- * answer succeeds, and clears when it's refused (the refusal toasts) or when Back brings the page
- * back from the back/forward cache. No mutation key: an answer changes no read.
+ * `sending` is the answer pressed, from the press until the browser leaves (`useLeaving`): a
+ * refusal clears it, and toasts. No mutation key: an answer changes no read.
  */
 export const useOAuthAnswer = () => {
   const answer = useMutation({
@@ -65,7 +64,6 @@ export const useOAuthAnswer = () => {
     mutationFn: send,
     onError: (error) => showError(oauthProblem(error)),
   });
-  usePageRestored(answer.reset);
-  const sending = answer.isPending || answer.isSuccess ? (answer.variables?.kind ?? null) : null;
+  const sending = useLeaving(answer) ? (answer.variables?.kind ?? null) : null;
   return { send: answer.mutate, sending };
 };

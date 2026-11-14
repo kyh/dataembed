@@ -13,6 +13,7 @@ import type {
 import { roleInSentence } from "@repo/contract/workspace/workspace-schema";
 import { authClient } from "@/auth/auth-client";
 import { authPageHref } from "@/auth/next-path";
+import { useLeaving } from "@/hooks/use-leaving";
 import { orpc } from "@/orpc/client";
 
 import { invitationState } from "./invitation-state";
@@ -30,8 +31,8 @@ const AcceptInvitation = ({ invitation }: { invitation: InvitationDetails }) => 
   );
   // Its `invalidates` reads the invitation again, which then shows it declined.
   const decline = useMutation(orpc.workspace.declineInvitation.mutationOptions());
-  // Stays busy after accepting: the workspace is opening.
-  const joining = accept.isPending || accept.isSuccess;
+  // Until the workspace has opened.
+  const joining = useLeaving(accept);
   // With the address when the server shares it (the inviter verified it): a name is easy to borrow.
   const inviter =
     invitation.inviterEmail === null
@@ -78,15 +79,13 @@ const WrongAccount = ({ email, invitation }: { email: string; invitation: Invita
       window.location.assign(authPageHref("/auth/login", invitationPath(invitation.id)));
     },
   });
+  const switching = useLeaving(switchAccount);
   return (
     <InvitationPanel
       title="This invitation is for someone else"
       actions={
         <>
-          <Button
-            loading={switchAccount.isPending || switchAccount.isSuccess}
-            onClick={() => switchAccount.mutate()}
-          >
+          <Button loading={switching} onClick={() => switchAccount.mutate()}>
             Sign in with another account
           </Button>
           <HomeButton />

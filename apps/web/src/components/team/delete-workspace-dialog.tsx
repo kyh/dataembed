@@ -20,6 +20,7 @@ import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import { deleteWorkspaceInput } from "@repo/contract/workspace/workspace-schema";
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { useLeaving } from "@/hooks/use-leaving";
 import { isRefusal, showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
 
@@ -67,8 +68,8 @@ export const DeleteWorkspaceDialog = ({
       },
     }),
   );
-  // Stays busy after success: another workspace is opening.
-  const busy = remove.isPending || remove.isSuccess;
+  // Until another workspace has opened.
+  const busy = useLeaving(remove);
   const form = useAppForm({
     defaultValues: { confirmName: "" },
     onSubmit: ({ value }) => {

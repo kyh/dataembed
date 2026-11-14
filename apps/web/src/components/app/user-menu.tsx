@@ -26,6 +26,7 @@ import {
 
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { authClient } from "@/auth/auth-client";
+import { useLeaving } from "@/hooks/use-leaving";
 import { initialOf } from "@/lib/initial";
 
 import { SidebarNavigate } from "./sidebar-navigate";
@@ -55,8 +56,7 @@ export const UserMenu = ({ email, name }: UserMenuProps) => {
       window.location.assign("/");
     },
   });
-  // Stays busy after success: the browser is leaving.
-  const signingOut = signOut.isPending || signOut.isSuccess;
+  const signingOut = useLeaving(signOut);
   const { setTheme, theme } = useTheme();
   const workspace = useWorkspaceSlug();
   const onNavigate = use(SidebarNavigate);

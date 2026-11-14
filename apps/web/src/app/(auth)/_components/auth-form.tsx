@@ -17,6 +17,7 @@ import { safeNextPath } from "@/auth/next-path";
 import { authClient } from "@/auth/auth-client";
 import { authRefusalOf } from "@/auth/auth-refusal";
 import { WaitlistForm } from "@/components/waitlist/waitlist-form";
+import { useLeaving } from "@/hooks/use-leaving";
 import { usePageRestored } from "@/hooks/use-page-restored";
 import { showError } from "@/lib/show-error";
 
@@ -328,6 +329,8 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
       router.replace("/auth/login");
     },
   });
+  // Until the sign-in page has opened: the link's token is spent.
+  const leaving = useLeaving(update);
 
   const form = useAppForm({
     defaultValues: {
@@ -382,7 +385,7 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
           )}
         </form.AppField>
       </FieldGroup>
-      <Button type="submit" loading={update.isPending}>
+      <Button type="submit" loading={leaving}>
         Update Password
       </Button>
     </form>
