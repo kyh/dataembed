@@ -11,12 +11,16 @@ const PopoverTrigger = ({ ...props }: PopoverPrimitive.Trigger.Props) => (
   <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
 );
 
-/** `anchor` positions the popup against any element, for popovers opened without a trigger. */
+/**
+ * `anchor` positions the popup against any element, for popovers opened without a trigger.
+ * `container` renders it inside that element, not the body: for a subtree with a theme of its own.
+ */
 const PopoverContent = ({
   className,
   align = "center",
   alignOffset = 0,
   anchor,
+  container,
   side = "bottom",
   sideOffset = 4,
   ...props
@@ -24,8 +28,9 @@ const PopoverContent = ({
   Pick<
     PopoverPrimitive.Positioner.Props,
     "align" | "alignOffset" | "anchor" | "side" | "sideOffset"
-  >) => (
-  <PopoverPrimitive.Portal>
+  > &
+  Pick<PopoverPrimitive.Portal.Props, "container">) => (
+  <PopoverPrimitive.Portal container={container}>
     <PopoverPrimitive.Positioner
       align={align}
       alignOffset={alignOffset}
