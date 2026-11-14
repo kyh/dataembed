@@ -3,13 +3,15 @@ import { describe, test } from "node:test";
 import { z } from "zod";
 
 import { attributeRef } from "@repo/contract/crm/attribute-ref";
+import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 
 import {
-  fieldError,
+  fieldProblems,
   fieldsOfZodSchema,
   initialValuesOf,
   parseObjectSchema,
   submittableValues,
+  zodOfJsonSchema,
 } from "./json-schema";
 
 describe("schema-driven form", () => {
@@ -40,26 +42,49 @@ describe("schema-driven form", () => {
     const query = fields.find((field) => field.key === "query");
     assert.equal(notes?.kind === "text" && notes.multiline, true);
     assert.equal(query?.kind === "text" && query.multiline, false);
-    assert.deepEqual(initialValuesOf(fields), { mode: "fast", onlyEmpty: true });
-    assert.deepEqual(initialValuesOf(fields, { mode: "thorough", query: "acme" }), {
+    assert.deepEqual(initialValuesOf(fields), {
+      limit: null,
+      mode: "fast",
+      notes: "",
+      onlyEmpty: true,
+      query: "",
+    });
+    assert.deepEqual(initialValuesOf(fields, { limit: 5, mode: "thorough", query: "acme" }), {
+      limit: 5,
       mode: "thorough",
+      notes: "",
       onlyEmpty: true,
       query: "acme",
     });
   });
 
-  test("validates required, length and range", () => {
-    const { fields } = fieldsOfZodSchema(
-      z.object({ limit: z.number().int().min(1).max(10), query: z.string().min(3) }),
+  test("checks what would be submitted against the schema, in the field's words", () => {
+    const schema = z.object({
+      limit: z.number().int().min(1).max(10),
+      query: z.string().min(3),
+      site: z.url().optional(),
+    });
+    const { fields } = fieldsOfZodSchema(schema);
+    const validator = zodOfJsonSchema(
+      jsonObjectSchema.parse(z.toJSONSchema(schema, { io: "input" })),
     );
-    const [limit, query] = fields;
-    assert.ok(limit && query);
-    assert.equal(fieldError(query, ""), "Query is required.");
-    assert.equal(fieldError(query, "ab"), "Query needs at least 3 characters.");
-    assert.equal(fieldError(query, "abc"), null);
-    assert.equal(fieldError(limit, 0), "Limit must be at least 1.");
-    assert.equal(fieldError(limit, 2.5), "Limit must be a whole number.");
-    assert.equal(fieldError(limit, 5), null);
+    const problems = (values: Record<string, string | number | null>) =>
+      fieldProblems(validator, fields, { limit: 5, query: "abc", site: "", ...values });
+    assert.deepEqual(problems({}), {});
+    assert.deepEqual(problems({ limit: null, query: "" }), {
+      limit: "Limit is required.",
+      query: "Query is required.",
+    });
+    assert.deepEqual(problems({ query: "ab" }), { query: "Query needs at least 3 characters." });
+    assert.deepEqual(problems({ limit: 0 }), { limit: "Limit must be at least 1." });
+    assert.deepEqual(problems({ limit: 2.5 }), { limit: "Limit must be a whole number." });
+    assert.deepEqual(Object.keys(problems({ site: "nope" })), ["site"]);
+  });
+
+  test("leaves a schema zod can't read to the server", () => {
+    const { fields } = fieldsOfZodSchema(z.object({ query: z.string() }));
+    const unreadable = zodOfJsonSchema({ not: {}, properties: { query: { type: "string" } } });
+    assert.deepEqual(fieldProblems(unreadable, fields, { query: "" }), {});
   });
 
   test("drops blank values so the server applies its defaults", () => {
@@ -67,6 +92,12 @@ describe("schema-driven form", () => {
       z.object({ limit: z.number().optional(), query: z.string() }),
     );
     assert.deepEqual(submittableValues(fields, { limit: null, query: "x" }), { query: "x" });
+  });
+
+  test("holds an option as its text, and submits the option", () => {
+    const { fields } = parseObjectSchema({ properties: { size: { default: 10, enum: [10, 25] } } });
+    assert.deepEqual(initialValuesOf(fields), { size: "10" });
+    assert.deepEqual(submittableValues(fields, { size: "25" }), { size: 25 });
   });
 
   test("shows a property's first example as its placeholder", () => {
@@ -100,10 +131,7 @@ describe("schema-driven form", () => {
         ["shown", true, [], false],
       ],
     );
-    const [groupBy, shown] = fields;
-    assert.ok(groupBy && shown);
-    assert.equal(fieldError(groupBy, null), "Group by is required.");
-    assert.deepEqual(initialValuesOf(fields), { shown: [] });
+    assert.deepEqual(initialValuesOf(fields), { groupBy: null, shown: [] });
   });
 
   test("a cleared field resets (null) or is left out, as `blank` says", () => {
@@ -131,5 +159,20 @@ describe("schema-driven form", () => {
 
   test("treats a schema it can't read as having no fields", () => {
     assert.deepEqual(parseObjectSchema({ properties: "nope" }), { fields: [], unsupported: [] });
+  });
+
+  test("can't edit a property whose name a form would read as a path", () => {
+    const { fields, unsupported } = parseObjectSchema({
+      properties: {
+        "a.b": { type: "string" },
+        "c[0]": { type: "string" },
+        plain: { type: "string" },
+      },
+    });
+    assert.deepEqual(
+      fields.map((field) => field.key),
+      ["plain"],
+    );
+    assert.deepEqual(unsupported, ["a.b", "c[0]"]);
   });
 });

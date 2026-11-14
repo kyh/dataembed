@@ -152,8 +152,12 @@ fake). A big schema an agent needs (the spec catalog) is in no tool's input: `pl
 A form is `useAppForm` (`@repo/ui/lib/form`, plugins too): `form.AppField` with the kit's fields,
 validators from the contract (an input schema, or its rule such as `workspaceNameProblem`; in the
 app `contractRule` words an input's field for a form, never a re-stated rule), and an `onSubmit`
-that calls `mutation.mutate` (`handleSubmit` rethrows). A JSON-valued draft (view options, a
-field's config) stays in `useState` beside it: form paths can't be typed over `JsonValue`.
+that calls `mutation.mutate` (`handleSubmit` rethrows). A form drawn from a JSON Schema
+(`components/forms/json-schema-form.tsx`: plugin settings, action inputs, section and new view
+options) holds each value as its control does (`FormValues`) and checks it with zod
+(`z.fromJSONSchema`, or the view type's own schema). Other JSON-valued drafts (a field's config, a
+plugin's own options form) stay in `useState` beside the form: form paths can't be typed over
+`JsonValue`.
 
 ### Tables and drift
 

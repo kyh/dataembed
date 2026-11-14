@@ -33,14 +33,21 @@ export interface BoundFieldChrome {
   labelClassName?: string;
 }
 
-/** A `form.AppField`'s label, hint and error, around the control it renders. */
+/**
+ * A `form.AppField`'s label, hint and error, around the control it renders: under the label, or
+ * `horizontal` before it (a checkbox).
+ */
 export const BoundField = ({
   className,
   description,
   label,
   labelClassName,
+  orientation = "vertical",
   render,
-}: BoundFieldChrome & { render: (props: BoundControlProps) => React.ReactNode }) => {
+}: BoundFieldChrome & {
+  orientation?: "horizontal" | "vertical";
+  render: (props: BoundControlProps) => React.ReactNode;
+}) => {
   const { state } = useFieldContext<unknown>();
   // Not the field's name: two forms on one page may share one.
   const id = useId();
@@ -49,17 +56,36 @@ export const BoundField = ({
   const invalid = showsError(state.meta);
   const showsDescription = description !== undefined && !invalid;
   const hintId = showsDescription ? descriptionId : undefined;
-
-  return (
-    <Field data-invalid={invalid} className={cn("gap-1", className)}>
-      <FieldLabel htmlFor={id} className={labelClassName}>
-        {label}
-      </FieldLabel>
-      <FieldContent>
-        {render({ "aria-describedby": invalid ? errorId : hintId, "aria-invalid": invalid, id })}
-      </FieldContent>
+  const control = render({
+    "aria-describedby": invalid ? errorId : hintId,
+    "aria-invalid": invalid,
+    id,
+  });
+  const fieldLabel = (
+    <FieldLabel htmlFor={id} className={labelClassName}>
+      {label}
+    </FieldLabel>
+  );
+  const notes = (
+    <>
       {showsDescription && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
       {invalid && <FieldError id={errorId} errors={toFieldErrors(state.meta.errors)} />}
+    </>
+  );
+
+  return orientation === "horizontal" ? (
+    <Field orientation="horizontal" data-invalid={invalid} className={className}>
+      {control}
+      <FieldContent>
+        {fieldLabel}
+        {notes}
+      </FieldContent>
+    </Field>
+  ) : (
+    <Field data-invalid={invalid} className={cn("gap-1", className)}>
+      {fieldLabel}
+      <FieldContent>{control}</FieldContent>
+      {notes}
     </Field>
   );
 };

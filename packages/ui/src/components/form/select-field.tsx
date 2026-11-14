@@ -15,8 +15,8 @@ interface SelectFieldProps<Value extends string> extends Omit<BoundFieldChrome, 
 }
 
 /**
- * A select bound to its `form.AppField`. A select has no blur of its own, so a choice also marks
- * the field touched.
+ * A select bound to its `form.AppField`, holding null until a choice. A select has no blur of its
+ * own, so a choice also marks the field touched.
  */
 export const SelectField = <Value extends string>({
   label,
@@ -27,7 +27,7 @@ export const SelectField = <Value extends string>({
   className,
   triggerClassName,
 }: SelectFieldProps<Value>) => {
-  const field = useFieldContext<Value>();
+  const field = useFieldContext<Value | null>();
   return (
     <BoundField
       label={label}

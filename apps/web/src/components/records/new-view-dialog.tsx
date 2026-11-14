@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useStore } from "@tanstack/react-form";
+import { useMemo } from "react";
+import { revalidateLogic, useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -22,8 +22,13 @@ import { createViewInput } from "@repo/contract/crm/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { contractRule } from "@/components/forms/contract-rule";
-import { SchemaFields } from "@/components/forms/json-schema-form";
-import { fieldError, fieldsOfZodSchema, initialValuesOf } from "@/components/forms/json-schema";
+import { SchemaFieldInput } from "@/components/forms/json-schema-form";
+import {
+  fieldProblems,
+  fieldsOfZodSchema,
+  initialValuesOf,
+  submittableValues,
+} from "@/components/forms/json-schema";
 import { orpc } from "@/orpc/client";
 import type { ClientViewType } from "@/plugins/registry";
 
@@ -59,16 +64,13 @@ const DialogBody = ({
     () => fieldsOfZodSchema(viewType.declaration.options).fields.filter((field) => field.required),
     [viewType],
   );
-  // Outside the form's values: TanStack Form's field paths can't be typed over a JSON value.
-  const [options, setOptions] = useState<JsonObject>(() => initialValuesOf(fields));
-  const optionsComplete = fields.every((field) => fieldError(field, options[field.key]) === null);
   // Pending until the object's views are read again, so the new view's tab is there to open.
   const create = useMutation(orpc.views.create.mutationOptions());
   const change = useMutation(orpc.views.update.mutationOptions());
   const pending = create.isPending || change.isPending;
 
   /** Null when the open view's draft didn't save: switching would remount it and drop it. */
-  const save = async (name: string) => {
+  const save = async (name: string, options: JsonObject) => {
     if (target.kind === "change") {
       if ((await flush()) === "failed") {
         return null;
@@ -91,13 +93,10 @@ const DialogBody = ({
   };
 
   const form = useAppForm({
-    defaultValues: { name: viewType.declaration.title },
+    defaultValues: { name: viewType.declaration.title, options: initialValuesOf(fields) },
     onSubmit: async ({ value }) => {
-      if (!optionsComplete) {
-        return;
-      }
       try {
-        const saved = await save(value.name);
+        const saved = await save(value.name, submittableValues(fields, value.options));
         if (saved) {
           onDone(saved.view.id);
           onOpenChange(false);
@@ -106,6 +105,21 @@ const DialogBody = ({
         // Refused (the plugin was turned off, the field deleted meanwhile): the mutation's toast
         // says why, and the dialog stays open.
       }
+    },
+    validationLogic: revalidateLogic(),
+    validators: {
+      onDynamic: ({ value }) => {
+        const problems = Object.entries(
+          fieldProblems(viewType.declaration.options, fields, value.options),
+        );
+        return problems.length > 0
+          ? {
+              fields: Object.fromEntries(
+                problems.map(([key, problem]) => [`options.${key}`, problem]),
+              ),
+            }
+          : undefined;
+      },
     },
   });
   const attempted = useStore(form.store, (state) => state.submissionAttempts > 0);
@@ -136,16 +150,11 @@ const DialogBody = ({
             )}
           </form.AppField>
         ) : null}
-        {fields.length > 0 ? (
-          <SchemaFields
-            attributes={attributes}
-            fields={fields}
-            values={options}
-            onChange={setOptions}
-            disabled={pending}
-            showErrors={attempted}
-          />
-        ) : null}
+        {fields.map((field) => (
+          <form.AppField key={field.key} name={`options.${field.key}`}>
+            {() => <SchemaFieldInput attributes={attributes} disabled={pending} field={field} />}
+          </form.AppField>
+        ))}
       </FieldGroup>
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
@@ -153,11 +162,7 @@ const DialogBody = ({
         </Button>
         <form.Subscribe selector={(state) => state.canSubmit}>
           {(canSubmit) => (
-            <Button
-              type="submit"
-              loading={pending}
-              disabled={attempted && !(canSubmit && optionsComplete)}
-            >
+            <Button type="submit" loading={pending} disabled={attempted && !canSubmit}>
               {target.kind === "create" ? `Create ${title.toLowerCase()}` : "Change"}
             </Button>
           )}

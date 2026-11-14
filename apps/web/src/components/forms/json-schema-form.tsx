@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
-import type { FormEvent } from "react";
+import { useId, useMemo } from "react";
+import { revalidateLogic, useStore } from "@tanstack/react-form";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import {
@@ -13,8 +13,12 @@ import {
   FieldLegend,
   FieldSet,
 } from "@repo/ui/components/field";
-import { Input } from "@repo/ui/components/input";
-import { ItemSelect } from "@repo/ui/components/item-select";
+import { BoundField, showsError } from "@repo/ui/components/form/bound-field";
+import { CheckboxField } from "@repo/ui/components/form/checkbox-field";
+import { NumberField } from "@repo/ui/components/form/number-field";
+import { SelectField } from "@repo/ui/components/form/select-field";
+import { TextField } from "@repo/ui/components/form/text-field";
+import { TextareaField } from "@repo/ui/components/form/textarea-field";
 import {
   Select,
   SelectContent,
@@ -22,65 +26,38 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@repo/ui/components/select";
-import { Textarea } from "@repo/ui/components/textarea";
-import { z } from "zod";
+import { toFieldErrors } from "@repo/ui/lib/field-errors";
+import { useAppForm } from "@repo/ui/lib/form";
+import { useFieldContext } from "@repo/ui/lib/form-context";
 
 import { eligibleAttributes } from "@repo/contract/crm/attribute-ref";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { changedEntries } from "@repo/contract/layer/layers";
 
-import type { BlankValues, SchemaField } from "./json-schema";
-import { fieldError, initialValuesOf, parseObjectSchema, submittableValues } from "./json-schema";
+import type { BlankValues, FormValues, SchemaField } from "./json-schema";
+import {
+  fieldProblems,
+  initialValuesOf,
+  parseObjectSchema,
+  submittableValues,
+  zodOfJsonSchema,
+} from "./json-schema";
 
-const textValue = (value: JsonValue | undefined): string => {
-  const parsed = z.union([z.string(), z.number()]).safeParse(value);
-  return parsed.success ? String(parsed.data) : "";
-};
-
-const idsSchema = z.array(z.string());
-
-interface SchemaFieldInputProps {
+interface AttributeFieldProps {
   attributes: readonly Attribute[];
   disabled: boolean;
-  error: string | null;
-  field: SchemaField;
-  onChange: (value: JsonValue) => void;
-  value: JsonValue | undefined;
+  field: Extract<SchemaField, { kind: "attribute" }>;
 }
 
-type AttributeField = Extract<SchemaField, { kind: "attribute" }>;
-
-const FieldNotes = ({
-  describedBy,
-  error,
-  field,
-}: {
-  describedBy: string | undefined;
-  error: string | null;
-  field: SchemaField;
-}) => (
-  <>
-    {field.description ? (
-      <FieldDescription id={describedBy}>{field.description}</FieldDescription>
-    ) : null}
-    {error ? <FieldError>{error}</FieldError> : null}
-  </>
-);
-
-const AttributeChecklist = ({
-  attributes,
-  disabled,
-  error,
-  field,
-  onChange,
-  value,
-}: SchemaFieldInputProps & { field: AttributeField }) => {
+const AttributeChecklistField = ({ attributes, disabled, field }: AttributeFieldProps) => {
   const id = useId();
-  const chosen = idsSchema.safeParse(value).data ?? [];
+  const bound = useFieldContext<string[]>();
+  const chosen = bound.state.value;
+  const invalid = showsError(bound.state.meta);
   const eligible = eligibleAttributes(field.types, attributes);
   return (
-    <FieldSet data-invalid={error !== null}>
+    <FieldSet data-invalid={invalid}>
       <FieldLegend variant="label">{field.label}</FieldLegend>
       {eligible.length === 0 ? (
         <p className="text-sm text-muted-foreground">No fields to choose from.</p>
@@ -92,13 +69,14 @@ const AttributeChecklist = ({
                 id={`${id}-${attribute.id}`}
                 checked={chosen.includes(attribute.id)}
                 disabled={disabled}
-                onCheckedChange={(checked) =>
-                  onChange(
+                onCheckedChange={(checked) => {
+                  bound.handleChange(
                     checked
                       ? [...chosen, attribute.id]
                       : chosen.filter((chosenId) => chosenId !== attribute.id),
-                  )
-                }
+                  );
+                  bound.handleBlur();
+                }}
               />
               <FieldLabel htmlFor={`${id}-${attribute.id}`} className="font-normal">
                 {attribute.label}
@@ -107,241 +85,115 @@ const AttributeChecklist = ({
           ))}
         </div>
       )}
-      <FieldNotes describedBy={undefined} error={error} field={field} />
+      {field.description ? <FieldDescription>{field.description}</FieldDescription> : null}
+      {invalid ? <FieldError errors={toFieldErrors(bound.state.meta.errors)} /> : null}
     </FieldSet>
   );
 };
 
-const AttributeSelect = ({
-  attributes,
-  disabled,
-  error,
-  field,
-  onChange,
-  value,
-}: SchemaFieldInputProps & { field: AttributeField }) => {
-  const id = useId();
-  const describedBy = field.description ? `${id}-description` : undefined;
+const AttributeSelectField = ({ attributes, disabled, field }: AttributeFieldProps) => {
+  const bound = useFieldContext<string | null>();
   const eligible = eligibleAttributes(field.types, attributes);
-  const selected = eligible.find((attribute) => attribute.id === value) ?? null;
+  const selected = eligible.find((attribute) => attribute.id === bound.state.value) ?? null;
   return (
-    <Field data-invalid={error !== null}>
-      <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-      <Select
-        value={selected?.id ?? null}
-        onValueChange={(next) => onChange(next ?? null)}
-        disabled={disabled}
-      >
-        <SelectTrigger id={id} className="w-full" aria-describedby={describedBy}>
-          <SelectValue placeholder="Choose a field…">{selected?.label}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {field.required ? null : <SelectItem value={null}>None</SelectItem>}
-          {eligible.map((attribute) => (
-            <SelectItem key={attribute.id} value={attribute.id}>
-              {attribute.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <FieldNotes describedBy={describedBy} error={error} field={field} />
-    </Field>
-  );
-};
-
-const EnumSelect = ({
-  disabled,
-  error,
-  field,
-  onChange,
-  value,
-}: SchemaFieldInputProps & { field: Extract<SchemaField, { kind: "enum" }> }) => {
-  const id = useId();
-  const describedBy = field.description ? `${id}-description` : undefined;
-  const selected = field.options.find((option) => String(option) === textValue(value));
-  return (
-    <Field data-invalid={error !== null}>
-      <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-      <ItemSelect
-        id={id}
-        className="w-full"
-        aria-describedby={describedBy}
-        disabled={disabled}
-        items={field.options.map((option) => ({ label: String(option), value: String(option) }))}
-        placeholder={field.placeholder ?? "Choose…"}
-        value={selected === undefined ? null : String(selected)}
-        onValueChange={(next) => {
-          const option = field.options.find((candidate) => String(candidate) === next);
-          if (option !== undefined) {
-            onChange(option);
-          }
-        }}
-      />
-      <FieldNotes describedBy={describedBy} error={error} field={field} />
-    </Field>
-  );
-};
-
-/** A number's input, in a wrapper: a field stretches its children, and this keeps its width. */
-const NumberInput = ({
-  disabled,
-  error,
-  field,
-  onChange,
-  value,
-}: SchemaFieldInputProps & { field: Extract<SchemaField, { kind: "number" }> }) => {
-  const id = useId();
-  const describedBy = field.description ? `${id}-description` : undefined;
-  return (
-    <Field data-invalid={error !== null}>
-      <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-      <div>
-        <Input
-          id={id}
-          type="number"
-          inputMode={field.integer ? "numeric" : "decimal"}
-          className="w-40"
-          value={textValue(value)}
-          min={field.minimum ?? undefined}
-          max={field.maximum ?? undefined}
-          step={field.integer ? 1 : "any"}
-          placeholder={field.placeholder ?? undefined}
+    <BoundField
+      label={field.label}
+      description={field.description ?? undefined}
+      render={(control) => (
+        <Select
+          value={selected?.id ?? null}
           disabled={disabled}
-          aria-invalid={error !== null}
-          aria-describedby={describedBy}
-          onChange={(event) => {
-            const text = event.target.value;
-            onChange(text.trim() === "" ? null : Number(text));
+          onValueChange={(next) => {
+            bound.handleChange(next ?? null);
+            bound.handleBlur();
           }}
-        />
-      </div>
-      <FieldNotes describedBy={describedBy} error={error} field={field} />
-    </Field>
-  );
-};
-
-const TextInput = ({
-  disabled,
-  error,
-  field,
-  onChange,
-  value,
-}: SchemaFieldInputProps & { field: Extract<SchemaField, { kind: "text" }> }) => {
-  const id = useId();
-  const describedBy = field.description ? `${id}-description` : undefined;
-  const props = {
-    "aria-describedby": describedBy,
-    "aria-invalid": error !== null,
-    disabled,
-    id,
-    maxLength: field.maxLength ?? undefined,
-    placeholder: field.placeholder ?? undefined,
-    value: textValue(value),
-  };
-  return (
-    <Field data-invalid={error !== null}>
-      <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-      {field.multiline ? (
-        <Textarea
-          {...props}
-          className="min-h-24"
-          onChange={(event) => onChange(event.target.value)}
-        />
-      ) : (
-        <Input {...props} onChange={(event) => onChange(event.target.value)} />
+        >
+          <SelectTrigger {...control} className="w-full">
+            <SelectValue placeholder="Choose a field…">{selected?.label}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {field.required ? null : <SelectItem value={null}>None</SelectItem>}
+            {eligible.map((attribute) => (
+              <SelectItem key={attribute.id} value={attribute.id}>
+                {attribute.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       )}
-      <FieldNotes describedBy={describedBy} error={error} field={field} />
-    </Field>
+    />
   );
 };
 
-const BooleanInput = ({
-  disabled,
-  error,
-  field,
-  onChange,
-  value,
-}: SchemaFieldInputProps & { field: Extract<SchemaField, { kind: "boolean" }> }) => {
-  const id = useId();
-  const describedBy = field.description ? `${id}-description` : undefined;
-  return (
-    <Field orientation="horizontal" data-invalid={error !== null}>
-      <Checkbox
-        id={id}
-        checked={value === true}
-        disabled={disabled}
-        onCheckedChange={(checked) => onChange(checked)}
-        aria-describedby={describedBy}
-      />
-      <div className="flex flex-col gap-1">
-        <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-        <FieldNotes describedBy={describedBy} error={null} field={field} />
-      </div>
-    </Field>
-  );
-};
+interface SchemaFieldInputProps {
+  attributes: readonly Attribute[];
+  disabled: boolean;
+  field: SchemaField;
+}
 
-const SchemaFieldInput = (props: SchemaFieldInputProps) => {
-  const { field } = props;
+/** A schema field's control, inside the `form.AppField` that holds its value. */
+export const SchemaFieldInput = ({ attributes, disabled, field }: SchemaFieldInputProps) => {
+  const description = field.description ?? undefined;
+  const placeholder = field.placeholder ?? undefined;
   switch (field.kind) {
     case "attribute": {
       return field.many ? (
-        <AttributeChecklist {...props} field={field} />
+        <AttributeChecklistField attributes={attributes} disabled={disabled} field={field} />
       ) : (
-        <AttributeSelect {...props} field={field} />
+        <AttributeSelectField attributes={attributes} disabled={disabled} field={field} />
       );
     }
     case "boolean": {
-      return <BooleanInput {...props} field={field} />;
+      return <CheckboxField label={field.label} description={description} disabled={disabled} />;
     }
     case "enum": {
-      return <EnumSelect {...props} field={field} />;
+      return (
+        <SelectField
+          label={field.label}
+          description={description}
+          disabled={disabled}
+          placeholder={placeholder ?? "Choose…"}
+          options={field.options.map((option) => ({
+            label: String(option),
+            value: String(option),
+          }))}
+        />
+      );
     }
     case "number": {
-      return <NumberInput {...props} field={field} />;
+      return (
+        <NumberField
+          label={field.label}
+          description={description}
+          className="[&_input]:w-40"
+          inputMode={field.integer ? "numeric" : "decimal"}
+          min={field.minimum ?? undefined}
+          max={field.maximum ?? undefined}
+          step={field.integer ? 1 : "any"}
+          placeholder={placeholder}
+          disabled={disabled}
+        />
+      );
     }
     case "text": {
-      return <TextInput {...props} field={field} />;
+      const props = {
+        description,
+        disabled,
+        label: field.label,
+        maxLength: field.maxLength ?? undefined,
+        placeholder,
+      };
+      return field.multiline ? (
+        <TextareaField {...props} textareaClassName="min-h-24" />
+      ) : (
+        <TextField {...props} />
+      );
     }
     default: {
-      return null;
+      return field satisfies never;
     }
   }
 };
-
-interface SchemaFieldsProps {
-  attributes?: readonly Attribute[];
-  disabled?: boolean;
-  showErrors?: boolean;
-  fields: SchemaField[];
-  onChange: (next: JsonObject) => void;
-  values: JsonObject;
-}
-
-const NO_ATTRIBUTES: readonly Attribute[] = [];
-
-export const SchemaFields = ({
-  attributes = NO_ATTRIBUTES,
-  disabled = false,
-  fields,
-  onChange,
-  showErrors = false,
-  values,
-}: SchemaFieldsProps) => (
-  <FieldGroup className="gap-4">
-    {fields.map((field) => (
-      <SchemaFieldInput
-        key={field.key}
-        attributes={attributes}
-        field={field}
-        value={values[field.key]}
-        disabled={disabled}
-        error={showErrors ? fieldError(field, values[field.key]) : null}
-        onChange={(value) => onChange({ ...values, [field.key]: value })}
-      />
-    ))}
-  </FieldGroup>
-);
 
 interface JsonSchemaFormProps {
   attributes?: readonly Attribute[];
@@ -359,8 +211,10 @@ interface JsonSchemaFormProps {
   values?: JsonObject;
 }
 
+const NO_ATTRIBUTES: readonly Attribute[] = [];
+
 export const JsonSchemaForm = ({
-  attributes,
+  attributes = NO_ATTRIBUTES,
   blank = "omit",
   error,
   onCancel,
@@ -372,38 +226,61 @@ export const JsonSchemaForm = ({
   values: stored,
 }: JsonSchemaFormProps) => {
   const { fields, unsupported } = useMemo(() => parseObjectSchema(schema), [schema]);
+  const validator = useMemo(() => zodOfJsonSchema(schema), [schema]);
   const initial = useMemo(() => initialValuesOf(fields, stored), [fields, stored]);
-  const [values, setValues] = useState<JsonObject>(initial);
-  const [attempted, setAttempted] = useState(false);
-  const valid = fields.every((field) => fieldError(field, values[field.key]) === null);
-  const submitted = submittableValues(fields, values, blank);
   // What the stored values would submit as they are: a blank that stays blank isn't a change.
   const unchanged = useMemo(
     () => submittableValues(fields, initial, blank),
     [blank, fields, initial],
   );
-  const changes = stored === undefined ? submitted : changedEntries(submitted, unchanged);
-  const dirty = stored === undefined || Object.keys(changes).length > 0;
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setAttempted(true);
-    if (valid && dirty && !submitting && !readOnly) {
-      onSubmit(changes);
-    }
+  const changesOf = (values: FormValues) => {
+    const submitted = submittableValues(fields, values, blank);
+    return stored === undefined ? submitted : changedEntries(submitted, unchanged);
   };
+  const isDirty = (values: FormValues) =>
+    stored === undefined || Object.keys(changesOf(values)).length > 0;
+
+  const form = useAppForm({
+    defaultValues: initial,
+    onSubmit: ({ value }) => {
+      if (isDirty(value) && !submitting && !readOnly) {
+        onSubmit(changesOf(value));
+      }
+    },
+    validationLogic: revalidateLogic(),
+    validators: {
+      onDynamic: ({ value }) => {
+        const problems = fieldProblems(validator, fields, value);
+        return Object.keys(problems).length > 0 ? { fields: problems } : undefined;
+      },
+    },
+  });
+  const dirty = useStore(form.store, (state) => isDirty(state.values));
+  const refused = useStore(form.store, (state) => state.submissionAttempts > 0 && !state.canSubmit);
 
   return (
-    <form className="flex flex-col gap-5" onSubmit={handleSubmit} noValidate>
+    <form
+      className="flex flex-col gap-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+      noValidate
+    >
       {fields.length > 0 ? (
-        <SchemaFields
-          attributes={attributes}
-          fields={fields}
-          values={values}
-          onChange={setValues}
-          disabled={submitting || readOnly}
-          showErrors={attempted}
-        />
+        <FieldGroup className="gap-4">
+          {fields.map((field) => (
+            <form.AppField key={field.key} name={field.key}>
+              {() => (
+                <SchemaFieldInput
+                  attributes={attributes}
+                  disabled={submitting || readOnly}
+                  field={field}
+                />
+              )}
+            </form.AppField>
+          ))}
+        </FieldGroup>
       ) : null}
       {unsupported.length > 0 ? (
         <p className="text-xs text-muted-foreground">
@@ -427,15 +304,12 @@ export const JsonSchemaForm = ({
               type="button"
               variant="ghost"
               disabled={!dirty || submitting}
-              onClick={() => {
-                setValues(initial);
-                setAttempted(false);
-              }}
+              onClick={() => form.reset()}
             >
               Discard
             </Button>
           )}
-          <Button type="submit" loading={submitting} disabled={!dirty || (attempted && !valid)}>
+          <Button type="submit" loading={submitting} disabled={!dirty || refused}>
             {submitLabel}
           </Button>
         </div>
