@@ -49,7 +49,8 @@ the owner: say so before you do.
 - **Invalidation is declared on the contract**: the MutationCache and the copilot apply the same
   `invalidates`, so no mutation hand-picks what to refetch.
 - **Tenancy by composite foreign keys**: `(organization_id, id)` between workspace tables, and no
-  organization id from input, so a row can't point across workspaces.
+  organization id from input, so a row can't point across workspaces. The four `set null` links
+  are single-column (overview.md, Our database) and are written only from resolved rows.
 - **Hosted on Vercel only** (`apps/web` is the project root, crons in `vercel.json`): one
   deployment target to keep working.
 - **Invite-only.** Unset `OPERATOR_EMAILS` fails closed on Vercel and open locally, and an

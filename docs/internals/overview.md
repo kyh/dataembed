@@ -46,7 +46,10 @@ and `datagrid` of ours (`oxlint.config.ts` enforces it); they reach the app thro
 
 `packages/db/src/drizzle-schema.ts`, every table `pgTable.withRLS`. Ours, but `waitlist`, are keyed
 by `organization_id`, and reference each other by composite `(organization_id, id)` keys, so a
-row never points into another workspace. PostgreSQL 15+ (`layer`'s key is `NULLS NOT DISTINCT`).
+row never points into another workspace. The four `on delete set null` links are single-column
+(`object.label_attribute_id`, `agent_session.object_id`, and `agent_session_id` on
+`pending_approval` and `activity`): their ids come from rows already resolved in the workspace,
+never from input. PostgreSQL 15+ (`layer`'s key is `NULLS NOT DISTINCT`).
 No migrations: `drizzle-kit push` brings a database to the schema, and `pnpm -F db push:check`
 fails when a second push would change anything.
 
