@@ -40,7 +40,7 @@ export const sharedConfigOf = ({
   sorts,
 }: ViewSharedConfig): ViewSharedConfig => ({ columns, filter, rowHeight, sorts });
 
-/** What New view and Duplicate start from: the shared parts a view would store. */
+/** What Duplicate starts from: the shared parts a view would store. */
 export const newViewConfigOf = (config: ViewConfig): ViewSharedConfig =>
   sharedConfigOf(savableConfig(config));
 

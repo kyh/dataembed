@@ -17,7 +17,7 @@ import { useAppForm } from "@repo/ui/lib/form";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import type { View, ViewSharedConfig } from "@repo/contract/crm/view-schema";
+import type { View } from "@repo/contract/crm/view-schema";
 import { createViewInput } from "@repo/contract/crm/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -37,8 +37,6 @@ const viewName = contractRule(createViewInput.shape.name, "Enter a name.");
 
 interface NewViewDialogProps {
   attributes: readonly Attribute[];
-  /** The shared parts a new view starts from (the view open now). */
-  config: ViewSharedConfig;
   flush: () => Promise<ViewSaveOutcome>;
   object: CrmObject;
   onDone: (viewId: string) => void;
@@ -48,7 +46,6 @@ interface NewViewDialogProps {
 
 const DialogBody = ({
   attributes,
-  config,
   flush,
   object,
   onDone,
@@ -85,7 +82,6 @@ const DialogBody = ({
       });
     }
     return create.mutateAsync({
-      config,
       name: name.trim(),
       object: object.id,
       options,

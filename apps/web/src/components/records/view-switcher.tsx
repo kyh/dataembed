@@ -61,7 +61,7 @@ import { newViewConfigOf } from "./view-config";
 interface ViewSwitcherProps {
   active: View;
   attributes: readonly Attribute[];
-  /** The open view's draft: "Duplicate" and "New view" copy it. */
+  /** The open view's draft: "Duplicate" copies it. */
   config: ViewConfig;
   /** Saves the open view's pending changes (before its type is switched). */
   flush: () => Promise<ViewSaveOutcome>;
@@ -184,7 +184,6 @@ export const ViewSwitcher = ({
     }
     create.mutate(
       {
-        config: newViewConfigOf(config),
         name: viewType.type === TABLE_VIEW_TYPE ? "New view" : viewType.declaration.title,
         object: object.id,
         type: viewType.type,
@@ -470,7 +469,6 @@ export const ViewSwitcher = ({
       ) : null}
       <NewViewDialog
         attributes={attributes}
-        config={newViewConfigOf(config)}
         flush={flush}
         object={object}
         onDone={onSelect}
