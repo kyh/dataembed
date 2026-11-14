@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
@@ -26,6 +27,16 @@ const HOME: LayoutTarget = { surface: "home" };
 /** The home page names no object: its sections' options take no fields. */
 const parseOptions = panelOptionsParser([]);
 
+/** A titled section of the default home: Objects, Get started, Recent activity. */
+const SectionSkeleton = ({ children }: { children: ReactNode }) => (
+  <div className="flex flex-col gap-2">
+    <Skeleton className="h-5 w-24" />
+    {children}
+  </div>
+);
+
+const FEED_ROWS = [1, 2, 3, 4, 5];
+
 export const HomeViewSkeleton = () => (
   <>
     <PageHeader title="Home" />
@@ -34,16 +45,30 @@ export const HomeViewSkeleton = () => (
         <Skeleton className="h-6 w-48" />
         <Skeleton className="h-4 w-64" />
       </div>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        <Skeleton className="h-14" />
-        <Skeleton className="h-14" />
-        <Skeleton className="h-14" />
-      </div>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
+      <div className="flex flex-col gap-6">
+        <SectionSkeleton>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <Skeleton className="h-14" />
+            <Skeleton className="h-14" />
+            <Skeleton className="h-14" />
+          </div>
+        </SectionSkeleton>
+        <SectionSkeleton>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <Skeleton className="h-28" />
+            <Skeleton className="h-28" />
+            <Skeleton className="h-28" />
+          </div>
+        </SectionSkeleton>
+        <SectionSkeleton>
+          <div className="divide-y rounded-lg border">
+            {FEED_ROWS.map((row) => (
+              <div key={row} className="px-3 py-2">
+                <Skeleton className="h-6" />
+              </div>
+            ))}
+          </div>
+        </SectionSkeleton>
       </div>
     </div>
   </>

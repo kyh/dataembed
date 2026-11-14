@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { MenuIcon, SearchIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
+import { Skeleton } from "@repo/ui/components/skeleton";
 
 import {
   AppSidebar,
@@ -17,9 +18,15 @@ import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-
 
 export const AppShellSkeleton = () => (
   <div className="flex h-dvh overflow-hidden bg-background">
-    <aside className="hidden w-60 shrink-0 border-r border-sidebar-border bg-sidebar md:block">
+    <aside className="hidden w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:flex">
       <WorkspaceNameSkeleton />
+      <div className="px-2">
+        <Skeleton className="h-7" />
+      </div>
       <SidebarSectionsSkeleton />
+      <div className="mt-auto border-t border-sidebar-border p-2">
+        <Skeleton className="h-12" />
+      </div>
     </aside>
     <div className="min-w-0 flex-1" />
   </div>
