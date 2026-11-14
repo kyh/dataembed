@@ -13,6 +13,7 @@ import { rateLimit, user } from "@repo/db/drizzle-schema-auth";
 import type { Fact } from "eve/events";
 
 import { findAgentTool } from "../agent-tools/registry";
+import { agentInstructions, toolGuide } from "../mcp/instructions";
 import { setPluginEnabled, updatePluginSettings } from "../plugins/runtime";
 import { agentSessionLimitKey, RATE_LIMITS } from "../rate-limit";
 import { agentSessionRow, createAgentSession } from "../testing/agent-sessions";
@@ -25,6 +26,7 @@ import {
   createTestWorkspace,
   setMemberRole,
 } from "../testing/workspace-fixture";
+import { credentialWorkspace } from "../workspace/workspace-context";
 import {
   agentCallModelOutput,
   agentToolNamesFor,
@@ -34,6 +36,7 @@ import {
   sessionContext,
   sessionOpening,
 } from "./eve-agent";
+import { agentSessionPrincipal } from "./session-principal";
 import { archiveThreadEvents, threadHistory } from "./thread-archive";
 import { BUDGET_HOOK } from "./thread-events";
 
@@ -159,6 +162,35 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     assert.match(jobs, /a job, not a conversation: "Test session"/u);
     assert.ok(jobs.includes(`It runs for Eve (owner of the workspace "${fixture.slug}")`), jobs);
     assert.match(jobs, new RegExp(`Today is ${new Date().toISOString().slice(0, 4)}`, "u"));
+  });
+
+  test("a session's context carries the tool guide an MCP client gets for the same person", async () => {
+    const members = await createAgentSession(fixture.organizationId, memberId);
+    const context = await sessionContext(authOf(members, memberId));
+    const acting = await agentSessionPrincipal(members, fixture.organizationId, memberId);
+    assert.ok(acting.ok);
+    const workspace = credentialWorkspace(acting.principal);
+    assert.ok(context.endsWith(await agentInstructions(workspace)), "all an MCP client is told");
+    const guide = toolGuide(workspace);
+    assert.match(guide, /never write a shortened value back/u, "truncation");
+    assert.match(guide, /isRelativeToToday takes/u, "dates");
+    assert.match(guide, /dryRun: true first/u, "dry runs");
+    assert.match(guide, /for the person you act for only/u, "Just me");
+    assert.match(
+      guide,
+      /^- Create a workspace: It creates another workspace/mu,
+      "what only a person does, and why",
+    );
+    assert.match(
+      guide,
+      /^This agent session acts with the Write scope \(write\), so the tools that need more aren't listed:$/mu,
+    );
+    assert.match(guide, /^- Admin \(admin\): .* Only owners and admins hold it\.$/mu);
+
+    const owners = await createAgentSession(fixture.organizationId, fixture.userId);
+    const ownersContext = await sessionContext(authOf(owners));
+    assert.match(ownersContext, /Start with workspace_describe/u);
+    assert.doesNotMatch(ownersContext, /aren't listed/u, "an owner's session lacks nothing");
   });
 
   test("a session that can't act now is told so, and why, in place of whom it acts for", async () => {

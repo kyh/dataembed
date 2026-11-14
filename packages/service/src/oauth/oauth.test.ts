@@ -24,7 +24,7 @@ import { createApiKey } from "../api-keys/api-keys";
 import { getAuth } from "../auth/auth";
 import { DISABLED_OAUTH_PATHS } from "../auth/oauth";
 import { handleMcpRequest } from "../mcp/server";
-import { mcpInstructions } from "../mcp/instructions";
+import { agentInstructions } from "../mcp/instructions";
 import { hashApprovalInput } from "../agent/approval-requests";
 import type { ORPCContext } from "../orpc-context";
 import { createORPCContext } from "../orpc-context";
@@ -579,7 +579,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       organizationId: owner.organizationId,
       scope: READ,
     });
-    const text = await mcpInstructions(
+    const text = await agentInstructions(
       credentialWorkspace({ grant: await grantOf(tokens.access_token), kind: "oauth" }),
     );
     assert.match(

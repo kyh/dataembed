@@ -1,6 +1,6 @@
 // What the eve agent (`apps/web/agent`) asks of the app, keyed by its session's caller as the
-// channel admitted it (`eve-admission.ts`): the session's context and history, its dataembed tools,
-// and what its hooks record of each event.
+// channel admitted it (`eve-admission.ts`): the session's context and history, its dataembed tools
+// and the guide to them, and what its hooks record of each event.
 import type { AgentSessionEnding } from "@repo/contract/agent/agent-schema";
 import { db } from "@repo/db/drizzle-client";
 import type { Fact, Progress, TurnSettled } from "eve/events";
@@ -10,8 +10,8 @@ import type { AgentTool, AgentToolInput } from "../agent-tools/registry";
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { callAgentTool } from "../agent-tools/call";
 import type { AgentCallOutcome } from "../agent-tools/call-outcome";
-import { workspaceNotes } from "../agent-tools/workspace-notes";
 import { APP_URL } from "../auth/app-url";
+import { agentInstructions } from "../mcp/instructions";
 import { countAgentSessionRequest, RATE_LIMITS } from "../rate-limit";
 import { slugOf } from "../workspace/resolve-workspace";
 import { credentialWorkspace } from "../workspace/workspace-context";
@@ -65,9 +65,10 @@ const sessionIntro = (
 };
 
 /**
- * What the session is, whom it acts for and the day, then the workspace's notes. Composed each turn
- * from the row, its person as they stand now and the clock, so a thread that goes on next week reads
- * that day, a changed role and an edited note; empty once it is retired.
+ * What the session is, whom it acts for and the day, then what an MCP client acting for the same
+ * person is told: the guide to the tools and the workspace's notes. Composed each turn from the
+ * row, its person as they stand now and the clock, so a thread that goes on next week reads that
+ * day, a changed role and an edited note; empty once it is retired.
  */
 export const sessionContext = async (auth: EveAuth, now = new Date()) => {
   const [row, acting] = await Promise.all([sessionRow(auth), actingPrincipal(auth)]);
@@ -78,16 +79,16 @@ export const sessionContext = async (auth: EveAuth, now = new Date()) => {
     return `This session can't act in dataembed now: ${acting.message}`;
   }
   const { organizationId, role, userId } = acting.principal;
-  const [person, slug, notes] = await Promise.all([
+  const [person, slug, instructions] = await Promise.all([
     db.query.user.findFirst({ columns: { name: true }, where: { id: userId } }),
     slugOf(organizationId),
-    workspaceNotes(credentialWorkspace(acting.principal)),
+    agentInstructions(credentialWorkspace(acting.principal)),
   ]);
   const forWhom = `${person?.name ?? "a member"} (${role} of the workspace "${slug}")`;
   return [
     ...sessionIntro(row, forWhom),
     `Today is ${now.toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`,
-    ...(notes === null ? [] : [notes]),
+    instructions,
   ].join("\n\n");
 };
 

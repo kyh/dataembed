@@ -316,12 +316,15 @@ In `packages/service/src/agent`:
   approve only while the asker can still act.
 
 **MCP** (`mcp/server.ts`) lists the tools the credential's role and scope allow
-(`agent-tools/registry.ts`), with instructions written for it (`mcp/instructions.ts`). A call runs
-through the app router as the credential (`agent-tools/call.ts`), as on `/api/v1`, and ends ran,
-held or failed; a presenter per namespace (`agent-tools/presenters`) shapes the result for a model.
-`agent-tools/agent-surface.test.ts` holds the tool list to a token budget. When a tool call ends,
-the copilot (`plugins/copilot/src/copilot-writes.ts`) passes it to `useHost().applyAgentCalls`
-(`apps/web/src/orpc/agent-calls.ts`), which invalidates what its procedure declares.
+(`agent-tools/registry.ts`), with instructions generated for it (`mcp/instructions.ts`): the guide
+to the tools, then the workspace's notes. The copilot's session context ends with the same text;
+`apps/web/agent/instructions.md` holds only what is the copilot's own. A call runs through the app
+router as the credential (`agent-tools/call.ts`), as on `/api/v1`, and ends ran, held or failed; a
+presenter per namespace (`agent-tools/presenters`) shapes the result for a model.
+`agent-tools/agent-surface.test.ts` holds the tool list and both texts to token budgets. When a
+tool call ends, the copilot (`plugins/copilot/src/copilot-writes.ts`) passes it to
+`useHost().applyAgentCalls` (`apps/web/src/orpc/agent-calls.ts`), which invalidates what its
+procedure declares.
 
 ## The web app
 
