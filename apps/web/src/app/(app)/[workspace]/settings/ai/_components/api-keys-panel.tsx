@@ -12,7 +12,9 @@ import { cn } from "cn";
 
 import type { ApiKey } from "@repo/contract/ai/ai-schema";
 import { isLiveKey } from "@repo/contract/ai/ai-schema";
+import type { Allowance } from "@repo/contract/approval/approval-schema";
 import { TimeAgo } from "@/components/app/time-ago";
+import { AllowanceList, useAllowancesOf } from "@/components/approvals/allowance-list";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { ScopeBadge } from "@/components/scopes/scope-badge";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
@@ -59,7 +61,16 @@ const KeyStatus = ({ apiKey }: { apiKey: ApiKey }) => {
   }
 };
 
-const KeyRow = ({ apiKey, onRevoke }: { apiKey: ApiKey; onRevoke: () => void }) => {
+/** Its allowances only while it can act: one that can't never uses them. */
+const KeyRow = ({
+  allowances,
+  apiKey,
+  onRevoke,
+}: {
+  allowances: readonly Allowance[];
+  apiKey: ApiKey;
+  onRevoke: () => void;
+}) => {
   const live = isLiveKey(apiKey.status);
   return (
     <tr
@@ -73,6 +84,7 @@ const KeyRow = ({ apiKey, onRevoke }: { apiKey: ApiKey; onRevoke: () => void }) 
           <span className="font-medium">{apiKey.name}</span>
           <code className="font-mono text-xs text-muted-foreground">{apiKey.prefix}</code>
           <KeyStatus apiKey={apiKey} />
+          {live ? <AllowanceList agentName={apiKey.name} allowances={allowances} /> : null}
         </div>
       </td>
       <td className="py-3 pr-3 align-top">
@@ -116,6 +128,7 @@ export const ApiKeysPanel = ({ origin }: { origin: string }) => {
   const workspace = useWorkspaceSlug();
   const [creating, setCreating] = useState(false);
   const keys = useSuspenseQuery(orpc.apiKeys.list.queryOptions({ input: { workspace } }));
+  const allowances = useAllowancesOf("api_key");
   const revoke = useMutation(
     orpc.apiKeys.revoke.mutationOptions({
       onSuccess: ({ apiKey }) => {
@@ -155,7 +168,12 @@ export const ApiKeysPanel = ({ origin }: { origin: string }) => {
       ) : (
         <SettingsTable columns={KEY_COLUMNS}>
           {list.map((apiKey) => (
-            <KeyRow key={apiKey.id} apiKey={apiKey} onRevoke={() => confirmRevoke(apiKey)} />
+            <KeyRow
+              key={apiKey.id}
+              allowances={allowances.get(apiKey.id) ?? []}
+              apiKey={apiKey}
+              onRevoke={() => confirmRevoke(apiKey)}
+            />
           ))}
         </SettingsTable>
       )}

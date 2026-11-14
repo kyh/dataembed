@@ -7,8 +7,10 @@ import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
 
+import type { Allowance } from "@repo/contract/approval/approval-schema";
 import type { ConnectedApp } from "@repo/contract/oauth/connected-apps-schema";
 import { TimeAgo } from "@/components/app/time-ago";
+import { AllowanceList, useAllowancesOf } from "@/components/approvals/allowance-list";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { ScopeBadge } from "@/components/scopes/scope-badge";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
@@ -30,10 +32,21 @@ const AppName = ({ app }: { app: ConnectedApp }) => (
   </div>
 );
 
-const AppRow = ({ app, onRevoke }: { app: ConnectedApp; onRevoke: () => void }) => (
+const AppRow = ({
+  allowances,
+  app,
+  onRevoke,
+}: {
+  allowances: readonly Allowance[];
+  app: ConnectedApp;
+  onRevoke: () => void;
+}) => (
   <tr className="border-b last:border-0">
     <td className="py-3 pr-3 align-top">
-      <AppName app={app} />
+      <div className="flex flex-col gap-1">
+        <AppName app={app} />
+        <AllowanceList agentName={app.appName} allowances={allowances} />
+      </div>
     </td>
     <td className="py-3 pr-3 align-top">
       <div className="flex flex-col">
@@ -78,6 +91,7 @@ export const ConnectedAppsPanel = () => {
   const workspace = useWorkspaceSlug();
   const { data } = useSuspenseQuery(orpc.connectedApps.list.queryOptions({ input: { workspace } }));
   const { apps } = data;
+  const allowances = useAllowancesOf("oauth");
   // Its invalidations re-read the apps, and the keys an agent made through the app (revoked with
   // it), refused or not (disconnected meanwhile, or the viewer's role changed).
   const revoke = useMutation(
@@ -111,7 +125,12 @@ export const ConnectedAppsPanel = () => {
       ) : (
         <SettingsTable columns={APP_COLUMNS}>
           {apps.map((app) => (
-            <AppRow key={app.id} app={app} onRevoke={() => confirmRevoke(app)} />
+            <AppRow
+              key={app.id}
+              allowances={allowances.get(app.id) ?? []}
+              app={app}
+              onRevoke={() => confirmRevoke(app)}
+            />
           ))}
         </SettingsTable>
       )}
