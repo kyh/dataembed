@@ -164,6 +164,9 @@ describe("the fake eve platform", () => {
     const caller = callerOf();
     platform.failNext("unavailable");
     assert.equal(await failureOf(platform.createSession(caller, { text: "Hi" })), "unavailable");
-    assert.equal(await failureOf(platform.createSession(caller, { text: "Hi" })), "none");
+    const { sessionId } = await platform.createSession(caller, { text: "Hi" });
+    platform.failNext("unavailable");
+    const sending = platform.send(caller, sessionId, { text: "Again" });
+    assert.equal(await failureOf(sending), "unavailable");
   });
 });

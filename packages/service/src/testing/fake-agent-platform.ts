@@ -267,9 +267,9 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
       script = next;
     },
 
-    send: (_caller, sessionId, message) => {
+    send: async (_caller, sessionId, message) => {
       failing();
-      return deliver(sessionId, message);
+      return await deliver(sessionId, message);
     },
 
     session: (sessionId) => {
