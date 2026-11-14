@@ -81,6 +81,8 @@ type SyncMoment =
   | typeof dataSource.syncClaimedAt
   | typeof dataSource.syncFailedAt;
 
+type SyncFailure = typeof dataSource.syncError | typeof dataSource.syncFailedAt;
+
 const later = (at: SyncMoment) => sql`${at} + interval '1 millisecond'`;
 
 /** One conditional UPDATE, so of the requests that find a source due at once only one syncs it. */
@@ -141,15 +143,11 @@ const columnsOf = (event: HealthEvent, now: Date): HealthColumns => {
     }
     // A committed sync proves the connection too.
     case "synced": {
-      return {
-        ...connected(now),
-        introspectedAt: event.startedAt,
-        syncError: null,
-        syncFailedAt: null,
-      };
+      return { ...connected(now), introspectedAt: event.startedAt };
     }
+    // Dated by its claim, as a committed sync is: the two are then told apart by which read later.
     case "syncFailed": {
-      return { syncError: failureMessage(event.cause), syncFailedAt: now };
+      return { syncError: failureMessage(event.cause), syncFailedAt: event.startedAt };
     }
     default: {
       throw event satisfies never;
@@ -157,13 +155,33 @@ const columnsOf = (event: HealthEvent, now: Date): HealthColumns => {
   }
 };
 
+const at = (moment: Date) => sql`${moment.toISOString()}::timestamptz`;
+
 /** A sync's outcome is news only while no sync claimed after it has committed. */
 const notSuperseded = (startedAt: Date) =>
-  sql`coalesce(${dataSource.introspectedAt} < ${startedAt.toISOString()}::timestamptz, true)`;
+  sql`coalesce(${dataSource.introspectedAt} < ${at(startedAt)}, true)`;
+
+/** And a failure only while none claimed after it has failed either: the later one's reason stands. */
+const notOutlived = (startedAt: Date) =>
+  sql`coalesce(${dataSource.syncFailedAt} < ${at(startedAt)}, true)`;
 
 /** Only its holder ends a claim: a sync a later one replaced leaves that one's standing. */
 const released = (startedAt: Date) =>
-  sql`case when ${dataSource.syncClaimedAt} = ${startedAt.toISOString()}::timestamptz then null else ${dataSource.syncClaimedAt} end`;
+  sql`case when ${dataSource.syncClaimedAt} = ${at(startedAt)} then null else ${dataSource.syncClaimedAt} end`;
+
+/** A commit clears the failure of a sync claimed before it, never one claimed after: that one read later. */
+const unlessFailedLater = (startedAt: Date, column: SyncFailure) =>
+  sql`case when ${dataSource.syncFailedAt} > ${at(startedAt)} then ${column} end`;
+
+/** What a sync's event writes besides `columnsOf`: its claim's end, and what a commit leaves of a failure. */
+const syncColumnsOf = (event: Exclude<HealthEvent, { kind: "checked" }>) =>
+  event.kind === "synced"
+    ? {
+        syncClaimedAt: released(event.startedAt),
+        syncError: unlessFailedLater(event.startedAt, dataSource.syncError),
+        syncFailedAt: unlessFailedLater(event.startedAt, dataSource.syncFailedAt),
+      }
+    : { syncClaimedAt: released(event.startedAt) };
 
 /**
  * Dropped (false) once its connection was replaced: evidence about the old one says nothing of the
@@ -179,15 +197,14 @@ export const recordHealth = async (
   const columns = columnsOf(event, new Date());
   const written = await executor
     .update(dataSource)
-    .set(
-      event.kind === "checked" ? columns : { ...columns, syncClaimedAt: released(event.startedAt) },
-    )
+    .set(event.kind === "checked" ? columns : { ...columns, ...syncColumnsOf(event) })
     .where(
       and(
         eq(dataSource.organizationId, source.organizationId),
         eq(dataSource.id, source.id),
         eq(dataSource.secretVersion, source.secretVersion),
         event.kind === "checked" ? undefined : notSuperseded(event.startedAt),
+        event.kind === "syncFailed" ? notOutlived(event.startedAt) : undefined,
       ),
     )
     .returning({ id: dataSource.id });

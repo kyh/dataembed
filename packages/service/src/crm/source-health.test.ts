@@ -299,6 +299,34 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
     assert.equal(await stateNow(), "ok");
   });
 
+  test("a later sync's failure stands through an earlier sync's commit, and through its failure", async () => {
+    await reset(STALE_SYNC_MS + 60_000);
+    const first = await claim();
+    const second = await claim();
+    const failed = (attempt: typeof first, reason: string) =>
+      recordHealth(attempt.source, {
+        cause: new ORPCError("BAD_GATEWAY", { message: reason }),
+        kind: "syncFailed",
+        startedAt: attempt.startedAt,
+      });
+    assert.equal(await failed(second, "The later read failed."), true);
+    assert.equal(await failed(first, "The earlier read failed."), false);
+    assert.equal(
+      await recordHealth(first.source, { kind: "synced", startedAt: first.startedAt }),
+      true,
+      "the earlier sync's tables are still the newest read",
+    );
+    const health = healthOf(await stored());
+    assert.deepEqual(
+      [health.state, health.state === "sync_failed" ? health.message : null],
+      ["sync_failed", "The later read failed."],
+    );
+    // The next sync to commit read later than the failure, and clears it.
+    const third = await claim();
+    await recordHealth(third.source, { kind: "synced", startedAt: third.startedAt });
+    assert.equal(await stateNow(), "ok");
+  });
+
   test("a claim is later than the last sync that committed, whatever this server's clock says", async () => {
     const ahead = new Date(Date.now() + 60 * 60_000);
     await db
