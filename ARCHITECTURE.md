@@ -325,8 +325,8 @@ Paths here are in `apps/web/src`. Workspace pages sit under the slug, `app/(app)
 home (a workspace without sources sends whoever may connect one to `/connect`), `objects/[slug]`
 (a table, board or chart view), `objects/[slug]/[recordId]`, `sql` (the console), and
 `settings/*` (AI holds the agents' model, API keys, connected apps and approvals). Each page gates itself with
-`requireMember`. `app/(auth)` has sign-in, invitations, OAuth consent and the operator's
-waitlist; `lib/agent` serves the site to agents (Markdown, `llms.txt`, JSON-LD).
+`requireMember`. `app/(auth)` has sign-in, invitations and OAuth consent, `app/(operator)` the
+operator's waitlist; `lib/agent` serves the site to agents (Markdown, `llms.txt`, JSON-LD).
 
 **The cache.** Server components prefetch through the router in-process (`orpc/server.tsx`,
 `orpc/hydrate-queries.tsx`); the browser reads with TanStack Query and oRPC's utils

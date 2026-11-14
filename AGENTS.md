@@ -156,7 +156,8 @@ tools, a rename held as an approval, the owner's approve, the rename stored.
 apps/web/src/app/
   (marketing)/         landing, about, contact, privacy, terms
   (auth)/              auth/* (login, register, password reset) · invite/[id] · oauth/ (an MCP
-                       client's workspace picker and consent) · workspaces · operator (waitlist)
+                       client's workspace picker and consent) · workspaces
+  (operator)/          operator (the waitlist), full width for its tables
   (app)/[workspace]/   a workspace by slug: home · connect · objects/[slug] · sql · settings/*
   (docs)/docs/         fumadocs; content in apps/web/content/docs
   api/                 auth · orpc · v1 (OpenAPI) · mcp · agent (thread relay) · cron · search ·

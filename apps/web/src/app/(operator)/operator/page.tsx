@@ -67,7 +67,7 @@ const Gated = async () => {
 };
 
 const Page = () => (
-  <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-10 lg:px-0">
+  <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-10">
     <Suspense fallback={<Skeleton className="h-64 w-full" />}>
       <Gated />
     </Suspense>
