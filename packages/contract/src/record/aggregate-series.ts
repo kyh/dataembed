@@ -9,6 +9,7 @@ import type {
   AggregateKey,
   AggregateMeasure,
   AggregateResult,
+  AggregateSort,
   AggregateValue,
   TimeBucket,
 } from "./aggregate-schema";
@@ -136,16 +137,38 @@ const plotted = (value: AggregateValue | undefined): number | null => {
 
 const keyOf = (key: AggregateKey) => JSON.stringify(key);
 
+/**
+ * A select's groups in its options' order, as a board's columns, since the source sorts them by
+ * stored value; values it doesn't list come after, and no value last.
+ */
+const inOptionOrder = (rows: SeriesRow[], axis: Grouping | undefined, sort: AggregateSort) => {
+  const options = axis?.bucket === undefined ? axis?.attribute?.config.options : undefined;
+  if (!options || sort.by !== "group") {
+    return rows;
+  }
+  const last = options.length - 1;
+  const ranks = new Map(
+    options.map((option, index) => [
+      keyOf(option.value),
+      sort.direction === "desc" ? last - index : index,
+    ]),
+  );
+  const rankOf = ({ key }: SeriesRow) =>
+    key === keyOf(null) ? options.length + 1 : (ranks.get(key) ?? options.length);
+  return rows.toSorted((a, b) => rankOf(a) - rankOf(b));
+};
+
 interface SeriesInput {
   attributes: readonly Attribute[];
   format: FormatValue;
   groupBy: readonly AggregateGrouping[];
   measures: readonly AggregateMeasure[];
+  sort: AggregateSort;
 }
 
 export const aggregateSeries = (
   result: AggregateResult,
-  { attributes, format, groupBy, measures }: SeriesInput,
+  { attributes, format, groupBy, measures, sort }: SeriesInput,
 ): AggregateSeries => {
   const [axis, split] = groupBy.map((grouping): Grouping => ({
     attribute: findRef(attributes, grouping.attributeId),
@@ -155,15 +178,16 @@ export const aggregateSeries = (
     keyLabel(grouping, key, result.referenceLabels, format);
   const rowLabel = (key: AggregateKey) => (axis === undefined ? "All" : labelOf(axis, key));
   if (split === undefined) {
+    const rows = result.groups.map((group) => {
+      const key = group.keys[0] ?? null;
+      return {
+        key: keyOf(key),
+        label: rowLabel(key),
+        values: measures.map((_, at) => plotted(group.values[at])),
+      };
+    });
     return {
-      rows: result.groups.map((group) => {
-        const key = group.keys[0] ?? null;
-        return {
-          key: keyOf(key),
-          label: rowLabel(key),
-          values: measures.map((_, at) => plotted(group.values[at])),
-        };
-      }),
+      rows: inOptionOrder(rows, axis, sort),
       series: measures.map((measure, at) => ({
         key: String(at),
         label: measureLabel(measure, attributes),
@@ -186,11 +210,15 @@ export const aggregateSeries = (
   }
   const entries = [...series.values()];
   return {
-    rows: [...rows].map(([key, row]) => ({
-      key,
-      label: row.label,
-      values: entries.map((entry) => row.values.get(entry.key) ?? null),
-    })),
+    rows: inOptionOrder(
+      [...rows].map(([key, row]) => ({
+        key,
+        label: row.label,
+        values: entries.map((entry) => row.values.get(entry.key) ?? null),
+      })),
+      axis,
+      sort,
+    ),
     series: entries,
     truncated: result.truncated,
   };

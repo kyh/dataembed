@@ -53,7 +53,7 @@ export const AggregateResultChart = ({
   }
   const {
     attributes,
-    input: { groupBy, measures },
+    input: { groupBy, measures, sort },
     result,
   } = aggregate.data;
   const { rows, series, truncated } = aggregateSeries(result, {
@@ -61,6 +61,7 @@ export const AggregateResultChart = ({
     format,
     groupBy,
     measures,
+    sort,
   });
   if (rows.length === 0) {
     return <p className="text-sm text-muted-foreground">{empty ?? "No records to chart"}</p>;

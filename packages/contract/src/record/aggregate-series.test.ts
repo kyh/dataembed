@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import type { Attribute } from "../crm/attribute-schema";
 import { makeAttribute } from "../crm/crm.fixture";
 import type { JsonValue } from "../crm/value-schema";
-import type { AggregateResult } from "./aggregate-schema";
+import type { AggregateResult, AggregateSort } from "./aggregate-schema";
 import { aggregateSeries, aggregateTitle, bucketLabel, measureLabel } from "./aggregate-series";
 
 const STAGE = makeAttribute({
@@ -54,6 +54,8 @@ const ATTRIBUTES = [STAGE, AMOUNT, CLOSED, COMPANY];
 const format = (target: Attribute, value: JsonValue) =>
   target.config.options?.find((option) => option.value === value)?.label ?? String(value);
 
+const BY_GROUP: AggregateSort = { by: "group", direction: "asc" };
+
 const result = (groups: AggregateResult["groups"]): AggregateResult => ({
   groups,
   referenceLabels: { "object-companies": { 1: "Acme" } },
@@ -72,6 +74,7 @@ describe("aggregateSeries", () => {
         format,
         groupBy: [{ attributeId: "stage" }],
         measures: [{ fn: "count" }, { attributeId: "amount", fn: "sum" }],
+        sort: BY_GROUP,
       },
     );
     assert.deepEqual(series, {
@@ -88,7 +91,12 @@ describe("aggregateSeries", () => {
   });
 
   test("no grouping is one row; a reference reads as its record's label, a bucket as its period", () => {
-    const options = { attributes: ATTRIBUTES, format, measures: [{ fn: "count" as const }] };
+    const options = {
+      attributes: ATTRIBUTES,
+      format,
+      measures: [{ fn: "count" as const }],
+      sort: BY_GROUP,
+    };
     assert.deepEqual(
       aggregateSeries(result([{ keys: [], values: [7] }]), {
         ...options,
@@ -130,6 +138,7 @@ describe("aggregateSeries", () => {
         format,
         groupBy: [{ attributeId: "closed", bucket: "month" }, { attributeId: "stage" }],
         measures: [{ fn: "count" }],
+        sort: BY_GROUP,
       },
     );
     assert.deepEqual(series.series, [
@@ -142,6 +151,35 @@ describe("aggregateSeries", () => {
         ["Jan 2024", [2, 1]],
         ["Feb 2024", [null, 4]],
       ],
+    );
+  });
+
+  test("a select's groups follow its options, values it doesn't list after, no value last", () => {
+    const groups = result([
+      { keys: [null], values: [1] },
+      { keys: ["lost"], values: [2] },
+      { keys: ["won"], values: [3] },
+      { keys: ["lead"], values: [4] },
+    ]);
+    const order = (sort: AggregateSort) =>
+      aggregateSeries(groups, {
+        attributes: ATTRIBUTES,
+        format,
+        groupBy: [{ attributeId: "stage" }],
+        measures: [{ fn: "count" }],
+        sort,
+      }).rows.map((row) => row.label);
+    assert.deepEqual(order(BY_GROUP), ["Lead", "Won", "lost", "No Stage"]);
+    assert.deepEqual(order({ by: "group", direction: "desc" }), [
+      "Won",
+      "Lead",
+      "lost",
+      "No Stage",
+    ]);
+    assert.deepEqual(
+      order({ by: "measure", direction: "desc" }),
+      ["No Stage", "lost", "Won", "Lead"],
+      "by a measure, the source's order",
     );
   });
 });
