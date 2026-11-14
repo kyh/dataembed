@@ -28,6 +28,7 @@
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
     "eve": "catalog:",
+    "ipaddr.js": "catalog:",
     "next": "catalog:",
     "p-map": "catalog:",
     "p-timeout": "catalog:",

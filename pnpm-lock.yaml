@@ -203,6 +203,9 @@ catalogs:
     eve:
       specifier: 1.0.0-rc.9
       version: 1.0.0-rc.9
+    ipaddr.js:
+      specifier: 2.5.0
+      version: 2.5.0
     just-bash:
       specifier: ^3.6.0
       version: 3.6.0
@@ -718,6 +721,9 @@ importers:
       eve:
         specifier: 'catalog:'
         version: 1.0.0-rc.9(@opentelemetry/api@1.10.0)(ai@7.0.169(zod@4.6.7))(just-bash@3.6.0)(next@16.4.3(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+      ipaddr.js:
+        specifier: 'catalog:'
+        version: 2.5.0
       next:
         specifier: 'catalog:'
         version: 16.4.3(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -5044,6 +5050,10 @@ packages:
 
   ipaddr.js@2.2.0:
     resolution: {integrity: sha512-Ag3wB2o37wslZS19hZqorUnrnzSkpOVy+IiiDEiTqNubEYpYuHWIf6K4psgN2ZWKExS4xhVCrRVfb/wfW8fWJA==}
+    engines: {node: '>= 10'}
+
+  ipaddr.js@2.5.0:
+    resolution: {integrity: sha512-aq+t5NAc+cS6rZQQVWC2x98CPqGtKKTMDd4Gaodv0wShnItdKg/51djkGJ1hqH+Oy0ivDftCbSLCQob8zso01w==}
     engines: {node: '>= 10'}
 
   is-alphabetical@2.0.1:
@@ -9960,6 +9970,8 @@ snapshots:
   ipaddr.js@1.9.1: {}
 
   ipaddr.js@2.2.0: {}
+
+  ipaddr.js@2.5.0: {}
 
   is-alphabetical@2.0.1: {}
 
