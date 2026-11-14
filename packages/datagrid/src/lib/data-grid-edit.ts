@@ -35,8 +35,7 @@ export type EditMove = Extract<NavigationDirection, "down" | "shift+tab" | "tab"
 
 /**
  * How an edit ends. `commit` writes the draft, if any, then moves; `pick` writes its value now (a
- * select option, a calendar day, a plugin's commit); `cancel` writes nothing. Multi-select is the
- * exception: it writes each toggle with `cell.setValue`, so its session never holds a draft.
+ * select option, a calendar day, a plugin's commit); `cancel` writes nothing.
  */
 export type EditEnd =
   | { readonly kind: "cancel" }

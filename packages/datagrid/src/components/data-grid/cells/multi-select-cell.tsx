@@ -16,6 +16,7 @@ import {
 import { Popover, PopoverContent } from "@repo/ui/components/popover";
 
 import { getColumnLabel } from "../../../lib/data-grid-columns";
+import { getEditEndForKey } from "../../../lib/data-grid-edit";
 import type { DataGridFeatures } from "../../../lib/data-grid-features";
 import type { CellSelectOption, CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import { getOptionIndex, getOptionsCellValue } from "../../../lib/data-grid-values";
@@ -38,7 +39,8 @@ interface MultiSelectEditorProps<TData extends RowData> {
 
 /**
  * The tag list and search of the open editor. It mounts with the popover, so every open starts
- * from the stored tags and an empty search. Each toggle writes at once.
+ * from the stored tags (or the session's draft, when the cell remounts mid-edit) and an empty
+ * search. Every change reports the draft.
  */
 const MultiSelectEditor = <TData extends RowData>({
   cell,
@@ -46,30 +48,37 @@ const MultiSelectEditor = <TData extends RowData>({
   options,
   storedValues,
 }: MultiSelectEditorProps<TData>) => {
-  // A local copy so quick successive toggles build on each other before `data` catches up.
-  const [values, setValues] = React.useState(storedValues);
-  const [syncedValues, setSyncedValues] = React.useState(storedValues);
-  if (syncedValues !== storedValues) {
-    setSyncedValues(storedValues);
-    setValues(storedValues);
-  }
+  const [values, setValues] = React.useState(() => {
+    const draft = cell.getEditSession()?.draft;
+    return draft?.kind === "value" ? getOptionsCellValue(draft.value) : storedValues;
+  });
   const [search, setSearch] = React.useState("");
   const optionByValue = getOptionIndex(options);
 
-  const write = (next: string[]) => {
+  const draftValues = (next: string[]) => {
     setValues(next);
-    cell.setValue(next);
+    cell.setDraft(next);
   };
 
   const onToggle = (value: string) => {
-    write(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
+    draftValues(
+      values.includes(value) ? values.filter((item) => item !== value) : [...values, value],
+    );
     setSearch("");
   };
 
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    // Before the list takes the key: Enter alone toggles its highlighted option.
+    const end = getEditEndForKey(event.nativeEvent, "mod-commit");
+    if (end) {
+      event.preventDefault();
+      event.stopPropagation();
+      cell.endEdit(end);
+      return;
+    }
     if (event.key === "Backspace" && search === "" && values.length > 0) {
       event.preventDefault();
-      write(values.slice(0, -1));
+      draftValues(values.slice(0, -1));
     }
   };
 
@@ -121,7 +130,7 @@ const MultiSelectEditor = <TData extends RowData>({
             <CommandSeparator />
             <CommandGroup>
               <CommandItem
-                onSelect={() => write([])}
+                onSelect={() => draftValues([])}
                 className="justify-center text-muted-foreground"
               >
                 Clear all
@@ -135,8 +144,9 @@ const MultiSelectEditor = <TData extends RowData>({
 };
 
 /**
- * Tags edited in a searchable list; Backspace in the empty search removes the last tag. Each
- * toggle saves at once, so Escape keeps them. The cell shows the stored tags.
+ * Tags edited in a searchable list; Backspace in the empty search removes the last tag. The
+ * toggles are saved together when the editor closes (Ctrl/Cmd+Enter, Tab, a click elsewhere);
+ * Escape discards them. The cell shows the stored tags.
  */
 export const MultiSelectCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {
   const { cell, focus, rowHeight, width } = props;
