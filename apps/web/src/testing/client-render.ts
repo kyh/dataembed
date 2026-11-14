@@ -53,6 +53,9 @@ export const buttonNamed = (name: string, root: ParentNode = document.body) =>
 export const dialogTitle = () =>
   document.body.querySelector('[role="dialog"] h2')?.textContent ?? null;
 
+/** The open alert dialog (`alertDialog.open`'s, with `GlobalAlertDialog` mounted), or null. */
+export const openAlert = () => document.body.querySelector('[role="alertdialog"][data-open]');
+
 /** Presses Escape on the document, as a person dismissing what's open would. */
 export const pressEscape = () =>
   settled(() =>

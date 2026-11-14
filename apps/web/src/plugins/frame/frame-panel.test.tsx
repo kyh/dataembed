@@ -1,8 +1,9 @@
-import { mount, settled, settledUntil } from "@/testing/client-render";
+import { buttonNamed, click, mount, settled, settledUntil } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -12,7 +13,7 @@ import { FRAME_CONNECT, frameDocument } from "@repo/contract/plugin/frame-bridge
 import type { SpecContext } from "@repo/contract/plugin/ui-spec";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { alertDialog, GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import type { AlertHandle } from "@repo/ui/components/alert-dialog";
 
 import type { FrameWindow } from "./frame-bridge-host";
@@ -250,6 +251,11 @@ describe("a frame panel", () => {
         handle.close();
       }
     });
+    const dialog = await mount(<GlobalAlertDialog />);
+    t.after(dialog.unmount);
+    // An open dialog locks the page's scroll, a restyle that sends the frame its context again.
+    const answers = () =>
+      inbox.filter((message) => !isDeepStrictEqual(message, contextMessage(COMPANY)));
     await settledUntil(() => inbox.length > 0);
     inbox.splice(0);
     viewer.focused = iframe;
@@ -270,17 +276,14 @@ describe("a frame panel", () => {
       "Let Pipeline make this change? Update a record: companies · 7. It may overwrite what's stored; undo it from the activity log.",
     ]);
     await settled(() => alertDialog.open("Something else?", { action: { label: "OK" } }));
-    await settledUntil(() => inbox.length > 0);
-    assert.deepEqual(inbox.splice(0), [declined(1)], "another dialog took its place");
+    await settledUntil(() => answers().length > 0);
+    assert.deepEqual(answers(), [declined(1)], "another dialog took its place");
+    inbox.splice(0);
 
     await update(2);
-    await settled(() => {
-      const view = alertDialog.getSnapshot();
-      assert.ok(view.kind === "asking");
-      view.cancel();
-    });
-    await settledUntil(() => inbox.length > 0);
-    assert.deepEqual(inbox.splice(0), [declined(2)], "asked again, not left waiting");
+    await click(buttonNamed("Cancel"));
+    await settledUntil(() => answers().length > 0);
+    assert.deepEqual(answers(), [declined(2)], "asked again, not left waiting");
   });
 
   test("tells the frame when the viewer's theme switches", async (t) => {
