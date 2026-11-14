@@ -128,8 +128,8 @@ const incomplete = (needs: ConditionNeed): ConditionStatus => ({ kind: "incomple
 /**
  * Where a row of the grid's draft stands: a person picks the field and the operator before the
  * value, so a draft holds conditions that filter nothing yet. A blank is no value (isBetween's ends
- * trimmed, one blank end leaving that side open); a value that is there but malformed is active,
- * for the record service to refuse.
+ * trimmed, one blank end leaving that side open), and so is a relative date that doesn't parse; any
+ * other value that is there but malformed is active, for the record service to refuse.
  */
 export const conditionStatus = ({
   operator,

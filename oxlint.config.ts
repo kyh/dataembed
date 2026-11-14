@@ -9,7 +9,8 @@ const nextPackages = ["apps/web/**", "packages/service/**"];
 /**
  * The plugin boundary: a plugin reaches the app only through the SDK (PluginContext on the
  * server, the host API in the browser), and imports no other plugin. `boundaries.test.ts` in
- * `@repo/bundled-plugins` adds what a lint can't see (a read's `.call` from a write's).
+ * `@repo/bundled-plugins` adds what a lint can't see (package.json exports, dependencies and
+ * versions); a raw `.call` doesn't compile, since the host's oRPC utils have none.
  */
 const pluginBoundary = {
   files: ["plugins/**"],

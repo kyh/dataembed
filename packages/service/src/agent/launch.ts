@@ -52,7 +52,6 @@ export const launchSession = async (
   if (pluginOff !== null) {
     throw preconditionFailed(pluginOff);
   }
-  // `context` holds nothing: what a session is told is composed each turn (`eve-agent.ts`).
   const [row] = await db
     .insert(agentSession)
     .values({ ...values, organizationId, principal, userId: principal.userId })
