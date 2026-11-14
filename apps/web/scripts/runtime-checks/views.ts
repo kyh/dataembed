@@ -252,8 +252,12 @@ export const groupByAndPlugin: Check = {
     await shown(card(page, GLOBEX));
 
     await visit(run, page, objectSettingsHref(slug, "deals"));
-    await page.getByRole("button", { exact: true, name: "Hide Stage" }).click();
-    await shown(page.getByRole("button", { exact: true, name: "Show Stage" }));
+    await page.getByRole("button", { exact: true, name: "Edit Stage" }).click();
+    const stage = page.getByRole("dialog", { name: "Edit Stage" });
+    await stage.getByRole("switch", { name: "Hide everywhere" }).click();
+    await stage.getByRole("button", { exact: true, name: "Save" }).click();
+    await gone(stage);
+    await shown(toast(page, "Stage saved").getByRole("button", { exact: true, name: "Undo" }));
     await page.goto(pipeline);
     await settled(page);
     await shown(card(page, GLOBEX));
@@ -262,11 +266,13 @@ export const groupByAndPlugin: Check = {
 
     await changeSample(run.owner, workspace, "ALTER TABLE deals DROP COLUMN stage");
     await visit(run, page, objectSettingsHref(slug, "deals"));
-    await page.getByRole("button", { exact: true, name: "Delete Stage" }).click();
+    await page.getByRole("button", { exact: true, name: "Edit Stage" }).click();
+    await stage.getByRole("button", { exact: true, name: "Delete field" }).click();
     await page
       .getByRole("alertdialog")
-      .getByRole("button", { name: /^Delete/u })
+      .getByRole("button", { exact: true, name: "Delete field" })
       .click();
+    await gone(stage);
     await shown(toast(page, "Deleted Stage"));
 
     await page.goto(pipeline);

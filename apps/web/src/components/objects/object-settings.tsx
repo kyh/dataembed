@@ -3,10 +3,9 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { EyeIcon, EyeOffIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { PencilIcon } from "lucide-react";
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 import {
   Field,
@@ -18,7 +17,6 @@ import {
 import { showsError } from "@repo/ui/components/form/bound-field";
 import { Icon } from "@repo/ui/components/icon";
 import { Input } from "@repo/ui/components/input";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { toFieldErrors } from "@repo/ui/lib/field-errors";
 import { useAppForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
@@ -40,7 +38,6 @@ import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { contractRule } from "@/components/forms/contract-rule";
 import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
-import { useDeleteAttribute } from "@/components/fields/use-attribute-mutations";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { Flag } from "@/components/settings/flag";
 import { inOrder, ReorderArrows } from "@/components/settings/reorder";
@@ -254,7 +251,6 @@ const FieldTypeName = ({ type }: { type: string }) => {
 };
 
 const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: CrmObject }) => {
-  const deleteFor = useDeleteAttribute();
   const workspace = useWorkspaceSlug();
   const [editing, setEditing] = useState<Attribute | null>(null);
   const reorder = useMutation(orpc.attributes.reorder.mutationOptions());
@@ -262,19 +258,6 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
   const ordered =
     reorder.isPending && reorder.variables ? inOrder(stored, reorder.variables.attributes) : stored;
   const ids = ordered.map((attribute) => attribute.id);
-  const updateAttribute = useMutation(orpc.attributes.update.mutationOptions());
-  const setHidden = (attribute: Attribute, isHidden: boolean) =>
-    updateAttribute.mutate({ attribute: attribute.id, isHidden, object: object.id, workspace });
-  const toggleHidden = (attribute: Attribute) => {
-    if (attribute.isHidden || attribute.id !== object.labelAttributeId) {
-      setHidden(attribute, !attribute.isHidden);
-      return;
-    }
-    alertDialog.open(`Hide “${attribute.label}”?`, {
-      action: { label: "Hide field", onClick: () => setHidden(attribute, true) },
-      description: `It's the record name: ${object.labelPlural.toLowerCase()} keep using it for their titles, links and pickers, but it disappears from the grid and record pages. Choose another record name above to stop that.`,
-    });
-  };
 
   return (
     <section className="flex min-w-0 flex-col gap-3">
@@ -300,110 +283,58 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
             </tr>
           </thead>
           <tbody className="divide-y">
-            {ordered.map((attribute, index) => {
-              const remove = deleteFor(attribute);
-              return (
-                <tr
-                  key={attribute.id}
-                  className={cn(attribute.isHidden && "text-muted-foreground")}
-                >
-                  <td className="px-3 py-1.5">
-                    <ReorderArrows
-                      ids={ids}
-                      index={index}
-                      label={attribute.label}
-                      onMove={(order) =>
-                        reorder.mutate({ attributes: order, object: object.id, workspace })
-                      }
-                      pending={reorder.isPending}
-                    />
-                  </td>
-                  <td className="px-3 py-1.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-medium">{attribute.label}</span>
-                      {attribute.id === object.labelAttributeId ? <Flag>Name</Flag> : null}
-                      {attribute.isPrimaryKey ? <Flag>Key</Flag> : null}
-                      {attribute.isReadOnly ? <Flag>Read-only</Flag> : null}
-                      {attribute.isHidden ? <Flag>Hidden</Flag> : null}
-                      {attribute.drift === "missing" ? (
-                        <Flag tone="warn">Missing in source</Flag>
-                      ) : null}
-                    </div>
-                    {attribute.description ? (
-                      <p className="max-w-md truncate text-xs text-muted-foreground">
-                        {attribute.description}
-                      </p>
+            {ordered.map((attribute, index) => (
+              <tr key={attribute.id} className={cn(attribute.isHidden && "text-muted-foreground")}>
+                <td className="px-3 py-1.5">
+                  <ReorderArrows
+                    ids={ids}
+                    index={index}
+                    label={attribute.label}
+                    onMove={(order) =>
+                      reorder.mutate({ attributes: order, object: object.id, workspace })
+                    }
+                    pending={reorder.isPending}
+                  />
+                </td>
+                <td className="px-3 py-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-medium">{attribute.label}</span>
+                    {attribute.id === object.labelAttributeId ? <Flag>Name</Flag> : null}
+                    {attribute.isPrimaryKey ? <Flag>Key</Flag> : null}
+                    {attribute.isReadOnly ? <Flag>Read-only</Flag> : null}
+                    {attribute.isHidden ? <Flag>Hidden</Flag> : null}
+                    {attribute.drift === "missing" ? (
+                      <Flag tone="warn">Missing in source</Flag>
                     ) : null}
-                  </td>
-                  <td className="px-3 py-1.5">
-                    <FieldTypeName type={attribute.type} />
-                  </td>
-                  <td className="px-3 py-1.5 text-xs text-muted-foreground">
-                    <span className="font-mono">
-                      {attribute.columnName} · {attribute.sourceType}
-                      {attribute.isArray ? "[]" : ""}
-                    </span>
-                  </td>
-                  <td className="px-3 py-1.5">
-                    <div className="flex justify-end gap-0.5">
-                      <Tooltip>
-                        <TooltipTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              aria-label={`Edit ${attribute.label}`}
-                              onClick={() => setEditing(attribute)}
-                            />
-                          }
-                        >
-                          <PencilIcon />
-                        </TooltipTrigger>
-                        <TooltipContent>Edit</TooltipContent>
-                      </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              aria-label={
-                                attribute.isHidden
-                                  ? `Show ${attribute.label}`
-                                  : `Hide ${attribute.label}`
-                              }
-                              onClick={() => toggleHidden(attribute)}
-                            />
-                          }
-                        >
-                          {attribute.isHidden ? <EyeIcon /> : <EyeOffIcon />}
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          {attribute.isHidden ? "Show everywhere" : "Hide everywhere"}
-                        </TooltipContent>
-                      </Tooltip>
-                      {remove ? (
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                aria-label={`Delete ${attribute.label}`}
-                                onClick={remove}
-                              />
-                            }
-                          >
-                            <Trash2Icon />
-                          </TooltipTrigger>
-                          <TooltipContent>Delete</TooltipContent>
-                        </Tooltip>
-                      ) : null}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
+                  </div>
+                  {attribute.description ? (
+                    <p className="max-w-md truncate text-xs text-muted-foreground">
+                      {attribute.description}
+                    </p>
+                  ) : null}
+                </td>
+                <td className="px-3 py-1.5">
+                  <FieldTypeName type={attribute.type} />
+                </td>
+                <td className="px-3 py-1.5 text-xs text-muted-foreground">
+                  <span className="font-mono">
+                    {attribute.columnName} · {attribute.sourceType}
+                    {attribute.isArray ? "[]" : ""}
+                  </span>
+                </td>
+                <td className="px-3 py-1.5 text-right">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    aria-label={`Edit ${attribute.label}`}
+                    onClick={() => setEditing(attribute)}
+                  >
+                    <PencilIcon />
+                    Edit
+                  </Button>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>

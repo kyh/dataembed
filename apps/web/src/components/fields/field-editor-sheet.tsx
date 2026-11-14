@@ -1,10 +1,16 @@
 "use client";
 
-import { createElement, useState } from "react";
+import { createElement, useId, useState } from "react";
 import { useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
-import { FieldError, FieldGroup } from "@repo/ui/components/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
 import {
   Sheet,
@@ -15,6 +21,7 @@ import {
   SheetTitle,
 } from "@repo/ui/components/sheet";
 import { toast } from "@repo/ui/components/sonner";
+import { Switch } from "@repo/ui/components/switch";
 import { useAppForm } from "@repo/ui/lib/form";
 
 import type {
@@ -33,6 +40,7 @@ import {
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { useDeleteAttribute } from "@/components/fields/use-attribute-mutations";
 import {
   SchemaPreviewPanel,
   useSchemaChange,
@@ -120,14 +128,20 @@ interface FieldSettingsFormProps {
 
 const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSettingsFormProps) => {
   const workspace = useWorkspaceSlug();
+  const id = useId();
   const save = useMutation(orpc.attributes.update.mutationOptions({ meta: { errorToast: false } }));
   const offerUndo = useUndo();
+  const confirmDelete = useDeleteAttribute(attribute);
   const [config, setConfig] = useState<AttributeConfigInput>(() => draftConfigOf(attribute));
   const { type } = attribute;
   const fieldType = appRegistry.fieldType(type);
   const configProblem = configError(fieldType, config, false);
   const form = useAppForm({
-    defaultValues: { description: attribute.description ?? "", label: attribute.label },
+    defaultValues: {
+      description: attribute.description ?? "",
+      isHidden: attribute.isHidden,
+      label: attribute.label,
+    },
     // A server error was about the draft as it was.
     listeners: { onChange: () => save.reset() },
     onSubmit: ({ value }) => {
@@ -143,6 +157,7 @@ const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSetti
           attribute: attribute.id,
           config: changed ? patch : undefined,
           description: trimmed === "" ? null : trimmed,
+          isHidden: value.isHidden,
           label: value.label.trim(),
           object: object.id,
           workspace,
@@ -163,6 +178,13 @@ const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSetti
     save.reset();
     setConfig(next);
   };
+  const deleteField =
+    confirmDelete &&
+    (async () => {
+      if ((await confirmDelete().outcome) === "confirmed") {
+        onDone();
+      }
+    });
 
   return (
     <form
@@ -210,9 +232,45 @@ const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSetti
             value={config}
             onChange={changeConfig}
           />
+          <form.Field name="isHidden">
+            {(field) => (
+              <Field orientation="horizontal">
+                <Switch
+                  id={`${id}-hidden`}
+                  checked={field.state.value}
+                  disabled={save.isPending}
+                  onCheckedChange={(hidden) => field.handleChange(hidden)}
+                />
+                <div className="flex flex-col gap-1">
+                  <FieldLabel htmlFor={`${id}-hidden`}>Hide everywhere</FieldLabel>
+                  {field.state.value && attribute.id === object.labelAttributeId ? (
+                    <FieldDescription>
+                      It&apos;s the record name: {object.labelPlural.toLowerCase()} keep using it
+                      for their titles, links and pickers, but it disappears from the grid and
+                      record pages. Choose another record name in the object&apos;s settings to stop
+                      that.
+                    </FieldDescription>
+                  ) : null}
+                </div>
+              </Field>
+            )}
+          </form.Field>
         </FieldGroup>
       </div>
       <SheetFooter className="flex-row items-center justify-end border-t">
+        {deleteField ? (
+          <Button
+            type="button"
+            variant="destructive"
+            className="mr-auto"
+            disabled={save.isPending}
+            onClick={() => {
+              void deleteField();
+            }}
+          >
+            Delete field
+          </Button>
+        ) : null}
         {footerError ? <FieldError className="mr-auto">{footerError}</FieldError> : null}
         <Button type="submit" loading={save.isPending}>
           Save
