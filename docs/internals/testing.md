@@ -1,0 +1,89 @@
+# Testing
+
+How to check a change, from the static gate to the running app, and the rules for writing tests.
+[AGENTS.md](../../AGENTS.md) (Verifying) has the short version.
+
+## The gate and the suites
+
+Static gate (CI runs it too):
+
+```sh
+pnpm verify           # typecheck · lint · format · test
+```
+
+- **Tests** are `node:test` + tsx. Database suites run when `TEST_POSTGRES_URL` points at a
+  Postgres with the schema pushed and skip otherwise; `TEST_DATASOURCE_URL` optionally points the
+  data-source suites at a separate "customer" database. Never module-mock; never skip a test to get
+  past a failure.
+- **Counting.** `pnpm test` stops at the first failing package: use
+  `pnpm exec turbo run test --continue`.
+- **Route types.** `apps/web`'s typecheck runs `next typegen` first. A bare `tsc` there caches
+  `PageProps` errors in `apps/web/.cache/tsbuildinfo.json` that outlive typegen: delete the file.
+- **CI** (`.github/workflows/ci.yml`) adds a frozen-lockfile install, a schema push that a second
+  must leave unchanged (`pnpm -F db push:check`) and `pnpm build`, which type-checks
+  `apps/web/scripts/**`.
+
+Runtime: `apps/web` is the only runtime surface; drive it with Playwright's Chromium or
+`agent-browser`. Don't stop at typecheck: open the flow and look at it.
+
+**The runtime suite.** `apps/web/scripts/runtime-checks.ts` runs 28 Playwright checks: plugins and
+workspace plugins, the command menu, views, layers and boards, layouts, fields, CSV import, the
+record peek, charts, the SQL console, data sources, the copilot, the waitlist, open pages taking
+outside changes and mobile. A console error or hydration warning fails a check. Start `next dev`,
+or `pnpm build` and `pnpm -F @repo/web build:agent` then `pnpm -F @repo/web start`, with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true` and
+`SAMPLE_DATABASE_URL`, then:
+
+```sh
+RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks   # --only=4,24 for a subset
+```
+
+The suite reads the server's `POSTGRES_URL`, `SAMPLE_DATABASE_URL` and `OPERATOR_EMAILS`: with
+operators set, it signs up the first, verifies it in the database and lets its people in. On
+`next dev` with `AGENT_MOCK_MODEL=true`, AI runs on eve's mock model: it echoes each message,
+runs `$ <command>` in the sandbox and `fan out <n>` across n copies, and a job finishes on its
+first answer. Production refuses data-source TLS off: CI's `runtime` job runs the suite on
+`next start` invite-only, its `runtime-dev` job runs the MCP e2e on `next dev`, then restarts it
+invite-only on the mock model for checks 12, 11, 31 and 13 (data sources, AI, the waitlist,
+the main workspace pages and every settings section once).
+`RUNTIME_ARTIFACTS` names a folder for a failed check's screenshots and aria snapshots.
+
+**Every agent tool.** `apps/web/scripts/mcp-e2e.ts` calls every MCP tool against a dev server the
+way agents reach it: keys at each scope (the owner's and an admin's with admin, the default write,
+read) and an app over OAuth that signs in three times (write as a 2025 client; read as a
+2026-07-28 client, its writes refused; admin with a DPoP-bound token that mints a key). It needs
+no model key. It fails when a tool goes uncalled, so a new procedure needs a step in
+`scripts/mcp-e2e/mcp-leg.ts`. Use `pnpm -F web dev`, not `pnpm dev:web`: turbo passes a task only
+the env `turbo.json` declares.
+
+```sh
+DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true pnpm -F web dev
+MCP_E2E_ORIGIN=http://localhost:3000 pnpm -F web mcp:e2e
+```
+
+Each run signs up from a client address of its own, connects a scratch schema of the dev
+database (`mcp_e2e`, dropped at the end) and deletes the workspace it built.
+
+**What a real model covers.** Nothing in CI calls a model. Tests use the fake platform
+(`packages/service/src/testing/fake-agent-platform.ts`); the e2e and the runtime suite hold the
+app's side (which tools a caller gets, what waits for approval, what a write stores), never which
+tool a model picks or what it writes. After a change to the agent, its tools or its sessions, the
+owner runs `pnpm agent:smoke` (below). An agent session never does: it spends real tokens.
+
+## Writing tests
+
+- Test behaviour that can break: access and scope guards, the record path against a real
+  database, undo, drift, external formats (TSV, CSV, SQLSTATEs), races, and the logic a bug fix
+  changed. Leave out what types already guarantee, copy text, callback wiring and props rendered to
+  static markup.
+- Extend before you add: when an existing test or table covers the behaviour, add a row or an
+  assertion there.
+- Test at one layer, the lowest one that fails without the change. Logic a component calls gets a
+  unit test beside it; a component test (`*.test.tsx`, happy-dom through
+  `apps/web/src/testing/client-render.ts`) is for a component wired to its hooks; a runtime check is
+  for what only a browser shows.
+- A logic, data, state or protocol bug gets a failing test first, then the fix. A purely visual one
+  gets before and after screenshots and no test.
+- Never module-mock; the fakes are real implementations of a seam
+  (`packages/service/src/testing/fake-agent-platform.ts`). Never skip a test to get past a failure.
+- A test that waits, waits on the thing: `until(...)` on a state, mock timers for a clock. Never a
+  bare sleep.

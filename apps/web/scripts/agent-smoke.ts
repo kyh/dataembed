@@ -1,6 +1,6 @@
 /**
  * One real copilot thread, through an approval. Spends real tokens and needs the AI Gateway
- * (AGENTS.md "The agent"), so only its owner runs it, by hand; never CI.
+ * (docs/operations/development.md, "The agent"), so only its owner runs it, by hand; never CI.
  *
  *   pnpm -F web dev
  *   pnpm agent:smoke

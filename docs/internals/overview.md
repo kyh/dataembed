@@ -1,8 +1,9 @@
 # Architecture
 
-The map of what exists. [README.md](README.md) says what we're building, [AGENTS.md](AGENTS.md) how
-to run and check it, [CLAUDE.md](CLAUDE.md) the conventions; module headers hold the detail. A bare
-path is in `packages/service/src` unless its section names another root; `@repo/contract/…` is
+The map of what exists and the constraints that span it. [README.md](../../README.md) says what
+we're building, [AGENTS.md](../../AGENTS.md) how to work here, [decisions.md](./decisions.md) the
+choices a change could quietly undo; module headers hold the detail. A bare path is in
+`packages/service/src` unless its section names another root; `@repo/contract/…` is
 `packages/contract/src/…`.
 
 ## Three layers
@@ -32,6 +33,7 @@ packages/plugin-sdk/       the plugin API: manifest, server, app, contributions,
 packages/bundled-plugins/  the composition root: every first-party plugin's entries
 packages/ui/               shadcn base-vega primitives, AI components, the TanStack form kit
 packages/datagrid/         the vendored tablecn data grid
+packages/lint/             the repo's own oxlint rules, loaded by `oxlint.config.ts`
 plugins/*                  the first-party plugins
 ```
 
