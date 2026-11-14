@@ -10,7 +10,7 @@ import { Icon } from "@repo/ui/components/icon";
 import { CreateTableDialog } from "@/components/schema/create-table-dialog";
 import { inOrder, ReorderArrows } from "@/components/settings/reorder";
 import { SettingsSection } from "@/components/settings/settings-nav";
-import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import { canChangeSchema } from "@repo/contract/data-source/data-source-schema";
 import { formatCount } from "@repo/contract/text";
 import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
@@ -18,8 +18,6 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 import { ObjectFlags } from "./object-flags";
-
-const allowsSchemaChanges = (source: DataSource) => source.accessMode === "schema_write";
 
 export const ObjectList = () => {
   const workspace = useWorkspaceSlug();
@@ -42,7 +40,8 @@ export const ObjectList = () => {
       title="Objects"
       description="Every table of your connected databases, in the order the sidebar and home show them. A sync of a data source adds the tables made since."
       actions={
-        mayCreateTable && sources.data.dataSources.some(allowsSchemaChanges) ? (
+        mayCreateTable &&
+        sources.data.dataSources.some((source) => canChangeSchema(source.accessMode)) ? (
           <Button size="sm" onClick={() => setCreatingTable(true)}>
             <PlusIcon />
             New table

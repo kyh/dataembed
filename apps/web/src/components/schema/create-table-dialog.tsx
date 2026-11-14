@@ -19,6 +19,7 @@ import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import { ACCESS_MODE_LABELS, canChangeSchema } from "@repo/contract/data-source/data-source-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { NewColumn } from "@repo/contract/schema/schema-op-schema";
 import { MAX_NEW_COLUMNS, sqlNameSchema, toSqlName } from "@repo/contract/schema/schema-op-schema";
@@ -198,7 +199,7 @@ const CreateTableForm = ({
   const [csv, setCsv] = useState<CsvFile | null>(null);
   const columns = useMemo(() => columnsOf(csv), [csv]);
   const { run } = creating;
-  const first = sources.find((source) => source.accessMode === "schema_write") ?? sources[0];
+  const [first] = sources;
   const defaultValues: NewTableDraft = {
     dataSource: first.id,
     label: "",
@@ -365,7 +366,9 @@ const CreateTableForm = ({
 const CreateTableBody = ({ creating }: { creating: CreateTable }) => {
   const workspace = useWorkspaceSlug();
   const sources = useQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
-  const [first, ...rest] = sources.data?.dataSources ?? [];
+  const [first, ...rest] = (sources.data?.dataSources ?? []).filter((source) =>
+    canChangeSchema(source.accessMode),
+  );
   if (first) {
     return <CreateTableForm creating={creating} sources={[first, ...rest]} />;
   }
@@ -374,7 +377,7 @@ const CreateTableBody = ({ creating }: { creating: CreateTable }) => {
   }
   return (
     <p className="text-sm text-muted-foreground">
-      Connect a database first: a new table goes in one of its schemas.
+      {`No data source allows schema changes: an admin connects one or sets its access to "${ACCESS_MODE_LABELS.schema_write}" in Settings → Data sources.`}
     </p>
   );
 };
@@ -384,7 +387,10 @@ interface CreateTableDialogProps {
   open: boolean;
 }
 
-/** A source that doesn't allow schema changes says so in the preview. */
+/**
+ * Offers only sources that allow schema changes; one changed since it was read is still refused
+ * in the preview.
+ */
 export const CreateTableDialog = ({ onOpenChange, open }: CreateTableDialogProps) => {
   const creating = useCreateTable(() => onOpenChange(false));
   return (

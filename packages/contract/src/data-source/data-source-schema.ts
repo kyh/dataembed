@@ -19,6 +19,8 @@ export const ACCESS_MODE_LABELS: Record<AccessMode, string> = {
 
 export const canWriteRows = (mode: AccessMode) => mode !== "read_only";
 
+export const canChangeSchema = (mode: AccessMode) => mode === "schema_write";
+
 /** Raw driver errors never reach the client. */
 export const CONNECTION_ERROR_KINDS = [
   "auth",
