@@ -574,6 +574,27 @@ describe("cut and paste", () => {
     ]);
   });
 
+  it("pastes a copied multi-line cell back as one cell, below the copy's first row too", async () => {
+    const grid = createGrid({
+      rows: [
+        { id: "r1", values: { name: "Acme" } },
+        { id: "r2", values: { name: 'Two\nlines, one "quoted"' } },
+        { id: "r3", values: { name: null } },
+        { id: "r4", values: { name: null } },
+      ],
+    });
+    grid.table.select({ anchor: R1_NAME, focus: LAST_ROW_NAME, type: "range" });
+    await grid.table.copySelectedCells();
+    grid.table.select({ anchor: { columnId: "name", rowId: "r3" }, type: "range" });
+    assert.deepEqual(await grid.table.pasteCells(), applied({ pasted: 2 }));
+    assert.deepEqual(grid.writes, [
+      [
+        { columnId: "name", rowId: "r3", value: "Acme" },
+        { columnId: "name", rowId: "r4", value: 'Two\nlines, one "quoted"' },
+      ],
+    ]);
+  });
+
   it("ends the cut on a copy", async () => {
     const grid = createGrid();
     await cutThenFocus(grid, R1_NAME, { columnId: "stage", rowId: "r2" });

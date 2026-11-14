@@ -1,3 +1,5 @@
+import Papa from "papaparse";
+
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { isCalendarDate } from "@repo/contract/crm/value-schema";
 import {
@@ -14,8 +16,8 @@ import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-
 
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/u;
 const TIME_OF_DAY_PATTERN = /^(?<hours>\d{2}):(?<minutes>\d{2})(?::\d{2}(?:\.\d+)?)?$/u;
-const TSV_SPECIAL_PATTERN = /[\t\n\r]/u;
-const TRAILING_CR_PATTERN = /\r$/u;
+/** A quote that opens a field: the text's first character, or the one after a tab or line break. */
+const QUOTED_FIELD_PATTERN = /(?:^|[\t\n])"/u;
 
 const TRUTHY_BOOLEANS = new Set(["true", "1", "yes", "checked"]);
 const VALID_BOOLEANS = new Set([...TRUTHY_BOOLEANS, "false", "0", "no", "unchecked"]);
@@ -441,10 +443,13 @@ export const serializeCellValue = (value: CellValue, variant: CellVariant | unde
   }
 };
 
-export const quoteTsvField = (field: string): string =>
-  TSV_SPECIAL_PATTERN.test(field) || field.startsWith('"')
-    ? `"${field.replaceAll('"', '""')}"`
-    : field;
+/**
+ * Rows of fields as clipboard text: a line per row, a tab between fields, and a field quoted as
+ * spreadsheets quote one (a tab, a line break, a quote or an outer space in it). `parseTsv` reads
+ * it back as it was.
+ */
+export const formatTsv = (rows: string[][]): string =>
+  Papa.unparse(rows, { delimiter: "\t", newline: "\n" });
 
 const matchSelectOption = (text: string, options: CellSelectOption[]): string | undefined => {
   const lower = text.toLowerCase();
@@ -571,72 +576,30 @@ export const parsePastedCellValue = (text: string, cellOpts?: CellOpts): PastedV
 
 const countTabs = (line: string): number => line.split("\t").length - 1;
 
-const pushRow = (rows: string[][], row: string[]) => {
-  if (row.length > 1 || row.some((field) => field.length > 0)) {
-    rows.push(row);
-  }
-};
-
-/** Parses quoted TSV (the format spreadsheets put on the clipboard for multi-line cells). */
-const parseQuotedTsv = (text: string): string[][] => {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let inQuotes = false;
-  let index = 0;
-
-  while (index < text.length) {
-    const char = text[index];
-    const next = text[index + 1];
-    if (inQuotes) {
-      if (char === '"' && next === '"') {
-        field += '"';
-        index += 2;
-        continue;
-      }
-      if (char === '"') {
-        inQuotes = false;
-      } else {
-        field += char;
-      }
-      index += 1;
-      continue;
-    }
-    if (char === '"' && field === "") {
-      inQuotes = true;
-      index += 1;
-    } else if (char === "\t") {
-      row.push(field);
-      field = "";
-      index += 1;
-    } else if (char === "\n" || (char === "\r" && next === "\n")) {
-      row.push(field);
-      pushRow(rows, row);
-      row = [];
-      field = "";
-      index += char === "\r" ? 2 : 1;
-    } else {
-      field += char;
-      index += 1;
-    }
-  }
-
-  row.push(field);
-  pushRow(rows, row);
-  return rows;
-};
-
 /**
- * Parses tab-separated clipboard text into rows of fields. Unquoted multi-line values are
- * re-joined when a line has fewer tabs than the widest row; lines that never add up to a full
+ * Parses tab-separated clipboard text into rows of fields. Text with a quoted field is a
+ * spreadsheet's or this grid's own (`formatTsv`), which quote a field that holds a line break.
+ * Text with none is anything else's (a web page's table quotes nothing): its multi-line values are
+ * re-joined when a line has fewer tabs than the widest row, and lines that never add up to a full
  * row are dropped.
  */
-export const parseTsv = (text: string, fallbackColumnCount: number): string[][] => {
-  if (text.startsWith('"') || text.includes('\t"')) {
-    return parseQuotedTsv(text);
+export const parseTsv = (clipboardText: string, fallbackColumnCount: number): string[][] => {
+  // A row ends in LF or CRLF, and a clipboard may hand back either for the other.
+  const text = clipboardText.replaceAll("\r\n", "\n");
+  if (QUOTED_FIELD_PATTERN.test(text)) {
+    // The line ending is given: papaparse would guess it by pairing quotes, a cell's own included.
+    const quoted = Papa.parse<string[]>(text, {
+      delimiter: "\t",
+      newline: "\n",
+      skipEmptyLines: true,
+    });
+    // Quotes that close no field are a cell's own text: the text quotes nothing after all.
+    if (quoted.errors.length === 0) {
+      return quoted.data;
+    }
   }
 
-  const lines = text.split("\n").map((line) => line.replace(TRAILING_CR_PATTERN, ""));
+  const lines = text.split("\n");
   const maxTabCount = Math.max(0, ...lines.map(countTabs));
   const columnCount = maxTabCount > 0 ? maxTabCount + 1 : fallbackColumnCount;
   if (columnCount <= 0) {
