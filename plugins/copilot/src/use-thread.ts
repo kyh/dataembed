@@ -75,17 +75,21 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
     };
   }, [applyAgentCalls, slug, threadId]);
 
-  const send = (text: string, context: JsonObject) =>
+  const deliver = (text: string, context: JsonObject) =>
     sending.mutate({ context, message: text, thread: threadId, workspace: slug });
 
   return {
     /** A failed message again, with the page it was written on. */
     resend: (failed: Extract<Outgoing, { kind: "failed" }>) => {
       dispatch({ key: failed.key, kind: "discard" });
-      send(failed.text, failed.context);
+      deliver(failed.text, failed.context);
     },
     retry: () => reopen.current?.(),
-    send,
+    /** A message written anew. */
+    send: (text: string, context: JsonObject) => {
+      dispatch({ kind: "giveUpFailed" });
+      deliver(text, context);
+    },
     sending: sending.isPending,
     state,
     stop: () => interrupt.mutate({ thread: threadId, workspace: slug }),

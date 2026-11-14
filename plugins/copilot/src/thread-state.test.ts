@@ -16,8 +16,8 @@ import {
 } from "./thread-state";
 import type { ThreadAction, ThreadState } from "./thread-state";
 
-const fold = (actions: readonly ThreadAction[]) => {
-  let state = EMPTY_THREAD;
+const fold = (actions: readonly ThreadAction[], from: ThreadState = EMPTY_THREAD) => {
+  let state = from;
   for (const action of actions) {
     state = threadReducer(state, action);
   }
@@ -359,15 +359,20 @@ describe("a thread as the panel shows it", () => {
     assert.deepEqual(replayed.outbox, [{ context: PAGE, key: "a", kind: "sending", text: "Hi" }]);
   });
 
-  test("a failed send keeps its words and its page until it is sent again, or another is sent", () => {
+  test("a failed send keeps its words and its page until it is sent again, or given up for a new message", () => {
     const failed = fold([send("a"), sendFailed("a"), said("m1", "Hi")]);
     assert.deepEqual(failed.outbox, [
       { context: PAGE, key: "a", kind: "failed", message: "Offline", text: "Hi" },
     ]);
     assert.deepEqual(threadReducer(failed, { key: "a", kind: "discard" }).outbox, []);
-    assert.deepEqual(threadReducer(failed, send("b", "Hello")).outbox, [
-      { context: PAGE, key: "b", kind: "sending", text: "Hello" },
-    ]);
+    assert.deepEqual(threadReducer(failed, { kind: "giveUpFailed" }).outbox, []);
+    // One of two failed messages sent again: the other is still there to send.
+    const two = fold([send("a", "One"), send("b", "Two"), sendFailed("a"), sendFailed("b")]);
+    const resent = fold([{ key: "a", kind: "discard" }, send("c", "One")], two);
+    assert.deepEqual(
+      resent.outbox.map(({ kind, text }) => `${kind}: ${text}`),
+      ["failed: Two", "sending: One"],
+    );
     assert.deepEqual(
       fold([send("a"), sent("a", "m1"), sendFailed("a")]).outbox,
       [{ context: PAGE, key: "a", kind: "accepted", messageId: "m1", text: "Hi" }],

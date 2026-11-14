@@ -149,7 +149,9 @@ export type ThreadAction =
   | { key: string; kind: "sent"; messageId: string }
   | { key: string; kind: "sendFailed"; message: string }
   /** A failed message leaves the outbox: it is sent anew, under another key. */
-  | { key: string; kind: "discard" };
+  | { key: string; kind: "discard" }
+  /** The person wrote another message: the failed ones would stay under all that follows. */
+  | { kind: "giveUpFailed" };
 
 export type ThreadPhase =
   | { kind: "opening" }
@@ -244,7 +246,8 @@ const settled = (items: readonly ThreadItem[]) =>
 /**
  * The stream dropped: the replies it was streaming wait for their messages, and so do the ones
  * whose text is still held. A reconnect replays no delta, so held text would fold as a reply cut
- * short; the recorded events held with it are never resent and stay.
+ * short. The recorded events held with it stay: a reconnect resends none of them, and folding one
+ * a reopened stream replays changes nothing.
  */
 const afterDrop = (state: ThreadState, stream: Stream): ThreadState => ({
   ...state,
@@ -417,11 +420,12 @@ export const threadReducer = (state: ThreadState, action: ThreadAction): ThreadS
     case "reopen": {
       return afterDrop(state, "opening");
     }
-    // A message that failed is given up for the one sent after it.
     case "send": {
       const { context, key, text } = action;
-      const waiting = state.outbox.filter((outgoing) => outgoing.kind !== "failed");
-      return { ...state, outbox: [...waiting, { context, key, kind: "sending", text }] };
+      return { ...state, outbox: [...state.outbox, { context, key, kind: "sending", text }] };
+    }
+    case "giveUpFailed": {
+      return { ...state, outbox: state.outbox.filter((outgoing) => outgoing.kind !== "failed") };
     }
     case "sent": {
       const { key, messageId } = action;
