@@ -8,11 +8,12 @@ import type { TestContext } from "node:test";
 
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { Fact } from "eve/events";
 
 import { dbSuiteSkip } from "../testing/db-suite";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { verifyEveToken } from "./eve-token";
-import type { AgentCaller, AgentPlatformFailure } from "./platform";
+import type { AgentCaller, AgentPlatformFailure, AgentStreamEvent } from "./platform";
 import { AgentPlatformError, agentPlatformClientError, deploymentAgentPlatform } from "./platform";
 
 interface SentRequest {
@@ -20,6 +21,7 @@ interface SentRequest {
   headers: Headers;
   method: string;
   path: string;
+  query: Record<string, string>;
 }
 
 const caller: AgentCaller = {
@@ -40,11 +42,13 @@ const stubEve = (t: TestContext, answer: (request: SentRequest) => Response) => 
     async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       const sent = new Request(input, init);
       const raw = await sent.text();
+      const url = new URL(sent.url);
       const request: SentRequest = {
         body: raw === "" ? null : jsonObjectSchema.parse(JSON.parse(raw)),
         headers: sent.headers,
         method: sent.method,
-        path: new URL(sent.url).pathname,
+        path: url.pathname,
+        query: Object.fromEntries(url.searchParams),
       };
       requests.push(request);
       return answer(request);
@@ -58,6 +62,38 @@ const subjectOf = async ({ headers }: SentRequest) => {
   const verified = await verifyEveToken(token);
   assert.ok(verified.ok, "the request carried no valid token");
   return verified.subject;
+};
+
+/** One line of a session's stream, as eve stores it: the facts of one transition. */
+const lineOf = (...facts: Fact[]) => ({ at: "2026-01-01T00:00:00.000Z", facts });
+
+/**
+ * One response of eve's stream route: its lines, then how it ended. A lease ends every response
+ * after a minute while the session lives; only an ended session's says so.
+ */
+const streamResponse = (lines: readonly object[], ending: "stream.ended" | "stream.lease-ended") =>
+  new Response(
+    [{ $eve: "heartbeat" }, ...lines, { $eve: ending }]
+      .map((record) => `${JSON.stringify(record)}\n`)
+      .join(""),
+    {
+      headers: {
+        "content-type": "application/x-ndjson; charset=utf-8",
+        "x-eve-stream-format": "ndjson",
+        "x-eve-stream-version": "27",
+      },
+    },
+  );
+
+const started: Fact = { data: {}, type: "session.started" };
+const settled: Fact = { data: { outcome: "completed", turnId: "turn_1" }, type: "turn.settled" };
+
+const read = async (events: AsyncIterable<AgentStreamEvent>) => {
+  const seen: string[] = [];
+  for await (const event of events) {
+    seen.push(`${event.meta.position.line}.${event.meta.position.index} ${event.type}`);
+  }
+  return seen;
 };
 
 const failureOf = async (work: Promise<unknown>) => {
@@ -166,6 +202,50 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
       }
     })();
     assert.deepEqual(await failureOf(reading), { failure: "refused", message: "Not yours." });
+  });
+
+  test("a stream follows its session past a lease's end, from where it read to", async (t) => {
+    const requests = stubEve(t, ({ query }) =>
+      query.startIndex === undefined
+        ? streamResponse([lineOf(started)], "stream.lease-ended")
+        : streamResponse([lineOf(settled)], "stream.ended"),
+    );
+    assert.deepEqual(await read(platform.stream(caller, "sess_1")), [
+      "0.0 session.started",
+      "1.0 turn.settled",
+    ]);
+    assert.deepEqual(
+      requests.map(({ path, query }) => [path, query]),
+      [
+        ["/eve/v1/session/sess_1/stream", {}],
+        ["/eve/v1/session/sess_1/stream", { startIndex: "1" }],
+      ],
+    );
+    for (const request of requests) {
+      assert.deepEqual(await subjectOf(request), { ...caller, eveSessionId: "sess_1" });
+    }
+  });
+
+  test("an open eve's deployment fails is tried again; one of an ended session fails at once", async (t) => {
+    const faltering = stubEve(t, () =>
+      faltering.length === 1
+        ? Response.json({ error: "Session stream unavailable." }, { status: 503 })
+        : streamResponse([lineOf(started)], "stream.ended"),
+    );
+    assert.deepEqual(await read(platform.stream(caller, "sess_1")), ["0.0 session.started"]);
+    assert.equal(faltering.length, 2);
+    t.mock.restoreAll();
+    const gone = [
+      Response.json({ error: "Session not found." }, { status: 404 }),
+      Response.json({ code: "session_not_active" }, { status: 409 }),
+    ];
+    for (const response of gone) {
+      const requests = stubEve(t, () => response.clone());
+      const failed = await failureOf(read(platform.stream(caller, "sess_1")));
+      assert.equal(failed.failure, "ended", `${response.status}`);
+      assert.equal(requests.length, 1, `${response.status} was asked again`);
+      t.mock.restoreAll();
+    }
   });
 
   test("a preview's protection is bypassed with its secret, when the deployment has one", async (t) => {

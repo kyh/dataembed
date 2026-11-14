@@ -1,7 +1,8 @@
 // Holds to `AgentPlatform`'s contract as eve documents it, so a test against it holds for the real
 // one: a create is keyed by its operationId, so a retry answers the same session; a recorded line and
 // its facts never move, and a progress record takes a line of its own; a stream reads from its start
-// line and, following, waits until the session ends; an ended session takes nothing more, but is
+// line and, following, waits until the session ends (the minute's lease eve gives each response is
+// the real platform's to renew: `platform.test.ts`); an ended session takes nothing more, but is
 // still read. Each fact goes to the hook as eve's `*` hook gets it, after its line is saved.
 import { randomBytes } from "node:crypto";
 

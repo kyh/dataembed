@@ -5,7 +5,7 @@
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { ORPCError } from "@orpc/server";
 import { Client, ClientError, SessionNotActiveError } from "eve/client";
-import type { SessionStreamEvent } from "eve/client";
+import type { ReconnectOptions, SessionStreamEvent } from "eve/client";
 import { z } from "zod";
 
 import { APP_URL } from "../auth/app-url";
@@ -27,7 +27,10 @@ export interface AgentMessage {
 export interface AgentStreamOptions {
   /** The first line to read; negative counts back from the tail. */
   startIndex?: number;
-  /** False reads what is recorded and stops; true (the default) follows until the session ends. */
+  /**
+   * False reads what is recorded and stops; true (the default) follows until the session ends,
+   * however many of eve's responses that takes.
+   */
   follow?: boolean;
   signal?: AbortSignal;
 }
@@ -167,6 +170,13 @@ const clientFor = (caller: AgentCaller, eveSessionId: string | null) =>
 
 const createdSchema = z.object({ sessionId: z.string().min(1) });
 
+/**
+ * eve ends every stream response after a minute, its lease, and its client then opens the next
+ * from where it read to. An open is tried again only when the deployment faltered: eve's own list
+ * without 404 and 409, which say the session ended and so fail at once.
+ */
+const STREAM_RECONNECT: ReconnectOptions = { retryableStatuses: [425, 500, 502, 503, 504] };
+
 const pageContextOf = ({ pageContext }: AgentMessage) =>
   pageContext === undefined || Object.keys(pageContext).length === 0
     ? {}
@@ -220,7 +230,7 @@ export const deploymentAgentPlatform = (): AgentPlatform => ({
     [Symbol.asyncIterator]: async function* events() {
       const session = clientFor(caller, sessionId).sessions.attach(sessionId);
       try {
-        yield* session.stream({ follow, reconnect: false, signal, startIndex });
+        yield* session.stream({ follow, reconnect: STREAM_RECONNECT, signal, startIndex });
       } catch (error) {
         throw platformError(error);
       }
