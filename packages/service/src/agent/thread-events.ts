@@ -9,7 +9,14 @@ import type {
 } from "@repo/contract/agent/thread-event-schema";
 import { isJsonObject, jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import { truncate } from "@repo/contract/text";
-import type { CallSettled, Fact, JsonValue, Progress, TurnSettled } from "eve/events";
+import type {
+  CallSettled,
+  DeliveryOutcome,
+  Fact,
+  JsonValue,
+  Progress,
+  TurnSettled,
+} from "eve/events";
 import { z } from "zod";
 
 import { agentCallOutcomeSchema } from "../agent-tools/call-outcome";
@@ -141,6 +148,9 @@ const stopReasonOf = (settled: TurnSettled): ThreadStopReason => {
   }
 };
 
+/** How eve settles a delivery no turn read: dropped with a stopped turn, refused, or failed. */
+const UNREAD_OUTCOMES: ReadonlySet<DeliveryOutcome> = new Set(["ignored", "refused", "failed"]);
+
 /** What the panel shows of one recorded event; null for what it doesn't show, progress included. */
 export const recordedThreadEvent = (
   fact: Fact | Progress,
@@ -154,6 +164,12 @@ export const recordedThreadEvent = (
       return text.length === 0
         ? null
         : { id: own(fact.data.deliveryId), kind: "message", role: "person", text: text.join("\n") };
+    }
+    // Read deliveries settle too (handled, applied): only one that ended unread is news.
+    case "delivery.settled": {
+      return UNREAD_OUTCOMES.has(fact.data.outcome)
+        ? { id, kind: "messageUnread", messageId: own(fact.data.deliveryId) }
+        : null;
     }
     case "content.completed": {
       return fact.data.kind === "text"

@@ -62,6 +62,23 @@ describe("a thread's events as the panel sees them", () => {
     assert.equal(comparePositions(at, { ...at }), 0);
   });
 
+  test("a message no turn read says so, under the id it would have shown with", () => {
+    for (const outcome of ["ignored", "refused", "failed"] as const) {
+      assert.deepEqual(
+        shown({ data: { deliveryId: "dlv_2", outcome }, type: "delivery.settled" }),
+        { id: "2.7.1", kind: "messageUnread", messageId: "2:dlv_2" },
+        outcome,
+      );
+    }
+    for (const outcome of ["handled", "applied", "awaiting-input"] as const) {
+      assert.equal(
+        shown({ data: { deliveryId: "dlv_2", outcome }, type: "delivery.settled" }),
+        null,
+        outcome,
+      );
+    }
+  });
+
   test("messages carry their eve session's number, since eve's ids repeat across sessions", () => {
     assert.deepEqual(
       shown({

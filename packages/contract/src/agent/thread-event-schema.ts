@@ -19,6 +19,11 @@ export const threadEventSchema = z.discriminatedUnion("kind", [
     text: z.string(),
   }),
   /**
+   * A person's message the agent never read: its turn was stopped, or it was refused, before the
+   * message's turn came. It isn't carried into the next turn, so it is theirs to send again.
+   */
+  z.object({ id: z.string(), kind: z.literal("messageUnread"), messageId: z.string() }),
+  /**
    * Never recorded: an agent message begins live. Only a message seen starting takes deltas: one
    * begun before the stream opened would show from its middle.
    */

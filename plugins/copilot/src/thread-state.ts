@@ -55,13 +55,17 @@ type Stream = "opening" | "live" | "reconnecting" | "lost";
  * it; the server names the message when it takes it, and the stream shows it under that id, before
  * or after the send answers. Words never match one to the other: the same ones are sent twice.
  * So a person's message the stream shows while a send is still on its way waits (`held`) for that
- * send's answer, which says whether it is that message: it never shows twice.
+ * send's answer, which says whether it is that message: an answered send never shows twice. (One
+ * whose answer was lost has no id to match: its message shows beside the failed send.)
  */
 export type Outgoing =
   /** On its way; `context` is the page it was written on, kept for sending it again. */
   | { context: JsonObject; key: string; kind: "sending"; text: string }
-  /** Taken as message `messageId`: it leaves once the stream shows that message. */
-  | { key: string; kind: "accepted"; messageId: string; text: string }
+  /**
+   * Taken as message `messageId`: it leaves once the stream shows that message, or fails once the
+   * stream says the agent never read it.
+   */
+  | { context: JsonObject; key: string; kind: "accepted"; messageId: string; text: string }
   | { context: JsonObject; key: string; kind: "failed"; message: string; text: string };
 
 export interface ThreadState {
@@ -129,7 +133,10 @@ export interface SentMessage {
 export const threadStartedWith = (first: SentMessage | null): ThreadState =>
   first === null
     ? EMPTY_THREAD
-    : { ...EMPTY_THREAD, outbox: [{ ...first, key: first.messageId, kind: "accepted" }] };
+    : {
+        ...EMPTY_THREAD,
+        outbox: [{ ...first, context: {}, key: first.messageId, kind: "accepted" }],
+      };
 
 export type ThreadAction =
   | ThreadEvent
@@ -234,6 +241,30 @@ const settled = (items: readonly ThreadItem[]) =>
       : item,
   );
 
+/**
+ * The stream dropped: the replies it was streaming wait for their messages, and so do the ones
+ * whose text is still held. A reconnect replays no delta, so held text would fold as a reply cut
+ * short; the recorded events held with it are never resent and stay.
+ */
+const afterDrop = (state: ThreadState, stream: Stream): ThreadState => ({
+  ...state,
+  held: state.held.filter((event) => event.kind !== "textStart" && event.kind !== "textDelta"),
+  items: settled(state.items),
+  stream,
+});
+
+const UNREAD = "The copilot stopped before it read this.";
+
+/** The message is the person's to send again; one already shown, or not this panel's, is left. */
+const withUnread = (state: ThreadState, messageId: string): ThreadState => ({
+  ...state,
+  outbox: state.outbox.map((outgoing) =>
+    outgoing.kind === "accepted" && outgoing.messageId === messageId
+      ? { ...outgoing, kind: "failed", message: UNREAD }
+      : outgoing,
+  ),
+});
+
 const withStatus = (
   state: ThreadState,
   event: Extract<ThreadEvent, { kind: "status" }>,
@@ -298,6 +329,9 @@ const withEvent = (state: ThreadState, event: ThreadEvent): ThreadState => {
     case "message": {
       return withMessage(state, event);
     }
+    case "messageUnread": {
+      return withUnread(state, event.messageId);
+    }
     case "textStart": {
       return withStart(state, event.messageId);
     }
@@ -325,13 +359,24 @@ const withEvent = (state: ThreadState, event: ThreadEvent): ThreadState => {
   }
 };
 
-/** Whether only a send's answer can tell if `event` is that send's message. */
-const mayBeOnItsWay = ({ items, outbox }: ThreadState, event: ThreadEvent) =>
-  event.kind === "message" &&
-  event.role === "person" &&
-  outbox.some((outgoing) => outgoing.kind === "sending") &&
-  !outbox.some((outgoing) => outgoing.kind === "accepted" && outgoing.messageId === event.id) &&
-  !items.some((item) => item.id === event.id);
+/** The person's message an event is about: one the stream shows, or one the agent never read. */
+const personMessageOf = (event: ThreadEvent) => {
+  if (event.kind === "messageUnread") {
+    return event.messageId;
+  }
+  return event.kind === "message" && event.role === "person" ? event.id : null;
+};
+
+/** Whether only a send's answer can tell if `event` is about that send's message. */
+const mayBeOnItsWay = ({ items, outbox }: ThreadState, event: ThreadEvent) => {
+  const messageId = personMessageOf(event);
+  return (
+    messageId !== null &&
+    outbox.some((outgoing) => outgoing.kind === "sending") &&
+    !outbox.some((outgoing) => outgoing.kind === "accepted" && outgoing.messageId === messageId) &&
+    !items.some((item) => item.id === messageId)
+  );
+};
 
 /** Events keep their order, so one behind a held message waits too. */
 const withStreamed = (state: ThreadState, event: ThreadEvent): ThreadState =>
@@ -367,18 +412,20 @@ export const threadReducer = (state: ThreadState, action: ThreadAction): ThreadS
     }
     case "streamError": {
       const retrying = state.stream === "opening" ? "opening" : "reconnecting";
-      return { ...state, items: settled(state.items), stream: action.retrying ? retrying : "lost" };
+      return afterDrop(state, action.retrying ? retrying : "lost");
     }
     case "reopen": {
-      return { ...state, items: settled(state.items), stream: "opening" };
+      return afterDrop(state, "opening");
     }
+    // A message that failed is given up for the one sent after it.
     case "send": {
       const { context, key, text } = action;
-      return { ...state, outbox: [...state.outbox, { context, key, kind: "sending", text }] };
+      const waiting = state.outbox.filter((outgoing) => outgoing.kind !== "failed");
+      return { ...state, outbox: [...waiting, { context, key, kind: "sending", text }] };
     }
     case "sent": {
       const { key, messageId } = action;
-      return withAnswer(state, key, ({ text }) => ({ key, kind: "accepted", messageId, text }));
+      return withAnswer(state, key, (sending) => ({ ...sending, kind: "accepted", messageId }));
     }
     case "sendFailed": {
       const { key, message } = action;

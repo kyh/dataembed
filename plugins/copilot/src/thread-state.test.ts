@@ -83,6 +83,7 @@ const said = (id: string, text: string): ThreadEvent => ({
   role: "person",
   text,
 });
+const unread = (messageId: string): ThreadEvent => ({ id: "u1", kind: "messageUnread", messageId });
 const PAGE = { currentPage: { page: "home" } };
 const send = (key: string, text = "Hi"): ThreadAction => ({
   context: PAGE,
@@ -284,7 +285,7 @@ describe("a thread as the panel shows it", () => {
       { context: PAGE, key: "b", kind: "sending", text: "Two" },
     ]);
     assert.deepEqual(fold([send("a"), sent("a", "m1")]).outbox, [
-      { key: "a", kind: "accepted", messageId: "m1", text: "Hi" },
+      { context: PAGE, key: "a", kind: "accepted", messageId: "m1", text: "Hi" },
     ]);
   });
 
@@ -307,7 +308,7 @@ describe("a thread as the panel shows it", () => {
       ["p1", "m1"],
     );
     assert.deepEqual(anothers.outbox, [
-      { key: "a", kind: "accepted", messageId: "p2", text: "Hi" },
+      { context: PAGE, key: "a", kind: "accepted", messageId: "p2", text: "Hi" },
     ]);
 
     const failed = threadReducer(early, sendFailed("a"));
@@ -319,6 +320,23 @@ describe("a thread as the panel shows it", () => {
       failed.outbox.map(({ kind }) => kind),
       ["failed"],
     );
+  });
+
+  test("a reply that waited on a send's answer when the stream dropped shows none of it either", () => {
+    const waiting = [caughtUp, send("a"), said("p1", "Hi"), running, start, delta("Hel"), dropped];
+    const cut = fold([...waiting, caughtUp, sent("a", "p1")]);
+    assert.equal(isStreaming(cut), false);
+    assert.deepEqual(threadPhase(cut), { kind: "working", showing: "thinking" });
+
+    // A reply the new connection sees start is streamed from that start.
+    const again = fold([...waiting, caughtUp, start, delta("Hel"), delta("lo"), sent("a", "p1")]);
+    assert.deepEqual(again.items.at(-1), {
+      id: "m1",
+      kind: "message",
+      role: "agent",
+      streaming: "Hello",
+      text: "Hello",
+    });
   });
 
   test("with two sends on their way, what waits goes on only as far as the answers tell", () => {
@@ -335,22 +353,52 @@ describe("a thread as the panel shows it", () => {
 
   test("the same words are another message unless the id says otherwise", () => {
     assert.deepEqual(fold([send("a"), sent("a", "m1"), said("m2", "Hi")]).outbox, [
-      { key: "a", kind: "accepted", messageId: "m1", text: "Hi" },
+      { context: PAGE, key: "a", kind: "accepted", messageId: "m1", text: "Hi" },
     ]);
     const replayed = fold([said("m0", "Hi"), send("a"), { kind: "reopen" }, said("m0", "Hi")]);
     assert.deepEqual(replayed.outbox, [{ context: PAGE, key: "a", kind: "sending", text: "Hi" }]);
   });
 
-  test("a failed send keeps its words and its page until it is sent again", () => {
+  test("a failed send keeps its words and its page until it is sent again, or another is sent", () => {
     const failed = fold([send("a"), sendFailed("a"), said("m1", "Hi")]);
     assert.deepEqual(failed.outbox, [
       { context: PAGE, key: "a", kind: "failed", message: "Offline", text: "Hi" },
     ]);
     assert.deepEqual(threadReducer(failed, { key: "a", kind: "discard" }).outbox, []);
+    assert.deepEqual(threadReducer(failed, send("b", "Hello")).outbox, [
+      { context: PAGE, key: "b", kind: "sending", text: "Hello" },
+    ]);
     assert.deepEqual(
       fold([send("a"), sent("a", "m1"), sendFailed("a")]).outbox,
-      [{ key: "a", kind: "accepted", messageId: "m1", text: "Hi" }],
+      [{ context: PAGE, key: "a", kind: "accepted", messageId: "m1", text: "Hi" }],
       "only a message on its way can fail",
+    );
+  });
+
+  test("a message the agent never read fails, to be sent again; any other is left", () => {
+    const stoppedFirst = fold([caughtUp, running, send("a"), sent("a", "m1"), unread("m1")]);
+    assert.deepEqual(stoppedFirst.outbox, [
+      {
+        context: PAGE,
+        key: "a",
+        kind: "failed",
+        message: "The copilot stopped before it read this.",
+        messageId: "m1",
+        text: "Hi",
+      },
+    ]);
+    assert.deepEqual(
+      fold([send("a"), sent("a", "m1"), unread("m9")]).outbox.map(({ kind }) => kind),
+      ["accepted"],
+      "another message's",
+    );
+    const shown = fold([send("a"), sent("a", "m1"), said("m1", "Hi"), unread("m1")]);
+    assert.deepEqual([shown.outbox, shown.items.length], [[], 1], "one the stream showed");
+    // Stopped before the send answered: the answer names the message, and what waited says why.
+    const early = fold([caughtUp, running, send("a"), unread("m1"), sent("a", "m1")]);
+    assert.deepEqual(
+      early.outbox.map(({ kind }) => kind),
+      ["failed"],
     );
   });
 
@@ -393,7 +441,7 @@ describe("a thread as the panel shows it", () => {
     const opened = threadStartedWith({ messageId: "1:dlv_1", text: "Hi" });
     assert.deepEqual(threadPhase(opened), { kind: "opening" });
     assert.deepEqual(opened.outbox, [
-      { key: "1:dlv_1", kind: "accepted", messageId: "1:dlv_1", text: "Hi" },
+      { context: {}, key: "1:dlv_1", kind: "accepted", messageId: "1:dlv_1", text: "Hi" },
     ]);
     const replayed = threadReducer(opened, said("1:dlv_1", "Hi"));
     assert.deepEqual(replayed.outbox, []);
