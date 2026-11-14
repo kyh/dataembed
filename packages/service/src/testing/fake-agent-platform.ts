@@ -47,13 +47,21 @@ export interface FakeAgentPlatform extends AgentPlatform {
   progress: (sessionId: string, record: Progress) => void;
   /** Ends the session as its idle timeout or an eve upgrade would. */
   expire: (sessionId: string) => Promise<void>;
-  /** The next call fails so, whatever it is. */
-  failNext: (failure: AgentPlatformError["failure"]) => void;
+  /**
+   * The next call fails so, whatever it is; with `afterEvents`, the next stream does, once it has
+   * yielded that many events.
+   */
+  failNext: (failure: AgentPlatformError["failure"], options?: { afterEvents?: number }) => void;
   onFact: (hook: FakeAgentHook) => void;
   respond: (script: FakeAgentScript) => void;
   session: (sessionId: string) => FakeEveSession;
   /** The eve session made for a thread's or job's `eveSessionNumber`. */
   sessionFor: (agentSessionId: string, eveSessionNumber: number) => string | undefined;
+}
+
+interface FakeFailure {
+  afterEvents: number | null;
+  failure: AgentPlatformError["failure"];
 }
 
 interface Follower {
@@ -103,7 +111,7 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
   const byOperation = new Map<string, AgentSessionCreated>();
   let hook: FakeAgentHook | null = null;
   let script: FakeAgentScript | null = null;
-  let failure: AgentPlatformError["failure"] | null = null;
+  let failure: FakeFailure | null = null;
   // Rows store an eve session's id under a unique key, and test files share a database: each
   // fake's ids are its own, as eve's are.
   const instance = randomBytes(4).toString("hex");
@@ -113,12 +121,25 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
     return `${prefix}_fake${instance}_${lastId}`;
   };
 
+  const failedSo = ({ failure: failed }: FakeFailure) =>
+    new AgentPlatformError(failed, `The fake failed this call (${failed}).`);
+
   const failing = () => {
-    if (failure !== null) {
+    if (failure !== null && failure.afterEvents === null) {
       const failed = failure;
       failure = null;
-      throw new AgentPlatformError(failed, `The fake failed this call (${failed}).`);
+      throw failedSo(failed);
     }
+  };
+
+  /** The failure a stream meets partway, taken by the stream that opens next. */
+  const failingPartway = () => {
+    const failed = failure;
+    if (failed === null || failed.afterEvents === null) {
+      return null;
+    }
+    failure = null;
+    return { afterEvents: failed.afterEvents, error: failedSo(failed) };
   };
 
   const stateOf = (sessionId: string) => {
@@ -242,8 +263,8 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
 
     expire: end,
 
-    failNext: (next) => {
-      failure = next;
+    failNext: (next, { afterEvents } = {}) => {
+      failure = { afterEvents: afterEvents ?? null, failure: next };
     },
 
     onFact: (next) => {
@@ -289,6 +310,8 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
     stream: (_caller, sessionId, { follow = true, signal, startIndex = 0 } = {}) => ({
       [Symbol.asyncIterator]: async function* events() {
         failing();
+        const partway = failingPartway();
+        let yielded = 0;
         const state = stateOf(sessionId);
         const first = startIndex < 0 ? Math.max(0, state.lines + startIndex) : startIndex;
         let next = state.events.findIndex((event) => event.meta.position.line >= first);
@@ -300,9 +323,13 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
         signal?.addEventListener("abort", stop, { once: true });
         try {
           for (;;) {
+            if (yielded === partway?.afterEvents) {
+              throw partway.error;
+            }
             const event = state.events[next];
             if (event !== undefined) {
               next += 1;
+              yielded += 1;
               yield event;
             } else if (!follow || state.ended || signal?.aborted) {
               return;

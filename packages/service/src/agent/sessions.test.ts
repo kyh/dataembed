@@ -236,6 +236,25 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await historyText(row.id), ["person: First", "agent: Unseen: First"]);
   });
 
+  test("a read of an ended eve session that fails partway still archives what it read, and the next starts", async (t) => {
+    const logged = t.mock.method(console, "error", () => null);
+    const unhooked = createFakeAgentPlatform();
+    unhooked.respond((message, turnId) => replyLines(`Unseen: ${message.text}`, turnId));
+    const quiet = deferredRuntime(unhooked).runtime;
+    const { thread } = await startThread(quiet, fixture.workspace, { message: "First" });
+    const row = await agentSessionRow(thread.id);
+    assert.ok(row?.eveSessionId);
+    await unhooked.expire(row.eveSessionId);
+    unhooked.failNext("unavailable", { afterEvents: 3 });
+    const second = await sendThreadMessage(quiet, fixture.workspace, {
+      message: "Second",
+      thread: row.id,
+    });
+    assert.match(second.messageId, /^2:/u, "the next session took the message");
+    assert.deepEqual(await historyText(row.id), ["person: First"], "what came before the failure");
+    assert.equal(logged.mock.callCount(), 1, "the read that failed is logged");
+  });
+
   test("two messages racing to an ended eve session both reach the one next session", async () => {
     const row = await startedRow("First");
     await fake.expire(row.eveSessionId);
