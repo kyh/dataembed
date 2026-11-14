@@ -103,6 +103,47 @@ describe("a table sync under way", () => {
     assert.equal(fields.counter.reads, 2, "the fields are read once for the one sync");
   });
 
+  test("a sync that starts as another lands is followed to its own landing", async (context) => {
+    context.mock.timers.enable({ apis: ["setInterval"] });
+    const queryClient = createQueryClient();
+    // The list's sync lands at its second read; the source says another runs until its fourth.
+    const list = shown(
+      queryClient,
+      orpc.objects.list.queryKey({ input: { workspace } }),
+      (read) => ({ objects: [], syncing: read < 2 }),
+    );
+    const source = shown(
+      queryClient,
+      orpc.dataSources.get.queryKey({ input: { dataSource: "s1", workspace } }),
+      (read) => ({ dataSource: { health: { state: read < 4 ? "syncing" : "ok" } } }),
+    );
+    const fields = shown(
+      queryClient,
+      orpc.objects.get.queryKey({ input: { object: "deals", workspace } }),
+      () => ({}),
+    );
+    context.after(() => {
+      list.stop();
+      source.stop();
+      fields.stop();
+      queryClient.clear();
+    });
+    await settle();
+    context.mock.timers.tick(TABLE_SYNC_POLL_MS);
+    await settle();
+    assert.equal(fields.counter.reads, 2, "the first landing");
+
+    context.mock.timers.tick(TABLE_SYNC_POLL_MS);
+    await settle();
+    context.mock.timers.tick(TABLE_SYNC_POLL_MS);
+    await settle();
+    assert.equal(fields.counter.reads, 3, "the second sync's landing reads them again");
+
+    context.mock.timers.tick(TABLE_SYNC_POLL_MS * 3);
+    await settle();
+    assert.equal(fields.counter.reads, 3, "nothing reads on once both landed");
+  });
+
   test("a read that fails while it says so isn't read on", async (context) => {
     context.mock.timers.enable({ apis: ["setInterval"] });
     const queryClient = createQueryClient();

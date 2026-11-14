@@ -162,15 +162,32 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     const lapsedLongAgo = approval(old, new Date(old.getTime() + DAY_MS));
     const lapsedLately = approval(new Date(), new Date(Date.now() - 1000));
     const stillWaiting = approval(old, new Date(Date.now() + 60_000));
-    await db.insert(pendingApproval).values([lapsedLongAgo, lapsedLately, stillWaiting]);
+    const decided = (createdAt: Date, status: "approved" | "rejected") => ({
+      ...approval(createdAt, new Date(createdAt.getTime() + DAY_MS)),
+      decidedAt: createdAt,
+      status,
+    });
+    const approvedLongAgo = { ...decided(old, "approved"), result: "sealed answer" };
+    const rejectedLongAgo = decided(old, "rejected");
+    const approvedLately = decided(new Date(), "approved");
+    await db
+      .insert(pendingApproval)
+      .values([
+        lapsedLongAgo,
+        lapsedLately,
+        stillWaiting,
+        approvedLongAgo,
+        rejectedLongAgo,
+        approvedLately,
+      ]);
     const summary = await runAgentCron(null, { organizationId: fixture.organizationId });
-    assert.ok(summary.prunedApprovals >= 1);
+    assert.ok(summary.prunedApprovals >= 3);
     const rows = await db.query.pendingApproval.findMany({
       where: { organizationId: fixture.organizationId },
     });
     assert.deepEqual(
       new Set(rows.map((row) => row.id)),
-      new Set([lapsedLately.id, stillWaiting.id]),
+      new Set([lapsedLately.id, stillWaiting.id, approvedLately.id]),
       "a lapsed approval stays stored as pending: it reads as expired by its date",
     );
   });
