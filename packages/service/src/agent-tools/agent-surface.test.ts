@@ -157,6 +157,9 @@ describe("the agent surface", () => {
       "waitlist.approve",
       "approvals.approve",
       "approvals.reject",
+      // What agents may do without asking is a person's to see and change.
+      "approvals.allowances",
+      "approvals.revokeAllowance",
       // An agent starting or steering copilot threads would act, and spend, beyond its own session.
       "agent.delete",
       "agent.get",
@@ -167,7 +170,7 @@ describe("the agent surface", () => {
     ]) {
       assert.ok(excluded.has(path), path);
     }
-    assert.equal(excluded.size, 15);
+    assert.equal(excluded.size, 17);
     assert.equal(AGENT_TOOLS.length, 77);
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));

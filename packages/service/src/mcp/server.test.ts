@@ -531,7 +531,11 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       email: `invitee-${randomUUID()}@example.com`,
       role: "member",
     });
-    await approveApproval(fixture.workspace, approval.id, fixture.slug);
+    await approveApproval(fixture.workspace, {
+      always: false,
+      approval: approval.id,
+      workspace: fixture.slug,
+    });
     const read = z
       .object({
         approval: z

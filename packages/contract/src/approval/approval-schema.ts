@@ -62,11 +62,17 @@ const decided = {
   decidedByName: z.string().nullable(),
 };
 
-export const ranApprovalSchema = z.object({
+const approved = {
   ...asked,
   ...decided,
-  run: z.discriminatedUnion("state", [succeededRunSchema, failedRunSchema]),
+  /** It ran at once under an allowance (decidedByName gave it), never waiting. */
+  byAllowance: z.boolean(),
   status: z.literal("approved"),
+};
+
+export const ranApprovalSchema = z.object({
+  ...approved,
+  run: z.discriminatedUnion("state", [succeededRunSchema, failedRunSchema]),
 });
 export type RanApproval = z.infer<typeof ranApprovalSchema>;
 
@@ -86,7 +92,7 @@ export const approvalSchema = z.discriminatedUnion("status", [
     expiresAt: z.string(),
     status: z.literal("pending"),
   }),
-  z.object({ ...asked, ...decided, run: approvalRunSchema, status: z.literal("approved") }),
+  z.object({ ...approved, run: approvalRunSchema }),
   rejectedApprovalSchema,
   z.object({ ...asked, expiresAt: z.string(), status: z.literal("expired") }),
 ]);
@@ -100,4 +106,37 @@ export const approvalRefInput = z.object({
   approval: z
     .uuid()
     .describe("The approval's id, as a PENDING_APPROVAL error or approvals_list gives it"),
+});
+
+export const approveInput = approvalRefInput.extend({
+  always: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Also allow the agent that asked this tool from now on: a thread or job until it ends, an API key or connected app until the allowance is revoked",
+    ),
+});
+export type ApproveInput = z.infer<typeof approveInput>;
+
+/** Whom an allowance lets through: one thread or job's session, one API key, one connected app. */
+export const allowanceAgentSchema = z.discriminatedUnion("kind", [
+  z.object({ agentSessionId: z.string(), kind: z.literal("agent") }),
+  z.object({ keyId: z.string(), kind: z.literal("api_key") }),
+  z.object({ appId: z.string(), kind: z.literal("oauth") }),
+]);
+export type AllowanceAgent = z.infer<typeof allowanceAgentSchema>;
+
+export const allowanceSchema = z.object({
+  agent: allowanceAgentSchema,
+  createdAt: z.string(),
+  /** Null once the person who allowed it is gone. */
+  createdByName: z.string().nullable(),
+  id: z.string(),
+  /** The tool, by its procedure (`records.delete`). */
+  procedure: z.string(),
+});
+export type Allowance = z.infer<typeof allowanceSchema>;
+
+export const allowanceRefInput = z.object({
+  allowance: z.uuid().describe("The allowance's id, as approvals.allowances gives it"),
 });

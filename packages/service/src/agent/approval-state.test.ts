@@ -67,6 +67,7 @@ const heldRow = (own: JsonObject = RENAME, procedure = "workspace.rename"): Stor
   const id = randomUUID();
   return {
     agentSessionId: null,
+    byAllowance: false,
     createdAt: new Date(NOW.getTime() - 60_000),
     decidedAt: null,
     decidedByName: null,

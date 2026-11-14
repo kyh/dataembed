@@ -318,6 +318,8 @@ export const pendingApproval = pgTable.withRLS(
     agentSessionId: uuid("agent_session_id").references(() => agentSession.id, {
       onDelete: "set null",
     }),
+    /** It ran at once under an allowance, never waiting: `decided_by` gave the allowance. */
+    byAllowance: boolean("by_allowance").default(false).notNull(),
     createdAt: createdAt(),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
@@ -373,6 +375,64 @@ export const pendingApproval = pgTable.withRLS(
     check(
       "pending_approval_requester_check",
       sql`(${table.requesterKind} = 'oauth') = (${table.requesterScope} is not null) and (${table.requesterKind} = 'agent' or ${table.agentSessionId} is null)`,
+    ),
+    check(
+      "pending_approval_by_allowance_check",
+      sql`not ${table.byAllowance} or ${table.status} = 'approved'`,
+    ),
+  ],
+);
+
+/**
+ * A tool an admin always allows one agent: its irreversible calls to that procedure run at once,
+ * each recorded as an approval. It goes with its agent: a thread's session, a key, an app's grant.
+ */
+export const approvalAllowance = pgTable.withRLS(
+  "approval_allowance",
+  {
+    agentSessionId: uuid("agent_session_id"),
+    apiKeyId: text("api_key_id"),
+    createdAt: createdAt(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    id: uuid("id").defaultRandom().primaryKey(),
+    oauthConsentId: text("oauth_consent_id"),
+    organizationId: organizationId(),
+    procedure: text("procedure").notNull(),
+  },
+  (table) => [
+    // NULLS NOT DISTINCT (PostgreSQL 15+): one per agent and procedure, whichever column names it.
+    unique("approval_allowance_key")
+      .on(
+        table.organizationId,
+        table.agentSessionId,
+        table.apiKeyId,
+        table.oauthConsentId,
+        table.procedure,
+      )
+      .nullsNotDistinct(),
+    index("approval_allowance_api_key_idx").on(table.organizationId, table.apiKeyId),
+    index("approval_allowance_oauth_consent_idx").on(table.organizationId, table.oauthConsentId),
+    index("approval_allowance_created_by_idx").on(table.createdBy),
+    foreignKey({
+      columns: [table.organizationId, table.agentSessionId],
+      foreignColumns: [agentSession.organizationId, agentSession.id],
+      name: "approval_allowance_agent_session_fk",
+    }).onDelete("cascade"),
+    // References the hand-added `apikey_reference_id_uidx` in drizzle-schema-auth.ts.
+    foreignKey({
+      columns: [table.organizationId, table.apiKeyId],
+      foreignColumns: [apikey.referenceId, apikey.id],
+      name: "approval_allowance_api_key_fk",
+    }).onDelete("cascade"),
+    // References the hand-added `oauth_consent_reference_id_uidx` in drizzle-schema-auth.ts.
+    foreignKey({
+      columns: [table.organizationId, table.oauthConsentId],
+      foreignColumns: [oauthConsent.referenceId, oauthConsent.id],
+      name: "approval_allowance_oauth_consent_fk",
+    }).onDelete("cascade"),
+    check(
+      "approval_allowance_agent_check",
+      sql`num_nonnulls(${table.agentSessionId}, ${table.apiKeyId}, ${table.oauthConsentId}) = 1`,
     ),
   ],
 );

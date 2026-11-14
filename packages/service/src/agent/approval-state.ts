@@ -5,6 +5,7 @@ import type { Access, Scope } from "@repo/contract/access";
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentToolAt, maskWriteOnly } from "@repo/contract/agent-catalog";
 import type {
+  AllowanceAgent,
   Approval,
   ApprovalRun,
   ApprovalStatus,
@@ -22,6 +23,7 @@ import type { Refusal } from "../crm/errors";
 import { openSecret } from "../crypto/secret-box";
 import { accessRefusal, adminRefusal, procedureAccess } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
+import type { Ran } from "./approval-requests";
 import {
   approvalInputAad,
   approvalResultAad,
@@ -40,6 +42,7 @@ type ApprovalRow = typeof pendingApproval.$inferSelect;
 export type StoredApproval = Pick<
   ApprovalRow,
   | "agentSessionId"
+  | "byAllowance"
   | "createdAt"
   | "decidedAt"
   | "error"
@@ -78,11 +81,6 @@ export type ApprovalState =
   | { decidedAt: Date; status: "rejected" }
   | { decidedAt: Date; run: StoredRun; status: "approved" };
 
-/** What a replay came to, as `approvals.ts` records it. */
-export type Ran =
-  | { outcome: string | null; sealed: string; state: "succeeded" }
-  | { error: string; state: "failed" };
-
 // The CHECKs on `pending_approval` guarantee these; a row breaking them is a bug, not a state.
 const decidedAtOf = (row: StoredApproval) => {
   if (row.decidedAt === null) {
@@ -107,6 +105,26 @@ export const requesterOf = (row: StoredApproval): StoredRequester => {
     }
     default: {
       throw row.requesterKind satisfies never;
+    }
+  }
+};
+
+/** Whom an allowance for the asker would name; null once our agent's session is gone. */
+export const allowanceAgentOf = (requester: StoredRequester): AllowanceAgent | null => {
+  switch (requester.kind) {
+    case "api_key": {
+      return { keyId: requester.keyId, kind: "api_key" };
+    }
+    case "agent": {
+      return requester.agentSessionId === null
+        ? null
+        : { agentSessionId: requester.agentSessionId, kind: "agent" };
+    }
+    case "oauth": {
+      return { appId: requester.consentId, kind: "oauth" };
+    }
+    default: {
+      throw requester satisfies never;
     }
   }
 };
@@ -366,6 +384,7 @@ export const approvalView = (
       return {
         ...asked,
         ...decidedFields({ at: state.decidedAt, byName: row.decidedByName }),
+        byAllowance: row.byAllowance,
         run: run.state === "succeeded" ? succeeded(reader, row, run) : run,
         status: "approved",
       };
@@ -376,7 +395,7 @@ export const approvalView = (
   }
 };
 
-/** Built from what ran, not read back: deleting the workspace takes this approval with it. */
+/** A person's approval, built from what ran, not read back: deleting the workspace takes it too. */
 export const approvedView = (
   reader: WorkspaceContext,
   row: StoredApproval,
@@ -385,6 +404,7 @@ export const approvedView = (
 ): RanApproval => ({
   ...askedFields(row, heldIn(row)),
   ...decidedFields(decided),
+  byAllowance: false,
   run: ran.state === "succeeded" ? succeeded(reader, row, ran) : ran,
   status: "approved",
 });

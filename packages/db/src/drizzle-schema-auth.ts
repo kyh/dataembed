@@ -212,7 +212,8 @@ export const apikey = pgTable.withRLS(
 );
 
 // Mirrors @better-auth/oauth-provider's `getAuthTables` (the service's auth-tables test checks it),
-// plus `reference_id` cascades so a deleted workspace takes its grants and tokens.
+// plus `reference_id` cascades so a deleted workspace takes its grants and tokens, and the
+// `(reference_id, id)` index `approval_allowance` references a grant by: keep that index.
 
 export const oauthClient = pgTable.withRLS(
   "oauth_client",
@@ -315,6 +316,7 @@ export const oauthConsent = pgTable.withRLS(
     index("oauth_consent_clientId_idx").on(table.clientId),
     index("oauth_consent_userId_idx").on(table.userId),
     index("oauth_consent_referenceId_idx").on(table.referenceId),
+    uniqueIndex("oauth_consent_reference_id_uidx").on(table.referenceId, table.id),
   ],
 );
 

@@ -1,26 +1,28 @@
 // Approving runs the change at once as the one that asked, with its access now, so it's refused as
 // that call would be. Its answer can carry a secret (a minted key), so it's sealed and shown only
 // to the credential that asked. What a row reads as is `approval-state.ts`'s; this file decides.
-import type { ApprovalStatus } from "@repo/contract/approval/approval-schema";
+// Approving with `always` also allows the asker the tool from then on (`approval-allowances.ts`).
+import type { ApprovalStatus, ApproveInput } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { and, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { pendingApproval } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
-import { call, ORPCError } from "@orpc/server";
+import { call } from "@orpc/server";
 
 import { apiKeyPrincipalById } from "../api-keys/api-key-auth";
+import type { DbExecutor } from "../crm/db-executor";
 import { notFound, refusalError } from "../crm/errors";
-import { sealSecret } from "../crypto/secret-box";
 import { featureRouters, procedureAtPath } from "../feature-routers";
 import { oauthPrincipalByConsent } from "../oauth/oauth-auth";
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { outcomeOf } from "./approval-describers";
-import { approvalResultAad } from "./approval-requests";
-import type { AskerGone, Ran, StoredApproval } from "./approval-state";
+import { allow } from "./approval-allowances";
+import type { Ran } from "./approval-requests";
+import { ranOf, recordRun } from "./approval-requests";
+import type { AskerGone, StoredApproval } from "./approval-state";
 import {
+  allowanceAgentOf,
   approvability,
   approvalStateAt,
   approvalView,
@@ -39,6 +41,7 @@ const LIST_LIMIT = 100;
 
 const approvalColumns = {
   agentSessionId: pendingApproval.agentSessionId,
+  byAllowance: pendingApproval.byAllowance,
   createdAt: pendingApproval.createdAt,
   decidedAt: pendingApproval.decidedAt,
   decidedByName: user.name,
@@ -169,12 +172,13 @@ const loadPending = async (workspace: WorkspaceContext, approvalId: string, now:
  * row can't still be pending, so the refusal names what won.
  */
 const claimOrRefuse = async (
+  executor: DbExecutor,
   row: StoredApproval,
   status: "approved" | "rejected",
   decidedBy: string,
   now: Date,
 ) => {
-  const claimed = await db
+  const claimed = await executor
     .update(pendingApproval)
     .set({ decidedAt: now, decidedBy, status })
     .where(and(inWorkspace(row.organizationId, row.id), STATUS_FILTERS.pending(now)))
@@ -204,28 +208,28 @@ const runApproved = async (
   const [replay] = await Promise.allSettled([
     call(procedure, { ...own, workspace: workspaceSlug }, { context }),
   ]);
-  if (replay.status === "rejected") {
-    if (replay.reason instanceof ORPCError) {
-      return { error: replay.reason.message, state: "failed" };
-    }
-    console.error("[approvals] an approved change failed", replay.reason);
-    return { error: "It failed unexpectedly.", state: "failed" };
-  }
-  // Apart from the call: the change ran, so a fault sealing its answer mustn't record it as failed.
-  const sealed = sealSecret(
-    JSON.stringify(replay.value) ?? "null",
-    approvalResultAad(row.organizationId, row.id),
-  );
-  const answer = jsonValueSchema.safeParse(replay.value);
-  const outcome = answer.success ? outcomeOf(row.procedure, answer.data) : null;
-  return { outcome, sealed, state: "succeeded" };
+  return ranOf(row, replay);
 };
 
-/** A failure is the change's answer, recorded on the approval, not the approval's. */
+/** Null without `always`; refused once our agent's session is gone, as approve would be. */
+const allowanceAsked = (row: StoredApproval, always: boolean) => {
+  if (!always) {
+    return null;
+  }
+  const agent = allowanceAgentOf(requesterOf(row));
+  if (agent === null) {
+    throw refusalError(requesterRefusal(row, SESSION_ENDED));
+  }
+  return agent;
+};
+
+/**
+ * A failure is the change's answer, recorded on the approval, not the approval's. An allowance is
+ * stored with the decision, so a lost race stores neither; it stays whatever the run comes to.
+ */
 export const approveApproval = async (
   workspace: WorkspaceContext,
-  approvalId: string,
-  workspaceSlug: string,
+  { always, approval: approvalId, workspace: workspaceSlug }: ApproveInput & { workspace: string },
 ) => {
   const now = new Date();
   const row = await loadPending(workspace, approvalId, now);
@@ -233,12 +237,19 @@ export const approveApproval = async (
   if (!approvable.ok) {
     throw refusalError(approvable);
   }
+  const agent = allowanceAsked(row, always);
   const requester = await requesterNow(row);
   if (!requester.ok) {
     throw refusalError(requesterRefusal(row, requester.message));
   }
   const procedure = procedureAtPath(featureRouters, approvable.tool.path);
-  await claimOrRefuse(row, "approved", workspace.userId, now);
+  const { organizationId, userId } = workspace;
+  await db.transaction(async (tx) => {
+    await claimOrRefuse(tx, row, "approved", userId, now);
+    if (agent !== null) {
+      await allow(tx, { agent, by: userId, organizationId, procedure: row.procedure });
+    }
+  });
   const ran = await runApproved(
     row,
     procedure,
@@ -246,14 +257,7 @@ export const approveApproval = async (
     requester.principal,
     workspaceSlug,
   );
-  await db
-    .update(pendingApproval)
-    .set(
-      ran.state === "succeeded"
-        ? { error: null, outcome: ran.outcome, result: ran.sealed }
-        : { error: ran.error, outcome: null, result: null },
-    )
-    .where(inWorkspace(row.organizationId, row.id));
+  await recordRun(row, ran);
   const decided = { at: now, byName: workspace.actor.name };
   return { approval: approvedView(workspace, row, decided, ran) };
 };
@@ -265,6 +269,6 @@ export const rejectApproval = async (workspace: WorkspaceContext, approvalId: st
   if (!rejectable.ok) {
     throw refusalError(rejectable);
   }
-  await claimOrRefuse(row, "rejected", workspace.userId, now);
+  await claimOrRefuse(db, row, "rejected", workspace.userId, now);
   return { approval: rejectedView(row, { at: now, byName: workspace.actor.name }) };
 };
