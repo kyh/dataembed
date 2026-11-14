@@ -42,7 +42,6 @@ import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { Flag } from "@/components/settings/flag";
 import { inOrder, ReorderArrows } from "@/components/settings/reorder";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
-import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugins/registry";
@@ -355,7 +354,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
   );
   const mayDeleteFields = useMayCall(["attributes", "delete"]);
   const maySetKey = useMayCall(["objects", "setKey"]);
-  const isAdmin = useIsWorkspaceAdmin();
+  const mayHide = useMayCall(["objects", "update"]);
   const { attributes, object } = schema.data;
   return (
     <SettingsSection
@@ -388,7 +387,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
         <AdminOnlyNote>{keylessMessage(object)}</AdminOnlyNote>
       ) : null}
       <GeneralForm key={JSON.stringify(object)} object={object} attributes={attributes} />
-      {isAdmin ? <VisibilityForm object={object} /> : null}
+      {mayHide ? <VisibilityForm object={object} /> : null}
       <FieldsTable object={object} attributes={attributes} />
       {!mayDeleteFields &&
       attributes.some((attribute) => attributeDeleteProblem(attribute) === null) ? (

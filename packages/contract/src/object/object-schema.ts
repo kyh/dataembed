@@ -157,7 +157,6 @@ export const MAX_LABEL_LENGTH = 80;
 export const updateObjectInput = z.object({
   description: z.string().max(500).nullable().optional(),
   icon: objectIconSchema.optional(),
-  /** Owners and admins only: hiding a table changes what everyone's sidebar lists. */
   isHidden: z
     .boolean()
     .optional()

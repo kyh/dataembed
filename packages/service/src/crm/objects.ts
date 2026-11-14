@@ -18,7 +18,6 @@ import { pluralize } from "@repo/contract/text";
 import { DataSourceError } from "../datasource/errors";
 import type { KeyCheck, ObjectBinding } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertAdmin } from "../workspace/procedure-access";
 import { insertActivity } from "./activity-log";
 import type { FieldChanges } from "./config-changes";
 import { changedFields, undoneFields } from "./config-changes";
@@ -201,9 +200,6 @@ const logObjectChanges = (
 
 /** Hiding only changes what everyone's sidebar lists: a hidden table is read and written as before. */
 export const updateObject = async (workspace: WorkspaceContext, input: UpdateObjectInput) => {
-  if (input.isHidden !== undefined) {
-    assertAdmin(workspace, "hide or show a table");
-  }
   const {
     attributes,
     dataSource: source,

@@ -94,7 +94,7 @@ export const objectContract = {
     .meta(
       openapi({
         description:
-          "Changes an object's labels, icon, description or labelAttribute (the field that names its records). isHidden hides the table from the sidebar, home page and command menu for everyone; it stays readable and writable. Only owners and admins set isHidden; objects_set_key gives a table without a key one.",
+          "Changes an object's labels, icon, description or labelAttribute (the field that names its records). isHidden hides the table from the sidebar, home page and command menu for everyone; it stays readable and writable. objects_set_key gives a table without a key one.",
         summary: "Update an object",
       }),
       access({

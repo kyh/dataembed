@@ -155,8 +155,8 @@ field's config) stays in `useState` beside it: form paths can't be typed over `J
 
 ### Tables and drift
 
-An object is its table: hiding one (`isHidden`, owners and admins) only declutters the sidebar,
-home and command menu (`isListed`); it stays readable, writable and in `describe`. A source
+An object is its table: hiding one (`isHidden`, write scope, as for a field) only declutters the
+sidebar, home and command menu (`isListed`); it stays readable, writable and in `describe`. A source
 re-reads its tables in the background (`syncInBackground`, one claim on `sync_claimed_at`) when
 listed over 5 minutes stale or when a query hits a vanished table or column; a vanished table's
 object is flagged `missing`, never deleted, and a field is deleted only once its column is gone.

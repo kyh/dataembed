@@ -1,15 +1,15 @@
 ---
 title: Objects and fields
 description: Tables as objects, columns as fields, rows as records. Field types, adding tables and columns, views, import.
-lastModified: 2026-11-11
+lastModified: 2026-11-13
 ---
 
 An **object** is a table of a [data source](./data-sources.mdx), a **field** one of its columns, a **record** one of its rows. Every value lives in your database; Dataembed keeps only each object's and field's settings.
 
 ## Objects
 
-- **Settings → Objects** lists them. Anyone can rename an object, change its icon, pick the field that names its records (its **label**, used in links and pickers) and reorder its fields; the arrows reorder the objects, which the sidebar and home follow.
-- Owners and admins also **hide** a table (it only leaves the sidebar, home and search) and give a table without a key its **key columns**, once: a key can't be changed, so an agent's [waits for approval](./agents.mdx#approvals).
+- **Settings → Objects** lists them. Anyone can rename an object, change its icon, pick the field that names its records (its **label**, used in links and pickers), **hide** it (it only leaves the sidebar, home and search) and reorder its fields; the arrows reorder the objects, which the sidebar and home follow.
+- Owners and admins also give a table without a key its **key columns**, once: a key can't be changed, so an agent's [waits for approval](./agents.mdx#approvals).
 - Names are unique per workspace, and field names per object, whatever their case.
 - A change to an object's or a field's settings, key columns aside, is in **Recent activity**, ready to [undo](./customize.mdx#undo).
 

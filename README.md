@@ -27,7 +27,8 @@ runs locally for now.
   Data sources are read-write by default; schema changes need their own grant.
 - **A sample database** for anyone who hasn't connected one: each workspace gets its own schema
   and role on the sample server, seeded with a sales sample.
-- **Every table is browsable on connect.** Admins hide tables instead of importing them.
+- **Every table is browsable on connect.** Anyone hides the tables they don't need, instead of
+  picking which to import.
 - **Edit like a database client:** inline cell edits, a foreign-key side panel that stacks related
   records, CSV/JSON export, CSV import with mapping and a dry run.
 - **Query it:** a read-only SQL console, typed aggregates (count, sum, group by), and charts and

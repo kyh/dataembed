@@ -578,13 +578,9 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("a member undoes their own field changes, not an admin's hiding of a table", async () => {
-    const hidden = await updateObject(fixture.workspace, { isHidden: true, object: "companies" });
-    await assert.rejects(
-      undoActivity(member(), { activityIds: hidden.activityIds }),
-      hasCode("FORBIDDEN", /owners and admins/u),
-    );
-    await undoActivity(fixture.workspace, { activityIds: hidden.activityIds });
+  test("a member undoes their own hiding of a table, as their own field changes", async () => {
+    const hidden = await updateObject(member(), { isHidden: true, object: "companies" });
+    await undoActivity(member(), { activityIds: hidden.activityIds });
     const shown = await getObject(fixture.workspace, "companies");
     assert.equal(shown.object.isHidden, false);
     const members = await updateAttribute(member(), {

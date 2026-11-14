@@ -324,13 +324,11 @@ const byKind = (body: ActivityBody): Verdict => {
   }
 };
 
-/** What the write scope may change, its maker may undo; only admins hide a table. */
+/** What the write scope may change, its maker may undo. */
 const undoableByMaker = (body: ActivityBody) =>
   body.kind === "record_updated" ||
   body.kind === "attribute_updated" ||
-  (body.kind === "object_updated" &&
-    body.after.isHidden === undefined &&
-    body.before.isHidden === undefined);
+  body.kind === "object_updated";
 
 const permissionRefusal = (
   workspace: WorkspaceContext,

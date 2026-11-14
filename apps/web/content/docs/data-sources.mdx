@@ -1,7 +1,7 @@
 ---
 title: Data sources
 description: Connect your Postgres or use the sample. What Dataembed does to your database, and what it stores.
-lastModified: 2026-11-11
+lastModified: 2026-11-13
 ---
 
 A data source is a **Postgres** database a workspace works on: your own, or the **sample**. Every table of it is an object, its rows records and its columns fields. Connecting, changing and disconnecting are for owners and admins, in **Settings → Data sources**.
@@ -59,7 +59,7 @@ Dataembed re-reads a source's tables in the background: when it's listed more th
 - New tables become objects, new columns fields.
 - A key a keyless table gains is picked up, which makes it editable. A key already set never changes.
 - A table or column that's gone is flagged **Missing in source**, never deleted, so its views and history stay if it comes back.
-- **Hide** a table you don't need: owners and admins turn off **Show in the sidebar, home and search** in **Settings → Objects**. It only declutters: a hidden table stays readable and writable, by people and agents.
+- **Hide** a table you don't need: turn off **Show in the sidebar, home and search** in **Settings → Objects**. It only declutters: a hidden table stays readable and writable, by people and agents.
 
 With **Rows and schema**, owners and admins add tables and columns from the app ([how](./objects-and-fields.mdx#add-tables-and-columns)).
 

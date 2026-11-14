@@ -9,8 +9,8 @@ import { orpc } from "@/orpc/client";
 
 /**
  * On while the sidebar, the home page and the command menu list a table; off hides it there for
- * everyone (it stays readable and writable). Owners and admins only: render it for them. It shows
- * the state asked for until the objects are read again.
+ * everyone (it stays readable and writable). It shows the state asked for until the objects are
+ * read again.
  */
 export const ObjectVisibilitySwitch = ({
   id,

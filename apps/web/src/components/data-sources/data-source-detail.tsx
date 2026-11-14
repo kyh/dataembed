@@ -21,7 +21,6 @@ import { useMayCall } from "@repo/plugin-sdk/app";
 import { ErrorState } from "@/components/app/error-state";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { ObjectFlags } from "@/components/objects/object-flags";
 import { ObjectVisibilitySwitch } from "@/components/objects/object-visibility-switch";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
@@ -331,7 +330,7 @@ const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () =
     sync: useMayCall(["dataSources", "sync"]),
     test: useMayCall(["dataSources", "test"]),
   };
-  const mayHide = useIsWorkspaceAdmin();
+  const mayHide = useMayCall(["objects", "update"]);
 
   return (
     <SettingsSection
@@ -369,7 +368,7 @@ const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () =
       <SourceObjects mayHide={mayHide} objects={ownObjects} />
       {offered.sync ? null : (
         <AdminOnlyNote>
-          Only workspace admins can edit, sync or disconnect this database, or hide its tables.
+          Only workspace admins can edit, sync or disconnect this database.
         </AdminOnlyNote>
       )}
       {offered.edit ? (

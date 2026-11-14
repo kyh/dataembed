@@ -84,16 +84,13 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     const { apiKey: created, token } = await bobsKey("Bob's schema key");
     const asAdmin = await resolved(token, owner.slug);
     assert.equal(asAdmin.role, "admin");
-    // An admin's write key does no admin work, the input-dependent kind included.
+    // An admin's write key does no admin work.
     const writeKey = await bobsKey("Bob's write key", "write");
     const writer = await clientOf(writeKey.token);
-    await assert.rejects(
-      writer.objects.update({ isHidden: true, object: "companies", workspace: owner.slug }),
-      {
-        code: "FORBIDDEN",
-        message: "This key doesn't have the Admin scope (admin). Create a key with it.",
-      },
-    );
+    await assert.rejects(writer.dataSources.sync({ dataSource: "Sales", workspace: owner.slug }), {
+      code: "FORBIDDEN",
+      message: "This key doesn't have the Admin scope (admin). Create a key with it.",
+    });
 
     await asPerson(owner).workspace.updateMemberRole({
       email: bob.email,
@@ -104,19 +101,10 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     const key = await asKey(token, owner.slug);
     assert.equal(key.role, "member");
     const client = await clientOf(token);
-    const askAdmin = "Only workspace owners and admins can do this. Ask an owner or admin.";
     await assert.rejects(client.dataSources.sync({ dataSource: "Sales", workspace: owner.slug }), {
       code: "FORBIDDEN",
-      message: askAdmin,
+      message: "Only workspace owners and admins can do this. Ask an owner or admin.",
     });
-    await assert.rejects(
-      client.objects.update({ isHidden: true, object: "companies", workspace: owner.slug }),
-      {
-        code: "FORBIDDEN",
-        message:
-          "Only workspace owners and admins can hide or show a table. Ask an owner or admin.",
-      },
-    );
     const page = await client.records.list({ object: "companies", workspace: owner.slug });
     assert.ok(page.rows.length > 0);
     assert.equal(await listedAs(created.id), "active", "a demotion doesn't revoke");

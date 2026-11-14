@@ -193,7 +193,7 @@ config change puts back only what still holds its `after`, a CONFLICT when nothi
 changes (a workspace plugin's while it isn't deleted), field and object settings, and a view's
 update or delete. Creates, deletes of records and plugins, schema changes and notes are final.
 Each entry is undone once (`reverts_id`, unique). People undo their own record, field and object
-changes (but hiding a table), owners and admins any shared one. Pages offer it with `useUndo()`'s
+changes, owners and admins any shared one. Pages offer it with `useUndo()`'s
 toast (`apps/web/src/components/activity/use-undo.ts`). A daily cron
 (`apps/web/src/app/api/cron/activity-prune/route.ts`) clears values after 90 days.
 

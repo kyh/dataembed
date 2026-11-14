@@ -10,18 +10,18 @@ A **workspace** is what a team shares: its data sources and objects, views, page
 
 Everyone is an **owner**, an **admin** or a **member**. A role caps the [scope](./agents.mdx#scopes) of everything acting for that person: members **read** and **write**; owners and admins also **admin**.
 
-| What they can do                                                         | Owner | Admin         | Member |
-| ------------------------------------------------------------------------ | ----- | ------------- | ------ |
-| Read, create, edit and delete records; import, export, run SQL           | ✓     | ✓             | ✓      |
-| Change views, page layouts and workspace plugins for themselves          | ✓     | ✓             | ✓      |
-| Rename objects and fields, edit a field's options                        | ✓     | ✓             | ✓      |
-| Use the copilot, run plugin actions, connect their own agents            | ✓     | ✓             | ✓      |
-| Save views, layouts and workspace plugins for everyone                   | ✓     | ✓             |        |
-| Connect data sources, add tables and columns, hide tables, delete fields | ✓     | ✓             |        |
-| Turn plugins on and off, change their settings, create API keys          | ✓     | ✓             |        |
-| Approve an agent's change that can't be undone                           | ✓     | ✓             |        |
-| Invite, change roles, remove people, rename the workspace                | ✓     | ✓, not owners |        |
-| Delete the workspace                                                     | ✓     |               |        |
+| What they can do                                                | Owner | Admin         | Member |
+| --------------------------------------------------------------- | ----- | ------------- | ------ |
+| Read, create, edit and delete records; import, export, run SQL  | ✓     | ✓             | ✓      |
+| Change views, page layouts and workspace plugins for themselves | ✓     | ✓             | ✓      |
+| Rename and hide objects and fields, edit a field's options      | ✓     | ✓             | ✓      |
+| Use the copilot, run plugin actions, connect their own agents   | ✓     | ✓             | ✓      |
+| Save views, layouts and workspace plugins for everyone          | ✓     | ✓             |        |
+| Connect data sources, add tables and columns, delete fields     | ✓     | ✓             |        |
+| Turn plugins on and off, change their settings, create API keys | ✓     | ✓             |        |
+| Approve an agent's change that can't be undone                  | ✓     | ✓             |        |
+| Invite, change roles, remove people, rename the workspace       | ✓     | ✓, not owners |        |
+| Delete the workspace                                            | ✓     |               |        |
 
 Only an owner makes, changes or removes owners. Nobody changes their own role or removes themselves (that's leaving), and a workspace's only owner can't be demoted.
 
