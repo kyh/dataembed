@@ -22,6 +22,7 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { customerDatabaseUrl } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode, tableChanged } from "../testing/errors";
 import type { PgProxy } from "../testing/pg-proxy";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { routerClientFor, sessionClientFor } from "../testing/router-client";
@@ -105,6 +106,19 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     assert.ok(found, `${object}.${slug}`);
     return found;
   };
+
+  const objectOf = async (table: string) => {
+    const { objects } = await owner().objects.list({ workspace: workspace() });
+    const found = objects.find((object) => object.sourceTable === table);
+    assert.ok(found, table);
+    return found;
+  };
+
+  const noteTo = (object: string) => ({
+    columns: [{ name: "note", type: "text" }],
+    target: { kind: "object" as const, object },
+    workspace: workspace(),
+  });
 
   before(async () => {
     fixture = await createConnectedFixture(FIXTURE);
@@ -441,5 +455,32 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     assert.equal(preview.refusal, null);
     await refusedWith(client.schema.change(change), "FORBIDDEN");
     assert.equal(await hasColumn("deals", "by_member"), false);
+  });
+
+  describe("an object that takes no columns", () => {
+    test("a view is refused as one, in a preview too", async () => {
+      await fixture.customer.unsafe(
+        `CREATE VIEW ${fixture.S}.deal_names AS SELECT id, name FROM ${fixture.S}.deals`,
+      );
+      await fixture.sync();
+      const view = await objectOf("deal_names");
+      assert.equal(view.takesColumns, false);
+      const isView = hasCode("BAD_REQUEST", /is a view, not a table/u);
+      await assert.rejects(owner().schema.preview(noteTo(view.slug)), isView);
+      await assert.rejects(owner().schema.change(noteTo(view.slug)), isView);
+    });
+
+    test("a table gone from its database is table-changed, in a preview too", async () => {
+      await fixture.customer.unsafe(`CREATE TABLE ${fixture.S}.leads (id int4 PRIMARY KEY)`);
+      await fixture.sync();
+      await fixture.customer.unsafe(`DROP TABLE ${fixture.S}.leads`);
+      await fixture.sync();
+      const gone = await objectOf("leads");
+      assert.equal(gone.missing, true);
+      assert.equal(gone.takesColumns, false);
+      const isGone = tableChanged(/is gone from its database/u);
+      await assert.rejects(owner().schema.preview(noteTo(gone.slug)), isGone);
+      await assert.rejects(owner().schema.change(noteTo(gone.slug)), isGone);
+    });
   });
 });

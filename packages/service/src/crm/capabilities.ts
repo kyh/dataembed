@@ -117,14 +117,32 @@ export const writeAccessOf = (
   return { delete: answer("delete"), insert: answer("insert"), update: answer("update") };
 };
 
-export const isTable = (object: Pick<ObjectRow, "relationKind">) =>
+const isTable = (object: Pick<ObjectRow, "relationKind">) =>
   object.relationKind === "table" || object.relationKind === "partitioned_table";
 
-/** Whether `schema.change` may add columns to the object's table. */
+type ColumnsRefusal = "not_a_table" | "schema_access" | "table_missing";
+
+/**
+ * Why `schema.change` can't add columns to the object's table, or null when it can. Decided here
+ * alone: an object's `takesColumns` is this answer, and the change is refused by it.
+ */
+export const columnsRefusalOf = (
+  object: Pick<ObjectRow, "drift" | "relationKind">,
+  source: Pick<DataSourceRow, "accessMode">,
+): ColumnsRefusal | null => {
+  if (object.drift === "missing") {
+    return "table_missing";
+  }
+  if (!isTable(object)) {
+    return "not_a_table";
+  }
+  return canChangeSchema(source.accessMode) ? null : "schema_access";
+};
+
 export const takesColumnsOf = (
   object: Pick<ObjectRow, "drift" | "relationKind">,
   source: Pick<DataSourceRow, "accessMode">,
-) => canChangeSchema(source.accessMode) && isTable(object) && object.drift !== "missing";
+) => columnsRefusalOf(object, source) === null;
 
 export const assertCan = (
   object: Pick<CrmObject, "labelPlural" | "writeAccess">,
