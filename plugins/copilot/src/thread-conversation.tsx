@@ -119,10 +119,7 @@ const composerStatus = (
       return { kind: "running", onStop: stop, sending };
     }
     case "lost": {
-      return {
-        kind: "blocked",
-        reason: "Reconnect to this thread first, or start a new one.",
-      };
+      return { kind: "off", reason: "This thread lost its connection." };
     }
     case "outOfBudget": {
       return { kind: "off", reason: "This thread has spent its budget." };

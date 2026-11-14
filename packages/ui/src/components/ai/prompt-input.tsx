@@ -1,7 +1,6 @@
 "use client";
 
 import type { KeyboardEvent, ReactNode, Ref } from "react";
-import { useId } from "react";
 import { ArrowUpIcon, SquareIcon } from "lucide-react";
 import { cn } from "cn";
 
@@ -10,14 +9,12 @@ import { Button } from "@repo/ui/components/button";
 /**
  * What the composer can do now. `ready` sends. `sending`: a message is on its way, so another
  * waits. `running`: a turn is in progress; Enter still sends (unless one is on its way) and the
- * button stops the turn. `blocked`: typing goes on, but nothing sends until its reason (shown under
- * the field) is dealt with. `off`: nothing can be typed or sent, and its reason is the placeholder.
+ * button stops the turn. `off`: nothing can be typed or sent, and its reason is the placeholder.
  */
 export type PromptInputStatus =
   | { kind: "ready" }
   | { kind: "sending" }
   | { kind: "running"; onStop: () => void; sending: boolean }
-  | { kind: "blocked"; reason: string }
   | { kind: "off"; reason: string };
 
 export const acceptsSend = (status: PromptInputStatus) =>
@@ -55,7 +52,6 @@ export const PromptInput = ({
   status,
   value,
 }: PromptInputProps) => {
-  const helpId = useId();
   const off = status.kind === "off";
   const canSend = acceptsSend(status) && value.trim().length > 0;
 
@@ -88,7 +84,6 @@ export const PromptInput = ({
       <textarea
         ref={inputRef}
         aria-label={label}
-        aria-describedby={status.kind === "blocked" ? helpId : undefined}
         autoFocus={autoFocus}
         value={value}
         disabled={off}
@@ -98,11 +93,6 @@ export const PromptInput = ({
         onKeyDown={onKeyDown}
         className="field-sizing-content max-h-48 min-h-11 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
       />
-      {status.kind === "blocked" ? (
-        <p id={helpId} className="px-3 pb-1 text-xs text-muted-foreground">
-          {status.reason}
-        </p>
-      ) : null}
       <div className="flex min-w-0 items-center justify-between gap-2 px-2 pb-2">
         <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">{children}</div>
         {status.kind === "running" ? (
