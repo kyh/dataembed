@@ -6,7 +6,7 @@ import { AuthFormSlot, SwitchFormLink } from "@/app/(auth)/_components/auth-page
 import { AtRequestTime } from "@/lib/at-request-time";
 
 export const metadata: Metadata = {
-  title: "Register",
+  title: "Create an account",
 };
 
 const Page = ({ searchParams }: PageProps<"/auth/register">) => (
@@ -31,7 +31,7 @@ const Page = ({ searchParams }: PageProps<"/auth/register">) => (
     <AuthFormSlot type="register" searchParams={searchParams} />
     <p className="text-muted-foreground px-8 text-center text-sm">
       Already have an account?{" "}
-      <SwitchFormLink page="/auth/login" label="Login" searchParams={searchParams} />
+      <SwitchFormLink page="/auth/login" label="Sign in" searchParams={searchParams} />
     </p>
   </div>
 );

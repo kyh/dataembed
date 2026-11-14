@@ -215,7 +215,7 @@ export const AuthForm = ({
           </form.AppField>
         </FieldGroup>
         <Button type="submit" loading={busy === "email"} disabled={busy === "github"}>
-          {type === "login" ? "Login" : "Register"}
+          {type === "login" ? "Sign in" : "Create account"}
         </Button>
       </form>
       {type === "register" && (
@@ -333,7 +333,7 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
             showError(ctx.error.message);
           },
           onSuccess: () => {
-            toast.success("Password updated. Log in with your new password.");
+            toast.success("Password updated. Sign in with your new password.");
             router.replace("/auth/login");
           },
         },

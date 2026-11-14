@@ -63,7 +63,7 @@ export const waitlist: Check = {
     const register = async () => {
       await page.getByLabel("Email", { exact: true }).first().fill(email);
       await page.getByLabel("Password", { exact: true }).fill("password123");
-      await page.getByRole("button", { exact: true, name: "Register" }).click();
+      await page.getByRole("button", { exact: true, name: "Create account" }).click();
     };
     await register();
     const refused = page.getByRole("alert").filter({ hasText: "isn't let in yet" });

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { AuthFormSlot, SwitchFormLink } from "@/app/(auth)/_components/auth-page";
 
 export const metadata: Metadata = {
-  title: "Login",
+  title: "Sign in",
 };
 
 const Page = ({ searchParams }: PageProps<"/auth/login">) => (
@@ -20,7 +20,7 @@ const Page = ({ searchParams }: PageProps<"/auth/login">) => (
     </p>
     <p className="text-muted-foreground px-8 text-center text-sm">
       Don&apos;t have an account?{" "}
-      <SwitchFormLink page="/auth/register" label="Register" searchParams={searchParams} />
+      <SwitchFormLink page="/auth/register" label="Create an account" searchParams={searchParams} />
     </p>
   </div>
 );
