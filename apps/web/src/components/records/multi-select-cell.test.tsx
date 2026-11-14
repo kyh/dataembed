@@ -141,6 +141,26 @@ describe("a multi-select cell", () => {
     assert.deepEqual(writes, []);
   });
 
+  test("reopened while its popup still fades out, starts again from the stored tags", async (t) => {
+    // happy-dom runs no animations; a browser keeps the popup mounted until its exit one ends.
+    const fading = { finished: Promise.withResolvers<never>().promise };
+    t.mock.method(Element.prototype, "getAnimations", () => [fading]);
+    const writes = await openEditor(t);
+    await click(option("Beta"));
+    await press("Escape");
+    assert.ok(option("Beta"), "the popup is still mounted");
+    const wrapper = document.querySelector('[data-slot="data-grid-cell-wrapper"]');
+    assert.ok(wrapper instanceof HTMLElement, "the cell");
+    wrapper.focus();
+    await press("Enter");
+    const beta = option("Beta");
+    assert.ok(beta instanceof HTMLElement, "the editor reopened");
+    assert.equal(beta.dataset.checked, "false", "the discarded tag");
+    await click(option("Gamma"));
+    await pressOutside();
+    assert.deepEqual(writes, [TAGS(["a", "c"])]);
+  });
+
   test("writes nothing when the tags end as they were", async (t) => {
     const writes = await openEditor(t);
     await click(option("Beta"));
