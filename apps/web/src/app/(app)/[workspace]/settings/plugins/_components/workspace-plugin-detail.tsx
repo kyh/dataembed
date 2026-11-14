@@ -42,14 +42,12 @@ const VERSION_NOTES = {
 } as const satisfies Record<WorkspacePluginVersion, string | null>;
 
 const VersionControl = ({
-  onRemove,
-  onRevert,
+  onReset,
   onSaveForEveryone,
   pending,
   version,
 }: {
-  onRemove: () => void;
-  onRevert: () => void;
+  onReset: () => void;
   onSaveForEveryone: () => void;
   pending: boolean;
   version: WorkspacePluginVersion;
@@ -65,7 +63,7 @@ const VersionControl = ({
       return (
         <JustMeChip
           label={workspacePluginVersionLabel(version)}
-          onReset={version === "mine" ? onRemove : onRevert}
+          onReset={onReset}
           onSaveForEveryone={share}
           pending={pending}
         />
@@ -159,7 +157,6 @@ export const WorkspacePluginPage = ({
       onSuccess: (result) => {
         switch (result.kind) {
           case "removed": {
-            dialog?.close();
             onGone({ activityIds: result.activityIds, kind: "removed", name: plugin.name });
             break;
           }
@@ -200,20 +197,6 @@ export const WorkspacePluginPage = ({
       }),
     );
   };
-  const confirmRemove = () => {
-    setDialog(
-      alertDialog.open(`Remove ${plugin.name}?`, {
-        action: {
-          label: "Remove",
-          onClick: async () => {
-            await reset.mutateAsync(ref);
-          },
-          variant: "destructive",
-        },
-        description: "Only you have it, so resetting removes it. Undo brings it back.",
-      }),
-    );
-  };
   const confirmDelete = () => {
     setDialog(
       alertDialog.open(`Delete ${plugin.name}?`, {
@@ -245,8 +228,7 @@ export const WorkspacePluginPage = ({
           <VersionControl
             version={plugin.version}
             pending={reset.isPending || save.isPending}
-            onRemove={confirmRemove}
-            onRevert={() => reset.mutate(ref)}
+            onReset={() => reset.mutate(ref)}
             onSaveForEveryone={confirmSave}
           />
           {mayDelete ? (

@@ -1,10 +1,9 @@
-import { buttonNamed, click, mount, settled, settledUntil } from "@/testing/client-render";
+import { buttonNamed, click, mount, settledUntil } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { Suspense } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Toaster } from "@repo/ui/components/sonner";
 
 import type { WorkspacePluginDetail } from "@repo/contract/plugin/workspace-plugin-schema";
@@ -99,9 +98,6 @@ describe("a workspace plugin's page", () => {
     const shown = () => page.container.querySelector("h2")?.textContent?.includes(MINE.name);
 
     await click(buttonNamed("Reset", page.container));
-    const asking = alertDialog.getSnapshot();
-    assert.ok(asking.kind === "asking");
-    await settled(() => asking.confirm());
     await settledUntil(removed);
 
     await click(buttonNamed("Undo", toaster.container));
