@@ -9,7 +9,11 @@ import { RadioGroup, RadioGroupItem } from "@repo/ui/components/radio-group";
 import { useAppForm, withForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
 
-import { ACCESS_MODE_LABELS, canWriteRows } from "@repo/contract/data-source/data-source-schema";
+import {
+  ACCESS_MODE_LABELS,
+  canWriteRows,
+  connectionFailureOf,
+} from "@repo/contract/data-source/data-source-schema";
 import type {
   AccessMode,
   DataSource,
@@ -225,10 +229,15 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
   const { orpc, slug } = useHost();
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
 
-  // The form says what failed itself, under its fields.
+  // The form says what failed itself, under its fields: a failed connection as a test says it.
   const inForm = {
     meta: { errorToast: false },
-    onError: (error: Error) => setOutcome({ kind: "problem", message: error.message }),
+    onError: (error: Error) => {
+      const failed = connectionFailureOf(error);
+      setOutcome(
+        failed ? { kind: "tested", result: failed } : { kind: "problem", message: error.message },
+      );
+    },
   } as const;
   const tested = (result: TestConnectionResult) => setOutcome({ kind: "tested", result });
   // On settling, once the save's reads are refreshed: whoever opens the source reads it current.

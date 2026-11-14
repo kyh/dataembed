@@ -139,6 +139,22 @@ export const testConnectionResultSchema = z.discriminatedUnion("ok", [
 ]);
 export type TestConnectionResult = z.infer<typeof testConnectionResultSchema>;
 
+const connectionFailure = z.object({
+  data: z.object({ kind: connectionErrorKindSchema }),
+  message: z.string(),
+});
+
+/**
+ * A connect or connection save refused because the connection failed, as a test would answer it;
+ * null for any other error.
+ */
+export const connectionFailureOf = (cause: unknown): TestConnectionResult | null => {
+  const parsed = connectionFailure.safeParse(cause);
+  return parsed.success
+    ? { kind: parsed.data.data.kind, message: parsed.data.message, ok: false }
+    : null;
+};
+
 export interface IntrospectedColumn {
   attributeType: AttributeType;
   isArray: boolean;
