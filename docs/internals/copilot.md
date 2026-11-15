@@ -9,8 +9,8 @@ starts, steers and deletes it, for people only. The browser reads what it says o
 then live, resumed by `Last-Event-ID`), never from the platform; the panel folds them in one view
 machine (`plugins/copilot/src/thread-state.ts`). Every session starts through `agent/launch.ts`;
 its eve sessions are short (a thread idle a week goes on in a new one, its history ours:
-`thread_event`, which only the hooks write, as eve records each event; nothing reads an ended
-session back), and a delete tombstones the row first and purges after the response.
+`thread_event`, which only the hooks write, as eve records each event; nothing copies an ended
+session into it), and a delete tombstones the row first and purges after the response.
 
 The app is eve's only client: every call goes through `agent/platform.ts` (tests:
 `testing/fake-agent-platform.ts`; `next dev` with `AGENT_MOCK_MODEL=true`: eve's mock model),
