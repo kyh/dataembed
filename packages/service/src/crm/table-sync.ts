@@ -18,7 +18,6 @@ import type { DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { conflict, isUniqueViolation, notFound } from "./errors";
 import { loadAttributeRowsByObject, sameColumns } from "./metadata";
-import type { NewAttributeRow } from "./metadata-store";
 import {
   insertAttributeRows,
   insertObjectRow,
@@ -45,7 +44,7 @@ const LABEL_COLUMNS = [
 ];
 
 interface ImportColumn extends IntrospectedColumnDetail {
-  /** Its type without its reference (references are linked in a second pass). */
+  /** Its type without its reference, for a foreign key that can't be one. */
   plainType: AttributeType;
 }
 
@@ -54,6 +53,8 @@ interface ImportTable extends Omit<IntrospectedTableDetail, "columns"> {
 }
 
 const tableKey = (schema: string, table: string) => `${schema}\u0000${table}`;
+
+const objectTableKey = (object: ObjectRow) => tableKey(object.sourceSchema, object.sourceTable);
 
 const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
   const tables = await openSource(source).reader.introspect(source.schemas);
@@ -85,28 +86,32 @@ const configOf = (column: ImportColumn, type: AttributeType): AttributeConfig =>
   return {};
 };
 
-const columnAttributeRow = (
-  object: ObjectRow,
-  column: ImportColumn,
-  place: { label: string; position: number; slug: string },
-): NewAttributeRow => {
-  const type = column.plainType;
-  const { label, position, slug } = place;
+type FieldType = Pick<AttributeRow, "config" | "type">;
+
+type ObjectsByTable = ReadonlyMap<string, ObjectRow>;
+
+/**
+ * Only to the target's key (a reference's value is a record id); other foreign keys stay plain.
+ * People never set one, so it is always what the foreign key and the objects' keys say now.
+ */
+const referenceOf = (column: ImportColumn, byTable: ObjectsByTable): FieldType | null => {
+  const { references } = column;
+  if (column.attributeType !== "record_reference" || references === null) {
+    return null;
+  }
+  const target = byTable.get(tableKey(references.schema, references.table));
+  if (!target || !sameColumns(target.primaryKey, [references.column])) {
+    return null;
+  }
   return {
-    columnName: column.name,
-    config: configOf(column, type),
-    description: column.comment,
-    hasDefault: column.hasDefault,
-    isArray: column.isArray,
-    isNullable: column.isNullable,
-    isReadOnly: !column.isUpdatable,
-    label,
-    objectId: object.id,
-    organizationId: object.organizationId,
-    position,
-    slug,
-    sourceType: column.sourceType,
-    type,
+    config: {
+      reference: {
+        columns: [column.name],
+        targetColumns: [references.column],
+        targetObjectId: target.id,
+      },
+    },
+    type: "record_reference",
   };
 };
 
@@ -132,6 +137,7 @@ const insertColumnAttributes = (
   columns: readonly ImportColumn[],
   taken: { labels: Set<string>; slugs: Set<string> },
   startPosition: number,
+  byTable: ObjectsByTable,
 ) =>
   insertAttributeRows(
     tx,
@@ -139,7 +145,24 @@ const insertColumnAttributes = (
       const slug = uniqueSlug(toSlug(column.name, "field"), taken.slugs);
       taken.slugs.add(slug);
       const { name: label } = freeName(humanize(column.name), taken.labels, [column.name]);
-      return columnAttributeRow(object, column, { label, position: startPosition + index, slug });
+      return {
+        columnName: column.name,
+        description: column.comment,
+        hasDefault: column.hasDefault,
+        isArray: column.isArray,
+        isNullable: column.isNullable,
+        isReadOnly: !column.isUpdatable,
+        label,
+        objectId: object.id,
+        organizationId: object.organizationId,
+        position: startPosition + index,
+        slug,
+        sourceType: column.sourceType,
+        ...(referenceOf(column, byTable) ?? {
+          config: configOf(column, column.plainType),
+          type: column.plainType,
+        }),
+      };
     }),
   );
 
@@ -195,6 +218,16 @@ const insertTableObject = async (
     sourceTable: table.name,
   });
   taken.position += 1;
+  return object;
+};
+
+/** After every object row: a new field may reference any of them. */
+const insertTableFields = async (
+  tx: DbTransaction,
+  object: ObjectRow,
+  table: ImportTable,
+  byTable: ObjectsByTable,
+) => {
   // The label leads: a uuid key makes a poor first column, filter or sort.
   const labelColumn = labelColumnOf(object, table.columns);
   const columns = labelColumn
@@ -206,6 +239,7 @@ const insertTableObject = async (
     columns,
     { labels: new Set(), slugs: new Set() },
     0,
+    byTable,
   );
   const label = attributes.find((row) => row.columnName === labelColumn?.name);
   if (label) {
@@ -216,11 +250,10 @@ const insertTableObject = async (
   }
   await tx.insert(view).values({
     createdBy: null,
-    name: `All ${labelPlural.toLowerCase()}`,
+    name: `All ${object.labelPlural.toLowerCase()}`,
     objectId: object.id,
-    organizationId: source.organizationId,
+    organizationId: object.organizationId,
   });
-  return { ...object, labelAttributeId: label?.id ?? null };
 };
 
 /**
@@ -238,114 +271,6 @@ const lockObjectsOfSource = (tx: DbTransaction, organizationId: string, sourceId
     .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.dataSourceId, sourceId)))
     .orderBy(asc(crmObject.position), asc(crmObject.createdAt))
     .for("no key update");
-
-type AttributesByObject = ReadonlyMap<string, AttributeRow[]>;
-
-/** Only to the target's key (a reference's value is a record id); other foreign keys stay plain. */
-const linkReferences = async (
-  tx: DbTransaction,
-  objects: readonly ObjectRow[],
-  tables: ReadonlyMap<string, ImportTable>,
-  attributesByObject: AttributesByObject,
-) => {
-  const byTable = new Map(
-    objects.map((object) => [tableKey(object.sourceSchema, object.sourceTable), object]),
-  );
-  for (const object of objects) {
-    const table = tables.get(tableKey(object.sourceSchema, object.sourceTable));
-    const references = (table?.columns ?? []).filter(
-      (column) => column.attributeType === "record_reference" && column.references,
-    );
-    const attributes = attributesByObject.get(object.id) ?? [];
-    for (const column of references) {
-      const target = column.references
-        ? byTable.get(tableKey(column.references.schema, column.references.table))
-        : undefined;
-      const row = attributes.find((candidate) => candidate.columnName === column.name);
-      if (
-        !target ||
-        !row ||
-        !column.references ||
-        row.type !== column.plainType ||
-        !sameColumns(target.primaryKey, [column.references.column])
-      ) {
-        continue;
-      }
-      await tx
-        .update(attribute)
-        .set({
-          config: {
-            reference: {
-              columns: [column.name],
-              targetColumns: [column.references.column],
-              targetObjectId: target.id,
-            },
-          },
-          type: "record_reference",
-        })
-        .where(eq(attribute.id, row.id));
-    }
-  }
-};
-
-const stillReferences = (
-  column: ImportColumn,
-  target: ObjectRow,
-  targetColumns: readonly string[],
-) =>
-  column.references !== null &&
-  column.references.schema === target.sourceSchema &&
-  column.references.table === target.sourceTable &&
-  sameColumns(targetColumns, [column.references.column]);
-
-/** Columns missing from the table are left to drift handling. */
-const unlinkReferences = async (
-  tx: DbTransaction,
-  objects: readonly ObjectRow[],
-  tables: ReadonlyMap<string, ImportTable>,
-  attributesByObject: AttributesByObject,
-) => {
-  const byId = new Map(objects.map((object) => [object.id, object]));
-  for (const object of objects) {
-    const table = tables.get(tableKey(object.sourceSchema, object.sourceTable));
-    const columns = new Map((table?.columns ?? []).map((column) => [column.name, column]));
-    const attributes = attributesByObject.get(object.id) ?? [];
-    for (const [index, row] of attributes.entries()) {
-      const reference = row.type === "record_reference" ? row.config.reference : undefined;
-      const column = columns.get(row.columnName);
-      if (!reference || !column) {
-        continue;
-      }
-      const target = byId.get(reference.targetObjectId);
-      if (
-        target &&
-        sameColumns(target.primaryKey, reference.targetColumns) &&
-        stillReferences(column, target, reference.targetColumns)
-      ) {
-        continue;
-      }
-      const type = column.plainType;
-      const config = configOf(column, type);
-      await tx.update(attribute).set({ config, type }).where(eq(attribute.id, row.id));
-      attributes[index] = { ...row, config, type };
-    }
-  }
-};
-
-const relinkReferences = async (
-  tx: DbTransaction,
-  organizationId: string,
-  objects: readonly ObjectRow[],
-  tables: ReadonlyMap<string, ImportTable>,
-) => {
-  const attributesByObject = await loadAttributeRowsByObject(
-    tx,
-    organizationId,
-    objects.map((object) => object.id),
-  );
-  await unlinkReferences(tx, objects, tables, attributesByObject);
-  await linkReferences(tx, objects, tables, attributesByObject);
-};
 
 const RACE_TRIES = 3;
 
@@ -392,10 +317,25 @@ const syncedConfig = (
   return fresh;
 };
 
-/** A select whose list is gone upstream becomes its plain type again, so new values can be written. */
-const typeChangeOf = (row: AttributeRow, column: ImportColumn) => {
+/**
+ * A select whose list is gone upstream becomes its plain type again, so new values can be written,
+ * and so does a reference whose foreign key, target or target's key is gone.
+ */
+const typeChangeOf = (
+  row: AttributeRow,
+  column: ImportColumn,
+  byTable: ObjectsByTable,
+): FieldType | null => {
+  const reference = referenceOf(column, byTable);
+  if (reference) {
+    return reference;
+  }
   const plain = column.plainType;
-  if (row.sourceType !== column.sourceType || row.isArray !== column.isArray) {
+  if (
+    row.type === "record_reference" ||
+    row.sourceType !== column.sourceType ||
+    row.isArray !== column.isArray
+  ) {
     return { config: syncedConfig(row, column, plain), type: plain };
   }
   if (row.type !== "select" && row.type !== "multi_select") {
@@ -419,13 +359,36 @@ const matchesColumn = (row: AttributeRow, column: ImportColumn) =>
 
 /**
  * A gone table's object is flagged `missing`, never deleted, and `ok` again once it's back. A key
- * the table gained is recorded on an object that has none; a recorded key never changes.
+ * the table gained is recorded on an object that has none; a recorded key never changes. Before
+ * any field, so a reference is linked to the keys as they now are.
  */
-const syncObject = async (
+const syncObjectRow = async (
+  tx: DbTransaction,
+  object: ObjectRow,
+  table: ImportTable | undefined,
+) => {
+  if (!table) {
+    if (object.drift !== "missing") {
+      await tx.update(crmObject).set({ drift: "missing" }).where(eq(crmObject.id, object.id));
+    }
+    return object;
+  }
+  // Most syncs change nothing: an unchanged object isn't written, as an unchanged field isn't.
+  const facts = tableFactsOf(table);
+  if (!matchesTable(object, facts)) {
+    await tx.update(crmObject).set(facts).where(eq(crmObject.id, object.id));
+  }
+  return object.primaryKey === null && table.primaryKey !== null
+    ? await designateKey(tx, object, table.primaryKey)
+    : object;
+};
+
+const syncFields = async (
   tx: DbTransaction,
   object: ObjectRow,
   attributes: readonly AttributeRow[],
   table: ImportTable | undefined,
+  byTable: ObjectsByTable,
 ) => {
   const columns = new Map((table?.columns ?? []).map((column) => [column.name, column]));
   let missing = 0;
@@ -438,7 +401,7 @@ const syncObject = async (
       }
       continue;
     }
-    const change = typeChangeOf(row, column);
+    const change = typeChangeOf(row, column, byTable);
     const retyped =
       change !== null &&
       (change.type !== row.type || !isDeepStrictEqual(change.config, row.config));
@@ -458,10 +421,7 @@ const syncObject = async (
     }
   }
   if (!table) {
-    if (object.drift !== "missing") {
-      await tx.update(crmObject).set({ drift: "missing" }).where(eq(crmObject.id, object.id));
-    }
-    return { added: 0, missing, object };
+    return { added: 0, missing };
   }
   const known = new Set(attributes.map((row) => row.columnName));
   const added = table.columns.filter((column) => !known.has(column.name));
@@ -474,17 +434,9 @@ const syncObject = async (
       slugs: new Set(attributes.map((row) => row.slug)),
     },
     nextPositionOf(attributes),
+    byTable,
   );
-  // Most syncs change nothing: an unchanged object isn't written, as an unchanged field isn't.
-  const facts = tableFactsOf(table);
-  if (!matchesTable(object, facts)) {
-    await tx.update(crmObject).set(facts).where(eq(crmObject.id, object.id));
-  }
-  const keyed =
-    object.primaryKey === null && table.primaryKey !== null
-      ? await designateKey(tx, object, table.primaryKey)
-      : object;
-  return { added: added.length, missing, object: keyed };
+  return { added: added.length, missing };
 };
 
 /** What a sync that left a later one's tables standing found: nothing of its own. */
@@ -506,6 +458,21 @@ export const syncDataSource = async (
       return NOTHING_FOUND;
     }
     const existing = await lockObjectsOfSource(tx, source.organizationId, source.id);
+    const synced: ObjectRow[] = [];
+    for (const object of existing) {
+      synced.push(await syncObjectRow(tx, object, tables.get(objectTableKey(object))));
+    }
+    const byTable = new Map(synced.map((object) => [objectTableKey(object), object]));
+    const { nameKeys, nextPosition, slugs } = await objectNamesOf(tx, source.organizationId);
+    const taken = { names: nameKeys, position: nextPosition, slugs };
+    const created: { object: ObjectRow; table: ImportTable }[] = [];
+    for (const [key, table] of tables) {
+      if (!byTable.has(key)) {
+        const object = await insertTableObject(tx, source, table, taken);
+        byTable.set(key, object);
+        created.push({ object, table });
+      }
+    }
     const attributesByObject = await loadAttributeRowsByObject(
       tx,
       source.organizationId,
@@ -513,31 +480,20 @@ export const syncDataSource = async (
     );
     let added = 0;
     let missing = 0;
-    const synced: ObjectRow[] = [];
-    for (const object of existing) {
-      const result = await syncObject(
+    for (const object of synced) {
+      const result = await syncFields(
         tx,
         object,
         attributesByObject.get(object.id) ?? [],
-        tables.get(tableKey(object.sourceSchema, object.sourceTable)),
+        tables.get(objectTableKey(object)),
+        byTable,
       );
       added += result.added;
       missing += result.missing;
-      synced.push(result.object);
     }
-    const known = new Set(
-      existing.map((object) => tableKey(object.sourceSchema, object.sourceTable)),
-    );
-    const { nameKeys, nextPosition, slugs } = await objectNamesOf(tx, source.organizationId);
-    const taken = { names: nameKeys, position: nextPosition, slugs };
-    const created: ObjectRow[] = [];
-    for (const table of snapshot) {
-      if (!known.has(tableKey(table.schema, table.name))) {
-        created.push(await insertTableObject(tx, source, table, taken));
-      }
+    for (const { object, table } of created) {
+      await insertTableFields(tx, object, table, byTable);
     }
-    // Read again: the sync re-typed fields and added new columns' and tables' ones.
-    await relinkReferences(tx, source.organizationId, [...synced, ...created], tables);
     // Once per source: a first sync that isn't under a claim (a fixture's) and meets another
     // collides on object_source_table_idx, retries and finds the objects.
     if (existing.length === 0 && created.length > 0) {

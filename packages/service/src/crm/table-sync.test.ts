@@ -416,6 +416,14 @@ ALTER TABLE ${S}.contacts ADD COLUMN region_id int REFERENCES ${S}.regions (id);
     }
   });
 
+  test("sync turns a reference whose foreign key was dropped back into its plain type", async () => {
+    await customer.unsafe(`ALTER TABLE ${S}.contacts DROP CONSTRAINT contacts_region_id_fkey`);
+    await syncDataSourceRef(fixture.workspace, dataSourceId);
+    const regionId = attributeOf(await getObject(fixture.workspace, "contacts"), "region_id");
+    assert.equal(regionId.type, "number");
+    assert.deepEqual(regionId.config, {});
+  });
+
   test("sync records a key a keyless table gained, and links references to it; a key stays", async () => {
     await customer.unsafe(
       `CREATE TABLE ${S}.plans (code text NOT NULL, name text); INSERT INTO ${S}.plans VALUES ('pro', 'Pro')`,
