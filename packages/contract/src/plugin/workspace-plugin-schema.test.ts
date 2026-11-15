@@ -14,6 +14,7 @@ import {
   manifestSummaryOf,
   MAX_WORKSPACE_PLUGIN_PANELS,
   shownWorkspacePlugin,
+  storedPanelSchema,
   workspacePluginDiagnostics,
   workspacePluginManifestSchema,
 } from "./workspace-plugin-schema";
@@ -82,6 +83,16 @@ describe("a workspace plugin's manifest", () => {
       issuesOf(manifestOf([{ ...FRAME_PANEL, body: { html: "<p></p>", kind: "script" } }])),
       [],
     );
+  });
+
+  test("refuses a when naming no field type, yet still reads one stored so", () => {
+    const panel = { ...SPEC_PANEL, when: { attributeTypes: ["select", "kanban/board"] } };
+    assert.equal(issuesOf(manifestOf([panel])).length, 1);
+    assert.deepEqual(
+      issuesOf(manifestOf([{ ...panel, when: { attributeTypes: ["select"] } }])),
+      [],
+    );
+    assert.deepEqual(storedPanelSchema.parse(panel).when, panel.when);
   });
 
   test("checked from plain JSON, names each problem where it is", () => {

@@ -1,13 +1,12 @@
 import { z } from "zod";
 
-import type { AttributeType } from "../crm/attribute-schema";
 import { attributeTypeSchema } from "../crm/attribute-schema";
 import { slugSchema } from "../object/object-schema";
 
 /** UI availability only: authorization stays in access meta and PluginContext. */
 export interface ContributionWhen {
   /** Field types (non-empty): offered only on objects with a field of one of them. */
-  attributeTypes?: readonly AttributeType[];
+  attributeTypes?: readonly string[];
   /** Object slugs (non-empty): offered only on those objects. */
   objects?: readonly string[];
 }
@@ -29,6 +28,12 @@ export const contributionWhenSchema: z.ZodType<ContributionWhen, ContributionWhe
       .describe("Shown only on these objects, by slug (deals)"),
   })
   .describe("Where the panel shows: every condition given must hold");
+
+/** A stored condition is read as written: a type this build lacks matches no field, the rest still do. */
+export const storedWhenSchema = z.object({
+  attributeTypes: z.array(z.string()).optional(),
+  objects: z.array(z.string()).optional(),
+});
 
 export interface WhenFacts {
   /** Hidden ones included. */

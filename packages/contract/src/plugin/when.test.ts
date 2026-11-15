@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { contributionStateOf, contributionWhenSchema, whenFactsOf, whenHolds } from "./when";
+import {
+  contributionStateOf,
+  contributionWhenSchema,
+  storedWhenSchema,
+  whenFactsOf,
+  whenHolds,
+} from "./when";
 
 describe("whenHolds", () => {
   const facts = whenFactsOf({ slug: "deals" }, [{ type: "text" }, { type: "rating" }]);
@@ -58,5 +64,16 @@ describe("contributionWhenSchema", () => {
     assert.equal(contributionWhenSchema.safeParse({ attributeTypes: [] }).success, false);
     assert.equal(contributionWhenSchema.safeParse({ objects: ["Deals"] }).success, false);
     assert.equal(contributionWhenSchema.safeParse({ views: ["board"] }).success, false);
+  });
+});
+
+describe("storedWhenSchema", () => {
+  test("reads a type this build lacks as written: it matches no field, the others still do", () => {
+    const selects = whenFactsOf({ slug: "deals" }, [{ type: "select" }]);
+    const mixed = storedWhenSchema.parse({ attributeTypes: ["select", "kanban/board"] });
+    assert.deepEqual(mixed, { attributeTypes: ["select", "kanban/board"] });
+    assert.equal(whenHolds(mixed, selects), true);
+    const unknown = storedWhenSchema.parse({ attributeTypes: ["kanban/board"] });
+    assert.equal(whenHolds(unknown, selects), false);
   });
 });

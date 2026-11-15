@@ -10,7 +10,7 @@ const PLUGIN_LOAD_ERROR_CODES = [
   "duplicate_id",
   /** A sample declared by a plugin listed with no server entry to bind it. */
   "unbound_contribution",
-  /** An attributeRef's types name no registered field type. */
+  /** when.attributeTypes or an attributeRef's types name no registered field type. */
   "unknown_field_type",
   /** A sample whose binding names a table it doesn't declare, or a view type no plugin declares. */
   "bad_sample",

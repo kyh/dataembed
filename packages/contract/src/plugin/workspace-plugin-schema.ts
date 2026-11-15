@@ -16,7 +16,7 @@ import { isRecordSlot, slotIdSchema, WHEN_NEEDS_RECORD_SLOT } from "./slots";
 import { workspacePluginIdSchema } from "./type-id";
 import type { UiSpec } from "./ui-spec";
 import { uiSpecSchema, validateUiSpec } from "./ui-spec";
-import { contributionWhenSchema } from "./when";
+import { storedWhenSchema } from "./when";
 import { utf8Length } from "../text";
 
 export const MAX_WORKSPACE_PLUGIN_PANELS = 10;
@@ -86,7 +86,7 @@ const panelInfoFields = {
   id: z.string(),
   slot: slotIdSchema,
   title: z.string(),
-  when: contributionWhenSchema.optional(),
+  when: storedWhenSchema.optional(),
 };
 
 export const storedPanelSchema = z.object({ ...panelInfoFields, body: storedBodySchema });

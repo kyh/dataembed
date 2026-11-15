@@ -356,7 +356,8 @@ class RegistryBuilder {
 
   checkFieldTypeNames() {
     const named = [...this.panels.values(), ...this.viewTypes.values()];
-    for (const { attributeRefs, localId, pluginId } of named) {
+    for (const { attributeRefs, declaration, localId, pluginId } of named) {
+      requireFieldTypes(pluginId, `"${localId}"`, declaration.when?.attributeTypes ?? []);
       for (const [key, field] of attributeRefs) {
         requireFieldTypes(pluginId, `"${localId}" option "${key}"`, field.types);
       }
