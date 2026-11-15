@@ -128,6 +128,31 @@ describe("alertDialog", () => {
     assert.equal(shownTitle(), null);
   });
 
+  test("keeps a closing dialog's content through its exit animation, its buttons doing nothing", async (t) => {
+    await mountRoot(t);
+    const exit = new Animation();
+    t.mock.method(Element.prototype, "getAnimations", function held(this: Element) {
+      return this.matches('[role="alertdialog"][data-closed]') ? [exit] : [];
+    });
+    const action = holdAction();
+    const handle = await open(t, "Delete it?", {
+      action: { label: "Delete", onClick: action.onClick },
+    });
+    await press("Cancel");
+    assert.equal(await handle.outcome, "dismissed");
+    const closing = shownAlert();
+    assert.ok(
+      closing instanceof HTMLElement && closing.dataset.closed !== undefined,
+      "it animates out",
+    );
+    assert.equal(shownTitle(), "Delete it?");
+    await press("Delete");
+    assert.equal(action.runs(), 0);
+
+    await settled(() => exit.finish());
+    assert.equal(shownAlert(), null);
+  });
+
   test("dismisses an asking dialog another opens over", async (t) => {
     await mountRoot(t);
     const first = await open(t, "First?", { action: { label: "OK" } });
