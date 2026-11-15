@@ -178,17 +178,8 @@ describe("plugin load errors", () => {
     );
   });
 
-  test("unknown_field_type: a `when` or a reference naming no registered type", () => {
+  test("unknown_field_type: a reference naming no registered type", () => {
     const tab = { icon: "box", id: "tab", slot: "record.tabs", title: "Tab" } as const;
-    refuses("unknown_field_type", () =>
-      registryWith([
-        {
-          manifest: testManifest("zz-when", {
-            panels: [{ ...tab, when: { attributeTypes: ["zz-missing/type"] } }],
-          }),
-        },
-      ]),
-    );
     refuses("unknown_field_type", () =>
       registryWith([
         {
@@ -207,7 +198,12 @@ describe("plugin load errors", () => {
       registryWith([
         {
           manifest: testManifest("zz-select", {
-            panels: [{ ...tab, when: { attributeTypes: ["select"] } }],
+            panels: [
+              {
+                ...tab,
+                options: z.object({ field: attributeRef({ types: ["select"] }).optional() }),
+              },
+            ],
           }),
         },
       ]),

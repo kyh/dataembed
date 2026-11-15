@@ -222,7 +222,7 @@ export const homePanelWithWhen: PanelContribution = {
   id: "home-only",
   slot: "home.main",
   title: "Home only",
-  when: { attributeTypes: ["select"] },
+  when: { attributeTypes: ["select" as const] },
 };
 
 export const unknownSlot: PanelContribution = {

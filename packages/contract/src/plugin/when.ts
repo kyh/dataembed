@@ -1,12 +1,13 @@
 import { z } from "zod";
 
+import type { AttributeType } from "../crm/attribute-schema";
+import { attributeTypeSchema } from "../crm/attribute-schema";
 import { slugSchema } from "../object/object-schema";
-import { typeIdSchema } from "./type-id";
 
 /** UI availability only: authorization stays in access meta and PluginContext. */
 export interface ContributionWhen {
-  /** Full field-type ids (non-empty): offered only on objects with a field of one of them. */
-  attributeTypes?: readonly string[];
+  /** Field types (non-empty): offered only on objects with a field of one of them. */
+  attributeTypes?: readonly AttributeType[];
   /** Object slugs (non-empty): offered only on those objects. */
   objects?: readonly string[];
 }
@@ -15,11 +16,11 @@ export interface ContributionWhen {
 export const contributionWhenSchema: z.ZodType<ContributionWhen, ContributionWhen> = z
   .strictObject({
     attributeTypes: z
-      .array(typeIdSchema)
+      .array(attributeTypeSchema)
       .min(1)
       .max(20)
       .optional()
-      .describe("Shown only on objects with a field of one of these types (select, kanban/board)"),
+      .describe("Shown only on objects with a field of one of these types (select, date)"),
     objects: z
       .array(slugSchema)
       .min(1)

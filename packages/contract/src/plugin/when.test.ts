@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { contributionStateOf, contributionWhenSchema, whenFactsOf, whenHolds } from "./when";
 
 describe("whenHolds", () => {
-  const facts = whenFactsOf({ slug: "deals" }, [{ type: "text" }, { type: "ai-enrich/ai" }]);
+  const facts = whenFactsOf({ slug: "deals" }, [{ type: "text" }, { type: "rating" }]);
 
   test("no condition always holds", () => {
     assert.equal(whenHolds(undefined, facts), true);
@@ -12,7 +12,7 @@ describe("whenHolds", () => {
   });
 
   test("attribute types hold when the object has an attribute of one of them", () => {
-    assert.equal(whenHolds({ attributeTypes: ["ai-enrich/ai"] }, facts), true);
+    assert.equal(whenHolds({ attributeTypes: ["rating"] }, facts), true);
     assert.equal(whenHolds({ attributeTypes: ["select", "text"] }, facts), true);
     assert.equal(whenHolds({ attributeTypes: ["select"] }, facts), false);
     assert.equal(whenHolds({ attributeTypes: ["select"] }, whenFactsOf(null, [])), false);
@@ -47,8 +47,13 @@ describe("contributionStateOf", () => {
 
 describe("contributionWhenSchema", () => {
   test("takes field types and object slugs, never an empty list", () => {
-    const when = { attributeTypes: ["select", "kanban/board"], objects: ["deals"] };
+    const when = { attributeTypes: ["select", "date"], objects: ["deals"] };
     assert.deepEqual(contributionWhenSchema.parse(when), when);
+    assert.equal(contributionWhenSchema.safeParse({ attributeTypes: ["selects"] }).success, false);
+    assert.equal(
+      contributionWhenSchema.safeParse({ attributeTypes: ["kanban/board"] }).success,
+      false,
+    );
     assert.equal(contributionWhenSchema.safeParse({ objects: [] }).success, false);
     assert.equal(contributionWhenSchema.safeParse({ attributeTypes: [] }).success, false);
     assert.equal(contributionWhenSchema.safeParse({ objects: ["Deals"] }).success, false);
