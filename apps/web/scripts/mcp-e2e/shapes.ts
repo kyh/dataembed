@@ -1,15 +1,9 @@
 /**
- * Answers more than one leg reads, the same over oRPC and MCP: only the fields the e2e checks
- * (zod drops the rest).
+ * Answers more than one leg reads: only the fields the e2e checks (zod drops the rest).
  */
 import { z } from "zod";
 
 export const workspaceOf = z.object({ workspace: z.object({ id: z.string(), name: z.string() }) });
-
-/** A workspace the person is in, as `workspace.create` and `acceptInvitation` answer. */
-export const membershipOf = z.object({
-  workspace: z.object({ id: z.string(), name: z.string(), slug: z.string() }),
-});
 
 export const membersOf = z.object({ members: z.array(z.object({ email: z.string() })) });
 

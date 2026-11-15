@@ -12,7 +12,6 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 
 import { chromium } from "playwright";
-import { z } from "zod";
 
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -20,7 +19,7 @@ import { user } from "@repo/db/drizzle-schema-auth";
 
 import { e2eFetch } from "./mcp-e2e/client-address";
 import type { Person } from "./mcp-e2e/people";
-import { firstWorkspace, giveSample, join, rpcOk, signIn, signUp } from "./mcp-e2e/people";
+import { api, firstWorkspace, giveSample, join, signIn, signUp } from "./mcp-e2e/people";
 import { CHECKS } from "./runtime-checks/checks";
 import type { Run } from "./runtime-checks/harness";
 import { open, problemLine, settled } from "./runtime-checks/harness";
@@ -73,7 +72,7 @@ const operatorOf = async (): Promise<Person | null> => {
 /** Signs one of the run's people up, let in first while sign-up is invite-only. */
 const newPerson = async (operator: Person | null, email: string, name: string) => {
   if (operator) {
-    await rpcOk(operator, "waitlist/approve", { email }, z.unknown());
+    await api(operator).waitlist.approve({ email });
   }
   return signUp(origin, email, name);
 };

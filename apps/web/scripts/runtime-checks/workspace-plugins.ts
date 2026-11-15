@@ -6,7 +6,7 @@ import type { Page } from "playwright";
 import { z } from "zod";
 
 import { callOk, connectAgent } from "../mcp-e2e/agents";
-import { rpcOk } from "../mcp-e2e/people";
+import { api } from "../mcp-e2e/people";
 import { keyTokenOf } from "../mcp-e2e/shapes";
 import type { Check } from "./harness";
 import {
@@ -48,12 +48,12 @@ export const workspacePlugins: Check = {
     const { slug } = await ownWorkspace(run, "Workspace plugins");
     const title = "Deals to chase";
     const pluginId = "ws-deals-to-chase";
-    const { token } = await rpcOk(
-      run.owner,
-      "apiKeys/create",
-      { name: "Plugin builder", scope: "write" },
-      keyTokenOf,
-      slug,
+    const { token } = keyTokenOf.parse(
+      await api(run.owner).apiKeys.create({
+        name: "Plugin builder",
+        scope: "write",
+        workspace: slug,
+      }),
     );
     const agent = await connectAgent(run.origin, "plugin builder", { bearer: token }, "legacy");
     try {
@@ -141,19 +141,14 @@ export const pluginFrame: Check = {
     const { slug } = run.shared;
     const title = "Frame check";
     const pluginId = "ws-frame-check";
-    await rpcOk(
-      run.owner,
-      "plugins/create",
-      {
-        manifest: homePlugin(pluginId, title, {
-          calls: ["records.list"],
-          html: FRAME_HTML,
-          kind: "frame",
-        }),
-      },
-      z.unknown(),
-      slug,
-    );
+    await api(run.owner).plugins.create({
+      manifest: homePlugin(pluginId, title, {
+        calls: ["records.list"],
+        html: FRAME_HTML,
+        kind: "frame",
+      }),
+      workspace: slug,
+    });
     try {
       const { close, page } = await open(run, run.owner, `/${slug}`);
       const frame = page.frameLocator(`iframe[title="${title}"]`);
@@ -187,7 +182,7 @@ export const pluginFrame: Check = {
       // that navigated is removed, and never call it idle.
       await close();
     } finally {
-      await rpcOk(run.owner, "plugins/delete", { pluginId }, z.unknown(), slug);
+      await api(run.owner).plugins.delete({ pluginId, workspace: slug });
     }
   },
   title: "A plugin's frame",

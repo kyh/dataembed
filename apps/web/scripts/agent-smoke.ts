@@ -13,22 +13,14 @@ import {
   threadEventSchema,
   threadEventsPath,
 } from "@repo/contract/agent/thread-event-schema";
-import { z } from "zod";
 
 import type { Person } from "./mcp-e2e/people";
-import { browserFetch, firstWorkspace, rpcOk, signUp } from "./mcp-e2e/people";
-import { workspaceOf } from "./mcp-e2e/shapes";
+import { api, browserFetch, firstWorkspace, signUp } from "./mcp-e2e/people";
 
 const origin = process.env.AGENT_SMOKE_ORIGIN ?? "http://localhost:3000";
 const run = Date.now().toString(36);
 
 const TURN_MS = 300_000;
-
-const summaryOf = z.object({ workspace: z.object({ name: z.string() }) });
-const threadOf = z.object({ thread: z.object({ id: z.string() }) });
-const approvalOf = z.object({ approval: z.object({ id: z.string(), status: z.string() }) });
-const approvalsOf = z.object({ approvals: z.array(approvalOf.shape.approval) });
-const deletedOf = z.object({ deleted: z.literal(true) });
 
 type EventOf<Kind extends ThreadEvent["kind"]> = Extract<ThreadEvent, { kind: Kind }>;
 
@@ -149,27 +141,22 @@ const listen = async (
 const followTurn = (thread: FollowedThread) => listen(thread, [], AbortSignal.timeout(TURN_MS));
 
 const workspaceName = async (person: Person, workspace: string) => {
-  const summary = await rpcOk(person, "workspace/get", {}, summaryOf, workspace);
+  const summary = await api(person).workspace.get({ workspace });
   return summary.workspace.name;
 };
 
 const owner = await signUp(origin, `agent-smoke-${run}@dataembed.local`, "Sky Smoke");
 const { slug: workspace } = await firstWorkspace(owner);
 const named = `Smoke ${run}`;
-await rpcOk(owner, "workspace/rename", { name: named }, workspaceOf, workspace);
+await api(owner).workspace.rename({ name: named, workspace });
 
 try {
   step("Start a thread that reads the workspace over MCP");
-  const { thread } = await rpcOk(
-    owner,
-    "agent/start",
-    {
-      message:
-        "What is this workspace called? Look it up with your dataembed tools and answer with its name alone.",
-    },
-    threadOf,
+  const { thread } = await api(owner).agent.start({
+    message:
+      "What is this workspace called? Look it up with your dataembed tools and answer with its name alone.",
     workspace,
-  );
+  });
   const followed: FollowedThread = { cursor: null, id: thread.id, person: owner, workspace };
   const read = await followTurn(followed);
   const calls = ofKind(read, "toolUse").filter((call) => call.runner === "dataembed");
@@ -192,23 +179,15 @@ try {
 
   step("Ask for a change that can't be undone: it waits as an approval");
   const renamed = `${named} renamed`;
-  await rpcOk(
-    owner,
-    "agent/sendMessage",
-    { message: `Rename this workspace to "${renamed}".`, thread: thread.id },
-    threadOf,
+  await api(owner).agent.sendMessage({
+    message: `Rename this workspace to "${renamed}".`,
+    thread: thread.id,
     workspace,
-  );
+  });
   const asked = await followTurn(followed);
   const pending = ofKind(asked, "toolResult").find((result) => result.outcome === "held");
   assert.ok(pending?.outcome === "held", "the rename waits for approval");
-  const { approvals } = await rpcOk(
-    owner,
-    "approvals/list",
-    { status: "pending" },
-    approvalsOf,
-    workspace,
-  );
+  const { approvals } = await api(owner).approvals.list({ status: "pending", workspace });
   assert.ok(
     approvals.some((approval) => approval.id === pending.approvalId),
     "the approval is listed, pending",
@@ -216,19 +195,16 @@ try {
   assert.equal(await workspaceName(owner, workspace), named, "nothing changed before approval");
 
   step("Approve it as the owner: the rename runs");
-  const { approval } = await rpcOk(
-    owner,
-    "approvals/approve",
-    { approval: pending.approvalId },
-    approvalOf,
+  const { approval } = await api(owner).approvals.approve({
+    approval: pending.approvalId,
     workspace,
-  );
+  });
   assert.equal(approval.status, "approved");
   assert.equal(await workspaceName(owner, workspace), renamed, "the approved rename ran");
 } finally {
   step("Delete the workspace");
   const confirmName = await workspaceName(owner, workspace);
-  await rpcOk(owner, "workspace/delete", { confirmName }, deletedOf, workspace);
+  await api(owner).workspace.delete({ confirmName, workspace });
 }
 
 console.log("\n✓ the agent smoke run passed");

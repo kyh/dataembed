@@ -2,13 +2,14 @@
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { FilterGroup } from "@repo/contract/crm/filter-schema";
+import type { UpdateViewInput } from "@repo/contract/crm/view-schema";
 import { viewHref } from "@repo/contract/workspace/workspace-paths";
 import type { Page } from "playwright";
 import { z } from "zod";
 
 import type { Person } from "../mcp-e2e/people";
-import { rpcOk } from "../mcp-e2e/people";
+import { api } from "../mcp-e2e/people";
 import type { Check } from "./harness";
 import { eventually, gone, open, ownWorkspace, shown } from "./harness";
 import { card, chooseRowHeight, pickRowHeight, viewSaved } from "./views";
@@ -23,31 +24,6 @@ const STALE_MS = 31_000;
 /** What a page's save gets to land. */
 const LANDS_MS = 3000;
 
-const dealsOf = z.object({
-  attributes: z.array(
-    z.object({
-      config: z.object({
-        options: z.array(z.object({ label: z.string(), value: z.string() })).optional(),
-      }),
-      id: z.string(),
-      slug: z.string(),
-    }),
-  ),
-  object: z.object({ id: z.string() }),
-  views: z.array(
-    z.object({
-      config: z.object({
-        filter: z.unknown(),
-        options: z.record(z.string(), z.unknown()),
-        rowHeight: z.string(),
-      }),
-      id: z.string(),
-      objectId: z.string(),
-      type: z.string(),
-    }),
-  ),
-});
-
 const boardOptionsOf = z.object({
   hiddenGroups: z.array(z.string()),
   hideEmptyGroups: z.boolean(),
@@ -56,7 +32,7 @@ const boardOptionsOf = z.object({
 const wireOf = z.object({ json: z.unknown() });
 
 const readDeals = (person: Person, slug: string) =>
-  rpcOk(person, "objects/get", { object: "deals" }, dealsOf, slug);
+  api(person).objects.get({ object: "deals", workspace: slug });
 
 const dealsView = async (person: Person, slug: string, type: string) => {
   const deals = await readDeals(person, slug);
@@ -73,8 +49,12 @@ const storedConfig = async (person: Person, slug: string, id: string) => {
 };
 
 /** A change from outside the page: the copilot's, an agent's, a teammate's. */
-const changeView = (person: Person, slug: string, id: string, change: JsonObject) =>
-  rpcOk(person, "views/update", { ...change, object: "deals", view: id }, z.unknown(), slug);
+const changeView = (
+  person: Person,
+  slug: string,
+  id: string,
+  change: Pick<UpdateViewInput, "config" | "options">,
+) => api(person).views.update({ ...change, object: "deals", view: id, workspace: slug });
 
 const savesOf = (page: Page) => {
   const saves: unknown[] = [];
@@ -108,7 +88,7 @@ export const openViewTakesChanges: Check = {
     const { deals, view } = await dealsView(person, slug, "table");
     const name = deals.attributes.find((attribute) => attribute.slug === "name");
     assert.ok(name, "deals have a name");
-    const filterFor = (value: string) => ({
+    const filterFor = (value: string): FilterGroup => ({
       conditions: [{ attributeId: name.id, operator: "iLike", value }],
       join: "and",
     });

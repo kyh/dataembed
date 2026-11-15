@@ -4,9 +4,8 @@ import { setTimeout } from "node:timers/promises";
 
 import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Locator, Page } from "playwright";
-import { z } from "zod";
 
-import { rpc, rpcOk } from "../mcp-e2e/people";
+import { api } from "../mcp-e2e/people";
 import type { Check } from "./harness";
 import {
   absent,
@@ -110,26 +109,17 @@ export const board: Check = {
   run: async (run) => {
     const { slug } = await ownWorkspace(run, "Board");
     // The board of 3 deals alone, so a column empties when its card moves on.
-    await rpcOk(
-      run.owner,
-      "views/update",
-      {
-        config: {
-          filter: {
-            conditions: FIRST_DEALS.map((value) => ({
-              attributeId: "id",
-              operator: "eq",
-              value,
-            })),
-            join: "or",
-          },
+    await api(run.owner).views.update({
+      config: {
+        filter: {
+          conditions: FIRST_DEALS.map((value) => ({ attributeId: "id", operator: "eq", value })),
+          join: "or",
         },
-        object: "deals",
-        view: "Pipeline",
       },
-      z.unknown(),
-      slug,
-    );
+      object: "deals",
+      view: "Pipeline",
+      workspace: slug,
+    });
     const path = `/${slug}/objects/deals`;
     const { close, page } = await open(run, run.owner, path);
     assert.deepEqual(await tabNames(page), ["All deals", "Pipeline"], "the sample's views");
@@ -300,13 +290,11 @@ export const groupByAndPlugin: Check = {
     await reload(page);
     await shown(column(page, "Early"));
 
-    const off = await rpc(
-      run.owner,
-      "plugins/setEnabled",
-      { enabled: false, pluginId: "kanban" },
-      slug,
-    );
-    assert.equal(off.status, 200, "Board views turned off");
+    await api(run.owner).plugins.setEnabled({
+      enabled: false,
+      pluginId: "kanban",
+      workspace: slug,
+    });
 
     const { pathname, search } = new URL(pipeline);
     const html = await serverHtml(run.owner, `${pathname}${search}`);
@@ -317,13 +305,7 @@ export const groupByAndPlugin: Check = {
     await shown(page.getByRole("link", { exact: true, name: "Turn on" }));
     await shown(page.getByRole("grid"));
 
-    const on = await rpc(
-      run.owner,
-      "plugins/setEnabled",
-      { enabled: true, pluginId: "kanban" },
-      slug,
-    );
-    assert.equal(on.status, 200, "Board views turned back on");
+    await api(run.owner).plugins.setEnabled({ enabled: true, pluginId: "kanban", workspace: slug });
     await reload(page);
     await shown(column(page, "Early"));
 

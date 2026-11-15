@@ -1,12 +1,11 @@
 // People as their browsers talk to the app: a cookie jar each, oRPC calls as the pages make them.
 import assert from "node:assert/strict";
 
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonValueSchema } from "@repo/contract/crm/value-schema";
-import { z } from "zod";
+import { createORPCClient } from "@orpc/client";
+import { RPCLink } from "@orpc/client/fetch";
+import type { ContractClient } from "@repo/contract";
 
 import { e2eFetch } from "./client-address";
-import { membershipOf } from "./shapes";
 
 export interface Person {
   cookies: Map<string, string>;
@@ -73,58 +72,20 @@ export const signIn = async (origin: string, email: string, name: string): Promi
   return person;
 };
 
-/** oRPC's wire format: the output, or the error, under `json`. */
-const rpcBodySchema = z.object({ json: jsonValueSchema.optional() });
-
-interface RpcAnswer {
-  body: JsonValue;
-  status: number;
-}
-
-/** `workspace` is the slug; a call outside any workspace names none. */
-export const rpc = async (
-  person: Person,
-  procedure: string,
-  input: JsonObject,
-  workspace?: string,
-): Promise<RpcAnswer> => {
-  const response = await browserFetch(person, `/api/orpc/${procedure}`, {
-    body: JSON.stringify({ json: workspace === undefined ? input : { ...input, workspace } }),
-    headers: { "content-type": "application/json" },
-    method: "POST",
-  });
-  const answer = rpcBodySchema.safeParse(await response.json());
-  return { body: answer.data?.json ?? null, status: response.status };
-};
-
-export const rpcOk = async <T>(
-  person: Person,
-  procedure: string,
-  input: JsonObject,
-  output: z.ZodType<T>,
-  workspace?: string,
-): Promise<T> => {
-  const answer = await rpc(person, procedure, input, workspace);
-  assert.equal(
-    answer.status,
-    200,
-    `${person.email} ${procedure}: ${answer.status} ${JSON.stringify(answer.body)}`,
+/** The person's browser's oRPC client: typed by the contract, a refusal thrown as `ORPCError`. */
+export const api = (person: Person): ContractClient =>
+  createORPCClient(
+    new RPCLink({ fetch: (path, init) => browserFetch(person, path, init), url: "/api/orpc" }),
   );
-  return output.parse(answer.body);
-};
-
-const membershipsOf = z.object({ workspaces: z.array(membershipOf.shape.workspace) });
 
 /** The workspace sign-up made the person, the only one they're in yet. */
 export const firstWorkspace = async (person: Person) => {
   const {
     workspaces: [first],
-  } = await rpcOk(person, "workspace/list", {}, membershipsOf);
+  } = await api(person).workspace.list({});
   assert.ok(first, `sign-up made ${person.email}'s workspace`);
   return first;
 };
-
-const invitedOf = z.object({ invitation: z.object({ id: z.string() }) });
 
 /** `workspace` is the slug. */
 export const join = async (
@@ -133,17 +94,15 @@ export const join = async (
   workspace: string,
   role: "admin" | "member" = "member",
 ) => {
-  const { invitation } = await rpcOk(
-    inviter,
-    "workspace/invite",
-    { email: person.email, role },
-    invitedOf,
+  const { invitation } = await api(inviter).workspace.invite({
+    email: person.email,
+    role,
     workspace,
-  );
-  await rpcOk(person, "workspace/acceptInvitation", { id: invitation.id }, membershipOf);
+  });
+  await api(person).workspace.acceptInvitation({ id: invitation.id });
 };
 
-const sampleOf = z.object({ dataSource: z.object({ sample: z.object({}).loose() }) });
-
-export const giveSample = (person: Person, workspace: string) =>
-  rpcOk(person, "dataSources/createSample", {}, sampleOf, workspace);
+export const giveSample = async (person: Person, workspace: string) => {
+  const { dataSource } = await api(person).dataSources.createSample({ workspace });
+  assert.ok(dataSource.sample, `${dataSource.name} is the sample`);
+};
