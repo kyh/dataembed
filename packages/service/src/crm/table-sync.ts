@@ -317,25 +317,10 @@ const syncedConfig = (
   return fresh;
 };
 
-/**
- * A select whose list is gone upstream becomes its plain type again, so new values can be written,
- * and so does a reference whose foreign key, target or target's key is gone.
- */
-const typeChangeOf = (
-  row: AttributeRow,
-  column: ImportColumn,
-  byTable: ObjectsByTable,
-): FieldType | null => {
-  const reference = referenceOf(column, byTable);
-  if (reference) {
-    return reference;
-  }
+/** A select whose list is gone upstream becomes its plain type again, so new values can be written. */
+const ownTypeChangeOf = (row: AttributeRow, column: ImportColumn): FieldType | null => {
   const plain = column.plainType;
-  if (
-    row.type === "record_reference" ||
-    row.sourceType !== column.sourceType ||
-    row.isArray !== column.isArray
-  ) {
+  if (row.sourceType !== column.sourceType || row.isArray !== column.isArray) {
     return { config: syncedConfig(row, column, plain), type: plain };
   }
   if (row.type !== "select" && row.type !== "multi_select") {
@@ -347,6 +332,42 @@ const typeChangeOf = (
   // No list upstream: the options came from one that was dropped (an array column that is a
   // multi-select by its own type keeps its options).
   return plain === row.type ? null : { config: syncedConfig(row, column, plain), type: plain };
+};
+
+/**
+ * Only a field of its column's plain type, or one that is already a reference, follows the
+ * foreign key: a type a person chose (a url on a text column) stays. A reference whose foreign
+ * key, target or target's key is gone becomes its plain type again.
+ */
+const derivedTypeOf = (
+  row: AttributeRow,
+  column: ImportColumn,
+  byTable: ObjectsByTable,
+): FieldType | null => {
+  const change = ownTypeChangeOf(row, column);
+  const type = change?.type ?? row.type;
+  if (type !== column.plainType && type !== "record_reference") {
+    return change;
+  }
+  const reference = referenceOf(column, byTable);
+  if (reference) {
+    return reference;
+  }
+  return type === "record_reference"
+    ? { config: syncedConfig(row, column, column.plainType), type: column.plainType }
+    : change;
+};
+
+/** The AI fill prompt is the person's whatever the type, so a config the sync derives keeps it. */
+const typeChangeOf = (
+  row: AttributeRow,
+  column: ImportColumn,
+  byTable: ObjectsByTable,
+): FieldType | null => {
+  const change = derivedTypeOf(row, column, byTable);
+  return change && row.config.ai
+    ? { ...change, config: { ...change.config, ai: row.config.ai } }
+    : change;
 };
 
 const matchesColumn = (row: AttributeRow, column: ImportColumn) =>
