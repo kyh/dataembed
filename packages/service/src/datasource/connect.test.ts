@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { connectionKindOf } from "./errors";
 import { connectionFailureOf, normalizeHost, resolveHost, tlsOptionsFor } from "./connect";
-import { isBlockedAddress, parseIpv4, parseIpv6 } from "./ip-address";
+import { isBlockedAddress } from "./ip-address";
 
 const hasConnectionKind = (kind: string) => (thrown: Error) => connectionKindOf(thrown) === kind;
 
@@ -68,14 +68,6 @@ describe("normalizeHost", () => {
 });
 
 describe("IP classification", () => {
-  test("parses IPv4 and IPv6 literals", () => {
-    assert.equal(parseIpv4("10.0.0.1"), 167_772_161);
-    assert.equal(parseIpv4("256.0.0.1"), null);
-    assert.equal(parseIpv6("::1"), 1n);
-    assert.equal(parseIpv6("::ffff:127.0.0.1"), 0xff_ff_7f_00_00_01n);
-    assert.equal(parseIpv6("not-an-ip"), null);
-  });
-
   test("blocks private, loopback, link-local, CGNAT, multicast and reserved IPv4", () => {
     for (const address of [
       "0.0.0.0",
@@ -155,6 +147,8 @@ describe("IP classification", () => {
   test("fails closed on anything that is not an IP literal", () => {
     assert.equal(isBlockedAddress("example.com"), true);
     assert.equal(isBlockedAddress(""), true);
+    assert.equal(isBlockedAddress("256.0.0.1"), true);
+    assert.equal(isBlockedAddress("2606:4700::1111%eth0"), true, "a zone id");
   });
 });
 
