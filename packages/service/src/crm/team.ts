@@ -13,11 +13,13 @@ import {
   hasVisibleText,
   WORKSPACE_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
+import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 import type {
   InvitationDetails,
   InvitedRole,
   InviteInput,
   MemberRole,
+  PendingInvitation,
   PendingInvitations,
   SentInvitation,
   UpdateMemberRoleInput,
@@ -150,6 +152,7 @@ const invitationTermOf = (
   id: row.id,
   inviterName,
   role: invitedRole(row.role),
+  url: invitationLink(APP_URL, row.id),
 });
 
 export const listPendingInvitations = async (
@@ -163,10 +166,12 @@ export const listPendingInvitations = async (
     .orderBy(desc(invitation.createdAt), asc(invitation.id));
   const now = new Date();
   return {
-    invitations: rows.map((row) => ({
-      ...invitationTermOf(row.invitation, row.inviterName),
-      status: awaitingStatusAt(row.invitation.expiresAt, now),
-    })),
+    invitations: rows.map((row): PendingInvitation => {
+      const { url, ...term } = invitationTermOf(row.invitation, row.inviterName);
+      return awaitingStatusAt(row.invitation.expiresAt, now) === "open"
+        ? { ...term, status: "open", url }
+        : { ...term, status: "expired" };
+    }),
   };
 };
 

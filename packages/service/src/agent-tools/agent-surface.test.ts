@@ -21,7 +21,7 @@ import { walkProcedureContractsSync } from "@orpc/server";
 import { z } from "zod";
 
 import { TOOL_GUIDE, toolGuide } from "../mcp/instructions";
-import { hasOwnPresenter, presenterOf } from "./presenters/index";
+import { hasOwnPresenter } from "./presenters/index";
 import { AGENT_TOOLS, agentToolsFor, findAgentTool, listedTool } from "./registry";
 import type { AgentTool } from "./registry";
 
@@ -350,16 +350,14 @@ describe("the agent surface", () => {
     }
   });
 
-  test("approvals_get presents what an approved call answered as the call's own tool would", () => {
+  test("no irreversible tool reshapes its answer, so approvals_get answers it as the tool does", () => {
     const presented = AGENT_TOOLS.filter(
       ({ access, path }) => isIrreversible(access) && hasOwnPresenter(path),
     );
-    for (const { name, path } of presented) {
-      assert.ok(
-        presenterOf(path).presentResult,
-        `${name} presents its result, but an approval of it answers it raw`,
-      );
-    }
+    assert.deepEqual(
+      presented.map(({ name }) => name),
+      [],
+    );
   });
 
   test("a caller gets the tools its role and scope reach, and the role first", () => {

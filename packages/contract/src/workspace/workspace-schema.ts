@@ -103,15 +103,20 @@ const invitationSchema = z.object({
   role: invitedRoleSchema,
 });
 
-const pendingInvitationSchema = invitationSchema.extend({
-  status: invitationStatusSchema.extract(["open", "expired"]),
-});
+/** Whoever opens `url` joins with its role. */
+const openInvitationSchema = invitationSchema.extend({ url: z.string() });
+
+/** An expired one's link is dead, so it has none: inviting the address again sends a new one. */
+const pendingInvitationSchema = z.discriminatedUnion("status", [
+  openInvitationSchema.extend({ status: z.literal("open") }),
+  invitationSchema.extend({ status: z.literal("expired") }),
+]);
 export type PendingInvitation = z.infer<typeof pendingInvitationSchema>;
 
 /** Just sent, so open: it carries no status. */
 export const sentInvitationSchema = z.object({
   emailDelivery: emailDeliverySchema,
-  invitation: invitationSchema,
+  invitation: openInvitationSchema,
 });
 export type SentInvitation = z.infer<typeof sentInvitationSchema>;
 

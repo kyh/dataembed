@@ -45,7 +45,9 @@ plugin), a page's prefetch with the same input its components read. Mount router
 `os.router` fails to compile if a procedure is missing or mistyped. Feature routers stay plain
 objects. An agent tool that shapes its result for a model has a presenter in its namespace's own
 file (`packages/service/src/agent-tools/presenters/<namespace>.ts`); one without passes its
-result through. Clients type against `ContractClient` and the schema files' DTOs; only server code
+result through. An irreversible one has none: `approvals_get` answers a held call's stored result
+as the procedure answered it, so what a model needs from it (an invitation's `url`) is on the
+contract. Clients type against `ContractClient` and the schema files' DTOs; only server code
 (route handlers, RSC, the MCP route) imports `@repo/service`. No procedure is named `apply`,
 `bind`, `call`, `then`, `toJSON`, `toString` or `valueOf` (the oRPC client's proxy owns them).
 Customer SQL runs only through `sql.query` (`sql-console.ts`, counted per person:

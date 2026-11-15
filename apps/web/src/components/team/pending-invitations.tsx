@@ -7,7 +7,6 @@ import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
 
-import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 import type { EmailDelivery } from "@repo/contract/email-delivery";
 import type { PendingInvitation } from "@repo/contract/workspace/workspace-schema";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
@@ -40,13 +39,7 @@ const toastResent = ({ email, status }: PendingInvitation, emailDelivery: EmailD
   );
 };
 
-const InvitationRow = ({
-  invitation,
-  origin,
-}: {
-  invitation: PendingInvitation;
-  origin: string;
-}) => {
+const InvitationRow = ({ invitation }: { invitation: PendingInvitation }) => {
   const workspace = useWorkspaceSlug();
   // Inviting the address again renews an open invitation, or replaces an expired one, for 7 days.
   const resend = useMutation(orpc.workspace.invite.mutationOptions());
@@ -71,7 +64,7 @@ const InvitationRow = ({
           {invitation.status === "open" ? (
             <CopyButton
               label={`Copy the invitation link for ${invitation.email}`}
-              value={invitationLink(origin, invitation.id)}
+              value={invitation.url}
             />
           ) : null}
           <Button
@@ -122,20 +115,14 @@ const INVITATION_COLUMNS = [
   { label: "Actions", srOnly: true },
 ];
 
-const InvitationsBody = ({
-  invitations,
-  origin,
-}: {
-  invitations: PendingInvitation[];
-  origin: string;
-}) => {
+const InvitationsBody = ({ invitations }: { invitations: PendingInvitation[] }) => {
   if (invitations.length === 0) {
     return <EmptyNote icon={MailIcon}>No invitations waiting for an answer.</EmptyNote>;
   }
   return (
     <SettingsTable columns={INVITATION_COLUMNS}>
       {invitations.map((invitation) => (
-        <InvitationRow key={invitation.id} invitation={invitation} origin={origin} />
+        <InvitationRow key={invitation.id} invitation={invitation} />
       ))}
     </SettingsTable>
   );
@@ -148,7 +135,7 @@ const InvitationsBody = ({
  * team and these together, its `invalidates`), except FORBIDDEN: an admin demoted meanwhile may
  * see why for a moment, as the page stops showing the section.
  */
-export const PendingInvitations = ({ origin }: { origin: string }) => {
+export const PendingInvitations = () => {
   const workspace = useWorkspaceSlug();
   const invitations = readStateOf(
     useQuery(orpc.workspace.invitations.queryOptions({ input: { workspace } })),
@@ -159,7 +146,7 @@ export const PendingInvitations = ({ origin }: { origin: string }) => {
         Pending invitations
       </h3>
       {invitations.kind === "ready" ? (
-        <InvitationsBody invitations={invitations.data.invitations} origin={origin} />
+        <InvitationsBody invitations={invitations.data.invitations} />
       ) : (
         <ReadFallback read={invitations} loading={<Skeleton className="h-20" />} />
       )}

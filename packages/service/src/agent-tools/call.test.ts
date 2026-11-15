@@ -13,6 +13,7 @@ import { activity as activityTable, attribute as attributeTable } from "@repo/db
 import { invitation as invitationTable } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
+import { APP_URL } from "../auth/app-url";
 import { clearOldActivityValues } from "../crm/activity";
 import { updateAttribute } from "../crm/attributes";
 import { recordHealth, startSync } from "../crm/source-health";
@@ -722,7 +723,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       .object({ invitation: z.object({ email: z.string(), id: z.string(), url: z.string() }) })
       .parse(await approvedAnswer(copilot, "workspace_invite", { email, role: "member" }));
     assert.equal(invited.invitation.email, email);
-    assert.equal(invited.invitation.url, `${ORIGIN}/invite/${invited.invitation.id}`);
+    assert.equal(invited.invitation.url, `${APP_URL}/invite/${invited.invitation.id}`);
     const listedOf = async () =>
       z
         .object({
@@ -735,7 +736,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     assert.deepEqual(await listedOf(), {
       email,
       status: "open",
-      url: `${ORIGIN}/invite/${invited.invitation.id}`,
+      url: `${APP_URL}/invite/${invited.invitation.id}`,
     });
     // An expired one's link is dead, so it has none.
     await db
@@ -748,14 +749,13 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     const minted = z
       .object({
         apiKey: z.object({ issuedByName: z.string().nullable(), scope: z.literal("read") }),
-        note: z.string(),
         token: z.string().startsWith("de_"),
       })
       .parse(
         await approvedAnswer(copilot, "api_keys_create", { name: "Agent's key", scope: "read" }),
       );
     assert.equal(minted.apiKey.issuedByName, "Copilot");
-    assert.match(minted.note, /shown once/u);
+    assert.match(findAgentTool("api_keys_create")?.description ?? "", /store it now/u);
     await approvedAnswer(copilot, "api_keys_revoke", { key: "Agent's key" });
   });
 

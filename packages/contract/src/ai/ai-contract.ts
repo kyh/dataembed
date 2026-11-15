@@ -50,7 +50,7 @@ export const apiKeyContract = {
     .meta(
       openapi({
         description:
-          "Creates a workspace API key for an external agent or script. It acts for this call's person, with their role; one made with a key or an app's grant is revoked with it, and with a key expires no later. The token is returned once.",
+          "Creates a workspace API key for an external agent or script. It acts for this call's person, with their role; one made with a key or an app's grant is revoked with it, and with a key expires no later. The token is returned once and can't be read again: store it now.",
         summary: "Create an API key",
       }),
       access({

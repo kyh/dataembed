@@ -15,7 +15,6 @@ import {
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { useAppForm } from "@repo/ui/lib/form";
 
-import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 import type { InviteInput, SentInvitation } from "@repo/contract/workspace/workspace-schema";
 import { inviteInput, roleInSentence } from "@repo/contract/workspace/workspace-schema";
 import { CodeSnippet } from "@/components/app/code-snippet";
@@ -34,13 +33,11 @@ import {
 const InvitationReady = ({
   onDone,
   onInviteAnother,
-  origin,
   sent: { emailDelivery, invitation },
   workspaceName,
 }: {
   onDone: () => void;
   onInviteAnother: () => void;
-  origin: string;
   sent: SentInvitation;
   workspaceName: string;
 }) => {
@@ -62,7 +59,7 @@ const InvitationReady = ({
       </DialogHeader>
       <div className="flex min-w-0 flex-col gap-2">
         <CodeSnippet
-          code={invitationLink(origin, invitation.id)}
+          code={invitation.url}
           label={`Copy the invitation link for ${invitation.email}`}
         />
         <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
@@ -88,7 +85,6 @@ interface InviteDialogProps {
   finalFocus?: RefObject<HTMLElement | null>;
   onOpenChange: (open: boolean) => void;
   open: boolean;
-  origin: string;
   workspaceName: string;
 }
 
@@ -100,7 +96,6 @@ export const InviteDialog = ({
   finalFocus,
   onOpenChange,
   open,
-  origin,
   workspaceName,
 }: InviteDialogProps) => {
   const workspace = useWorkspaceSlug();
@@ -137,7 +132,6 @@ export const InviteDialog = ({
           <InvitationReady
             onDone={() => close(false)}
             onInviteAnother={reset}
-            origin={origin}
             sent={invite.data}
             workspaceName={workspaceName}
           />
