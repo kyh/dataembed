@@ -1,8 +1,7 @@
-import { contactPage } from "@/lib/agent/site-pages";
 import { ProsePageView, prosePageMetadata } from "../_components/prose-page";
 
-export const metadata = prosePageMetadata(contactPage);
+export const metadata = prosePageMetadata("/contact");
 
-const Page = () => <ProsePageView page={contactPage} />;
+const Page = () => <ProsePageView path="/contact" />;
 
 export default Page;

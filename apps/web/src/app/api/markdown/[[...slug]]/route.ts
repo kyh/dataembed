@@ -6,9 +6,8 @@ import {
   renderNotFoundMarkdown,
   renderProsePageMarkdown,
 } from "@/lib/agent/markdown";
-import { findProsePage } from "@/lib/agent/site-pages";
 import { renderCatalogPlaceholders } from "@/lib/docs/catalog-tables";
-import { getDocPages, source } from "@/lib/source";
+import { findProsePage, getDocPages, getProsePages, source } from "@/lib/source";
 
 /**
  * `src/proxy.ts` rewrites here when a client prefers `text/markdown`; nothing links to
@@ -19,14 +18,24 @@ const buildBody = async (
   origin: string,
 ): Promise<{ body: string; status: number }> => {
   if (segments.length === 0) {
-    return { body: renderHomeMarkdown(getDocPages(), origin), status: 200 };
+    return {
+      body: renderHomeMarkdown([...getDocPages(), ...getProsePages()], origin),
+      status: 200,
+    };
   }
 
   const pathname = `/${segments.join("/")}`;
 
   const prosePage = findProsePage(pathname);
   if (prosePage) {
-    return { body: renderProsePageMarkdown(prosePage, origin), status: 200 };
+    return {
+      body: renderProsePageMarkdown(
+        prosePage.data,
+        await prosePage.data.getText("processed"),
+        origin,
+      ),
+      status: 200,
+    };
   }
 
   const [first, ...docSlug] = segments;
@@ -34,7 +43,7 @@ const buildBody = async (
   if (doc) {
     return {
       body: renderDocMarkdown(
-        { description: doc.data.description, title: doc.data.title, url: doc.url },
+        { description: doc.data.description, title: doc.data.title },
         await renderCatalogPlaceholders(await doc.data.getText("processed")),
         origin,
       ),

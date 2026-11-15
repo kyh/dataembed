@@ -43,7 +43,6 @@
     "fumadocs-core": "^16.17.8",
     "fumadocs-mdx": "^15.4.10",
     "fumadocs-ui": "^16.17.8",
-    "github-slugger": "^2.0.0",
     "lucide-react": "catalog:",
     "motion": "catalog:",
     "next": "catalog:",

@@ -2,7 +2,6 @@ import { siteConfig } from "@/lib/site-config";
 
 import { absoluteUrl } from "./markdown";
 import { siteSummary } from "./site-overview";
-import type { ProsePage } from "./site-pages";
 
 /** `undefined` because `JSON.stringify` drops it: that's how an optional field is left out. */
 type JsonLdValue =
@@ -96,8 +95,15 @@ export const HOME_GRAPH = {
   "@graph": [ORGANIZATION, WEBSITE, SOFTWARE_APPLICATION],
 } satisfies JsonLdNode;
 
-export const buildProsePageGraph = (page: ProsePage) => {
-  const url = absoluteUrl(page.path, siteConfig.url);
+interface ProsePageInput {
+  title: string;
+  description: string;
+  url: string;
+  schemaType: "AboutPage" | "ContactPage" | "WebPage";
+}
+
+export const buildProsePageGraph = (page: ProsePageInput) => {
+  const url = absoluteUrl(page.url, siteConfig.url);
   return {
     "@context": "https://schema.org",
     "@graph": [

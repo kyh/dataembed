@@ -1,8 +1,7 @@
-import { aboutPage } from "@/lib/agent/site-pages";
 import { ProsePageView, prosePageMetadata } from "../_components/prose-page";
 
-export const metadata = prosePageMetadata(aboutPage);
+export const metadata = prosePageMetadata("/about");
 
-const Page = () => <ProsePageView page={aboutPage} />;
+const Page = () => <ProsePageView path="/about" />;
 
 export default Page;
