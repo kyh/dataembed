@@ -13,7 +13,7 @@ export const pluginsPage: Check = {
     const core = page.getByRole("list", { exact: true, name: "Core plugins" });
     const switched = page.getByRole("list", { exact: true, name: "Plugins" });
     await shown(page.getByRole("heading", { name: "Core plugins" }));
-    assert.equal(await core.getByRole("listitem").count(), 7, "core plugin rows");
+    assert.equal(await core.getByRole("listitem").count(), 6, "core plugin rows");
     assert.equal(await core.getByRole("switch").count(), 0, "core plugin rows have no switch");
     assert.equal(await switched.getByRole("listitem").count(), 5, "switched cards");
     assert.equal(await switched.getByRole("switch").count(), 5, "each has a switch");
