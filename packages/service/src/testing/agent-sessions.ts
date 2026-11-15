@@ -39,7 +39,7 @@ export const agentSessionRow = async (id: string) => {
 };
 
 /** Holds what a call leaves for after its response until the test runs it with `afterResponse`. */
-export const deferredRuntime = (platform: AgentPlatform) => {
+const deferredRuntime = (platform: AgentPlatform) => {
   const queued: (() => Promise<void>)[] = [];
   const runtime: AgentRuntime = {
     background: (task) => {

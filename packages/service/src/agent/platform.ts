@@ -24,14 +24,10 @@ export interface AgentMessage {
   pageContext?: JsonObject;
 }
 
+/** A stream follows until the session ends, however many of eve's responses that takes. */
 interface AgentStreamOptions {
   /** The first line to read; negative counts back from the tail. */
   startIndex?: number;
-  /**
-   * False reads what is recorded and stops; true (the default) follows until the session ends,
-   * however many of eve's responses that takes.
-   */
-  follow?: boolean;
   signal?: AbortSignal;
 }
 
@@ -186,19 +182,6 @@ const createdSchema = z.object({ deliveryId: z.string().min(1), sessionId: z.str
  */
 const STREAM_RECONNECT: ReconnectOptions = { retryableStatuses: [425, 500, 502, 503, 504] };
 
-/**
- * A bounded read runs where a caller waits, so it gives up after three tries where a following
- * read keeps on: an open that fails is tried three times, and so is a read that disconnects or
- * stalls (eve waits half a minute for a line), each with eve's own short pauses; a lease's end is
- * neither. Its caller bounds the whole of it with a signal.
- */
-const BOUNDED_READ_RECONNECT: ReconnectOptions = {
-  ...STREAM_RECONNECT,
-  baseDelayMs: 100,
-  maxAttempts: 3,
-  maxDelayMs: 200,
-};
-
 const pageContextOf = ({ pageContext }: AgentMessage) =>
   pageContext === undefined || Object.keys(pageContext).length === 0
     ? {}
@@ -249,16 +232,11 @@ export const deploymentAgentPlatform = (): AgentPlatform => ({
       return deliveryId;
     }),
 
-  stream: (caller, sessionId, { follow = true, signal, startIndex = 0 } = {}) => ({
+  stream: (caller, sessionId, { signal, startIndex = 0 } = {}) => ({
     [Symbol.asyncIterator]: async function* events() {
       const session = clientFor(caller, sessionId).sessions.attach(sessionId);
       try {
-        yield* session.stream({
-          follow,
-          reconnect: follow ? STREAM_RECONNECT : BOUNDED_READ_RECONNECT,
-          signal,
-          startIndex,
-        });
+        yield* session.stream({ reconnect: STREAM_RECONNECT, signal, startIndex });
       } catch (error) {
         throw platformError(error);
       }

@@ -2,7 +2,7 @@
 // one: a create is keyed by its operationId, so a retry answers the same session and delivery; a
 // message is answered with the delivery id its turn records it as consumed under; a recorded line and
 // its facts never move, and a progress record takes a line of its own; a stream reads from its start
-// line and, following, waits until the session ends (the minute's lease eve gives each response is
+// line and waits until the session ends (the minute's lease eve gives each response is
 // the real platform's to renew: `platform.test.ts`); an ended session takes nothing more, but is
 // still read. Each fact goes to the hook as eve's `*` hook gets it, after its line is saved.
 import { randomBytes } from "node:crypto";
@@ -307,7 +307,7 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
     sessionFor: (agentSessionId, eveSessionNumber) =>
       byOperation.get(eveOperationId(agentSessionId, eveSessionNumber))?.sessionId,
 
-    stream: (_caller, sessionId, { follow = true, signal, startIndex = 0 } = {}) => ({
+    stream: (_caller, sessionId, { signal, startIndex = 0 } = {}) => ({
       [Symbol.asyncIterator]: async function* events() {
         failing();
         const partway = failingPartway();
@@ -331,7 +331,7 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
               next += 1;
               yielded += 1;
               yield event;
-            } else if (!follow || state.ended || signal?.aborted) {
+            } else if (state.ended || signal?.aborted) {
               return;
             } else {
               await arrived.promise;

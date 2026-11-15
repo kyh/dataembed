@@ -36,6 +36,9 @@ const read = async (events: AsyncIterable<AgentStreamEvent>, count = Infinity) =
   return seen;
 };
 
+/** An aborted stream stops at the tail: it reads what is recorded so far. */
+const recorded = (startIndex = 0) => ({ signal: AbortSignal.abort(), startIndex });
+
 describe("the fake eve platform", () => {
   test("a create is keyed by its caller's numbered session, so a retry answers the same one", async () => {
     const platform = createFakeAgentPlatform();
@@ -77,16 +80,13 @@ describe("the fake eve platform", () => {
     ]);
     await platform.cancel(caller, session);
     await platform.send(caller, session, { text: "Hello" });
-    assert.deepEqual(
-      await read(platform.stream(caller, session, { follow: false, startIndex: 3 })),
-      [
-        "3.0 turn.settled",
-        "4.0 turn.started",
-        "4.1 delivery.consumed",
-        "5.0 content.completed",
-        "6.0 turn.settled",
-      ],
-    );
+    assert.deepEqual(await read(platform.stream(caller, session, recorded(3))), [
+      "3.0 turn.settled",
+      "4.0 turn.started",
+      "4.1 delivery.consumed",
+      "5.0 content.completed",
+      "6.0 turn.settled",
+    ]);
     assert.equal(platform.session(session).cancels, 1);
   });
 
@@ -108,9 +108,7 @@ describe("the fake eve platform", () => {
       "3.0 content.completed",
       "4.0 session.ended",
     ]);
-    assert.deepEqual(await read(platform.stream(caller, session, { follow: true }), 1), [
-      "0.0 session.started",
-    ]);
+    assert.deepEqual(await read(platform.stream(caller, session), 1), ["0.0 session.started"]);
   });
 
   test("an abort ends a stream that is following", async () => {
@@ -178,13 +176,13 @@ describe("the fake eve platform", () => {
     await platform.send(caller, sessionId, { text: "Again" });
     const seen: string[] = [];
     const reading = (async () => {
-      for await (const event of platform.stream(caller, sessionId, { follow: false })) {
+      for await (const event of platform.stream(caller, sessionId, recorded())) {
         seen.push(event.type);
       }
     })();
     assert.equal(await failureOf(reading), "unavailable");
     assert.deepEqual(seen, ["session.started", "turn.started"]);
-    const whole = await read(platform.stream(caller, sessionId, { follow: false }));
+    const whole = await read(platform.stream(caller, sessionId, recorded()));
     assert.equal(whole.length, 4, "the stream after it reads whole");
   });
 });

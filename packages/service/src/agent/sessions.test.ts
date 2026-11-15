@@ -11,11 +11,11 @@ import { user } from "@repo/db/drizzle-schema-auth";
 
 import { authenticateApiKey } from "../api-keys/api-key-auth";
 import { setPluginEnabled } from "../plugins/runtime";
-import { agentSessionRow, deferredRuntime, fakeEveRuntime } from "../testing/agent-sessions";
+import { agentSessionRow, fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode, violatesCheck } from "../testing/errors";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
-import { createFakeAgentPlatform, eveAuthOf, replyLines } from "../testing/fake-agent-platform";
+import { eveAuthOf, replyLines } from "../testing/fake-agent-platform";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
@@ -221,38 +221,6 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       "person: Second",
       "agent: You said: Second",
     ]);
-  });
-
-  test("what an ended eve session recorded unseen is archived before the next starts", async () => {
-    const unhooked = createFakeAgentPlatform();
-    unhooked.respond((message, turnId) => replyLines(`Unseen: ${message.text}`, turnId));
-    const quiet = deferredRuntime(unhooked).runtime;
-    const { thread } = await startThread(quiet, fixture.workspace, { message: "First" });
-    const row = await agentSessionRow(thread.id);
-    assert.ok(row?.eveSessionId);
-    assert.deepEqual(await historyText(row.id), []);
-    await unhooked.expire(row.eveSessionId);
-    await sendThreadMessage(quiet, fixture.workspace, { message: "Second", thread: row.id });
-    assert.deepEqual(await historyText(row.id), ["person: First", "agent: Unseen: First"]);
-  });
-
-  test("a read of an ended eve session that fails partway still archives what it read, and the next starts", async (t) => {
-    const logged = t.mock.method(console, "error", () => null);
-    const unhooked = createFakeAgentPlatform();
-    unhooked.respond((message, turnId) => replyLines(`Unseen: ${message.text}`, turnId));
-    const quiet = deferredRuntime(unhooked).runtime;
-    const { thread } = await startThread(quiet, fixture.workspace, { message: "First" });
-    const row = await agentSessionRow(thread.id);
-    assert.ok(row?.eveSessionId);
-    await unhooked.expire(row.eveSessionId);
-    unhooked.failNext("unavailable", { afterEvents: 3 });
-    const second = await sendThreadMessage(quiet, fixture.workspace, {
-      message: "Second",
-      thread: row.id,
-    });
-    assert.match(second.messageId, /^2:/u, "the next session took the message");
-    assert.deepEqual(await historyText(row.id), ["person: First"], "what came before the failure");
-    assert.equal(logged.mock.callCount(), 1, "the read that failed is logged");
   });
 
   test("two messages racing to an ended eve session both reach the one next session", async () => {

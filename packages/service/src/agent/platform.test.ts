@@ -204,7 +204,7 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
     t.mock.restoreAll();
     stubEve(t, () => Response.json({ error: "Not yours." }, { status: 403 }));
     const reading = (async () => {
-      for await (const _event of platform.stream(caller, "sess_1", { follow: false })) {
+      for await (const _event of platform.stream(caller, "sess_1")) {
         assert.fail("a refused stream yielded an event");
       }
     })();
@@ -241,13 +241,6 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
     );
     assert.deepEqual(await read(platform.stream(caller, "sess_1")), ["0.0 session.started"]);
     assert.equal(faltering.length, 2);
-    t.mock.restoreAll();
-    const bounded = stubEve(t, () =>
-      Response.json({ error: "Session stream unavailable." }, { status: 503 }),
-    );
-    const failedOnce = await failureOf(read(platform.stream(caller, "sess_1", { follow: false })));
-    assert.equal(failedOnce.failure, "unavailable");
-    assert.equal(bounded.length, 3, "a bounded read's open is tried three times, quickly");
     t.mock.restoreAll();
     const gone = [
       Response.json({ error: "Session not found." }, { status: 404 }),

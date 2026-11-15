@@ -21,7 +21,6 @@ import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { requireCaller, requireRuntime } from "./runtime";
 import { sessionPluginOff } from "./session-principal";
 import { markRotated } from "./session-state";
-import { archiveEveSession } from "./thread-archive";
 import { threadEntityId } from "./thread-events";
 
 const MAX_TITLE_CHARS = 80;
@@ -97,20 +96,6 @@ export const startThread = async (
   return toSent(started);
 };
 
-/** What the ended session recorded that its hooks didn't: a stranded one is still readable. */
-const archiveLeft = async (platform: AgentPlatform, row: AgentSessionRow, eveSessionId: string) => {
-  try {
-    await archiveEveSession(platform, requireCaller(row), eveSessionId);
-  } catch (error) {
-    if (!isSessionEnded(error)) {
-      console.error(
-        `[agent] couldn't archive thread ${row.id}'s eve session ${eveSessionId}`,
-        error,
-      );
-    }
-  }
-};
-
 /**
  * One message at a time starts a thread's next eve session: eve answers a repeated create with the
  * session it made, without that message, and creates that race may even get different ids. The
@@ -126,9 +111,6 @@ const rotate = (platform: AgentPlatform, ended: AgentSessionRow, message: AgentM
     if (row.eveSessionNumber !== ended.eveSessionNumber && row.eveSessionId !== null) {
       const deliveryId = await platform.send(requireCaller(row), row.eveSessionId, message);
       return { deliveryId, row };
-    }
-    if (row.eveSessionId !== null) {
-      await archiveLeft(platform, row, row.eveSessionId);
     }
     const next = { ...row, eveSessionNumber: row.eveSessionNumber + 1 };
     const { deliveryId, sessionId } = await platform.createSession(requireCaller(next), message);
