@@ -88,11 +88,11 @@ export const api = (person: Person): ContractClient =>
             if (!(error instanceof ORPCError)) {
               throw error;
             }
-            const answered = JSON.stringify(error.data ?? null);
+            const data = error.data === undefined ? "" : ` ${JSON.stringify(error.data)}`;
             throw new ORPCError(error.code, {
               cause: error,
               data: error.data,
-              message: `${person.email} ${path.join("/")}: ${error.code} ${error.message} ${answered}`,
+              message: `${person.email} ${path.join("/")}: ${error.code} ${error.message}${data}`,
             });
           }
         },
