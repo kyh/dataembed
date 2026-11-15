@@ -95,7 +95,7 @@ const longPartsOf = (
       shortened.push("description");
     }
   }
-  const { ai, options, plugin } = attribute.config;
+  const { ai, options } = attribute.config;
   if (ai) {
     parts.aiPrompt = short ? truncate(ai.prompt, TEXT_LIMIT) : ai.prompt;
     if (parts.aiPrompt !== ai.prompt) {
@@ -107,14 +107,6 @@ const longPartsOf = (
     parts.options = told.map(selectOptionText);
     if (told.length < options.length) {
       shortened.push("options");
-    }
-  }
-  if (plugin) {
-    const text = JSON.stringify(plugin);
-    const cutShort = short && text.length > TEXT_LIMIT;
-    parts.config = cutShort ? truncate(text, TEXT_LIMIT) : plugin;
-    if (cutShort) {
-      shortened.push("config");
     }
   }
   if (shortened.length > 0) {

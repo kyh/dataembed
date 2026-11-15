@@ -1,29 +1,29 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { AttributeConfig, CoreAttributeType } from "@repo/contract/crm/attribute-schema";
+import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
 import { attributeConfigSchema, CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { FieldTypeServerBinding } from "./values";
 import { SERVER_BINDINGS } from "./values";
 
-const bindingOf = (type: CoreAttributeType): FieldTypeServerBinding => SERVER_BINDINGS[type];
+const bindingOf = (type: AttributeType): FieldTypeServerBinding => SERVER_BINDINGS[type];
 
 /** What a core type stores for a written value, or the refusal's message. */
-const parse = (type: CoreAttributeType, value: JsonValue, config: AttributeConfig = {}) => {
+const parse = (type: AttributeType, value: JsonValue, config: AttributeConfig = {}) => {
   const schema = bindingOf(type).value?.(config);
   assert.ok(schema, `${type} validates its values`);
   const parsed = schema.safeParse(value);
   return parsed.success ? { stored: parsed.data } : { refused: parsed.error.issues[0]?.message };
 };
 
-const stored = (type: CoreAttributeType, value: JsonValue, config: AttributeConfig = {}) => {
+const stored = (type: AttributeType, value: JsonValue, config: AttributeConfig = {}) => {
   const result = parse(type, value, config);
   assert.ok("stored" in result, `${type} takes ${JSON.stringify(value)}: ${result.refused}`);
   return result.stored;
 };
 
-const refused = (type: CoreAttributeType, value: JsonValue, config: AttributeConfig = {}) => {
+const refused = (type: AttributeType, value: JsonValue, config: AttributeConfig = {}) => {
   const result = parse(type, value, config);
   assert.ok("refused" in result, `${type} refuses ${JSON.stringify(value)}`);
   return result.refused;
@@ -69,7 +69,7 @@ describe("values", () => {
 });
 
 /** A config as the type normalizes it; null for a type that takes none (the default drops it). */
-const normalize = (type: CoreAttributeType, config: AttributeConfig) =>
+const normalize = (type: AttributeType, config: AttributeConfig) =>
   bindingOf(type).config?.safeParse(attributeConfigSchema.parse(config)) ?? null;
 
 describe("config", () => {

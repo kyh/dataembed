@@ -345,7 +345,7 @@ describe("approvalGroups", () => {
     }
     const [config] = rowsOf(
       {
-        config: { options: [{ color_name: "red" }], plugin: data },
+        config: { options: [{ color_name: "red" }] },
       },
       "attributes_update",
     );
@@ -360,16 +360,6 @@ describe("approvalGroups", () => {
             },
           ],
           kind: "list",
-        },
-      ],
-      [
-        "Plugin",
-        {
-          fields: [
-            { key: "gone", label: "gone", value: shownNone("(null)") },
-            { key: "max_results", label: "max_results", value: shownAs("5") },
-          ],
-          kind: "fields",
         },
       ],
     ]);

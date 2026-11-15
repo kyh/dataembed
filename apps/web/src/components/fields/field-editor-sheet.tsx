@@ -28,6 +28,7 @@ import type {
   Attribute,
   AttributeConfigInput,
   AttributeConfigPatch,
+  AttributeType,
 } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { updateAttributeInput } from "@repo/contract/object/object-schema";
@@ -319,7 +320,7 @@ export const FieldEditorSheet = ({
 interface NewFieldDraft {
   label: string;
   name: string;
-  type: string;
+  type: AttributeType;
 }
 
 const NEW_FIELD: NewFieldDraft = { label: "", name: "", type: "text" };

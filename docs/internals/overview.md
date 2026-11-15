@@ -34,7 +34,7 @@ packages/bundled-plugins/  the composition root: every first-party plugin's entr
 packages/ui/               shadcn base-vega primitives, AI components, the TanStack form kit
 packages/datagrid/         the vendored tablecn data grid
 packages/lint/             the repo's own oxlint rules, loaded by `oxlint.config.ts`
-plugins/*                  the first-party plugins
+plugins/*                  the first-party plugins, and core-fields: core's field types, a library with no manifest
 ```
 
 Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`, `plugins/*`,

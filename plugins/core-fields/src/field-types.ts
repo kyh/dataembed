@@ -1,6 +1,6 @@
 // Field types are a closed set, core's alone: the ids are stored in `attribute.type`, so they never
 // change, and CORE_ATTRIBUTE_TYPES's order is the field picker's.
-import type { CoreAttributeType, FilterVariant } from "@repo/contract/crm/attribute-schema";
+import type { AttributeType, FilterVariant } from "@repo/contract/crm/attribute-schema";
 import type { DdlColumnType } from "@repo/contract/crm/field-type-schema";
 import type { IconName } from "@repo/contract/icon";
 
@@ -127,4 +127,4 @@ export const FIELD_TYPES = {
     label: "URL",
     storage: { column: "text" },
   },
-} as const satisfies Record<CoreAttributeType, FieldTypeDeclaration>;
+} as const satisfies Record<AttributeType, FieldTypeDeclaration>;

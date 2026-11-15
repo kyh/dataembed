@@ -64,7 +64,7 @@ describe("agent catalog", () => {
     assert.deepEqual(toolNamed("plugins_update_settings").freeForm, ["settings"]);
     assert.deepEqual(toolNamed("plugins_run_action").freeForm, ["input"]);
     assert.deepEqual(toolNamed("views_update").freeForm, ["options"]);
-    assert.deepEqual(toolNamed("attributes_update").freeForm, ["config.plugin"]);
+    assert.deepEqual(toolNamed("attributes_update").freeForm, []);
     assert.deepEqual(toolNamed("workspace_rename").freeForm, []);
   });
 

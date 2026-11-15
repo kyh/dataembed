@@ -9,6 +9,7 @@ import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import type { BundledId, InAppPluginId } from "@repo/bundled-plugins/manifests";
 import { attributeRefFields } from "@repo/contract/crm/attribute-ref";
 import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
+import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 import type { ViewTypeSpec } from "@repo/contract/crm/view-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import type { ActionFormProps, PluginAppDefinition } from "@repo/plugin-sdk/app";
@@ -42,7 +43,7 @@ export const PLUGIN_APPS = { ...BUNDLED_APPS, ...IN_APP_APPS } satisfies Record<
 export interface ClientFieldType {
   binding: FieldTypeAppBinding;
   declaration: FieldTypeDeclaration;
-  type: string;
+  type: AttributeType;
 }
 
 export interface ClientViewType {
@@ -136,7 +137,9 @@ const fieldTypes = CORE_ATTRIBUTE_TYPES.map((type): ClientFieldType => ({
   declaration: FIELD_TYPES[type],
   type,
 }));
-const fieldTypeOf = new Map(fieldTypes.map((fieldType) => [fieldType.type, fieldType]));
+const fieldTypeOf = new Map<string, ClientFieldType>(
+  fieldTypes.map((fieldType) => [fieldType.type, fieldType]),
+);
 
 /**
  * Never throws: a module-scope throw would fail every page's hydration. Each `load` binding's

@@ -2,7 +2,7 @@
 // import read as people mean them.
 import { z } from "zod";
 
-import type { AttributeConfig, CoreAttributeType } from "@repo/contract/crm/attribute-schema";
+import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_RATING_MAX, selectOptionList } from "@repo/contract/crm/select-options";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { isCalendarDate, jsonValueSchema } from "@repo/contract/crm/value-schema";
@@ -157,4 +157,4 @@ export const SERVER_BINDINGS = {
   text: { blankIsValue: true, value: () => textSchema },
   timestamp: { value: () => timestampSchema },
   url: { value: () => urlSchema },
-} satisfies Record<CoreAttributeType, FieldTypeServerBinding>;
+} satisfies Record<AttributeType, FieldTypeServerBinding>;

@@ -1,8 +1,6 @@
 import { z } from "zod";
 
-import { qualifiedIdSchema } from "../plugin/type-id";
 import { objectRefSchema } from "./ref-schema";
-import { jsonObjectSchema } from "./value-schema";
 
 export const CORE_ATTRIBUTE_TYPES = [
   "text",
@@ -22,10 +20,7 @@ export const CORE_ATTRIBUTE_TYPES = [
   "json",
 ] as const;
 
-const coreAttributeTypeSchema = z.enum(CORE_ATTRIBUTE_TYPES);
-export type CoreAttributeType = z.infer<typeof coreAttributeTypeSchema>;
-
-export const attributeTypeSchema = z.union([coreAttributeTypeSchema, qualifiedIdSchema]);
+export const attributeTypeSchema = z.enum(CORE_ATTRIBUTE_TYPES);
 export type AttributeType = z.infer<typeof attributeTypeSchema>;
 
 export const selectOptionColorSchema = z.enum([
@@ -107,9 +102,6 @@ const attributeConfigParts = {
   /** Default 5. */
   max: z.number(RATING_MAX).int(RATING_MAX).min(1, RATING_MAX).max(10, RATING_MAX).optional(),
   options: z.array(selectOptionSchema).max(200).optional(),
-  plugin: jsonObjectSchema
-    .optional()
-    .describe("A plugin field type's own config (none takes one yet)"),
 };
 
 /** One flat object of optional parts keeps it a closed type at the boundary. */

@@ -115,7 +115,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   };
 
   const noteTo = (object: string) => ({
-    columns: [{ name: "note", type: "text" }],
+    columns: [{ name: "note", type: "text" as const }],
     target: { kind: "object" as const, object },
     workspace: workspace(),
   });
