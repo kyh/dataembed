@@ -23,12 +23,6 @@ export const apiKeySchema = z.discriminatedUnion("status", [
   z.object({ ...keyFields, expiresAt, status: z.literal("active") }),
   z.object({
     ...keyFields,
-    expiresAt,
-    reason: z.literal("creator_suspended").describe("It acts again once the suspension ends"),
-    status: z.literal("paused"),
-  }),
-  z.object({
-    ...keyFields,
     reason: z.literal("creator_left").describe("It never acts again"),
     status: z.literal("dead"),
   }),
@@ -36,28 +30,6 @@ export const apiKeySchema = z.discriminatedUnion("status", [
   z.object({ ...keyFields, revokedAt: z.string(), status: z.literal("revoked") }),
 ]);
 export type ApiKey = z.infer<typeof apiKeySchema>;
-export type ApiKeyStatus = ApiKey["status"];
-
-/**
- * Active, or paused until its creator's suspension ends: it counts toward the limit, wins a name,
- * and revoking it changes something. The rest never act again.
- */
-export const isLiveKey = (status: ApiKeyStatus): boolean => {
-  switch (status) {
-    case "active":
-    case "paused": {
-      return true;
-    }
-    case "dead":
-    case "expired":
-    case "revoked": {
-      return false;
-    }
-    default: {
-      return status satisfies never;
-    }
-  }
-};
 
 export const createdApiKeySchema = z.object({ apiKey: apiKeySchema, token: z.string() });
 export type CreatedApiKey = z.infer<typeof createdApiKeySchema>;

@@ -1,5 +1,5 @@
-// Read afresh each time it acts, like an API key: the session is live, its person still a member
-// and not suspended, its plugin on. It acts with that person's role now.
+// Read afresh each time it acts, like an API key: the session is live, its person still a member,
+// its plugin on. It acts with that person's role now.
 import type { BundledId } from "@repo/bundled-plugins/manifests";
 import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import { agentSessionPrincipalSchema } from "@repo/contract/agent/agent-schema";
@@ -65,7 +65,7 @@ export const agentSessionPrincipal = async (
   if (acting.data.userId !== userId) {
     return refuse("This agent session has ended.");
   }
-  const person = grantorStanding("agent", grantor, new Date());
+  const person = grantorStanding("agent", grantor);
   if (person.kind !== "member") {
     return refuse(person.message);
   }

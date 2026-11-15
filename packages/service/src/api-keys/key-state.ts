@@ -1,7 +1,7 @@
 // What a key can do now. Its status is derived on every read, never stored: it depends on the clock
 // and on its creator's standing through the membership it was made with. A rejoin makes a new
-// member.id, so a key from before stays dead; a ban only pauses it, since it can be lifted. A key is
-// the plugin's `apikey` row with ours (`api_key_issuer`): one without ours is no key of ours.
+// member.id, so a key from before stays dead. A key is the plugin's `apikey` row with ours
+// (`api_key_issuer`): one without ours is no key of ours.
 import type { Scope } from "@repo/contract/access";
 import type { ApiKey } from "@repo/contract/ai/ai-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
@@ -19,7 +19,6 @@ export const EXPIRED_REFUSAL = "This API key has expired.";
 /** Every status but active carries why the key is refused when presented. */
 export type KeyState =
   | { acting: { creatorId: string; creatorRole: MemberRole; scope: Scope }; status: "active" }
-  | { reason: "creator_suspended"; refusal: string; status: "paused" }
   | { reason: "creator_left"; refusal: string; status: "dead" }
   | { expiresAt: Date; refusal: string; status: "expired" }
   | { refusal: string; revokedAt: Date; status: "revoked" };
@@ -83,7 +82,7 @@ export interface StatedKey {
   state: KeyState;
 }
 
-/** First match wins: revoked, expired, its creator gone, its creator suspended. */
+/** First match wins: revoked, expired, its creator gone. */
 export const keyStateOf = ({ creator, issuer, key }: KeyRow, now: Date): KeyState => {
   if (issuer.revokedAt !== null) {
     return { refusal: REVOKED_REFUSAL, revokedAt: issuer.revokedAt, status: "revoked" };
@@ -91,13 +90,10 @@ export const keyStateOf = ({ creator, issuer, key }: KeyRow, now: Date): KeyStat
   if (key.expiresAt !== null && key.expiresAt <= now) {
     return { expiresAt: key.expiresAt, refusal: EXPIRED_REFUSAL, status: "expired" };
   }
-  const standing = grantorStanding("api_key", creator, now);
+  const standing = grantorStanding("api_key", creator);
   switch (standing.kind) {
     case "left": {
       return { reason: "creator_left", refusal: standing.message, status: "dead" };
-    }
-    case "suspended": {
-      return { reason: "creator_suspended", refusal: standing.message, status: "paused" };
     }
     case "member": {
       return {
@@ -127,9 +123,6 @@ const toApiKey = ({ creator, issuer, key }: KeyRow, state: KeyState): ApiKey => 
   switch (state.status) {
     case "active": {
       return { ...fields, expiresAt, status: "active" };
-    }
-    case "paused": {
-      return { ...fields, expiresAt, reason: state.reason, status: "paused" };
     }
     case "dead": {
       return { ...fields, reason: state.reason, status: "dead" };

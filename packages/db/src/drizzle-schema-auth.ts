@@ -16,9 +16,6 @@ import {
 // PostgREST's anon key could read sessions, OAuth tokens and password hashes.
 
 export const user = pgTable.withRLS("user", {
-  banExpires: timestamp("ban_expires"),
-  banReason: text("ban_reason"),
-  banned: boolean("banned"),
   createdAt: timestamp("created_at")
     .$defaultFn(() => new Date())
     .notNull(),
@@ -29,7 +26,6 @@ export const user = pgTable.withRLS("user", {
   id: text("id").primaryKey(),
   image: text("image"),
   name: text("name").notNull(),
-  role: text("role"),
   updatedAt: timestamp("updated_at")
     .$defaultFn(() => new Date())
     .notNull(),
@@ -52,7 +48,6 @@ export const session = pgTable.withRLS(
     createdAt: timestamp("created_at").notNull(),
     expiresAt: timestamp("expires_at").notNull(),
     id: text("id").primaryKey(),
-    impersonatedBy: text("impersonated_by"),
     ipAddress: text("ip_address"),
     token: text("token").notNull().unique(),
     updatedAt: timestamp("updated_at").notNull(),

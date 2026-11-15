@@ -114,10 +114,10 @@ The context holds the actor, the acted-for person, their role now, and a scope: 
 capped by the role's ceiling (members write, owners and admins admin).
 `workspace/procedure-access.ts` checks callers, role, then scope, each refusal saying what fixes
 it. Last, `holdForApproval` holds an irreversible call by anything but a session (see Approvals).
-A credential acts only while its person stands (`workspace/standing.ts`): a suspension pauses it,
-leaving ends it. A key is better-auth's api-key plugin's, on an instance never mounted
-(`auth/api-keys.ts`), so only `apiKeys.*` makes, lists and revokes one; `api_key_issuer` holds what
-the plugin can't: its scope, the membership it was made with and who issued it. Its status is
+A credential acts only while its person stands (`workspace/standing.ts`): leaving ends it. A key
+is better-auth's api-key plugin's, on an instance never mounted (`auth/api-keys.ts`), so only
+`apiKeys.*` makes, lists and revokes one; `api_key_issuer` holds what the plugin can't: its scope,
+the membership it was made with and who issued it. Its status is
 derived on every read (`api-keys/key-state.ts`), through that membership, so it stays dead after a
 rejoin. Who may change whose
 role, remove whom and leave is `crm/team-rules.ts`, which the members read and the writes share.

@@ -325,12 +325,12 @@ describe("the live-key limit", { skip: dbSuiteSkip }, () => {
   };
 
   // The plugin deletes expired keys as it makes or checks one, so each one here lapses only after.
-  test("only active and paused keys count, and a name finds the live one", async () => {
+  test("only active keys count, and a name finds the active one", async () => {
     const live = await insertKeys(49, "Filler");
     const zapier = await makeKey(fixture.workspace, "zapier", "read");
     await assert.rejects(makeKey(fixture.workspace, "One more", "read"), {
       code: "BAD_REQUEST",
-      message: "A workspace can have at most 50 active or paused API keys. Revoke one first.",
+      message: "A workspace can have at most 50 active API keys. Revoke one first.",
     });
 
     const [lapsed] = live;

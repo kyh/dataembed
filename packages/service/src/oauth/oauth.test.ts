@@ -13,7 +13,6 @@ import {
   oauthAccessToken,
   oauthConsent,
   rateLimit,
-  user,
   verification,
 } from "@repo/db/drizzle-schema-auth";
 import { call, getRouter, Procedure } from "@orpc/server";
@@ -530,12 +529,6 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const restored = await toolNames(tokens.access_token);
     assert.ok(restored.includes("workspace_invite"));
     assert.equal(restored.includes("workspace_delete"), false, "an owner's only");
-
-    // Banned: refused while it lasts.
-    await db.update(user).set({ banned: true }).where(eq(user.id, adminPerson.id));
-    assert.equal(await works(tokens.access_token), false);
-    await db.update(user).set({ banned: false }).where(eq(user.id, adminPerson.id));
-    assert.equal(await works(tokens.access_token), true);
 
     // A token for another resource doesn't work here.
     await db
