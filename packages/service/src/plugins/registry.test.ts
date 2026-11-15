@@ -82,7 +82,7 @@ describe("plugin load errors", () => {
     const listed = testManifest("zz-listed", {});
     const other = testManifest("zz-listed", {});
     refuses("invalid_manifest", () =>
-      registryWith([{ manifest: listed, server: definePluginServer(other, () => null) }]),
+      registryWith([{ manifest: listed, server: definePluginServer(other, {}) }]),
     );
     refuses("invalid_manifest", () => createPluginRegistry([listed], {}));
   });
@@ -144,32 +144,12 @@ describe("plugin load errors", () => {
     );
   });
 
-  test("duplicate_id: a plugin listed twice, a full id twice, a bind twice, an action twice", () => {
+  test("duplicate_id: a plugin listed twice", () => {
     const plain = testManifest("zz-plain", {});
     refuses("duplicate_id", () => registryWith([{ manifest: plain }, { manifest: plain }]));
-    const typed = testManifest("zz-typed", { samples: [sample] });
-    const bindTwice = definePluginServer(typed, (api) => {
-      api.samples.bind("sales", { sql: "" });
-      api.samples.bind("sales", { sql: "" });
-    });
-    refuses("duplicate_id", () => registryWith([{ manifest: typed, server: bindTwice }]));
-    const action = {
-      description: "Does nothing.",
-      execute: () => Promise.resolve({ kind: "result" as const }),
-      icon: "box" as const,
-      id: "noop",
-      input: z.object({}),
-      target: "workspace" as const,
-      title: "Noop",
-    };
-    const twice = definePluginServer(plain, (api) => {
-      api.actions.register(action);
-      api.actions.register(action);
-    });
-    refuses("duplicate_id", () => registryWith([{ manifest: plain, server: twice }]));
   });
 
-  test("unbound_contribution: a declared sample no server binds", () => {
+  test("unbound_contribution: a declared sample of a plugin listed with no server entry", () => {
     refuses("unbound_contribution", () =>
       registryWith([
         {
@@ -187,7 +167,7 @@ describe("plugin load errors", () => {
       registryWith([
         {
           manifest,
-          server: definePluginServer(manifest, (api) => api.samples.bind("sales", binding)),
+          server: definePluginServer(manifest, { samples: { sales: binding } }),
         },
       ]);
     assert.doesNotThrow(() => bound({ fields: { "deals.amount": { type: "currency" } }, sql: "" }));
@@ -196,17 +176,6 @@ describe("plugin load errors", () => {
     refuses("bad_sample", () =>
       bound({ sql: "", views: [{ name: "Gantt", table: "deals", type: "zz-sample/gantt" }] }),
     );
-  });
-
-  test("undeclared_binding: a bind of an id the manifest doesn't declare", () => {
-    const listed = testManifest("zz-undeclared", { samples: [sample] });
-    const binding = testManifest("zz-undeclared", { samples: [{ ...sample, id: "pipeline" }] });
-    // The listed manifest, with a setup typed against one declaring another sample.
-    const server = {
-      manifest: listed,
-      setup: definePluginServer(binding, (api) => api.samples.bind("pipeline", { sql: "" })).setup,
-    };
-    refuses("undeclared_binding", () => registryWith([{ manifest: listed, server }]));
   });
 
   test("unknown_field_type: a `when` or a reference naming no registered type", () => {

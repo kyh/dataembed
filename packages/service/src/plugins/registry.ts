@@ -1,7 +1,7 @@
 // Nothing is installed at runtime: bundled plugins are compiled in and enabled per workspace. A
-// setup runs once against a collecting API, and what the compiler can't see is validated strictly.
-// Actions are stored with their generics erased behind closures that parse JSON with the plugin's
-// own schemas; `isTargetOf` is the one place an action's target kind is erased and checked back.
+// server entry is data typed against its manifest, so a missing or extra binding doesn't compile;
+// what the compiler can't see is validated strictly. Actions are stored behind closures that parse
+// JSON with the plugin's own schemas and check the target kind `definePluginServer` erased.
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
 import type { AttributeRefField } from "@repo/contract/crm/attribute-ref";
@@ -28,10 +28,8 @@ import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 import type {
   ActionOutcome,
   PluginContext,
-  PluginServerApi,
   PluginServerDefinition,
   ResolvedTarget,
-  ResolvedTargetOf,
 } from "@repo/plugin-sdk/server";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
@@ -78,7 +76,7 @@ export interface RegisteredAction {
 
 export interface LoadedPlugin {
   actions: ReadonlyMap<string, RegisteredAction>;
-  instructions: readonly ((args: { ctx: PluginContext }) => Promise<string | null>)[];
+  instructions: ((args: { ctx: PluginContext }) => Promise<string | null>) | null;
   manifest: PluginManifest;
   rank: number;
 }
@@ -100,11 +98,6 @@ const invalidActionInput = (title: string, error: z.ZodError) =>
     },
     message: `Invalid input for "${title}": ${firstIssueText(error)}`,
   });
-
-const isTargetOf = <K extends ActionTargetKind>(
-  kind: K,
-  target: ResolvedTarget,
-): target is ResolvedTargetOf<K> => target.kind === kind;
 
 const loadError = (code: PluginLoadErrorCode, pluginId: string, detail: string) =>
   new PluginLoadError(code, pluginId, detail);
@@ -172,102 +165,50 @@ const checkSettings = (manifest: PluginManifest) => {
 };
 
 interface Collected {
+  definition: PluginServerDefinition | null;
   plugin: LoadedPlugin;
-  samples: Map<string, SampleServerBinding>;
 }
-
-const putUnique = <T>(
-  map: Map<string, T>,
-  pluginId: string,
-  id: string,
-  value: T,
-  what: string,
-) => {
-  if (map.has(id)) {
-    throw loadError("duplicate_id", pluginId, `${what} "${id}" is registered twice`);
-  }
-  map.set(id, value);
-};
 
 const loadPlugin = (
   definition: PluginServerDefinition | null,
   manifest: PluginManifest,
   rank: number,
-): Collected => {
+): LoadedPlugin => {
   const pluginId = manifest.id;
-  const actions = new Map<string, RegisteredAction>();
-  const instructions: LoadedPlugin["instructions"][number][] = [];
-  const samples = new Map<string, SampleServerBinding>();
-
-  const bindDeclared =
-    <B>(
-      kind: ContributionKind,
-      declared: readonly { id: string }[] | undefined,
-      bound: Map<string, B>,
-    ) =>
-    (id: string, binding: B) => {
-      if (!(declared ?? []).some((declaration) => declaration.id === id)) {
-        throw loadError(
-          "undeclared_binding",
-          pluginId,
-          `${kind} "${id}" is bound but not declared`,
-        );
-      }
-      putUnique(bound, pluginId, id, binding, `${kind} binding`);
-    };
-
-  const api: PluginServerApi = {
-    actions: {
-      register: (action) => {
-        putUnique(
-          actions,
-          pluginId,
-          action.id,
-          {
-            description: action.description,
-            icon: action.icon,
-            id: action.id,
-            input: action.input,
-            pluginId,
-            prepare: (input) => {
-              const parsed = action.input.safeParse(input);
-              if (!parsed.success) {
-                throw invalidActionInput(action.title, parsed.error);
-              }
-              return ({ ctx, target }) => {
-                if (!isTargetOf(action.target, target)) {
-                  throw new Error(
-                    `"${action.title}" runs on a ${action.target} target, not a ${target.kind} one.`,
-                  );
-                }
-                return action.execute({ ctx, input: parsed.data, target });
-              };
-            },
-            requires: action.requires ?? [],
-            target: action.target,
-            title: action.title,
-          },
-          "action",
-        );
+  const actions = Object.entries(definition?.actions ?? {}).map(
+    ([id, action]): [string, RegisteredAction] => [
+      id,
+      {
+        description: action.description,
+        icon: action.icon,
+        id,
+        input: action.input,
+        pluginId,
+        prepare: (input) => {
+          const parsed = action.input.safeParse(input);
+          if (!parsed.success) {
+            throw invalidActionInput(action.title, parsed.error);
+          }
+          return ({ ctx, target }) => {
+            if (target.kind !== action.target) {
+              throw new Error(
+                `"${action.title}" runs on a ${action.target} target, not a ${target.kind} one.`,
+              );
+            }
+            return action.execute({ ctx, input: parsed.data, target });
+          };
+        },
+        requires: action.requires ?? [],
+        target: action.target,
+        title: action.title,
       },
-    },
-    instructions: {
-      contribute: (contribute) => {
-        instructions.push(contribute);
-      },
-    },
-    samples: { bind: bindDeclared("samples", manifest.contributes.samples, samples) },
-  };
-
-  definition?.setup(api);
+    ],
+  );
   return {
-    plugin: {
-      actions,
-      instructions: Object.freeze(instructions),
-      manifest,
-      rank,
-    },
-    samples,
+    actions: new Map(actions),
+    instructions: definition?.instructions ?? null,
+    manifest,
+    rank,
   };
 };
 
@@ -364,12 +305,13 @@ class RegistryBuilder {
   }
 
   /** Connection forms are checked by id only: the app binds them. */
-  addSamplesAndConnectionForms({ plugin, samples }: Collected) {
+  addSamplesAndConnectionForms({ definition, plugin }: Collected) {
     const { manifest } = plugin;
     for (const declaration of manifest.contributes.samples ?? []) {
       const base = baseOf(plugin, "samples", declaration.id);
       this.claim("samples", manifest.id, base.id);
-      const binding = samples.get(declaration.id);
+      // Only a manifest listed with no server entry gets here: its definition's type requires each.
+      const binding = definition?.samples?.[declaration.id];
       if (!binding) {
         throw loadError(
           "unbound_contribution",
@@ -440,7 +382,8 @@ export const createPluginRegistry = (
   checkListed(manifests, entries);
   const builder = new RegistryBuilder();
   for (const [rank, manifest] of manifests.entries()) {
-    const collected = loadPlugin(entries.get(manifest.id) ?? null, manifest, rank);
+    const definition = entries.get(manifest.id) ?? null;
+    const collected = { definition, plugin: loadPlugin(definition, manifest, rank) };
     builder.plugins.set(manifest.id, collected.plugin);
     builder.addViewTypesAndPanels(collected);
     builder.addSamplesAndConnectionForms(collected);

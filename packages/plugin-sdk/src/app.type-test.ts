@@ -129,54 +129,91 @@ export const panelsOnBare: AppBindings<typeof bare> = {
   panels: {},
 };
 
-export const server = definePluginServer(manifest, (api) => {
-  api.samples.bind("sales", { sql: "" });
-  // @ts-expect-error -- "undeclared" isn't a declared sample
-  api.samples.bind("undeclared", { sql: "" });
-  api.instructions.contribute(({ ctx }) => {
+const sales = { sql: "" };
+
+export const server = definePluginServer(manifest, {
+  actions: {
+    echo: {
+      description: "Echoes its input.",
+      execute: ({ input }) => {
+        const text: string = input.text;
+        // @ts-expect-error -- its input has no count
+        const count: number = input.count;
+        return Promise.resolve({ data: `${text} ${count}`, kind: "result" });
+      },
+      icon: "list",
+      input: z.object({ text: z.string() }),
+      target: "workspace",
+      title: "Echo",
+    },
+    object: {
+      description: "Runs on an object.",
+      execute: ({ target }) => {
+        // @ts-expect-error -- an object action has no records
+        const recordIds: unknown = target.recordIds;
+        return Promise.resolve({ data: String(recordIds), kind: "result" });
+      },
+      icon: "box",
+      input: z.object({}),
+      target: "object",
+      title: "Object",
+    },
+    records: {
+      description: "Reads its target.",
+      execute: ({ target }) => {
+        const first: string = target.recordIds[0];
+        return Promise.resolve({ data: `${first} ${target.object.id}`, kind: "result" });
+      },
+      icon: "list",
+      input: z.object({}),
+      target: "records",
+      title: "Records",
+    },
+    workspace: {
+      description: "Runs on the workspace.",
+      execute: ({ target }) => {
+        // @ts-expect-error -- a workspace action has no object
+        const object: unknown = target.object;
+        return Promise.resolve({ data: String(object), kind: "result" });
+      },
+      icon: "house",
+      input: z.object({}),
+      target: "workspace",
+      title: "Workspace",
+    },
+  },
+  instructions: ({ ctx }) => {
     const limit: number = ctx.settings.maxResults;
     // @ts-expect-error -- maxResults is a number
     const label: string = ctx.settings.maxResults;
     return Promise.resolve(`${label} ${limit}`);
-  });
-  api.actions.register({
-    description: "Reads its target.",
-    execute: ({ target }) => {
-      const first: string = target.recordIds[0];
-      return Promise.resolve({ data: `${first} ${target.object.id}`, kind: "result" });
-    },
-    icon: "list",
-    id: "records",
-    input: z.object({}),
-    target: "records",
-    title: "Records",
-  });
-  api.actions.register({
-    description: "Runs on the workspace.",
-    execute: ({ target }) => {
-      // @ts-expect-error -- a workspace action has no object
-      const object: unknown = target.object;
-      return Promise.resolve({ data: String(object), kind: "result" });
-    },
-    icon: "house",
-    id: "workspace",
-    input: z.object({}),
-    target: "workspace",
-    title: "Workspace",
-  });
-  api.actions.register({
-    description: "Runs on an object.",
-    execute: ({ target }) => {
-      // @ts-expect-error -- an object action has no records
-      const recordIds: unknown = target.recordIds;
-      return Promise.resolve({ data: String(recordIds), kind: "result" });
-    },
-    icon: "box",
-    id: "object",
-    input: z.object({}),
-    target: "object",
-    title: "Object",
-  });
+  },
+  samples: { sales },
+});
+
+// @ts-expect-error -- the declared sample "sales" has no binding
+export const missingSample = definePluginServer(manifest, { samples: {} });
+
+export const undeclaredSample = definePluginServer(manifest, {
+  // @ts-expect-error -- "pipeline" isn't a declared sample
+  samples: { pipeline: sales, sales },
+});
+
+// @ts-expect-error -- it declares no samples, so it binds none
+export const samplesOnBare = definePluginServer(bare, { samples: {} });
+
+const noop = {
+  description: "Does nothing.",
+  execute: () => Promise.resolve({ kind: "result" as const }),
+  icon: "box" as const,
+  input: z.object({}),
+  target: "workspace" as const,
+  title: "Noop",
+};
+
+export const actionTwice = definePluginServer(bare, {
+  // @ts-expect-error -- an action's key is its id, so one id is one action
+  actions: { noop, noop }, // oxlint-disable-line no-dupe-keys -- the duplicate is the case refused
 });
 
 // @ts-expect-error -- `when` exists only on record-slot panels

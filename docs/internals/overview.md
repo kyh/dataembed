@@ -239,10 +239,11 @@ others in `bundled-plugins` (`manifests.ts`, `server.ts`, `app.ts`):
 - `manifest.ts`, client-safe data: id, tier (`core` always on, `default` on until an admin turns
   it off), settings, `requiresAi`, and `contributes`: view types, panels, connection forms,
   samples.
-- `server.ts` (`definePluginServer`): bindings for samples, actions and instructions. One rule,
-  `actionOfferProblem` (`@repo/contract/plugin/action-offer`), says where an action is offered
-  and runs. Code gets a `PluginContext`: `records.list`, the service held to its procedure's
-  access (`crm/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
+- `server.ts` (`definePluginServer`): data typed against the manifest: a binding for each
+  declared sample (a missing or extra one doesn't compile), actions keyed by id, and instructions.
+  One rule, `actionOfferProblem` (`@repo/contract/plugin/action-offer`), says where an action
+  is offered and runs. Code gets a `PluginContext`: `records.list`, the service held to its
+  procedure's access (`crm/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
 - `app.tsx` (`definePluginApp`): a binding for every UI contribution, or it doesn't compile.
 
 The runtime is `packages/service/src/plugins`: `registry.ts` validates them once, `runtime.ts`

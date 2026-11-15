@@ -75,7 +75,7 @@ export type ResolvedTarget =
       kind: "attribute";
     });
 
-export type ResolvedTargetOf<K extends ActionTargetKind> = Extract<ResolvedTarget, { kind: K }>;
+type ResolvedTargetOf<K extends ActionTargetKind> = Extract<ResolvedTarget, { kind: K }>;
 
 export type ActionOutcome =
   | { data?: JsonValue; kind: "result"; message?: string }
@@ -104,7 +104,6 @@ interface ActionDefinition<
     target: ResolvedTargetOf<K>;
   }) => Promise<ActionOutcome>;
   icon: IconName;
-  id: string;
   input: TInput;
   /** Checked before listing or `execute` (an `attribute` action's `update`: on its field too). */
   requires?: readonly ObjectCapability[];
@@ -112,35 +111,46 @@ interface ActionDefinition<
   title: string;
 }
 
-export interface PluginServerApi<M extends PluginManifest = PluginManifest> {
-  actions: {
-    register: <TInput extends z.ZodObject, K extends ActionTargetKind>(
-      definition: ActionDefinition<TInput, SettingsOf<M>, K>,
-    ) => void;
-  };
-  instructions: {
-    /** Text appended to every agent's instructions for workspaces with the plugin on. */
-    contribute: (
-      fn: (args: { ctx: PluginContext<SettingsOf<M>> }) => Promise<string | null>,
-    ) => void;
-  };
-  samples: {
-    /** Each declared sample exactly once. */
-    bind: (id: LocalIdsOf<M, "samples">, binding: SampleServerBinding) => void;
-  };
-}
+/** One per target kind, so `target` narrows what `execute` is given. */
+type PluginAction<TInput extends z.ZodObject, TSettings extends object> = {
+  [K in ActionTargetKind]: ActionDefinition<TInput, TSettings, K>;
+}[ActionTargetKind];
 
+type Instructions<TSettings extends object> = (args: {
+  ctx: PluginContext<TSettings>;
+}) => Promise<string | null>;
+
+type SampleBindings<M> = [LocalIdsOf<M, "samples">] extends [never]
+  ? { readonly samples?: never }
+  : { readonly samples: { readonly [I in LocalIdsOf<M, "samples">]: SampleServerBinding } };
+
+/** Every declared sample bound, and only those; an action's key is its id. */
+type PluginServerParts<
+  M extends PluginManifest,
+  A extends Record<string, z.ZodObject>,
+> = SampleBindings<M> & {
+  readonly actions?: { readonly [Id in keyof A]: PluginAction<A[Id], SettingsOf<M>> };
+  /** Text appended to every agent's instructions for workspaces with the plugin on. */
+  readonly instructions?: Instructions<SettingsOf<M>>;
+};
+
+/** The erased form the registry reads. */
 export interface PluginServerDefinition {
+  readonly actions?: Readonly<Record<string, ActionDefinition>>;
+  readonly instructions?: Instructions<UntypedSettings>;
   readonly manifest: PluginManifest;
-  readonly setup: (api: PluginServerApi) => void;
+  readonly samples?: Readonly<Record<string, SampleServerBinding>>;
 }
 
-export const definePluginServer = <const M extends PluginManifest>(
+export const definePluginServer = <
+  const M extends PluginManifest,
+  A extends Record<string, z.ZodObject> = Record<never, never>,
+>(
   manifest: M,
-  setup: (api: PluginServerApi<M>) => void,
+  parts: PluginServerParts<M, A>,
 ): PluginServerDefinition => ({
+  // SAFETY: the one erasure. The registry parses each action's input with its own schema, checks
+  // its target's kind before `execute`, and builds contexts whose settings were parsed with M's.
+  ...(parts as Omit<PluginServerDefinition, "manifest">),
   manifest,
-  // SAFETY: the one erasure. The registry builds contexts whose settings were parsed with M's
-  // schema and calls bind only with ids it checked against M's declarations.
-  setup: (api) => setup(api as PluginServerApi<M>),
 });

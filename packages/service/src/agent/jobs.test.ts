@@ -73,26 +73,27 @@ const jobManifest = definePluginManifest({
   tier: "default",
 });
 
-const jobKit = definePluginServer(jobManifest, (api) => {
-  api.actions.register({
-    description: "Starts a fill job on the object.",
-    execute: async ({ ctx, input, target }) => ({
-      job: await ctx.agent.startJob({
-        kind: "fill",
-        objectId: target.object.id,
-        task: input.task,
-        title: "Fill the industry",
-        total: 12,
+const jobKit = definePluginServer(jobManifest, {
+  actions: {
+    fill: {
+      description: "Starts a fill job on the object.",
+      execute: async ({ ctx, input, target }) => ({
+        job: await ctx.agent.startJob({
+          kind: "fill",
+          objectId: target.object.id,
+          task: input.task,
+          title: "Fill the industry",
+          total: 12,
+        }),
+        kind: "job",
+        message: "Started",
       }),
-      kind: "job",
-      message: "Started",
-    }),
-    icon: "sparkles",
-    id: "fill",
-    input: z.object({ task: z.string() }),
-    target: "object",
-    title: "Fill",
-  });
+      icon: "sparkles",
+      input: z.object({ task: z.string() }),
+      target: "object",
+      title: "Fill",
+    },
+  },
 });
 
 describe("budgets", () => {
