@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
 import { describe, test } from "node:test";
 import { frontmatter } from "fumadocs-core/content/md/frontmatter";
 import { getTableOfContents } from "fumadocs-core/content/toc";
@@ -66,10 +67,16 @@ const tables = (content: string): string[][][] =>
 
 describe("hasMarkdownVersion", () => {
   test("knows every prose page's path, and only those", () => {
+    // The loaded pages come from generated code (`.source`), which lags a file added since.
+    const files = readdirSync(new URL("../../../content/pages/", import.meta.url))
+      .map((file) => `/${file.replace(/\.mdx$/u, "")}`)
+      .toSorted();
     assert.deepEqual(
       pages.map((page) => page.path),
-      [...PROSE_PAGE_PATHS],
+      files,
+      "content/pages differs from the generated source: run fumadocs-mdx",
     );
+    assert.deepEqual(files, [...PROSE_PAGE_PATHS]);
   });
 
   test("covers the home page, the prose pages and the docs", () => {
