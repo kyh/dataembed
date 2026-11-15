@@ -21,7 +21,6 @@ import { attribute, crmObject, view } from "@repo/db/drizzle-schema";
 import type { DdlColumn, DdlTable } from "../datasource/ddl";
 import { addColumnsStatements, createTableStatements, isKeySourceType } from "../datasource/ddl";
 import type { SqlQuery } from "../datasource/sql";
-import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { logBestEffort } from "./activity-log";
 import { columnsRefusalOf, tableGoneMessage } from "./capabilities";
@@ -37,7 +36,7 @@ import {
   tableChanged,
 } from "./errors";
 import type { RegisteredFieldType } from "./field-types";
-import { parseAttributeConfig } from "./field-types";
+import { parseAttributeConfig, registeredFieldType } from "./field-types";
 import { loadAttributeRows, loadObjectSchema, requireDataSourceRef } from "./metadata";
 import { attributeLabelColumns, objectNameColumns } from "./metadata-store";
 import { fieldLabelTaken, objectNameTaken, storableLabel } from "./names";

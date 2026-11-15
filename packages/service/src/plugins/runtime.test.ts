@@ -133,31 +133,28 @@ const noJobs: AgentApi = {
   startJob: () => Promise.reject(new Error("These plugins start no jobs.")),
 };
 
-/** A core plugin's field type: only core plugins declare field types. */
+/** A core plugin's view type: a core type's id is bare. */
 const typesManifest = definePluginManifest({
-  category: "data",
+  category: "views",
   contributes: {
-    fieldTypes: [
+    viewTypes: [
       {
-        description: "A score",
-        filterVariant: "number",
+        description: "A score board.",
         icon: "star",
         id: "score",
-        label: "Score",
-        storage: { column: "numeric" },
+        options: z.object({}),
+        title: "Score",
       },
     ],
   },
-  description: "Declares a field type.",
+  description: "Declares a view type.",
   icon: "star",
   id: "types-kit",
   name: "Types kit",
   tier: "core",
 });
 const typesOptions = {
-  registry: createPluginRegistry([typesManifest], {
-    "types-kit": definePluginServer(typesManifest, (api) => api.fieldTypes.bind("score", {})),
-  }),
+  registry: createPluginRegistry([typesManifest], { "types-kit": null }),
 };
 
 const offeredOn = (actions: readonly DescribedAction[] | undefined) =>
@@ -234,7 +231,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     const types = await getPluginInfo(fixture.workspace, "types-kit", typesOptions);
     assert.deepEqual(
       types.contributions.map((contribution) => [contribution.kind, contribution.id]),
-      [["fieldTypes", "score"]],
+      [["viewTypes", "score"]],
     );
   });
 

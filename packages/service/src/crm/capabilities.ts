@@ -16,7 +16,7 @@ import {
   refusedWriteMessage,
 } from "@repo/contract/object/object-schema";
 
-import { registeredFieldType } from "../plugins/registry";
+import { registeredFieldType } from "./field-types";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { badRequest, forbidden, tableChanged } from "./errors";
 

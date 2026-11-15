@@ -8,7 +8,6 @@ import { attributeRef } from "@repo/contract/crm/attribute-ref";
 import type { AppBindings } from "./app";
 import { definePluginApp, useHost } from "./app";
 import type { ConnectionFormAppBinding } from "./contributions/connection-forms";
-import type { FieldTypeAppBinding } from "./contributions/field-type-app";
 import type { PanelContribution, PanelProps } from "./contributions/panels";
 import type { ViewTypeProps } from "./contributions/view-types";
 import { definePluginManifest } from "./manifest";
@@ -21,16 +20,6 @@ const manifest = definePluginManifest({
   category: "views",
   contributes: {
     connectionForms: [{ description: "A test form.", icon: "database", id: "test", title: "Test" }],
-    fieldTypes: [
-      {
-        description: "A score.",
-        filterVariant: "number",
-        icon: "star",
-        id: "score",
-        label: "Score",
-        storage: { column: "numeric" },
-      },
-    ],
     panels: [
       { icon: "list", id: "fields", options: fieldsOptions, slot: "record.aside", title: "Fields" },
     ],
@@ -60,7 +49,6 @@ const FieldsPanel = ({ options }: PanelProps<"record.aside", { attributes: strin
   options.attributes.join(", ");
 const WrongBoard = ({ options }: { options: { groupBy: number } | null }) =>
   options?.groupBy ?? null;
-const field: FieldTypeAppBinding = { grid: { defaultWidth: 120 } };
 const form: ConnectionFormAppBinding = {
   ConnectionDetails: () => null,
   ConnectionForm: () => null,
@@ -68,40 +56,34 @@ const form: ConnectionFormAppBinding = {
 };
 
 const connectionForms = { test: form };
-const fieldTypes = { score: field };
 const panels = { fields: { Component: FieldsPanel } };
 const viewTypes = { board: { Component: Board } };
 
 export const complete = definePluginApp(manifest, {
   connectionForms,
-  fieldTypes,
   panels,
   viewTypes,
 });
 
 // @ts-expect-error -- the declared view type "board" has no binding
-export const missingViewType: Bindings = { connectionForms, fieldTypes, panels };
+export const missingViewType: Bindings = { connectionForms, panels };
 // @ts-expect-error -- the declared panel "fields" has no binding
-export const missingPanel: Bindings = { connectionForms, fieldTypes, viewTypes };
-// @ts-expect-error -- the declared field type "score" has no binding
-export const missingFieldType: Bindings = { connectionForms, panels, viewTypes };
+export const missingPanel: Bindings = { connectionForms, viewTypes };
 // @ts-expect-error -- the declared connection form "test" has no binding
-export const missingConnectionForm: Bindings = { fieldTypes, panels, viewTypes };
+export const missingConnectionForm: Bindings = { panels, viewTypes };
 
 export const undeclaredId: Bindings = {
   connectionForms,
-  fieldTypes: {
-    // @ts-expect-error -- "gauge" isn't a declared field type
-    gauge: field,
-    score: field,
+  panels: {
+    ...panels,
+    // @ts-expect-error -- "gauge" isn't a declared panel
+    gauge: { Component: FieldsPanel },
   },
-  panels,
   viewTypes,
 };
 
 export const mistypedOptions: Bindings = {
   connectionForms,
-  fieldTypes,
   panels,
   viewTypes: {
     board: {
@@ -113,7 +95,6 @@ export const mistypedOptions: Bindings = {
 
 export const loadedViewType: Bindings = {
   connectionForms,
-  fieldTypes,
   panels,
   viewTypes: {
     board: {
@@ -125,7 +106,6 @@ export const loadedViewType: Bindings = {
 
 export const lazyViewType: Bindings = {
   connectionForms,
-  fieldTypes,
   panels,
   viewTypes: {
     board: {
@@ -134,38 +114,6 @@ export const lazyViewType: Bindings = {
     },
   },
 };
-
-const coreFields = definePluginManifest({
-  category: "data",
-  contributes: {
-    fieldTypes: [
-      {
-        description: "Text.",
-        filterVariant: "text",
-        icon: "type",
-        id: "text",
-        label: "Text",
-        storage: { column: "text" },
-      },
-      {
-        description: "A number.",
-        filterVariant: "number",
-        icon: "hash",
-        id: "number",
-        label: "Number",
-        storage: { column: "numeric" },
-      },
-    ],
-  },
-  description: "Core field types.",
-  icon: "shapes",
-  id: "core-test",
-  name: "Core test",
-  tier: "core",
-});
-
-// @ts-expect-error -- the core type "number" has no binding
-export const missingCoreType: AppBindings<typeof coreFields> = { fieldTypes: { text: field } };
 
 const bare = definePluginManifest({
   category: "agents",
@@ -182,9 +130,6 @@ export const panelsOnBare: AppBindings<typeof bare> = {
 };
 
 export const server = definePluginServer(manifest, (api) => {
-  api.fieldTypes.bind("score", {});
-  // @ts-expect-error -- "undeclared" isn't a declared field type
-  api.fieldTypes.bind("undeclared", {});
   api.samples.bind("sales", { sql: "" });
   // @ts-expect-error -- "undeclared" isn't a declared sample
   api.samples.bind("undeclared", { sql: "" });

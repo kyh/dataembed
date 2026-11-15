@@ -8,9 +8,7 @@ const PLUGIN_LOAD_ERROR_CODES = [
   "bad_options_schema",
   /** A plugin id; a local id within its kind; a full id across plugins; a bind; an action id. */
   "duplicate_id",
-  /** A non-core plugin declaring a field type: field types are core's. */
-  "core_only",
-  /** Declared, never bound on the server (field type, sample). */
+  /** A sample declared, never bound on the server. */
   "unbound_contribution",
   /** Bound on the server, never declared (reachable only through the erased API in tests). */
   "undeclared_binding",

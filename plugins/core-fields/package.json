@@ -5,8 +5,9 @@
   "type": "module",
   "exports": {
     "./manifest": "./src/manifest.ts",
-    "./server": "./src/server.ts",
-    "./app": "./src/app.tsx"
+    "./field-types": "./src/field-types.ts",
+    "./values": "./src/values.ts",
+    "./bindings": "./src/app/bindings.tsx"
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo node_modules",

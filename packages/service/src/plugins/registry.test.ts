@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
-import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
 import { attributeRef } from "@repo/contract/crm/attribute-ref";
-import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
-import type { PluginTier } from "@repo/contract/plugin/type-id";
 import type { SampleServerBinding } from "@repo/plugin-sdk/contributions/samples";
 import type { PluginLoadErrorCode } from "@repo/plugin-sdk/errors";
 import type { Contributes, PluginManifest } from "@repo/plugin-sdk/manifest";
@@ -14,16 +11,9 @@ import type { PluginServerDefinition } from "@repo/plugin-sdk/server";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
-import { createPluginRegistry, getPluginRegistry, registeredFieldType } from "./registry";
+import { createPluginRegistry, getPluginRegistry } from "./registry";
 
-const coreFields = BUNDLED_MANIFESTS.find((manifest) => manifest.id === "core-fields");
-assert.ok(coreFields);
-
-const testManifest = <const C extends Contributes>(
-  id: string,
-  contributes: C,
-  tier: PluginTier = "default",
-) =>
+const testManifest = <const C extends Contributes>(id: string, contributes: C) =>
   definePluginManifest({
     category: "data",
     contributes,
@@ -31,22 +21,15 @@ const testManifest = <const C extends Contributes>(
     icon: "box",
     id,
     name: id,
-    tier,
+    tier: "default",
   });
-
-/** A core plugin's manifest: the only kind that may declare field types. */
-const coreManifest = <const C extends Contributes>(id: string, contributes: C) =>
-  testManifest(id, contributes, "core");
 
 const registryWith = (
   plugins: readonly { manifest: PluginManifest; server?: PluginServerDefinition | null }[],
 ) =>
   createPluginRegistry(
-    [coreFields, ...plugins.map((plugin) => plugin.manifest)],
-    Object.fromEntries([
-      ["core-fields", BUNDLED_SERVERS["core-fields"]],
-      ...plugins.map((plugin) => [plugin.manifest.id, plugin.server ?? null] as const),
-    ]),
+    plugins.map((plugin) => plugin.manifest),
+    Object.fromEntries(plugins.map((plugin) => [plugin.manifest.id, plugin.server ?? null])),
   );
 
 const sample = {
@@ -60,13 +43,12 @@ const sample = {
 const refuses = (code: PluginLoadErrorCode, build: () => void) =>
   assert.throws(build, { code, name: "PluginLoadError" });
 
-const score = {
-  description: "A score.",
-  filterVariant: "number",
-  icon: "star",
-  id: "score",
-  label: "Score",
-  storage: { column: "numeric" },
+const board = {
+  description: "A board.",
+  icon: "square-kanban",
+  id: "board",
+  options: z.object({ groupBy: attributeRef({ types: ["select"] }) }),
+  title: "Board",
 } as const;
 
 describe("plugin registry", () => {
@@ -80,27 +62,12 @@ describe("plugin registry", () => {
     assert.equal(getPluginRegistry(), getPluginRegistry());
   });
 
-  test("holds the 15 core field types under core-fields", () => {
-    const { fieldTypes } = getPluginRegistry();
-    assert.deepEqual([...fieldTypes.keys()], [...CORE_ATTRIBUTE_TYPES]);
-    for (const type of CORE_ATTRIBUTE_TYPES) {
-      assert.equal(fieldTypes.get(type)?.pluginId, "core-fields", type);
-    }
-    assert.equal(registeredFieldType("ai-enrich/missing"), null);
-  });
-
   test("two registries don't interfere, and the app's never sees a test type", () => {
-    const gauge = coreManifest("zz-gauge", { fieldTypes: [{ ...score, id: "gauge" }] });
-    const first = registryWith([
-      {
-        manifest: gauge,
-        server: definePluginServer(gauge, (api) => api.fieldTypes.bind("gauge", {})),
-      },
-    ]);
+    const first = registryWith([{ manifest: testManifest("zz-board", { viewTypes: [board] }) }]);
     const second = registryWith([]);
-    assert.equal(first.fieldTypes.get("gauge")?.pluginId, "zz-gauge");
-    assert.equal(second.fieldTypes.has("gauge"), false);
-    assert.equal(registeredFieldType("gauge"), null);
+    assert.equal(first.viewTypes.get("zz-board/board")?.pluginId, "zz-board");
+    assert.equal(second.viewTypes.has("zz-board/board"), false);
+    assert.equal(getPluginRegistry().viewTypes.has("zz-board/board"), false);
   });
 
   test("is frozen shallowly, its samples too", () => {
@@ -170,18 +137,7 @@ describe("plugin load errors", () => {
   });
 
   test("a view type's options may require a field (no {} rule)", () => {
-    const board = testManifest("zz-board", {
-      viewTypes: [
-        {
-          description: "A board.",
-          icon: "square-kanban",
-          id: "board",
-          options: z.object({ groupBy: attributeRef({ types: ["select"] }) }),
-          title: "Board",
-        },
-      ],
-    });
-    const registry = registryWith([{ manifest: board }]);
+    const registry = registryWith([{ manifest: testManifest("zz-board", { viewTypes: [board] }) }]);
     assert.deepEqual(
       registry.viewTypes.get("zz-board/board")?.attributeRefs,
       new Map([["groupBy", { many: false, types: ["select"] }]]),
@@ -191,10 +147,10 @@ describe("plugin load errors", () => {
   test("duplicate_id: a plugin listed twice, a full id twice, a bind twice, an action twice", () => {
     const plain = testManifest("zz-plain", {});
     refuses("duplicate_id", () => registryWith([{ manifest: plain }, { manifest: plain }]));
-    const typed = coreManifest("zz-typed", { fieldTypes: [score] });
+    const typed = testManifest("zz-typed", { samples: [sample] });
     const bindTwice = definePluginServer(typed, (api) => {
-      api.fieldTypes.bind("score", {});
-      api.fieldTypes.bind("score", {});
+      api.samples.bind("sales", { sql: "" });
+      api.samples.bind("sales", { sql: "" });
     });
     refuses("duplicate_id", () => registryWith([{ manifest: typed, server: bindTwice }]));
     const action = {
@@ -213,22 +169,7 @@ describe("plugin load errors", () => {
     refuses("duplicate_id", () => registryWith([{ manifest: plain, server: twice }]));
   });
 
-  test("core_only: a plugin that isn't core declaring a field type", () => {
-    const column = testManifest("zz-column", { fieldTypes: [score] });
-    refuses("core_only", () =>
-      registryWith([
-        {
-          manifest: column,
-          server: definePluginServer(column, (api) => api.fieldTypes.bind("score", {})),
-        },
-      ]),
-    );
-  });
-
-  test("unbound_contribution: a declared field type or sample no server binds", () => {
-    refuses("unbound_contribution", () =>
-      registryWith([{ manifest: coreManifest("zz-unbound", { fieldTypes: [score] }) }]),
-    );
+  test("unbound_contribution: a declared sample no server binds", () => {
     refuses("unbound_contribution", () =>
       registryWith([
         {
@@ -258,12 +199,12 @@ describe("plugin load errors", () => {
   });
 
   test("undeclared_binding: a bind of an id the manifest doesn't declare", () => {
-    const listed = coreManifest("zz-undeclared", { fieldTypes: [score] });
-    const binding = coreManifest("zz-undeclared", { fieldTypes: [{ ...score, id: "gauge" }] });
-    // The listed manifest, with a setup typed against one declaring another type.
+    const listed = testManifest("zz-undeclared", { samples: [sample] });
+    const binding = testManifest("zz-undeclared", { samples: [{ ...sample, id: "pipeline" }] });
+    // The listed manifest, with a setup typed against one declaring another sample.
     const server = {
       manifest: listed,
-      setup: definePluginServer(binding, (api) => api.fieldTypes.bind("gauge", {})).setup,
+      setup: definePluginServer(binding, (api) => api.samples.bind("pipeline", { sql: "" })).setup,
     };
     refuses("undeclared_binding", () => registryWith([{ manifest: listed, server }]));
   });

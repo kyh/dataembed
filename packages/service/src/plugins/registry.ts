@@ -17,7 +17,6 @@ import type { ObjectCapability } from "@repo/contract/object/object-schema";
 import type { ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
 import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
 import { contributionId } from "@repo/contract/plugin/type-id";
-import type { FieldTypeServerBinding } from "@repo/plugin-sdk/contributions/field-types";
 import type { PanelContribution } from "@repo/plugin-sdk/contributions/panels";
 import type {
   SampleContribution,
@@ -38,8 +37,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
 import { firstIssueText } from "../crm/errors";
-import type { RegisteredFieldType } from "../crm/field-types";
-import { toRegisteredFieldType } from "../crm/field-types";
+import { registeredFieldType } from "../crm/field-types";
 import type { RegisteredViewType } from "../crm/view-types";
 import { toRegisteredViewType } from "../crm/view-types";
 import { inputJsonSchema } from "./json-schema";
@@ -86,7 +84,6 @@ export interface LoadedPlugin {
 }
 
 export interface PluginRegistry {
-  fieldTypes: ReadonlyMap<string, RegisteredFieldType>;
   panels: ReadonlyMap<string, RegisteredPanel>;
   plugins: ReadonlyMap<string, LoadedPlugin>;
   samples: readonly RegisteredSample[];
@@ -175,7 +172,6 @@ const checkSettings = (manifest: PluginManifest) => {
 };
 
 interface Collected {
-  fieldTypes: Map<string, FieldTypeServerBinding>;
   plugin: LoadedPlugin;
   samples: Map<string, SampleServerBinding>;
 }
@@ -201,7 +197,6 @@ const loadPlugin = (
   const pluginId = manifest.id;
   const actions = new Map<string, RegisteredAction>();
   const instructions: LoadedPlugin["instructions"][number][] = [];
-  const fieldTypes = new Map<string, FieldTypeServerBinding>();
   const samples = new Map<string, SampleServerBinding>();
 
   const bindDeclared =
@@ -256,7 +251,6 @@ const loadPlugin = (
         );
       },
     },
-    fieldTypes: { bind: bindDeclared("fieldTypes", manifest.contributes.fieldTypes, fieldTypes) },
     instructions: {
       contribute: (contribute) => {
         instructions.push(contribute);
@@ -267,7 +261,6 @@ const loadPlugin = (
 
   definition?.setup(api);
   return {
-    fieldTypes,
     plugin: {
       actions,
       instructions: Object.freeze(instructions),
@@ -290,6 +283,17 @@ const baseOf = (
   rank: plugin.rank,
   tier: plugin.manifest.tier,
 });
+
+const requireFieldTypes = (pluginId: string, what: string, types: readonly string[]) => {
+  const unknown = types.filter((type) => registeredFieldType(type) === null);
+  if (unknown.length > 0) {
+    throw loadError(
+      "unknown_field_type",
+      pluginId,
+      `${what} names unknown field types: ${unknown.join(", ")}`,
+    );
+  }
+};
 
 const checkListed = (
   manifests: readonly PluginManifest[],
@@ -318,7 +322,6 @@ const checkListed = (
 
 /** The registry as it is built: each plugin's contributions resolved into it in bundled order. */
 class RegistryBuilder {
-  readonly fieldTypes = new Map<string, RegisteredFieldType>();
   readonly panels = new Map<string, RegisteredPanel>();
   readonly plugins = new Map<string, LoadedPlugin>();
   readonly samples: RegisteredSample[] = [];
@@ -332,25 +335,6 @@ class RegistryBuilder {
     }
     claimed.add(id);
     this.fullIds.set(kind, claimed);
-  }
-
-  /** Field types are core's alone. */
-  addFieldTypes({ fieldTypes, plugin }: Collected) {
-    const { manifest } = plugin;
-    for (const declaration of manifest.contributes.fieldTypes ?? []) {
-      const { id } = baseOf(plugin, "fieldTypes", declaration.id);
-      this.claim("fieldTypes", manifest.id, id);
-      const fail = (code: PluginLoadErrorCode, detail: string) =>
-        loadError(code, manifest.id, `field type "${declaration.id}" ${detail}`);
-      if (manifest.tier !== "core") {
-        throw fail("core_only", "is declared by a plugin that isn't core: field types are core's");
-      }
-      const binding = fieldTypes.get(declaration.id);
-      if (!binding) {
-        throw fail("unbound_contribution", "is never bound");
-      }
-      this.fieldTypes.set(id, toRegisteredFieldType(manifest, declaration, binding));
-    }
   }
 
   addViewTypesAndPanels({ plugin }: Collected) {
@@ -429,28 +413,17 @@ class RegistryBuilder {
   }
 
   checkFieldTypeNames() {
-    const require = (pluginId: string, what: string, types: readonly string[]) => {
-      const unknown = types.filter((type) => !this.fieldTypes.has(type));
-      if (unknown.length > 0) {
-        throw loadError(
-          "unknown_field_type",
-          pluginId,
-          `${what} names unknown field types: ${unknown.join(", ")}`,
-        );
-      }
-    };
     const named = [...this.panels.values(), ...this.viewTypes.values()];
     for (const { attributeRefs, declaration, localId, pluginId } of named) {
-      require(pluginId, `"${localId}"`, declaration.when?.attributeTypes ?? []);
+      requireFieldTypes(pluginId, `"${localId}"`, declaration.when?.attributeTypes ?? []);
       for (const [key, field] of attributeRefs) {
-        require(pluginId, `"${localId}" option "${key}"`, field.types);
+        requireFieldTypes(pluginId, `"${localId}" option "${key}"`, field.types);
       }
     }
   }
 
   build(): PluginRegistry {
     return Object.freeze({
-      fieldTypes: this.fieldTypes,
       panels: this.panels,
       plugins: this.plugins,
       samples: Object.freeze(this.samples),
@@ -469,7 +442,6 @@ export const createPluginRegistry = (
   for (const [rank, manifest] of manifests.entries()) {
     const collected = loadPlugin(entries.get(manifest.id) ?? null, manifest, rank);
     builder.plugins.set(manifest.id, collected.plugin);
-    builder.addFieldTypes(collected);
     builder.addViewTypesAndPanels(collected);
     builder.addSamplesAndConnectionForms(collected);
   }
@@ -490,7 +462,3 @@ export interface RegistryOptions {
 }
 
 export const registryOf = (options: RegistryOptions) => options.registry ?? getPluginRegistry();
-
-/** Null for a type no bundled plugin declares any more. */
-export const registeredFieldType = (type: string, from: PluginRegistry = getPluginRegistry()) =>
-  from.fieldTypes.get(type) ?? null;

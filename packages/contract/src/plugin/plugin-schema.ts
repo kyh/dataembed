@@ -89,7 +89,6 @@ const contributionInfoBase = {
 };
 
 const pluginContributionInfoSchema = z.discriminatedUnion("kind", [
-  z.object({ ...contributionInfoBase, kind: z.literal("fieldTypes") }),
   z.object({
     ...contributionInfoBase,
     attributeTypes: z.array(z.string()),

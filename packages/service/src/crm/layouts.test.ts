@@ -4,8 +4,6 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
-import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
 import { attributeRef } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type {
@@ -42,9 +40,6 @@ import { deleteAttribute } from "./attributes";
 import { getLayout, saveLayoutForEveryone, updateLayout } from "./layouts";
 import { getObject } from "./objects";
 import { leaveWorkspace, removeMember } from "./team";
-
-const coreFields = BUNDLED_MANIFESTS.find((manifest) => manifest.id === "core-fields");
-assert.ok(coreFields);
 
 const pages = definePluginManifest({
   category: "views",
@@ -110,8 +105,7 @@ const extras = definePluginManifest({
   tier: "default",
 });
 
-const registry = createPluginRegistry([coreFields, pages, extras], {
-  "core-fields": BUNDLED_SERVERS["core-fields"],
+const registry = createPluginRegistry([pages, extras], {
   "test-extras": null,
   "test-pages": null,
 });

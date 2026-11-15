@@ -41,7 +41,6 @@ import type {
   SourceRow,
   SourceSort,
 } from "../datasource/source";
-import { registeredFieldType } from "../plugins/registry";
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { NewRecordActivity } from "./activity-log";
 import { insertActivityRow, recordActivity } from "./activity-log";
@@ -53,7 +52,7 @@ import { toAttribute, toCrmObject } from "./dto";
 import type { ColumnAttribute } from "./errors";
 import { badRequest, badValue, databaseUnavailable, notFound, toClientError } from "./errors";
 import type { RegisteredFieldType } from "./field-types";
-import { parseFieldValue } from "./field-types";
+import { parseFieldValue, registeredFieldType } from "./field-types";
 import { assertConditionAllowed } from "./filter-operators";
 import type { LoadObjectRows, ObjectSchemaRows } from "./metadata";
 import {

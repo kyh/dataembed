@@ -9,7 +9,6 @@ import type { CrmObject, ObjectCapability } from "@repo/contract/object/object-s
 import type { ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 
-import type { FieldTypeServerBinding } from "./contributions/field-types";
 import type { SampleServerBinding } from "./contributions/samples";
 import type { LocalIdsOf, PluginManifest, SettingsOf } from "./manifest";
 
@@ -118,10 +117,6 @@ export interface PluginServerApi<M extends PluginManifest = PluginManifest> {
     register: <TInput extends z.ZodObject, K extends ActionTargetKind>(
       definition: ActionDefinition<TInput, SettingsOf<M>, K>,
     ) => void;
-  };
-  fieldTypes: {
-    /** Each declared field type exactly once. */
-    bind: (id: LocalIdsOf<M, "fieldTypes">, binding: FieldTypeServerBinding) => void;
   };
   instructions: {
     /** Text appended to every agent's instructions for workspaces with the plugin on. */

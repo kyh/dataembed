@@ -21,7 +21,7 @@ import { mergeReferenceLabels, referenceLabelOf } from "@repo/contract/record/re
 import type { MemberRole, WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 
 import type { ConnectionFormAppBinding } from "./contributions/connection-forms";
-import type { FieldTypeAppBinding, FieldValueContext } from "./contributions/field-type-app";
+import type { FieldValueContext } from "./contributions/field-type-app";
 import type {
   FieldSaveResult,
   HostPanelOptionsFormProps,
@@ -47,10 +47,6 @@ export interface ActionFormProps {
   submitting: boolean;
   target: ActionTarget;
 }
-
-type FieldTypeBindings<M> = [LocalIdsOf<M, "fieldTypes">] extends [never]
-  ? { readonly fieldTypes?: never }
-  : { readonly fieldTypes: { readonly [I in LocalIdsOf<M, "fieldTypes">]: FieldTypeAppBinding } };
 
 type ViewTypeBindings<M> = [LocalIdsOf<M, "viewTypes">] extends [never]
   ? { readonly viewTypes?: never }
@@ -83,8 +79,7 @@ type ConnectionFormBindings<M> = [LocalIdsOf<M, "connectionForms">] extends [nev
     };
 
 /** Declaring some of a kind requires every id; declaring none forbids the key; an extra id is an error. */
-export type AppBindings<M extends PluginManifest> = FieldTypeBindings<M> &
-  ViewTypeBindings<M> &
+export type AppBindings<M extends PluginManifest> = ViewTypeBindings<M> &
   PanelBindings<M> &
   ConnectionFormBindings<M> & {
     /** By action id; actions without one get a form from their input schema. */
@@ -96,7 +91,6 @@ export interface PluginAppDefinition {
   readonly bindings: {
     readonly actionForms?: Readonly<Record<string, ComponentType<ActionFormProps>>>;
     readonly connectionForms?: Readonly<Record<string, ConnectionFormAppBinding>>;
-    readonly fieldTypes?: Readonly<Record<string, FieldTypeAppBinding>>;
     readonly panels?: Readonly<
       Record<
         string,

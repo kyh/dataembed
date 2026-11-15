@@ -1,6 +1,5 @@
 import aiEnrichServer from "@repo/plugin-ai-enrich/server";
 import copilotInstructionsServer from "@repo/plugin-copilot-instructions/server";
-import coreFieldsServer from "@repo/plugin-core-fields/server";
 import crmStarterServer from "@repo/plugin-crm-starter/server";
 import type { PluginServerDefinition } from "@repo/plugin-sdk/server";
 import webSearchServer from "@repo/plugin-web-search/server";
@@ -11,7 +10,7 @@ export const BUNDLED_SERVERS = {
   "ai-enrich": aiEnrichServer,
   copilot: null,
   "copilot-instructions": copilotInstructionsServer,
-  "core-fields": coreFieldsServer,
+  "core-fields": null,
   "core-home": null,
   "core-nav": null,
   "core-record": null,

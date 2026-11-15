@@ -230,17 +230,19 @@ and each answers what it changed, for undo.
 **Bundled.** Twelve, compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
 core-fields, core-views, core-record, core-home, core-nav, postgres-source, crm-starter, kanban,
 copilot, ai-enrich, web-search, copilot-instructions. core-views is only a manifest; its table and
-chart bind in `apps/web/src/plugins/core-views.tsx`. A plugin (`plugins/<id>/src`) is a manifest
-and a server entry, an app entry or both, each added beside the others in `bundled-plugins`
-(`manifests.ts`, `server.ts`, `app.ts`):
+chart bind in `apps/web/src/plugins/core-views.tsx`. Field types aren't a contribution: a closed
+set keyed by `CORE_ATTRIBUTE_TYPES`, which core-fields ships beside its bare manifest and the host
+reads directly (`@repo/bundled-plugins/field-types`, `CORE_FIELD_BINDINGS`). Any other plugin
+(`plugins/<id>/src`) is a manifest and a server entry, an app entry or both, each added beside the
+others in `bundled-plugins` (`manifests.ts`, `server.ts`, `app.ts`):
 
 - `manifest.ts`, client-safe data: id, tier (`core` always on, `default` on until an admin turns
-  it off), settings, `requiresAi`, and `contributes`: field types, view types, panels, connection
-  forms, samples.
-- `server.ts` (`definePluginServer`): bindings for field types and samples, actions and
-  instructions. One rule, `actionOfferProblem` (`@repo/contract/plugin/action-offer`), says
-  where an action is offered and runs. Code gets a `PluginContext`: `records.list`, the service
-  held to its procedure's access (`crm/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
+  it off), settings, `requiresAi`, and `contributes`: view types, panels, connection forms,
+  samples.
+- `server.ts` (`definePluginServer`): bindings for samples, actions and instructions. One rule,
+  `actionOfferProblem` (`@repo/contract/plugin/action-offer`), says where an action is offered
+  and runs. Code gets a `PluginContext`: `records.list`, the service held to its procedure's
+  access (`crm/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
 - `app.tsx` (`definePluginApp`): a binding for every UI contribution, or it doesn't compile.
 
 The runtime is `packages/service/src/plugins`: `registry.ts` validates them once, `runtime.ts`
