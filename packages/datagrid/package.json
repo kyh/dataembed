@@ -20,7 +20,7 @@
     "@repo/ui": "workspace:*",
     "@tanstack/react-store": "^0.11.2",
     "@tanstack/react-table": "catalog:",
-    "@tanstack/react-virtual": "^3.14.22",
+    "@tanstack/react-virtual": "^3.14.26",
     "cn": "catalog:",
     "lucide-react": "catalog:",
     "react-day-picker": "catalog:"

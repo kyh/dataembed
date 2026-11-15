@@ -1,4 +1,4 @@
-import { createHydrationOptions, generateOperationKey } from "@orpc/tanstack-query";
+import { createHydrationOptions, SharedUtils } from "@orpc/tanstack-query";
 import {
   defaultShouldDehydrateQuery,
   MutationCache,
@@ -49,7 +49,7 @@ export const invalidateReads = async (
       .flatMap((queryKey) => cache.findAll({ queryKey }))
       .filter((query) => !unread.has(query)),
   );
-  const keys = targets.map((target) => generateOperationKey(target.split(".")));
+  const keys = targets.map((target) => new SharedUtils(target.split("."), {}).key());
   const isTarget = (query: Query) =>
     unread.has(query) || keys.some((queryKey) => partialMatchKey(query.queryKey, queryKey));
   await queryClient.cancelQueries({ predicate: (query) => unread.has(query) });
