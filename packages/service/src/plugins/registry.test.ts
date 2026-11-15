@@ -52,13 +52,13 @@ const board = {
 } as const;
 
 describe("plugin registry", () => {
-  test("loads all 12 bundled plugins in bundled order, once", () => {
+  test("loads all 11 bundled plugins in bundled order, once", () => {
     const { plugins } = getPluginRegistry();
     assert.deepEqual(
       [...plugins.keys()],
       BUNDLED_MANIFESTS.map((manifest) => manifest.id),
     );
-    assert.equal(plugins.size, 12);
+    assert.equal(plugins.size, 11);
     assert.equal(getPluginRegistry(), getPluginRegistry());
   });
 

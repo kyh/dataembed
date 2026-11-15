@@ -14,7 +14,6 @@ export const BUNDLED_APPS = {
   "ai-enrich": aiEnrichApp,
   copilot: copilotApp,
   "copilot-instructions": null,
-  "core-fields": null,
   "core-home": coreHomeApp,
   "core-nav": coreNavApp,
   "core-record": coreRecordApp,

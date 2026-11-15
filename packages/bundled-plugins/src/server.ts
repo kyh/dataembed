@@ -10,7 +10,6 @@ export const BUNDLED_SERVERS = {
   "ai-enrich": aiEnrichServer,
   copilot: null,
   "copilot-instructions": copilotInstructionsServer,
-  "core-fields": null,
   "core-home": null,
   "core-nav": null,
   "core-record": null,

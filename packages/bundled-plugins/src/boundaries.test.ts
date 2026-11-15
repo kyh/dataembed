@@ -21,10 +21,14 @@ const packageSchema = z.object({
   peerDependencies: z.record(z.string(), z.string()).default({}),
 });
 
-const pluginDirs = readdirSync(PLUGINS_DIR, { withFileTypes: true })
+const packageDirs = readdirSync(PLUGINS_DIR, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
   .toSorted();
+
+/** Packages under `plugins/` that aren't plugins: core-fields holds core's field types for the host. */
+const LIBRARIES = new Set(["core-fields"]);
+const pluginDirs = packageDirs.filter((id) => !LIBRARIES.has(id));
 
 const packageOf = (id: string) =>
   packageSchema.parse(
@@ -62,8 +66,18 @@ describe("plugin boundaries", () => {
       [...bundled].filter((id) => !pluginDirs.includes(id) && !coreModules.has(id)),
       [],
     );
-    for (const id of pluginDirs) {
+    for (const id of packageDirs) {
       assert.equal(packageOf(id).name, `@repo/plugin-${id}`);
+    }
+  });
+
+  test("a library is no plugin: it exports no manifest, server or app entry", () => {
+    for (const id of LIBRARIES) {
+      assert.ok(!BUNDLED_MANIFESTS.some((manifest) => manifest.id === id), `${id} is not bundled`);
+      const { exports } = packageOf(id);
+      for (const entry of ["./manifest", "./server", "./app"]) {
+        assert.equal(exports[entry], undefined, `${id} ${entry}`);
+      }
     }
   });
 
@@ -83,7 +97,7 @@ describe("plugin boundaries", () => {
   });
 
   test("dependencies stay within what plugins may use", () => {
-    for (const id of pluginDirs) {
+    for (const id of packageDirs) {
       const { dependencies, devDependencies, peerDependencies } = packageOf(id);
       const extra = Object.keys(dependencies).filter(
         (name) =>
@@ -105,7 +119,7 @@ describe("plugin boundaries", () => {
 
   test("a plugin names no version of its own: the app and every plugin share the catalog's", () => {
     // The app styles the copilot's `streamdown` (its CSS, Tailwind's scan of its dist).
-    for (const id of pluginDirs) {
+    for (const id of packageDirs) {
       const { dependencies, devDependencies, peerDependencies } = packageOf(id);
       const pinned = Object.entries({ ...dependencies, ...devDependencies, ...peerDependencies })
         .filter(([, spec]) => spec !== "catalog:" && !spec.startsWith("workspace:"))

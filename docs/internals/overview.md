@@ -227,12 +227,13 @@ and each answers what it changed, for undo.
 
 ## Plugins
 
-**Bundled.** Twelve, compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
-core-fields, core-views, core-record, core-home, core-nav, postgres-source, crm-starter, kanban,
-copilot, ai-enrich, web-search, copilot-instructions. core-views is only a manifest; its table and
-chart bind in `apps/web/src/plugins/core-views.tsx`. Field types aren't a contribution: a closed
-set keyed by `CORE_ATTRIBUTE_TYPES`, which core-fields ships beside its bare manifest and the host
-reads directly (`@repo/bundled-plugins/field-types`, `CORE_FIELD_BINDINGS`). Any other plugin
+**Bundled.** Eleven, compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
+core-views, core-record, core-home, core-nav, postgres-source, crm-starter, kanban, copilot,
+ai-enrich, web-search, copilot-instructions. core-views is only a manifest; its table and chart
+bind in `apps/web/src/plugins/core-views.tsx`. Field types aren't a plugin: a closed set keyed by
+`CORE_ATTRIBUTE_TYPES`, held in `plugins/core-fields` (a library under the plugin boundary, with
+no manifest) and read by the host directly (`@repo/bundled-plugins/field-types`,
+`CORE_FIELD_BINDINGS`). Any other plugin
 (`plugins/<id>/src`) is a manifest and a server entry, an app entry or both, each added beside the
 others in `bundled-plugins` (`manifests.ts`, `server.ts`, `app.ts`):
 

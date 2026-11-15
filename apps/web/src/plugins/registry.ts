@@ -72,7 +72,7 @@ export interface AppRegistry {
   actionForm: (pluginId: string, actionId: string) => ComponentType<ActionFormProps> | null;
   connectionForm: ClientConnectionForm | null;
   fieldType: (type: string) => ClientFieldType | null;
-  /** In bundled order (the field picker). */
+  /** In `CORE_ATTRIBUTE_TYPES` order (the field picker). */
   fieldTypes: readonly ClientFieldType[];
   panel: (id: string) => ClientPanel | null;
   viewType: (type: string) => ClientViewType | null;
