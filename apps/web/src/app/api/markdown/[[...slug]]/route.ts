@@ -7,7 +7,7 @@ import {
   renderProsePageMarkdown,
 } from "@/lib/agent/markdown";
 import { renderCatalogPlaceholders } from "@/lib/docs/catalog-tables";
-import { findProsePage, getDocPages, getProsePages, source } from "@/lib/source";
+import { findProsePage, getSitePages, source } from "@/lib/source";
 
 /**
  * `src/proxy.ts` rewrites here when a client prefers `text/markdown`; nothing links to
@@ -18,10 +18,7 @@ const buildBody = async (
   origin: string,
 ): Promise<{ body: string; status: number }> => {
   if (segments.length === 0) {
-    return {
-      body: renderHomeMarkdown([...getDocPages(), ...getProsePages()], origin),
-      status: 200,
-    };
+    return { body: renderHomeMarkdown(getSitePages(), origin), status: 200 };
   }
 
   const pathname = `/${segments.join("/")}`;

@@ -1,33 +1,41 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { frontmatter } from "fumadocs-core/content/md/frontmatter";
 import { getTableOfContents } from "fumadocs-core/content/toc";
+import { register } from "fumadocs-mdx/node";
 import { z } from "zod";
 
-import { renderProsePageMarkdown } from "./markdown";
-import { prosePageSchema } from "./prose-page-schema";
+import { renderLlmsTxt } from "./llms-txt";
+import { renderHomeMarkdown, renderProsePageMarkdown } from "./markdown";
 import { hasMarkdownVersion, PROSE_PAGE_PATHS } from "./prose-paths";
 
-const PAGES = new URL("../../../content/pages/", import.meta.url);
 const ORIGIN = "http://127.0.0.1:3000";
 
-const pages = readdirSync(PAGES)
-  .toSorted()
-  .map((file) => {
-    const { content, data } = frontmatter(readFileSync(new URL(file, PAGES), "utf-8"));
-    const toc = getTableOfContents(content);
-    return {
-      anchors: toc.map((item) => item.url),
-      content,
-      data: prosePageSchema.parse(data),
-      path: `/${file.replace(/\.mdx$/u, "")}`,
-      // Remark, unlike the MDX compiler, gives each title as its text.
-      sections: toc.flatMap((item) =>
-        item.depth === 2 ? [[z.string().parse(item.title), item.url]] : [],
-      ),
-    };
-  });
+// The pages as the routes load them: content/pages compiled with source.config.ts.
+register();
+const { getSitePages, prosePages } = await import("../source");
+
+const pages = await Promise.all(
+  prosePages
+    .getPages()
+    .toSorted((a, b) => a.url.localeCompare(b.url))
+    .map(async (page) => {
+      const { content } = frontmatter(await page.data.getText("raw"));
+      const toc = getTableOfContents(content);
+      return {
+        anchors: toc.map((item) => item.url),
+        content,
+        data: page.data,
+        // What `/api/markdown` serves for the page.
+        markdown: renderProsePageMarkdown(page.data, await page.data.getText("processed"), ORIGIN),
+        path: page.url,
+        // Remark, unlike the MDX compiler, gives each title as its text.
+        sections: toc.flatMap((item) =>
+          item.depth === 2 ? [[z.string().parse(item.title), item.url]] : [],
+        ),
+      };
+    }),
+);
 
 const pageAt = (path: string) => {
   const page = pages.find((candidate) => candidate.path === path);
@@ -107,6 +115,16 @@ describe("prose pages", () => {
     }
   });
 
+  test("write every address as a link, which GFM would autolink in their HTML only", () => {
+    for (const page of pages) {
+      assert.doesNotMatch(
+        page.content.replaceAll(LINK, ""),
+        /\bwww\.|https?:\/\/|[\w.+-]+@[\w-]+\.\w/u,
+        page.path,
+      );
+    }
+  });
+
   test("link on-site only to a prose page or the docs", () => {
     for (const page of pages) {
       for (const match of page.content.matchAll(LINK)) {
@@ -117,6 +135,26 @@ describe("prose pages", () => {
             `${page.path} links ${path}`,
           );
         }
+      }
+    }
+  });
+});
+
+describe("prose pages' Markdown", () => {
+  test("gives no heading an explicit id, which agents would read as written", () => {
+    for (const page of pages) {
+      assert.doesNotMatch(page.markdown, /^#.*\[#[^\]]+\]\s*$/mu, page.path);
+    }
+  });
+
+  test("is listed on the Markdown home page and in llms.txt", () => {
+    const listings = [
+      renderHomeMarkdown(getSitePages(), ORIGIN),
+      renderLlmsTxt(getSitePages(), ORIGIN),
+    ];
+    for (const listing of listings) {
+      for (const path of PROSE_PAGE_PATHS) {
+        assert.ok(listing.includes(`](${ORIGIN}${path})`), path);
       }
     }
   });
@@ -165,7 +203,7 @@ describe("legal pages", () => {
   test("keep the credit after a divider in their Markdown, before the footer", () => {
     for (const page of legalPages) {
       assert.match(
-        renderProsePageMarkdown(page.data, page.content, ORIGIN),
+        page.markdown,
         /\n---\n\nThis template was prepared and made publicly available by General Legal, PC \("General Legal"\)\.[^\n]+ it is used to document\.\n\n---\n\n\[Dataembed\]/u,
         page.path,
       );
@@ -216,7 +254,7 @@ describe("privacy policy", () => {
   });
 
   test("renders its heading, summary, date and sections as Markdown", () => {
-    const body = renderProsePageMarkdown(privacy.data, privacy.content, ORIGIN);
+    const body = privacy.markdown;
     assert.match(body, /^# Privacy Policy\n\n> [^\n]+\n\nEffective as of November 8, 2026\.\n/u);
     assert.ok(body.includes("\n## Notice to European users\n\n### General\n"));
   });
@@ -250,7 +288,7 @@ describe("terms of use", () => {
   });
 
   test("render their version line and make on-site links absolute", () => {
-    const body = renderProsePageMarkdown(terms.data, terms.content, ORIGIN);
+    const body = terms.markdown;
     assert.match(
       body,
       /^# Terms of Use\n\n> [^\n]+\n\n\*\*Version 4\.0 Last revised:\*\* November 8, 2026\n/u,

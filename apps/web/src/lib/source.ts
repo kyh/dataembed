@@ -1,6 +1,7 @@
 import type { InferPageType } from "fumadocs-core/source";
 import { loader } from "fumadocs-core/source";
 
+import type { SitePages } from "@/lib/agent/markdown";
 import type { ProsePagePath } from "@/lib/agent/prose-paths";
 
 import { docs, pages } from "../../.source/server";
@@ -22,9 +23,11 @@ const linksOf = (pageList: { url: string; data: { title: string; description?: s
     url: page.url,
   }));
 
-export const getDocPages = () => linksOf(source.getPages());
-
-export const getProsePages = () => linksOf(prosePages.getPages());
+/** What the Markdown home page and `/llms.txt` list. */
+export const getSitePages = (): SitePages => ({
+  docs: linksOf(source.getPages()),
+  pages: linksOf(prosePages.getPages()),
+});
 
 export const findProsePage = (pathname: string): ProsePage | undefined =>
   prosePages.getPage(pathname.split("/").filter(Boolean));

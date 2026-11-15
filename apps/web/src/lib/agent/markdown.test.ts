@@ -12,10 +12,7 @@ const ORIGIN = "http://127.0.0.1:3000";
 
 describe("renderHomeMarkdown", () => {
   const body = renderHomeMarkdown(
-    [
-      { title: "API", url: "/docs/api" },
-      { title: "About", url: "/about" },
-    ],
+    { docs: [{ title: "API", url: "/docs/api" }], pages: [{ title: "About", url: "/about" }] },
     ORIGIN,
   );
 

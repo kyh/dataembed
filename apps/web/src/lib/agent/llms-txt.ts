@@ -1,6 +1,6 @@
 import { siteConfig } from "@/lib/site-config";
 
-import type { DocPage } from "./markdown";
+import type { SitePages } from "./markdown";
 import { pageLinks, renderList, withTrailingNewline } from "./markdown";
 import { agentEndpoints, siteIntroParagraphs, siteSummary, whenToUse } from "./site-overview";
 
@@ -10,7 +10,7 @@ import { agentEndpoints, siteIntroParagraphs, siteSummary, whenToUse } from "./s
  * when-to-use guidance sits in the prose block because the spec reserves H2
  * sections for link lists.
  */
-export const renderLlmsTxt = (docs: DocPage[], pages: DocPage[], origin: string): string =>
+export const renderLlmsTxt = ({ docs, pages }: SitePages, origin: string): string =>
   withTrailingNewline(
     [
       `# ${siteConfig.name}`,

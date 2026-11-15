@@ -49,6 +49,12 @@ export interface DocPage {
   url: string;
 }
 
+/** The docs, then About, Contact, Privacy and Terms. */
+export interface SitePages {
+  docs: DocPage[];
+  pages: DocPage[];
+}
+
 export const pageLinks = (pages: DocPage[]): ProseListItem[] =>
   pages.map((page) => ({ href: page.url, label: page.title, text: page.description }));
 
@@ -92,7 +98,7 @@ export const renderProsePageMarkdown = (
   );
 };
 
-export const renderHomeMarkdown = (pages: DocPage[], origin: string): string =>
+export const renderHomeMarkdown = ({ docs, pages }: SitePages, origin: string): string =>
   withTrailingNewline(
     [
       `# ${siteConfig.name} — ${siteConfig.description}`,
@@ -110,7 +116,7 @@ export const renderHomeMarkdown = (pages: DocPage[], origin: string): string =>
       "",
       "## Pages",
       "",
-      renderList(pageLinks(pages), origin),
+      renderList(pageLinks([...docs, ...pages]), origin),
     ].join("\n"),
   );
 

@@ -18,7 +18,7 @@ const pages = [
 const ORIGIN = "https://crm.example.com";
 
 describe("renderLlmsTxt", () => {
-  const body = renderLlmsTxt(docs, pages, ORIGIN);
+  const body = renderLlmsTxt({ docs, pages }, ORIGIN);
   const lines = body.split("\n");
 
   test("follows the llmstxt.org shape: H1, then a blockquote summary", () => {
