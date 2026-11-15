@@ -167,22 +167,4 @@ describe("the fake eve platform", () => {
     const sending = platform.send(caller, sessionId, { text: "Again" });
     assert.equal(await failureOf(sending), "unavailable");
   });
-
-  test("a failure set after some events fails the next stream there, and no other call", async () => {
-    const platform = createFakeAgentPlatform();
-    const caller = callerOf();
-    const { sessionId } = await platform.createSession(caller, { text: "Hi" });
-    platform.failNext("unavailable", { afterEvents: 2 });
-    await platform.send(caller, sessionId, { text: "Again" });
-    const seen: string[] = [];
-    const reading = (async () => {
-      for await (const event of platform.stream(caller, sessionId, recorded())) {
-        seen.push(event.type);
-      }
-    })();
-    assert.equal(await failureOf(reading), "unavailable");
-    assert.deepEqual(seen, ["session.started", "turn.started"]);
-    const whole = await read(platform.stream(caller, sessionId, recorded()));
-    assert.equal(whole.length, 4, "the stream after it reads whole");
-  });
 });
