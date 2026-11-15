@@ -5,14 +5,14 @@ import type { RefObject } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import {
-  Dialog,
-  DialogContent,
+  DialogClose,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@repo/ui/components/dialog";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
+import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { useAppForm } from "@repo/ui/lib/form";
 
 import type { InviteInput, SentInvitation } from "@repo/contract/workspace/workspace-schema";
@@ -31,12 +31,10 @@ import {
 } from "./team-labels";
 
 const InvitationReady = ({
-  onDone,
   onInviteAnother,
   sent: { emailDelivery, invitation },
   workspaceName,
 }: {
-  onDone: () => void;
   onInviteAnother: () => void;
   sent: SentInvitation;
   workspaceName: string;
@@ -70,9 +68,7 @@ const InvitationReady = ({
         <Button type="button" variant="ghost" onClick={onInviteAnother}>
           Invite someone else
         </Button>
-        <Button type="button" onClick={onDone}>
-          Done
-        </Button>
+        <DialogClose render={<Button type="button" />}>Done</DialogClose>
       </DialogFooter>
     </>
   );
@@ -118,95 +114,75 @@ export const InviteDialog = ({
     invite.reset();
   };
 
-  const close = (next: boolean) => {
-    onOpenChange(next);
-    if (!next) {
-      reset();
-    }
-  };
-
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-md" finalFocus={finalFocus}>
-        {invite.data ? (
+    <FormDialog
+      finalFocus={finalFocus}
+      open={open}
+      onOpenChange={onOpenChange}
+      onClose={reset}
+      onSubmit={() => {
+        if (!refused) {
+          void form.handleSubmit();
+        }
+      }}
+      title="Invite people"
+      description={`You get a link to ${workspaceName} to share with them; we email it too when this deployment sends email.`}
+      footer={
+        refused ? (
+          <DialogClose render={<Button autoFocus type="button" />}>Close</DialogClose>
+        ) : undefined
+      }
+      submit={
+        <form.Subscribe
+          selector={(state) => state.canSubmit && state.values.email.trim().length > 0}
+        >
+          {(canSend) => (
+            <Button type="submit" disabled={!canSend} loading={invite.isPending}>
+              Send invitation
+            </Button>
+          )}
+        </form.Subscribe>
+      }
+      done={
+        invite.data ? (
           <InvitationReady
-            onDone={() => close(false)}
             onInviteAnother={reset}
             sent={invite.data}
             workspaceName={workspaceName}
           />
-        ) : (
-          <form
-            className="grid min-w-0 gap-6 *:min-w-0"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!refused) {
-                void form.handleSubmit();
-              }
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle>Invite people</DialogTitle>
-              <DialogDescription className="[overflow-wrap:anywhere]">
-                You get a link to {workspaceName} to share with them; we email it too when this
-                deployment sends email.
-              </DialogDescription>
-            </DialogHeader>
-            <FieldGroup>
-              <form.AppField name="email">
-                {(field) => (
-                  <field.TextField
-                    label="Email"
-                    type="email"
-                    disabled={refused}
-                    required
-                    maxLength={254}
-                    autoComplete="off"
-                    placeholder="ada@example.com"
-                  />
-                )}
-              </form.AppField>
-              <form.AppField name="role">
-                {(field) => (
-                  <field.SelectField
-                    label="Role"
-                    disabled={refused}
-                    options={INVITED_ROLES.map((option) => ({
-                      label: ROLE_LABELS[option],
-                      value: option,
-                    }))}
-                    triggerClassName="w-40"
-                    description={ROLE_DESCRIPTIONS[field.state.value]}
-                  />
-                )}
-              </form.AppField>
-              {invite.error ? <FieldError>{invite.error.message}</FieldError> : null}
-            </FieldGroup>
-            <DialogFooter>
-              {refused ? (
-                <Button autoFocus type="button" onClick={() => close(false)}>
-                  Close
-                </Button>
-              ) : (
-                <>
-                  <Button type="button" variant="ghost" onClick={() => close(false)}>
-                    Cancel
-                  </Button>
-                  <form.Subscribe
-                    selector={(state) => state.canSubmit && state.values.email.trim().length > 0}
-                  >
-                    {(canSend) => (
-                      <Button type="submit" disabled={!canSend} loading={invite.isPending}>
-                        Send invitation
-                      </Button>
-                    )}
-                  </form.Subscribe>
-                </>
-              )}
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+        ) : null
+      }
+    >
+      <FieldGroup>
+        <form.AppField name="email">
+          {(field) => (
+            <field.TextField
+              label="Email"
+              type="email"
+              disabled={refused}
+              required
+              maxLength={254}
+              autoComplete="off"
+              placeholder="ada@example.com"
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="role">
+          {(field) => (
+            <field.SelectField
+              label="Role"
+              disabled={refused}
+              options={INVITED_ROLES.map((option) => ({
+                label: ROLE_LABELS[option],
+                value: option,
+              }))}
+              triggerClassName="w-40"
+              description={ROLE_DESCRIPTIONS[field.state.value]}
+            />
+          )}
+        </form.AppField>
+        {invite.error ? <FieldError>{invite.error.message}</FieldError> : null}
+      </FieldGroup>
+    </FormDialog>
   );
 };

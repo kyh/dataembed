@@ -4,14 +4,14 @@ import { useMutation } from "@tanstack/react-query";
 import { TriangleAlertIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import {
-  Dialog,
-  DialogContent,
+  DialogClose,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@repo/ui/components/dialog";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
+import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useWorkspaceRole } from "@repo/plugin-sdk/app";
 
@@ -94,25 +94,32 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
     },
   });
 
-  const close = (next: boolean) => {
-    // Its token is shown only in the answer: closing while the key is being made would lose it.
-    if (!next && create.isPending) {
-      return;
-    }
-    onOpenChange(next);
-    if (!next) {
-      form.reset();
-      create.reset();
-    }
-  };
-
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent
-        className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-lg"
-        showCloseButton={!create.isPending}
-      >
-        {create.status === "success" ? (
+    <FormDialog
+      className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-lg"
+      formClassName="flex min-h-0 flex-col"
+      open={open}
+      onOpenChange={onOpenChange}
+      // Its token is shown only in the answer: closing while the key is being made would lose it.
+      busy={create.isPending}
+      onClose={() => {
+        form.reset();
+        create.reset();
+      }}
+      onSubmit={() => form.handleSubmit()}
+      title="Create an API key"
+      description="For an external agent or script. Everything it changes is recorded under the key's name."
+      submit={
+        <form.Subscribe selector={(state) => state.values.name.trim().length > 0}>
+          {(named) => (
+            <Button type="submit" disabled={!named} loading={create.isPending}>
+              Create key
+            </Button>
+          )}
+        </form.Subscribe>
+      }
+      done={
+        create.status === "success" ? (
           <div className="flex min-h-0 min-w-0 flex-col gap-6">
             <DialogHeader>
               <DialogTitle>“{create.data.apiKey.name}” is ready</DialogTitle>
@@ -122,76 +129,36 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
             </DialogHeader>
             <CreatedKey origin={origin} token={create.data.token} />
             <DialogFooter>
-              <Button type="button" onClick={() => close(false)}>
-                Done
-              </Button>
+              <DialogClose render={<Button type="button" />}>Done</DialogClose>
             </DialogFooter>
           </div>
-        ) : (
-          <form
-            className="flex min-h-0 min-w-0 flex-col gap-6"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void form.handleSubmit();
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle>Create an API key</DialogTitle>
-              <DialogDescription>
-                For an external agent or script. Everything it changes is recorded under the
-                key&apos;s name.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="-mx-6 min-h-0 overflow-y-auto px-6">
-              <FieldGroup>
-                <form.AppField name="name" validators={{ onChange: keyName }}>
-                  {(field) => (
-                    <field.TextField label="Name" maxLength={80} placeholder="Claude Code" />
-                  )}
-                </form.AppField>
-                <form.Field name="scope">
-                  {(field) => (
-                    <ScopePicker
-                      legend="What it can do"
-                      disabled={create.isPending}
-                      offered={offered}
-                      scope={field.state.value}
-                      onChange={field.handleChange}
-                    />
-                  )}
-                </form.Field>
-                <form.AppField name="expiry">
-                  {(field) => (
-                    <field.SelectField
-                      label="Expires"
-                      options={EXPIRY_CHOICES}
-                      triggerClassName="w-48"
-                    />
-                  )}
-                </form.AppField>
-                {create.error ? <FieldError>{create.error.message}</FieldError> : null}
-              </FieldGroup>
-            </div>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="ghost"
+        ) : null
+      }
+    >
+      <div className="-mx-6 min-h-0 overflow-y-auto px-6">
+        <FieldGroup>
+          <form.AppField name="name" validators={{ onChange: keyName }}>
+            {(field) => <field.TextField label="Name" maxLength={80} placeholder="Claude Code" />}
+          </form.AppField>
+          <form.Field name="scope">
+            {(field) => (
+              <ScopePicker
+                legend="What it can do"
                 disabled={create.isPending}
-                onClick={() => close(false)}
-              >
-                Cancel
-              </Button>
-              <form.Subscribe selector={(state) => state.values.name.trim().length > 0}>
-                {(named) => (
-                  <Button type="submit" disabled={!named} loading={create.isPending}>
-                    Create key
-                  </Button>
-                )}
-              </form.Subscribe>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+                offered={offered}
+                scope={field.state.value}
+                onChange={field.handleChange}
+              />
+            )}
+          </form.Field>
+          <form.AppField name="expiry">
+            {(field) => (
+              <field.SelectField label="Expires" options={EXPIRY_CHOICES} triggerClassName="w-48" />
+            )}
+          </form.AppField>
+          {create.error ? <FieldError>{create.error.message}</FieldError> : null}
+        </FieldGroup>
+      </div>
+    </FormDialog>
   );
 };

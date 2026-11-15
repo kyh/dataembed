@@ -96,4 +96,6 @@ A form is `useAppForm` (`@repo/ui/lib/form`, plugins too): `form.AppField` with 
 validators from the contract (an input schema, or its rule such as `workspaceNameProblem`; in the
 app `contractRule` words an input's field for a form, never a re-stated rule), and an `onSubmit`
 that calls `mutation.mutate` (`handleSubmit` rethrows). A JSON-valued draft (view options, a
-field's config) stays in `useState` beside it: form paths can't be typed over `JsonValue`.
+field's config) stays in `useState` beside it: form paths can't be typed over `JsonValue`. A dialog
+that is one form is `FormDialog` (`@repo/ui/components/form/form-dialog`): it won't close while
+`busy`, and its `onClose` resets the form and the mutation, which live above the popup.

@@ -4,15 +4,8 @@ import { useRouter } from "next/navigation";
 import { useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@repo/ui/components/dialog";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
+import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { useAppForm } from "@repo/ui/lib/form";
 
 import { confirmsWorkspaceName } from "@repo/contract/workspace/display-name";
@@ -81,65 +74,43 @@ export const DeleteWorkspaceDialog = ({
     confirmsWorkspaceName(state.values.confirmName, workspace.name),
   );
 
-  const close = (next: boolean) => {
-    if (busy) {
-      return;
-    }
-    onOpenChange(next);
-    if (!next) {
-      form.reset();
-      remove.reset();
-    }
-  };
-
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-md" finalFocus={headingRef}>
-        <form
-          className="grid min-w-0 gap-6 *:min-w-0"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void form.handleSubmit();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle className="pr-6 [overflow-wrap:anywhere]">
-              Delete {workspace.name}?
-            </DialogTitle>
-            <DialogDescription>
-              Everyone loses access. Its members, invitations, objects, views, layouts, plugins, API
-              keys, activity and sample database are deleted; connected databases aren&apos;t
-              touched. This can&apos;t be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <FieldGroup>
-            <form.AppField name="confirmName">
-              {(field) => (
-                <field.TextField
-                  label={
-                    <>
-                      Type <span className="font-semibold">{workspace.name}</span> to confirm
-                    </>
-                  }
-                  labelClassName="block [overflow-wrap:anywhere]"
-                  required
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              )}
-            </form.AppField>
-            {remove.error ? <FieldError>{remove.error.message}</FieldError> : null}
-          </FieldGroup>
-          <DialogFooter>
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => close(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="destructive" disabled={!confirmed} loading={busy}>
-              Delete workspace
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      finalFocus={headingRef}
+      open={open}
+      onOpenChange={onOpenChange}
+      busy={busy}
+      onClose={() => {
+        form.reset();
+        remove.reset();
+      }}
+      onSubmit={() => form.handleSubmit()}
+      title={`Delete ${workspace.name}?`}
+      description="Everyone loses access. Its members, invitations, objects, views, layouts, plugins, API keys, activity and sample database are deleted; connected databases aren't touched. This can't be undone."
+      submit={
+        <Button type="submit" variant="destructive" disabled={!confirmed} loading={busy}>
+          Delete workspace
+        </Button>
+      }
+    >
+      <FieldGroup>
+        <form.AppField name="confirmName">
+          {(field) => (
+            <field.TextField
+              label={
+                <>
+                  Type <span className="font-semibold">{workspace.name}</span> to confirm
+                </>
+              }
+              labelClassName="block [overflow-wrap:anywhere]"
+              required
+              autoComplete="off"
+              spellCheck={false}
+            />
+          )}
+        </form.AppField>
+        {remove.error ? <FieldError>{remove.error.message}</FieldError> : null}
+      </FieldGroup>
+    </FormDialog>
   );
 };
