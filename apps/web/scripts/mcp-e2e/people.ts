@@ -1,7 +1,7 @@
 // People as their browsers talk to the app: a cookie jar each, oRPC calls as the pages make them.
 import assert from "node:assert/strict";
 
-import { createORPCClient } from "@orpc/client";
+import { createORPCClient, ORPCError } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { ContractClient } from "@repo/contract";
 
@@ -72,10 +72,33 @@ export const signIn = async (origin: string, email: string, name: string): Promi
   return person;
 };
 
-/** The person's browser's oRPC client: typed by the contract, a refusal thrown as `ORPCError`. */
+/**
+ * The person's browser's oRPC client: typed by the contract. A refusal is thrown as `ORPCError`,
+ * its message saying who called what and what the server answered.
+ */
 export const api = (person: Person): ContractClient =>
   createORPCClient(
-    new RPCLink({ fetch: (path, init) => browserFetch(person, path, init), url: "/api/orpc" }),
+    new RPCLink({
+      fetch: (path, init) => browserFetch(person, path, init),
+      interceptors: [
+        async ({ next, path }) => {
+          try {
+            return await next();
+          } catch (error) {
+            if (!(error instanceof ORPCError)) {
+              throw error;
+            }
+            const answered = JSON.stringify(error.data ?? null);
+            throw new ORPCError(error.code, {
+              cause: error,
+              data: error.data,
+              message: `${person.email} ${path.join("/")}: ${error.code} ${error.message} ${answered}`,
+            });
+          }
+        },
+      ],
+      url: "/api/orpc",
+    }),
   );
 
 /** The workspace sign-up made the person, the only one they're in yet. */

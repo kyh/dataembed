@@ -199,7 +199,11 @@ try {
     approval: pending.approvalId,
     workspace,
   });
-  assert.equal(approval.status, "approved");
+  assert.equal(
+    approval.run.state,
+    "succeeded",
+    approval.run.state === "failed" ? approval.run.error : undefined,
+  );
   assert.equal(await workspaceName(owner, workspace), renamed, "the approved rename ran");
 } finally {
   step("Delete the workspace");
