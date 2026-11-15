@@ -87,11 +87,11 @@ import type {
   RowsDeleteOutcome,
 } from "./data-grid-types";
 import {
+  formatTsv,
   getEmptyCellValue,
   getIsSameCellValue,
   parsePastedCellValue,
   parseTsv,
-  quoteTsvField,
   serializeCellValue,
   toJsonValue,
 } from "./data-grid-values";
@@ -997,7 +997,7 @@ const serializeSelectedCells = (
       const value = getRowCellValue(row, column.id);
       return {
         cell: { columnId: column.id, rowId: row.id, value: toJsonValue(value) },
-        field: quoteTsvField(serializeCellValue(value, column.columnDef.meta?.cell?.variant)),
+        field: serializeCellValue(value, column.columnDef.meta?.cell?.variant),
       };
     }),
   );
@@ -1008,7 +1008,7 @@ const serializeSelectedCells = (
       new Set(line.flatMap((cell) => (cell ? [cell.columnId] : []))),
     ]),
   );
-  const text = lines.map((line) => line.map((entry) => entry?.field ?? "").join("\t")).join("\n");
+  const text = formatTsv(lines.map((line) => line.map((entry) => entry?.field ?? "")));
 
   return { cellCount: selected.length, cut: { cells, columnIdsByRow, text } };
 };
@@ -1247,7 +1247,7 @@ const getAnchoredTarget = (
   text: string,
 ): PasteTarget | null => {
   const dataColumnIds = getDataColumnIds(table);
-  const target = getPasteTarget(table, anchor, parseTsv(text, dataColumnIds.length), dataColumnIds);
+  const target = getPasteTarget(table, anchor, parseTsv(text), dataColumnIds);
   return target.rowIndex === -1 || target.columnIndex === -1 ? null : target;
 };
 

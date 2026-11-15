@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { lazy, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
+import type { SortableMove } from "@repo/ui/components/sortable";
 import { Sortable, SortableContent } from "@repo/ui/components/sortable";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -89,25 +90,21 @@ export const shownSectionIds = ({ slots }: Pick<Layout, "slots">) =>
     slot.sections.filter((section) => section.shown).map((section) => section.id),
   );
 
-/** The one section a dragged list moved, and where to: right before or after a neighbour. */
-const moveOf = (before: readonly string[], after: readonly string[]): LayoutOp | null => {
-  const id = after.find((candidate, index) => {
-    const rest = after.filter((other) => other !== candidate);
-    return (
-      before.indexOf(candidate) !== index &&
-      rest.every((other, at) => before.filter((kept) => kept !== candidate)[at] === other)
-    );
-  });
-  if (id === undefined) {
+/**
+ * A drag as the move its section's menu sends: after the section it was dropped on when it went
+ * down (or right), before it when it went up.
+ */
+export const dragMoveOf = (
+  sections: readonly ResolvedSection[],
+  { from, to }: SortableMove,
+): LayoutOp | null => {
+  const [moved, over] = [sections[from], sections[to]];
+  if (!moved || !over) {
     return null;
   }
-  const at = after.indexOf(id);
-  const next = after[at + 1];
-  const previous = after[at - 1];
-  if (next !== undefined) {
-    return { before: next, id, op: "move" };
-  }
-  return previous === undefined ? null : { after: previous, id, op: "move" };
+  return from < to
+    ? { after: over.id, id: moved.id, op: "move" }
+    : { before: over.id, id: moved.id, op: "move" };
 };
 
 const EditSlot = <S extends PageSlot>({
@@ -123,7 +120,6 @@ const EditSlot = <S extends PageSlot>({
   // Here, not in the editor: this unmounts whenever edit mode ends or pauses, so a section's sheet
   // never reopens unasked when it carries on.
   const [configuringId, setConfiguringId] = useState<string | null>(null);
-  const ids = resolved.sections.map((section) => section.id);
   const configuring = resolved.sections.find((section) => section.id === configuringId);
   const { className, orientation } = editLayoutOf(slot);
   return (
@@ -132,11 +128,8 @@ const EditSlot = <S extends PageSlot>({
         orientation={orientation}
         value={resolved.sections}
         getItemValue={(section) => section.id}
-        onValueChange={(sections) => {
-          const op = moveOf(
-            ids,
-            sections.map((section) => section.id),
-          );
+        onValueChange={(_, move) => {
+          const op = dragMoveOf(resolved.sections, move);
           if (op) {
             dispatch({ op, type: "op" });
           }

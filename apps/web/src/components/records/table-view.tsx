@@ -11,7 +11,6 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { deleteRecordsPrompt } from "@repo/contract/object/object-schema";
-import { referenceLabelOf } from "@repo/contract/record/record-schema";
 import { countLabel } from "@repo/contract/text";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
@@ -22,13 +21,14 @@ import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
 import { useSelectedRowIds } from "@repo/datagrid/hooks/use-data-grid-selection";
 import { getDisplayColumns } from "@repo/datagrid/lib/data-grid-columns";
 import type { RowAddResult, RowsDeleteOutcome } from "@repo/datagrid/lib/data-grid-types";
+import { useReferenceLabels } from "@repo/plugin-sdk/app";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 import { ExportMenu } from "@/components/app/export-menu";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useElementHeight } from "@/hooks/use-element-height";
 
 import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog";
-import { RecordsGridProvider, useReferenceLabels } from "./records-context";
+import { RecordsGridProvider } from "./records-context";
 import type { RecordsGridContextValue } from "./records-context";
 import { RecordsEmptyState } from "./records-empty-state";
 import { useExportRecords } from "./use-export-records";
@@ -78,16 +78,8 @@ export const TableView = ({
   } = useExportRecords(listQuery, object.labelPlural);
 
   const gridContext = useMemo<RecordsGridContextValue>(
-    () => ({
-      fieldContext: {
-        labelOf: (targetObjectId, recordId) =>
-          referenceLabelOf(references.labels, targetObjectId, recordId),
-        object,
-        objects,
-      },
-      rememberLabel: references.remember,
-    }),
-    [object, objects, references.labels, references.remember],
+    () => ({ fieldContext: { ...references, object, objects } }),
+    [object, objects, references],
   );
 
   const createRecord = list.create;
@@ -177,11 +169,13 @@ export const TableView = ({
 
   const rowAdd = grid.table.getRowAddStatus();
   const selectedRowIds = useSelectedRowIds(grid.table);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: mirrors the records checked in the grid (read from its store above) into the page's state through `onSelectionChange`; the grid has no selection callback to call it from
   useEffect(() => onSelectionChange(selectedRowIds), [onSelectionChange, selectedRowIds]);
   // Keyed on content: `query` is rebuilt on every view-config edit, and a column resize mustn't
   // uncheck rows.
   const listKey = JSON.stringify([query.filter, query.search, query.sorts]);
   const selectedForListKey = useRef(listKey);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- resets the grid's own store, where records are checked, when the filter, search or sorts change, since they list other records; a `key` would remount the grid, its scroll and focus with it
   useEffect(() => {
     if (selectedForListKey.current !== listKey) {
       selectedForListKey.current = listKey;

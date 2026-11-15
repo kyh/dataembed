@@ -17,6 +17,6 @@ export const fillColumnInput = z.object({
 });
 
 export const fillRecordsInput = z.object({
-  attribute: attributeRefSchema.describe("The field to fill: its id, slug or label"),
+  attribute: attributeRefSchema.describe("The field to fill: its slug or id"),
   prompt: promptInput,
 });

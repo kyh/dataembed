@@ -14,7 +14,7 @@ export type CommandRun =
   | { href: `/${string}`; kind: "navigate" }
   | { action: PluginActionInfo; kind: "runAction" };
 
-export interface CommandMenuItem {
+interface CommandMenuItem {
   /** Muted text after the label: a record's object, "Settings". */
   hint: string | null;
   /** An unknown name shows a box. */
@@ -30,10 +30,7 @@ export interface CommandMenuGroup {
   items: CommandMenuItem[];
 }
 
-export type CommandObject = Pick<
-  CrmObject,
-  "icon" | "id" | "labelPlural" | "labelSingular" | "slug"
->;
+type CommandObject = Pick<CrmObject, "icon" | "id" | "labelPlural" | "labelSingular" | "slug">;
 
 export interface ObjectRecords {
   object: CommandObject;

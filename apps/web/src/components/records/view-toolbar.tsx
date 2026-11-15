@@ -46,6 +46,8 @@ interface ViewSaveChipProps {
   onReset: () => void;
   onRetry: () => void;
   onSaveForEveryone?: () => void;
+  /** A reset or a save for everyone is on its way: the chip offers neither meanwhile. */
+  pending: boolean;
   status: ViewSaveStatus;
 }
 
@@ -73,13 +75,14 @@ export const ViewSaveChip = ({
   onReset,
   onRetry,
   onSaveForEveryone,
+  pending,
   status,
 }: ViewSaveChipProps) => {
   switch (status.kind) {
     case "saved":
     case "pending": {
       return mine.length > 0 ? (
-        <JustMeChip onReset={onReset} onSaveForEveryone={onSaveForEveryone} />
+        <JustMeChip onReset={onReset} onSaveForEveryone={onSaveForEveryone} pending={pending} />
       ) : null;
     }
     case "failed": {
@@ -148,7 +151,7 @@ export const ViewToolbar = ({
   sortFields,
   sorts,
 }: ViewToolbarProps) => {
-  const { mine, reset, saveForEveryone } = customization;
+  const { mine, pending, reset, saveForEveryone } = customization;
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-4 py-2">
       <SearchBox placeholder={searchPlaceholder} value={search} onChange={onSearch} />
@@ -164,6 +167,7 @@ export const ViewToolbar = ({
         <PluginSetupNotice plugins={setupPlugins} />
         <ViewSaveChip
           mine={mine}
+          pending={pending}
           status={saveStatus}
           onDiscard={onDiscardChanges}
           onReset={() => reset()}

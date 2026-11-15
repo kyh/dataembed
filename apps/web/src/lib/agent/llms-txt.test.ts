@@ -8,10 +8,17 @@ const docs = [
   { title: "How it works", url: "/docs/how-it-works" },
 ];
 
+const pages = [
+  { description: "About it.", title: "About", url: "/about" },
+  { description: "Reach us.", title: "Contact", url: "/contact" },
+  { description: "Your data.", title: "Privacy Policy", url: "/privacy" },
+  { description: "The terms.", title: "Terms of Use", url: "/terms" },
+];
+
 const ORIGIN = "https://crm.example.com";
 
 describe("renderLlmsTxt", () => {
-  const body = renderLlmsTxt(docs, ORIGIN);
+  const body = renderLlmsTxt({ docs, pages }, ORIGIN);
   const lines = body.split("\n");
 
   test("follows the llmstxt.org shape: H1, then a blockquote summary", () => {

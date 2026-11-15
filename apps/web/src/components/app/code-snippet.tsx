@@ -20,6 +20,7 @@ export const CopyButton = ({
   value: string;
 }) => {
   const [copied, setCopied] = useState(false);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the timer that turns the check back into the copy icon, dropped if the button goes first
   useEffect(() => {
     if (!copied) {
       return;

@@ -1,7 +1,9 @@
 "use client";
 
+import { useMemo } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 
+import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { SpecContext } from "@repo/contract/plugin/ui-spec";
 import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -16,6 +18,24 @@ import { SpecPanel } from "./ui-spec/spec-panel";
 /** What a spec or frame knows of the page: the record a record page shows; nothing elsewhere. */
 const specContextOf = (context: SlotContexts[PageSlot]): SpecContext | null =>
   "recordId" in context ? { object: context.object.slug, recordId: context.recordId } : null;
+
+/** Parsed once per stored spec, not per render: read again unchanged, it is the same value. */
+const SpecSection = ({
+  context,
+  spec: stored,
+  title,
+}: {
+  context: SpecContext | null;
+  spec: JsonValue;
+  title: string;
+}) => {
+  const spec = useMemo(() => salvageSpec(stored), [stored]);
+  return spec === null ? (
+    <UnknownContribution title={title} />
+  ) : (
+    <SpecPanel context={context} spec={spec} />
+  );
+};
 
 /**
  * A workspace plugin's section (`<pluginId>/<panelId>`): its panel read as the viewer sees the
@@ -47,10 +67,5 @@ export const WorkspacePanel = ({
   if (panel.body.kind === "frame") {
     return <FramePanel body={panel.body} context={specContextOf(context)} title={title} />;
   }
-  const spec = salvageSpec(panel.body.spec);
-  return spec === null ? (
-    <UnknownContribution title={title} />
-  ) : (
-    <SpecPanel context={specContextOf(context)} spec={spec} />
-  );
+  return <SpecSection context={specContextOf(context)} spec={panel.body.spec} title={title} />;
 };

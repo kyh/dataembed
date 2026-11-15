@@ -1,7 +1,6 @@
 // The run approves held calls in the app; the agent that asked reads the answer (`approvals_get`).
 import assert from "node:assert/strict";
 
-import { ranApprovalSchema } from "@repo/contract/approval/approval-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
@@ -9,14 +8,13 @@ import { z } from "zod";
 import type { Agent } from "./agents";
 import { callOk } from "./agents";
 import type { Person } from "./people";
-import { rpcOk } from "./people";
+import { api } from "./people";
 
 export interface Approver {
   person: Person;
   workspace: string;
 }
 
-const decidedOf = z.object({ approval: ranApprovalSchema });
 const answeredOf = z.object({
   approval: z.object({
     run: z.object({ result: jsonValueSchema.optional(), state: z.literal("succeeded") }),
@@ -33,14 +31,9 @@ export const callHeld = async (agent: Agent, name: string, args: JsonObject = {}
 
 /** Approves `approval` as `approver`, which runs it: why the change failed, or null. */
 export const approve = async (approver: Approver, approval: string) => {
-  const decided = await rpcOk(
-    approver.person,
-    "approvals/approve",
-    { approval },
-    decidedOf,
-    approver.workspace,
-  );
-  const { run } = decided.approval;
+  const {
+    approval: { run },
+  } = await api(approver.person).approvals.approve({ approval, workspace: approver.workspace });
   return run.state === "failed" ? run.error : null;
 };
 

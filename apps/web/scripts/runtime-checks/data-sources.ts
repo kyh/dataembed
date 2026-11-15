@@ -10,8 +10,7 @@ import {
   scratchConnection,
 } from "../mcp-e2e/scratch-database";
 import type { Person } from "../mcp-e2e/people";
-import { join, rpcOk } from "../mcp-e2e/people";
-import { membershipOf } from "../mcp-e2e/shapes";
+import { api, join } from "../mcp-e2e/people";
 import { openCommandMenu } from "./command-menu";
 import type { Check, Run } from "./harness";
 import { absent, eventually, gone, open, reload, settled, shown, toast, visit } from "./harness";
@@ -114,7 +113,7 @@ export const dataSources: Check = {
     // The member makes this one: by now the owner has made the 10 samples an hour allows.
     const admin = run.member;
     const viewer = run.owner;
-    const { workspace } = await rpcOk(admin, "workspace/create", { name: "Sources" }, membershipOf);
+    const { workspace } = await api(admin).workspace.create({ name: "Sources" });
     const { slug } = workspace;
     const { page } = await open(run, admin, `/${slug}`);
     await connectTheSample(page, slug);

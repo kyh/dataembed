@@ -67,6 +67,7 @@ const NumberEditor = <TData extends RowData>({
     }
   });
 
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the input's DOM focus, selection and typed character as the editor opens
   React.useEffect(() => {
     if (inputRef.current) {
       open(inputRef.current, seed);

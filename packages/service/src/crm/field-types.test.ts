@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 
-import { getPluginRegistry, registeredFieldType } from "../plugins/registry";
-import { parseAttributeConfig, parseFieldValue } from "./field-types";
+import { parseAttributeConfig, parseFieldValue, registeredFieldType } from "./field-types";
 import { toStorableProvenance, toStorableText } from "./storable-text";
 
 const fieldType = (type: string) => {
@@ -82,22 +79,13 @@ describe("core field types", () => {
       timestamp: "date",
       url: "text",
     });
-    for (const type of CORE_ATTRIBUTE_TYPES) {
-      assert.equal(fieldType(type).pluginId, "core-fields");
-    }
   });
 
-  test("are exactly what the core-fields plugin declares, bare ids in its order", () => {
-    const manifests: readonly PluginManifest[] = BUNDLED_MANIFESTS;
-    const coreFields = manifests.find((manifest) => manifest.id === "core-fields");
-    assert.deepEqual(
-      coreFields?.contributes.fieldTypes?.map((declaration) => declaration.id),
-      [...CORE_ATTRIBUTE_TYPES],
-    );
-    assert.deepEqual(
-      [...getPluginRegistry().fieldTypes.values()].map((definition) => definition.type),
-      [...CORE_ATTRIBUTE_TYPES],
-    );
+  test("are the core types alone: a type a stored field names that this build lacks is null", () => {
+    for (const type of CORE_ATTRIBUTE_TYPES) {
+      assert.equal(fieldType(type).type, type);
+    }
+    assert.equal(registeredFieldType("ai-enrich/missing"), null);
   });
 
   test("json and references don't sort; json is import-only", () => {

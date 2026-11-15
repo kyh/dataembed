@@ -62,6 +62,7 @@ describe("describeToolCall", () => {
       failed: "Failed: List records: companies",
       icon: "read",
       running: "List records: companies…",
+      stopped: "Stopped: List records: companies",
     });
     assert.equal(
       describeToolCall("workspace_remove_member", { email: "ada@acme.com" }).approval,
@@ -344,7 +345,7 @@ describe("approvalGroups", () => {
     }
     const [config] = rowsOf(
       {
-        config: { options: [{ color_name: "red" }], plugin: data },
+        config: { options: [{ color_name: "red" }] },
       },
       "attributes_update",
     );
@@ -359,16 +360,6 @@ describe("approvalGroups", () => {
             },
           ],
           kind: "list",
-        },
-      ],
-      [
-        "Plugin",
-        {
-          fields: [
-            { key: "gone", label: "gone", value: shownNone("(null)") },
-            { key: "max_results", label: "max_results", value: shownAs("5") },
-          ],
-          kind: "fields",
         },
       ],
     ]);

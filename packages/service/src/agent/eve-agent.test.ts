@@ -13,14 +13,22 @@ import { rateLimit, user } from "@repo/db/drizzle-schema-auth";
 import type { Fact } from "eve/events";
 
 import { findAgentTool } from "../agent-tools/registry";
+import { agentInstructions, toolGuide } from "../mcp/instructions";
 import { setPluginEnabled, updatePluginSettings } from "../plugins/runtime";
 import { agentSessionLimitKey, RATE_LIMITS } from "../rate-limit";
 import { agentSessionRow, createAgentSession } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { eveAuthOf } from "../testing/fake-agent-platform";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import {
+  addMember,
+  closeTestPools,
+  createTestWorkspace,
+  setMemberRole,
+} from "../testing/workspace-fixture";
+import { credentialWorkspace } from "../workspace/workspace-context";
+import {
+  agentCallModelOutput,
   agentToolNamesFor,
   budgetSpent,
   recordEveFact,
@@ -28,6 +36,7 @@ import {
   sessionContext,
   sessionOpening,
 } from "./eve-agent";
+import { agentSessionPrincipal } from "./session-principal";
 import { archiveThreadEvents, threadHistory } from "./thread-archive";
 import { BUDGET_HOOK } from "./thread-events";
 
@@ -130,6 +139,72 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     assert.equal(await sessionContext(authOf(thread)), "");
   });
 
+  test("a session's context says what it is, whom it acts for and the day, as they are that turn", async () => {
+    const thread = await createAgentSession(fixture.organizationId, memberId);
+    const auth = authOf(thread, memberId);
+    const started = await sessionContext(auth, new Date("2026-03-01T23:59:00Z"));
+    assert.ok(
+      started.includes(
+        `a copilot conversation in dataembed's side panel, with Moe (member of the workspace "${fixture.slug}")`,
+      ),
+      started,
+    );
+    assert.match(started, /Today is 2026-03-01 \(UTC\)/u);
+    await setMemberRole(fixture.organizationId, memberId, "admin");
+    const nextWeek = await sessionContext(auth, new Date("2026-03-08T00:00:00Z"));
+    assert.match(nextWeek, /with Moe \(admin of the workspace/u);
+    assert.match(nextWeek, /Today is 2026-03-08 \(UTC\)/u);
+    assert.doesNotMatch(nextWeek, /2026-03-01|member of/u);
+    await setMemberRole(fixture.organizationId, memberId, "member");
+
+    const job = await createAgentSession(fixture.organizationId, fixture.userId, "fill");
+    const jobs = await sessionContext(authOf(job));
+    assert.match(jobs, /a job, not a conversation: "Test session"/u);
+    assert.ok(jobs.includes(`It runs for Eve (owner of the workspace "${fixture.slug}")`), jobs);
+    assert.match(jobs, new RegExp(`Today is ${new Date().toISOString().slice(0, 4)}`, "u"));
+  });
+
+  test("a session's context carries the tool guide an MCP client gets for the same person", async () => {
+    const members = await createAgentSession(fixture.organizationId, memberId);
+    const context = await sessionContext(authOf(members, memberId));
+    const acting = await agentSessionPrincipal(members, fixture.organizationId, memberId);
+    assert.ok(acting.ok);
+    const workspace = credentialWorkspace(acting.principal);
+    assert.ok(context.endsWith(await agentInstructions(workspace)), "all an MCP client is told");
+    const guide = toolGuide(workspace);
+    assert.match(guide, /never write a shortened value back/u, "truncation");
+    assert.match(guide, /isRelativeToToday takes/u, "dates");
+    assert.match(guide, /dryRun: true first/u, "dry runs");
+    assert.match(guide, /for the person you act for only/u, "Just me");
+    assert.match(
+      guide,
+      /^- Create a workspace: It creates another workspace/mu,
+      "what only a person does, and why",
+    );
+    assert.match(
+      guide,
+      /^This agent session acts with the Write scope \(write\), so the tools that need more aren't listed:$/mu,
+    );
+    assert.match(guide, /^- Admin \(admin\): .* Only owners and admins hold it\.$/mu);
+
+    const owners = await createAgentSession(fixture.organizationId, fixture.userId);
+    const ownersContext = await sessionContext(authOf(owners));
+    assert.match(ownersContext, /Start with workspace_describe/u);
+    assert.doesNotMatch(ownersContext, /aren't listed/u, "an owner's session lacks nothing");
+  });
+
+  test("a session that can't act now is told so, and why, in place of whom it acts for", async () => {
+    const job = await createAgentSession(fixture.organizationId, fixture.userId, "import");
+    await db
+      .update(agentSession)
+      .set({ cancelRequestedAt: new Date() })
+      .where(eq(agentSession.id, job));
+    assert.equal(
+      await sessionContext(authOf(job)),
+      "This session can't act in dataembed now: This agent session was stopped.",
+    );
+  });
+
   test("a session reads the workspace's notes as they are now, so an edit reaches it", async () => {
     const thread = await createAgentSession(fixture.organizationId, fixture.userId);
     const noteThat = (instructions: string) =>
@@ -165,33 +240,34 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
 
   test("a tool runs as the session's person, who is read afresh at every call", async () => {
     const thread = await createAgentSession(fixture.organizationId, fixture.userId);
-    const read = await runAgentTool(
-      authOf(thread),
-      toolNamed(toolNameOf(["workspace", "get"])),
-      {},
-    );
-    assert.match(read, /Eve's workspace/u);
-    await assert.rejects(
-      runAgentTool(authOf(thread), toolNamed(RENAME), { name: "Renamed by the agent" }),
-      /approv/iu,
-      "an irreversible call is held, and the model reads why",
-    );
+    const get = toolNamed(toolNameOf(["workspace", "get"]));
+    const read = await runAgentTool(authOf(thread), get, {});
+    assert.equal(read.kind, "ran");
+    assert.match(read.text, /Eve's workspace/u);
+    assert.deepEqual(agentCallModelOutput(read), { type: "text", value: read.text });
+
+    const renamed = await runAgentTool(authOf(thread), toolNamed(RENAME), {
+      name: "Renamed by the agent",
+    });
+    assert.ok(renamed.kind === "held", "an irreversible call is held");
     const held = await db.query.pendingApproval.findFirst({ where: { agentSessionId: thread } });
-    assert.equal(held?.procedure, "workspace.rename");
+    assert.deepEqual([held?.procedure, held?.id], ["workspace.rename", renamed.approval.id]);
+    assert.match(renamed.text, /approv/iu, "and the model reads why");
+    assert.deepEqual(agentCallModelOutput(renamed), { type: "error-text", value: renamed.text });
+
     const limited = { count: RATE_LIMITS.agentSession.max, lastRequest: Date.now() };
     await db
       .insert(rateLimit)
       .values({ ...limited, id: randomUUID(), key: agentSessionLimitKey(thread) })
       .onConflictDoUpdate({ set: limited, target: rateLimit.key });
-    await assert.rejects(
-      runAgentTool(authOf(thread), toolNamed(toolNameOf(["workspace", "get"])), {}),
-      { message: RATE_LIMITS.agentSession.message },
-    );
+    const refused = await runAgentTool(authOf(thread), get, {});
+    assert.deepEqual(refused, { kind: "failed", text: RATE_LIMITS.agentSession.message });
+    assert.deepEqual(agentCallModelOutput(refused), { type: "error-text", value: refused.text });
     await retire(thread);
-    await assert.rejects(
-      runAgentTool(authOf(thread), toolNamed(toolNameOf(["workspace", "get"])), {}),
-      { message: "This agent session has ended." },
-    );
+    assert.deepEqual(await runAgentTool(authOf(thread), get, {}), {
+      kind: "failed",
+      text: "This agent session has ended.",
+    });
     await db.delete(pendingApproval).where(eq(pendingApproval.agentSessionId, thread));
   });
 

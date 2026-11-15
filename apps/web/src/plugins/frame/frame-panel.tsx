@@ -137,8 +137,7 @@ const FrameDocument = ({
   // hydration attaches to it: the iframe exists only in the browser.
   const hydrated = useIsHydrated();
 
-  // At commit, before the document loads. It never reruns while the iframe stands: that would close
-  // the bridge, and the loaded document never connects again.
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the iframe's `load` listener and the bridge to its document (a MessagePort): set up at commit, before the document loads, and never again while the iframe stands, since that would close the bridge and the loaded document never connects again
   useLayoutEffect(() => {
     const iframe = iframeRef.current;
     if (!hydrated || stopped || iframe === null) {
@@ -171,11 +170,11 @@ const FrameDocument = ({
     };
   }, [host, hydrated, queryClient, stopped]);
 
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the bridge's MessagePort and a MutationObserver on the root element: the frame is told the record it sits on and the theme again when either changes (the theme switches by the root's class and inline style)
   useEffect(() => {
     const now = object === undefined || recordId === undefined ? null : { object, recordId };
     const send = () => connection.current?.post(contextMessageOf(now));
     send();
-    // The theme switches by the root element's class (and its inline style).
     const theme = new MutationObserver(send);
     theme.observe(document.documentElement, { attributeFilter: ["class", "style"] });
     return () => theme.disconnect();
@@ -220,16 +219,9 @@ export const FramePanel = ({
   title: string;
 }) => {
   // The document, the calls it may make and the workspace they run in go together: a change to
-  // any loads it anew.
+  // any loads it anew. Made once per body, not per render: the document may be 256 KB.
   const { slug } = useHost();
-  const frameKey = JSON.stringify([slug, body.html, body.calls]);
-  return (
-    <FrameDocument
-      key={frameKey}
-      calls={body.calls}
-      context={context}
-      html={body.html}
-      title={title}
-    />
-  );
+  const { calls, html } = body;
+  const frameKey = useMemo(() => JSON.stringify([slug, html, calls]), [calls, html, slug]);
+  return <FrameDocument key={frameKey} calls={calls} context={context} html={html} title={title} />;
 };

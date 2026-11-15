@@ -1,183 +1,211 @@
-# AGENTS.md
+# dataembed
 
-**dataembed** is an AI-native CRM on your Postgres: every table browsable and editable, one agent
-that can do anything you can (the copilot, or yours over MCP), and views and plugins you reshape
-live. One Next.js app on one typed backend (oRPC · better-auth · Drizzle · Postgres). This guide
-for coding agents is meant to be run. `CLAUDE.md` holds the conventions and the decisions behind
-them, `ARCHITECTURE.md` the design, `.env.example` every env key.
+dataembed is an AI-native CRM on a team's own Postgres. It is built in three layers: a database
+client (every table browsable and editable, live), one agent that can do anything a person can
+(the copilot, or an outside agent over MCP), and a view layer people reshape (views, page layouts
+and plugins, for themselves or for everyone). One Next.js app on one typed backend: oRPC,
+better-auth, Drizzle, Postgres, the agent on eve.
 
-## Quickstart (headless)
+This file is the guide for whoever changes the code. It is meant to be run, not only read.
+
+## What we don't compromise on
+
+1. **The customer's Postgres is the one truth.** Values live only in source columns. Our database
+   holds config, credentials and an activity log, never a copy of a row.
+2. **Parity by construction.** Anything a person can do, an agent can: a procedure declares who may
+   call it, and that alone makes it a copilot tool, an MCP tool and an OpenAPI operation.
+3. **Undo first, approve what can't be undone.** A reversible write runs at once and offers Undo.
+   An irreversible one from anything but a person's own session waits for an admin.
+4. **Layers, not forks.** Defaults, then Everyone, then Just me, for views, layouts and workspace
+   plugins alike. A click writes Just me.
+5. **Small on purpose.** Understand the real constraint, then build the smallest model that makes
+   the right behaviour unsurprising. Don't preserve complexity because it exists; don't add
+   machinery because it looks like architecture.
+
+[docs/internals/decisions.md](docs/internals/decisions.md) lists every decision a change could
+quietly undo, with its reason. Changing one is the owner's call: say so before you do.
+
+## Words
+
+Prose, comments and UI copy use the product's words ([glossary](docs/internals/glossary.md)): a
+**data source** is a connected Postgres; an **object** is a table as we show it, a **field** a
+column, a **record** a row; an **agent** acts over MCP, the **copilot** is the panel, a **thread**
+one conversation, a **job** AI work that runs on its own, an **approval** a held irreversible
+call. Code identifiers and tool names keep `attribute` for field.
+
+## Run it
 
 ```sh
 pnpm install
 pnpm bootstrap        # .env, a local Postgres (no Docker), the schema, the seeded dev user
-pnpm dev:web          # → http://localhost:3000
+pnpm dev:web          # → http://localhost:3000, sign in as dev@dataembed.local / password123
 ```
 
-`pnpm bootstrap` is safe to re-run. It writes `.env` (a fresh `BETTER_AUTH_SECRET`) when there is
-none. `pnpm db:start` runs local Supabase as a native process, Postgres alone
-(`packages/db/supabase/config.toml`), and writes `POSTGRES_URL` and `SAMPLE_DATABASE_URL` (a
-`sample` database on the same server) into the gitignored `.env.local`, which wins over `.env`.
-Then `pnpm db:push` and `pnpm db:seed`. `pnpm db:stop` keeps the data; `pnpm db:reset` rebuilds it
-empty, pushes and seeds. The native runtime needs macOS 14+ on Apple silicon or Linux with glibc
-2.35+. Elsewhere, set `POSTGRES_URL` to a Postgres 15+ of your own and run
-`pnpm db:push && pnpm db:seed` (no sample without `SAMPLE_DATABASE_URL`).
+Node 24. In a cloud sandbox read
+[Fresh clone and cloud sessions](docs/operations/development.md#fresh-clone-and-cloud-sessions)
+first: Postgres won't run as root, and turbo can fail with `Exec format error`; both have a
+one-line fix there. The same page has headless sign-in, every command and every env rule.
 
-Liveness: `curl -s -o /dev/null -w '%{http_code}\n' localhost:3000/auth/login` → `200`.
+## Hit every surface
 
-## Fresh clone & remote sessions
+The usual defect is a change that works where you tried it and is missing elsewhere. Before
+calling work done, walk this list and say which entries applied.
 
-A clone has everything but `node_modules`, `.env` and `.env.local`.
-`.codex/environments/environment.toml` runs `pnpm i` only: until `pnpm bootstrap` (or a
-`POSTGRES_URL`), a sandbox runs `pnpm verify` and `pnpm build` but no authed or data flow. If
-`turbo` fails with `Exec format error` in a small container, run
-`npx turbo run <task> --concurrency=1`.
+- **Callers.** A procedure is called by the web app, the copilot (in process), outside agents
+  (MCP) and scripts (`/api/v1`). Its `access` meta decides which; a new capability a person has is
+  usually one an agent should have.
+- **Credentials.** A session, an API key, a connected app (OAuth) and an agent session each
+  resolve to a role and a scope (read < write < admin). Check the least one that should pass and
+  the most one that should not.
+- **Layers.** Defaults, Everyone, Just me. A config change says which layer it writes, shows which
+  layer a value comes from, and resets.
+- **Ways in.** What the object page does, the record page, the record peek, the board, the command
+  menu and a spec or frame panel often do too.
+- **Reverse states.** A way in needs a way out and a way to see it: Undo for a reversible write,
+  an approval for one that isn't, show for hide. A one-way door is a bug.
+- **Drift.** The customer's tables change under us: a missing table or column, a keyless table, a
+  read-only source.
+- **What a write changes.** Its `invalidates` (the reads it may change), its activity entry, its
+  undo.
+- **States of a read.** Loading, empty, refused, failed (`readStateOf`, `ReadFallback`), and
+  narrow screens.
+- **What agents are told.** Tool descriptions, the instructions, `workspace.describe`. They are
+  budgeted in tokens (`agent-surface.test.ts`).
+- **Docs.** User docs in `apps/web/content/docs` (bump `lastModified`), and whatever here or in
+  `docs/` the change makes untrue.
 
-Headless auth: trade the seeded login for a session cookie for Playwright, agent-browser or curl.
+## Verifying
 
-```sh
-curl -s -i -X POST localhost:3000/api/auth/sign-in/email \
-  -H 'content-type: application/json' -H 'origin: http://localhost:3000' \
-  -d '{"email":"dev@dataembed.local","password":"password123"}' | grep -i set-cookie
-```
+- **The gate** is `pnpm verify`: typecheck, lint, format, knip, test. CI runs it with a schema
+  push that a second push must leave unchanged, `pnpm build`, the runtime suite and the MCP e2e.
+- **While you iterate**, run what you touched: `cd <package> && pnpm test`, or one file with
+  `POSTGRES_URL=<url> node --import tsx --test <file>`: the database client throws on import
+  without one, and a placeholder (`postgresql://placeholder@127.0.0.1:5432/placeholder`, as the
+  test scripts use) is enough. Database suites run only with `TEST_POSTGRES_URL` set to a database
+  with the schema pushed.
+- **`pnpm build` catches what `verify` doesn't** (request data outside `<Suspense>`): build after
+  changing a page or a layout.
+- **Then look at it.** `apps/web` is the only runtime surface. Start it and drive the flow with
+  Playwright's Chromium; `pnpm -F @repo/web runtime:checks --only=<ids>` runs the checks that
+  cover it. A change to a procedure agents call needs its step in the MCP e2e.
+- **Never call a real model.** Tests use the fake platform; `next dev` with
+  `AGENT_MOCK_MODEL=true` runs eve's mock. `pnpm agent:smoke` is the owner's.
+- **Never** `pnpm db:push-remote` (it targets production), and never skip or weaken a test to get
+  to green.
 
-## Seeded login
+[docs/internals/testing.md](docs/internals/testing.md) has the suites in full and the rules for
+writing tests.
 
-```
-dev@dataembed.local / password123
-```
+## Commits and pull requests
 
-`pnpm db:seed` (`packages/service/src/seed.ts`) lets the address in from the waitlist and signs it
-up, so the sign-up hook makes its workspace as it makes anyone's, then gives that workspace the
-sample (companies, people and deals). Locally, sign-up is open while `OPERATOR_EMAILS` is unset.
-With it set, sign up as an operator, verify the address (development logs the link) and approve
-people on `/operator`, or invite them from Settings → Members.
+- A commit is `Area: what changed` in one plain line
+  (`Activity: undo refuses a deleted plugin's changes`), with a body only when the why isn't
+  obvious.
+- One request, one pull request, unless asked to split. The description follows
+  `.github/pull_request_template.md`: the problem, the change, the surfaces, how it was verified.
+  UI changes carry before and after screenshots, uploaded, never committed.
 
-A workspace's pages sit below its slug (`/<slug>/objects/companies`); `/workspaces` opens the
-last one used. An oRPC call is `POST /api/orpc/<namespace>/<procedure>` with the cookie, an
-`origin` header and a `{"json": …}` body whose input names the workspace (`"workspace":"<slug>"`).
-External agents use `/api/mcp` over OAuth or with a workspace API key
-(`Authorization: Bearer de_…`, made at `/<slug>/settings/ai`): scopes are `read`, `write` (a new
-key's default) and `admin`, each including the one before.
+## Documentation
 
-## Verify a change end-to-end
+Most changes need no internal doc change: agents read the code.
 
-Static gate (CI runs it too):
+- `docs/internals/` holds decisions and their reasons, constraints that span modules, and traps
+  the source doesn't show. Before adding a paragraph, ask what someone would get wrong without it.
+  If reading the code answers it, leave it out. Don't enumerate fields, narrate control flow or keep
+  file catalogs.
+- A local reason the code can't show is a short comment beside it.
+- When a documented rule changes, rewrite or delete its text; don't append the new account under
+  the old.
+- `docs/operations/` is how to run and operate; `apps/web/content/docs` is for users, in the
+  product's voice.
+- Don't commit plans, notes or scratch files.
 
-```sh
-pnpm verify           # typecheck · lint · format · test
-```
+## How it works
 
-- **Tests** are `node:test` + tsx. Database suites run when `TEST_POSTGRES_URL` points at a
-  Postgres with the schema pushed and skip otherwise; `TEST_DATASOURCE_URL` optionally points the
-  data-source suites at a separate "customer" database. Never module-mock; never skip a test to get
-  past a failure.
-- **Counting.** `pnpm test` stops at the first failing package: use
-  `pnpm exec turbo run test --continue`.
-- **Route types.** `apps/web`'s typecheck runs `next typegen` first. A bare `tsc` there caches
-  `PageProps` errors in `apps/web/.cache/tsbuildinfo.json` that outlive typegen: delete the file.
-- **CI** (`.github/workflows/ci.yml`) adds a frozen-lockfile install, a schema push that a second
-  must leave unchanged (`pnpm -F db push:check`) and `pnpm build`, which type-checks
-  `apps/web/scripts/**`.
+A request names its workspace by slug in its input. `createORPCContext` resolves the credential
+once into a principal; `requireWorkspace` resolves the workspace, enforces the procedure's declared
+access, and holds an irreversible call from anything but a session as an approval. Records are
+read and written only through the record service, which compiles SQL from our metadata (every
+identifier ours, every value a bound parameter), runs one transaction on the customer's database
+and logs activity after it commits. Config (views, layouts, workspace plugins) is layers resolved
+by pure code the server, the browser and agents share. The browser reads with TanStack Query and
+writes with mutations; the mutation cache applies each write's declared `invalidates`. Every AI
+job is a session of one eve agent, which reaches dataembed only through the same tools MCP serves.
 
-Runtime: `apps/web` is the only runtime surface; drive it with Playwright's Chromium or
-`agent-browser`. Don't stop at typecheck: open the flow and look at it.
+The map and its constraints: [docs/internals/overview.md](docs/internals/overview.md). Read the
+page for the area before you change it:
 
-**The runtime suite.** `apps/web/scripts/runtime-checks.ts` runs 28 Playwright checks: plugins and
-workspace plugins, the command menu, views, layers and boards, layouts, fields, CSV import, the
-record peek, charts, the SQL console, data sources, the copilot, the waitlist, open pages taking
-outside changes and mobile. A console error or hydration warning fails a check. Start `next dev`,
-or `pnpm build` and `pnpm -F @repo/web build:agent` then `pnpm -F @repo/web start`, with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true` and
-`SAMPLE_DATABASE_URL`, then:
+| Changing                                                  | Read                                                  |
+| --------------------------------------------------------- | ----------------------------------------------------- |
+| a procedure, its access, an output, a mutation, a form    | [contract.md](docs/internals/contract.md)             |
+| records, table sync, drift, activity, undo, counts        | [drift-and-undo.md](docs/internals/drift-and-undo.md) |
+| the agent, threads, jobs, approvals, the relay            | [copilot.md](docs/internals/copilot.md)               |
+| data sources, plugins, layers, auth (anything structural) | [overview.md](docs/internals/overview.md)             |
 
-```sh
-RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks   # --only=4,24 for a subset
-```
-
-The suite reads the server's `POSTGRES_URL`, `SAMPLE_DATABASE_URL` and `OPERATOR_EMAILS`: with
-operators set, it signs up the first, verifies it in the database and lets its people in. On
-`next dev` with `AGENT_MOCK_MODEL=true`, AI runs on eve's mock model: it echoes each message,
-runs `$ <command>` in the sandbox and `fan out <n>` across n copies, and a job finishes on its
-first answer. Production refuses data-source TLS off: CI's `runtime` job runs the suite on
-`next start` invite-only, its `runtime-dev` job runs the MCP e2e on `next dev`, then restarts it
-invite-only on the mock model for checks 12, 11, 31 and 13 (data sources, AI, the waitlist,
-the main workspace pages and every settings section once).
-`RUNTIME_ARTIFACTS` names a folder for a failed check's screenshots and aria snapshots.
-
-**Every agent tool.** `apps/web/scripts/mcp-e2e.ts` calls every MCP tool against a dev server the
-way agents reach it: keys at each scope (the owner's and an admin's with admin, the default write,
-read) and an app over OAuth that signs in three times (write as a 2025 client; read as a
-2026-07-28 client, its writes refused; admin with a DPoP-bound token that mints a key). It needs
-no model key. It fails when a tool goes uncalled, so a new procedure needs a step in
-`scripts/mcp-e2e/mcp-leg.ts`. Use `pnpm -F web dev`, not `pnpm dev:web`: turbo passes a task only
-the env `turbo.json` declares.
-
-```sh
-DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true pnpm -F web dev
-MCP_E2E_ORIGIN=http://localhost:3000 pnpm -F web mcp:e2e
-```
-
-Each run signs up from a client address of its own, connects a scratch schema of the dev
-database (`mcp_e2e`, dropped at the end) and deletes the workspace it built.
-
-**What a real model covers.** Nothing in CI calls a model. Tests use the fake platform
-(`packages/service/src/testing/fake-agent-platform.ts`); the e2e and the runtime suite hold the
-app's side (which tools a caller gets, what waits for approval, what a write stores), never which
-tool a model picks or what it writes. After a change to the agent, its tools or its sessions, the
-owner runs `pnpm agent:smoke` (below). An agent session never does: it spends real tokens.
-
-## The agent
-
-Every AI job (a copilot thread, an AI fill, a web-search import, building a plugin) is a session
-of one eve agent, `apps/web/agent`, which the app serves at `/eve/v1` and reaches only through
-`packages/service/src/agent/platform.ts`. To run it for real, the owner:
-
-1. **Connects the AI Gateway.** On Vercel the deployment's OIDC token reaches it; anywhere else,
-   `AI_GATEWAY_API_KEY`. Each workspace's admins pick its model in Settings → AI & agents (the
-   default is Claude Opus 5.5).
-2. **Runs the cron.** `GET /api/cron/agent` with `Authorization: Bearer $CRON_SECRET`, every 15
-   minutes on Vercel (`apps/web/vercel.json`); locally, `curl` it.
-
-A deployed agent's sandbox is a Vercel Sandbox; locally it is Docker when a daemon runs, else
-just-bash under `next dev`. Then `pnpm agent:smoke` runs one thread: a read through the agent's
-tools, a rename held as an approval, the owner's approve, the rename stored.
-
-## Platform matrix
-
-| Surface                               | Dev command                | Agent-verifiable at runtime?                            |
-| ------------------------------------- | -------------------------- | ------------------------------------------------------- |
-| Web (Next.js, :3000)                  | `pnpm dev:web`             | **Yes** — Playwright / agent-browser                    |
-| MCP + OpenAPI (`/api/mcp`, `/api/v1`) | runs inside `pnpm dev:web` | **Yes** — any MCP client, or `curl` with an API key     |
-| AI (eve, AI Gateway)                  | runs inside `pnpm dev:web` | On the mock model only; for real, the owner's smoke run |
-
-## Map
+## Where code lives
 
 ```
-apps/web/src/app/
-  (marketing)/         landing, about, contact, privacy, terms
-  (auth)/              auth/* (login, register, password reset) · invite/[id] · oauth/ (an MCP
-                       client's workspace picker and consent) · workspaces
-  (operator)/          operator (the waitlist), full width for its tables
-  (app)/[workspace]/   a workspace by slug: home · connect · objects/[slug] · sql · settings/*
-  (docs)/docs/         fumadocs; content in apps/web/content/docs
-  api/                 auth · orpc · v1 (OpenAPI) · mcp · agent (thread relay) · cron · search ·
-                       markdown · [...path] (JSON 404)
-apps/web/agent/        the eve agent: its model, instructions, channel, hooks, tools, sandbox
-  og/                  social cards for docs and prose pages
-apps/web/src/plugins/  the plugin host, the in-app views, workspace plugins (ui-spec, frame)
-apps/web/scripts/      runtime-checks · mcp-e2e · agent-smoke
-packages/contract/     the oRPC contract: CRM schemas, layouts, layers, plugin manifests, UI spec
-packages/service/      routers, auth, OAuth, data sources, records, activity, plugin runtime, the
-                       agent seam, agent tools, MCP server, the sample, the waitlist
-packages/plugin-sdk/   the plugin API (manifest · server · app · errors · contributions/* ·
-                       read-state)
-packages/bundled-plugins/ the composition root: each bundled plugin's manifest, server and app
-packages/db/           Drizzle schema + client, local Supabase config
-packages/ui/           shadcn base-vega components, the form kit, charts, AI components
-packages/datagrid/     tablecn data grid (TanStack Table v9)
-plugins/               core-fields · core-record · core-home · core-nav · postgres-source ·
-                       crm-starter · kanban · copilot · ai-enrich · web-search ·
-                       copilot-instructions
+apps/web/src/app/        routes: (marketing) · (auth) · (operator) · (app)/[workspace] · (docs) · api
+apps/web/agent/          the eve agent: model, instructions, channel, hooks, tools, sandbox
+apps/web/src/plugins/    the plugin host, the in-app views, workspace plugins (ui-spec, frame)
+apps/web/scripts/        runtime-checks · mcp-e2e · agent-smoke
+packages/contract/       the oRPC contract: schemas, access meta, the agent catalog, layers, layouts
+packages/service/        implements it: routers, auth, data sources, records, plugins, the agent, MCP
+packages/db/             Drizzle schema and client, local Supabase config
+packages/plugin-sdk/     the plugin API (manifest · server · app · contributions)
+packages/bundled-plugins/ the composition root for first-party plugins
+packages/ui/             shadcn base-vega primitives, the form kit, charts, AI components
+packages/datagrid/       the vendored tablecn data grid (TanStack Table v9)
+packages/lint/           the repo's own oxlint rules
+plugins/*                the first-party plugins, and core-fields: core's field types, a library with no manifest
 ```
 
-Adding a bundled plugin: ARCHITECTURE.md, Plugins.
+Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`, `plugins/*`,
+`bundled-plugins`, `service`, and `web` on top. Only server code imports `@repo/service`.
+
+## Conventions
+
+- **Model state so illegal states can't be represented.** A lifecycle is a discriminated union
+  with one function that reads it and one writer, in the database too (a CHECK, an enum), never
+  flags kept in line by hand. Derive what can be derived; store nothing twice.
+- **Effects are for keeping something outside React in step**: a listener, a timer, focus, a
+  connection. Compute during render, act in handlers and mutation callbacks, key a component to
+  reset it, read server state with a query. Lint reports every effect
+  (`dataembed/no-unexplained-effect`); one that stays says what it keeps in step.
+- **Lint is a clean gate.** Every rule is an error, and so is a disable directive that suppresses
+  nothing. Fix the code rather than the config; a suppression says why
+  (`// oxlint-disable-next-line rule -- reason`). The repo's own rules live in `packages/lint`.
+- **Types.** No `any`, no non-null `!`, no `as` casts (a justified `// SAFETY:` comment is the
+  exception). Inferred over annotated. Kebab-case filenames.
+- **No code debt.** No shims, compatibility layers, upgrade steps, backfills or dead code: delete
+  what a change replaces. knip fails the gate on an export, file or dependency nothing uses.
+- **Use the library.** Before writing a parser, a poller, a focus trap or a cache, check what
+  TanStack Query, TanStack Form, Base UI, oRPC, better-auth, zod and papaparse already do.
+- **One record service.** Routers, plugins, agent tools and MCP read and write records only
+  through `packages/service/src/crm/records.ts`. Customer SQL runs only through `sql.query`, DDL
+  only through `schema.change`.
+- **Mutations go through oRPC or the better-auth client**, never Next Server Actions, and never
+  call `invalidateQueries`: a write declares what it changes on the contract. A better-auth call
+  is a mutation with `fetchOptions: { throw: true }`; one whose success leaves the page reads
+  `useLeaving`. Sign-in and sign-up are the exception: their answer drives the form's own attempt
+  (`(auth)/_components/sign-in-attempt.ts`), which shows a refusal in the page.
+- **The plugin boundary.** A plugin reaches the app only through `@repo/plugin-sdk`
+  (`PluginContext` on the server, `useHost()` in the browser). Lint and
+  `packages/bundled-plugins/src/boundaries.test.ts` hold it.
+- **Auth gating is per page.** Every workspace page calls `requireMember(workspace, path)` behind
+  `<Suspense>` or its own `loading.tsx`; `apps/web/src/proxy.ts` is only an optimistic redirect.
+- **Cache Components are on.** Request data (`headers()`, the session, `params`, `searchParams`)
+  sits inside `<Suspense>`; no route segment `dynamic` or `revalidate`; what the server's
+  environment decides renders through `AtRequestTime`, never into the static shell.
+- **Failed reads** show through `readStateOf` and `ReadFallback`; an RSC page's primary read is
+  `fetchRead`.
+- **Email reports, never promises.** Mail goes out only through `deliverEmail`, after the change it
+  announces commits.
+- **Dates and numbers.** Record values use `formatDateForDisplay` and `formatNumberCellValue`
+  (`@repo/datagrid/lib/data-grid-values`); text that mustn't depend on the viewer uses
+  `formatPinnedDate`. A record total shows only through `countLabel`.
+- **Comments** say what the code can't: a constraint, an outside quirk, an invariant. Not what
+  the next line does, and not the history of a fix.
+
+If a rule here fights the task in front of you, say so and get the owner's answer before breaking
+it.

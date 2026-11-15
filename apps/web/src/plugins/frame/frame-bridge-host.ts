@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/client";
-import { matchQuery, MutationObserver } from "@tanstack/react-query";
-import type { QueryClient } from "@tanstack/react-query";
+import { MutationObserver, noop, QueryObserver } from "@tanstack/react-query";
+import type { QueryCacheNotifyEvent, QueryClient } from "@tanstack/react-query";
 
 import { accessAt } from "@repo/contract";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
@@ -16,6 +16,7 @@ import {
   frameCallAllowed,
   frameMessageSchema,
 } from "@repo/contract/plugin/frame-bridge";
+import type { ProcedurePath } from "@repo/contract/procedure-path";
 import { procedureUtilsAt } from "@/orpc/client";
 
 /** More of a frame's calls than this at once are refused, not queued. */
@@ -66,9 +67,78 @@ const CONSENT_REFUSALS = {
   no: { code: "FORBIDDEN", message: "The viewer declined" },
 } as const satisfies Record<Exclude<Consent, "yes">, { code: string; message: string }>;
 
+/** A query as the cache holds it, whatever it reads. */
+type CachedQuery = QueryCacheNotifyEvent["query"];
+
+/** A frame reading more distinct inputs than this stops hearing of changes to its oldest. */
+export const MAX_READS_OBSERVED = 50;
+
+/**
+ * The reads a frame made most recently, each observed until its bridge closes or newer ones push it
+ * out. The cache collects a query nothing observes after five minutes, and an invalidation reaches
+ * only the queries in it: unobserved, a frame idle that long would never hear that what it read
+ * changed. Observing fetches nothing; observing every input a frame ever read would keep each one's
+ * rows in the tab for the panel's life.
+ */
+const frameReads = (queryClient: QueryClient) => {
+  // Each read's query, with what stops observing it, least recently read first. By the cache's own
+  // entry, not its key: a read the app dropped and the frame made again is another.
+  const observed = new Map<CachedQuery, () => void>();
+  return {
+    /** Whether `query` was one of them, until the cache dropped it: its observer goes with it. */
+    dropped: (query: CachedQuery) => observed.delete(query),
+    fetch: async (path: ProcedurePath, input: JsonObject) => {
+      const options = procedureUtilsAt(path).queryOptions({ input });
+      const observer = new QueryObserver(queryClient, { ...options, enabled: false });
+      const query = observer.getCurrentQuery();
+      const stop = observed.get(query) ?? observer.subscribe(noop);
+      observed.delete(query);
+      observed.set(query, stop);
+      for (const [oldest, stopOldest] of observed) {
+        if (observed.size <= MAX_READS_OBSERVED) {
+          break;
+        }
+        stopOldest();
+        observed.delete(oldest);
+      }
+      try {
+        // The frame reads again when cued: an answer cached since may have been read before the
+        // write it was cued for finished, while nothing refetched this inactive query.
+        return await queryClient.fetchQuery({ ...options, staleTime: 0 });
+      } catch (error) {
+        // A failed fetch leaves the query invalidated, and invalidating it again dispatches
+        // nothing: the frame would never be cued to try again.
+        query.setState({ isInvalidated: false });
+        throw error;
+      }
+    },
+    has: (query: CachedQuery) => observed.has(query),
+    release: () => {
+      for (const stop of observed.values()) {
+        stop();
+      }
+      observed.clear();
+    },
+  };
+};
+
+type FrameReads = ReturnType<typeof frameReads>;
+
+/** As the app's mutations run, so the cache applies its invalidations. */
+const write = async (queryClient: QueryClient, path: ProcedurePath, input: JsonObject) => {
+  const observer = new MutationObserver(queryClient, procedureUtilsAt(path).mutationOptions());
+  try {
+    return await observer.mutate(input);
+  } finally {
+    // The cache collects a mutation only once nothing observes it.
+    observer.reset();
+  }
+};
+
 const answerOf = async (
   { id, input, path: name }: CallMessage,
   { calls, queryClient, viewerActing, workspace }: FrameBridgeOptions,
+  reads: FrameReads,
   askFirst: (call: string, input: JsonObject) => Promise<Consent>,
 ): Promise<HostMessage> => {
   const verdict = frameCallAllowed(name, calls, accessAt);
@@ -88,13 +158,12 @@ const answerOf = async (
     return refused(id, code, message);
   }
   const variables: JsonObject = { ...fields.data, workspace };
-  const utils = procedureUtilsAt(verdict.path);
   try {
     // Through the query client: reads share the app's cache, writes apply their invalidations.
     const data =
       verdict.kind === "read"
-        ? await queryClient.fetchQuery(utils.queryOptions({ input: variables }))
-        : await new MutationObserver(queryClient, utils.mutationOptions()).mutate(variables);
+        ? await reads.fetch(verdict.path, variables)
+        : await write(queryClient, verdict.path, variables);
     return { data, id, ok: true, type: "result" };
   } catch (error) {
     return error instanceof ORPCError
@@ -103,18 +172,10 @@ const answerOf = async (
   }
 };
 
-/** Their invalidation is the frame's cue to call again. */
-const readKeysOf = (calls: readonly string[], workspace: string) =>
-  calls.flatMap((name) => {
-    const verdict = frameCallAllowed(name, calls, accessAt);
-    return verdict.allowed && verdict.kind === "read"
-      ? [procedureUtilsAt(verdict.path).key({ input: { workspace } })]
-      : [];
-  });
-
 /** A message that doesn't parse is dropped: the frame's own bootstrap never sends one. */
 export const openFrameBridge = (port: MessagePort, options: FrameBridgeOptions): FrameBridge => {
   const closed = new AbortController();
+  const reads = frameReads(options.queryClient);
   let inFlight = 0;
   let invalidating = false;
   let asking = false;
@@ -143,7 +204,7 @@ export const openFrameBridge = (port: MessagePort, options: FrameBridgeOptions):
     }
     inFlight += 1;
     try {
-      post(await answerOf(message, options, askFirst));
+      post(await answerOf(message, options, reads, askFirst));
     } finally {
       inFlight -= 1;
     }
@@ -184,15 +245,14 @@ export const openFrameBridge = (port: MessagePort, options: FrameBridgeOptions):
       }
     }
   };
-  const readKeys = readKeysOf(options.calls, options.workspace);
-  // One invalidation sets off many queries' at once: the frame hears of it once.
+  // What the frame read was invalidated or dropped: its cue to call again. One invalidation sets
+  // off many queries' at once: the frame hears of it once.
   const unsubscribe = options.queryClient.getQueryCache().subscribe((event) => {
-    if (
-      invalidating ||
-      event.type !== "updated" ||
-      event.action.type !== "invalidate" ||
-      !readKeys.some((queryKey) => matchQuery({ queryKey }, event.query))
-    ) {
+    const changed =
+      event.type === "removed"
+        ? reads.dropped(event.query)
+        : event.type === "updated" && event.action.type === "invalidate" && reads.has(event.query);
+    if (!changed || invalidating) {
       return;
     }
     invalidating = true;
@@ -207,6 +267,7 @@ export const openFrameBridge = (port: MessagePort, options: FrameBridgeOptions):
     close: () => {
       closed.abort();
       unsubscribe();
+      reads.release();
       port.removeEventListener("message", receive);
       port.close();
     },

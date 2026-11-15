@@ -1,0 +1,68 @@
+# Decisions
+
+Each is a choice a change could quietly undo, then why it stands. Changing one is a decision for
+the owner: say so before you do.
+
+- **Postgres only.** Reads, writes, introspection, DDL, the SQL console and the sample speak one
+  dialect; a second engine would double each.
+- **Prose says field; code says attribute.** Prose follows the [glossary](./glossary.md); code identifiers and MCP
+  tool names keep `attribute` (`attributes_*`): renaming a tool breaks agents already using it.
+- **Every table is browsable on connect.** Dataembed is a client for the database as it is; hiding
+  a table only declutters, since access control belongs to the source's role.
+- **Values live only in source columns.** Our database holds config and the activity log, never a
+  copy of a row: the customer's Postgres is the one truth, with nothing to sync or drift.
+- **Activity is best effort, after COMMIT.** Our database can't join the source's transaction, and
+  a write the source committed must never report failure; config writes log in their own.
+- **Undo writes `before` back, guarded by `after`**, and never undoes record creates or deletes,
+  an import's inserts or schema changes: their inverse would destroy or invent data.
+- **Activity covers data and the config members shape** (views, layouts, workspace plugins, field
+  and object settings), not admin settings: a plugin's enablement and settings and a data source's
+  name and schemas. Those are admin-only and set back in Settings, and enabling a plugin or adding a
+  schema cascades (sections, field types, synced objects), so writing `before` back wouldn't undo
+  it. An object's key isn't logged either: it's set once (`objects.setKey`, irreversible), so
+  there's no `before` to write back.
+- **Activity values are cleared after 90 days** (`ACTIVITY_VALUES_KEPT_DAYS`, the daily
+  `activity-prune` cron, layer and view snapshots too): customer data belongs in its own database.
+- **Layers: defaults < Everyone < Just-me**, for views, layouts and workspace plugins alike, so
+  every customization reads and resets one way. A click writes Just-me; Save for everyone and view
+  create, rename, reorder and delete are admin-only.
+- **No revisions or compare-and-set on layers.** The last write to a path wins and undo goes
+  through the activity log; Just-me clicks save best effort (a page exit doesn't wait for
+  them: a lost width costs little) and are logged for their owner alone.
+- **Scopes are read < write < admin**, the same for API keys, OAuth apps and agent sessions, each
+  including the one before; a new key starts at write, enough for an agent's everyday work.
+- **Undo first, approve what can't be undone.** Reversible writes run at once with Undo; an
+  `irreversible` call from anything but a person's session waits for any admin: one gate for all.
+- **Parity by construction.** `callers: "agents"` makes a procedure an MCP and copilot tool, both
+  built from the one agent catalog: no hand-written tool can drift from the contract.
+- **AI only through eve, its models through the AI Gateway.** One agent runs every AI job, on any
+  provider's model the gateway serves (a workspace's admins pick it): no provider's agent platform
+  holds our sessions, tools or history.
+- **The host sets every session's budget** (thread $5, fill ≤$50, import $10), a hook against the
+  model spend eve records (search and the sandbox aren't counted), and only a person's action
+  starts a job: the deployment pays, so nothing spends it unasked.
+- **Workspace plugins are data**: a UI spec of our catalog or a sandboxed frame, with no server
+  code, so a workspace never runs code on our servers; bundled plugins are compiled in.
+- **The workspace slug is in the input**, never a header: one resolution path for sessions, keys,
+  apps and agents, and every URL and call names its workspace.
+- **Outputs are zod schemas**: oRPC strips undeclared keys, so a secret can't leak through a spread.
+- **Invalidation is declared on the contract**: the MutationCache and the copilot apply the same
+  `invalidates`, so no mutation hand-picks what to refetch.
+- **Tenancy by composite foreign keys**: `(organization_id, id)` between workspace tables, and no
+  organization id from input, so a row can't point across workspaces. The four `set null` links
+  are single-column (overview.md, Our database) and are written only from resolved rows.
+- **Hosted on Vercel only** (`apps/web` is the project root, crons in `vercel.json`): one
+  deployment target to keep working.
+- **Invite-only.** Unset `OPERATOR_EMAILS` fails closed on Vercel and open locally, and an
+  operator acts only once verified, so a deployment never opens by accident.
+- **Data-source access is `read_only` < `read_write` (default) < `schema_write`**: schema changes
+  need their own grant, so raising it is `updateConnection`, irreversible (meta can't key on input).
+- **Data sources need verified TLS in production** (`disable` is for development): credentials and
+  rows cross the internet.
+- **Customer SQL is read-only by the server's rules**: one statement in a `READ ONLY` transaction
+  that always rolls back, on its own connection. The source's role is the real limit, so any member
+  with read scope may run it.
+- **The sample is a schema and a role per workspace** on a server of its own, at `schema_write` (a
+  safe place to try DDL), kept after a workspace connects its own, never rebuilt; local for now.
+- **Small by choice**: a hand-rolled UI spec renderer (no `@json-render`), charts as a core-views
+  view type (no new package), a textarea SQL editor, client-side export capped at 50,000 rows.

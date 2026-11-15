@@ -8,6 +8,7 @@ import { contributionId } from "@repo/contract/plugin/type-id";
 import type { PluginAppDefinition } from "@repo/plugin-sdk/app";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
+import { z } from "zod";
 
 import { ChartView } from "@/components/charts/chart-view";
 import { TableView } from "@/components/records/table-view";
@@ -20,7 +21,7 @@ const apps = new Map(Object.entries(PLUGIN_APPS));
 /** The ids one kind of a plugin's bindings names (the binding map's keys). */
 const boundIds = (
   bindings: PluginAppDefinition["bindings"] | undefined,
-  kind: "connectionForms" | "fieldTypes" | "panels" | "viewTypes",
+  kind: "connectionForms" | "panels" | "viewTypes",
 ) => Object.keys(bindings?.[kind] ?? {}).toSorted();
 
 /** The local ids a manifest declares of one kind. */
@@ -40,11 +41,6 @@ describe("plugin app registry", () => {
       const bindings = apps.get(manifest.id)?.bindings;
       const { contributes } = manifest;
       assert.deepEqual(
-        boundIds(bindings, "fieldTypes"),
-        declared(contributes.fieldTypes),
-        manifest.id,
-      );
-      assert.deepEqual(
         boundIds(bindings, "viewTypes"),
         declared(contributes.viewTypes),
         manifest.id,
@@ -58,7 +54,7 @@ describe("plugin app registry", () => {
     }
   });
 
-  test("finds a field type's UI by its full id", () => {
+  test("finds a field type's UI by its id, every core type in the picker's order", () => {
     const reference = appRegistry.fieldType("record_reference");
     assert.ok(reference?.binding.Cell);
     assert.ok(reference.binding.ConfigForm);
@@ -67,15 +63,11 @@ describe("plugin app registry", () => {
     assert.equal(appRegistry.fieldType("ai-enrich/missing"), null);
     assert.deepEqual(
       appRegistry.fieldTypes.map((fieldType) => fieldType.type),
-      MANIFESTS.flatMap((manifest) =>
-        (manifest.contributes.fieldTypes ?? []).map((declaration) =>
-          contributionId(manifest, "fieldTypes", declaration.id),
-        ),
-      ),
+      [...CORE_ATTRIBUTE_TYPES],
     );
   });
 
-  test("binds every core type under its bare id, with an editor and a grid width", () => {
+  test("binds every core type with an editor and a grid width", () => {
     for (const type of CORE_ATTRIBUTE_TYPES) {
       const fieldType = appRegistry.fieldType(type);
       assert.ok(fieldType, type);
@@ -145,14 +137,13 @@ describe("plugin app registry", () => {
     const scoring = definePluginManifest({
       category: "data",
       contributes: {
-        fieldTypes: [
+        viewTypes: [
           {
-            description: "A score.",
-            filterVariant: "number",
+            description: "A score board.",
             icon: "star",
             id: "score",
-            label: "Score",
-            storage: { column: "numeric" },
+            options: z.object({}),
+            title: "Score",
           },
         ],
       },
@@ -163,7 +154,7 @@ describe("plugin app registry", () => {
       tier: "default",
     });
     const registry = createAppRegistry([scoring], { "zz-scoring": null });
-    assert.equal(registry.fieldType("zz-scoring/score"), null);
-    assert.deepEqual(registry.fieldTypes, []);
+    assert.equal(registry.viewType("zz-scoring/score"), null);
+    assert.deepEqual(registry.viewTypes, []);
   });
 });

@@ -251,9 +251,7 @@ const withAttributeIds = (
     if (!resolved.ok) {
       const field = panel.attributeRefs.get(resolved.key);
       const owner = target.object?.labelPlural ?? "This page";
-      throw badRequest(
-        `ops[${index}] (configure): ${attributeRefRefusal(resolved, field, owner, registry)}`,
-      );
+      throw badRequest(`ops[${index}] (configure): ${attributeRefRefusal(resolved, field, owner)}`);
     }
     return { ...op, options: resolved.options };
   });

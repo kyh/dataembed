@@ -56,7 +56,7 @@ import { user } from "@repo/db/drizzle-schema-auth";
 
 import type { PluginAvailability } from "../plugins/availability";
 import { loadPluginAvailability } from "../plugins/availability";
-import { getPluginRegistry, registeredFieldType } from "../plugins/registry";
+import { getPluginRegistry } from "../plugins/registry";
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { NewActivity } from "./activity-log";
 import { insertActivity } from "./activity-log";
@@ -64,6 +64,7 @@ import { attributeRefRefusal, fieldKind } from "./attribute-refs";
 import { isSortable } from "./capabilities";
 import { undoneFields } from "./config-changes";
 import { mergeConfigPatch } from "./config-patch";
+import { registeredFieldType } from "./field-types";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, ObjectRow, ViewRow } from "./dto";
 import { toView } from "./dto";

@@ -104,8 +104,9 @@ export const SectionFrame = ({
   const { dispatch, layout, moveFocus, resetForEveryone, saveForEveryone } =
     useLayoutEditorContext();
   const menu = useRef<HTMLButtonElement>(null);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus: the section a "Move to" moved gives its menu focus as it mounts in its new place (`moveFocus`); the handler that moved it ran before this menu was there
   useEffect(() => {
-    moveFocus.frameMounted(section.id, menu.current);
+    moveFocus.mounted(section.id, menu.current);
   }, [moveFocus, section.id]);
   const op = (next: LayoutOp) => dispatch({ op: next, type: "op" });
   const tabs = slot === "record.tabs";

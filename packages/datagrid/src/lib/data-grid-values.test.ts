@@ -11,6 +11,7 @@ import {
   formatNumberCellValue,
   formatPinnedDate,
   formatPinnedDateTime,
+  formatTsv,
   getEmptyCellValue,
   getIsSameCellValue,
   getNumberCellValue,
@@ -22,7 +23,6 @@ import {
   parseNumberCellText,
   parsePastedCellValue,
   parseTsv,
-  quoteTsvField,
   serializeCellValue,
 } from "./data-grid-values";
 
@@ -418,10 +418,48 @@ describe("clipboard", () => {
     assert.deepEqual(parsePastedCellValue(text, TAGS), { value: ["enterprise", "smb"] });
   });
 
-  it("quotes fields that would break TSV", () => {
-    assert.equal(quoteTsvField("plain"), "plain");
-    assert.equal(quoteTsvField("two\nlines"), '"two\nlines"');
-    assert.equal(quoteTsvField('"quoted"'), '"""quoted"""');
+  it("writes TSV, quoting the fields that would break it", () => {
+    assert.equal(
+      formatTsv([
+        ["plain", "two\nlines"],
+        ['"quoted"', ""],
+      ]),
+      'plain\t"two\nlines"\n"""quoted"""\t',
+    );
+  });
+
+  it("reads back the blank cells of a one-column copy, the last one too", () => {
+    for (const rows of [
+      [["Ann"], [""], ["Bob"]],
+      [["two\nlines"], [""], ["c"]],
+      [["Ann"], [""]],
+      [["two\nlines"], [""]],
+      [[""], [""]],
+    ]) {
+      assert.deepEqual(parseTsv(formatTsv(rows)), rows, JSON.stringify(rows));
+      // A spreadsheet ends its last row with a line ending too.
+      assert.deepEqual(parseTsv(`${formatTsv(rows)}\n`), rows, JSON.stringify(rows));
+    }
+    assert.equal(formatTsv([[""]]), "", "a lone blank cell copies as nothing");
+    assert.equal(formatTsv([["Ann"], [""], ["Bob"]]), "Ann\n\nBob");
+    assert.deepEqual(parseTsv(""), []);
+  });
+
+  it("writes a cell as the text it is: a quote or an outer space in it quotes nothing", () => {
+    assert.equal(formatTsv([['24" monitor']]), '24" monitor');
+    assert.equal(formatTsv([[" x ", 'say "hi"']]), ' x \tsay "hi"');
+    const tags = serializeCellValue(["enterprise", "smb"], "multi-select");
+    assert.equal(formatTsv([[tags]]), tags);
+  });
+
+  it("reads back the TSV it wrote, a later row's first field too", () => {
+    const rows = [
+      ["plain", "x"],
+      ["two\nlines", 'say "hi"'],
+      ['"quoted"', "a\tb"],
+      ["", " outer spaces "],
+    ];
+    assert.deepEqual(parseTsv(formatTsv(rows)), rows);
   });
 
   it("parses pasted values per variant, rejecting what doesn't fit", () => {
@@ -454,20 +492,62 @@ describe("clipboard", () => {
   });
 
   it("parses TSV, including quoted multi-line fields", () => {
-    assert.deepEqual(parseTsv("a\tb\nc\td", 2), [
+    assert.deepEqual(parseTsv("a\tb\nc\td"), [
       ["a", "b"],
       ["c", "d"],
     ]);
-    assert.deepEqual(parseTsv('"line 1\nline 2"\tx', 2), [["line 1\nline 2", "x"]]);
-    assert.deepEqual(parseTsv("single", 3), [["single"]]);
+    assert.deepEqual(parseTsv('"line 1\nline 2"\tx'), [["line 1\nline 2", "x"]]);
+    assert.deepEqual(parseTsv("single"), [["single"]]);
+  });
+
+  it("parses a quoted field that starts a later line", () => {
+    assert.deepEqual(parseTsv('a\tb\n"multi\nline"\tc'), [
+      ["a", "b"],
+      ["multi\nline", "c"],
+    ]);
+    // A spreadsheet's rows end in CRLF, the last one too.
+    assert.deepEqual(parseTsv('a\tb\r\n"multi\nline"\tc\r\n'), [
+      ["a", "b"],
+      ["multi\nline", "c"],
+    ]);
+  });
+
+  it("ends a row at CRLF whatever quotes the cells before it hold", () => {
+    // A spreadsheet leaves a quote inside a one-line cell as it is.
+    assert.deepEqual(parseTsv('5" pipe\tx\r\n"multi\nline"\ty\r\n'), [
+      ['5" pipe', "x"],
+      ["multi\nline", "y"],
+    ]);
+    assert.deepEqual(parseTsv('5" pipe\tx\n"two\r\nlines"\ty'), [
+      ['5" pipe', "x"],
+      ["two\nlines", "y"],
+    ]);
+  });
+
+  it("keeps quotes that close no field as the text they are", () => {
+    assert.deepEqual(parseTsv('"Hello" she said\tb\nc\td'), [
+      ['"Hello" she said', "b"],
+      ["c", "d"],
+    ]);
+  });
+
+  it("reads a quote-led cell beside a quoted one as the text it is", () => {
+    assert.deepEqual(parseTsv('"Hello" she said\tx\ty\n"multi\nline"\tp\tq'), [
+      ['"Hello" she said', "x", "y"],
+      ["multi\nline", "p", "q"],
+    ]);
+    assert.deepEqual(parseTsv('"multi\nline"\n"Hello" she said'), [
+      ["multi\nline"],
+      ['"Hello" she said'],
+    ]);
   });
 
   it("re-joins unquoted multi-line fields and drops lines that never fill a row", () => {
-    assert.deepEqual(parseTsv("a\tb\tc\nd\te\nf\tg", 3), [
+    assert.deepEqual(parseTsv("a\tb\tc\nd\te\nf\tg"), [
       ["a", "b", "c"],
       ["d", "e\nf", "g"],
     ]);
-    assert.deepEqual(parseTsv("a\tb\tc\nd\te\nf\tg\th", 3), [
+    assert.deepEqual(parseTsv("a\tb\tc\nd\te\nf\tg\th"), [
       ["a", "b", "c"],
       ["f", "g", "h"],
     ]);

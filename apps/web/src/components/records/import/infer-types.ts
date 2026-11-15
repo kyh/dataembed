@@ -1,5 +1,5 @@
 // Types the server reads such text as, so the rows import into the new table as they are.
-import type { CoreAttributeType } from "@repo/contract/crm/attribute-schema";
+import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 import { isCalendarDate } from "@repo/contract/crm/value-schema";
 import { isEmailText, isIsoTimestamp, isNumericText } from "@repo/contract/crm/value-text";
 import { MAX_LABEL_LENGTH } from "@repo/contract/object/object-schema";
@@ -19,7 +19,7 @@ const SHORT_TEXT_CHARS = 200;
 const URL = /^https?:\/\/\S+$/iu;
 
 /** The types inference picks from, most specific first; text fits anything. */
-const CANDIDATES: readonly [CoreAttributeType, (value: string) => boolean][] = [
+const CANDIDATES: readonly [AttributeType, (value: string) => boolean][] = [
   ["checkbox", (value) => value === "true" || value === "false"],
   // A leading zero (a postcode, an account number) is text a number would lose.
   ["number", (value) => isNumericText(value) && !/^[-+]?0\d/u.test(value)],
@@ -30,7 +30,7 @@ const CANDIDATES: readonly [CoreAttributeType, (value: string) => boolean][] = [
   ["text", (value) => value.length <= SHORT_TEXT_CHARS && !/[\r\n]/u.test(value)],
 ];
 
-export const inferType = (values: readonly string[]): CoreAttributeType => {
+export const inferType = (values: readonly string[]): AttributeType => {
   const filled = values.map((value) => value.trim()).filter((value) => value !== "");
   if (filled.length === 0) {
     return "text";

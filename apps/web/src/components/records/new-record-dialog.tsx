@@ -43,7 +43,7 @@ const DraftField = ({
   onChange: (value: JsonValue) => void;
   value: JsonValue;
 }) => {
-  const { fieldContext, rememberLabel } = useRecordsGrid();
+  const { fieldContext } = useRecordsGrid();
   const host = useHost();
   return (
     <div className="grid grid-cols-[8.5rem_1fr] items-start gap-2">
@@ -61,11 +61,7 @@ const DraftField = ({
           context={fieldContext}
           recordId=""
           value={value}
-          onCommit={(next, label) => {
-            const targetId = attribute.config.reference?.targetObjectId;
-            if (label !== undefined && targetId !== undefined && next !== null) {
-              rememberLabel(targetId, String(next), label);
-            }
+          onCommit={(next) => {
             onChange(next);
             return Promise.resolve(KEPT);
           }}

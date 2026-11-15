@@ -1,16 +1,14 @@
-// Core and plugin field types alike, in one registered form resolved through the plugin registry.
+import type {
+  FieldTypeDeclaration,
+  FieldTypeServerBinding,
+} from "@repo/bundled-plugins/field-types";
+import { FIELD_TYPES, SERVER_BINDINGS } from "@repo/bundled-plugins/field-types";
 import type { AttributeConfig, FilterVariant } from "@repo/contract/crm/attribute-schema";
-import { attributeConfigSchema } from "@repo/contract/crm/attribute-schema";
+import { attributeConfigSchema, CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { valueRefusalText } from "@repo/contract/crm/value-text";
 import type { IconName } from "@repo/contract/icon";
-import type { PluginTier } from "@repo/contract/plugin/type-id";
-import { contributionId } from "@repo/contract/plugin/type-id";
-import type {
-  FieldTypeContribution,
-  FieldTypeServerBinding,
-} from "@repo/plugin-sdk/contributions/field-types";
 import type { z } from "zod";
 
 import type { DdlColumnType } from "@repo/contract/crm/field-type-schema";
@@ -29,42 +27,40 @@ export interface RegisteredFieldType {
   ddlColumn: DdlColumnType;
   /** Offered when a person adds a field (json is import-only). */
   offered: boolean;
-  pluginId: string;
   sortable: boolean;
   type: string;
   value: (config: AttributeConfig) => z.ZodType<JsonValue>;
-}
-
-interface FieldTypePlugin {
-  id: string;
-  tier: PluginTier;
 }
 
 const noConfig = attributeConfigSchema.transform((): AttributeConfig => ({}));
 
 const anyValue = () => jsonValueSchema;
 
-export const toRegisteredFieldType = (
-  plugin: FieldTypePlugin,
-  declaration: FieldTypeContribution,
-  binding: FieldTypeServerBinding,
-): RegisteredFieldType => {
-  const { storage } = declaration;
-  return {
-    blankIsValue: binding.blankIsValue === true,
-    config: binding.config ?? noConfig,
-    ddlColumn: storage.column,
-    description: declaration.description,
-    filterVariant: declaration.filterVariant,
-    icon: declaration.icon,
-    label: declaration.label,
-    offered: declaration.offered ?? true,
-    pluginId: plugin.id,
-    sortable: declaration.sortable ?? true,
-    type: contributionId(plugin, "fieldTypes", declaration.id),
-    value: binding.value ?? anyValue,
-  };
-};
+const FIELD_TYPE_OF = new Map(
+  CORE_ATTRIBUTE_TYPES.map((type): [string, RegisteredFieldType] => {
+    const declaration: FieldTypeDeclaration = FIELD_TYPES[type];
+    const binding: FieldTypeServerBinding = SERVER_BINDINGS[type];
+    return [
+      type,
+      {
+        blankIsValue: binding.blankIsValue === true,
+        config: binding.config ?? noConfig,
+        ddlColumn: declaration.storage.column,
+        description: declaration.description,
+        filterVariant: declaration.filterVariant,
+        icon: declaration.icon,
+        label: declaration.label,
+        offered: declaration.offered ?? true,
+        sortable: declaration.sortable ?? true,
+        type,
+        value: binding.value ?? anyValue,
+      },
+    ];
+  }),
+);
+
+/** Null for a type a stored field names that this build doesn't have. */
+export const registeredFieldType = (type: string) => FIELD_TYPE_OF.get(type) ?? null;
 
 /** Its AI fill prompt (`ai`) is every type's, so no type's rules drop it. */
 export const parseAttributeConfig = (

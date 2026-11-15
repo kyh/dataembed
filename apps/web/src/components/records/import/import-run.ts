@@ -33,7 +33,7 @@ export interface LineSpan {
 export const lineSpanText = ({ from, to }: LineSpan) =>
   from === to ? `Line ${from}` : `Lines ${from}–${to}`;
 
-export interface ImportOptions {
+interface ImportOptions {
   /** The fields a row finds its record by; the object's key when left out. */
   match?: string[];
   onConflict: ImportConflictPolicy;
@@ -46,7 +46,7 @@ export interface ImportRequest<M extends ImportMode = ImportMode> {
   rows: readonly ImportRow[];
 }
 
-export interface ImportWritten extends ImportCounts {
+interface ImportWritten extends ImportCounts {
   /** What `activity.undo` takes to put back what the import updated. */
   activityIds: readonly string[];
 }

@@ -21,7 +21,7 @@ import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-typ
 
 import type { BoardColumn } from "./columns";
 import { columnKeyOf } from "./columns";
-import type { MoveFocus } from "./move-focus";
+import type { BoardMoveFocus } from "./move-focus";
 
 const isEmpty = (value: RecordRow["values"][string] | undefined) =>
   value === undefined || value === null || value === "";
@@ -33,7 +33,7 @@ interface BoardCardProps {
   current: BoardColumn;
   fields: readonly Attribute[];
   movable: boolean;
-  moveFocus: MoveFocus;
+  moveFocus: BoardMoveFocus;
   /** Stable while the board's data holds, so a drag or an announcement re-renders no card. */
   onMove: (recordId: string, column: BoardColumn) => void;
   title: string;
@@ -58,6 +58,7 @@ const BoardCardBody = ({
   const others = columns.filter((column) => column.value !== current.value);
   const canMove = movable && others.length > 0;
   const canOpen = object.primaryKey !== null;
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus: the card a "Move to" moved gives its menu focus as it mounts in its new column (`moveFocus`); the handler that moved it ran before this menu was there
   useEffect(() => {
     moveFocus.cardMounted(card.id, menu.current);
   }, [card.id, moveFocus]);

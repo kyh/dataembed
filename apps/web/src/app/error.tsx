@@ -14,6 +14,7 @@ interface ErrorPageProps {
 }
 
 const ErrorPage = ({ error, retry }: ErrorPageProps) => {
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the browser's console: the error this page caught is logged once, where a render would log it every time
   useEffect(() => {
     console.error(error);
   }, [error]);

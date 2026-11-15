@@ -33,8 +33,7 @@ import { badRequest, conflict, toClientError } from "./errors";
 import { requireDataSourceRef } from "./metadata";
 import { dataSourceNameTaken, freeName, NAME_INDEXES, violatesIndex, withNameIndex } from "./names";
 import { recordHealth } from "./source-health";
-import { canOpenSecrets } from "./source-handles";
-import { evictSource, openSource, sealSecrets } from "./sources";
+import { canOpenSecrets, evictSource, openSource, sealSecrets } from "./sources";
 import { syncRecorded } from "./table-sync";
 
 /** One sample per workspace: the partial unique index on `data_source.sample_built_at`. */

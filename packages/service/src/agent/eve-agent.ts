@@ -1,19 +1,22 @@
 // What the eve agent (`apps/web/agent`) asks of the app, keyed by its session's caller as the
-// channel admitted it (`eve-admission.ts`): the session's context and history, its dataembed tools,
-// and what its hooks record of each event.
+// channel admitted it (`eve-admission.ts`): the session's context and history, its dataembed tools
+// and the guide to them, and what its hooks record of each event.
 import type { AgentSessionEnding } from "@repo/contract/agent/agent-schema";
 import { db } from "@repo/db/drizzle-client";
 import type { Fact, Progress, TurnSettled } from "eve/events";
+import type { ToolModelOutput } from "eve/tools";
 
 import type { AgentTool, AgentToolInput } from "../agent-tools/registry";
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { callAgentTool } from "../agent-tools/call";
-import { workspaceNotes } from "../agent-tools/workspace-notes";
+import type { AgentCallOutcome } from "../agent-tools/call-outcome";
 import { APP_URL } from "../auth/app-url";
+import { agentInstructions } from "../mcp/instructions";
 import { countAgentSessionRequest, RATE_LIMITS } from "../rate-limit";
+import { slugOf } from "../workspace/resolve-workspace";
 import { credentialWorkspace } from "../workspace/workspace-context";
 import { eveCallerOf } from "./eve-admission";
-import type { AgentRuntime } from "./runtime";
+import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { deploymentAgentRuntime } from "./runtime";
 import { agentSessionPrincipal } from "./session-principal";
 import type { EveTransition } from "./session-state";
@@ -37,17 +40,56 @@ const actingPrincipal = (auth: EveAuth) => {
   return agentSessionPrincipal(agentSessionId, organizationId, userId);
 };
 
+/** What the session is, by its kind; `forWhom` names its person, their role and the workspace. */
+const sessionIntro = (
+  { kind, title }: Pick<AgentSessionRow, "kind" | "title">,
+  forWhom: string,
+) => {
+  switch (kind) {
+    case "thread": {
+      return [
+        `This session is a copilot conversation in dataembed's side panel, with ${forWhom}. You act for them, with what their role allows.`,
+      ];
+    }
+    case "fill":
+    case "import": {
+      return [
+        `This session is a job, not a conversation: "${title}". Nobody reads along or answers questions, so work from the task alone. When it is done, end your turn with a last message saying what you did and what you couldn't.`,
+        `It runs for ${forWhom}, with what their role allows.`,
+      ];
+    }
+    default: {
+      throw kind satisfies never;
+    }
+  }
+};
+
 /**
- * What the session is and whom it acts for, then the workspace's notes as they are now, so an edit
- * reaches threads already open; empty once it is retired.
+ * What the session is, whom it acts for and the day, then what an MCP client acting for the same
+ * person is told: the guide to the tools and the workspace's notes. Composed each turn from the
+ * row, its person as they stand now and the clock, so a thread that goes on next week reads that
+ * day, a changed role and an edited note; empty once it is retired.
  */
-export const sessionContext = async (auth: EveAuth) => {
+export const sessionContext = async (auth: EveAuth, now = new Date()) => {
   const [row, acting] = await Promise.all([sessionRow(auth), actingPrincipal(auth)]);
   if (row === null) {
     return "";
   }
-  const notes = acting.ok ? await workspaceNotes(credentialWorkspace(acting.principal)) : null;
-  return notes === null ? row.context : `${row.context}\n\n${notes}`;
+  if (!acting.ok) {
+    return `This session can't act in dataembed now: ${acting.message}`;
+  }
+  const { organizationId, role, userId } = acting.principal;
+  const [person, slug, instructions] = await Promise.all([
+    db.query.user.findFirst({ columns: { name: true }, where: { id: userId } }),
+    slugOf(organizationId),
+    agentInstructions(credentialWorkspace(acting.principal)),
+  ]);
+  const forWhom = `${person?.name ?? "a member"} (${role} of the workspace "${slug}")`;
+  return [
+    ...sessionIntro(row, forWhom),
+    `Today is ${now.toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`,
+    instructions,
+  ].join("\n\n");
 };
 
 /** A new eve session's title, and the thread so far when it goes on from an earlier one. */
@@ -75,23 +117,28 @@ export const agentToolsNamed = (names: readonly string[]) =>
   });
 
 /**
- * Read afresh at every call, so a cancelled job or a removed member is refused at once. A refusal or
- * a held call throws: the model reads its message (`thread-events.ts` finds a held call's approval).
+ * Read afresh at every call, so a cancelled job or a removed member is refused at once. It answers
+ * the call's outcome whole: eve records it for the thread (`thread-events.ts`), and the model reads
+ * only its text (`agentCallModelOutput`).
  */
-export const runAgentTool = async (auth: EveAuth, tool: AgentTool, input: AgentToolInput) => {
+export const runAgentTool = async (
+  auth: EveAuth,
+  tool: AgentTool,
+  input: AgentToolInput,
+): Promise<AgentCallOutcome> => {
   const acting = await actingPrincipal(auth);
   if (!acting.ok) {
-    throw new Error(acting.message);
+    return { kind: "failed", text: acting.message };
   }
   if (!(await countAgentSessionRequest(acting.principal.agentSessionId))) {
-    throw new Error(RATE_LIMITS.agentSession.message);
+    return { kind: "failed", text: RATE_LIMITS.agentSession.message };
   }
-  const outcome = await callAgentTool(acting.principal, tool, input, APP_URL);
-  if (outcome.kind !== "ran") {
-    throw new Error(outcome.text);
-  }
-  return outcome.text;
+  return callAgentTool(acting.principal, tool, input, APP_URL);
 };
+
+/** What the model reads of a call: its text, as an error's unless the call ran. */
+export const agentCallModelOutput = ({ kind, text }: AgentCallOutcome): ToolModelOutput =>
+  kind === "ran" ? { type: "text", value: text } : { type: "error-text", value: text };
 
 const jobEndingOf = (settled: TurnSettled): AgentSessionEnding => {
   switch (settled.data.outcome) {

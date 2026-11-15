@@ -32,7 +32,7 @@ export const CONNECTION_ERROR_KINDS = [
   "permission",
   "unknown",
 ] as const;
-export const connectionErrorKindSchema = z.enum(CONNECTION_ERROR_KINDS);
+const connectionErrorKindSchema = z.enum(CONNECTION_ERROR_KINDS);
 export type ConnectionErrorKind = z.infer<typeof connectionErrorKindSchema>;
 
 /** The worst cause first: each failure has its one fix. */

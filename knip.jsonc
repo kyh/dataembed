@@ -1,0 +1,36 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Every package is private and consumed only inside this repo, so an export nothing imports is
+  // dead code, entry files included.
+  "includeEntryExports": true,
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.ts"],
+    },
+    "apps/web": {
+      // The scripts run by path.
+      "entry": ["scripts/*.ts"],
+      // Tailwind runs through the shared PostCSS config and the stylesheets, which knip can't read.
+      "ignoreDependencies": ["@tailwindcss/postcss", "postcss", "tailwindcss"],
+    },
+    "packages/lint": {
+      // The rule tests run its binary by path.
+      "ignoreDependencies": ["oxlint"],
+    },
+    "packages/db": {
+      "entry": ["scripts/*.ts"],
+    },
+    "packages/service": {
+      "entry": ["src/seed.ts"],
+    },
+    "packages/ui": {
+      // shadcn's registry files export a component's whole family, used or not: `shadcn add`
+      // writes them, so they stay as it writes them.
+      "includeEntryExports": false,
+    },
+    "packages/datagrid": {
+      // Vendored from tablecn: kept close to upstream.
+      "includeEntryExports": false,
+    },
+  },
+}

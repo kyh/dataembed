@@ -4,17 +4,19 @@
 import type { Access, Scope } from "@repo/contract/access";
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentToolAt, maskWriteOnly } from "@repo/contract/agent-catalog";
+import { ACTIVITY_VALUES_KEPT_DAYS } from "@repo/contract/activity/activity-schema";
 import type {
   Approval,
   ApprovalRun,
   ApprovalStatus,
   RanApproval,
   RejectedApproval,
+  StoredApprovalStatus,
 } from "@repo/contract/approval/approval-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { isText, jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { SQL } from "@repo/db";
-import { and, eq, lte, not, or } from "@repo/db";
+import { and, eq, lt, lte, not, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { pendingApproval } from "@repo/db/drizzle-schema";
 
@@ -127,9 +129,6 @@ export const approvalStateAt = (row: StoredApproval, now: Date): ApprovalState =
   switch (row.status) {
     case "pending": {
       return row.expiresAt <= now ? { status: "expired" } : { status: "pending" };
-    }
-    case "expired": {
-      return { status: "expired" };
     }
     case "rejected": {
       return { decidedAt: decidedAtOf(row), status: "rejected" };
@@ -398,36 +397,25 @@ export const rejectedView = (row: StoredApproval, decided: Decided): RejectedApp
 /** The SQL twin of `expiresAt <= now` in `approvalStateAt`. */
 const lapsed = (now: Date) => lte(pendingApproval.expiresAt, now);
 
-const stored = (status: ApprovalStatus) => eq(pendingApproval.status, status);
+const stored = (status: StoredApprovalStatus) => eq(pendingApproval.status, status);
 
 /** Each lists exactly the rows `approvalStateAt` reads as that status. */
 export const STATUS_FILTERS = {
   approved: () => stored("approved"),
-  expired: (now: Date) => or(stored("expired"), and(stored("pending"), lapsed(now))),
+  expired: (now: Date) => and(stored("pending"), lapsed(now)),
   pending: (now: Date) => and(stored("pending"), not(lapsed(now))),
   rejected: () => stored("rejected"),
 } satisfies Record<ApprovalStatus, (now: Date) => SQL | undefined>;
 
-/** Stores what a lapsed pending approval already reads as. */
-export const expireApprovals = async ({
-  now,
-  organizationId,
-}: {
-  now: Date;
-  organizationId?: string;
-}) => {
-  const rows = await db
-    .update(pendingApproval)
-    .set({ status: "expired" })
-    .where(
-      and(
-        organizationId === undefined
-          ? undefined
-          : eq(pendingApproval.organizationId, organizationId),
-        stored("pending"),
-        lapsed(now),
-      ),
-    )
+/**
+ * Deletes approvals past the 90 days activity values are kept, all but one still waiting: a sealed
+ * input, its targets and what a run answered are customer data, which belongs in its own database.
+ */
+export const pruneApprovals = async (now: Date) => {
+  const cutoff = new Date(now.getTime() - ACTIVITY_VALUES_KEPT_DAYS * 24 * 60 * 60 * 1000);
+  const pruned = await db
+    .delete(pendingApproval)
+    .where(and(lt(pendingApproval.createdAt, cutoff), or(not(stored("pending")), lapsed(now))))
     .returning({ id: pendingApproval.id });
-  return rows.length;
+  return pruned.length;
 };

@@ -52,12 +52,12 @@ export const objectPresenters = {
       await presentObject(await call(appRouter.objects.get, input, { context }), view),
   ),
   "objects.list": presenter(NO_INPUT, async (input, { context }) => {
-    const [{ objects }, { dataSources }] = await Promise.all([
+    const [{ objects, syncing }, { dataSources }] = await Promise.all([
       call(appRouter.objects.list, input, { context }),
       call(appRouter.dataSources.list, input, { context }),
     ]);
     const sourceNames = new Map(dataSources.map((source) => [source.id, source.name]));
-    return {
+    const listing: JsonObject = {
       objects: objects.map((object) => {
         const listed: JsonObject = {
           dataSource: sourceNames.get(object.dataSourceId) ?? object.dataSourceId,
@@ -80,5 +80,10 @@ export const objectPresenters = {
         return listed;
       }),
     };
+    // Only while one runs, as an object's flags are only when set.
+    if (syncing) {
+      listing.syncing = true;
+    }
+    return listing;
   }),
 } satisfies Presenters;

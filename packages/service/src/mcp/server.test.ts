@@ -24,9 +24,9 @@ import { rateLimit, user } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { approveApproval } from "../agent/approvals";
-import { pendingApprovalIdIn } from "../agent-tools/call-outcome";
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
+import { APP_URL } from "../auth/app-url";
 import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../oauth/oauth-auth";
 import { setPluginEnabled, updatePluginSettings } from "../plugins/runtime";
 import { credentialLimitKey, RATE_LIMITS } from "../rate-limit";
@@ -104,7 +104,7 @@ const callHeld = async (client: Client, name: string, args: JsonObject) => {
   const text = textOf(result);
   assert.equal(result.isError, true, `${name} should wait for approval: ${text}`);
   const { approval } = pendingApprovalData.parse(result.structuredContent);
-  assert.equal(pendingApprovalIdIn(text), approval.id);
+  assert.ok(text.includes(`approval ${approval.id}: `), text);
   return { approval, text };
 };
 
@@ -525,7 +525,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     assert.equal(ran.structuredContent, undefined, "only a held call carries data");
   });
 
-  test("approvals_get presents what an approved call answered as its tool does, the invitation's link included", async () => {
+  test("approvals_get answers what an approved call answered, the invitation's link included", async () => {
     const client = await clientWith("Recruiter", "admin");
     const { approval } = await callHeld(client, "workspace_invite", {
       email: `invitee-${randomUUID()}@example.com`,
@@ -546,6 +546,6 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       })
       .parse(await callJson(client, "approvals_get", { approval: approval.id }));
     const { invitation } = read.approval.run.result;
-    assert.equal(invitation.url, invitationLink(new URL(ENDPOINT).origin, invitation.id));
+    assert.equal(invitation.url, invitationLink(APP_URL, invitation.id));
   });
 });

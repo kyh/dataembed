@@ -3,7 +3,6 @@
 import type { Scope } from "@repo/contract/access";
 import { highestScope, scopeReaches } from "@repo/contract/access";
 import type { ApiKey, CreateApiKeyInput } from "@repo/contract/ai/ai-schema";
-import { isLiveKey } from "@repo/contract/ai/ai-schema";
 import type { SQL } from "@repo/db";
 import { and, eq, inArray, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -19,8 +18,8 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { apiKeyAuth } from "../auth/api-keys";
 import { readKeys } from "./key-state";
 
-/** Live keys only (`isLiveKey`): one that can't act again never blocks a new one. */
-const MAX_LIVE_KEYS = 50;
+/** Active keys only: one that can't act again never blocks a new one. */
+const MAX_ACTIVE_KEYS = 50;
 const DAY_SECONDS = 86_400;
 
 /** By id, as `readKeys` reads it now; a miss is NOT_FOUND. */
@@ -125,9 +124,9 @@ export const createApiKey = async (
     readKeys({ by: "workspace", organizationId }, now),
     membershipIdOf(organizationId, userId),
   ]);
-  if (keys.filter(({ state }) => isLiveKey(state.status)).length >= MAX_LIVE_KEYS) {
+  if (keys.filter(({ state }) => state.status === "active").length >= MAX_ACTIVE_KEYS) {
     throw badRequest(
-      `A workspace can have at most ${MAX_LIVE_KEYS} active or paused API keys. Revoke one first.`,
+      `A workspace can have at most ${MAX_ACTIVE_KEYS} active API keys. Revoke one first.`,
     );
   }
   if (creatorMemberId === null) {
@@ -241,14 +240,14 @@ const KEY_NAMING = {
   noun: "API keys",
 };
 
-/** By id, any key's first; else by name when one live key (else one key that can't act) has it. */
+/** By id, any key's first; else by name when one active key (else one key that can't act) has it. */
 const keyByRef = async (organizationId: string, ref: string, now: Date): Promise<ApiKey> => {
   const keys = await readKeys({ by: "workspace", organizationId }, now);
   const all = keys.map((key) => key.apiKey);
-  const live = all.filter((key) => isLiveKey(key.status));
+  const active = all.filter((key) => key.status === "active");
   const found =
     all.find((key) => key.id === ref) ??
-    pickByIdOrName(live, ref, KEY_NAMING) ??
+    pickByIdOrName(active, ref, KEY_NAMING) ??
     pickByIdOrName(all, ref, KEY_NAMING);
   if (!found) {
     throw notFound(`No API key named "${ref}" in this workspace.`);
@@ -261,7 +260,7 @@ export const revokeApiKey = async (workspace: WorkspaceContext, ref: string): Pr
   const { organizationId } = workspace;
   const now = new Date();
   const target = await keyByRef(organizationId, ref, now);
-  if (!isLiveKey(target.status)) {
+  if (target.status !== "active") {
     return target;
   }
   await revokeLineage(

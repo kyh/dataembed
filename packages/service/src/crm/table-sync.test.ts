@@ -26,9 +26,11 @@ import {
   syncDataSourceRef,
   updateConnection,
 } from "./data-sources";
+import { updateAttribute } from "./attributes";
 import { describeWorkspace } from "./describe";
 import { getObject, listObjects, setObjectKey } from "./objects";
 import { getRecord, listRecords, updateRecord } from "./records";
+import { applySchemaChange } from "./schema-ops";
 import { attributeOf, createRecord, recordTimeline } from "../testing/records";
 
 // The customer database is TEST_DATASOURCE_URL or, failing that, TEST_POSTGRES_URL; the fixture
@@ -66,6 +68,13 @@ INSERT INTO ${S}.contacts (full_name, email, account_id, status, tags) VALUES
   ('Fay Lin', NULL, 1, 'active', '{}');
 INSERT INTO ${S}.audit_log (message) VALUES ('imported'), ('synced');
 `;
+
+const promptedFieldsOf = (objectId: string) =>
+  db.query.attribute.findMany({
+    columns: { config: true, type: true, updatedAt: true },
+    orderBy: { columnName: "asc" },
+    where: { columnName: { in: ["plan_code", "tier"] }, objectId },
+  });
 
 describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
   const customer = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
@@ -416,6 +425,14 @@ ALTER TABLE ${S}.contacts ADD COLUMN region_id int REFERENCES ${S}.regions (id);
     }
   });
 
+  test("sync turns a reference whose foreign key was dropped back into its plain type", async () => {
+    await customer.unsafe(`ALTER TABLE ${S}.contacts DROP CONSTRAINT contacts_region_id_fkey`);
+    await syncDataSourceRef(fixture.workspace, dataSourceId);
+    const regionId = attributeOf(await getObject(fixture.workspace, "contacts"), "region_id");
+    assert.equal(regionId.type, "number");
+    assert.deepEqual(regionId.config, {});
+  });
+
   test("sync records a key a keyless table gained, and links references to it; a key stays", async () => {
     await customer.unsafe(
       `CREATE TABLE ${S}.plans (code text NOT NULL, name text); INSERT INTO ${S}.plans VALUES ('pro', 'Pro')`,
@@ -446,6 +463,59 @@ ALTER TABLE ${S}.audit_log ADD COLUMN id serial PRIMARY KEY;`,
       auditLog.attributes.filter((row) => row.isPrimaryKey).map((row) => row.columnName),
       ["message", "at"],
     );
+  });
+
+  test("sync keeps the AI fill prompt a person saved on a reference and an enum select, unwritten", async () => {
+    const prompt = { ai: { prompt: "Which plan is {{name}} on?" } };
+    for (const field of ["plan_code", "tier"]) {
+      await updateAttribute(fixture.workspace, {
+        attribute: field,
+        config: prompt,
+        object: "accounts",
+      });
+    }
+    const saved = await promptedFieldsOf(accounts.object.id);
+    await syncDataSourceRef(fixture.workspace, dataSourceId);
+    assert.deepEqual(
+      await promptedFieldsOf(accounts.object.id),
+      saved,
+      "neither field is rewritten",
+    );
+    const synced = await getObject(fixture.workspace, "accounts");
+    assert.equal(attributeOf(synced, "plan_code").type, "record_reference");
+    assert.deepEqual(attributeOf(synced, "plan_code").config.ai, prompt.ai);
+    assert.equal(attributeOf(synced, "tier").type, "select");
+    assert.deepEqual(attributeOf(synced, "tier").config.ai, prompt.ai);
+  });
+
+  test("a field whose type a person chose keeps it when its column gains a foreign key and loses it", async () => {
+    await updateConnection(fixture.workspace, {
+      accessMode: "schema_write",
+      connection: connection.connection,
+      dataSource: dataSourceId,
+    });
+    // No name hint: the column's own type is text.
+    await applySchemaChange(fixture.workspace, {
+      columns: [{ config: {}, name: "brochure", type: "url" }],
+      target: { kind: "object", object: "accounts" },
+    });
+    const brochureOf = async () => {
+      const synced = await getObject(fixture.workspace, "accounts");
+      return attributeOf(synced, "brochure");
+    };
+    const added = await brochureOf();
+    assert.equal(added.type, "url");
+    await customer.unsafe(
+      `ALTER TABLE ${S}.accounts ADD CONSTRAINT accounts_brochure_fkey FOREIGN KEY (brochure) REFERENCES ${S}.plans (code)`,
+    );
+    await syncDataSourceRef(fixture.workspace, dataSourceId);
+    const linked = await brochureOf();
+    assert.equal(linked.type, "url");
+    assert.equal(linked.config.reference, undefined);
+    await customer.unsafe(`ALTER TABLE ${S}.accounts DROP CONSTRAINT accounts_brochure_fkey`);
+    await syncDataSourceRef(fixture.workspace, dataSourceId);
+    const unlinked = await brochureOf();
+    assert.equal(unlinked.type, "url");
   });
 
   test("overlapping syncs take turns, so the later keeps what the earlier linked to a key it found", async () => {

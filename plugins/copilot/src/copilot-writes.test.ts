@@ -18,10 +18,10 @@ const use = (
   runner: "dataembed",
 });
 
-const result = (toolUseId: string, isError = false): ThreadEvent => ({
+const result = (toolUseId: string, outcome: "done" | "failed" = "done"): ThreadEvent => ({
   id: `${toolUseId}_result`,
-  isError,
   kind: "toolResult",
+  outcome,
   summary: "{}",
   toolUseId,
 });
@@ -77,9 +77,9 @@ describe("the copilot's writes reach the page", () => {
     const thread = randomUUID();
     const events: ThreadEvent[] = [
       use("a", ["records", "update"]),
-      result("a", true),
-      use("held", ["workspace", "delete"]),
-      result("held", true),
+      result("a", "failed"),
+      use("refused", ["workspace", "delete"]),
+      result("refused", "failed"),
       { ...use("b", ["records", "update"]), name: "web_fetch", runner: "sandbox" },
       result("b"),
       { ...use("c", ["records", "update"]), name: "not_a_tool" },
@@ -89,5 +89,22 @@ describe("the copilot's writes reach the page", () => {
       "records.update (failed)",
       "workspace.delete (failed)",
     ]);
+  });
+
+  test("a stopped call may have written, so it counts as a failed one; a held call ran nothing", () => {
+    const thread = randomUUID();
+    const events: ThreadEvent[] = [
+      use("a", ["workspace", "leave"]),
+      { id: "a_result", kind: "toolResult", outcome: "stopped", toolUseId: "a" },
+      use("held", ["workspace", "delete"]),
+      {
+        approvalId: "ap1",
+        id: "held_result",
+        kind: "toolResult",
+        outcome: "held",
+        toolUseId: "held",
+      },
+    ];
+    assert.deepEqual(callsOf(thread, events), ["workspace.leave (failed)"]);
   });
 });

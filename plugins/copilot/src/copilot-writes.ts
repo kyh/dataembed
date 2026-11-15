@@ -6,8 +6,10 @@ import type { ProcedurePath } from "@repo/contract/procedure-path";
 /**
  * The agent calls the app's procedures on the server, so nothing on the page knows of its writes but
  * these events. A failed call counts too, as a failed mutation does: a refusal can mean the page's
- * reads are out of date. A call counts once per tab, and only when it finished since the tab first
- * looked: the history a first look replays changed nothing now.
+ * reads are out of date. So does a stopped one, which may have written before its turn stopped. A
+ * held call ran nothing: its approval counts it once it runs (`thread-items.tsx`). A call counts once
+ * per tab, and only when it finished since the tab first looked: the history a first look replays
+ * changed nothing now.
  */
 
 const counted = new Map<string, Set<string>>();
@@ -45,7 +47,7 @@ export const followFinishedCalls = (threadId: string): FinishedCalls => {
         }
         return null;
       }
-      if (event.kind !== "toolResult") {
+      if (event.kind !== "toolResult" || event.outcome === "held") {
         return null;
       }
       const path = tools.get(event.toolUseId);
@@ -57,7 +59,7 @@ export const followFinishedCalls = (threadId: string): FinishedCalls => {
         return null;
       }
       seen.add(event.toolUseId);
-      return { failed: event.isError, path };
+      return { failed: event.outcome !== "done", path };
     },
   };
 };

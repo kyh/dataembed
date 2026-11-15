@@ -5,7 +5,7 @@ import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow } from "./dto";
 
-export type NewAttributeRow = Omit<typeof attribute.$inferInsert, "labelKey">;
+type NewAttributeRow = Omit<typeof attribute.$inferInsert, "labelKey">;
 
 type NewObjectRow = Omit<typeof crmObject.$inferInsert, "nameKey">;
 

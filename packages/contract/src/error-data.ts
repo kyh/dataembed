@@ -16,7 +16,7 @@ export const attributeErrorData = z.object({ attributeId: z.string() });
  * - may-have-saved: BAD_GATEWAY. A write's COMMIT got no answer, so it may have been saved: read
  *   what it wrote before trying again.
  */
-export const refusalDataSchema = z.discriminatedUnion("reason", [
+const refusalDataSchema = z.discriminatedUnion("reason", [
   z.object({ attributeId: z.string().optional(), reason: z.literal("table-changed") }),
   z.object({
     reason: z.enum(["name-taken", "list-changed", "not-a-member", "schema-ran", "may-have-saved"]),

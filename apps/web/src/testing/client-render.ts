@@ -53,6 +53,9 @@ export const buttonNamed = (name: string, root: ParentNode = document.body) =>
 export const dialogTitle = () =>
   document.body.querySelector('[role="dialog"] h2')?.textContent ?? null;
 
+/** The open alert dialog (it portals into the document's body), or null with none open. */
+export const shownAlert = () => document.body.querySelector('[role="alertdialog"]');
+
 /** Presses Escape on the document, as a person dismissing what's open would. */
 export const pressEscape = () =>
   settled(() =>

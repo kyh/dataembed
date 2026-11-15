@@ -4,11 +4,11 @@ import { scopeSchema } from "../access";
 import { jsonObjectSchema } from "../crm/value-schema";
 
 export const AGENT_SESSION_KINDS = ["thread", "fill", "import"] as const;
-export const agentSessionKindSchema = z.enum(AGENT_SESSION_KINDS);
+const agentSessionKindSchema = z.enum(AGENT_SESSION_KINDS);
 export type AgentSessionKind = z.infer<typeof agentSessionKindSchema>;
 
 export const AGENT_SESSION_STATUSES = ["starting", "running", "idle", "ended", "failed"] as const;
-export const agentSessionStatusSchema = z.enum(AGENT_SESSION_STATUSES);
+const agentSessionStatusSchema = z.enum(AGENT_SESSION_STATUSES);
 export type AgentSessionStatus = z.infer<typeof agentSessionStatusSchema>;
 
 /** Why a finished session ended; an outcome eve added later is stored as `other`. */
@@ -41,7 +41,7 @@ export const agentThreadSchema = z.object({
 });
 export type AgentThread = z.infer<typeof agentThreadSchema>;
 
-export const THREAD_MESSAGE_MAX_LENGTH = 20_000;
+const THREAD_MESSAGE_MAX_LENGTH = 20_000;
 
 const threadMessage = z.string().trim().min(1).max(THREAD_MESSAGE_MAX_LENGTH);
 

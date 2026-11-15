@@ -11,6 +11,7 @@ import { apikey } from "@repo/db/drizzle-schema-auth";
 
 import { apiKeyAuth } from "../auth/api-keys";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { violatesCheck } from "../testing/errors";
 import { backendOf, waiterOn } from "../testing/row-locks";
 import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
@@ -134,13 +135,13 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     await assert.rejects(revokeApiKey(fixture.workspace, "Make.com"), { code: "NOT_FOUND" });
     const byId = await revokeApiKey(fixture.workspace, first.apiKey.id);
     assert.equal(byId.status, "revoked");
-    // A key that can't act doesn't count while a live one has the name.
+    // A key that can't act doesn't count while an active one has the name.
     const byName = await revokeApiKey(fixture.workspace, "Zapier");
     assert.equal(byName.id, second.apiKey.id);
     assert.equal(byName.status, "revoked");
   });
 
-  test("an id names its key even when a live key has it as its name", async () => {
+  test("an id names its key even when an active key has it as its name", async () => {
     const revoked = await createApiKey(fixture.workspace, { name: "Old", scope: "read" });
     await revokeApiKey(fixture.workspace, revoked.apiKey.id);
     const namesake = await createApiKey(fixture.workspace, {
@@ -150,8 +151,8 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     const found = await revokeApiKey(fixture.workspace, revoked.apiKey.id);
     assert.equal(found.id, revoked.apiKey.id);
     const listed = await listApiKeys(fixture.workspace);
-    const live = listed.find((key) => key.id === namesake.apiKey.id);
-    assert.equal(live?.status, "active");
+    const active = listed.find((key) => key.id === namesake.apiKey.id);
+    assert.equal(active?.status, "active");
   });
 
   test("a scope reaches a key only from a person whose role's ceiling reaches it", async () => {
@@ -263,6 +264,21 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     assert.equal(await statusOf(child.id), "revoked");
   });
 
+  test("a key has one issuer at most: a key or a connected app, never both", async () => {
+    await assert.rejects(
+      db.insert(apiKeyIssuer).values({
+        createdBy: fixture.userId,
+        creatorMemberId: fixture.memberId,
+        issuedByConsentId: "a-consent",
+        issuedByKeyId: "a-key",
+        keyId: "a-child",
+        organizationId: fixture.organizationId,
+        scope: "read",
+      }),
+      violatesCheck("api_key_issuer_one_issuer_check"),
+    );
+  });
+
   test("an expired key is refused, and leaves the list once presented", async () => {
     const { apiKey, token } = await makeKey(fixture.workspace, "Lapsing", "read");
     await lapse(apiKey.id);
@@ -290,7 +306,7 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
   });
 });
 
-describe("the live-key limit", { skip: dbSuiteSkip }, () => {
+describe("the active-key limit", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
 
   before(async () => {
@@ -309,15 +325,15 @@ describe("the live-key limit", { skip: dbSuiteSkip }, () => {
   };
 
   // The plugin deletes expired keys as it makes or checks one, so each one here lapses only after.
-  test("only active and paused keys count, and a name finds the live one", async () => {
-    const live = await insertKeys(49, "Filler");
+  test("only active keys count, and a name finds the active one", async () => {
+    const fillers = await insertKeys(49, "Filler");
     const zapier = await makeKey(fixture.workspace, "zapier", "read");
     await assert.rejects(makeKey(fixture.workspace, "One more", "read"), {
       code: "BAD_REQUEST",
-      message: "A workspace can have at most 50 active or paused API keys. Revoke one first.",
+      message: "A workspace can have at most 50 active API keys. Revoke one first.",
     });
 
-    const [lapsed] = live;
+    const [lapsed] = fillers;
     assert.ok(lapsed);
     await lapse(lapsed);
     const freed = await makeKey(fixture.workspace, "Zapier", "read");
@@ -327,9 +343,9 @@ describe("the live-key limit", { skip: dbSuiteSkip }, () => {
     const first = await revokeApiKey(fixture.workspace, zapier.apiKey.id);
     assert.equal(first.status, "revoked");
     const byName = await revokeApiKey(fixture.workspace, "ZAPIER");
-    assert.equal(byName.id, freed.apiKey.id, "the live key wins its name");
+    assert.equal(byName.id, freed.apiKey.id, "the active key wins its name");
 
-    const [unchanged] = live.slice(1);
+    const [unchanged] = fillers.slice(1);
     assert.ok(unchanged);
     await lapse(unchanged);
     const revoked = await revokeApiKey(fixture.workspace, unchanged);

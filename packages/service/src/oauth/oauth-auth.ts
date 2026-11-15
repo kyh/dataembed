@@ -139,7 +139,7 @@ type GrantStanding =
 
 const refuse = (message: string): GrantStanding => ({ message, ok: false });
 
-const standingOf = (row: GrantRow | undefined, now: Date): GrantStanding => {
+const standingOf = (row: GrantRow | undefined): GrantStanding => {
   const consent = row?.consent;
   if (!row || !consent?.organizationId || !consent.userId) {
     return refuse("This app's connection was revoked. Connect it again.");
@@ -147,7 +147,7 @@ const standingOf = (row: GrantRow | undefined, now: Date): GrantStanding => {
   if (row.clientDisabled === true) {
     return refuse("This app has been disabled.");
   }
-  const grantor = grantorStanding("oauth", row.grantor, now);
+  const grantor = grantorStanding("oauth", row.grantor);
   if (grantor.kind !== "member") {
     return refuse(grantor.message);
   }
@@ -183,7 +183,7 @@ export const authenticateOAuthToken = async (token: string): Promise<OAuthAuthRe
   if (!presented.resources?.includes(MCP_RESOURCE)) {
     return { message: "This access token isn't for this MCP server.", ok: false };
   }
-  const standing = standingOf(found, now);
+  const standing = standingOf(found);
   if (!standing.ok) {
     return standing;
   }
@@ -222,7 +222,7 @@ export const oauthPrincipalByConsent = async (
   organizationId: string,
   asked: Scope,
 ): Promise<{ grant: OAuthPrincipal; ok: true } | { message: string; ok: false }> => {
-  const standing = standingOf(await findGrant(consentId), new Date());
+  const standing = standingOf(await findGrant(consentId));
   if (!standing.ok) {
     return standing;
   }

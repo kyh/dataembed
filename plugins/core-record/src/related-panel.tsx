@@ -44,12 +44,14 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
         <span className="truncate text-xs text-muted-foreground">
           via {group.attribute.label} · {countLabel(group.total)}
         </span>
+        {/* When more records link here than the rows list. An object's page can't be opened
+            filtered, so the link names the object, not these records. */}
         {group.total.kind !== "exact" || group.total.count > group.rows.length ? (
           <Link
             href={objectHref(host.slug, object.slug)}
             className="ms-auto shrink-0 text-xs text-muted-foreground hover:text-foreground hover:underline"
           >
-            View all
+            Go to {object.labelPlural}
           </Link>
         ) : null}
       </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 
 import type { View } from "@repo/contract/crm/view-schema";
@@ -13,6 +13,8 @@ import type { ViewSaveOutcome } from "./use-view-layer";
 
 export interface ViewCustomization {
   mine: readonly string[];
+  /** A reset or a save for everyone is on its way. */
+  pending: boolean;
   /** All parts when none are named. */
   reset: (paths?: readonly string[]) => void;
   /** Absent for whoever may not. */
@@ -27,17 +29,25 @@ export const useViewCustomization = (
   const workspace = useWorkspaceSlug();
   const offerUndo = useUndo();
   const mayShare = useMayCall(["views", "saveForEveryone"]);
-  const { mutate: update } = useMutation(orpc.views.update.mutationOptions());
-  const { mutate: share } = useMutation(orpc.views.saveForEveryone.mutationOptions());
+  const { isPending: resetting, mutate: update } = useMutation(orpc.views.update.mutationOptions());
+  const { isPending: sharing, mutate: share } = useMutation(
+    orpc.views.saveForEveryone.mutationOptions(),
+  );
+  // From the click to the write it leads to: the draft is flushed in between, with neither
+  // mutation pending yet.
+  const [asked, setAsked] = useState(false);
   const { id, mine, objectId } = view;
 
-  // Kept while the view and the viewer's rights stay: the grid's column menu depends on it.
-  return useMemo(() => {
+  // Kept while the view and the viewer's rights stay: the grid's column menu depends on `reset`.
+  const writes = useMemo(() => {
     const ref = { object: objectId, view: id, workspace };
     /** Runs `write` once the draft's pending changes settle (`flush` never rejects). */
     const afterFlush = (write: (outcome: ViewSaveOutcome) => void) => {
       const run = async () => {
-        write(await flush());
+        setAsked(true);
+        const outcome = await flush();
+        write(outcome);
+        setAsked(false);
       };
       void run();
     };
@@ -60,6 +70,8 @@ export const useViewCustomization = (
           );
         }
       });
-    return { mine, reset, saveForEveryone: mayShare ? saveForEveryone : undefined };
-  }, [flush, id, mayShare, mine, objectId, offerUndo, share, update, workspace]);
+    return { reset, saveForEveryone: mayShare ? saveForEveryone : undefined };
+  }, [flush, id, mayShare, objectId, offerUndo, share, update, workspace]);
+  const pending = asked || resetting || sharing;
+  return useMemo(() => ({ ...writes, mine, pending }), [mine, pending, writes]);
 };

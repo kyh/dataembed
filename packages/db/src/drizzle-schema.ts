@@ -11,7 +11,7 @@ import {
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 import {
   APPROVAL_REQUESTER_KINDS,
-  APPROVAL_STATUSES,
+  STORED_APPROVAL_STATUSES,
 } from "@repo/contract/approval/approval-schema";
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import { ATTRIBUTE_DRIFTS } from "@repo/contract/crm/attribute-schema";
@@ -68,7 +68,7 @@ export const layerTargetEnum = pgEnum("layer_target", LAYER_TARGET_KINDS);
 export const agentSessionKindEnum = pgEnum("agent_session_kind", AGENT_SESSION_KINDS);
 export const agentSessionStatusEnum = pgEnum("agent_session_status", AGENT_SESSION_STATUSES);
 export const agentSessionEndingEnum = pgEnum("agent_session_ending", AGENT_SESSION_ENDINGS);
-export const approvalStatusEnum = pgEnum("approval_status", APPROVAL_STATUSES);
+export const approvalStatusEnum = pgEnum("approval_status", STORED_APPROVAL_STATUSES);
 export const approvalRequesterKindEnum = pgEnum(
   "approval_requester_kind",
   APPROVAL_REQUESTER_KINDS,
@@ -235,8 +235,6 @@ export const agentSession = pgTable.withRLS(
     budgetCents: integer("budget_cents").notNull(),
     /** A job a person cancelled: its tools are refused from then on. */
     cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
-    /** What the session is and whom it acts for: its system context, on every model call. */
-    context: text("context").notNull(),
     costCents: integer("cost_cents").default(0).notNull(),
     createdAt: createdAt(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -269,8 +267,8 @@ export const agentSession = pgTable.withRLS(
     // One row, one phase: the job list and the tools' check each read it without re-checking.
     // Push never alters a check, so a changed one takes a new name.
     check(
-      "agent_session_finished_check",
-      sql`(${table.status} in ('ended', 'failed')) = (${table.endedAt} is not null and ${table.stopReason} is not null)`,
+      "agent_session_ended_check",
+      sql`(${table.status} in ('ended', 'failed')) = (${table.endedAt} is not null) and (${table.endedAt} is null) = (${table.stopReason} is null)`,
     ),
     check(
       "agent_session_eve_check",
@@ -355,13 +353,14 @@ export const pendingApproval = pgTable.withRLS(
     index("pending_approval_decided_by_idx").on(table.decidedBy),
     // `approval-state.ts` reads one state from these columns and trusts the rest. By decided_at,
     // since decided_by is nulled when its person is deleted. Push never alters a check's body:
-    // rename one to change it.
+    // rename one to change it, and those naming `status` when its enum loses a value (push
+    // retypes the column under them, and fails; it fails too while a row still holds that value).
     check(
-      "pending_approval_decided_check",
+      "pending_approval_decision_check",
       sql`(${table.status} = 'approved' or ${table.status} = 'rejected') = (${table.decidedAt} is not null)`,
     ),
     check(
-      "pending_approval_outcome_check",
+      "pending_approval_result_check",
       sql`(${table.result} is null or ${table.error} is null) and (${table.status} = 'approved' or (${table.result} is null and ${table.error} is null))`,
     ),
     check(
@@ -500,6 +499,11 @@ export const apiKeyIssuer = pgTable.withRLS(
     index("api_key_issuer_created_by_idx").on(table.createdBy),
     index("api_key_issuer_issued_by_key_idx").on(table.organizationId, table.issuedByKeyId),
     index("api_key_issuer_issued_by_consent_idx").on(table.issuedByConsentId),
+    // An agent makes a key with one credential: a key of its own, or an app's grant.
+    check(
+      "api_key_issuer_one_issuer_check",
+      sql`${table.issuedByConsentId} is null or ${table.issuedByKeyId} is null`,
+    ),
     // References the hand-added `apikey_reference_id_uidx` in drizzle-schema-auth.ts.
     foreignKey({
       columns: [table.organizationId, table.keyId],
@@ -524,7 +528,7 @@ export const layer = pgTable.withRLS(
     objectId: uuid("object_id"),
     organizationId: organizationId(),
     pluginId: text("plugin_id"),
-    /** Picks which of `view_id`, `object_id`, `plugin_id` is set: the service enforces it, no CHECK. */
+    /** Picks which of `view_id`, `object_id`, `plugin_id` is set, and only that one. */
     target: layerTargetEnum("target").notNull(),
     updatedAt: updatedAt(),
     /** The member whose own (Just me) layer it is; null for everyone's. */
@@ -546,6 +550,11 @@ export const layer = pgTable.withRLS(
     index("layer_view_idx").on(table.organizationId, table.viewId),
     index("layer_object_idx").on(table.organizationId, table.objectId),
     index("layer_member_idx").on(table.organizationId, table.userId),
+    // A stray id would make a second layer of one target for the same audience, past the key above.
+    check(
+      "layer_target_check",
+      sql`(${table.target} = 'view') = (${table.viewId} is not null) and (${table.target} = 'record') = (${table.objectId} is not null) and (${table.target} = 'plugin') = (${table.pluginId} is not null)`,
+    ),
     foreignKey({
       columns: [table.organizationId, table.viewId],
       foreignColumns: [view.organizationId, view.id],
@@ -578,5 +587,10 @@ export const waitlist = pgTable.withRLS(
   (table) => [
     uniqueIndex("waitlist_email_idx").on(sql`lower(${table.email})`),
     index("waitlist_approved_by_idx").on(table.approvedBy),
+    // `approved_by` is nulled when its operator is deleted, so only this way round.
+    check(
+      "waitlist_approved_check",
+      sql`${table.approvedBy} is null or ${table.approvedAt} is not null`,
+    ),
   ],
 );

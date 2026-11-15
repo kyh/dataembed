@@ -266,7 +266,7 @@ describe("view config schemas", () => {
   });
 
   it("a view's output names attributes by the id it stores; a new view's config by any ref", () => {
-    const [id, ref] = ["Field id", "Field slug, id or label"];
+    const [id, ref] = ["Field id", "Field slug or id"];
     assert.deepEqual(attributeDescriptions(viewSchema.shape.config.shape), [id, id, id]);
     const created = createViewInput.shape.config.unwrap().shape;
     assert.deepEqual(attributeDescriptions(created), [ref, ref, ref]);

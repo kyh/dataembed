@@ -15,7 +15,7 @@ export type SampleFieldDisplay =
   | { options: readonly SelectOption[]; type: "select" };
 
 /** A view the sample starts with, besides the "All <plural>" table every table gets. */
-export interface SampleView {
+interface SampleView {
   name: string;
   /** Its type's options; an option naming a field takes its column's name. */
   options?: JsonObject;

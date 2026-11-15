@@ -60,74 +60,75 @@ const startFill = async (
   };
 };
 
-export default definePluginServer(manifest, (api) => {
-  api.actions.register({
-    description:
-      "Fills this field for each record with AI: the empty ones (or all), from a prompt (or the one saved on the field), citing the sources behind each value. It runs as a job.",
-    execute: async ({ ctx, input, target: { attribute, object } }) => {
-      const prompt = promptFor(attribute, input.prompt);
-      const page = await ctx.records.list({
-        filter: input.onlyEmpty
-          ? {
-              conditions: [{ attributeId: attribute.id, operator: "isEmpty", value: "" }],
-              join: "and",
-            }
-          : undefined,
-        limit: 1,
-        object: object.id,
-      });
-      if (page.total === null) {
-        throw new Error(
-          `Couldn't count the ${object.labelPlural.toLowerCase()} to fill. Try again.`,
-        );
-      }
-      const { total } = page;
-      if (total.count === 0) {
-        return {
-          kind: "result",
-          message: input.onlyEmpty
-            ? `Every one of the ${object.labelPlural.toLowerCase()} has ${attribute.label} already.`
-            : `There are no ${object.labelPlural.toLowerCase()} to fill.`,
-        };
-      }
-      return startFill(ctx, {
-        attribute,
-        object,
-        prompt,
-        scope: { kind: input.onlyEmpty ? "empty" : "all", total },
-      });
+export default definePluginServer(manifest, {
+  actions: {
+    "fill-column": {
+      description:
+        "Fills this field for each record with AI: the empty ones (or all), from a prompt (or the one saved on the field), citing the sources behind each value. It runs as a job.",
+      execute: async ({ ctx, input, target: { attribute, object } }) => {
+        const prompt = promptFor(attribute, input.prompt);
+        const page = await ctx.records.list({
+          filter: input.onlyEmpty
+            ? {
+                conditions: [{ attributeId: attribute.id, operator: "isEmpty", value: "" }],
+                join: "and",
+              }
+            : undefined,
+          limit: 1,
+          object: object.id,
+        });
+        if (page.total === null) {
+          throw new Error(
+            `Couldn't count the ${object.labelPlural.toLowerCase()} to fill. Try again.`,
+          );
+        }
+        const { total } = page;
+        if (total.count === 0) {
+          return {
+            kind: "result",
+            message: input.onlyEmpty
+              ? `Every one of the ${object.labelPlural.toLowerCase()} has ${attribute.label} already.`
+              : `There are no ${object.labelPlural.toLowerCase()} to fill.`,
+          };
+        }
+        return startFill(ctx, {
+          attribute,
+          object,
+          prompt,
+          scope: { kind: input.onlyEmpty ? "empty" : "all", total },
+        });
+      },
+      icon: "sparkles",
+      input: fillColumnInput,
+      requires: ["update"],
+      target: "attribute",
+      title: "Fill with AI",
     },
-    icon: "sparkles",
-    id: "fill-column",
-    input: fillColumnInput,
-    requires: ["update"],
-    target: "attribute",
-    title: "Fill with AI",
-  });
-
-  api.actions.register({
-    description:
-      "Fills one field of the selected records with AI, from a prompt (or the one saved on the field), citing the sources behind each value. It runs as a job.",
-    execute: ({ ctx, input, target: { attributes, object, recordIds } }) => {
-      const attribute = findRef(attributes, input.attribute);
-      if (!attribute) {
-        throw new ActionRefusalError(noSuchField(object, attributes, input.attribute));
-      }
-      if (!attribute.writable.update) {
-        throw new ActionRefusalError(`${attribute.label} can't be changed, so it can't be filled.`);
-      }
-      return startFill(ctx, {
-        attribute,
-        object,
-        prompt: promptFor(attribute, input.prompt),
-        scope: { kind: "records", recordIds },
-      });
+    "fill-records": {
+      description:
+        "Fills one field of the selected records with AI, from a prompt (or the one saved on the field), citing the sources behind each value. It runs as a job.",
+      execute: ({ ctx, input, target: { attributes, object, recordIds } }) => {
+        const attribute = findRef(attributes, input.attribute);
+        if (!attribute) {
+          throw new ActionRefusalError(noSuchField(object, attributes, input.attribute));
+        }
+        if (!attribute.writable.update) {
+          throw new ActionRefusalError(
+            `${attribute.label} can't be changed, so it can't be filled.`,
+          );
+        }
+        return startFill(ctx, {
+          attribute,
+          object,
+          prompt: promptFor(attribute, input.prompt),
+          scope: { kind: "records", recordIds },
+        });
+      },
+      icon: "sparkles",
+      input: fillRecordsInput,
+      requires: ["update"],
+      target: "records",
+      title: "Fill with AI",
     },
-    icon: "sparkles",
-    id: "fill-records",
-    input: fillRecordsInput,
-    requires: ["update"],
-    target: "records",
-    title: "Fill with AI",
-  });
+  },
 });

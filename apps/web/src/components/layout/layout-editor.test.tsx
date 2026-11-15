@@ -548,7 +548,7 @@ describe("a layout's edit mode", () => {
       page().dispatch({ op: HIDE_ONE, type: "op" });
     });
     let focused = false;
-    page().moveFocus.frameMounted(ONE, { focus: () => (focused = true) });
+    page().moveFocus.mounted(ONE, { focus: () => (focused = true) });
     assert.equal(focused, false);
     await settledUntil(() => server.received().length === 1);
     server.answer(0, layoutOf("home"));

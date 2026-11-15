@@ -111,7 +111,7 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
   const hasSorts = value.length > 0;
 
   return (
-    <Sortable value={value} getItemValue={getSortKey} onValueChange={onChange}>
+    <Sortable value={value} getItemValue={getSortKey} onValueChange={(next) => onChange(next)}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger render={<Button variant="outline" onKeyDown={onTriggerKeyDown} />}>
           <ArrowDownUpIcon className="text-muted-foreground" />

@@ -12,6 +12,7 @@ import {
 } from "@repo/contract/agent-catalog";
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import { MEMBER_ROLES } from "@repo/contract/workspace/workspace-schema";
 import { DEFAULT_KEY_SCOPE, getAccess, isIrreversible, SCOPES } from "@repo/contract/access";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { ACCESS_MODES } from "@repo/contract/data-source/data-source-schema";
@@ -19,8 +20,8 @@ import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-sche
 import { walkProcedureContractsSync } from "@orpc/server";
 import { z } from "zod";
 
-import { MCP_INSTRUCTIONS } from "../mcp/instructions";
-import { hasOwnPresenter, presenterOf } from "./presenters/index";
+import { TOOL_GUIDE, toolGuide } from "../mcp/instructions";
+import { hasOwnPresenter } from "./presenters/index";
 import { AGENT_TOOLS, agentToolsFor, findAgentTool, listedTool } from "./registry";
 import type { AgentTool } from "./registry";
 
@@ -36,9 +37,11 @@ walkProcedureContractsSync(contract, (procedure, path) => {
 
 const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/u;
 
-/** chars / 3.5 of the tools/list JSON: the estimate the token budget below is set in. */
-const tokensOf = (tools: readonly AgentTool[]) =>
-  Math.round(JSON.stringify(tools.map(listedTool)).length / 3.5);
+/** chars / 3.5: the estimate the token budgets below are set in. */
+const textTokens = (text: string) => Math.round(text.length / 3.5);
+
+/** Of the tools/list JSON. */
+const tokensOf = (tools: readonly AgentTool[]) => textTokens(JSON.stringify(tools.map(listedTool)));
 
 const schemaJson = (tool: AgentTool): JsonValue => jsonValueSchema.parse(tool.inputJsonSchema);
 
@@ -112,6 +115,9 @@ const caller = (role: MemberRole, scope: Scope) => ({
   role,
   scope,
 });
+
+/** The copilot's own instructions: eve gives them to every session, before its context. */
+const COPILOT_INSTRUCTIONS = readFileSync(repoFile("apps/web/agent/instructions.md"), "utf-8");
 
 const toolNames = (role: MemberRole, scope: Scope) =>
   new Set(agentToolsFor(caller(role, scope)).map((tool) => tool.name));
@@ -289,7 +295,7 @@ describe("the agent surface", () => {
     const names = new Set(AGENT_TOOLS.map((tool) => tool.name));
     const docsDir = repoFile("apps/web/content/docs/");
     const texts = [
-      ["MCP_INSTRUCTIONS", MCP_INSTRUCTIONS],
+      ["TOOL_GUIDE", TOOL_GUIDE],
       ...readdirSync(docsDir)
         .filter((file) => file.endsWith(".mdx"))
         .map((file) => [file, readFileSync(new URL(file, docsDir), "utf-8")]),
@@ -300,7 +306,31 @@ describe("the agent surface", () => {
         assert.ok(names.has(mentioned), `${where} mentions ${mentioned}, which isn't a tool`);
       }
     }
-    assert.ok(mentionedTools(MCP_INSTRUCTIONS).includes("workspace_describe"));
+    assert.ok(mentionedTools(TOOL_GUIDE).includes("workspace_describe"));
+  });
+
+  test("how to use the tools is said once, in the guide MCP and the copilot both get", () => {
+    assert.deepEqual(
+      mentionedTools(COPILOT_INSTRUCTIONS),
+      [],
+      "the copilot's own instructions name a dataembed tool: that belongs in the guide",
+    );
+    assert.match(COPILOT_INSTRUCTIONS, /guide/u);
+  });
+
+  test("the guide and the copilot's own instructions stay within their token budgets", () => {
+    // Every MCP client and every copilot session reads the guide: an owner's is the shortest, and
+    // one for a credential that lacks scopes also describes each.
+    const everything = textTokens(toolGuide(caller("owner", "admin")));
+    assert.ok(everything <= 1900, `an owner's guide: ${everything} tokens`);
+    const longest = Math.max(
+      ...MEMBER_ROLES.flatMap((role) =>
+        SCOPES.map((scope) => textTokens(toolGuide(caller(role, scope)))),
+      ),
+    );
+    assert.ok(longest <= 2200, `the longest guide: ${longest} tokens`);
+    const own = textTokens(COPILOT_INSTRUCTIONS);
+    assert.ok(own <= 1150, `the copilot's own instructions: ${own} tokens`);
   });
 
   test("tool lists stay within their token budgets", () => {
@@ -320,16 +350,14 @@ describe("the agent surface", () => {
     }
   });
 
-  test("approvals_get presents what an approved call answered as the call's own tool would", () => {
+  test("no irreversible tool reshapes its answer, so approvals_get answers it as the tool does", () => {
     const presented = AGENT_TOOLS.filter(
       ({ access, path }) => isIrreversible(access) && hasOwnPresenter(path),
     );
-    for (const { name, path } of presented) {
-      assert.ok(
-        presenterOf(path).presentResult,
-        `${name} presents its result, but an approval of it answers it raw`,
-      );
-    }
+    assert.deepEqual(
+      presented.map(({ name }) => name),
+      [],
+    );
   });
 
   test("a caller gets the tools its role and scope reach, and the role first", () => {

@@ -25,6 +25,7 @@ const CalendarDayButton = ({
   const defaultClassNames = getDefaultClassNames();
 
   const ref = React.useRef<HTMLButtonElement>(null);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus: react-day-picker moves its focused day with the arrow keys and leaves focusing that day's button to the button, as its own DayButton does
   React.useEffect(() => {
     if (modifiers.focused) {
       ref.current?.focus();

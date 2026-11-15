@@ -39,7 +39,7 @@ import type { Operations } from "./operation";
 import { firstRow } from "./operation";
 import type { TransactionScope } from "./transaction";
 
-export interface RowUpdate {
+interface RowUpdate {
   /** An undo's guard, checked against the row under its lock: a mismatch fails the call `stale`. */
   expect?: Readonly<Record<string, JsonValue>>;
   recordId: string;
@@ -52,7 +52,7 @@ export interface UpdatedRows {
   rows: SourceRow[];
 }
 
-export interface DeletedRows {
+interface DeletedRows {
   count: number;
   recordIds: string[];
 }
@@ -74,12 +74,12 @@ export interface PostgresWriter {
   importRows: (object: ObjectBinding, batch: ImportBatch) => Promise<ImportedRows>;
 }
 
-export interface ImportBatch {
+interface ImportBatch {
   inserts: readonly Record<string, JsonValue>[];
   updates: readonly RowUpdate[];
 }
 
-export interface ImportedRows {
+interface ImportedRows {
   inserted: SourceRow[];
   updated: UpdatedRows;
 }

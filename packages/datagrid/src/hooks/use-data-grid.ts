@@ -325,6 +325,7 @@ export const useDataGrid = <TData extends RowData>({
     selectGridLayoutState,
   );
 
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- a ref kept on this render's table for the listeners and callbacks that outlive it, written after commit as React requires of a ref
   useIsoLayoutEffect(() => {
     tableRef.current = table;
   });
@@ -334,6 +335,7 @@ export const useDataGrid = <TData extends RowData>({
   // on a cell that no longer renders. A hide can come from the consumer's controlled state as well
   // as the grid's menu, and new `data`, `columns` or state re-render the grid shell, so a check
   // after each render sees them all.
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the table's own store (TanStack Table's, no React state): an edit or focus on a cell this render no longer has ends there
   React.useEffect(() => {
     const cell = table.getEditSession()?.cell;
     if (

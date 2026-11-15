@@ -1,4 +1,4 @@
-import { buttonNamed, mount, settled, settledUntil } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -20,7 +20,7 @@ import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import type { HostComponents } from "@repo/plugin-sdk/app";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { NO_VALUE } from "@/components/charts/measure-text";
 import { orpc, procedureUtilsAt } from "@/orpc/client";
@@ -305,6 +305,7 @@ describe("a spec panel's button", () => {
     const page = await mount(
       <Providers client={client}>
         <SpecPanel spec={FIXTURE} context={COMPANY} />
+        <GlobalAlertDialog />
       </Providers>,
     );
     t.after(async () => {
@@ -314,15 +315,16 @@ describe("a spec panel's button", () => {
 
     const button = buttonNamed("Mark as key account", page.container);
     await settled(() => button?.click());
-    const view = alertDialog.getSnapshot();
-    assert.ok(view.kind === "asking");
-    assert.equal(view.prompt.title, "Mark as key account?");
-    assert.equal(view.prompt.action.variant, "destructive");
+    const asking = shownAlert();
+    assert.ok(asking);
+    assert.equal(asking.querySelector("h2")?.textContent, "Mark as key account?");
+    const confirm = buttonNamed("Mark as key account", asking);
+    assert.match(confirm?.className ?? "", /\bbg-destructive/u);
     assert.equal(sent.length, 0);
 
-    await settled(() => view.confirm());
+    await settled(() => confirm?.click());
     await settledUntil(() => sent.length > 0);
-    await settledUntil(() => alertDialog.getSnapshot().kind === "closed");
+    await settledUntil(() => shownAlert() === null);
     assert.match(sent[0]?.url ?? "", /\/api\/orpc\/records\/update$/u);
     assert.deepEqual(JSON.parse(sent[0]?.body ?? "null").json, {
       object: "companies",

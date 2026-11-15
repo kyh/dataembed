@@ -271,7 +271,7 @@ export const assertSingleReadStatement = (text: string) => {
 };
 
 const toSqlFailure = (cause: unknown) => {
-  if (cause instanceof postgres.PostgresError && !isConnectionState(cause.code)) {
+  if (cause instanceof postgres.PostgresError && !isConnectionState(cause)) {
     const position = Math.trunc(Number(cause.position));
     return new SqlError(cause.message, cause.code, position > 0 ? position : null, cause);
   }

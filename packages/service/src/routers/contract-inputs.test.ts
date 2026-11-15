@@ -46,6 +46,12 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     return rows.map((row) => nameOf(row, ids)).toSorted();
   };
 
+  const relabelCompanyField = (attribute: string, label: string) =>
+    client.attributes.update({ attribute, label, object: "companies", workspace: fixture.slug });
+
+  const createCompany = (values: Record<string, string>) =>
+    client.records.create({ object: "companies", records: [{ values }], workspace: fixture.slug });
+
   before(async () => {
     fixture = await createTestWorkspace("Owner");
     await connectSalesSample(fixture.organizationId);
@@ -57,22 +63,22 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     await closeTestPools();
   });
 
-  test("records name attributes by id, slug or label; values come back by id, with the label", async () => {
+  test("records name attributes by id or slug; values come back by id, with the label", async () => {
     const ids = await idsOf("companies");
     const {
       records: [created],
     } = await client.records.create({
       object: "companies",
-      records: [{ values: { [idOf(ids, "employees")]: 300, Industry: "retail", name: "Initech" } }],
+      records: [{ values: { [idOf(ids, "employees")]: 300, industry: "retail", name: "Initech" } }],
       workspace: fixture.slug,
     });
     assert.ok(created);
     const page = await client.records.list({
-      attributeIds: ["Employees"],
+      attributeIds: ["employees"],
       // A number where the filter takes text: coerced.
       filter: { conditions: [{ attributeId: "employees", operator: "gte", value: 300 }] },
       object: "companies",
-      sorts: [{ attributeId: "Name", direction: "asc" }],
+      sorts: [{ attributeId: "name", direction: "asc" }],
       workspace: fixture.slug,
     });
     assert.ok(page.rows.length >= 2);
@@ -119,6 +125,26 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     );
   });
 
+  test("a label names no field, so a relabelled field never takes another's write", async () => {
+    const ids = await idsOf("companies");
+    // Industry becomes Sector and Domain takes its label: `industry` still names the first.
+    await relabelCompanyField("industry", "Sector");
+    await relabelCompanyField("domain", "Industry");
+    await assert.rejects(createCompany({ Industry: "retail", name: "Relabelled" }), {
+      code: "BAD_REQUEST",
+      message:
+        /^Companies has no field "Industry"\. Its fields: name, id, domain, description, industry,/u,
+    });
+    const {
+      records: [created],
+    } = await createCompany({ industry: "retail", name: "Relabelled" });
+    assert.ok(created);
+    assert.equal(created.values[idOf(ids, "industry")], "retail");
+    assert.equal(created.values[idOf(ids, "domain")], null);
+    await relabelCompanyField("domain", "Domain");
+    await relabelCompanyField("industry", "Industry");
+  });
+
   test("a batch create is all or nothing", async () => {
     const ids = await idsOf("companies");
     const existing = await companyNames();
@@ -155,7 +181,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
   test("a view's config update merges: a filter change keeps the columns", async () => {
     const ids = await idsOf("companies");
     const { view } = await client.views.create({
-      config: { columns: [{ attributeId: "name" }, { attributeId: "Employees", width: 120 }] },
+      config: { columns: [{ attributeId: "name" }, { attributeId: "employees", width: 120 }] },
       name: "Big companies",
       object: "companies",
       workspace: fixture.slug,
@@ -333,7 +359,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     });
     assert.equal(object.labelAttributeId, idOf(ids, "domain"));
     const { object: back } = await client.objects.update({
-      labelAttribute: "Name",
+      labelAttribute: "name",
       object: "companies",
       workspace: fixture.slug,
     });

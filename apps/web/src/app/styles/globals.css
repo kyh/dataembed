@@ -41,6 +41,12 @@
   --border: oklch(0.92 0.004 286.32);
   --input: oklch(0.92 0.004 286.32);
   --ring: oklch(0.705 0.015 286.067);
+  /* The dark palette's hues, stepped darker: each is at least 3:1 on white (and on --muted). */
+  --chart-1: oklch(0.45 0.131 252);
+  --chart-2: oklch(0.65 0.145 65);
+  --chart-3: oklch(0.54 0.113 165);
+  --chart-4: oklch(0.48 0.151 40);
+  --chart-5: oklch(0.6 0.118 334);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.141 0.005 285.823);
   --sidebar-primary: oklch(0.21 0.006 285.885);

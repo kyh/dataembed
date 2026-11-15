@@ -25,8 +25,11 @@ import type {
 } from "./source";
 import { causesOf } from "./driver-error";
 import { createExternalSource } from "./open";
+import { operationsOf } from "./operation";
 import type { ExternalConnection } from "./pool-cache";
 import { closeExternalPools, evictExternalPool, getExternalPool } from "./pool-cache";
+import { createPostgresReader } from "./reader";
+import type { TransactionScope } from "./transaction";
 import { runTransaction } from "./transaction";
 import { bindColumn } from "./type-map";
 
@@ -53,6 +56,14 @@ const connection = (overrides: Partial<ExternalConnection> = {}): ExternalConnec
 
 const isDeadlock = (error: Error) =>
   causesOf(error).some((cause) => "code" in cause && cause.code === "40P01");
+
+/** A connection test's own statements are too quick to time out, so a slow one runs ahead of them. */
+const behindSleep =
+  <T>(work: (scope: TransactionScope) => Promise<T>) =>
+  async (scope: TransactionScope) => {
+    await scope.query({ params: [], text: "SELECT pg_sleep(5)" });
+    return await work(scope);
+  };
 
 const sourceFor = (overrides: Partial<ExternalConnection> = {}) => {
   const settings = connection(overrides);
@@ -309,29 +320,83 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       assert.ok(!result.warnings.some((warning) => warning.code === "read_only_server"));
     });
 
-    test("warns when writes are asked of a server that only allows reads", async () => {
+    // Every write begins READ WRITE, which this default doesn't refuse: only a replica does
+    // (`reader.test.ts`).
+    test("a role whose transactions default to read-only still writes, so nothing warns of it", async () => {
       const role = `de_ro_${randomBytes(4).toString("hex")}`;
-      await admin.unsafe(`CREATE ROLE ${role} LOGIN PASSWORD 'read-only-pass'`);
-      await admin.unsafe(`ALTER ROLE ${role} SET default_transaction_read_only = on`);
+      await admin.unsafe(
+        `CREATE ROLE ${role} LOGIN PASSWORD 'read-only-pass';
+         ALTER ROLE ${role} SET default_transaction_read_only = on;
+         CREATE TABLE ${S}.defaults (id int PRIMARY KEY, name text);
+         GRANT USAGE ON SCHEMA ${S} TO ${role};
+         GRANT SELECT, INSERT ON ${S}.defaults TO ${role};`,
+      );
+      const writing = sourceFor({ password: () => "read-only-pass", username: role });
       try {
-        const codesUnder = async (accessMode: ExternalConnection["accessMode"]) => {
-          const reader = sourceFor({
-            accessMode,
-            password: () => "read-only-pass",
-            username: role,
-          });
-          try {
-            const result = await reader.reader.test();
-            assert.ok(result.ok, JSON.stringify(result));
-            return result.warnings.map((warning) => warning.code);
-          } finally {
-            await reader.close();
-          }
-        };
-        assert.deepEqual(await codesUnder("read_write"), ["read_only_server"]);
-        assert.deepEqual(await codesUnder("read_only"), []);
+        const result = await writing.reader.test();
+        assert.ok(result.ok, JSON.stringify(result));
+        assert.deepEqual(result.warnings, []);
+        const inserted = await insertOne(writing, idName("defaults"), { id: 1, name: "kept" });
+        assert.deepEqual(inserted.values, { id: 1, name: "kept" });
       } finally {
-        await admin.unsafe(`DROP ROLE ${role}`);
+        await writing.close();
+        await admin.unsafe(
+          `DROP TABLE ${S}.defaults; REVOKE ALL ON SCHEMA ${S} FROM ${role}; DROP ROLE ${role};`,
+        );
+      }
+    });
+
+    test("a role that may not connect to the database is told what to grant", async () => {
+      const suffix = randomBytes(4).toString("hex");
+      const database = `de_closed_${suffix}`;
+      const role = `de_closed_${suffix}`;
+      await admin.unsafe(`CREATE DATABASE ${database}`);
+      await admin.unsafe(
+        `REVOKE CONNECT ON DATABASE ${database} FROM PUBLIC;
+         CREATE ROLE ${role} LOGIN PASSWORD 'closed-pass';`,
+      );
+      try {
+        const result = await sourceFor({
+          database,
+          password: () => "closed-pass",
+          username: role,
+        }).reader.test();
+        assert.deepEqual(result, {
+          kind: "permission",
+          message:
+            "This user isn't allowed to connect to this database: grant it CONNECT on the database.",
+          ok: false,
+        });
+      } finally {
+        await admin.unsafe(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+        await admin.unsafe(`DROP ROLE IF EXISTS ${role}`);
+      }
+    });
+
+    test("a statement the server cancels at its timeout is a timeout", async () => {
+      const settings = connection({ statementTimeoutMs: 200 });
+      const operations = operationsOf(
+        {
+          forget: () => {
+            void evictExternalPool(settings.cacheKey);
+          },
+          pool: () => getExternalPool(settings),
+        },
+        { accessMode: settings.accessMode, statementTimeoutMs: settings.statementTimeoutMs },
+      );
+      const slow = createPostgresReader({
+        ...operations,
+        read: (work, statementTimeoutMs) => operations.read(behindSleep(work), statementTimeoutMs),
+        run: (work, transactionOptions) => operations.run(behindSleep(work), transactionOptions),
+      });
+      try {
+        assert.deepEqual(await slow.test(), {
+          kind: "timeout",
+          message: "The database took too long to respond.",
+          ok: false,
+        });
+      } finally {
+        await evictExternalPool(settings.cacheKey);
       }
     });
 
@@ -1544,6 +1609,35 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       );
       const [still] = await admin.unsafe(`SELECT count(*)::int AS n FROM ${S}.deals WHERE id = 1`);
       assert.equal(still?.n, 1);
+    });
+
+    test("a statement the role has no privilege for is refused as that, and the role still connects", async () => {
+      const role = `de_bare_${randomBytes(4).toString("hex")}`;
+      await admin.unsafe(
+        `CREATE ROLE ${role} LOGIN PASSWORD 'bare-pass'; GRANT USAGE ON SCHEMA ${S} TO ${role};`,
+      );
+      const bare = sourceFor({ password: () => "bare-pass", username: role });
+      try {
+        await assert.rejects(
+          bare.reader.list({
+            cursor: null,
+            filter: null,
+            limit: 1,
+            now: NOW,
+            object: bindingOf("flags"),
+            search: null,
+            select: ["done"],
+            sorts: [],
+            timeZone: "UTC",
+          }),
+          hasCode("permission", "The database user is not allowed to do this."),
+        );
+        const tested = await bare.reader.test();
+        assert.ok(tested.ok, JSON.stringify(tested));
+      } finally {
+        await bare.close();
+        await admin.unsafe(`REVOKE ALL ON SCHEMA ${S} FROM ${role}; DROP ROLE ${role};`);
+      }
     });
 
     test("statement timeouts surface as timeout errors", async () => {

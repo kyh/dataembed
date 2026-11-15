@@ -18,12 +18,14 @@ import type { WorkspacePluginDetail } from "@repo/contract/plugin/workspace-plug
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
+import { arrayMove } from "@repo/ui/components/sortable";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 import { LayoutEditorProvider, useLayoutEditor } from "./layout-editor";
+import { previewLayout } from "./layout-preview";
 import { optionsEditorOf } from "./section-frame";
-import { editLayoutOf, shownSectionIds, Slot } from "./slot";
+import { dragMoveOf, editLayoutOf, shownSectionIds, Slot } from "./slot";
 
 const workspace = "acme-k3x9q0";
 const HOME = { surface: "home" } as const;
@@ -138,6 +140,9 @@ const resolved = (id: string, shown: boolean): ResolvedSection => ({
   title: id,
 });
 
+const mainSectionsOf = ({ slots }: Layout) =>
+  slots.find((slot) => slot.slot === "home.main")?.sections ?? [];
+
 describe("a slot in edit mode", () => {
   test("lays the record page's tabs out as a row of chips that move left and right", () => {
     // Their menu moves them left and right, so a drag and the arrow keys do too.
@@ -148,6 +153,32 @@ describe("a slot in edit mode", () => {
   test("lays every other slot out as a column that moves up and down", () => {
     for (const slot of SLOT_IDS.filter((id) => id !== "record.tabs")) {
       assert.equal(editLayoutOf(slot).orientation, "vertical", slot);
+    }
+  });
+
+  test("sends a drag as the move that leaves its section where it was dropped", () => {
+    const layout = homeOf(
+      ["one", "two", "three", "four"].map((title, index) =>
+        section(`test/${title}`, { order: index, slot: "home.main", title }),
+      ),
+    );
+    const sections = mainSectionsOf(layout);
+    const ids = sections.map(({ id }) => id);
+    assert.equal(ids.length, 4);
+    // A drag always ends on another section.
+    const drags = [...ids.keys()].flatMap((from) =>
+      [...ids.keys()].filter((to) => to !== from).map((to) => ({ from, to })),
+    );
+    for (const drag of drags) {
+      const op = dragMoveOf(sections, drag);
+      assert.ok(op, `${drag.from} to ${drag.to}`);
+      const moved = previewLayout(layout, [op], keepOptions);
+      assert.ok(moved.ok, `${drag.from} to ${drag.to}`);
+      assert.deepEqual(
+        mainSectionsOf(moved.layout).map(({ id }) => id),
+        arrayMove(ids, drag.from, drag.to),
+        `${drag.from} to ${drag.to}`,
+      );
     }
   });
 });

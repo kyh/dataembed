@@ -3,7 +3,7 @@ import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 
 import { siteConfig } from "@/lib/site-config";
 
-import type { ProseListItem } from "./site-pages";
+import type { ProseListItem } from "./markdown";
 
 /** `/llms.txt`, the Markdown home page and the JSON-LD graph all read this, so none drift. */
 

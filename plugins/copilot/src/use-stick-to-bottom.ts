@@ -11,6 +11,7 @@ export const useStickToBottom = () => {
   const contentRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
 
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the scroller's scroll listener and a ResizeObserver on its content: the scroller's scrollTop follows the bottom as the content grows
   useEffect(() => {
     const scroller = scrollRef.current;
     const content = contentRef.current;

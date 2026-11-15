@@ -1,6 +1,7 @@
 import { defineConfig, defineDocs, frontmatterSchema } from "fumadocs-mdx/config";
 import { z } from "zod";
 
+import { prosePageSchema } from "./src/lib/agent/prose-page-schema";
 import { CATALOG_COMPONENTS } from "./src/lib/docs/catalog-components";
 
 export const docs = defineDocs({
@@ -15,6 +16,19 @@ export const docs = defineDocs({
     schema: frontmatterSchema.extend({
       lastModified: z.union([z.date(), z.iso.date().transform((day) => new Date(day))]),
     }),
+  },
+});
+
+// About, Contact, Privacy and Terms. No expressions or components: their Markdown is the
+// processed source, where an expression would reach agents as written. Privacy and Terms follow
+// General Legal's templates (GDPR-enhanced; JAMS arbitration), adapted so every sentence
+// describes what this code does: re-check a claim against the code before changing it.
+export const pages = defineDocs({
+  dir: "content/pages",
+  docs: {
+    // Their in-page links use GitHub's anchors, which any Markdown reader derives itself.
+    postprocess: { includeProcessedMarkdown: { headingIds: false } },
+    schema: prosePageSchema,
   },
 });
 

@@ -57,6 +57,7 @@ export const RouteError = ({
   const onHome = usePathname() === workspacePath(workspace);
   // A query that threw keeps its error until reset; retrying without this would throw it again.
   const queries = useQueryErrorResetBoundary();
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the browser's console: the error this page caught is logged once, where a render would log it every time
   useEffect(() => {
     console.error(error);
   }, [error]);

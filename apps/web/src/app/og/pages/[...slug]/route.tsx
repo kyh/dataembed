@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import { ImageResponse } from "next/og";
 
-import { findProsePage, prosePages } from "@/lib/agent/site-pages";
 import { OgCard } from "@/lib/og-card";
 import { OG_IMAGE_SIZE } from "@/lib/page-metadata";
+import { findProsePage, prosePages } from "@/lib/source";
 
 /** A prose page's 1200×630 social card (`prosePageCard`): its heading and description. */
 export const GET = async (_request: Request, { params }: RouteContext<"/og/pages/[...slug]">) => {
@@ -14,10 +14,10 @@ export const GET = async (_request: Request, { params }: RouteContext<"/og/pages
     notFound();
   }
   return new ImageResponse(
-    <OgCard subtitle={page.description} title={page.heading} />,
+    <OgCard subtitle={page.data.description} title={page.data.heading} />,
     OG_IMAGE_SIZE,
   );
 };
 
 export const generateStaticParams = () =>
-  prosePages.map((page) => ({ slug: [...page.path.slice(1).split("/"), "image.png"] }));
+  prosePages.getPages().map((page) => ({ slug: [...page.slugs, "image.png"] }));

@@ -29,6 +29,25 @@ const DAY_MS = 86_400_000;
 const refused = (code: string, message?: RegExp) => (error: Error) =>
   "code" in error && error.code === code && (message === undefined || message.test(error.message));
 
+const inputIssues = z.object({
+  issues: z.array(z.object({ message: z.string(), path: z.array(z.string()) })),
+});
+
+/** An input the contract's schema refuses, by the field and what it says of it. */
+const refusedInput = (field: string, message: RegExp) => (error: Error) => {
+  const issues = "data" in error ? inputIssues.safeParse(error.data) : null;
+  return (
+    refused("BAD_REQUEST")(error) &&
+    issues?.success === true &&
+    issues.data.issues.some(
+      (issue) => issue.path.join(".") === field && message.test(issue.message),
+    )
+  );
+};
+
+const NAME_REFUSAL =
+  /^A workspace name (?:needs something visible in it|takes at most 60 characters)$/u;
+
 const isMemberOf = async (organizationId: string, userId: string) =>
   (await db.query.member.findFirst({ where: { organizationId, userId } })) !== undefined;
 
@@ -456,11 +475,11 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     ]) {
       await assert.rejects(
         asNew.workspace.rename({ name, workspace: created.slug }),
-        refused("BAD_REQUEST", /1 to 60 characters/u),
+        refusedInput("name", NAME_REFUSAL),
       );
       await assert.rejects(
         asFounder.workspace.create({ name }),
-        refused("BAD_REQUEST", /1 to 60 characters/u),
+        refusedInput("name", NAME_REFUSAL),
       );
     }
     const joined = await asNew.workspace.rename({ name: "Acme\u200D", workspace: created.slug });

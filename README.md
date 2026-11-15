@@ -87,7 +87,8 @@ process (no Docker; macOS 14+ on Apple silicon or Linux with glibc 2.35+), with 
 for the sample, and writes both URLs into `.env.local`. Elsewhere, point `POSTGRES_URL` at a
 Postgres 15+ of your own and run `pnpm db:push && pnpm db:seed`. Locally, sign-up is open while
 `OPERATOR_EMAILS` is unset. [`.env.example`](.env.example) lists every key; [AGENTS.md](AGENTS.md)
-is the guide for coding agents.
+is the guide for whoever changes the code, and [docs/internals](docs/internals/overview.md) the
+architecture behind it.
 
 ## Deployment
 

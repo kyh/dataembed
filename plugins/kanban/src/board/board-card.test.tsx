@@ -7,7 +7,7 @@ import { fakeHost, makeObject } from "@repo/plugin-sdk/testing";
 
 import { BoardCard } from "./board-card";
 import type { BoardColumn } from "./columns";
-import { createMoveFocus } from "./move-focus";
+import { createBoardMoveFocus } from "./move-focus";
 
 const LEAD: BoardColumn = { color: "gray", label: "Lead", value: "lead" };
 const WON: BoardColumn = { color: "green", label: "Won", value: "won" };
@@ -19,11 +19,11 @@ const renderCard = ({ keyed, movable }: { keyed: boolean; movable: boolean }) =>
       <BoardCard
         card={{ id: "r1", values: {} }}
         columns={[LEAD, WON]}
-        context={{ labelOf: () => "", object, objects: new Map() }}
+        context={{ labelOf: () => "", object, objects: new Map(), remember: () => null }}
         current={LEAD}
         fields={[]}
         movable={movable}
-        moveFocus={createMoveFocus()}
+        moveFocus={createBoardMoveFocus()}
         onMove={() => null}
         title="Walkthrough deal"
       />

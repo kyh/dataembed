@@ -1,10 +1,20 @@
-import "@/testing/browser";
+import { buttonNamed, mount, settled, settledUntil } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import type { TestContext } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClientProvider } from "@tanstack/react-query";
 
-import type { ViewSaveStatus } from "./use-view-layer";
+import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
+import { PluginHostContext } from "@repo/plugin-sdk/app";
+import { fakeHost } from "@repo/plugin-sdk/testing";
+import { WorkspaceSlug } from "@/components/app/workspace-provider";
+import { orpc } from "@/orpc/client";
+import { createQueryClient } from "@/orpc/query-client";
+
+import { useViewCustomization } from "./use-view-customization";
+import type { ViewSaveOutcome, ViewSaveStatus } from "./use-view-layer";
 import { ViewSaveChip } from "./view-toolbar";
 
 const ignore = () => {};
@@ -13,6 +23,7 @@ const chip = (status: ViewSaveStatus, mine: readonly string[] = []) =>
   renderToStaticMarkup(
     <ViewSaveChip
       mine={mine}
+      pending={false}
       status={status}
       onDiscard={ignore}
       onReset={ignore}
@@ -46,5 +57,98 @@ describe("the view's save chip", () => {
     assert.match(retrying, /Not saved/u);
     assert.match(retrying, /Saving…/u);
     assert.doesNotMatch(retrying, /Retry|Discard|<button/u);
+  });
+});
+
+const workspace = "acme-k3x9q0";
+
+const ADMIN: WorkspaceSummary = {
+  dataSourceCount: 1,
+  objectCount: 1,
+  optionalPluginsOn: 0,
+  ownDataSourceCount: 0,
+  workspace: { id: "w1", name: "Acme", role: "admin", slug: workspace },
+};
+
+const VIEW = { id: "v1", mine: ["rowHeight"], objectId: "o1" };
+
+const nothingToFlush = () => Promise.resolve<ViewSaveOutcome>("saved");
+
+/** The chip as the toolbar wires it to the view's own writes. */
+const WiredChip = ({ flush }: { flush: () => Promise<ViewSaveOutcome> }) => {
+  const { mine, pending, reset, saveForEveryone } = useViewCustomization(VIEW, flush);
+  return (
+    <ViewSaveChip
+      mine={mine}
+      pending={pending}
+      status={{ kind: "saved" }}
+      onDiscard={ignore}
+      onReset={() => reset()}
+      onRetry={ignore}
+      onSaveForEveryone={saveForEveryone}
+    />
+  );
+};
+
+const mountChip = async (t: TestContext, flush: () => Promise<ViewSaveOutcome>) => {
+  const queryClient = createQueryClient();
+  // No garbage-collection timer is left to keep the test process alive.
+  queryClient.setDefaultOptions({
+    ...queryClient.getDefaultOptions(),
+    mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
+  });
+  queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), ADMIN);
+  const page = await mount(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceSlug value={workspace}>
+        <PluginHostContext value={fakeHost({ orpc, slug: workspace })}>
+          <WiredChip flush={flush} />
+        </PluginHostContext>
+      </WorkspaceSlug>
+    </QueryClientProvider>,
+  );
+  t.after(async () => {
+    await page.unmount();
+    queryClient.clear();
+  });
+  const reset = buttonNamed("Reset", page.container);
+  const share = buttonNamed("Save for everyone", page.container);
+  assert.ok(reset && share, "a Reset and a Save for everyone button");
+  return { reset, share };
+};
+
+describe("the view's Just me chip", () => {
+  test("offers neither Reset nor Save for everyone while one is on its way", async (t) => {
+    const answer = Promise.withResolvers<Response>();
+    t.mock.method(globalThis, "fetch", () => answer.promise);
+    const { reset, share } = await mountChip(t, nothingToFlush);
+
+    await settled(() => reset.click());
+    await settledUntil(() => reset.disabled);
+    assert.ok(share.disabled, "Save for everyone waits too");
+
+    await settled(() => answer.resolve(Response.json({ json: { activityIds: [] } })));
+    await settledUntil(() => !reset.disabled);
+    assert.equal(share.disabled, false);
+  });
+
+  test("offers neither from the click on, while the draft is saved first", async (t) => {
+    const sent: string[] = [];
+    t.mock.method(globalThis, "fetch", (url: string) => {
+      sent.push(new URL(url).pathname);
+      return Promise.resolve(Response.json({ json: { activityIds: [] } }));
+    });
+    const flushed = Promise.withResolvers<ViewSaveOutcome>();
+    const { reset, share } = await mountChip(t, () => flushed.promise);
+
+    await settled(() => share.click());
+    await settledUntil(() => share.disabled);
+    assert.ok(reset.disabled, "Reset waits too");
+    await settled(() => reset.click());
+    assert.deepEqual(sent, [], "nothing is written before the draft is saved");
+
+    await settled(() => flushed.resolve("saved"));
+    await settledUntil(() => !share.disabled);
+    assert.deepEqual(sent, ["/api/orpc/views/saveForEveryone"]);
   });
 });

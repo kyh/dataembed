@@ -1,17 +1,13 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
-import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
-import { after, before, describe, test } from "node:test";
+import { createHmac, randomUUID } from "node:crypto";
+import { describe, test } from "node:test";
 
+import { signJWT } from "better-auth/crypto";
 import { z } from "zod";
 
-import { eveTokenAuth } from "../auth/eve-tokens";
-import { dbSuiteSkip } from "../testing/db-suite";
-import { authFetch } from "../testing/oauth";
-import type { SignedUpPerson } from "../testing/people";
-import { removePeople, signUp } from "../testing/people";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { deriveSecret } from "../crypto/derive-secret";
 import { EVE_TOKEN_TTL_SECONDS, mintEveToken, verifyEveToken } from "./eve-token";
 
 const creating = {
@@ -38,34 +34,21 @@ const partsOf = (token: string) => {
   return { header, payload, signature };
 };
 
-const signedByPlugin = async (payload: Record<string, number | string>) => {
-  const { token } = await eveTokenAuth().api.signJWT({ body: { payload } });
-  return token;
-};
+/** Signed as ours are, whatever it claims. */
+const signedAsOurs = (payload: Record<string, number | string>) =>
+  signJWT(payload, deriveSecret("eve-token").toString("base64url"), EVE_TOKEN_TTL_SECONDS);
 
-describe("eve tokens", { skip: dbSuiteSkip }, () => {
-  let person: SignedUpPerson;
-
-  before(async () => {
-    person = await signUp("Token holder");
-  });
-
-  after(async () => {
-    await removePeople([person.id]);
-    await closeTestPools();
-  });
-
-  test("a token names its person, workspace, sessions, session number and model until it expires", async () => {
+describe("eve tokens", () => {
+  test("a token names its person, workspace, sessions and session number until it expires", async (context) => {
     for (const subject of [creating, acting]) {
       assert.deepEqual(await verifyEveToken(await mintEveToken(subject)), { ok: true, subject });
-      const nearlyExpired = Date.now() - (EVE_TOKEN_TTL_SECONDS - 30) * 1000;
-      assert.deepEqual(await verifyEveToken(await mintEveToken(subject, nearlyExpired)), {
-        ok: true,
-        subject,
-      });
-      const expired = Date.now() - (EVE_TOKEN_TTL_SECONDS + 60) * 1000;
-      assert.deepEqual(await verifyEveToken(await mintEveToken(subject, expired)), invalid);
     }
+    context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    const token = await mintEveToken(acting);
+    context.mock.timers.tick((EVE_TOKEN_TTL_SECONDS - 30) * 1000);
+    assert.deepEqual(await verifyEveToken(token), { ok: true, subject: acting });
+    context.mock.timers.tick(90 * 1000);
+    assert.deepEqual(await verifyEveToken(token), invalid);
   });
 
   test("a creation token carries no eve session", async () => {
@@ -77,10 +60,9 @@ describe("eve tokens", { skip: dbSuiteSkip }, () => {
     const token = await mintEveToken(acting);
     const { header, payload, signature } = partsOf(token);
     const otherSession = segment({ ...decoded(payload), eveSessionId: "wrun_B" });
-    const { privateKey } = generateKeyPairSync("ed25519");
-    const foreign = sign(null, Buffer.from(`${header}.${payload}`), privateKey).toString(
-      "base64url",
-    );
+    const foreign = createHmac("sha256", "another secret")
+      .update(`${header}.${payload}`)
+      .digest("base64url");
     const unsigned = segment({ ...decoded(header), alg: "none" });
     for (const forged of [
       `${header}.${otherSession}.${signature}`,
@@ -95,7 +77,7 @@ describe("eve tokens", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("a token for another audience or issuer, or missing a claim, is invalid", async () => {
+  test("a token of ours missing a claim, or with one misshapen, is invalid", async () => {
     const claims = {
       agentSessionId: creating.agentSessionId,
       eveSessionNumber: creating.eveSessionNumber,
@@ -103,26 +85,15 @@ describe("eve tokens", { skip: dbSuiteSkip }, () => {
       sub: creating.userId,
     };
     const { organizationId: _organizationId, ...noWorkspace } = claims;
+    const minted = await verifyEveToken(await signedAsOurs(claims));
+    assert.equal(minted.ok, true, "the claims as minted");
     for (const token of [
-      await signedByPlugin({ ...claims, aud: "someone-else" }),
-      await signedByPlugin({ ...claims, iss: "someone-else" }),
-      await signedByPlugin(noWorkspace),
-      await signedByPlugin({ ...claims, agentSessionId: "not-a-uuid" }),
-      await signedByPlugin({ ...claims, eveSessionNumber: 0 }),
-      await signedByPlugin({ email: "someone@example.com", name: "Someone", sub: person.id }),
+      await signedAsOurs(noWorkspace),
+      await signedAsOurs({ ...claims, agentSessionId: "not-a-uuid" }),
+      await signedAsOurs({ ...claims, eveSessionNumber: 0 }),
+      await signedAsOurs({ email: "someone@example.com", name: "Someone", sub: "user-1" }),
     ]) {
       assert.deepEqual(await verifyEveToken(token), invalid, token);
     }
-  });
-
-  test("a signed-in person gets no token and no key set", async () => {
-    const cookie = person.headers.get("cookie") ?? "";
-    for (const path of ["/token", "/jwks"]) {
-      const response = await authFetch(path, { headers: { cookie } });
-      assert.equal(response.status, 404, path);
-    }
-    const session = await authFetch("/get-session", { headers: { cookie } });
-    assert.equal(session.status, 200);
-    assert.equal(session.headers.get("set-auth-jwt"), null);
   });
 });

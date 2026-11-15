@@ -14,6 +14,7 @@ import { OPERATOR_REFUSALS } from "../auth/operators";
 import { env } from "../env";
 import { RATE_LIMITS } from "../rate-limit";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { violatesCheck } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import { closeTestPools } from "../testing/workspace-fixture";
@@ -138,6 +139,13 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
       [late, "approved", true],
       [early, "approved", false],
     ]);
+  });
+
+  test("an address is let in by someone only once it says when", async () => {
+    await assert.rejects(
+      db.insert(waitlist).values({ approvedBy: operatorId, email: newAddress() }),
+      violatesCheck("waitlist_approved_check"),
+    );
   });
 
   test("letting in approves an address, or adds it approved, and emails it the first time only", async (t) => {

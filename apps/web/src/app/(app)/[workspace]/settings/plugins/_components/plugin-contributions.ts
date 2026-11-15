@@ -12,7 +12,6 @@ type ContributionKind = PluginContributionInfo["kind"];
 /** What each contribution is, as a plugin's page names it ("What it adds"). */
 const KIND_LABELS = {
   connectionForms: "Connection form",
-  fieldTypes: "Field type",
   samples: "Sample database",
   viewTypes: "View",
 } as const satisfies Record<Exclude<ContributionKind, "panels">, string>;

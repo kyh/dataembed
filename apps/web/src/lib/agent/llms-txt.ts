@@ -1,7 +1,7 @@
 import { siteConfig } from "@/lib/site-config";
 
-import type { DocPage } from "./markdown";
-import { docLinks, prosePageLinks, renderList, withTrailingNewline } from "./markdown";
+import type { SitePages } from "./markdown";
+import { pageLinks, renderList, withTrailingNewline } from "./markdown";
 import { agentEndpoints, siteIntroParagraphs, siteSummary, whenToUse } from "./site-overview";
 
 /**
@@ -10,7 +10,7 @@ import { agentEndpoints, siteIntroParagraphs, siteSummary, whenToUse } from "./s
  * when-to-use guidance sits in the prose block because the spec reserves H2
  * sections for link lists.
  */
-export const renderLlmsTxt = (docs: DocPage[], origin: string): string =>
+export const renderLlmsTxt = ({ docs, pages }: SitePages, origin: string): string =>
   withTrailingNewline(
     [
       `# ${siteConfig.name}`,
@@ -26,7 +26,7 @@ export const renderLlmsTxt = (docs: DocPage[], origin: string): string =>
       "",
       "## Docs",
       "",
-      renderList(docLinks(docs), origin),
+      renderList(pageLinks(docs), origin),
       "",
       "## API",
       "",
@@ -34,6 +34,6 @@ export const renderLlmsTxt = (docs: DocPage[], origin: string): string =>
       "",
       "## Pages",
       "",
-      renderList(prosePageLinks, origin),
+      renderList(pageLinks(pages), origin),
     ].join("\n"),
   );

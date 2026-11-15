@@ -9,6 +9,7 @@ import { useEffect, useEffectEvent } from "react";
  */
 export const usePageRestored = (onRestored: () => void) => {
   const restored = useEffectEvent(onRestored);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the window's `pageshow` listener: the back/forward cache brings the page back without a render
   useEffect(() => {
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted) {

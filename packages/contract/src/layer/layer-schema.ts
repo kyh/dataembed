@@ -34,7 +34,7 @@ export const layerPathSchema = z
  * `base`, on a Just-me entry only, is the Everyone value it was set over. Once Everyone holds
  * another, the entry is stale: a deliberate Everyone change wins over the clicks made before it.
  */
-export const layerEntrySchema = z.strictObject({
+const layerEntrySchema = z.strictObject({
   base: jsonValueSchema.optional(),
   value: jsonValueSchema,
 });

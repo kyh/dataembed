@@ -15,7 +15,11 @@ interface ToolDisplay {
   failed: string;
   icon: ToolIcon;
   running: string;
+  stopped: string;
 }
+
+/** A call's line, by where it stands. */
+export type ToolLabel = Exclude<keyof ToolDisplay, "icon">;
 
 export type ToolIcon = "read" | "add" | "change" | "outside" | "tool";
 
@@ -30,6 +34,7 @@ export const describeToolCall = (toolName: string, input: JsonObject): ToolDispl
       failed: `Couldn't run ${name}`,
       icon: "tool",
       running: `Running ${name}`,
+      stopped: `Stopped ${name}`,
     };
   }
   const title = callTitle(tool, input);
@@ -49,6 +54,7 @@ export const describeToolCall = (toolName: string, input: JsonObject): ToolDispl
     failed: `Failed: ${title}`,
     icon,
     running: `${title}…`,
+    stopped: `Stopped: ${title}`,
   };
 };
 
@@ -87,7 +93,7 @@ export type ApprovalValue =
   | { kind: "none"; text: string }
   | { kind: "text"; text: string };
 
-export interface ApprovalField {
+interface ApprovalField {
   key: string;
   label: string;
   value: ApprovalValue;

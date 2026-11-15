@@ -8,25 +8,12 @@ import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import postgres from "postgres";
 
-import { connectionError, DataSourceError } from "./errors";
+import { CONNECTION_ERROR_MESSAGES, connectionError } from "./errors";
 import { isBlockedAddress } from "./ip-address";
 
 /** `/` is a unix-socket path to postgres.js, `,` a host list, `@?#` URL syntax, `%` a zone id. */
 const FORBIDDEN_HOST_CHARACTERS = /[\s/,@?#%\\\p{Cc}]/u;
 const MAX_HOST_LENGTH = 253;
-
-const CONNECTION_ERROR_MESSAGES: Record<ConnectionErrorKind, string> = {
-  auth: "Authentication failed. Check the user name and password.",
-  blocked_host:
-    "This host resolves to a private or reserved network address, which data sources may not use.",
-  database_not_found: "The database does not exist on this server.",
-  permission: "This user is not allowed to connect to the database.",
-  timeout: "The connection timed out.",
-  tls: "The TLS connection failed. Check that the server accepts TLS connections and that its certificate is valid for this host — for a server whose certificate comes from its own CA, add that CA certificate.",
-  unknown: "Couldn't connect to the database.",
-  unreachable:
-    "Couldn't reach the database server. Check the host and port, and that it accepts connections from the internet.",
-};
 
 const OWN_DATABASE_MESSAGE =
   "This is the database Dataembed itself runs on, so it can't be a data source. Connect a different database.";
@@ -218,32 +205,7 @@ const TLS_CODES = new Set([
   "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
 ]);
 
-const kindOfServerError = (error: postgres.PostgresError): ConnectionErrorKind => {
-  switch (error.code) {
-    case "28P01":
-    case "28000": {
-      // "no pg_hba.conf entry … no encryption" is a TLS-mode problem, not bad credentials.
-      return /\b(?:SSL|encryption)\b/u.test(error.message) ? "tls" : "auth";
-    }
-    case "3D000": {
-      return "database_not_found";
-    }
-    case "42501": {
-      return "permission";
-    }
-    case "57014": {
-      return "timeout";
-    }
-    case "57P03": {
-      return "unreachable";
-    }
-    default: {
-      return "unknown";
-    }
-  }
-};
-
-const kindOfCode = (code: string): ConnectionErrorKind => {
+const kindOfCode = (code: string): ConnectionErrorKind | null => {
   if (TIMEOUT_CODES.has(code)) {
     return "timeout";
   }
@@ -253,7 +215,7 @@ const kindOfCode = (code: string): ConnectionErrorKind => {
   if (TLS_CODES.has(code) || code.startsWith("ERR_TLS_") || code.startsWith("ERR_SSL_")) {
     return "tls";
   }
-  return "unknown";
+  return null;
 };
 
 // A server that doesn't speak SSL answers our SSLRequest with "N", and the handshake dies with a
@@ -261,20 +223,13 @@ const kindOfCode = (code: string): ConnectionErrorKind => {
 const isTlsHandshakeReset = (error: Error & { code: string }) =>
   error.code === "ECONNRESET" && /secure TLS connection/u.test(error.message);
 
-export const classifyConnectionError = (error: Error) => {
-  if (error instanceof DataSourceError && error.connectionKind !== null) {
-    return { kind: error.connectionKind, message: error.message };
+/**
+ * How the connection failed, when a socket's or the driver's own error says it did: null for
+ * anything else, a server's error included (its SQLSTATE is `driver-error.ts`'s to read).
+ */
+export const connectionFailureOf = (error: Error) => {
+  if (error instanceof postgres.PostgresError || !hasErrorCode(error)) {
+    return null;
   }
-  let kind: ConnectionErrorKind = "unknown";
-  if (error instanceof postgres.PostgresError) {
-    kind = kindOfServerError(error);
-  } else if (hasErrorCode(error)) {
-    kind = isTlsHandshakeReset(error) ? "tls" : kindOfCode(error.code);
-  }
-  return { kind, message: CONNECTION_ERROR_MESSAGES[kind] };
+  return isTlsHandshakeReset(error) ? "tls" : kindOfCode(error.code);
 };
-
-export const isConnectionFailure = (error: Error) =>
-  !(error instanceof postgres.PostgresError) &&
-  hasErrorCode(error) &&
-  kindOfCode(error.code) !== "unknown";

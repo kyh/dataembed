@@ -33,7 +33,7 @@ export const isOperatorAllowed = (
   condition: FilterCondition,
 ) => operatorsFor(target.type, variant).includes(condition.operator);
 
-/** Relative dates are checked when compiled; empty values always fit (the condition is ignored). */
+/** Relative dates are checked when compiled; a blank always fits (a draft's row has no value yet). */
 const isValueAllowed = (variant: FilterVariant, condition: FilterCondition) => {
   const check = VALUE_CHECKS[variant];
   if (!check || condition.operator === "isRelativeToToday") {

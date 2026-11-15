@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 
-import type { ProsePage } from "@/lib/agent/site-pages";
 import { siteConfig } from "@/lib/site-config";
 
 /** Every social card is 1200×630, the size og:image consumers crop to. */
@@ -17,9 +16,9 @@ export const siteCard: PageCard = {
 };
 
 /** Under `/og/`, which the proxy skips. */
-export const prosePageCard = (page: Pick<ProsePage, "path" | "title">): PageCard => ({
-  alt: `${page.title} — ${siteConfig.name}`,
-  url: `/og/pages${page.path}/image.png`,
+export const prosePageCard = (page: { url: string; data: { title: string } }): PageCard => ({
+  alt: `${page.data.title} — ${siteConfig.name}`,
+  url: `/og/pages${page.url}/image.png`,
 });
 
 /** The trailing `image.png` keeps the docs index (no slugs) a valid catch-all. */

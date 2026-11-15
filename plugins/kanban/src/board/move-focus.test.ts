@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { createMoveFocus } from "./move-focus";
+import { createBoardMoveFocus } from "./move-focus";
 
 const menu = () => {
   const focused: string[] = [];
@@ -15,7 +15,7 @@ const menu = () => {
 
 describe("focus after Move to", () => {
   test("goes to the moved card's menu in its new column, once", () => {
-    const moveFocus = createMoveFocus();
+    const moveFocus = createBoardMoveFocus();
     const landed = menu();
     moveFocus.follow("acme", "option:won");
     moveFocus.moved("acme", true);
@@ -25,7 +25,7 @@ describe("focus after Move to", () => {
   });
 
   test("stays put for every other card that mounts meanwhile", () => {
-    const moveFocus = createMoveFocus();
+    const moveFocus = createBoardMoveFocus();
     const other = menu();
     moveFocus.follow("acme", "option:won");
     moveFocus.cardMounted("globex", other);
@@ -33,7 +33,7 @@ describe("focus after Move to", () => {
   });
 
   test("goes to the column's menu when the column doesn't show the card", () => {
-    const moveFocus = createMoveFocus();
+    const moveFocus = createBoardMoveFocus();
     const column = menu();
     const later = menu();
     moveFocus.columnMenu("option:won")(column);
@@ -46,7 +46,7 @@ describe("focus after Move to", () => {
   });
 
   test("leaves a drag to dnd-kit, which gives focus back to the card itself", () => {
-    const moveFocus = createMoveFocus();
+    const moveFocus = createBoardMoveFocus();
     const column = menu();
     const landed = menu();
     moveFocus.columnMenu("option:won")(column);
@@ -57,13 +57,13 @@ describe("focus after Move to", () => {
   });
 
   test("a column's menu has one ref for the board's life, so a render doesn't attach it again", () => {
-    const moveFocus = createMoveFocus();
+    const moveFocus = createBoardMoveFocus();
     assert.equal(moveFocus.columnMenu("option:won"), moveFocus.columnMenu("option:won"));
     assert.notEqual(moveFocus.columnMenu("option:won"), moveFocus.columnMenu("option:lost"));
   });
 
   test("a column that left the board can't take it", () => {
-    const moveFocus = createMoveFocus();
+    const moveFocus = createBoardMoveFocus();
     const column = menu();
     const release = moveFocus.columnMenu("option:won")(column);
     release();

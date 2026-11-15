@@ -1,4 +1,4 @@
-// Apart from `site-pages.ts`: the proxy imports this and must not bundle the pages' text.
+// Apart from `lib/source.ts`: the proxy imports this and must not bundle the pages' text.
 import { isAtOrBelow } from "@/lib/paths";
 
 export const PROSE_PAGE_PATHS = ["/about", "/contact", "/privacy", "/terms"] as const;

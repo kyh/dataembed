@@ -19,6 +19,7 @@ export const useWorkspaceSlug = () => {
 /** A not-a-member refusal re-renders on the server, which then finds no such workspace. */
 export const WorkspaceProvider = ({ children, slug }: { children: ReactNode; slug: string }) => {
   const router = useRouter();
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the oRPC client's not-a-member listener (`onNotAMember`), while a workspace's pages are mounted
   useEffect(
     () =>
       onNotAMember(() => {

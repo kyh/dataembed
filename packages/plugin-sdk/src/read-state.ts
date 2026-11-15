@@ -1,5 +1,6 @@
 import type { Failure, ReadFailure } from "@repo/contract/failure";
 import { failureOf, isRetryable } from "@repo/contract/failure";
+import type { MoreRows } from "@repo/datagrid/lib/data-grid-rows-status";
 
 export type ReadState<T> = { kind: "loading" } | { data: T; kind: "ready" } | ReadFailure;
 /** Not generic: a read that isn't ready passes for any other's (`if (a.kind !== "ready") return a`). */
@@ -41,6 +42,51 @@ export const readStateOf = <T>(query: QueryRead<T>): ReadState<T> => {
   return readFailureOf(failure, () => {
     query.refetch();
   });
+};
+
+/** What useInfiniteQuery's result already is, as far as asking for the next page goes. */
+export interface PagedRead {
+  error: Error | null;
+  fetchNextPage: () => void;
+  hasNextPage: boolean;
+  isFetching: boolean;
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+  refetch: () => void;
+}
+
+/** Whether a paged list can read its next page now, and why not when it can't. */
+export const nextPageOf = (list: PagedRead): MoreRows => {
+  if (list.isFetchingNextPage) {
+    return { kind: "loading" };
+  }
+  if (list.isFetchNextPageError) {
+    const failure = failureOf(list.error);
+    // A stale cursor answers the same on every try: only reading the list again moves on.
+    return {
+      kind: "failed",
+      read: readFailureOf(failure, () => {
+        if (failure.kind === "stale") {
+          list.refetch();
+        } else {
+          list.fetchNextPage();
+        }
+      }),
+    };
+  }
+  if (!list.hasNextPage) {
+    return { kind: "none" };
+  }
+  // A refresh of the loaded pages is running: a page asked for now would cancel it.
+  if (list.isFetching) {
+    return { kind: "loading" };
+  }
+  return {
+    kind: "available",
+    load: () => {
+      list.fetchNextPage();
+    },
+  };
 };
 
 type FailedRead = Extract<ReadFailure, { kind: "failed" }>;

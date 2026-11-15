@@ -13,15 +13,12 @@ type Attempt = "first" | "again";
 export const VerifyEmail = ({ email }: { email: string }) => {
   // A failure toasts, as every mutation's does, and the first button comes back.
   const send = useMutation({
-    mutationFn: async (_attempt: Attempt) => {
-      const { error } = await authClient.sendVerificationEmail({
+    mutationFn: (_attempt: Attempt) =>
+      authClient.sendVerificationEmail({
         callbackURL: OPERATOR_PATH,
         email,
-      });
-      if (error) {
-        throw new Error(error.message ?? "Couldn't send the email. Try again.");
-      }
-    },
+        fetchOptions: { throw: true },
+      }),
   });
   const sent = send.isSuccess || (send.isPending && send.variables === "again");
 

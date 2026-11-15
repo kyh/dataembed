@@ -49,7 +49,7 @@ export const columnListOptions = (
   });
 
 /** Load more, while the column has pages left to read. */
-export interface ColumnMore {
+interface ColumnMore {
   load: () => void;
   loading: boolean;
 }
@@ -103,6 +103,7 @@ export const useNearScroller = (
   scroller: RefObject<HTMLElement | null>,
 ) => {
   const [near, setNear] = useState(false);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- an IntersectionObserver on the column within the board's scroller, until the column first comes near
   useEffect(() => {
     const element = ref.current;
     if (!element || near) {

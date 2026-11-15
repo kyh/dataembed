@@ -1,5 +1,5 @@
 // Lint fences plugins' imports; this reads what lint can't see: package.json exports, dependencies
-// and versions, and raw `.call`s.
+// and versions. (A raw `.call` doesn't compile: the host's oRPC utils have none.)
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
@@ -21,23 +21,19 @@ const packageSchema = z.object({
   peerDependencies: z.record(z.string(), z.string()).default({}),
 });
 
-const pluginDirs = readdirSync(PLUGINS_DIR, { withFileTypes: true })
+const packageDirs = readdirSync(PLUGINS_DIR, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
   .toSorted();
+
+/** Packages under `plugins/` that aren't plugins: core-fields holds core's field types for the host. */
+const LIBRARIES = new Set(["core-fields"]);
+const pluginDirs = packageDirs.filter((id) => !LIBRARIES.has(id));
 
 const packageOf = (id: string) =>
   packageSchema.parse(
     JSON.parse(readFileSync(new URL(`${id}/package.json`, PLUGINS_DIR), "utf-8")),
   );
-
-const sourcesOf = (id: string) =>
-  readdirSync(new URL(`${id}/src/`, PLUGINS_DIR), { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && /\.tsx?$/u.test(entry.name))
-    .map((entry) => {
-      const path = `${entry.parentPath}/${entry.name}`;
-      return { path, text: readFileSync(path, "utf-8") };
-    });
 
 /** What a plugin may depend on; `react` and `@tanstack/react-query` only as peers. */
 const ALLOWED_DEPENDENCIES = new Set([
@@ -53,10 +49,6 @@ const ALLOWED_DEPENDENCIES = new Set([
 const COPILOT_DEPENDENCIES = new Set(["streamdown"]);
 const ALLOWED_PEERS = new Set(["@tanstack/react-query", "react"]);
 const TOOLING = /^(?:@kyh\/tsconfig|@types\/.+|react-dom|tsx|typescript)$/u;
-
-/** The member path before each `.call(` in a source: `host.orpc.records.list`, `fn`. */
-const rawCallsOf = (text: string) =>
-  [...text.matchAll(/(?<path>[\w$.]*)\s*\.call\(/gu)].map((match) => match.groups?.path ?? "");
 
 describe("plugin boundaries", () => {
   test("every plugin package is bundled, and every bundled manifest is a package or a core module", () => {
@@ -74,8 +66,18 @@ describe("plugin boundaries", () => {
       [...bundled].filter((id) => !pluginDirs.includes(id) && !coreModules.has(id)),
       [],
     );
-    for (const id of pluginDirs) {
+    for (const id of packageDirs) {
       assert.equal(packageOf(id).name, `@repo/plugin-${id}`);
+    }
+  });
+
+  test("a library is no plugin: it exports no manifest, server or app entry", () => {
+    for (const id of LIBRARIES) {
+      assert.ok(!BUNDLED_MANIFESTS.some((manifest) => manifest.id === id), `${id} is not bundled`);
+      const { exports } = packageOf(id);
+      for (const entry of ["./manifest", "./server", "./app"]) {
+        assert.equal(exports[entry], undefined, `${id} ${entry}`);
+      }
     }
   });
 
@@ -95,7 +97,7 @@ describe("plugin boundaries", () => {
   });
 
   test("dependencies stay within what plugins may use", () => {
-    for (const id of pluginDirs) {
+    for (const id of packageDirs) {
       const { dependencies, devDependencies, peerDependencies } = packageOf(id);
       const extra = Object.keys(dependencies).filter(
         (name) =>
@@ -117,37 +119,12 @@ describe("plugin boundaries", () => {
 
   test("a plugin names no version of its own: the app and every plugin share the catalog's", () => {
     // The app styles the copilot's `streamdown` (its CSS, Tailwind's scan of its dist).
-    for (const id of pluginDirs) {
+    for (const id of packageDirs) {
       const { dependencies, devDependencies, peerDependencies } = packageOf(id);
       const pinned = Object.entries({ ...dependencies, ...devDependencies, ...peerDependencies })
         .filter(([, spec]) => spec !== "catalog:" && !spec.startsWith("workspace:"))
         .map(([name, spec]) => `${name}@${spec}`);
       assert.deepEqual(pinned, [], `${id} versions`);
     }
-  });
-
-  test("no plugin source makes a raw `.call(`: every write is a mutation", () => {
-    for (const id of pluginDirs) {
-      for (const { path, text } of sourcesOf(id)) {
-        assert.deepEqual(rawCallsOf(text), [], path);
-      }
-    }
-  });
-
-  test("the scan finds what it looks for", () => {
-    const calls = rawCallsOf(
-      [
-        "useHost().orpc.records.get.call({ recordId });",
-        "orpc.records.get\n  .call({ recordId });",
-        "host.orpc.records.list.call({ object });",
-        "handler.call(this, event);",
-      ].join("\n"),
-    );
-    assert.deepEqual(calls, [
-      ".orpc.records.get",
-      "orpc.records.get",
-      "host.orpc.records.list",
-      "handler",
-    ]);
   });
 });

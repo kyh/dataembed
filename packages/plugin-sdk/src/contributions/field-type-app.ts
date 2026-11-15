@@ -9,10 +9,13 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 
 import type { FieldSaveResult } from "./panels";
 
+/** Built with `useReferenceLabels` (`@repo/plugin-sdk/app`), which reads and remembers the labels. */
 export interface FieldValueContext {
   labelOf: (targetObjectId: string, recordId: string) => string;
   object: CrmObject;
   objects: ReadonlyMap<string, CrmObject>;
+  /** Names a record a picker found, so a newly linked one shows its name before the refetch. */
+  remember: (targetObjectId: string, recordId: string, label: string) => void;
 }
 
 export interface FieldCellProps {
@@ -21,9 +24,9 @@ export interface FieldCellProps {
   /**
    * The cell's in-place edit while one is open; null outside a grid, on a field the viewer can't
    * write, and whenever no edit is open. Each call ends it, and a call after it ended (a stale
-   * closure) writes nothing. `label` names a newly linked record, so it shows before the refetch.
+   * closure) writes nothing.
    */
-  editing: { cancel: () => void; commit: (value: JsonValue, label?: string) => void } | null;
+  editing: { cancel: () => void; commit: (value: JsonValue) => void } | null;
   recordId: string;
   value: JsonValue;
 }
@@ -33,7 +36,7 @@ export interface FieldCellProps {
  * editor keeps the draft.
  */
 export interface FieldEditorProps extends Omit<FieldCellProps, "editing"> {
-  onCommit: (value: JsonValue, label?: string) => Promise<FieldSaveResult>;
+  onCommit: (value: JsonValue) => Promise<FieldSaveResult>;
 }
 
 export interface FieldConfigFormProps {

@@ -12,13 +12,14 @@ import {
   displayName,
   hasVisibleText,
   WORKSPACE_NAME_MAX_LENGTH,
-  workspaceNameProblem,
 } from "@repo/contract/workspace/display-name";
+import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 import type {
   InvitationDetails,
   InvitedRole,
   InviteInput,
   MemberRole,
+  PendingInvitation,
   PendingInvitations,
   SentInvitation,
   UpdateMemberRoleInput,
@@ -151,6 +152,7 @@ const invitationTermOf = (
   id: row.id,
   inviterName,
   role: invitedRole(row.role),
+  url: invitationLink(APP_URL, row.id),
 });
 
 export const listPendingInvitations = async (
@@ -164,10 +166,12 @@ export const listPendingInvitations = async (
     .orderBy(desc(invitation.createdAt), asc(invitation.id));
   const now = new Date();
   return {
-    invitations: rows.map((row) => ({
-      ...invitationTermOf(row.invitation, row.inviterName),
-      status: awaitingStatusAt(row.invitation.expiresAt, now),
-    })),
+    invitations: rows.map((row): PendingInvitation => {
+      const { url, ...term } = invitationTermOf(row.invitation, row.inviterName);
+      return awaitingStatusAt(row.invitation.expiresAt, now) === "open"
+        ? { ...term, status: "open", url }
+        : { ...term, status: "expired" };
+    }),
   };
 };
 
@@ -226,14 +230,6 @@ export const getInvitation = async (
   };
 };
 
-const storableWorkspaceName = (name: string) => {
-  const normalized = collapseDisplayText(name);
-  if (workspaceNameProblem(normalized) !== null) {
-    throw badRequest(`Workspace names must be 1 to ${WORKSPACE_NAME_MAX_LENGTH} characters.`);
-  }
-  return normalized;
-};
-
 /** Attempts at a free slug before giving up: another workspace can take one between two. */
 const SLUG_ATTEMPTS = 3;
 
@@ -255,19 +251,12 @@ const insertOrganization = async (
   throw new Error("No free slug was found for the workspace.");
 };
 
-export const createWorkspace = async (
-  creator: Pick<SignedInPerson, "id" | "name">,
-  name: string,
-) => {
-  const stored = storableWorkspaceName(name);
+/** `name` as stored: the contract's `workspaceNameInput` parses to it, a personal one is built so. */
+const createWorkspace = async (creator: Pick<SignedInPerson, "id" | "name">, name: string) => {
   const organizationId = randomUUID();
   return await db.transaction(async (tx) => {
     const now = new Date();
-    const workspace = await insertOrganization(tx, {
-      createdAt: now,
-      id: organizationId,
-      name: stored,
-    });
+    const workspace = await insertOrganization(tx, { createdAt: now, id: organizationId, name });
     await tx.insert(member).values({
       createdAt: now,
       id: randomUUID(),
@@ -555,18 +544,16 @@ export const revokeInvitation = async (
 export const renameWorkspace = async (
   workspace: WorkspaceContext,
   name: string,
-): Promise<{ workspace: Workspace }> => {
-  const stored = storableWorkspaceName(name);
-  return await db.transaction(async (tx) => {
+): Promise<{ workspace: Workspace }> =>
+  await db.transaction(async (tx) => {
     const team = await lockTeam(tx, workspace.organizationId);
     const acting = await managingMember(tx, workspace);
     await tx
       .update(organization)
-      .set({ name: stored })
+      .set({ name })
       .where(eq(organization.id, workspace.organizationId));
-    return { workspace: workspaceDtoOf({ ...team, name: stored }, acting.role) };
+    return { workspace: workspaceDtoOf({ ...team, name }, acting.role) };
   });
-};
 
 const tearDownSources = (sources: readonly DataSourceRow[]) => {
   for (const source of sources) {

@@ -171,7 +171,7 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
           createSession: async (caller, message) => {
             await deleteWorkspace(doomed.workspace, "Vic's workspace", runtime);
             const session = await fake.createSession(caller, message);
-            sessions.push(session);
+            sessions.push(session.sessionId);
             return session;
           },
         },

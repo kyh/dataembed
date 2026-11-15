@@ -59,24 +59,89 @@ export const invalidateReads = async (
   ]);
 };
 
-/** About how long the sync a refusal starts takes to land what changed. */
-export const TABLE_SYNC_SETTLE_MS = 3000;
-
 /**
  * The shown objects don't match the source: a table or column vanished (`table-changed`), or a
- * schema change ran without its fields being set up (`schema-ran`). Either way the refusal
- * started a sync: read now and again once it has had time, since the server answers before it runs.
+ * schema change ran without its fields being set up (`schema-ran`). Either way the refusal left
+ * a table sync claimed, so the objects are read again: that read says the sync is under way
+ * (`syncing`), and `followTableSync` reads on from there.
  */
 const refreshObjectsOn = (queryClient: QueryClient, error: Error) => {
   const reason = refusalReasonOf(error);
-  if (reason !== "table-changed" && reason !== "schema-ran") {
-    return;
-  }
-  const refresh = () => {
+  if (reason === "table-changed" || reason === "schema-ran") {
     void invalidateReads(queryClient, ["objects"]);
-  };
-  refresh();
-  setTimeout(refresh, TABLE_SYNC_SETTLE_MS);
+  }
+};
+
+/** How often a read that says a table sync is under way is read again. */
+export const TABLE_SYNC_POLL_MS = 2000;
+
+const syncingSource = z.object({ health: z.object({ state: z.literal("syncing") }) });
+
+/** The reads that say a table sync is under way, each in its own words. */
+const SYNC_SIGNALS = [
+  {
+    key: generateOperationKey(["objects", "list"]),
+    saysSo: z.object({ syncing: z.literal(true) }),
+  },
+  {
+    key: generateOperationKey(["dataSources", "get"]),
+    saysSo: z.object({ dataSource: syncingSource }),
+  },
+  {
+    key: generateOperationKey(["dataSources", "list"]),
+    saysSo: z.object({
+      dataSources: z
+        .array(z.unknown())
+        .refine((sources) => sources.some((source) => syncingSource.safeParse(source).success)),
+    }),
+  },
+];
+
+const saysSyncing = (query: Pick<Query, "queryKey" | "state">) =>
+  SYNC_SIGNALS.some(
+    ({ key, saysSo }) =>
+      partialMatchKey(query.queryKey, key) && saysSo.safeParse(query.state.data).success,
+  );
+
+/** What a sync someone asked for changes is what one that ran on its own changed. */
+const SYNCED_READS = invalidationsOf(["dataSources", "sync"]);
+
+/**
+ * A table sync runs after the response that claimed it (a refusal, or a listing of a source read
+ * long ago). The objects and the sources say so, so whoever shows one reads it again while it does
+ * (not past a failed read: the next one that answers takes it up), and once it lands everything a
+ * sync changes is read again: fields came or went, and records with them. The read that said so
+ * just answered, so it is only marked.
+ */
+const followTableSync = (queryClient: QueryClient) => {
+  for (const { key } of SYNC_SIGNALS) {
+    queryClient.setQueryDefaults(key, {
+      refetchInterval: (query) =>
+        query.state.status !== "error" && saysSyncing(query) ? TABLE_SYNC_POLL_MS : false,
+    });
+  }
+  // By what a read holds, however it came to hold it: a page can hydrate one mid-sync. Judged
+  // once per answer, so a read still holding its old answer isn't taken for one that says so now.
+  const syncing = new Set<Query>();
+  const judged = new WeakMap<Query, number>();
+  queryClient.getQueryCache().subscribe(({ query, type }) => {
+    if (type === "removed") {
+      syncing.delete(query);
+      return;
+    }
+    if (judged.get(query) === query.state.dataUpdateCount) {
+      return;
+    }
+    judged.set(query, query.state.dataUpdateCount);
+    if (saysSyncing(query)) {
+      syncing.add(query);
+    } else if (syncing.delete(query)) {
+      // One landing, however many reads followed it: the others are read again below, and one
+      // that then says another sync runs is followed anew.
+      syncing.clear();
+      void invalidateReads(queryClient, SYNCED_READS, [query.queryKey]);
+    }
+  });
 };
 
 const orpcMutationKey = z.tuple([z.array(z.string()), z.object({ type: z.literal("mutation") })]);
@@ -176,5 +241,8 @@ export const createQueryClient = (environment: QueryClientEnvironment = "browser
       },
     }),
   });
+  if (environment === "browser") {
+    followTableSync(queryClient);
+  }
   return queryClient;
 };

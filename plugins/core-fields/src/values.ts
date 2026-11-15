@@ -2,8 +2,9 @@
 // import read as people mean them.
 import { z } from "zod";
 
-import type { AttributeConfig, CoreAttributeType } from "@repo/contract/crm/attribute-schema";
+import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_RATING_MAX, selectOptionList } from "@repo/contract/crm/select-options";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { isCalendarDate, jsonValueSchema } from "@repo/contract/crm/value-schema";
 import {
   isEmailText,
@@ -11,7 +12,6 @@ import {
   isNumericText,
   isUrlOrDomain,
 } from "@repo/contract/crm/value-text";
-import type { FieldTypeServerBinding } from "@repo/plugin-sdk/contributions/field-types";
 
 import { currencyConfig, optionsConfig, ratingConfig, referenceConfig } from "./config";
 
@@ -130,6 +130,16 @@ const textSchema = z.string().max(TEXT_MAX);
 const longTextSchema = z.string().max(LONG_TEXT_MAX);
 const referenceSchema = z.union([z.string().trim().min(1).max(1000), z.number()]);
 
+/** Every member optional: what a type leaves out takes the record service's default. */
+export interface FieldTypeServerBinding {
+  /** A written "" is a value (text types), not a clear. */
+  blankIsValue?: true;
+  /** Normalizes the parsed attribute.config (defaults, refusals); default: the type takes none. */
+  config?: z.ZodType<AttributeConfig>;
+  /** Validates one written non-null value from the field's config; its output is stored. Default: any JSON. */
+  value?: (config: AttributeConfig) => z.ZodType<JsonValue>;
+}
+
 /** The rules the record service checks; the record editor checks a draft by the same ones. */
 export const SERVER_BINDINGS = {
   checkbox: { value: () => booleanValue },
@@ -147,4 +157,4 @@ export const SERVER_BINDINGS = {
   text: { blankIsValue: true, value: () => textSchema },
   timestamp: { value: () => timestampSchema },
   url: { value: () => urlSchema },
-} satisfies Record<CoreAttributeType, FieldTypeServerBinding>;
+} satisfies Record<AttributeType, FieldTypeServerBinding>;
