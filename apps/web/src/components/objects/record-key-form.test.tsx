@@ -1,11 +1,11 @@
-import { buttonNamed, mount, settled, settledUntil } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 
 import { RecordKeyForm } from "./record-key-form";
@@ -34,6 +34,7 @@ describe("RecordKeyForm", () => {
             ]}
           />
         </WorkspaceSlug>
+        <GlobalAlertDialog />
       </QueryClientProvider>,
     );
     // A form submits only while it's in the document.
@@ -48,19 +49,19 @@ describe("RecordKeyForm", () => {
     assert.ok(email instanceof HTMLElement);
     await settled(() => email.click());
     await settled(() => buttonNamed("Save key", page.container)?.click());
-    await settledUntil(() => alertDialog.getSnapshot().kind === "asking");
-    const view = alertDialog.getSnapshot();
-    assert.ok(view.kind === "asking");
-    assert.equal(view.prompt.title, "Save this record key?");
+    await settledUntil(() => shownAlert() !== null);
+    const asking = shownAlert();
+    assert.ok(asking);
+    assert.equal(asking.querySelector("h2")?.textContent, "Save this record key?");
     assert.equal(
-      view.prompt.description,
+      asking.querySelector("p")?.textContent,
       "Email will identify each person. A key can't be changed once it's saved.",
     );
     assert.equal(sent.length, 0, "nothing is saved before the confirmation");
 
-    await settled(() => view.confirm());
+    await settled(() => buttonNamed("Save key", asking)?.click());
     await settledUntil(() => sent.length > 0);
-    await settledUntil(() => alertDialog.getSnapshot().kind === "closed");
+    await settledUntil(() => shownAlert() === null);
     assert.match(sent[0]?.url ?? "", /\/api\/orpc\/objects\/setKey$/u);
     assert.deepEqual(JSON.parse(sent[0]?.body ?? "null").json, {
       object: object.id,

@@ -1,4 +1,4 @@
-import { mount, settled, settledUntil } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -8,11 +8,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { FrameBody } from "@repo/contract/plugin/frame-bridge";
-import { FRAME_CONNECT, frameDocument } from "@repo/contract/plugin/frame-bridge";
+import {
+  FRAME_CONNECT,
+  frameDocument,
+  hostMessageSchema,
+} from "@repo/contract/plugin/frame-bridge";
 import type { SpecContext } from "@repo/contract/plugin/ui-spec";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { alertDialog, GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import type { AlertHandle } from "@repo/ui/components/alert-dialog";
 
 import type { PeekedRecord } from "@/components/record/record-peek-stack";
@@ -269,6 +273,8 @@ describe("a frame panel", () => {
       handles.push(handle);
       return handle;
     });
+    const root = await mount(<GlobalAlertDialog />);
+    t.after(root.unmount);
     const { iframe } = await mountPanel(t, COMPANY, { ...BODY, calls: ["records.update"] });
     const { inbox, port } = await connect(iframe);
     t.after(() => {
@@ -296,18 +302,22 @@ describe("a frame panel", () => {
     assert.deepEqual(asked, [
       "Let Pipeline make this change? Update a record: companies · 7. It may overwrite what's stored; undo it from the activity log.",
     ]);
+    // A modal dialog restyles the document, which the frame hears as a change of theme.
+    const answers = () =>
+      inbox.filter((message) => hostMessageSchema.parse(message).type !== "context");
     await settled(() => alertDialog.open("Something else?", { action: { label: "OK" } }));
-    await settledUntil(() => inbox.length > 0);
-    assert.deepEqual(inbox.splice(0), [declined(1)], "another dialog took its place");
+    await settledUntil(() => answers().length > 0);
+    assert.deepEqual(answers(), [declined(1)], "another dialog took its place");
+    inbox.splice(0);
 
     await update(2);
     await settled(() => {
-      const view = alertDialog.getSnapshot();
-      assert.ok(view.kind === "asking");
-      view.cancel();
+      const asking = shownAlert();
+      assert.ok(asking);
+      buttonNamed("Cancel", asking)?.click();
     });
-    await settledUntil(() => inbox.length > 0);
-    assert.deepEqual(inbox.splice(0), [declined(2)], "asked again, not left waiting");
+    await settledUntil(() => answers().length > 0);
+    assert.deepEqual(answers(), [declined(2)], "asked again, not left waiting");
   });
 
   test("tells the frame when the viewer's theme switches", async (t) => {

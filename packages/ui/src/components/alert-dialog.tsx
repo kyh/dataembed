@@ -5,7 +5,7 @@ import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog
 
 import { Button } from "@repo/ui/components/button";
 
-const AlertDialog = ({ ...props }: AlertDialogPrimitive.Root.Props) => (
+const AlertDialog = <Payload,>({ ...props }: AlertDialogPrimitive.Root.Props<Payload>) => (
   <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
 );
 
@@ -93,104 +93,40 @@ export interface AlertHandle {
   readonly close: () => void;
 }
 
+/** What one `open` call asks: a new object per call, so it names that dialog. */
 type AlertPrompt = AlertOptions & { title: React.ReactNode };
 
-interface Closed {
-  readonly kind: "closed";
-  /** The content of the dialog last shown, kept for its exit animation. */
-  readonly last: AlertPrompt | null;
+interface Shown {
+  readonly prompt: AlertPrompt;
+  /** Its action has begun: only the action's end settles it now. */
+  readonly running: boolean;
+  readonly settle: (outcome: AlertOutcome) => void;
 }
 
-/** What the dialog shows. Only an asking dialog takes choices. */
-type AlertView =
-  | Closed
-  | {
-      readonly cancel: () => void;
-      readonly confirm: () => void;
-      readonly kind: "asking";
-      readonly prompt: AlertPrompt;
-    }
-  | { readonly kind: "running"; readonly prompt: AlertPrompt };
+const handle = AlertDialogPrimitive.createHandle<Shown>();
 
-type AlertState =
-  | Closed
-  | { readonly id: number; readonly kind: "asking"; readonly prompt: AlertPrompt }
-  | { readonly id: number; readonly kind: "running"; readonly prompt: AlertPrompt };
+/**
+ * The dialog shown, or null. The handle can't say which call it shows, and ignores calls until its
+ * root mounts; the root shows this then.
+ */
+let current: Shown | null = null;
 
-type AlertEvent =
-  | { readonly id: number; readonly prompt: AlertPrompt; readonly type: "open" }
-  | { readonly id: number; readonly type: "cancel" | "close" | "confirm" }
-  | {
-      readonly id: number;
-      readonly outcome: "confirmed" | "failed";
-      readonly type: "settled";
-    };
+const show = (shown: Shown) => {
+  current = shown;
+  handle.openWithPayload(shown);
+};
 
-type AlertEffect =
-  | { readonly id: number; readonly kind: "run"; readonly onClick: () => void | Promise<void> }
-  | { readonly id: number; readonly kind: "settle"; readonly outcome: AlertOutcome };
-
-interface AlertStep {
-  readonly effects: readonly AlertEffect[];
-  readonly state: AlertState;
-}
-
-const NO_EFFECTS: readonly AlertEffect[] = [];
-
-const closeOver = (prompt: AlertPrompt): Closed => ({ kind: "closed", last: prompt });
-
-/** The dialog `id` names, while it shows. */
-const getShown = (state: AlertState, id: number) =>
-  state.kind !== "closed" && state.id === id ? state : null;
-
-/** Any event this doesn't list for the state it's in returns the same state and no effects. */
-const step = (state: AlertState, event: AlertEvent): AlertStep => {
-  const unchanged = { effects: NO_EFFECTS, state };
-  const shown = getShown(state, event.id);
-  switch (event.type) {
-    case "open": {
-      const next: AlertState = { id: event.id, kind: "asking", prompt: event.prompt };
-      // A running dialog's outcome stays its action's.
-      return state.kind === "asking"
-        ? { effects: [{ id: state.id, kind: "settle", outcome: "dismissed" }], state: next }
-        : { effects: NO_EFFECTS, state: next };
-    }
-    case "confirm": {
-      if (shown?.kind !== "asking") {
-        return unchanged;
-      }
-      const { onClick } = shown.prompt.action;
-      return onClick
-        ? {
-            effects: [{ id: shown.id, kind: "run", onClick }],
-            state: { id: shown.id, kind: "running", prompt: shown.prompt },
-          }
-        : {
-            effects: [{ id: shown.id, kind: "settle", outcome: "confirmed" }],
-            state: closeOver(shown.prompt),
-          };
-    }
-    case "cancel":
-    case "close": {
-      if (!shown || (event.type === "cancel" && shown.kind === "running")) {
-        return unchanged;
-      }
-      return shown.kind === "asking"
-        ? {
-            effects: [{ id: shown.id, kind: "settle", outcome: "dismissed" }],
-            state: closeOver(shown.prompt),
-          }
-        : { effects: NO_EFFECTS, state: closeOver(shown.prompt) };
-    }
-    case "settled": {
-      return {
-        effects: [{ id: event.id, kind: "settle", outcome: event.outcome }],
-        state: shown?.kind === "running" ? closeOver(shown.prompt) : state,
-      };
-    }
-    default: {
-      return event satisfies never;
-    }
+/** Hides `prompt` if it is the one shown, settling it `dismissed` if its action hasn't begun. */
+const hide = (prompt: AlertPrompt) => {
+  if (current?.prompt !== prompt) {
+    return;
+  }
+  if (!current.running) {
+    current.settle("dismissed");
+  }
+  current = null;
+  if (handle.isOpen) {
+    handle.close();
   }
 };
 
@@ -206,83 +142,20 @@ const getActionOutcome = async (
   }
 };
 
-const INITIAL_STATE: Closed = { kind: "closed", last: null };
-
-interface AlertStore {
-  listeners: Set<() => void>;
-  nextId: number;
-  resolvers: Map<number, (outcome: AlertOutcome) => void>;
-  state: AlertState;
-  view: AlertView;
-}
-
-const store: AlertStore = {
-  listeners: new Set(),
-  nextId: 0,
-  resolvers: new Map(),
-  state: INITIAL_STATE,
-  view: INITIAL_STATE,
-};
-
-type Send = (event: AlertEvent) => void;
-
-const runAction = async (id: number, onClick: () => void | Promise<void>, send: Send) => {
-  send({ id, outcome: await getActionOutcome(onClick), type: "settled" });
-};
-
-const perform = (effect: AlertEffect, send: Send) => {
-  switch (effect.kind) {
-    case "run": {
-      void runAction(effect.id, effect.onClick, send);
-      return;
-    }
-    case "settle": {
-      store.resolvers.get(effect.id)?.(effect.outcome);
-      store.resolvers.delete(effect.id);
-      return;
-    }
-    default: {
-      return effect satisfies never;
-    }
+const confirm = async (prompt: AlertPrompt) => {
+  if (current?.prompt !== prompt || current.running) {
+    return;
   }
-};
-
-const getView = (state: AlertState, send: Send): AlertView => {
-  switch (state.kind) {
-    case "closed": {
-      return state;
-    }
-    case "asking": {
-      const { id, prompt } = state;
-      return {
-        cancel: () => send({ id, type: "cancel" }),
-        confirm: () => send({ id, type: "confirm" }),
-        kind: "asking",
-        prompt,
-      };
-    }
-    case "running": {
-      return { kind: "running", prompt: state.prompt };
-    }
-    default: {
-      return state satisfies never;
-    }
+  const { settle } = current;
+  const { onClick } = prompt.action;
+  if (onClick) {
+    show({ prompt, running: true, settle });
+    settle(await getActionOutcome(onClick));
+  } else {
+    settle("confirmed");
   }
-};
-
-/** Shows the new state, then performs its effects: an outcome resolves once its dialog let go. */
-const dispatch: Send = (event) => {
-  const { effects, state } = step(store.state, event);
-  if (state !== store.state) {
-    store.state = state;
-    store.view = getView(state, dispatch);
-    for (const listener of store.listeners) {
-      listener();
-    }
-  }
-  for (const effect of effects) {
-    perform(effect, dispatch);
-  }
+  // Settled already, so hiding dismisses nothing; one opened over it stays.
+  hide(prompt);
 };
 
 /**
@@ -291,71 +164,67 @@ const dispatch: Send = (event) => {
  * the root.
  */
 export const alertDialog = {
-  getSnapshot: (): AlertView => store.view,
   /** Shows the dialog at once, in place of any shown one; an asking one is `dismissed`. */
   open: (title: React.ReactNode, options: AlertOptions): AlertHandle => {
-    store.nextId += 1;
-    const id = store.nextId;
-    // oxlint-disable-next-line promise/avoid-new -- the store's dispatch settles it, from whichever event ends the dialog
+    const prompt: AlertPrompt = { ...options, title };
+    // A running dialog's outcome stays its action's.
+    if (current?.running === false) {
+      current.settle("dismissed");
+    }
+    // oxlint-disable-next-line promise/avoid-new -- settled by whichever choice or call ends the dialog
     const outcome = new Promise<AlertOutcome>((resolve) => {
-      store.resolvers.set(id, resolve);
+      show({ prompt, running: false, settle: resolve });
     });
-    dispatch({ id, prompt: { ...options, title }, type: "open" });
-    return { close: () => dispatch({ id, type: "close" }), outcome };
-  },
-  subscribe: (listener: () => void) => {
-    store.listeners.add(listener);
-    return () => {
-      store.listeners.delete(listener);
-    };
+    return { close: () => hide(prompt), outcome };
   },
 };
 
-export const GlobalAlertDialog = () => {
-  const view = React.useSyncExternalStore(
-    alertDialog.subscribe,
-    alertDialog.getSnapshot,
-    alertDialog.getSnapshot,
-  );
-  const prompt = view.kind === "closed" ? view.last : view.prompt;
+/** Escape cancels only while asking: a running action's dialog stays. */
+const onOpenChange = (open: boolean, details: AlertDialogPrimitive.Root.ChangeEventDetails) => {
+  if (open || !current) {
+    return;
+  }
+  if (current.running) {
+    details.cancel();
+    return;
+  }
+  current.settle("dismissed");
+  current = null;
+};
 
-  // Escape and the backdrop cancel only while asking: a running action's dialog stays.
-  const onOpenChange = (open: boolean) => {
-    if (!open && view.kind === "asking") {
-      view.cancel();
+/** Once its dialog is gone it stays for the exit animation, and its buttons do nothing. */
+const AlertBody = ({ prompt, running }: Shown) => (
+  <>
+    <AlertDialogHeader>
+      <AlertDialogTitle>{prompt.title}</AlertDialogTitle>
+    </AlertDialogHeader>
+    {prompt.description && <AlertDialogDescription>{prompt.description}</AlertDialogDescription>}
+    <AlertDialogFooter>
+      <Button variant="ghost" onClick={() => hide(prompt)} disabled={running}>
+        {prompt.cancel?.label ?? "Cancel"}
+      </Button>
+      <Button variant={prompt.action.variant} onClick={() => confirm(prompt)} loading={running}>
+        {prompt.action.label}
+      </Button>
+    </AlertDialogFooter>
+  </>
+);
+
+export const GlobalAlertDialog = () => {
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- keeps the handle in step with a dialog opened before this root attached to it, a call the handle ignored
+  React.useEffect(() => {
+    if (current) {
+      handle.openWithPayload(current);
     }
-  };
+  }, []);
 
   return (
-    <AlertDialog open={view.kind !== "closed"} onOpenChange={onOpenChange}>
-      <AlertDialogContent finalFocus={prompt?.finalFocus}>
-        {prompt ? (
-          <>
-            <AlertDialogHeader>
-              <AlertDialogTitle>{prompt.title}</AlertDialogTitle>
-            </AlertDialogHeader>
-            {prompt.description && (
-              <AlertDialogDescription>{prompt.description}</AlertDialogDescription>
-            )}
-            <AlertDialogFooter>
-              <Button
-                variant="ghost"
-                onClick={view.kind === "asking" ? view.cancel : undefined}
-                disabled={view.kind !== "asking"}
-              >
-                {prompt.cancel?.label ?? "Cancel"}
-              </Button>
-              <Button
-                variant={prompt.action.variant}
-                onClick={view.kind === "asking" ? view.confirm : undefined}
-                loading={view.kind === "running"}
-              >
-                {prompt.action.label}
-              </Button>
-            </AlertDialogFooter>
-          </>
-        ) : null}
-      </AlertDialogContent>
+    <AlertDialog handle={handle} onOpenChange={onOpenChange}>
+      {({ payload }) => (
+        <AlertDialogContent finalFocus={payload?.prompt.finalFocus}>
+          {payload ? <AlertBody {...payload} /> : null}
+        </AlertDialogContent>
+      )}
     </AlertDialog>
   );
 };
