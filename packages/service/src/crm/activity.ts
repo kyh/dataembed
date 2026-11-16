@@ -75,7 +75,7 @@ const visibleTo = (workspace: Pick<WorkspaceContext, "userId">): SQL => {
     inArray(activity.kind, ["layer_updated", "plugin_deleted"]),
     sql`${activity.payload}->>'audience' = 'me'`,
   );
-  const hidden = not(someonesOwn ?? sql`false`);
+  const hidden = not(someonesOwn) ?? sql`true`;
   return or(hidden, eq(activity.userId, workspace.userId)) ?? hidden;
 };
 

@@ -1,4 +1,4 @@
-import { createHydrationOptions, generateOperationKey } from "@orpc/tanstack-query";
+import { createHydrationOptions, SharedUtils } from "@orpc/tanstack-query";
 import {
   defaultShouldDehydrateQuery,
   MutationCache,
@@ -17,6 +17,9 @@ import { showError } from "@/lib/show-error";
 
 // oRPC's serializer, not JSON: a Date (Map, BigInt…) must reach the client as one, not a string.
 const hydration = createHydrationOptions();
+
+/** The partial-match key of every read below a namespace or procedure path. */
+const operationKey = (path: string[]) => new SharedUtils(path, {}).key();
 
 /**
  * Only a transient failure: a final one answers the same on every try (a retry only delays it),
@@ -49,7 +52,7 @@ export const invalidateReads = async (
       .flatMap((queryKey) => cache.findAll({ queryKey }))
       .filter((query) => !unread.has(query)),
   );
-  const keys = targets.map((target) => generateOperationKey(target.split(".")));
+  const keys = targets.map((target) => operationKey(target.split(".")));
   const isTarget = (query: Query) =>
     unread.has(query) || keys.some((queryKey) => partialMatchKey(query.queryKey, queryKey));
   await queryClient.cancelQueries({ predicate: (query) => unread.has(query) });
@@ -80,15 +83,15 @@ const syncingSource = z.object({ health: z.object({ state: z.literal("syncing") 
 /** The reads that say a table sync is under way, each in its own words. */
 const SYNC_SIGNALS = [
   {
-    key: generateOperationKey(["objects", "list"]),
+    key: operationKey(["objects", "list"]),
     saysSo: z.object({ syncing: z.literal(true) }),
   },
   {
-    key: generateOperationKey(["dataSources", "get"]),
+    key: operationKey(["dataSources", "get"]),
     saysSo: z.object({ dataSource: syncingSource }),
   },
   {
-    key: generateOperationKey(["dataSources", "list"]),
+    key: operationKey(["dataSources", "list"]),
     saysSo: z.object({
       dataSources: z
         .array(z.unknown())

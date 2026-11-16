@@ -835,16 +835,14 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
 
     test("constraint violations are typed and name the culprit", async () => {
       const deals = bindingOf("deals");
-      const duplicate = await insertOne(source, deals, { code: "C1", title: "dup" }).then(
-        () => null,
-        (error: Error) => error,
-      );
+      const duplicate = await insertOne(source, deals, { code: "C1", title: "dup" })
+        .then(() => null)
+        .catch((error: Error) => error);
       assert.ok(duplicate instanceof DataSourceError && duplicate.code === "unique_violation");
       assert.match(duplicate.message, /"deals_code_key"/u);
-      const missing = await insertOne(source, deals, { title: null }).then(
-        () => null,
-        (error: Error) => error,
-      );
+      const missing = await insertOne(source, deals, { title: null })
+        .then(() => null)
+        .catch((error: Error) => error);
       assert.ok(missing instanceof DataSourceError && missing.code === "constraint");
       assert.equal(missing.column, "title");
       await assert.rejects(

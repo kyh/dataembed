@@ -26,10 +26,8 @@ const raised = async (sqlstate: string) => {
         `DO $$ BEGIN RAISE EXCEPTION 'raised for the test' USING ERRCODE = '${sqlstate}'; END $$`,
       ),
     )
-    .then(
-      () => null,
-      (error: Error) => error,
-    );
+    .then(() => null)
+    .catch((error: Error) => error);
   assert.ok(failure, `${sqlstate} raised`);
   return failure;
 };
@@ -101,10 +99,8 @@ describe("unique violations", { skip: dbSuiteSkip }, () => {
       const failure = await db
         .insert(organization)
         .values({ ...row, id: randomUUID() })
-        .then(
-          () => null,
-          (error: Error) => error,
-        );
+        .then(() => null)
+        .catch((error: Error) => error);
       assert.ok(failure);
       assert.equal(isUniqueViolation(failure), true);
       assert.ok(failure.cause instanceof postgres.PostgresError);

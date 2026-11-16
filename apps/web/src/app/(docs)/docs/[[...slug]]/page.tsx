@@ -34,7 +34,7 @@ const Page = async (props: PageProps<"/docs/[[...slug]]">) => {
         node={buildDocPageGraph({
           description: page.data.description,
           image: docPageCard(page).url,
-          lastModified: page.data.lastModified,
+          lastModified: page.data.modified,
           title: page.data.title,
           url: page.url,
         })}
@@ -60,7 +60,7 @@ export const generateMetadata = async (props: PageProps<"/docs/[[...slug]]">) =>
   return pageMetadata({
     card: docPageCard(page),
     description: page.data.description ?? siteConfig.description,
-    modifiedTime: page.data.lastModified.toISOString(),
+    modifiedTime: page.data.modified.toISOString(),
     path: page.url,
     title: page.data.title,
     type: "article",

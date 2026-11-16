@@ -177,12 +177,21 @@ const mountResetRequest = async (t: TestContext) => {
     page.container.remove();
     client.clear();
   });
+  // The form validates before it sends, so nothing is mutating yet right after the click: wait
+  // for one more request to settle, then for React to show it.
+  const answered = () =>
+    client
+      .getMutationCache()
+      .findAll({ predicate: ({ state }) => state.status === "success" || state.status === "error" })
+      .length;
   const request = async () => {
+    const before = answered();
     const email = page.container.querySelector('input[name="email"]');
     assert.ok(email instanceof HTMLInputElement);
     await settled(() => typeInto(email, "ada@example.com"));
     await settled(() => buttonNamed("Request Password Reset", page.container)?.click());
-    await settledUntil(() => client.isMutating() === 0);
+    await settledUntil(() => answered() > before);
+    await settled();
   };
   return { container: page.container, request, toasts };
 };

@@ -9,7 +9,7 @@ const sitemap = (): MetadataRoute.Sitemap => {
   }));
 
   const docsRoutes = source.getPages().map((page) => ({
-    lastModified: page.data.lastModified,
+    lastModified: page.data.modified,
     url: `${siteConfig.url}${page.url}`,
   }));
 

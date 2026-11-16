@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { getAsyncIteratorObjectSchemaDetails, ProcedureContract } from "@orpc/contract";
+import { getAsyncIteratorObjectSchemasDetails, ProcedureContract } from "@orpc/contract";
 import { z } from "zod";
 
 import { getAccess } from "./access";
@@ -31,8 +31,10 @@ test("every output is one zod schema, or a stream of one, which strips what a ha
   for (const { path, procedure } of procedures) {
     const outputs = procedure["~orpc"].outputSchemas ?? [];
     assert.equal(outputs.length, 1, path);
-    const [output] = outputs;
-    const yielded = getAsyncIteratorObjectSchemaDetails(output)?.yieldSchema;
-    assert.ok((yielded ?? output) instanceof z.ZodType, path);
+    const checked = getAsyncIteratorObjectSchemasDetails(outputs)?.yieldSchemas ?? outputs;
+    assert.ok(
+      checked.every((schema) => schema instanceof z.ZodType),
+      path,
+    );
   }
 });

@@ -71,7 +71,7 @@ calling work done, walk this list and say which entries applied.
   narrow screens.
 - **What agents are told.** Tool descriptions, the instructions, `workspace.describe`. They are
   budgeted in tokens (`agent-surface.test.ts`).
-- **Docs.** User docs in `apps/web/content/docs` (bump `lastModified`), and whatever here or in
+- **Docs.** User docs in `apps/web/content/docs` (bump `modified`), and whatever here or in
   `docs/` the change makes untrue.
 
 ## Verifying

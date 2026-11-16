@@ -147,10 +147,9 @@ export const AuthForm = ({
 
   const settle = async (answer: Promise<AuthAnswer>) => {
     send(
-      await answer.then(
-        (result): SignInEvent => ({ answer: result, type: "answered" }),
-        (): SignInEvent => ({ type: "unreachable" }),
-      ),
+      await answer
+        .then((result): SignInEvent => ({ answer: result, type: "answered" }))
+        .catch((): SignInEvent => ({ type: "unreachable" })),
     );
   };
 
