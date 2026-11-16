@@ -1,7 +1,7 @@
 ---
 title: Data sources
 description: Connect your Postgres or use the sample. What Dataembed does to your database, and what it stores.
-lastModified: 2026-11-13
+lastModified: 2026-11-14
 ---
 
 A data source is a **Postgres** database a workspace works on: your own, or the **sample**. Every table of it is an object, its rows records and its columns fields. Connecting, changing and disconnecting are for owners and admins, in **Settings → Data sources**.
@@ -82,9 +82,10 @@ Only **configuration and activity**, never your rows:
 - the connection (host, port, database, user, schemas, encryption, CA, access) and the **password, encrypted** with XChaCha20-Poly1305, never sent back;
 - the objects and fields it read from your tables, and their settings (labels, icons, options, hidden);
 - views, page layouts and plugins;
-- the **activity log**: each change made through Dataembed, with the values before and after, cleared after 90 days.
+- the **activity log**: each change made through Dataembed, with the values before and after, cleared after 90 days;
+- [approvals](./agents.mdx#approvals): what an agent asked to do and what it answered, encrypted, deleted after 90 days.
 
-The copilot is the exception: rows it reads are part of the thread, kept until the thread is deleted.
+The copilot is the exception: rows it reads are part of the thread, kept no longer than the thread itself. What a thread shows of them is cleared after 90 days.
 
 ## Limits
 

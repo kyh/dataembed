@@ -112,7 +112,7 @@ export const requireDataSourceRef = async (
   return found;
 };
 
-/** Matched as the contract's `findRef` matches: by id, slug, then label. */
+/** Matched as the contract's `findRef` matches: by id, then slug. */
 export interface NamedAttribute extends RefAttribute {
   isHidden: boolean;
 }

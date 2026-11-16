@@ -15,13 +15,14 @@ import { dataSource } from "@repo/db/drizzle-schema";
 import { member } from "@repo/db/drizzle-schema-auth";
 import type { z } from "zod";
 
-import { recordHealth } from "../crm/source-health";
+import { recordHealth, startSync } from "../crm/source-health";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { approvedRun } from "../testing/approvals";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { customerDatabaseUrl } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode, tableChanged } from "../testing/errors";
 import type { PgProxy } from "../testing/pg-proxy";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { routerClientFor, sessionClientFor } from "../testing/router-client";
@@ -105,6 +106,19 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     assert.ok(found, `${object}.${slug}`);
     return found;
   };
+
+  const objectOf = async (table: string) => {
+    const { objects } = await owner().objects.list({ workspace: workspace() });
+    const found = objects.find((object) => object.sourceTable === table);
+    assert.ok(found, table);
+    return found;
+  };
+
+  const noteTo = (object: string) => ({
+    columns: [{ name: "note", type: "text" as const }],
+    target: { kind: "object" as const, object },
+    workspace: workspace(),
+  });
 
   before(async () => {
     fixture = await createConnectedFixture(FIXTURE);
@@ -195,10 +209,30 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     assert.deepEqual([score.type, score.config.max], ["rating", 3]);
   });
 
+  test("two changes made at once are both set up: neither's sync is refused for the other's", async () => {
+    const [website, stars] = await Promise.all([
+      added(toDeals({ name: "website", type: "url" })),
+      added(toDeals({ config: { max: 4 }, name: "stars", type: "rating" })),
+    ]);
+    assert.deepEqual(
+      [website.field.type, stars.field.type, stars.field.config.max],
+      ["url", "rating", 4],
+    );
+    const site = await fieldOf("deals", "website");
+    const rating = await fieldOf("deals", "stars");
+    assert.deepEqual([site.type, rating.type], ["url", "rating"]);
+  });
+
   test("the sync after a change records how it went on the source: a failure shown before is cleared", async () => {
     const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
     assert.ok(row);
-    await recordHealth(row, { cause: new Error("x"), kind: "syncFailed" });
+    const attempt = await startSync(row, "asked");
+    assert.ok(attempt);
+    await recordHealth(row, {
+      cause: new Error("x"),
+      kind: "syncFailed",
+      startedAt: attempt.startedAt,
+    });
     const stateNow = async () => {
       const got = await owner().dataSources.get({
         dataSource: fixture.dataSourceId,
@@ -435,5 +469,32 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     assert.equal(preview.refusal, null);
     await refusedWith(client.schema.change(change), "FORBIDDEN");
     assert.equal(await hasColumn("deals", "by_member"), false);
+  });
+
+  describe("an object that takes no columns", () => {
+    test("a view is refused as one, in a preview too", async () => {
+      await fixture.customer.unsafe(
+        `CREATE VIEW ${fixture.S}.deal_names AS SELECT id, name FROM ${fixture.S}.deals`,
+      );
+      await fixture.sync();
+      const view = await objectOf("deal_names");
+      assert.equal(view.takesColumns, false);
+      const isView = hasCode("BAD_REQUEST", /is a view, not a table/u);
+      await assert.rejects(owner().schema.preview(noteTo(view.slug)), isView);
+      await assert.rejects(owner().schema.change(noteTo(view.slug)), isView);
+    });
+
+    test("a table gone from its database is table-changed, in a preview too", async () => {
+      await fixture.customer.unsafe(`CREATE TABLE ${fixture.S}.leads (id int4 PRIMARY KEY)`);
+      await fixture.sync();
+      await fixture.customer.unsafe(`DROP TABLE ${fixture.S}.leads`);
+      await fixture.sync();
+      const gone = await objectOf("leads");
+      assert.equal(gone.missing, true);
+      assert.equal(gone.takesColumns, false);
+      const isGone = tableChanged(/is gone from its database/u);
+      await assert.rejects(owner().schema.preview(noteTo(gone.slug)), isGone);
+      await assert.rejects(owner().schema.change(noteTo(gone.slug)), isGone);
+    });
   });
 });

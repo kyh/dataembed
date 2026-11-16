@@ -25,12 +25,14 @@
     "@tanstack/react-virtual": "^3.14.22",
     "cn": "catalog:",
     "lucide-react": "catalog:",
+    "papaparse": "catalog:",
     "react-day-picker": "catalog:"
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
     "@tanstack/table-core": "catalog:",
     "@types/node": "catalog:",
+    "@types/papaparse": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "tsx": "catalog:",

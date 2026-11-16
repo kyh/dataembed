@@ -20,10 +20,10 @@ import { cn } from "cn";
 
 import type { Attribute, SelectOptionColor } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
-import { mergeReferenceLabels, referenceLabelOf } from "@repo/contract/record/record-schema";
+import { mergeReferenceLabels } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { countLabel, pluralNoun, pluralize } from "@repo/contract/text";
-import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
+import { ReadFallback, useHost, useReferenceLabels } from "@repo/plugin-sdk/app";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 
@@ -43,8 +43,8 @@ import {
   withGroupHidden,
 } from "./columns";
 import { cardsOf, compareRows } from "./move";
-import type { MoveFocus } from "./move-focus";
-import { createMoveFocus } from "./move-focus";
+import type { BoardMoveFocus } from "./move-focus";
+import { createBoardMoveFocus } from "./move-focus";
 import { NewCard, useAddCard } from "./new-card";
 import type { ColumnListParams, ColumnPhase } from "./use-board-column";
 import {
@@ -155,7 +155,7 @@ interface ColumnProps {
   column: BoardColumn;
   fields: readonly Attribute[];
   movable: boolean;
-  moveFocus: MoveFocus;
+  moveFocus: BoardMoveFocus;
   newCard: { add: (label: string) => Promise<void>; pending: boolean } | null;
   onAddingChange: (adding: boolean) => void;
   onHide: () => void;
@@ -362,7 +362,7 @@ const Board = ({
   const [announcement, setAnnouncement] = useState("");
   const [addingTo, setAddingTo] = useState<string | null>(null);
   // oxlint-disable-next-line react/hook-use-state -- made once for the board's life: nothing sets it
-  const [moveFocus] = useState(createMoveFocus);
+  const [moveFocus] = useState(createBoardMoveFocus);
 
   const titleOf = useCallback(
     (card: RecordRow) => recordTitle(object, attributes, card.values, host.fields.format),
@@ -372,13 +372,10 @@ const Board = ({
     () => mergeReferenceLabels(data.flatMap((pages) => pages?.pages ?? [])),
     [data],
   );
+  const references = useReferenceLabels(labels);
   const context = useMemo<FieldValueContext>(
-    () => ({
-      labelOf: (targetObjectId, recordId) => referenceLabelOf(labels, targetObjectId, recordId),
-      object,
-      objects,
-    }),
-    [labels, object, objects],
+    () => ({ ...references, object, objects }),
+    [object, objects, references],
   );
 
   const sortsLoaded = query.sorts.length > 0;

@@ -4,8 +4,9 @@ import { useId } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { DEFAULT_CURRENCY, DEFAULT_RATING_MAX } from "@repo/contract/crm/select-options";
-import { useHost } from "@repo/plugin-sdk/app";
+import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
 import type { FieldConfigFormProps } from "@repo/plugin-sdk/contributions/field-type-app";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Field, FieldDescription, FieldLabel } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
 import { Input } from "@repo/ui/components/input";
@@ -16,6 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@repo/ui/components/select";
+import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { SelectOptionsEditor } from "./select-options-editor";
 
@@ -78,8 +80,10 @@ export const ReferenceTargetConfig = ({
 }: FieldConfigFormProps) => {
   const id = useId();
   const { orpc, slug } = useHost();
-  const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } }));
-  const targets = objects.data?.objects ?? [];
+  const objects = readStateOf(
+    useQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } })),
+  );
+  const targets = objects.kind === "ready" ? objects.data.objects : [];
   const targetId = value.reference?.targetObject ?? null;
   const current = targets.find(
     (candidate) => candidate.id === targetId || candidate.slug === targetId,
@@ -87,34 +91,38 @@ export const ReferenceTargetConfig = ({
   return (
     <Field>
       <FieldLabel htmlFor={id}>Links to</FieldLabel>
-      <Select
-        value={current?.id ?? null}
-        onValueChange={(next) => {
-          if (next !== null) {
-            onChange({ ...value, reference: { targetObject: next } });
-          }
-        }}
-        disabled={disabled || attribute !== null}
-      >
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue placeholder="Choose an object">
-            {current ? (
-              <span className="flex items-center gap-2">
-                <Icon name={current.icon} className="size-4" />
-                {current.labelPlural}
-              </span>
-            ) : null}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {targets.map((target) => (
-            <SelectItem key={target.id} value={target.id}>
-              <Icon name={target.icon} className="size-4" />
-              {target.labelPlural}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      {objects.kind === "ready" ? (
+        <Select
+          value={current?.id ?? null}
+          onValueChange={(next) => {
+            if (next !== null) {
+              onChange({ ...value, reference: { targetObject: next } });
+            }
+          }}
+          disabled={disabled || attribute !== null}
+        >
+          <SelectTrigger id={id} className="w-full">
+            <SelectValue placeholder="Choose an object">
+              {current ? (
+                <span className="flex items-center gap-2">
+                  <Icon name={current.icon} className="size-4" />
+                  {current.labelPlural}
+                </span>
+              ) : null}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {targets.map((target) => (
+              <SelectItem key={target.id} value={target.id}>
+                <Icon name={target.icon} className="size-4" />
+                {target.labelPlural}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
+        <ReadFallback read={objects} loading={<Skeleton className="h-9 w-full" />} />
+      )}
       <FieldDescription>
         {attribute
           ? "A reference follows its column's foreign key: change that in the database."

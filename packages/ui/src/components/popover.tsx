@@ -13,8 +13,8 @@ const PopoverTrigger = ({ ...props }: PopoverPrimitive.Trigger.Props) => (
 
 /**
  * `anchor` positions the popup against any element, for popovers opened without a trigger or
- * placed against something else. `container` portals it into an element instead of `<body>`, so it
- * keeps the styles scoped there.
+ * placed against something else. `container` renders it inside that element, not the body: for a
+ * subtree with a theme of its own.
  */
 const PopoverContent = ({
   className,

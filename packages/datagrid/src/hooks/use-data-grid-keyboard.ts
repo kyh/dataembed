@@ -500,6 +500,7 @@ const onGlobalKeyDown = <TData extends RowData>(
 export const useDataGridKeyboard = <TData extends RowData>(
   controller: DataGridController<TData>,
 ): void => {
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the grid container's keydown listener
   React.useEffect(() => {
     const container = controller.dataGridRef.current;
     if (!container) {
@@ -510,6 +511,7 @@ export const useDataGridKeyboard = <TData extends RowData>(
     return () => container.removeEventListener("keydown", onKeyDown);
   }, [controller]);
 
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the window's keydown listener, in the capture phase, so Escape inside the grid reaches the grid before any other handler
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => onGlobalKeyDown(controller, event);
     window.addEventListener("keydown", onKeyDown, true);

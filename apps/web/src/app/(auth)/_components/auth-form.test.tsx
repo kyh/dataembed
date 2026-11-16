@@ -1,15 +1,25 @@
-import { settled, typeInto } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil, typeInto } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, mock, test } from "node:test";
+import type { TestContext } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { toast } from "@repo/ui/components/sonner";
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 
-import { AuthForm } from "./auth-form";
+import { createQueryClient } from "@/orpc/query-client";
+
 import { attemptOnLoad } from "./sign-in-attempt";
+
+/** Each test sets how the server answers. */
+let respond: () => Promise<Response> = () => Promise.reject(new Error("No answer set"));
+// better-auth's client keeps the `fetch` there was when it was made: one stub, set before the forms
+// load, serves every test.
+mock.method(globalThis, "fetch", () => respond());
+const { AuthForm, RequestPasswordResetForm } = await import("./auth-form");
 
 const formHtml = (type: "login" | "register", passwordResetEnabled = true) =>
   renderToStaticMarkup(
@@ -140,5 +150,78 @@ describe("AuthForm", () => {
     assert.match(html, /That sign-in didn&#x27;t finish \(state_mismatch\)/u);
     assert.doesNotMatch(html, /Join the waitlist/u);
     assert.doesNotMatch(formHtml("register"), /role="alert"/u);
+  });
+});
+
+/** The form on a page with the app's query client, whose mutation cache toasts a failure. */
+const mountResetRequest = async (t: TestContext) => {
+  const toasts: string[] = [];
+  t.mock.method(toast, "error", (message: string) => {
+    toasts.push(message);
+    return message;
+  });
+  const client = createQueryClient();
+  client.setDefaultOptions({
+    ...client.getDefaultOptions(),
+    mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
+  });
+  const page = await mount(
+    <QueryClientProvider client={client}>
+      <RequestPasswordResetForm />
+    </QueryClientProvider>,
+  );
+  // A form submits only while it's in the document.
+  document.body.append(page.container);
+  t.after(async () => {
+    await page.unmount();
+    page.container.remove();
+    client.clear();
+  });
+  const request = async () => {
+    const email = page.container.querySelector('input[name="email"]');
+    assert.ok(email instanceof HTMLInputElement);
+    await settled(() => typeInto(email, "ada@example.com"));
+    await settled(() => buttonNamed("Request Password Reset", page.container)?.click());
+    await settledUntil(() => client.isMutating() === 0);
+  };
+  return { container: page.container, request, toasts };
+};
+
+describe("RequestPasswordResetForm", () => {
+  test("a request the server never answered says so, and the form stays to try again", async (t) => {
+    respond = () => Promise.reject(new TypeError("Failed to fetch"));
+    const { container, request, toasts } = await mountResetRequest(t);
+    await request();
+    assert.deepEqual(toasts, ["Failed to fetch"]);
+    assert.ok(buttonNamed("Request Password Reset", container), "the form is still there");
+  });
+
+  test("a refusal shows better-auth's reason, in our words when it sends no email", async (t) => {
+    const { request, toasts } = await mountResetRequest(t);
+    respond = () =>
+      Promise.resolve(
+        Response.json({ code: "TOO_MANY", message: "Too many requests." }, { status: 429 }),
+      );
+    await request();
+    respond = () =>
+      Promise.resolve(
+        Response.json(
+          { code: "RESET_PASSWORD_DISABLED", message: "Reset password isn't enabled" },
+          { status: 400 },
+        ),
+      );
+    await request();
+    assert.equal(toasts[0], "Too many requests.");
+    assert.match(toasts[1] ?? "", /sends no email, so passwords can't be reset here/u);
+    assert.equal(toasts.length, 2);
+  });
+
+  test("once the link is sent, the form gives way to saying so", async (t) => {
+    respond = () => Promise.resolve(Response.json({ status: true }));
+    const { container, request, toasts } = await mountResetRequest(t);
+    await request();
+    assert.match(container.textContent, /a password reset link is on its way/u);
+    assert.equal(buttonNamed("Request Password Reset", container), undefined);
+    assert.deepEqual(toasts, []);
   });
 });

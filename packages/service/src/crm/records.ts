@@ -41,19 +41,18 @@ import type {
   SourceRow,
   SourceSort,
 } from "../datasource/source";
-import { registeredFieldType } from "../plugins/registry";
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { NewRecordActivity } from "./activity-log";
 import { insertActivityRow, recordActivity } from "./activity-log";
 import type { WriteMode } from "./capabilities";
 import { assertCan, isSortable, valueWriteRefusal } from "./capabilities";
-import { assertTablePresent, liveColumnOf } from "./drift";
+import { assertTablePresent, liveColumnOf, resyncAfterRefusal } from "./drift";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
 import type { ColumnAttribute } from "./errors";
 import { badRequest, badValue, databaseUnavailable, notFound, toClientError } from "./errors";
 import type { RegisteredFieldType } from "./field-types";
-import { parseFieldValue } from "./field-types";
+import { parseFieldValue, registeredFieldType } from "./field-types";
 import { assertConditionAllowed } from "./filter-operators";
 import type { LoadObjectRows, ObjectSchemaRows } from "./metadata";
 import {
@@ -125,7 +124,7 @@ export const openScope = async (
   load?: LoadObjectRows,
 ): Promise<RecordScope> => {
   const rows = await objectRows(workspace, ref, load);
-  assertTablePresent({ object: rows.object, source: rows.dataSource });
+  assertTablePresent(rows);
   return await scopeOf(workspace, rows);
 };
 
@@ -1007,6 +1006,9 @@ export const searchRecords = async (
   const skipped = searched
     .filter((_, index) => settled[index]?.status === "rejected")
     .map((object) => object.slug);
+  // A skipped object's failure is answered here, so it never reaches the procedure's own claim.
+  const failures = settled.flatMap((found) => (found.status === "rejected" ? [found.reason] : []));
+  await resyncAfterRefusal(workspace.organizationId, failures);
   return skipped.length > 0 ? { results, skipped } : { results };
 };
 

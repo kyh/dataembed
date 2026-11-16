@@ -45,8 +45,8 @@ describe("parseRelativeDate", () => {
 });
 
 describe("filterConditionSchema", () => {
-  it("takes every relative date the compiler reads, and an unfinished empty one", () => {
-    for (const value of ["-7 days", "+7 days", "1 day", "2 weeks", ""]) {
+  it("takes every relative date the compiler reads", () => {
+    for (const value of ["-7 days", "+7 days", "1 day", "2 weeks"]) {
       assert.ok(relative(value).success, value);
     }
   });
@@ -56,6 +56,69 @@ describe("filterConditionSchema", () => {
       const parsed = relative(value);
       assert.ok(!parsed.success, value);
       assert.deepEqual(parsed.error.issues[0]?.path, ["value"]);
+    }
+  });
+
+  it("refuses a condition missing its value, naming the field, the operator and what it needs", () => {
+    const refused: [
+      { attributeId: string; operator: string; value?: string | string[] },
+      string,
+    ][] = [
+      [{ attributeId: "stage", operator: "eq" }, "stage eq needs a value"],
+      [{ attributeId: "name", operator: "iLike", value: "" }, "name iLike needs a value"],
+      [{ attributeId: "stage", operator: "inArray" }, "stage inArray needs a value"],
+      [{ attributeId: "stage", operator: "inArray", value: [] }, "stage inArray needs a value"],
+      [
+        { attributeId: "stage", operator: "notInArray", value: ["", ""] },
+        "stage notInArray needs a value",
+      ],
+      [
+        { attributeId: "amount", operator: "isBetween" },
+        "amount isBetween needs a from or to value",
+      ],
+      [
+        { attributeId: "amount", operator: "isBetween", value: ["", " "] },
+        "amount isBetween needs a from or to value",
+      ],
+      [
+        { attributeId: "due", operator: "isRelativeToToday" },
+        'due isRelativeToToday needs a relative date such as "-7 days"',
+      ],
+    ];
+    for (const [condition, message] of refused) {
+      const parsed = filterConditionSchema.safeParse(condition);
+      assert.ok(!parsed.success, JSON.stringify(condition));
+      assert.deepEqual(
+        parsed.error.issues.map((issue) => [issue.path, issue.message]),
+        [[["value"], message]],
+      );
+    }
+  });
+
+  it("takes a condition with its value, and one whose operator takes none", () => {
+    const taken = [
+      { attributeId: "name", operator: "isEmpty" },
+      { attributeId: "name", operator: "iLike", value: " " },
+      { attributeId: "stage", operator: "inArray", value: ["won"] },
+      { attributeId: "amount", operator: "isBetween", value: ["10", ""] },
+      { attributeId: "amount", operator: "gt", value: 10 },
+      { attributeId: "won", operator: "eq", value: false },
+    ];
+    for (const condition of taken) {
+      assert.ok(filterConditionSchema.safeParse(condition).success, JSON.stringify(condition));
+    }
+  });
+
+  it("refuses a value of the wrong shape for its operator", () => {
+    const refused: [{ operator: string; value: string | string[] }, string][] = [
+      [{ operator: "inArray", value: "won" }, "inArray takes a non-empty list"],
+      [{ operator: "isBetween", value: "10" }, "isBetween takes [from, to]"],
+      [{ operator: "isBetween", value: ["1", "2", "3"] }, "isBetween takes [from, to]"],
+      [{ operator: "eq", value: ["won"] }, "eq takes a single value"],
+    ];
+    for (const [condition, message] of refused) {
+      const parsed = filterConditionSchema.safeParse({ attributeId: "stage", ...condition });
+      assert.equal(parsed.error?.issues[0]?.message, message, JSON.stringify(condition));
     }
   });
 
@@ -135,6 +198,29 @@ describe("activeFilterGroup", () => {
   it("leaves a group the schema takes, though the draft wasn't one", () => {
     assert.ok(!filterGroupSchema.safeParse(draft).success);
     assert.ok(filterGroupSchema.safeParse(activeFilterGroup(draft)).success);
+  });
+
+  it("drops exactly the conditions the schema refuses for a missing value", () => {
+    const drafts: FilterCondition[] = [
+      { attributeId: "name", operator: "isEmpty", value: "" },
+      { attributeId: "name", operator: "iLike", value: "" },
+      { attributeId: "name", operator: "iLike", value: " " },
+      { attributeId: "stage", operator: "inArray", value: [] },
+      { attributeId: "stage", operator: "inArray", value: ["", ""] },
+      { attributeId: "stage", operator: "inArray", value: ["won", ""] },
+      { attributeId: "amount", operator: "isBetween", value: ["", ""] },
+      { attributeId: "amount", operator: "isBetween", value: ["", "20"] },
+      { attributeId: "due", operator: "isRelativeToToday", value: "" },
+      { attributeId: "due", operator: "isRelativeToToday", value: "12345 days" },
+      { attributeId: "due", operator: "isRelativeToToday", value: "-7 days" },
+    ];
+    for (const condition of drafts) {
+      assert.equal(
+        filterConditionSchema.safeParse(condition).success,
+        conditionStatus(condition).kind === "active",
+        JSON.stringify(condition),
+      );
+    }
   });
 });
 

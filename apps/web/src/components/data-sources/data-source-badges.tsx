@@ -5,9 +5,6 @@ import type { DataSource, SourceHealth } from "@repo/contract/data-source/data-s
 
 import { Flag } from "@/components/settings/flag";
 
-/** How often a page showing a syncing source reads it again, until the sync ends. */
-export const SYNC_POLL_MS = 2000;
-
 const HEALTH_PILLS: Record<SourceHealth["state"], { dot: string; label: string }> = {
   connection_failed: { dot: "bg-destructive", label: "Can't connect" },
   credentials_unreadable: { dot: "bg-destructive", label: "Password unreadable" },

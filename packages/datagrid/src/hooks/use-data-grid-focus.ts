@@ -34,6 +34,7 @@ const getFirstVisibleRowIndex = <TData extends RowData>(
 
 /** Keyboard focus entering the grid container moves on to the focused (or first) cell. */
 const useFocusOnEnter = <TData extends RowData>(controller: DataGridController<TData>) => {
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the grid container's focus and pointer listeners
   React.useEffect(() => {
     const container = controller.dataGridRef.current;
     if (!container) {
@@ -86,6 +87,7 @@ const useFocusOnEnter = <TData extends RowData>(controller: DataGridController<T
 
 /** When focus falls to `<body>` (e.g. a focused cell unmounted), put it back on the cell. */
 const useFocusRecovery = <TData extends RowData>(controller: DataGridController<TData>) => {
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the grid container's focusout listener, and the animation frame in which DOM focus goes back to the cell
   React.useEffect(() => {
     const container = controller.dataGridRef.current;
     if (!container) {
@@ -136,6 +138,7 @@ const subscribeToClose = <TValue>(
 
 /** Follows state changes: selection moves focus/scroll; closing an editor or dialog refocuses. */
 const useFocusFollowsState = <TData extends RowData>(controller: DataGridController<TData>) => {
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- subscriptions to the table's selection, edit and paste atoms: DOM focus and the grid's scroll follow them
   React.useEffect(() => {
     const table = controller.getTable();
     let previousFocusKey: string | null = null;

@@ -7,9 +7,9 @@ import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import pTimeout from "p-timeout";
 import type postgres from "postgres";
 
-import { assertBetween, lostCommitError, queryError, timeoutError } from "./errors";
+import { assertBetween, lostCommitError, queryError, replicaError, timeoutError } from "./errors";
 import type { TextRow } from "./compile";
-import { classifyConnectionError, isConnectionFailure } from "./connect";
+import { connectionFailureOf, hasErrorCode } from "./connect";
 import { toDataSourceError } from "./driver-error";
 import {
   DEADLINE_GRACE_MS,
@@ -39,6 +39,8 @@ interface Cancellable {
 interface TransactionState<T> {
   /** Set when the deadline fired: statements not yet sent must not run (the caller gave up). */
   abandoned: boolean;
+  /** Set once the server accepted BEGIN. */
+  began: boolean;
   committing: boolean;
   result?: { value: T };
 }
@@ -85,30 +87,39 @@ const afterFailure = <T>(state: TransactionState<T>, readOnly: boolean, cause: u
     if (readOnly) {
       return state.result.value;
     }
-    const lost = cause instanceof Error && isConnectionFailure(cause);
-    if (lost || state.abandoned) {
-      throw lostCommitError(
-        lost ? classifyConnectionError(cause).kind : "timeout",
-        cause instanceof Error ? cause : undefined,
-      );
+    const lost = cause instanceof Error ? connectionFailureOf(cause) : null;
+    if (lost !== null || state.abandoned) {
+      throw lostCommitError(lost ?? "timeout", cause instanceof Error ? cause : undefined);
     }
+  }
+  // Only a server in recovery refuses `BEGIN READ WRITE` itself; inside a transaction 0A000 is a
+  // statement the relation doesn't support.
+  if (
+    !readOnly &&
+    !state.began &&
+    cause instanceof Error &&
+    hasErrorCode(cause) &&
+    cause.code === "0A000"
+  ) {
+    throw replicaError(cause);
   }
   throw toDataSourceError(cause);
 };
 
 export const runTransaction = async <T>(
-  sql: DataSourceSql,
+  sql: Pick<DataSourceSql, "begin">,
   options: TransactionOptions,
   work: (scope: TransactionScope) => Promise<T>,
 ) => {
   assertTimeout(options.statementTimeoutMs);
   const readOnly = options.accessMode === "read_only";
   const inflight = new Set<Cancellable>();
-  const state: TransactionState<T> = { abandoned: false, committing: false };
+  const state: TransactionState<T> = { abandoned: false, began: false, committing: false };
 
   const transaction = sql.begin(
     `${readOnly ? "read only" : "read write"} isolation level read committed`,
     async (tx) => {
+      state.began = true;
       const send = async (query: SqlQuery) => {
         if (state.abandoned) {
           throw timeoutError();

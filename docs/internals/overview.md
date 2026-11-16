@@ -1,8 +1,9 @@
 # Architecture
 
-The map of what exists. [README.md](README.md) says what we're building, [AGENTS.md](AGENTS.md) how
-to run and check it, [CLAUDE.md](CLAUDE.md) the conventions; module headers hold the detail. A bare
-path is in `packages/service/src` unless its section names another root; `@repo/contract/…` is
+The map of what exists and the constraints that span it. [README.md](../../README.md) says what
+we're building, [AGENTS.md](../../AGENTS.md) how to work here, [decisions.md](./decisions.md) the
+choices a change could quietly undo; module headers hold the detail. A bare path is in
+`packages/service/src` unless its section names another root; `@repo/contract/…` is
 `packages/contract/src/…`.
 
 ## Three layers
@@ -21,8 +22,8 @@ path is in `packages/service/src` unless its section names another root; `@repo/
 
 ```
 apps/web/                  Next.js 16 (cacheComponents): the app, docs, marketing, and route
-                           handlers for oRPC, OpenAPI, MCP and crons; `agent/` is
-                           the eve agent, served at `/eve/v1`
+                           handlers for oRPC, OpenAPI, MCP and crons; `agent/` is the eve
+                           agent, served at `/eve/v1`
 packages/contract/         the oRPC contract: zod inputs and outputs, access meta, the agent
                            catalog, CRM schemas, layers, layouts, slots, UI specs
 packages/service/          implements it: routers, auth, OAuth, data sources, the record
@@ -30,9 +31,11 @@ packages/service/          implements it: routers, auth, OAuth, data sources, th
 packages/db/               Drizzle schema (ours and better-auth's) and the client
 packages/plugin-sdk/       the plugin API: manifest, server, app, contributions, read-state, testing
 packages/bundled-plugins/  the composition root: every first-party plugin's entries
-packages/ui/               shadcn base-vega primitives, AI components, the TanStack form kit
+packages/ui/               shadcn base-vega primitives and chat parts, AI components, the TanStack
+                           form kit
 packages/datagrid/         the vendored tablecn data grid
-plugins/*                  the first-party plugins
+packages/lint/             the repo's own oxlint rules, loaded by `oxlint.config.ts`
+plugins/*                  the first-party plugins, and core-fields: core's field types, a library with no manifest
 ```
 
 Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`, `plugins/*`,
@@ -44,7 +47,10 @@ and `datagrid` of ours (`oxlint.config.ts` enforces it); they reach the app thro
 
 `packages/db/src/drizzle-schema.ts`, every table `pgTable.withRLS`. Ours, but `waitlist`, are keyed
 by `organization_id`, and reference each other by composite `(organization_id, id)` keys, so a
-row never points into another workspace. PostgreSQL 15+ (`layer`'s key is `NULLS NOT DISTINCT`).
+row never points into another workspace. The four `on delete set null` links are single-column
+(`object.label_attribute_id`, `agent_session.object_id`, and `agent_session_id` on
+`pending_approval` and `activity`): their ids come from rows already resolved in the workspace,
+never from input. PostgreSQL 15+ (`layer`'s key is `NULLS NOT DISTINCT`).
 No migrations: `drizzle-kit push` brings a database to the schema, and `pnpm -F db push:check`
 fails when a second push would change anything.
 
@@ -114,10 +120,10 @@ capped by the role's ceiling (members write, owners and admins admin).
 `workspace/procedure-access.ts` checks callers, role, then scope, each refusal saying what fixes
 it. Last, `holdForApproval` holds an irreversible call by anything but a session, unless an
 allowance lets it run (see Approvals).
-A credential acts only while its person stands (`workspace/standing.ts`): a suspension pauses it,
-leaving ends it. A key is better-auth's api-key plugin's, on an instance never mounted
-(`auth/api-keys.ts`), so only `apiKeys.*` makes, lists and revokes one; `api_key_issuer` holds what
-the plugin can't: its scope, the membership it was made with and who issued it. Its status is
+A credential acts only while its person stands (`workspace/standing.ts`): leaving ends it. A key
+is better-auth's api-key plugin's, on an instance never mounted (`auth/api-keys.ts`), so only
+`apiKeys.*` makes, lists and revokes one; `api_key_issuer` holds what the plugin can't: its scope,
+the membership it was made with and who issued it. Its status is
 derived on every read (`api-keys/key-state.ts`), through that membership, so it stays dead after a
 rejoin. Who may change whose
 role, remove whom and leave is `crm/team-rules.ts`, which the members read and the writes share.
@@ -157,11 +163,13 @@ mode included, only through the irreversible `dataSources.updateConnection`.
 (keys, enum and `CHECK … IN` options, single-column foreign keys as references), records a key a
 keyless table gained (`designateKey`, `crm/object-key.ts`: never changing one), and flags a
 vanished one `missing`, never deleting it; an admin deletes a field only once its column is gone.
-The record service opens sources with `openSource` (`crm/sources.ts`), which resyncs in the
-background (`syncInBackground`, one claim on `sync_claimed_at`) after a statement hits a vanished
-table; `crm/drift.ts` refuses a table or column already known missing before any statement.
-Listing objects resyncs sources over five minutes stale. Hiding an object only declutters the
-sidebar, home and command menu.
+The record service opens sources with `openSource` (`crm/sources.ts`); `crm/drift.ts` refuses a
+table or column already known missing before any statement. A sync runs after the response
+(`syncSoon`) for a source listed over five minutes stale, or after a call that found a table or
+column changed (`resyncAfterRefusal`, at `requireWorkspace`). Its claim on `sync_claimed_at` is
+taken before that answer and is its version: `objects.list` says `syncing` while one is live, and
+a sync commits its tables only while no sync claimed after it has (`syncUnderClaim`). Hiding an object
+only declutters the sidebar, home and command menu.
 
 ## The record service
 
@@ -225,20 +233,24 @@ and each answers what it changed, for undo.
 
 ## Plugins
 
-**Bundled.** Twelve, compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
-core-fields, core-views, core-record, core-home, core-nav, postgres-source, crm-starter, kanban,
-copilot, ai-enrich, web-search, copilot-instructions. core-views is only a manifest; its table and
-chart bind in `apps/web/src/plugins/core-views.tsx`. A plugin (`plugins/<id>/src`) is a manifest
-and a server entry, an app entry or both, each added beside the others in `bundled-plugins`
-(`manifests.ts`, `server.ts`, `app.ts`):
+**Bundled.** Eleven, compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
+core-views, core-record, core-home, core-nav, postgres-source, crm-starter, kanban, copilot,
+ai-enrich, web-search, copilot-instructions. core-views is only a manifest; its table and chart
+bind in `apps/web/src/plugins/core-views.tsx`. Field types aren't a plugin: a closed set keyed by
+`CORE_ATTRIBUTE_TYPES`, held in `plugins/core-fields` (a library under the plugin boundary, with
+no manifest) and read by the host directly (`@repo/bundled-plugins/field-types`,
+`CORE_FIELD_BINDINGS`). Any other plugin
+(`plugins/<id>/src`) is a manifest and a server entry, an app entry or both, each added beside the
+others in `bundled-plugins` (`manifests.ts`, `server.ts`, `app.ts`):
 
 - `manifest.ts`, client-safe data: id, tier (`core` always on, `default` on until an admin turns
-  it off), settings, `requiresAi`, and `contributes`: field types, view types, panels, connection
-  forms, samples.
-- `server.ts` (`definePluginServer`): bindings for field types and samples, actions and
-  instructions. One rule, `actionOfferProblem` (`@repo/contract/plugin/action-offer`), says
-  where an action is offered and runs. Code gets a `PluginContext`: `records.list`, the service
-  held to its procedure's access (`crm/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
+  it off), settings, `requiresAi`, and `contributes`: view types, panels, connection forms,
+  samples.
+- `server.ts` (`definePluginServer`): data typed against the manifest: a binding for each
+  declared sample (a missing or extra one doesn't compile), actions keyed by id, and instructions.
+  One rule, `actionOfferProblem` (`@repo/contract/plugin/action-offer`), says where an action
+  is offered and runs. Code gets a `PluginContext`: `records.list`, the service held to its
+  procedure's access (`crm/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
 - `app.tsx` (`definePluginApp`): a binding for every UI contribution, or it doesn't compile.
 
 The runtime is `packages/service/src/plugins`: `registry.ts` validates them once, `runtime.ts`
@@ -284,7 +296,7 @@ the deployment's OIDC token on Vercel, `AI_GATEWAY_API_KEY` elsewhere.
 In `packages/service/src/agent`:
 
 - `platform.ts` is the only module importing eve's client; every call carries a token minted for
-  it alone (`eve-token.ts`, better-auth's jwt plugin, 5 minutes) that `eve-admission.ts` admits
+  it alone (`eve-token.ts`, HS256 under a key derived from the auth secret, 5 minutes) that `eve-admission.ts` admits
   only for its own session. Tests swap in `packages/service/src/testing/fake-agent-platform.ts`;
   `next dev` with `AGENT_MOCK_MODEL=true` runs eve's mock model.
 - **Sessions.** A copilot thread or a job is an `agent_session` row and one eve session at a time.
@@ -307,14 +319,14 @@ In `packages/service/src/agent`:
   `session-state.ts`, the only writer of its status; `phaseOf` reads a row as starting, working,
   finished or retired (tombstoned). The agent cron (`cron.ts`, every 15 minutes) ends a job's eve
   session once its turn settled, retires stuck starts, purges failed deletes, clears old thread
-  history and expires approvals. `retire.ts` tombstones a row, then ends its eve session after the
+  history and deletes approvals older than the days activity values are kept. `retire.ts` tombstones a row, then ends its eve session after the
   response. A finished job is released (eve session ended, row kept); a deleted workspace's
   sessions go first.
 - **Approvals.** An irreversible call by an API key, a connected app or an agent session becomes a
   sealed, hashed `pending_approval` row and a `PENDING_APPROVAL` error (`approval-requests.ts`). An
   owner or admin approves it in the app (`approvals.ts`), which replays exactly that input as the
   asker through the feature routers; only the asker reads the result. `approval-state.ts` reads a
-  row as one status: pending, expired, rejected, or approved with its run (running, succeeded,
+  row as one status: pending, expired (by its date, never stored), rejected, or approved with its run (running, succeeded,
   failed or unknown). A card names what a call hits when it's asked (a record delete's records by
   label, sealed like the input) and what its run came to (`approval-describers.ts`), and offers
   approve only while the asker can still act. Approving with `always` also writes an
@@ -326,21 +338,26 @@ In `packages/service/src/agent`:
   an admin revokes one (`approvals.revokeAllowance`); a thread's end with it.
 
 **MCP** (`mcp/server.ts`) lists the tools the credential's role and scope allow
-(`agent-tools/registry.ts`), with instructions written for it (`mcp/instructions.ts`). A call runs
-through the app router as the credential (`agent-tools/call.ts`), as on `/api/v1`, and ends ran,
-held or failed; a presenter per namespace (`agent-tools/presenters`) shapes the result for a model.
-`agent-tools/agent-surface.test.ts` holds the tool list to a token budget. When a tool call ends,
-the copilot (`plugins/copilot/src/copilot-writes.ts`) passes it to `useHost().applyAgentCalls`
-(`apps/web/src/orpc/agent-calls.ts`), which invalidates what its procedure declares.
+(`agent-tools/registry.ts`), with instructions generated for it (`mcp/instructions.ts`): the guide
+to the tools, then the workspace's notes. The copilot's session context ends with the same text;
+`apps/web/agent/instructions.md` holds only what is the copilot's own. A call runs through the app
+router as the credential (`agent-tools/call.ts`), as on `/api/v1`, and ends ran, held or failed; a
+presenter per namespace (`agent-tools/presenters`) shapes the result for a model.
+`agent-tools/agent-surface.test.ts` holds the tool list and both texts to token budgets. When a
+tool call ends, the copilot (`plugins/copilot/src/copilot-writes.ts`) passes it to
+`useHost().applyAgentCalls` (`apps/web/src/orpc/agent-calls.ts`), which invalidates what its
+procedure declares.
 
 ## The web app
 
 Paths here are in `apps/web/src`. Workspace pages sit under the slug, `app/(app)/[workspace]`:
-home (a workspace without sources sends whoever may connect one to `settings/data-sources`), `objects/[slug]`
-(a table, board or chart view), `objects/[slug]/[recordId]`, `sql` (the console: CodeMirror, loaded with `next/dynamic`), and
-`settings/*` (AI holds the agents' model, API keys, connected apps and approvals). Each page gates itself with
-`requireMember`. `app/(auth)` has sign-in, invitations and OAuth consent, `app/(operator)` the
-operator's waitlist; `lib/agent` serves the site to agents (Markdown, `llms.txt`, JSON-LD).
+home (a workspace without sources sends whoever may connect one to `settings/data-sources`),
+`objects/[slug]` (a table, board or chart view), `objects/[slug]/[recordId]`, `sql` (the console:
+CodeMirror, loaded with `next/dynamic`), and `settings/*` (AI holds the agents' model, API keys,
+connected apps and approvals). Each page gates itself with `requireMember`. `app/(auth)` has
+sign-in, invitations and OAuth consent, `app/(operator)` the operator's waitlist; `lib/agent`
+serves the site to agents (Markdown, `llms.txt`, JSON-LD). About, contact, privacy and terms are
+Markdown in `apps/web/content/pages`, through the docs' fumadocs-mdx pipeline.
 
 **The cache.** Server components prefetch through the router in-process (`orpc/server.tsx`,
 `orpc/hydrate-queries.tsx`); the browser reads with TanStack Query and oRPC's utils
@@ -349,7 +366,8 @@ applies a mutation's declared `invalidates` once it settles, failed or not, and 
 until its reads land. A mutation's options hold only its own (navigation, a toast, optimistic
 record values through `optimisticWrites`, `components/records/optimistic-writes.ts`, their read in
 `meta.updated`); a failure is a toast unless `meta.errorToast` is false. A refusal saying a table
-changed, or that a schema change ran, reads objects again.
+changed, or that a schema change ran, reads objects again; while `objects.list` says a table sync
+is under way it is read every two seconds, and everything else of the objects once it lands.
 
 **The database client.** The grid is `@repo/datagrid` (`components/records`); a reference links to
 the record's page, which the `@peek` intercepting route shows in a sheet over the page, Back and
@@ -371,7 +389,8 @@ one per workspace, kept after the workspace connects its own; nothing rebuilds i
 
 ## Tests and checks
 
-- `pnpm verify`: typecheck, lint (every rule an error), format, and `node:test` in every package.
+- `pnpm verify`: typecheck, lint (every rule an error), format, knip (nothing exported, listed
+  or kept that nothing uses), and `node:test` in every package.
 - Suites needing Postgres skip without `TEST_POSTGRES_URL` (`testing/db-suite.ts`); connected
   sources use `TEST_DATASOURCE_URL`, sample suites `SAMPLE_DATABASE_URL`. Fixtures are in
   `testing/`: a throwaway workspace with the Sales tables (`testing/workspace-fixture.ts`), the

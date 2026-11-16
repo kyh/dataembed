@@ -26,7 +26,7 @@ import { CopilotMarkdown } from "./copilot-markdown";
 import { PersonMessage } from "./person-message";
 import { CallBlock } from "./thread-items";
 import { hasText, threadPhase } from "./thread-state";
-import type { Outbox, ThreadItem, ThreadPhase, ToolCall } from "./thread-state";
+import type { Outgoing, SentMessage, ThreadItem, ThreadPhase, ToolCall } from "./thread-state";
 import { useThread } from "./use-thread";
 
 type MessageItem = Extract<ThreadItem, { kind: "message" }>;
@@ -148,37 +148,50 @@ const composerStatus = (phase: ThreadPhase, sending: boolean, stop: () => void):
   }
 };
 
-/** `onResend` only while the composer would take a message. */
-const OutboxBubble = ({ onResend, outbox }: { onResend: (() => void) | null; outbox: Outbox }) => {
-  switch (outbox.kind) {
-    case "empty": {
-      return null;
-    }
+/**
+ * A message the stream hasn't shown yet: dim while on its way, then as it will read once the
+ * stream shows it. `onResend` only while the composer would take one.
+ */
+const OutgoingBubble = ({
+  onResend,
+  outgoing,
+}: {
+  onResend: (() => void) | null;
+  outgoing: Outgoing;
+}) => {
+  switch (outgoing.kind) {
     case "sending": {
-      return <PersonMessage className="opacity-60">{outbox.text}</PersonMessage>;
+      return <PersonMessage className="opacity-60">{outgoing.text}</PersonMessage>;
+    }
+    case "accepted": {
+      return <PersonMessage>{outgoing.text}</PersonMessage>;
     }
     case "failed": {
       return (
         <>
-          <PersonMessage>{outbox.text}</PersonMessage>
-          <CopilotError message={outbox.message} onRetry={onResend ?? undefined} />
+          <PersonMessage>{outgoing.text}</PersonMessage>
+          <CopilotError message={outgoing.message} onRetry={onResend ?? undefined} />
         </>
       );
     }
     default: {
-      throw outbox satisfies never;
+      throw outgoing satisfies never;
     }
   }
 };
 
 interface ThreadConversationProps {
   composerRef: Ref<HTMLTextAreaElement>;
+  /** The message the thread was just started with, or null for one opened later. */
+  first: SentMessage | null;
   onNew: () => void;
+  /** The person sent a message here, a new one or a failed one again. */
+  onSend: () => void;
   thread: AgentThread;
 }
 
-const Conversation = ({ composerRef, onNew, thread }: ThreadConversationProps) => {
-  const { resend, retry, send, sending, state, stop } = useThread(thread.id);
+const Conversation = ({ composerRef, first, onNew, onSend, thread }: ThreadConversationProps) => {
+  const { resend, retry, send, sending, state, stop } = useThread(thread.id, first);
   const { scrollToEnd } = useMessageScroller();
   const phase = threadPhase(state);
   const status = composerStatus(phase, sending, stop);
@@ -187,10 +200,12 @@ const Conversation = ({ composerRef, onNew, thread }: ThreadConversationProps) =
   const sendMessage = (message: string, context: JsonObject) => {
     scrollToEnd();
     send(message, context);
+    onSend();
   };
-  const resendMessage = () => {
+  const resendMessage = (failed: Extract<Outgoing, { kind: "failed" }>) => {
     scrollToEnd();
-    resend();
+    resend(failed);
+    onSend();
   };
 
   return (
@@ -217,10 +232,17 @@ const Conversation = ({ composerRef, onNew, thread }: ThreadConversationProps) =
                 </MessageScrollerItem>
               );
             })}
-            <OutboxBubble
-              outbox={state.outbox}
-              onResend={acceptsSend(status) ? resendMessage : null}
-            />
+            {state.outbox.map((outgoing) => (
+              <OutgoingBubble
+                key={outgoing.key}
+                outgoing={outgoing}
+                onResend={
+                  outgoing.kind === "failed" && acceptsSend(status)
+                    ? () => resendMessage(outgoing)
+                    : null
+                }
+              />
+            ))}
             <PhaseFooter phase={phase} onNew={onNew} onRetry={retry} />
           </MessageScrollerContent>
         </MessageScrollerViewport>

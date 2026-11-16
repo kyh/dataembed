@@ -3,7 +3,7 @@ import { z } from "zod";
 import { filterVariantSchema } from "../crm/attribute-schema";
 import { filterOperatorSchema } from "../crm/filter-schema";
 import { objectRefSchema } from "../crm/ref-schema";
-import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
+import { jsonObjectSchema } from "../crm/value-schema";
 import { viewTypeStateSchema } from "../crm/view-schema";
 import { accessModeSchema, sourceHealthSchema } from "../data-source/data-source-schema";
 import { WRITE_REFUSAL_REASONS } from "../object/object-schema";
@@ -18,13 +18,12 @@ export type DescribeWorkspaceInput = z.infer<typeof describeWorkspaceInput>;
 
 const describedFilterSchema = z.enum([...filterVariantSchema.options, "reference"]);
 
-const shortenedPartSchema = z.enum(["aiPrompt", "config", "description", "options"]);
+const shortenedPartSchema = z.enum(["aiPrompt", "description", "options"]);
 export type ShortenedPart = z.infer<typeof shortenedPartSchema>;
 
 const describedAttributeSchema = z.object({
   aiPrompt: z.string().optional(),
   column: z.string(),
-  config: jsonValueSchema.optional(),
   /** A key column, or one the database lets dataembed insert but not update. */
   createOnly: z.literal(true).optional(),
   currency: z.string().optional(),

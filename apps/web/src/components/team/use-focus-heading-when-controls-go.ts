@@ -13,6 +13,7 @@ const focusDropped = () =>
 /** Controls that go with the viewer's role would drop focus on the body: it goes to the heading. */
 export const useFocusHeadingWhenControlsGo = (headingRef: HeadingRef, hasControls: boolean) => {
   const had = useRef(hasControls);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus, which would drop to the body: the controls go when any read says the viewer's role changed, a background one included, so no handler is there to move it
   useEffect(() => {
     if (had.current && !hasControls && focusDropped()) {
       headingRef.current?.focus();
@@ -25,7 +26,7 @@ export const useFocusHeadingWhenControlsGo = (headingRef: HeadingRef, hasControl
  * For a control that went though the viewer may still manage the page. Waits a task first:
  * react-query hands the new data over on the next one, and React renders it before that ends.
  */
-export const focusHeadingIfDropped = async (headingRef: HeadingRef) => {
+const focusHeadingIfDropped = async (headingRef: HeadingRef) => {
   // oxlint-disable-next-line promise/avoid-new -- a timer, which has no promise form in the browser
   await new Promise((resolve) => {
     setTimeout(resolve, 0);

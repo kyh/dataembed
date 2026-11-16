@@ -150,7 +150,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Tests connection details before saving them; nothing is stored. It answers the server and any warnings (an overprivileged user, writes asked of a read-only server or replica, schema_write asked of a user that can't create in the schemas); failures say why (auth, tls, unreachable, timeout, …). data_sources_test tests a saved one.",
+          "Tests connection details before saving them; nothing is stored. It answers the server and any warnings (an overprivileged user, writes asked of a replica, schema_write asked of a user that can't create in the schemas); failures say why (auth, tls, unreachable, timeout, …). data_sources_test tests a saved one.",
         summary: "Test connection details",
       }),
       access({

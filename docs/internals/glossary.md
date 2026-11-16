@@ -1,4 +1,4 @@
-# Dataembed
+# Glossary
 
 An AI-native CRM that is a client for a team's own Postgres database: it shows and edits their
 tables as they are, and keeps only its own configuration and an activity log.

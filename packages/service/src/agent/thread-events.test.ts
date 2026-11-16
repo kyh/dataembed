@@ -62,6 +62,23 @@ describe("a thread's events as the panel sees them", () => {
     assert.equal(comparePositions(at, { ...at }), 0);
   });
 
+  test("a message no turn read says so, under the id it would have shown with", () => {
+    for (const outcome of ["ignored", "refused", "failed"] as const) {
+      assert.deepEqual(
+        shown({ data: { deliveryId: "dlv_2", outcome }, type: "delivery.settled" }),
+        { id: "2.7.1", kind: "messageUnread", messageId: "2:dlv_2" },
+        outcome,
+      );
+    }
+    for (const outcome of ["handled", "applied", "awaiting-input"] as const) {
+      assert.equal(
+        shown({ data: { deliveryId: "dlv_2", outcome }, type: "delivery.settled" }),
+        null,
+        outcome,
+      );
+    }
+  });
+
   test("messages carry their eve session's number, since eve's ids repeat across sessions", () => {
     assert.deepEqual(
       shown({
@@ -148,9 +165,9 @@ describe("a thread's events as the panel sees them", () => {
     }
   });
 
-  test("a held call reads as the approval it waits as; other results as a summary", () => {
+  test("a dataembed call's result is its outcome: done, failed or held, never read out of its words", () => {
     const approvalId = "0b8e9c0a-6a43-4f0e-9d0f-2f6f2c1b7e11";
-    const { text: held } = outcomeOfError(
+    const held = outcomeOfError(
       toolNameOf(["objects", "delete"]),
       new ORPCError(PENDING_APPROVAL, {
         data: {
@@ -162,38 +179,61 @@ describe("a thread's events as the panel sees them", () => {
         },
       }),
     );
-    assert.deepEqual(
-      shown(settled({ error: { code: "tool_failed", message: held }, outcome: "failed" })),
-      {
-        approvalId,
-        id: "2.7.1",
-        kind: "approvalPending",
-        toolUseId: "2:call_1",
-      },
-    );
+    const result = { id: "2.7.1", kind: "toolResult", toolUseId: "2:call_1" };
     assert.deepEqual(shown(settled({ outcome: "completed", output: held })), {
-      id: "2.7.1",
-      isError: false,
-      kind: "toolResult",
-      summary: held,
-      toolUseId: "2:call_1",
+      ...result,
+      approvalId,
+      outcome: "held",
     });
+    assert.deepEqual(
+      shown(settled({ outcome: "completed", output: { kind: "ran", text: '{"rows":3}' } })),
+      { ...result, outcome: "done", summary: '{"rows":3}' },
+    );
+    assert.deepEqual(
+      shown(settled({ outcome: "completed", output: { kind: "failed", text: "No such object." } })),
+      { ...result, outcome: "failed", summary: "No such object." },
+    );
+    // A held call's words alone are no approval: an eve tool may print them, or a tool throw them.
+    assert.deepEqual(shown(settled({ outcome: "completed", output: held.text })), {
+      ...result,
+      outcome: "done",
+      summary: held.text,
+    });
+    assert.deepEqual(
+      shown(settled({ error: { code: "tool_failed", message: held.text }, outcome: "failed" })),
+      { ...result, outcome: "failed", summary: held.text },
+    );
+  });
+
+  test("an eve tool's result is what it answered, or why it failed", () => {
+    const result = { id: "2.7.1", kind: "toolResult", toolUseId: "2:call_1" };
     assert.deepEqual(shown(settled({ outcome: "completed", output: { rows: 3 } })), {
-      id: "2.7.1",
-      isError: false,
-      kind: "toolResult",
+      ...result,
+      outcome: "done",
       summary: '{"rows":3}',
-      toolUseId: "2:call_1",
     });
     assert.deepEqual(shown(settled({ outcome: "rejected", reason: "Not allowed" })), {
-      id: "2.7.1",
-      isError: true,
-      kind: "toolResult",
+      ...result,
+      outcome: "failed",
       summary: "Not allowed",
-      toolUseId: "2:call_1",
     });
     const long = shown(settled({ outcome: "completed", output: "x".repeat(10_000) }));
-    assert.ok(long?.kind === "toolResult" && long.summary.length <= 2000);
+    assert.ok(long?.kind === "toolResult" && long.outcome === "done");
+    assert.ok(long.summary.length <= 2000);
+  });
+
+  test("a call its turn stopped, or a retry replaced, is stopped, not failed", () => {
+    const stopped: Omit<CallSettledData, "callId">[] = [
+      { outcome: "interrupted", reason: "turn-cancelled" },
+      { outcome: "abandoned" },
+    ];
+    for (const data of stopped) {
+      assert.deepEqual(
+        shown(settled(data)),
+        { id: "2.7.1", kind: "toolResult", outcome: "stopped", toolUseId: "2:call_1" },
+        data.outcome,
+      );
+    }
   });
 
   test("a turn runs, then rests and says why; a model failure says whether it is retried", () => {

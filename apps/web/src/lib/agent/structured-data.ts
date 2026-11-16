@@ -100,8 +100,10 @@ export const HOME_GRAPH = {
 } satisfies Graph;
 
 interface ProsePageInput {
+  title: string;
+  description: string;
   url: string;
-  data: { title: string; description: string; schemaType: WebPage["@type"] };
+  schemaType: WebPage["@type"];
 }
 
 export const buildProsePageGraph = (page: ProsePageInput) => {
@@ -112,12 +114,12 @@ export const buildProsePageGraph = (page: ProsePageInput) => {
       ORGANIZATION,
       {
         "@id": `${url}#webpage`,
-        "@type": page.data.schemaType,
+        "@type": page.schemaType,
         about: { "@id": ORGANIZATION_ID },
-        description: page.data.description,
+        description: page.description,
         inLanguage: "en-US",
         isPartOf: { "@id": WEBSITE_ID },
-        name: page.data.title,
+        name: page.title,
         url,
       } satisfies WebPage,
     ],

@@ -15,8 +15,6 @@ import { sessionPluginOff } from "./session-principal";
 import { markStarted } from "./session-state";
 
 export interface SessionLaunch {
-  /** What the session is and whom it acts for; the date follows. */
-  context: readonly string[];
   message: string;
   pageContext?: JsonObject;
   principal: AgentSessionPrincipal;
@@ -40,27 +38,27 @@ const createEveSession = async (
   }
 };
 
-/** Answers the row as it started: running, or finished when a cancel or its turn came first. */
+/**
+ * Answers the row as it started (running, or finished when a cancel or its turn came first) and
+ * the delivery its first message is.
+ */
 export const launchSession = async (
   runtime: AgentRuntime,
   workspace: WorkspaceContext,
-  { context, message, pageContext, principal, values }: SessionLaunch,
+  { message, pageContext, principal, values }: SessionLaunch,
 ) => {
   const { organizationId } = workspace;
   const pluginOff = await sessionPluginOff(organizationId, values.kind);
   if (pluginOff !== null) {
     throw preconditionFailed(pluginOff);
   }
-  const system = [
-    ...context,
-    `Today is ${new Date().toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`,
-  ].join("\n\n");
   const [row] = await db
     .insert(agentSession)
-    .values({ ...values, context: system, organizationId, principal, userId: principal.userId })
+    .values({ ...values, organizationId, principal, userId: principal.userId })
     .returning();
   if (!row) {
     throw new Error("The agent session wasn't created.");
   }
-  return markStarted(runtime, row, await createEveSession(runtime, row, message, pageContext));
+  const { deliveryId, sessionId } = await createEveSession(runtime, row, message, pageContext);
+  return { deliveryId, row: await markStarted(runtime, row, sessionId) };
 };

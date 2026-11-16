@@ -398,15 +398,15 @@ const arrangeViews = async (owner: Agent, other: Agent, object: string) => {
 const buildSchema = async (owner: Agent, other: Agent): Promise<MadeSchema> => {
   const object = "projects";
   await callOk(owner, "objects_list");
-  await callOk(owner, "objects_update", { labelAttribute: "Name", object });
+  await callOk(owner, "objects_update", { labelAttribute: "name", object });
   await callOk(owner, "attributes_update", {
-    attribute: "Headcount",
+    attribute: "headcount",
     config: { ai: { prompt: "How many people work at {{name}}?" } },
     object,
   });
   // A config patch: the AI prompt changes, the type stays.
   await callOk(owner, "attributes_update", {
-    attribute: "Headcount",
+    attribute: "headcount",
     config: { ai: { prompt: "How many employees does {{name}} have?" } },
     object,
   });

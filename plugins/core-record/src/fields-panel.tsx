@@ -3,9 +3,8 @@
 import { useMemo } from "react";
 import { Icon } from "@repo/ui/components/icon";
 
-import { referenceLabelOf } from "@repo/contract/record/record-schema";
 import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
-import { FieldInput, Link, useHost, useObjects } from "@repo/plugin-sdk/app";
+import { FieldInput, Link, useHost, useObjects, useReferenceLabels } from "@repo/plugin-sdk/app";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 
@@ -19,13 +18,14 @@ export const FieldsPanel = ({
   const { attributes, object, record, recordId, referenceLabels, save } = context;
   const host = useHost();
   const objects = useObjects();
+  const references = useReferenceLabels(referenceLabels);
   const fieldContext = useMemo<FieldValueContext>(
     () => ({
-      labelOf: (targetObjectId, id) => referenceLabelOf(referenceLabels, targetObjectId, id),
+      ...references,
       object,
       objects: new Map(objects.map((candidate) => [candidate.id, candidate])),
     }),
-    [object, objects, referenceLabels],
+    [object, objects, references],
   );
   return (
     <div className="flex flex-col gap-4">
@@ -45,7 +45,7 @@ export const FieldsPanel = ({
                 context={fieldContext}
                 recordId={recordId}
                 value={record.values[attribute.id]}
-                onCommit={(value, label) => save(attribute, value, label)}
+                onCommit={(value) => save(attribute, value)}
               />
             </dd>
           </div>

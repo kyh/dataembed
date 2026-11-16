@@ -1,7 +1,6 @@
+import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 import type { FieldTypeAppBinding } from "@repo/plugin-sdk/contributions/field-type-app";
-import type { LocalIdsOf } from "@repo/plugin-sdk/manifest";
 
-import type { manifest } from "../manifest";
 import {
   CurrencyConfig,
   RatingConfig,
@@ -106,4 +105,4 @@ export const CORE_FIELD_BINDINGS = {
     grid: { builtin: timestampCell, defaultWidth: 180 },
   },
   url: { Editor: inlineEditor("url"), grid: { builtin: urlCell, defaultWidth: 180 } },
-} satisfies { readonly [I in LocalIdsOf<typeof manifest, "fieldTypes">]: FieldTypeAppBinding };
+} satisfies Record<AttributeType, FieldTypeAppBinding>;

@@ -2,13 +2,12 @@
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { SelectOption } from "@repo/contract/crm/attribute-schema";
 import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Locator, Page } from "playwright";
 import { z } from "zod";
 
-import type { Person } from "../mcp-e2e/people";
-import { rpcOk } from "../mcp-e2e/people";
+import { api } from "../mcp-e2e/people";
 import {
   createScratchDatabase,
   dropScratchDatabase,
@@ -34,18 +33,6 @@ const CLIPBOARD = ["clipboard-read", "clipboard-write"];
 const EVERY_COLUMN = { height: 800, width: 3200 };
 /** What leaving a field gets to save before a check reads what is stored. */
 const LEFT_MS = 400;
-
-const objectOf = z.object({
-  attributes: z.array(z.object({ id: z.string(), label: z.string(), slug: z.string() })),
-  object: z.object({ id: z.string() }),
-});
-
-const recordValuesOf = z.object({ id: z.string(), values: z.record(z.string(), z.unknown()) });
-const rowsOf = z.object({ rows: z.array(recordValuesOf) });
-const recordOf = z.object({ record: recordValuesOf });
-
-const objectBySlug = (person: Person, slug: string, object: string) =>
-  rpcOk(person, "objects/get", { object }, objectOf, slug);
 
 const fieldRow = (page: Page, label: string): Locator =>
   page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
@@ -104,7 +91,10 @@ export const fieldEditor: Check = {
     await gone(sheet);
     await shown(toast(page, "Revenue saved").getByRole("button", { exact: true, name: "Undo" }));
 
-    const { attributes } = await objectBySlug(run.owner, slug, "companies");
+    const { attributes } = await api(run.owner).objects.get({
+      object: "companies",
+      workspace: slug,
+    });
     const idOf = (label: string) => {
       const attribute = attributes.find((candidate) => candidate.label === label);
       assert.ok(attribute, `${label} exists`);
@@ -159,13 +149,11 @@ export const fieldEditor: Check = {
     await visit(run, page, `/${slug}/objects/companies/${globex}`);
 
     const storedRevenue = async () => {
-      const { record } = await rpcOk(
-        run.owner,
-        "records/get",
-        { object: "companies", recordId: globex },
-        recordOf,
-        slug,
-      );
+      const { record } = await api(run.owner).records.get({
+        object: "companies",
+        recordId: globex,
+        workspace: slug,
+      });
       return record.values[idOf("Revenue")];
     };
     const savedRevenue = await storedRevenue();
@@ -207,53 +195,57 @@ const fieldWorkspace = async (run: Run, name: string) => {
   const person = run.member;
   const workspace = await ownWorkspace(run, name, person);
   const { slug } = workspace;
-  const call = <T>(procedure: string, input: JsonObject, output: z.ZodType<T>) =>
-    rpcOk(person, procedure, input, output, slug);
+  const client = api(person);
   const sample = (sql: string) => changeSample(person, workspace, sql);
   /** Adds a column (`definition`, as ADD COLUMN takes it) to a table; returns its field's id. */
   const addField = async (table: string, definition: string) => {
     await sample(`ALTER TABLE ${table} ADD COLUMN ${definition}`);
     const [column = ""] = definition.split(" ");
-    const { attributes } = await call("objects/get", { object: table }, objectOf);
+    const { attributes } = await client.objects.get({ object: table, workspace: slug });
     const field = attributes.find((attribute) => attribute.slug === column);
     assert.ok(field, `${table}.${column} is a field`);
     return field.id;
   };
   const rowsIn = async (object: string) => {
-    const { rows } = await call("records/list", { object }, rowsOf);
+    const { rows } = await client.records.list({ object, workspace: slug });
     return rows;
   };
-  return { addField, call, person, rowsIn, sample, slug };
+  return { addField, client, person, rowsIn, sample, slug };
 };
 
 /** Whether an input holds what it can't read as a value: its own value then reads as empty. */
 const isPartTyped = (input: Locator) =>
   input.evaluate((element) => element instanceof HTMLInputElement && element.validity.badInput);
 
-const option = (value: string) => ({ color: "blue", label: value.toUpperCase(), value });
+const option = (value: string): SelectOption => ({
+  color: "blue",
+  label: value.toUpperCase(),
+  value,
+});
 
 const UNFINISHED_DATE = "Close date: finish the date or clear it";
 
 export const partTypedDate: Check = {
   id: 20,
   run: async (run) => {
-    const { addField, call, person, rowsIn, slug } = await fieldWorkspace(run, "Dates");
+    const { addField, client, person, rowsIn, slug } = await fieldWorkspace(run, "Dates");
     const closeDate = await addField("companies", "close_date date");
     const metAt = await addField("companies", "met_at timestamptz");
     const [company] = await rowsIn("companies");
     assert.ok(company, "the sample's companies");
     const recordId = company.id;
-    await call(
-      "records/update",
-      {
+    await client.records.update({
+      object: "companies",
+      recordId,
+      values: { [closeDate]: "2025-01-31", [metAt]: "2025-01-31T09:30:00.000Z" },
+      workspace: slug,
+    });
+    const stored = async (attribute: string) => {
+      const { record } = await client.records.get({
         object: "companies",
         recordId,
-        values: { [closeDate]: "2025-01-31", [metAt]: "2025-01-31T09:30:00.000Z" },
-      },
-      z.unknown(),
-    );
-    const stored = async (attribute: string) => {
-      const { record } = await call("records/get", { object: "companies", recordId }, recordOf);
+        workspace: slug,
+      });
       return record.values[attribute] ?? null;
     };
     const { page } = await open(run, person, `/${slug}/objects/companies/${recordId}`);
@@ -336,16 +328,17 @@ export const partTypedDate: Check = {
 export const multiSelectWithRemovedOption: Check = {
   id: 21,
   run: async (run) => {
-    const { addField, call, person, rowsIn, sample, slug } = await fieldWorkspace(
+    const { addField, client, person, rowsIn, sample, slug } = await fieldWorkspace(
       run,
       "Multi-select",
     );
     const tags = await addField("companies", "tags text[]");
-    await call(
-      "attributes/update",
-      { attribute: tags, config: { options: ["a", "b"].map(option) }, object: "companies" },
-      z.unknown(),
-    );
+    await client.attributes.update({
+      attribute: tags,
+      config: { options: ["a", "b"].map(option) },
+      object: "companies",
+      workspace: slug,
+    });
     const [first, second, third] = await rowsIn("companies");
     assert.ok(first && second && third, "the sample's first three companies");
     // Rows written in the database itself hold a value the options lack.
@@ -353,7 +346,11 @@ export const multiSelectWithRemovedOption: Check = {
       `UPDATE companies SET tags = CASE WHEN id = '${third.id}' THEN '{c}'::text[] ELSE '{a,c}'::text[] END WHERE id IN ('${first.id}', '${second.id}', '${third.id}')`,
     );
     const stored = async (recordId: string) => {
-      const { record } = await call("records/get", { object: "companies", recordId }, recordOf);
+      const { record } = await client.records.get({
+        object: "companies",
+        recordId,
+        workspace: slug,
+      });
       return record.values[tags];
     };
 
@@ -395,34 +392,32 @@ export const multiSelectWithRemovedOption: Check = {
 export const relatedInViewersZone: Check = {
   id: 22,
   run: async (run) => {
-    const { addField, call, person, rowsIn, slug } = await fieldWorkspace(run, "Related zone");
-    const people = await call("objects/get", { object: "people" }, objectOf);
+    const { addField, client, person, rowsIn, slug } = await fieldWorkspace(run, "Related zone");
+    const people = await client.objects.get({ object: "people", workspace: slug });
     const metOn = await addField("people", "met_on timestamptz");
     const company = people.attributes.find((attribute) => attribute.slug === "company");
     assert.ok(company, "people link to companies");
     // A related table shows an object's first fields.
     for (const attribute of people.attributes) {
       if (["email", "job_title", "linkedin", "phone", "title"].includes(attribute.slug)) {
-        await call(
-          "attributes/update",
-          { attribute: attribute.id, isHidden: true, object: people.object.id },
-          z.unknown(),
-        );
+        await client.attributes.update({
+          attribute: attribute.id,
+          isHidden: true,
+          object: people.object.id,
+          workspace: slug,
+        });
       }
     }
     const linked = await rowsIn("people");
     const contact = linked.find((row) => row.values[company.id]);
     assert.ok(contact, "a person with a company");
     const companyId = z.string().parse(contact.values[company.id]);
-    await call(
-      "records/update",
-      {
-        object: "people",
-        recordId: contact.id,
-        values: { [metOn]: "2026-10-25T15:04:00.000Z" },
-      },
-      z.unknown(),
-    );
+    await client.records.update({
+      object: "people",
+      recordId: contact.id,
+      values: { [metOn]: "2026-10-25T15:04:00.000Z" },
+      workspace: slug,
+    });
 
     const { page } = await open(run, person, `/${slug}/objects/companies/${companyId}`, DESKTOP, {
       timezoneId: "Asia/Tokyo",
@@ -481,24 +476,21 @@ const cutCell = async (page: Page, cell: Locator) => {
 /** `next dev` only: production refuses TLS Off, the one way to a local Postgres. */
 const connectedNumbers = async (
   run: Run,
-  { call, person, slug }: Awaited<ReturnType<typeof fieldWorkspace>>,
+  { client, person, slug }: Awaited<ReturnType<typeof fieldWorkspace>>,
 ) => {
   await createScratchDatabase();
   if (!run.atEnd.includes(dropScratchDatabase)) {
     run.atEnd.push(dropScratchDatabase);
   }
-  await call(
-    "dataSources/create",
-    {
-      accessMode: "read_write",
-      connection: scratchConnection(),
-      name: "Measures",
-      schemas: [SCRATCH_SCHEMA],
-    },
-    z.unknown(),
-  );
+  await client.dataSources.create({
+    accessMode: "read_write",
+    connection: scratchConnection(),
+    name: "Measures",
+    schemas: [SCRATCH_SCHEMA],
+    workspace: slug,
+  });
   const object = "measures";
-  const { attributes } = await call("objects/get", { object }, objectOf);
+  const { attributes } = await client.objects.get({ object, workspace: slug });
   const column = (name: string) => {
     const attribute = attributes.find(({ slug: field }) => field === name);
     assert.ok(attribute, `${name} is a field`);
@@ -528,7 +520,7 @@ export const exactNumbers: Check = {
   id: 23,
   run: async (run) => {
     const workspace = await fieldWorkspace(run, "Numbers");
-    const { addField, call, person, rowsIn, sample, slug } = workspace;
+    const { addField, client, person, rowsIn, sample, slug } = workspace;
     const shares = await addField("companies", "shares numeric");
     const units = await addField("companies", "units numeric");
     const rate = await addField("companies", "rate numeric");
@@ -536,33 +528,36 @@ export const exactNumbers: Check = {
     const founded = await addField("companies", "founded date");
     // The sample's money column, as wide as the digits need.
     await sample("ALTER TABLE companies ALTER COLUMN annual_revenue TYPE numeric");
-    const { attribute: worthField } = await call(
-      "attributes/update",
-      { attribute: "annual_revenue", label: "Worth", object: "companies" },
-      z.object({ attribute: z.object({ id: z.string(), type: z.literal("currency") }) }),
-    );
+    const { attribute: worthField } = await client.attributes.update({
+      attribute: "annual_revenue",
+      label: "Worth",
+      object: "companies",
+      workspace: slug,
+    });
+    assert.equal(worthField.type, "currency", "the money column stays a currency");
     const worth = worthField.id;
     const [company] = await rowsIn("companies");
     assert.ok(company, "the sample's companies");
     const recordId = company.id;
-    await call(
-      "records/update",
-      {
+    await client.records.update({
+      object: "companies",
+      recordId,
+      values: {
+        [founded]: "2026-01-31",
+        [rate]: "-0.1234567890123456789",
+        [score]: LONG_DOUBLE,
+        [shares]: UNSAFE_INTEGER,
+        [units]: SAFE_16_DIGITS,
+        [worth]: "9007199254740993.129",
+      },
+      workspace: slug,
+    });
+    const stored = async (attribute: string) => {
+      const { record } = await client.records.get({
         object: "companies",
         recordId,
-        values: {
-          [founded]: "2026-01-31",
-          [rate]: "-0.1234567890123456789",
-          [score]: LONG_DOUBLE,
-          [shares]: UNSAFE_INTEGER,
-          [units]: SAFE_16_DIGITS,
-          [worth]: "9007199254740993.129",
-        },
-      },
-      z.unknown(),
-    );
-    const stored = async (attribute: string) => {
-      const { record } = await call("records/get", { object: "companies", recordId }, recordOf);
+        workspace: slug,
+      });
       return record.values[attribute] ?? null;
     };
 

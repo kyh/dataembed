@@ -15,7 +15,6 @@ import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { useReferenceLabels } from "@/components/records/records-context";
 import type { WriteInFlight } from "@/components/records/optimistic-writes";
 import { optimisticWrites, recordRow } from "@/components/records/optimistic-writes";
 import { orpc } from "@/orpc/client";
@@ -41,7 +40,6 @@ export const useRecordEditor = ({
     input: { object: object.id, recordId, workspace },
   });
   const query = useQuery(recordOptions);
-  const references = useReferenceLabels(query.data?.referenceLabels ?? NO_LABELS);
 
   const offerUndo = useUndo();
   const writes = optimisticWrites(queryClient, recordOptions.queryKey, recordRow);
@@ -75,14 +73,7 @@ export const useRecordEditor = ({
   );
 
   // Never rejects: option and reference editors ignore the answer.
-  const save = async (
-    attribute: Attribute,
-    value: JsonValue,
-    label?: string,
-  ): Promise<FieldSaveResult> => {
-    if (label !== undefined && attribute.config.reference) {
-      references.remember(attribute.config.reference.targetObjectId, String(value), label);
-    }
+  const save = async (attribute: Attribute, value: JsonValue): Promise<FieldSaveResult> => {
     try {
       await update.mutateAsync({
         object: object.id,
@@ -120,7 +111,7 @@ export const useRecordEditor = ({
     deleted,
     deleting: remove.isPending,
     record: readStateOf(query),
-    referenceLabels: references.labels,
+    referenceLabels: query.data?.referenceLabels ?? NO_LABELS,
     save,
   };
 };

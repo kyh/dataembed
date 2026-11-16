@@ -10,6 +10,7 @@
  */
 import assert from "node:assert/strict";
 
+import { ORPCError } from "@orpc/client";
 import type { Scope } from "@repo/contract/access";
 import { DEFAULT_KEY_SCOPE } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
@@ -23,9 +24,9 @@ import type { KeyAgent, McpLeg } from "./mcp-e2e/mcp-leg";
 import { checkToolLists, leaveAndDelete, runNegatives, runScenario } from "./mcp-e2e/mcp-leg";
 import { runOAuthLeg } from "./mcp-e2e/oauth-leg";
 import type { Person } from "./mcp-e2e/people";
-import { firstWorkspace, giveSample, join, rpc, rpcOk, signUp } from "./mcp-e2e/people";
+import { api, firstWorkspace, giveSample, join, signUp } from "./mcp-e2e/people";
 import { createScratchDatabase, dropScratchDatabase } from "./mcp-e2e/scratch-database";
-import { keyTokenOf, membershipOf, workspaceOf } from "./mcp-e2e/shapes";
+import { keyTokenOf } from "./mcp-e2e/shapes";
 
 const origin = process.env.MCP_E2E_ORIGIN ?? "http://localhost:3000";
 
@@ -42,7 +43,7 @@ const makeKey = async (
   workspace: string,
   era: Era = "modern",
 ): Promise<KeyAgent> => {
-  const made = await rpcOk(creator, "apiKeys/create", { name, scope }, keyTokenOf, workspace);
+  const made = keyTokenOf.parse(await api(creator).apiKeys.create({ name, scope, workspace }));
   return {
     agent: await connectAgent(origin, name, { bearer: made.token }, era),
     id: made.apiKey.id,
@@ -66,30 +67,24 @@ try {
   const spare = await signUp(origin, emailOf("spare"), "Sam Spare");
   const first = await firstWorkspace(owner);
   const workspace = { id: first.id, name: `E2E ${run}`, slug: first.slug };
-  await rpcOk(owner, "workspace/rename", { name: workspace.name }, workspaceOf, workspace.slug);
+  await api(owner).workspace.rename({ name: workspace.name, workspace: workspace.slug });
   await giveSample(owner, workspace.slug);
   await join(owner, admin, workspace.slug, "admin");
   for (const person of [member, spare]) {
     await join(owner, person, workspace.slug);
   }
-  const created = await rpcOk(
-    owner,
-    "workspace/create",
-    { name: `E2E ${run} (second)` },
-    membershipOf,
-  );
-  const second = created.workspace;
+  const { workspace: second } = await api(owner).workspace.create({
+    name: `E2E ${run} (second)`,
+  });
 
   step("Make the keys");
   const ownerKey = await makeKey(owner, "owner", "K_owner", "admin", workspace.slug);
   keys.push(ownerKey);
-  const tooMuch = await rpc(
-    member,
-    "apiKeys/create",
-    { name: "K_member", scope: "admin" },
-    workspace.slug,
+  await assert.rejects(
+    api(member).apiKeys.create({ name: "K_member", scope: "admin", workspace: workspace.slug }),
+    (error) => error instanceof ORPCError && error.code === "FORBIDDEN",
+    "a member can't make keys",
   );
-  assert.equal(tooMuch.status, 403, "a member can't make keys");
   const adminKey = await makeKey(admin, "admin", "K_admin", "admin", workspace.slug);
   const issuerKey = await makeKey(owner, "owner", "K_issuer", "admin", workspace.slug);
   const defaultKey = await makeKey(

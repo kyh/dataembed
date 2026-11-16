@@ -1,7 +1,9 @@
 // Holds to `AgentPlatform`'s contract as eve documents it, so a test against it holds for the real
-// one: a create is keyed by its operationId, so a retry answers the same session; a recorded line and
+// one: a create is keyed by its operationId, so a retry answers the same session and delivery; a
+// message is answered with the delivery id its turn records it as consumed under; a recorded line and
 // its facts never move, and a progress record takes a line of its own; a stream reads from its start
-// line and, following, waits until the session ends; an ended session takes nothing more, but is
+// line and waits until the session ends (the minute's lease eve gives each response is
+// the real platform's to renew: `platform.test.ts`); an ended session takes nothing more, but is
 // still read. Each fact goes to the hook as eve's `*` hook gets it, after its line is saved.
 import { randomBytes } from "node:crypto";
 
@@ -9,7 +11,13 @@ import type { Fact, Progress } from "eve/events";
 
 import type { EvePrincipal } from "../agent/eve-admission";
 import { eveOperationId } from "../agent/eve-token";
-import type { AgentCaller, AgentMessage, AgentPlatform, AgentStreamEvent } from "../agent/platform";
+import type {
+  AgentCaller,
+  AgentMessage,
+  AgentPlatform,
+  AgentSessionCreated,
+  AgentStreamEvent,
+} from "../agent/platform";
 import { AgentPlatformError } from "../agent/platform";
 
 export interface FakeHookCall {
@@ -19,15 +27,12 @@ export interface FakeHookCall {
   position: { index: number; line: number };
 }
 
-export type FakeAgentHook = (call: FakeHookCall) => Promise<void>;
+type FakeAgentHook = (call: FakeHookCall) => Promise<void>;
 
 /** The lines a turn records after a message reaches it. */
-export type FakeAgentScript = (
-  message: AgentMessage,
-  turnId: string,
-) => readonly (readonly Fact[])[];
+type FakeAgentScript = (message: AgentMessage, turnId: string) => readonly (readonly Fact[])[];
 
-export interface FakeEveSession {
+interface FakeEveSession {
   caller: AgentCaller;
   /** How many cancels reached a running turn. */
   cancels: number;
@@ -95,7 +100,7 @@ export const replyLines = (text: string, turnId: string): readonly (readonly Fac
 
 export const createFakeAgentPlatform = (): FakeAgentPlatform => {
   const sessions = new Map<string, SessionState>();
-  const byOperation = new Map<string, string>();
+  const byOperation = new Map<string, AgentSessionCreated>();
   let hook: FakeAgentHook | null = null;
   let script: FakeAgentScript | null = null;
   let failure: AgentPlatformError["failure"] | null = null;
@@ -182,6 +187,7 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
     for (const facts of script?.(message, turnId) ?? []) {
       await record(sessionId, facts);
     }
+    return deliveryId;
   };
 
   const end = async (sessionId: string) => {
@@ -208,7 +214,6 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
         return made;
       }
       const sessionId = nextId("sess");
-      byOperation.set(operationId, sessionId);
       sessions.set(sessionId, {
         caller,
         cancels: 0,
@@ -220,8 +225,9 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
         turnId: null,
       });
       await record(sessionId, [{ data: {}, type: "session.started" }]);
-      await deliver(sessionId, message);
-      return sessionId;
+      const created = { deliveryId: await deliver(sessionId, message), sessionId };
+      byOperation.set(operationId, created);
+      return created;
     },
 
     end: async (_caller, sessionId) => {
@@ -263,7 +269,7 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
 
     send: async (_caller, sessionId, message) => {
       failing();
-      await deliver(sessionId, message);
+      return await deliver(sessionId, message);
     },
 
     session: (sessionId) => {
@@ -278,9 +284,9 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
     },
 
     sessionFor: (agentSessionId, eveSessionNumber) =>
-      byOperation.get(eveOperationId(agentSessionId, eveSessionNumber)),
+      byOperation.get(eveOperationId(agentSessionId, eveSessionNumber))?.sessionId,
 
-    stream: (_caller, sessionId, { follow = true, signal, startIndex = 0 } = {}) => ({
+    stream: (_caller, sessionId, { signal, startIndex = 0 } = {}) => ({
       [Symbol.asyncIterator]: async function* events() {
         failing();
         const state = stateOf(sessionId);
@@ -298,7 +304,7 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
             if (event !== undefined) {
               next += 1;
               yield event;
-            } else if (!follow || state.ended || signal?.aborted) {
+            } else if (state.ended || signal?.aborted) {
               return;
             } else {
               await arrived.promise;

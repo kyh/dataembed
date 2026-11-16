@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
 
+import { ACTIVITY_VALUES_KEPT_DAYS } from "@repo/contract/activity/activity-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession, pendingApproval, threadEvent } from "@repo/db/drizzle-schema";
@@ -30,9 +31,9 @@ const said = (line: number, text: string) => ({
 });
 
 const summarySchema = z.object({
-  expired: z.number(),
   failed: z.number(),
   pruned: z.number(),
+  prunedApprovals: z.number(),
   purged: z.number(),
   released: z.number(),
   retired: z.number(),
@@ -143,8 +144,10 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("stores approvals past their expiry as expired, and nothing else", async () => {
-    const approval = (expiresAt: Date) => ({
+  test("deletes approvals older than values are kept, all but one still waiting", async () => {
+    const old = new Date(Date.now() - (ACTIVITY_VALUES_KEPT_DAYS + 1) * DAY_MS);
+    const approval = (createdAt: Date, expiresAt: Date) => ({
+      createdAt,
       expiresAt,
       id: randomUUID(),
       input: "sealed",
@@ -156,15 +159,36 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
       requesterLabel: "Copilot",
       summary: "Delete an object",
     });
-    const stale = approval(new Date(Date.now() - 1000));
-    const open = approval(new Date(Date.now() + 60_000));
-    await db.insert(pendingApproval).values([stale, open]);
+    const lapsedLongAgo = approval(old, new Date(old.getTime() + DAY_MS));
+    const lapsedLately = approval(new Date(), new Date(Date.now() - 1000));
+    const stillWaiting = approval(old, new Date(Date.now() + 60_000));
+    const decided = (createdAt: Date, status: "approved" | "rejected") => ({
+      ...approval(createdAt, new Date(createdAt.getTime() + DAY_MS)),
+      decidedAt: createdAt,
+      status,
+    });
+    const approvedLongAgo = { ...decided(old, "approved"), result: "sealed answer" };
+    const rejectedLongAgo = decided(old, "rejected");
+    const approvedLately = decided(new Date(), "approved");
+    await db
+      .insert(pendingApproval)
+      .values([
+        lapsedLongAgo,
+        lapsedLately,
+        stillWaiting,
+        approvedLongAgo,
+        rejectedLongAgo,
+        approvedLately,
+      ]);
     const summary = await runAgentCron(null, { organizationId: fixture.organizationId });
-    assert.equal(summary.expired, 1);
+    assert.ok(summary.prunedApprovals >= 3);
     const rows = await db.query.pendingApproval.findMany({
       where: { organizationId: fixture.organizationId },
     });
-    const statusOf = new Map(rows.map((row) => [row.id, row.status]));
-    assert.deepEqual([statusOf.get(stale.id), statusOf.get(open.id)], ["expired", "pending"]);
+    assert.deepEqual(
+      new Set(rows.map((row) => row.id)),
+      new Set([lapsedLately.id, stillWaiting.id, approvedLately.id]),
+      "a lapsed approval stays stored as pending: it reads as expired by its date",
+    );
   });
 });

@@ -1,15 +1,8 @@
-import {
-  defineCollections,
-  defineConfig,
-  defineDocs,
-  frontmatterSchema,
-} from "fumadocs-mdx/config";
+import { defineConfig, defineDocs, frontmatterSchema } from "fumadocs-mdx/config";
 import { z } from "zod";
 
+import { prosePageSchema } from "./src/lib/agent/prose-page-schema";
 import { CATALOG_COMPONENTS } from "./src/lib/docs/catalog-components";
-
-/** YAML reads `2026-10-27` as a Date; a quoted one stays a string. */
-const day = z.union([z.date(), z.iso.date().transform((value) => new Date(value))]);
 
 export const docs = defineDocs({
   docs: {
@@ -20,28 +13,23 @@ export const docs = defineDocs({
     // the sitemap's lastmod, og:modifiedTime and the TechArticle's dateModified.
     // Required, so a page without one fails the build rather than shipping with no
     // date. Bump it when the page's content changes.
-    schema: frontmatterSchema.extend({ lastModified: day }),
+    schema: frontmatterSchema.extend({
+      lastModified: z.union([z.date(), z.iso.date().transform((day) => new Date(day))]),
+    }),
   },
 });
 
-/**
- * The site's prose pages (about, contact, privacy, terms), each served at its file's name and, for
- * `Accept: text/markdown`, as its processed Markdown.
- */
-export const pages = defineCollections({
+// About, Contact, Privacy and Terms. No expressions or components: their Markdown is the
+// processed source, where an expression would reach agents as written. Privacy and Terms follow
+// General Legal's templates (GDPR-enhanced; JAMS arbitration), adapted so every sentence
+// describes what this code does: re-check a claim against the code before changing it.
+export const pages = defineDocs({
   dir: "content/pages",
-  // Plain headings: their in-page links resolve by GitHub's slugs, as the HTML ids do.
-  postprocess: { includeProcessedMarkdown: { headingIds: false } },
-  schema: z.object({
-    description: z.string(),
-    /** The page's `<h1>`; `title` is its `<title>`, to which the layout appends the site name. */
-    heading: z.string(),
-    /** A legal document: the legal pages switch between each other, and each shows its date. */
-    legal: z.object({ revised: day, revisedLabel: z.string() }).optional(),
-    schemaType: z.enum(["AboutPage", "ContactPage", "WebPage"]),
-    title: z.string(),
-  }),
-  type: "doc",
+  docs: {
+    // Their in-page links use GitHub's anchors, which any Markdown reader derives itself.
+    postprocess: { includeProcessedMarkdown: { headingIds: false } },
+    schema: prosePageSchema,
+  },
 });
 
 export default defineConfig();

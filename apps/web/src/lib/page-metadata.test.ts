@@ -40,8 +40,10 @@ describe("pageMetadata", () => {
 describe("cards", () => {
   test("every prose page gets its own card under /og/, which the proxy skips", () => {
     for (const path of PROSE_PAGE_PATHS) {
-      const card = prosePageCard({ data: { title: "T" }, slugs: [path.slice(1)] });
-      assert.equal(card.url, `/og/pages${path}/image.png`);
+      assert.equal(
+        prosePageCard({ data: { title: "T" }, url: path }).url,
+        `/og/pages${path}/image.png`,
+      );
     }
   });
 

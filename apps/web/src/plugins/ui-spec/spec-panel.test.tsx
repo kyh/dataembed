@@ -1,4 +1,4 @@
-import { buttonNamed, mount, openAlert, settled, settledUntil } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -315,16 +315,16 @@ describe("a spec panel's button", () => {
 
     const button = buttonNamed("Mark as key account", page.container);
     await settled(() => button?.click());
-    const alert = openAlert();
-    assert.ok(alert);
-    assert.equal(alert.querySelector("h2")?.textContent, "Mark as key account?");
-    const allow = buttonNamed("Mark as key account", alert);
-    assert.match(allow?.className ?? "", /\btext-destructive\b/u);
+    const asking = shownAlert();
+    assert.ok(asking);
+    assert.equal(asking.querySelector("h2")?.textContent, "Mark as key account?");
+    const confirm = buttonNamed("Mark as key account", asking);
+    assert.match(confirm?.className ?? "", /\bbg-destructive/u);
     assert.equal(sent.length, 0);
 
-    await settled(() => allow?.click());
+    await settled(() => confirm?.click());
     await settledUntil(() => sent.length > 0);
-    await settledUntil(() => openAlert() === null);
+    await settledUntil(() => shownAlert() === null);
     assert.match(sent[0]?.url ?? "", /\/api\/orpc\/records\/update$/u);
     assert.deepEqual(JSON.parse(sent[0]?.body ?? "null").json, {
       object: "companies",

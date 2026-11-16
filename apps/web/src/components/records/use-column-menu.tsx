@@ -20,7 +20,7 @@ interface ColumnMenuOptions {
   actions: PluginActionInfo[];
   attributesById: ReadonlyMap<string, Attribute>;
   /** The viewer's own parts of the view: a column of theirs can be reset to everyone's. */
-  customization: ViewCustomization;
+  customization: Pick<ViewCustomization, "mine" | "reset">;
   object: CrmObject;
   onEditField: (attribute: Attribute) => void;
   onRunAction: (action: PluginActionInfo, attribute: Attribute) => void;

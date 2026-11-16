@@ -1,7 +1,7 @@
 import type { InferPageType } from "fumadocs-core/source";
 import { loader } from "fumadocs-core/source";
-import { toFumadocsSource } from "fumadocs-mdx/runtime/server";
 
+import type { SitePages } from "@/lib/agent/markdown";
 import type { ProsePagePath } from "@/lib/agent/prose-paths";
 
 import { docs, pages } from "../../.source/server";
@@ -11,33 +11,32 @@ export const source = loader({
   source: docs.toFumadocsSource(),
 });
 
-export const getDocPages = () =>
-  source.getPages().map((page) => ({
+/** About, Contact, Privacy and Terms, from `content/pages`. */
+export const prosePages = loader({ baseUrl: "/", source: pages.toFumadocsSource() });
+
+type ProsePage = InferPageType<typeof prosePages>;
+
+const linksOf = (pageList: { url: string; data: { title: string; description?: string } }[]) =>
+  pageList.map((page) => ({
     description: page.data.description,
     title: page.data.title,
     url: page.url,
   }));
 
-/** The prose pages in `content/pages`, each at the root under its file's name. */
-export const proseSource = loader({
-  baseUrl: "/",
-  source: toFumadocsSource(pages, []),
+/** What the Markdown home page and `/llms.txt` list. */
+export const getSitePages = (): SitePages => ({
+  docs: linksOf(source.getPages()),
+  pages: linksOf(prosePages.getPages()),
 });
 
-export type ProsePage = InferPageType<typeof proseSource>;
+export const findProsePage = (pathname: string): ProsePage | undefined =>
+  prosePages.getPage(pathname.split("/").filter(Boolean));
 
-/** A missing file fails the build of the route that reads it. */
+/** For a page's own route, which exists because its file does. */
 export const getProsePage = (path: ProsePagePath): ProsePage => {
-  const page = proseSource.getPage([path.slice(1)]);
+  const page = findProsePage(path);
   if (!page) {
-    throw new Error(`content/pages has no page for ${path}`);
+    throw new Error(`No content/pages file for ${path}`);
   }
   return page;
 };
-
-export const getProsePages = () =>
-  proseSource.getPages().map((page) => ({
-    description: page.data.description,
-    title: page.data.title,
-    url: page.url,
-  }));

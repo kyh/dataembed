@@ -9,6 +9,7 @@ import { Button } from "@repo/ui/components/button";
 import type { Permit } from "@repo/contract/workspace/workspace-schema";
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { useLeaving } from "@/hooks/use-leaving";
 import { orpc } from "@/orpc/client";
 
 /**
@@ -31,8 +32,8 @@ export const LeaveWorkspace = ({
       },
     }),
   );
-  // Stays busy after success: another workspace is opening.
-  const leaving = leaveWorkspace.isPending || leaveWorkspace.isSuccess;
+  // Until another workspace has opened.
+  const leaving = useLeaving(leaveWorkspace);
 
   const confirmLeave = () =>
     alertDialog.open(`Leave ${workspaceName}?`, {

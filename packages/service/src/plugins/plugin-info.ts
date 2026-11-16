@@ -38,13 +38,6 @@ const contributionsOf = (
       kind: "connectionForms",
       title: form.title,
     })),
-    ...own(registry.fieldTypes.values()).map((fieldType): PluginContributionInfo => ({
-      description: fieldType.description,
-      icon: fieldType.icon,
-      id: fieldType.type,
-      kind: "fieldTypes",
-      title: fieldType.label,
-    })),
     ...own(registry.panels.values()).map(
       ({ declaration, id, optionsSchema }): PluginContributionInfo => ({
         attributeTypes: [...(declaration.when?.attributeTypes ?? [])],

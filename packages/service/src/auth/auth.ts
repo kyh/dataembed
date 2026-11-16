@@ -11,7 +11,7 @@ import { APIError, getIP } from "better-auth/api";
 // The default adapter entry reads `db._.fullSchema`, gone in drizzle 1.0; relations-v2 reads `db._.relations`.
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { nextCookies } from "better-auth/next-js";
-import { admin, oAuthProxy, organization } from "better-auth/plugins";
+import { oAuthProxy, organization } from "better-auth/plugins";
 
 import { retireSessions } from "../agent/retire";
 import { deploymentAgentRuntime } from "../agent/runtime";
@@ -90,14 +90,6 @@ export const clientAddressOf = (headers: Headers) =>
 const workspaces = organization();
 
 export const DISABLED_ORGANIZATION_PATHS = Object.values(workspaces.endpoints).map(
-  (endpoint) => endpoint.path,
-);
-
-// Keeps the `banned` columns and refuses a banned person a session. Its endpoints are disabled:
-// `/admin/impersonate-user` would break the Privacy Policy, where only members see a workspace.
-const operators = admin();
-
-export const DISABLED_ADMIN_PATHS = Object.values(operators.endpoints).map(
   (endpoint) => endpoint.path,
 );
 
@@ -182,11 +174,7 @@ const createAuth = () =>
         },
       },
     },
-    disabledPaths: [
-      ...DISABLED_ORGANIZATION_PATHS,
-      ...DISABLED_ADMIN_PATHS,
-      ...DISABLED_OAUTH_PATHS,
-    ],
+    disabledPaths: [...DISABLED_ORGANIZATION_PATHS, ...DISABLED_OAUTH_PATHS],
     emailAndPassword: {
       enabled: true,
       minPasswordLength: PASSWORD_MIN_LENGTH,
@@ -226,13 +214,12 @@ const createAuth = () =>
     // gate refused among them): the register page explains it.
     onAPIError: { errorURL: "/auth/register" },
     // A tuple on both branches: an array spread here widens the list, and `Session` then loses the
-    // fields the plugins add (`activeOrganizationId`, the admin plugin's `role` and `banned`).
+    // fields the plugins add (`activeOrganizationId` among them).
     plugins: [
       ...(oAuthProxyProductionUrl
         ? ([oAuthProxy({ currentURL: APP_URL, productionURL: oAuthProxyProductionUrl })] as const)
         : ([] as const)),
       workspaces,
-      operators,
       ...oauthPlugins(),
       nextCookies(),
     ],

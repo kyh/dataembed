@@ -2,12 +2,16 @@ import { z } from "zod";
 
 import { jsonValueSchema } from "../crm/value-schema";
 
-export const APPROVAL_STATUSES = ["pending", "approved", "rejected", "expired"] as const;
-export const approvalStatusSchema = z.enum(APPROVAL_STATUSES);
+/** What a row stores. `expired` is read from its `expires_at`, never stored. */
+export const STORED_APPROVAL_STATUSES = ["pending", "approved", "rejected"] as const;
+export type StoredApprovalStatus = (typeof STORED_APPROVAL_STATUSES)[number];
+
+export const APPROVAL_STATUSES = [...STORED_APPROVAL_STATUSES, "expired"] as const;
+const approvalStatusSchema = z.enum(APPROVAL_STATUSES);
 export type ApprovalStatus = z.infer<typeof approvalStatusSchema>;
 
 export const APPROVAL_REQUESTER_KINDS = ["agent", "api_key", "oauth"] as const;
-export const approvalRequesterKindSchema = z.enum(APPROVAL_REQUESTER_KINDS);
+const approvalRequesterKindSchema = z.enum(APPROVAL_REQUESTER_KINDS);
 export type ApprovalRequesterKind = z.infer<typeof approvalRequesterKindSchema>;
 
 export const APPROVAL_TTL_MS = 24 * 60 * 60_000;
@@ -34,7 +38,7 @@ const succeededRunSchema = z.object({
 const failedRunSchema = z.object({ error: z.string(), state: z.literal("failed") });
 
 /** How an approved change went. `unknown`: it stopped before saying, so it may have run. */
-export const approvalRunSchema = z.discriminatedUnion("state", [
+const approvalRunSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("running") }),
   succeededRunSchema,
   failedRunSchema,
@@ -119,7 +123,7 @@ export const approveInput = approvalRefInput.extend({
 export type ApproveInput = z.infer<typeof approveInput>;
 
 /** Whom an allowance lets through: one thread or job's session, one API key, one connected app. */
-export const allowanceAgentSchema = z.discriminatedUnion("kind", [
+const allowanceAgentSchema = z.discriminatedUnion("kind", [
   z.object({ agentSessionId: z.string(), kind: z.literal("agent") }),
   z.object({ keyId: z.string(), kind: z.literal("api_key") }),
   z.object({ appId: z.string(), kind: z.literal("oauth") }),

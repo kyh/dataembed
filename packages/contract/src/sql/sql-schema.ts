@@ -3,7 +3,7 @@ import { z } from "zod";
 import { dataSourceRefInput } from "../data-source/data-source-schema";
 
 export const MAX_SQL_ROWS = 1000;
-export const DEFAULT_SQL_ROWS = 200;
+const DEFAULT_SQL_ROWS = 200;
 
 export const sqlQueryInput = dataSourceRefInput.extend({
   limit: z
@@ -21,7 +21,7 @@ export const sqlQueryInput = dataSourceRefInput.extend({
 });
 export type SqlQueryInput = z.infer<typeof sqlQueryInput>;
 
-export const sqlColumnSchema = z.object({ name: z.string(), type: z.string() });
+const sqlColumnSchema = z.object({ name: z.string(), type: z.string() });
 
 export const sqlResultSchema = z.object({
   columns: z.array(sqlColumnSchema),

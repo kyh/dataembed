@@ -1,8 +1,9 @@
 "use client";
 
-import { use, useState } from "react";
+import { use } from "react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
+import { useMutation } from "@tanstack/react-query";
 import {
   ChevronsUpDownIcon,
   LogOutIcon,
@@ -26,6 +27,7 @@ import {
 
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { authClient } from "@/auth/auth-client";
+import { useLeaving } from "@/hooks/use-leaving";
 import { initialOf } from "@/lib/initial";
 
 import { SidebarNavigate } from "./sidebar-navigate";
@@ -35,14 +37,6 @@ interface UserMenuProps {
   email: string;
   name: string;
 }
-
-const signOutAndLeave = async () => {
-  try {
-    await authClient.signOut();
-  } finally {
-    window.location.assign("/");
-  }
-};
 
 const THEMES = [
   { icon: SunIcon, label: "Light", value: "light" },
@@ -55,16 +49,18 @@ const THEMES = [
  * Settings is always here, so a sidebar whose Settings section is hidden still reaches them.
  */
 export const UserMenu = ({ email, name }: UserMenuProps) => {
-  const [signingOut, setSigningOut] = useState(false);
+  const signOut = useMutation({
+    mutationFn: () => authClient.signOut({ fetchOptions: { throw: true } }),
+    // A page load, not a client navigation: the caches hold the account's data.
+    onSuccess: () => {
+      window.location.assign("/");
+    },
+  });
+  const signingOut = useLeaving(signOut);
   const { setTheme, theme } = useTheme();
   const workspace = useWorkspaceSlug();
   const onNavigate = use(SidebarNavigate);
   const initial = initialOf(name.trim() || email);
-
-  const handleSignOut = async () => {
-    setSigningOut(true);
-    await signOutAndLeave();
-  };
 
   return (
     <DropdownMenu>
@@ -99,7 +95,7 @@ export const UserMenu = ({ email, name }: UserMenuProps) => {
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={signingOut} onClick={handleSignOut}>
+        <DropdownMenuItem disabled={signingOut} onClick={() => signOut.mutate()}>
           <LogOutIcon />
           {signingOut ? "Signing out…" : "Sign out"}
         </DropdownMenuItem>

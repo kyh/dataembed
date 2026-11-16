@@ -7,7 +7,7 @@ import type { Scope } from "@repo/contract/access";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKeyIssuer } from "@repo/db/drizzle-schema";
-import { apikey, user } from "@repo/db/drizzle-schema-auth";
+import { apikey } from "@repo/db/drizzle-schema-auth";
 
 import { createORPCContext } from "../orpc-context";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -62,9 +62,7 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     const owners = sessionWorkspace({ id: owner.id, name: "Owner" }, organizationId, "owner");
     const listed = await listApiKeys(owners);
     const found = listed.find((key) => key.id === id);
-    return found?.status === "dead" || found?.status === "paused"
-      ? `${found.status}/${found.reason}`
-      : found?.status;
+    return found?.status === "dead" ? `${found.status}/${found.reason}` : found?.status;
   };
 
   before(async () => {
@@ -136,27 +134,5 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     });
     await assert.rejects(asKey(token, owner.slug), { code: "UNAUTHORIZED", message: left });
     assert.equal(await listedAs(created.id), "dead/creator_left", "seeing it writes nothing");
-  });
-
-  test("a ban pauses the creator's keys until it is lifted", async () => {
-    const owners = sessionWorkspace({ id: owner.id, name: "Owner" }, organizationId, "owner");
-    const { apiKey: created, token } = await createApiKey(owners, {
-      name: "Owner's reader",
-      scope: "read",
-    });
-    const suspended = "This API key's creator is suspended.";
-
-    await db.update(user).set({ banExpires: null, banned: true }).where(eq(user.id, owner.id));
-    await assert.rejects(asKey(token, owner.slug), { code: "UNAUTHORIZED", message: suspended });
-    const whileBanned = await apiKeyPrincipalById(created.id, organizationId);
-    assert.equal(whileBanned.ok, false);
-    assert.equal(await listedAs(created.id), "paused/creator_suspended");
-
-    await db.update(user).set({ banExpires: null, banned: false }).where(eq(user.id, owner.id));
-    const unbanned = await resolved(token, owner.slug);
-    assert.equal(unbanned.organizationId, organizationId);
-    const lifted = await apiKeyPrincipalById(created.id, organizationId);
-    assert.equal(lifted.ok, true);
-    assert.equal(await listedAs(created.id), "active", "a ban doesn't revoke");
   });
 });

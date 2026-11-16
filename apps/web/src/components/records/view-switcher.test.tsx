@@ -1,8 +1,9 @@
-import { click, menuItems, settled, settledUntil } from "@/testing/client-render";
+import { click, menuItems, settled, settledUntil, typeInto } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
@@ -66,7 +67,41 @@ const READ: BundledPluginInfo[] = [
   pluginOf("kanban", { state: "disabled" }),
 ];
 
+const ON: BundledPluginInfo[] = [
+  pluginOf("core-views", { byDefault: true, state: "enabled" }),
+  pluginOf("kanban", { byDefault: true, state: "enabled" }),
+];
+
 const ignore = () => null;
+
+/** The switcher as the page holds it: which view is being renamed is the page's to keep. */
+const Switcher = ({
+  active,
+  onSelect,
+  plugins,
+  views,
+}: {
+  active: View;
+  onSelect: (id: string) => void;
+  plugins: BundledPluginInfo[];
+  views: View[];
+}) => {
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  return (
+    <ViewSwitcher
+      active={active}
+      attributes={ATTRIBUTES}
+      config={active.config}
+      flush={() => Promise.resolve("saved")}
+      object={DEALS}
+      onRenamingChange={setRenamingId}
+      onSelect={onSelect}
+      plugins={plugins}
+      renamingId={renamingId}
+      views={views}
+    />
+  );
+};
 
 /** The switcher for an admin, in the document (its menus portal there). */
 const mountSwitcher = async (
@@ -96,18 +131,7 @@ const mountSwitcher = async (
       <QueryClientProvider client={queryClient}>
         <WorkspaceSlug value={workspace}>
           <PluginHostContext value={fakeHost({ orpc, slug: workspace })}>
-            <ViewSwitcher
-              active={active}
-              attributes={ATTRIBUTES}
-              config={active.config}
-              flush={() => Promise.resolve("saved")}
-              object={DEALS}
-              onRenamingChange={ignore}
-              onSelect={onSelect}
-              plugins={plugins}
-              renamingId={null}
-              views={views}
-            />
+            <Switcher active={active} onSelect={onSelect} plugins={plugins} views={views} />
           </PluginHostContext>
         </WorkspaceSlug>
       </QueryClientProvider>,
@@ -192,6 +216,52 @@ describe("the view switcher", () => {
     await click(menuItems().find((item) => item.textContent === "Move right"));
     await settledUntil(() =>
       toast.getHistory().some((shown) => "title" in shown && shown.title === "Views reordered"),
+    );
+  });
+
+  test("a rename shows the new name while it saves, and the stored one if it's refused", async (t) => {
+    const save = Promise.withResolvers<Response>();
+    t.mock.method(globalThis, "fetch", () => save.promise);
+    const container = await mountSwitcher(t, READ, viewOf("table", "available"));
+    const tabName = () => container.querySelector('[role="tab"]')?.textContent;
+    await openMenu(button(container, "Pipeline view options"));
+    await click(menuItems().find((item) => item.textContent === "Rename"));
+    const input = container.querySelector('input[aria-label="View name"]');
+    assert.ok(input instanceof HTMLInputElement, "the name input");
+    await settled(() => typeInto(input, "Forecast"));
+    await settled(() =>
+      input.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" })),
+    );
+    assert.equal(tabName(), "Forecast");
+
+    await settled(() =>
+      save.resolve(
+        Response.json(
+          { json: { code: "FORBIDDEN", defined: false, message: "Only admins rename a view." } },
+          { status: 403 },
+        ),
+      ),
+    );
+    await settledUntil(() => tabName() === "Pipeline");
+  });
+
+  test("a view changing type shows the type it's becoming, and offers no other meanwhile", async (t) => {
+    t.mock.method(globalThis, "fetch", () => Promise.withResolvers<Response>().promise);
+    const container = await mountSwitcher(t, ON, viewOf("kanban/board", "available"));
+    const tabIcon = () => container.querySelector('[role="tab"] svg')?.getAttribute("class");
+    const board = tabIcon();
+    await openMenu(button(container, "Pipeline view options"));
+    await openMenu(menuItems().find((item) => item.textContent === "Change to"));
+    await click(menuItems().find((item) => item.textContent === "Table"));
+    await settledUntil(() => tabIcon() !== board);
+
+    await openMenu(button(container, "Pipeline view options"));
+    await openMenu(menuItems().find((item) => item.textContent === "Change to"));
+    const boardAgain = menuItems().find((item) => item.textContent === "Board");
+    assert.equal(boardAgain?.getAttribute("aria-disabled"), "true");
+    assert.equal(
+      menuItems().find((item) => item.textContent === "Table"),
+      undefined,
     );
   });
 });

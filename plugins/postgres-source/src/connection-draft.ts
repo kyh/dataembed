@@ -62,7 +62,7 @@ export const draftOfSource = (source: DataSource): ConnectionDraft => {
   };
 };
 
-export type ConnectionErrors = Partial<Record<keyof ConnectionDraft, string>>;
+type ConnectionErrors = Partial<Record<keyof ConnectionDraft, string>>;
 
 const isDraftField = (key: PropertyKey | undefined): key is keyof ConnectionDraft =>
   typeof key === "string" && Object.hasOwn(EMPTY_CONNECTION, key);

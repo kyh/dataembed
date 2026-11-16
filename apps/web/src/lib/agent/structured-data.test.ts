@@ -47,11 +47,12 @@ describe("graphs", () => {
   });
 
   test("a prose page graph uses the page's schema type", () => {
-    const aboutPage = {
-      data: { description: "Who makes it.", schemaType: "AboutPage", title: "About" },
+    const [, page] = buildProsePageGraph({
+      description: "What it is.",
+      schemaType: "AboutPage",
+      title: "About",
       url: "/about",
-    } as const;
-    const [, page] = buildProsePageGraph(aboutPage)["@graph"];
+    })["@graph"];
     assert.equal(page?.["@type"], "AboutPage");
     assert.equal(page?.url, "https://www.dataembed.com/about");
   });

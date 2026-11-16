@@ -24,7 +24,7 @@ import {
 } from "./thread-events";
 
 /** How often a thread with no live eve session is read for its next. */
-export const NEXT_SESSION_POLL_MS = 2000;
+const NEXT_SESSION_POLL_MS = 2000;
 
 const RECONNECT_MS = 1000;
 

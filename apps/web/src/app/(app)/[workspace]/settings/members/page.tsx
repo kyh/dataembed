@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { mayCall } from "@repo/contract/procedure-access";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
-import { APP_URL } from "@repo/service/auth/app-url";
 
 import { requireMember } from "@/auth/require-member";
 import { MembersView } from "@/components/team/members-view";
@@ -23,7 +22,7 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/members">) => {
   ]);
   return (
     <HydrateClient>
-      <MembersView origin={APP_URL} />
+      <MembersView />
     </HydrateClient>
   );
 };

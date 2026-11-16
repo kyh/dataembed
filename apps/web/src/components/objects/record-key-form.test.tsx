@@ -1,4 +1,4 @@
-import { buttonNamed, mount, openAlert, settled, settledUntil } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -49,19 +49,19 @@ describe("RecordKeyForm", () => {
     assert.ok(email instanceof HTMLElement);
     await settled(() => email.click());
     await settled(() => buttonNamed("Save key", page.container)?.click());
-    await settledUntil(() => openAlert() !== null);
-    const alert = openAlert();
-    assert.ok(alert);
-    assert.equal(alert.querySelector("h2")?.textContent, "Save this record key?");
+    await settledUntil(() => shownAlert() !== null);
+    const asking = shownAlert();
+    assert.ok(asking);
+    assert.equal(asking.querySelector("h2")?.textContent, "Save this record key?");
     assert.equal(
-      alert.querySelector("p")?.textContent,
+      asking.querySelector("p")?.textContent,
       "Email will identify each person. A key can't be changed once it's saved.",
     );
     assert.equal(sent.length, 0, "nothing is saved before the confirmation");
 
-    await settled(() => buttonNamed("Save key", alert)?.click());
+    await settled(() => buttonNamed("Save key", asking)?.click());
     await settledUntil(() => sent.length > 0);
-    await settledUntil(() => openAlert() === null);
+    await settledUntil(() => shownAlert() === null);
     assert.match(sent[0]?.url ?? "", /\/api\/orpc\/objects\/setKey$/u);
     assert.deepEqual(JSON.parse(sent[0]?.body ?? "null").json, {
       object: object.id,

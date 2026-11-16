@@ -6,7 +6,7 @@ import {
   getNumberCellValue,
 } from "@repo/datagrid/lib/data-grid-values";
 
-import type { Attribute, CoreAttributeType } from "@repo/contract/crm/attribute-schema";
+import type { Attribute, AttributeType } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonFromText, jsonText, valueRefusalText, valueText } from "@repo/contract/crm/value-text";
 import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";
@@ -18,7 +18,7 @@ import { jsonCodec } from "./grid";
 
 /** The field types edited as text in a record's fields. */
 export type InputKind = Extract<
-  CoreAttributeType,
+  AttributeType,
   | "currency"
   | "date"
   | "email"

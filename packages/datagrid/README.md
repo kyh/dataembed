@@ -268,14 +268,15 @@ keys), and every call returns an outcome instead of throwing:
 - `table.getEditSession()` / `cell.getEditSession()` read it.
 
 Escape alone discards an edit. A focus move, a new range, a checked row, hiding the column or a
-click elsewhere commits it; a deleted row or column cancels it. Multi-select saves each toggle as
-it happens, so Escape keeps them.
+click elsewhere commits it; a deleted row or column cancels it. A multi-select's toggles are one
+draft, written once.
 
 ## Keyboard
 
 Arrows / Tab / Home / End / PageUp / PageDown move (Shift extends, Ctrl/Cmd jumps to the edge;
 Alt+Up/Down pages like PageUp/PageDown, Alt+PageUp/PageDown pages sideways); Enter, F2 or typing
-edits, Enter commits and moves down, Escape cancels an edit, else a pending cut, else clears the
+edits, Enter commits and moves down (Ctrl/Cmd+Enter commits long text and a multi-select, whose
+Enter is the editor's own), Escape cancels an edit, else a pending cut, else clears the
 selection;
 Delete/Backspace clears; Ctrl/Cmd+C, X, V copy, cut, paste (TSV); Ctrl/Cmd+Z undoes (with
 `onUndo`), Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redoes (with `onRedo`); Ctrl/Cmd+A selects all; Shift+F10

@@ -1,26 +1,28 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { renderHomeMarkdown, renderNotFoundMarkdown, renderPageMarkdown } from "./markdown";
-import { PROSE_PAGE_PATHS } from "./prose-paths";
+import {
+  renderDocMarkdown,
+  renderHomeMarkdown,
+  renderNotFoundMarkdown,
+  renderProsePageMarkdown,
+} from "./markdown";
 
 const ORIGIN = "http://127.0.0.1:3000";
 
-const prosePages = PROSE_PAGE_PATHS.map((url) => ({ title: url.slice(1), url }));
-
 describe("renderHomeMarkdown", () => {
-  const body = renderHomeMarkdown([{ title: "API", url: "/docs/api" }], prosePages, ORIGIN);
+  const body = renderHomeMarkdown(
+    { docs: [{ title: "API", url: "/docs/api" }], pages: [{ title: "About", url: "/about" }] },
+    ORIGIN,
+  );
 
   test("leads with the product name and a when-to-use section", () => {
     assert.match(body, /^# Dataembed — /u);
     assert.match(body, /\n## When to use this\n/u);
   });
 
-  test("links every prose page and doc on the serving deployment", () => {
-    for (const path of PROSE_PAGE_PATHS) {
-      assert.ok(body.includes(`(${ORIGIN}${path})`), path);
-    }
-    assert.ok(body.includes(`(${ORIGIN}/docs/api)`));
+  test("links every page it is given on the serving deployment", () => {
+    assert.ok(body.includes(`- [API](${ORIGIN}/docs/api)\n- [About](${ORIGIN}/about)`));
   });
 
   test("points agents at this deployment's MCP server", () => {
@@ -29,19 +31,42 @@ describe("renderHomeMarkdown", () => {
   });
 });
 
-describe("renderPageMarkdown", () => {
-  test("wraps a page body with its heading and description", () => {
-    const body = renderPageMarkdown({ description: "d", heading: "T" }, "\nbody\n", ORIGIN);
-    assert.match(body, /^# T\n\n> d\n\nbody\n\n---\n\n\[Dataembed\]/u);
+describe("renderProsePageMarkdown", () => {
+  test("heads the body with the page, its summary and its date", () => {
+    const page = { description: "d", heading: "H" };
+    assert.match(renderProsePageMarkdown(page, "body", ORIGIN), /^# H\n\n> d\n\nbody\n/u);
+    assert.match(
+      renderProsePageMarkdown({ ...page, dateline: { text: "Since today." } }, "body", ORIGIN),
+      /^# H\n\n> d\n\nSince today\.\n\nbody\n/u,
+    );
+    assert.match(
+      renderProsePageMarkdown(
+        { ...page, dateline: { label: "Revised:", text: "today" } },
+        "body",
+        ORIGIN,
+      ),
+      /^# H\n\n> d\n\n\*\*Revised:\*\* today\n\nbody\n/u,
+    );
   });
 
-  test("puts a dateline between the description and the body", () => {
-    const body = renderPageMarkdown(
-      { dateline: "**Effective as of** November 8, 2026", description: "d", heading: "T" },
-      "body",
+  test("keeps strong text and anchors, and makes on-site links absolute", () => {
+    const body = renderProsePageMarkdown(
+      { description: "d", heading: "H" },
+      "See **this**, [the terms](/terms), [below](#index) and [mail](mailto:a@b.co).",
       ORIGIN,
     );
-    assert.match(body, /^# T\n\n> d\n\n\*\*Effective as of\*\* November 8, 2026\n\nbody\n/u);
+    assert.ok(
+      body.includes(
+        `See **this**, [the terms](${ORIGIN}/terms), [below](#index) and [mail](mailto:a@b.co).`,
+      ),
+    );
+  });
+});
+
+describe("renderDocMarkdown", () => {
+  test("wraps a doc body with its title and description", () => {
+    const body = renderDocMarkdown({ description: "d", title: "T" }, "\nbody\n", ORIGIN);
+    assert.match(body, /^# T\n\n> d\n\nbody\n/u);
   });
 });
 

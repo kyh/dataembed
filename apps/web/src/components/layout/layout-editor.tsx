@@ -25,8 +25,8 @@ import { orpc } from "@/orpc/client";
 import type { EditBlock, EditMode } from "./edit-mode";
 import { ownsEditMode, useEditMode } from "./edit-mode";
 import { previewLayout, titleIn } from "./layout-preview";
-import type { MoveFocus } from "./move-focus";
-import { createMoveFocus } from "./move-focus";
+import type { MoveFocus } from "@repo/ui/lib/move-focus";
+import { createMoveFocus } from "@repo/ui/lib/move-focus";
 
 export const useSurfaceLayout = (target: LayoutTarget): Layout => {
   const workspace = useWorkspaceSlug();
@@ -35,10 +35,7 @@ export const useSurfaceLayout = (target: LayoutTarget): Layout => {
 };
 
 /** A change is dropped unless this layout is editing (`edit-mode.ts`). */
-export type LayoutEditorAction =
-  | { type: "start" }
-  | { type: "stop" }
-  | { op: LayoutOp; type: "op" };
+type LayoutEditorAction = { type: "start" } | { type: "stop" } | { op: LayoutOp; type: "op" };
 
 export interface LayoutEditor {
   /** Announced to screen readers: what the last change did. */
@@ -54,6 +51,8 @@ export interface LayoutEditor {
   resetForEveryone?: (sectionId?: string) => void;
   resetMine: () => void;
   saveForEveryone?: (sectionId?: string) => void;
+  /** One of the viewer's own changes, a reset among them, is on its way. */
+  saving: boolean;
   sharing: boolean;
   /** Undoes the viewer's latest change made here; absent while there is none. */
   undoLast?: () => void;
@@ -153,7 +152,7 @@ export const useLayoutEditor = (
 
   // oxlint-disable-next-line react/hook-use-state -- made once for the editor's life: nothing sets it
   const [moveFocus] = useState(createMoveFocus);
-  // After the frames' own effects: a frame of this commit has had its turn.
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus that follows a "Move to" (`moveFocus`): after the frames' own effects, a frame of this commit has had its turn, so a section still followed mounted nowhere and is let go
   useEffect(() => {
     moveFocus.settled();
   });
@@ -201,6 +200,7 @@ export const useLayoutEditor = (
           { onSuccess: ({ activityIds }) => offerUndo("Saved for everyone", activityIds) },
         ),
     }),
+    saving: change.isPending,
     sharing: forEveryone.isPending,
     ...(latest && {
       undoLast: () => {
@@ -232,6 +232,7 @@ const pageNameOf = (layout: Layout) => {
 /** Not while a dialog, sheet or menu has the key, nor the side panel: it isn't being customized. */
 const useEscapeToLeave = (owned: boolean, leave: () => void) => {
   const onEscape = useEffectEvent(leave);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the window's keydown listener, while this layout holds edit mode
   useEffect(() => {
     if (!owned) {
       return;

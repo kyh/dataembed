@@ -21,21 +21,27 @@ import { attribute, crmObject, view } from "@repo/db/drizzle-schema";
 import type { DdlColumn, DdlTable } from "../datasource/ddl";
 import { addColumnsStatements, createTableStatements, isKeySourceType } from "../datasource/ddl";
 import type { SqlQuery } from "../datasource/sql";
-import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { logBestEffort } from "./activity-log";
-import { isTable } from "./capabilities";
+import { columnsRefusalOf, tableGoneMessage } from "./capabilities";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
-import { badRequest, conflict, forbidden, postgresErrorOf, schemaRan } from "./errors";
+import {
+  badRequest,
+  conflict,
+  forbidden,
+  postgresErrorOf,
+  schemaRan,
+  tableChanged,
+} from "./errors";
 import type { RegisteredFieldType } from "./field-types";
-import { parseAttributeConfig } from "./field-types";
+import { parseAttributeConfig, registeredFieldType } from "./field-types";
 import { loadAttributeRows, loadObjectSchema, requireDataSourceRef } from "./metadata";
 import { attributeLabelColumns, objectNameColumns } from "./metadata-store";
 import { fieldLabelTaken, objectNameTaken, storableLabel } from "./names";
 import { openSource } from "./sources";
-import { syncInBackground, syncRecorded } from "./table-sync";
+import { syncAfterResponse, syncRecorded } from "./table-sync";
 
 interface PlannedColumn {
   config: AttributeConfig;
@@ -48,6 +54,8 @@ interface PlannedColumn {
 
 interface PlanBase {
   columns: PlannedColumn[];
+  /** Why its source won't run it: a preview shows this beside the SQL, and an apply is refused. */
+  refusal: string | null;
   source: DataSourceRow;
   statements: SqlQuery[];
   summary: string;
@@ -172,10 +180,33 @@ const planColumns = async (
   return planned;
 };
 
-const refusalOf = (source: DataSourceRow) =>
-  canChangeSchema(source.accessMode)
-    ? null
-    : `${source.name} doesn't allow schema changes: an admin sets its access to "${ACCESS_MODE_LABELS.schema_write}" in Settings → Data sources.`;
+const accessRefusal = (source: DataSourceRow) =>
+  `${source.name} doesn't allow schema changes: an admin sets its access to "${ACCESS_MODE_LABELS.schema_write}" in Settings → Data sources.`;
+
+/**
+ * A table that is gone, or a relation that is no table, is no plan at all. The source's access is
+ * the plan's refusal: a preview still shows its SQL.
+ */
+const addColumnsRefusal = (object: ObjectRow, source: DataSourceRow) => {
+  const refusal = columnsRefusalOf(object, source);
+  switch (refusal) {
+    case null: {
+      return null;
+    }
+    case "schema_access": {
+      return accessRefusal(source);
+    }
+    case "not_a_table": {
+      throw badRequest(`${object.labelPlural} is a view, not a table: it can't take a column.`);
+    }
+    case "table_missing": {
+      throw tableChanged(tableGoneMessage(object));
+    }
+    default: {
+      throw refusal satisfies never;
+    }
+  }
+};
 
 const planAddColumns = async (
   workspace: WorkspaceContext,
@@ -187,9 +218,7 @@ const planAddColumns = async (
     dataSource: source,
     object,
   } = await loadObjectSchema(db, workspace.organizationId, ref);
-  if (!isTable(object)) {
-    throw badRequest(`${object.labelPlural} is a view, not a table: it can't take a column.`);
-  }
+  const refusal = addColumnsRefusal(object, source);
   const planned = await planColumns(workspace, source, columns, {
     labels: new Set(attributes.map((row) => row.labelKey)),
     names: new Set(attributes.map((row) => row.columnName)),
@@ -204,6 +233,7 @@ const planAddColumns = async (
     columns: planned,
     kind: "addColumns",
     object,
+    refusal,
     source,
     statements: addColumnsStatements(table, [first, ...rest]),
     summary: `Added ${planned.map((column) => column.name).join(", ")} to ${table.schema}.${table.table}`,
@@ -255,6 +285,7 @@ const planCreateTable = async (
     columns: planned,
     kind: "createTable",
     label,
+    refusal: canChangeSchema(source.accessMode) ? null : accessRefusal(source),
     source,
     statements: createTableStatements(
       table,
@@ -276,7 +307,7 @@ export const previewSchemaChange = async (
 ): Promise<SchemaPreview> => {
   const plan = await planChange(workspace, input);
   return {
-    refusal: refusalOf(plan.source),
+    refusal: plan.refusal,
     statements: plan.statements.map((query) => query.text),
   };
 };
@@ -391,14 +422,22 @@ const notSetUp = (plan: Plan, cause: unknown) => {
   return schemaRan(`${plan.summary}, but ${unset}. Don't make this change again.`, cause);
 };
 
+/** Never throws: the caller is on its way out with the refusal, which a failed claim must not replace. */
+const syncAfterFailedSetUp = async (plan: Plan) => {
+  try {
+    await syncAfterResponse(plan.source);
+  } catch (error) {
+    console.error(`[schema] the sync after "${plan.summary}" couldn't be claimed`, error);
+  }
+};
+
 export const applySchemaChange = async (
   workspace: WorkspaceContext,
   input: SchemaChangeInput,
 ): Promise<SchemaChangeResult> => {
   const plan = await planChange(workspace, input);
-  const refusal = refusalOf(plan.source);
-  if (refusal !== null) {
-    throw forbidden(refusal);
+  if (plan.refusal !== null) {
+    throw forbidden(plan.refusal);
   }
   try {
     const handle = await openSource(plan.source);
@@ -409,7 +448,7 @@ export const applySchemaChange = async (
   try {
     return await setUp(workspace, plan);
   } catch (error) {
-    syncInBackground(plan.source, "asked");
+    await syncAfterFailedSetUp(plan);
     throw notSetUp(plan, error);
   }
 };

@@ -11,7 +11,7 @@ import { memberRoleSchema } from "@repo/contract/workspace/workspace-schema";
 // A type import: a value import would cycle back here through api-key-auth.
 import type { CredentialPrincipal } from "../orpc-context";
 
-export interface AgentSessionRef {
+interface AgentSessionRef {
   id: string;
   kind: AgentSessionKind;
 }

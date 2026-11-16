@@ -1,13 +1,13 @@
-import { formatPinnedLongDate } from "@repo/datagrid/lib/data-grid-values";
 import { APP_URL } from "@repo/service/auth/app-url";
 import { MARKDOWN_CONTENT_TYPE } from "@/lib/agent/accept";
 import {
+  renderDocMarkdown,
   renderHomeMarkdown,
   renderNotFoundMarkdown,
-  renderPageMarkdown,
+  renderProsePageMarkdown,
 } from "@/lib/agent/markdown";
 import { renderCatalogPlaceholders } from "@/lib/docs/catalog-tables";
-import { getDocPages, getProsePages, proseSource, source } from "@/lib/source";
+import { findProsePage, getSitePages, source } from "@/lib/source";
 
 /**
  * `src/proxy.ts` rewrites here when a client prefers `text/markdown`; nothing links to
@@ -18,19 +18,16 @@ const buildBody = async (
   origin: string,
 ): Promise<{ body: string; status: number }> => {
   if (segments.length === 0) {
-    return { body: renderHomeMarkdown(getDocPages(), getProsePages(), origin), status: 200 };
+    return { body: renderHomeMarkdown(getSitePages(), origin), status: 200 };
   }
 
-  const prosePage = proseSource.getPage(segments);
+  const pathname = `/${segments.join("/")}`;
+
+  const prosePage = findProsePage(pathname);
   if (prosePage) {
-    const { description, heading, legal } = prosePage.data;
     return {
-      body: renderPageMarkdown(
-        {
-          dateline: legal && `**${legal.revisedLabel}** ${formatPinnedLongDate(legal.revised)}`,
-          description,
-          heading,
-        },
+      body: renderProsePageMarkdown(
+        prosePage.data,
         await prosePage.data.getText("processed"),
         origin,
       ),
@@ -42,8 +39,8 @@ const buildBody = async (
   const doc = first === "docs" ? source.getPage(docSlug) : undefined;
   if (doc) {
     return {
-      body: renderPageMarkdown(
-        { description: doc.data.description, heading: doc.data.title },
+      body: renderDocMarkdown(
+        { description: doc.data.description, title: doc.data.title },
         await renderCatalogPlaceholders(await doc.data.getText("processed")),
         origin,
       ),
@@ -51,7 +48,7 @@ const buildBody = async (
     };
   }
 
-  return { body: renderNotFoundMarkdown(`/${segments.join("/")}`, origin), status: 404 };
+  return { body: renderNotFoundMarkdown(pathname, origin), status: 404 };
 };
 
 export const GET = async (

@@ -3,29 +3,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cn } from "cn";
 
-import { formatPinnedLongDate } from "@repo/datagrid/lib/data-grid-values";
 import { Text } from "@/components/site/text";
 import { JsonLd } from "@/lib/agent/json-ld";
+import type { ProsePagePath } from "@/lib/agent/prose-paths";
 import { buildProsePageGraph } from "@/lib/agent/structured-data";
 import { pageMetadata, prosePageCard } from "@/lib/page-metadata";
 import { SiteLink } from "@/lib/site-link";
-import type { ProsePage } from "@/lib/source";
-import { proseSource } from "@/lib/source";
+import { getProsePage } from "@/lib/source";
 
 import { Grid } from "./grid";
 import { Wrapper } from "./wrapper";
 
+/** The pages that switch between each other at the top: the legal ones. */
+const LEGAL_PAGES = [getProsePage("/privacy"), getProsePage("/terms")];
+
 const PROSE_LINK = "text-foreground hover:text-muted-foreground duration-200";
 
-export const prosePageMetadata = (page: ProsePage): Metadata =>
-  pageMetadata({
-    card: prosePageCard(page),
-    description: page.data.description,
-    path: page.url,
-    title: page.data.title,
-  });
-
-/** The site's type for a page body, in place of the docs' fumadocs styles. */
 const proseComponents: MDXComponents = {
   a: ({ href = "", children }) => (
     <SiteLink href={href} className={PROSE_LINK}>
@@ -58,7 +51,10 @@ const proseComponents: MDXComponents = {
   ),
   td: ({ children }) => <td className="px-3 py-2 align-top">{children}</td>,
   th: ({ children }) => (
-    <th scope="col" className="text-foreground px-3 py-2 align-bottom font-medium">
+    <th
+      scope="col"
+      className="border-border text-foreground border-b px-3 py-2 align-bottom font-medium"
+    >
       {children}
     </th>
   ),
@@ -70,39 +66,55 @@ const proseComponents: MDXComponents = {
   ),
 };
 
-const LegalSwitcher = ({ current }: { current: string }) => (
+export const prosePageMetadata = (path: ProsePagePath): Metadata => {
+  const page = getProsePage(path);
+  return pageMetadata({
+    card: prosePageCard(page),
+    description: page.data.description,
+    path: page.url,
+    title: page.data.title,
+  });
+};
+
+const LegalSwitcher = ({ path }: { path: string }) => (
   <nav
     aria-label="Legal documents"
     className="bg-muted flex w-fit max-w-full overflow-x-auto rounded-lg p-1"
   >
-    {proseSource
-      .getPages()
-      .filter((page) => page.data.legal)
-      .map((page) => {
-        const isCurrent = page.url === current;
-        return (
-          <Link
-            key={page.url}
-            href={page.url}
-            aria-current={isCurrent ? "page" : undefined}
-            className={cn(
-              "flex h-8 shrink-0 items-center rounded-md px-3 text-sm whitespace-nowrap duration-200",
-              isCurrent ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {page.data.heading}
-          </Link>
-        );
-      })}
+    {LEGAL_PAGES.map((legal) => {
+      const current = legal.url === path;
+      return (
+        <Link
+          key={legal.url}
+          href={legal.url}
+          aria-current={current ? "page" : undefined}
+          className={cn(
+            "flex h-8 shrink-0 items-center rounded-md px-3 text-sm whitespace-nowrap duration-200",
+            current ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {legal.data.heading}
+        </Link>
+      );
+    })}
   </nav>
 );
 
-export const ProsePageView = ({ page }: { page: ProsePage }) => {
-  const { body: Body, description, heading, legal, toc } = page.data;
-  const sections = toc.filter((item) => item.depth === 2);
+export const ProsePageView = ({ path }: { path: ProsePagePath }) => {
+  const page = getProsePage(path);
+  const { body: Body, dateline } = page.data;
+  const sections = page.data.toc.filter((item) => item.depth === 2);
+  const legal = LEGAL_PAGES.some((legalPage) => legalPage.url === page.url);
   return (
     <>
-      <JsonLd node={buildProsePageGraph(page)} />
+      <JsonLd
+        node={buildProsePageGraph({
+          description: page.data.description,
+          schemaType: page.data.schemaType,
+          title: page.data.title,
+          url: page.url,
+        })}
+      />
       <section>
         <Wrapper className="pt-40 pb-12">
           <Text
@@ -110,18 +122,24 @@ export const ProsePageView = ({ page }: { page: ProsePage }) => {
             variant="displayMD"
             className="text-foreground max-w-2xl font-medium tracking-tight text-balance"
           >
-            {heading}
+            {page.data.heading}
           </Text>
-          <Text className="text-muted-foreground mt-6 max-w-md text-pretty">{description}</Text>
-          {legal ? (
+          <Text className="text-muted-foreground mt-6 max-w-md text-pretty">
+            {page.data.description}
+          </Text>
+          {legal || dateline ? (
             <div className="mt-12 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-              <LegalSwitcher current={page.url} />
-              <Text variant="textSM" className="text-muted-foreground">
-                <strong className="text-foreground font-medium">{legal.revisedLabel}</strong>{" "}
-                <time dateTime={legal.revised.toISOString().slice(0, 10)}>
-                  {formatPinnedLongDate(legal.revised)}
-                </time>
-              </Text>
+              {legal ? <LegalSwitcher path={page.url} /> : null}
+              {dateline ? (
+                <Text variant="textSM" className="text-muted-foreground">
+                  {dateline.label ? (
+                    <>
+                      <strong className="text-foreground font-medium">{dateline.label}</strong>{" "}
+                    </>
+                  ) : null}
+                  {dateline.text}
+                </Text>
+              ) : null}
             </div>
           ) : null}
         </Wrapper>

@@ -38,6 +38,7 @@ const TICK_MS = 100;
 /** Its own component, so only it re-renders on every tick. */
 const Elapsed = () => {
   const [elapsed, setElapsed] = useState(0);
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the interval that ticks the time elapsed since this mounted
   useEffect(() => {
     const startedAt = Date.now();
     const timer = setInterval(() => setElapsed(Date.now() - startedAt), TICK_MS);

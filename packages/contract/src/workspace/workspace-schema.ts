@@ -1,13 +1,19 @@
 import { z } from "zod";
 
 import { emailDeliverySchema } from "../email-delivery";
+import type { WorkspaceNameProblem } from "./display-name";
+import {
+  collapseDisplayText,
+  WORKSPACE_NAME_MAX_LENGTH,
+  workspaceNameProblem,
+} from "./display-name";
 
 /** A stored role that lists several reads as its strongest. */
 export const MEMBER_ROLES = ["owner", "admin", "member"] as const;
 export const memberRoleSchema = z.enum(MEMBER_ROLES);
 export type MemberRole = z.infer<typeof memberRoleSchema>;
 
-export const invitedRoleSchema = memberRoleSchema.exclude(["owner"]);
+const invitedRoleSchema = memberRoleSchema.exclude(["owner"]);
 export type InvitedRole = z.infer<typeof invitedRoleSchema>;
 
 export const roleInSentence = (role: MemberRole) => (role === "member" ? "a member" : `an ${role}`);
@@ -40,13 +46,13 @@ export type WorkspaceList = z.infer<typeof workspaceListSchema>;
 
 const refusedSchema = z.object({ allowed: z.literal(false), reason: z.string() });
 
-export const permitSchema = z.discriminatedUnion("allowed", [
+const permitSchema = z.discriminatedUnion("allowed", [
   z.object({ allowed: z.literal(true) }),
   refusedSchema,
 ]);
 export type Permit = z.infer<typeof permitSchema>;
 
-export const roleChangeSchema = z.discriminatedUnion("allowed", [
+const roleChangeSchema = z.discriminatedUnion("allowed", [
   z.object({
     allowed: z.literal(true),
     /** Strongest first, theirs included: the picker's options. */
@@ -84,7 +90,7 @@ export type WorkspaceMembers = z.infer<typeof workspaceMembersSchema>;
  * removed, or joining through another). accepted, declined and revoked are final.
  */
 export const INVITATION_STATUSES = ["open", "expired", "accepted", "declined", "revoked"] as const;
-export const invitationStatusSchema = z.enum(INVITATION_STATUSES);
+const invitationStatusSchema = z.enum(INVITATION_STATUSES);
 export type InvitationStatus = z.infer<typeof invitationStatusSchema>;
 
 const invitationSchema = z.object({
@@ -97,15 +103,20 @@ const invitationSchema = z.object({
   role: invitedRoleSchema,
 });
 
-export const pendingInvitationSchema = invitationSchema.extend({
-  status: invitationStatusSchema.extract(["open", "expired"]),
-});
+/** Whoever opens `url` joins with its role. */
+const openInvitationSchema = invitationSchema.extend({ url: z.string() });
+
+/** An expired one's link is dead, so it has none: inviting the address again sends a new one. */
+const pendingInvitationSchema = z.discriminatedUnion("status", [
+  openInvitationSchema.extend({ status: z.literal("open") }),
+  invitationSchema.extend({ status: z.literal("expired") }),
+]);
 export type PendingInvitation = z.infer<typeof pendingInvitationSchema>;
 
 /** Just sent, so open: it carries no status. */
 export const sentInvitationSchema = z.object({
   emailDelivery: emailDeliverySchema,
-  invitation: invitationSchema,
+  invitation: openInvitationSchema,
 });
 export type SentInvitation = z.infer<typeof sentInvitationSchema>;
 
@@ -148,23 +159,39 @@ export const emailSchema = z
   .check(z.email())
   .describe("An email address (compared case-insensitively)");
 
-/** As typed; it is stored on one line and shorter. */
+/** As typed: a name is stored on one line, so it may be typed longer than it is kept. */
 const TYPED_NAME_MAX_LENGTH = 200;
 
+const WORKSPACE_NAME_REFUSALS: Record<WorkspaceNameProblem, string> = {
+  empty: "A workspace name needs something visible in it",
+  "too-long": `A workspace name takes at most ${WORKSPACE_NAME_MAX_LENGTH} characters`,
+};
+
+/** The whole rule: it parses to the name as stored, so nothing after it checks or reshapes one. */
 const workspaceNameSchema = z
   .string()
-  .min(1)
   .max(TYPED_NAME_MAX_LENGTH)
+  .transform(collapseDisplayText)
+  .superRefine((name, ctx) => {
+    const problem = workspaceNameProblem(name);
+    if (problem !== null) {
+      ctx.addIssue({ code: "custom", message: WORKSPACE_NAME_REFUSALS[problem] });
+    }
+  })
   .describe(
-    "The workspace's name: one line of at most 60 characters with something visible in it (whitespace runs become one space)",
+    `The workspace's name: one line of at most ${WORKSPACE_NAME_MAX_LENGTH} characters with something visible in it (whitespace runs become one space)`,
   );
 
 export const workspaceNameInput = z.object({ name: workspaceNameSchema });
 
 export const deleteWorkspaceInput = z.object({
-  confirmName: workspaceNameSchema.describe(
-    "The workspace's name exactly as workspace_get shows it, to confirm the deletion (nothing is deleted when it doesn't match)",
-  ),
+  confirmName: z
+    .string()
+    .min(1)
+    .max(TYPED_NAME_MAX_LENGTH)
+    .describe(
+      "The workspace's name exactly as workspace_get shows it, to confirm the deletion (nothing is deleted when it doesn't match)",
+    ),
 });
 
 export const inviteInput = z.object({

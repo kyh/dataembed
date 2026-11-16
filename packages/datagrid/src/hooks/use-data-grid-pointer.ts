@@ -245,6 +245,7 @@ const getColumnIdAtPointer = <TData extends RowData>(
 export const useDataGridDragSelection = <TData extends RowData>(
   controller: DataGridController<TData>,
 ): void => {
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- a subscription to the table's drag anchor and, while a drag selects, the document's mouse listeners, a ResizeObserver on the grid and the animation frame that scrolls it
   React.useEffect(() => {
     const table = controller.getTable();
     let frame = 0;
@@ -388,6 +389,7 @@ export const useDataGridDragSelection = <TData extends RowData>(
 export const useDataGridOutsideClick = <TData extends RowData>(
   controller: DataGridController<TData>,
 ): void => {
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the document's mousedown listener
   React.useEffect(() => {
     const onMouseDown = (event: MouseEvent) => {
       const container = controller.dataGridRef.current;

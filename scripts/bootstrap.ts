@@ -112,7 +112,7 @@ const main = () => {
 
   console.log(`\n  ${GREEN}Setup complete!${RESET}\n`);
   console.log(`  Start:  ${CYAN}pnpm dev:web${RESET}   (→ http://localhost:3000)`);
-  console.log(`  Verify: ${CYAN}pnpm verify${RESET}    (typecheck · lint · format · test)`);
+  console.log(`  Verify: ${CYAN}pnpm verify${RESET}    (typecheck · lint · format · knip · test)`);
   console.log(
     `  Login:  ${CYAN}dev@dataembed.local${RESET} / ${CYAN}password123${RESET}  (seeded)`,
   );

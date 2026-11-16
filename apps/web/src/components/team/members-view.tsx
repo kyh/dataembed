@@ -178,7 +178,7 @@ const MembersTable = ({
  * The invite dialog mounts whatever the viewer's role: an invitation refused because they're no
  * longer an admin stays on screen with its reason until closed, then focus goes to the heading.
  */
-export const MembersView = ({ origin }: { origin: string }) => {
+export const MembersView = () => {
   const slug = useWorkspaceSlug();
   const { workspace } = useSuspenseQuery(
     orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
@@ -207,7 +207,7 @@ export const MembersView = ({ origin }: { origin: string }) => {
     >
       <MembersTable headingRef={headingRef} team={team} workspaceName={workspace.name} />
       {manages ? (
-        <PendingInvitations origin={origin} />
+        <PendingInvitations />
       ) : (
         <AdminOnlyNote>Only owners and admins can invite people or change roles.</AdminOnlyNote>
       )}
@@ -216,7 +216,6 @@ export const MembersView = ({ origin }: { origin: string }) => {
         finalFocus={headingRef}
         open={inviting}
         onOpenChange={setInviting}
-        origin={origin}
         workspaceName={workspace.name}
       />
     </SettingsSection>

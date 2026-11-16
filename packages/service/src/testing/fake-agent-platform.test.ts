@@ -36,23 +36,39 @@ const read = async (events: AsyncIterable<AgentStreamEvent>, count = Infinity) =
   return seen;
 };
 
+/** An aborted stream stops at the tail: it reads what is recorded so far. */
+const recorded = (startIndex = 0) => ({ signal: AbortSignal.abort(), startIndex });
+
 describe("the fake eve platform", () => {
   test("a create is keyed by its caller's numbered session, so a retry answers the same one", async () => {
     const platform = createFakeAgentPlatform();
     const caller = callerOf();
     const first = await platform.createSession(caller, { text: "Hi" });
-    assert.equal(await platform.createSession(caller, { text: "Hi" }), first);
+    assert.deepEqual(await platform.createSession(caller, { text: "Hi" }), first);
     const next = await platform.createSession({ ...caller, eveSessionNumber: 2 }, { text: "Hi" });
-    assert.notEqual(next, first);
-    assert.equal(platform.sessionFor(caller.agentSessionId, 1), first);
-    assert.equal(platform.sessionFor(caller.agentSessionId, 2), next);
-    assert.deepEqual(platform.session(first).sent, [{ text: "Hi" }]);
+    assert.notEqual(next.sessionId, first.sessionId);
+    assert.equal(platform.sessionFor(caller.agentSessionId, 1), first.sessionId);
+    assert.equal(platform.sessionFor(caller.agentSessionId, 2), next.sessionId);
+    assert.deepEqual(platform.session(first.sessionId).sent, [{ text: "Hi" }]);
+  });
+
+  test("a message is answered with its delivery's id, the one its turn records as consumed", async () => {
+    const platform = createFakeAgentPlatform();
+    const caller = callerOf();
+    const { deliveryId, sessionId } = await platform.createSession(caller, { text: "Hi" });
+    const steered = await platform.send(caller, sessionId, { text: "Also this" });
+    const consumed = platform
+      .session(sessionId)
+      .events.flatMap((event) =>
+        event.type === "delivery.consumed" ? [event.data.deliveryId] : [],
+      );
+    assert.deepEqual(consumed, [deliveryId, steered]);
   });
 
   test("a message starts a turn, or steers the running one; a script answers it", async () => {
     const platform = createFakeAgentPlatform();
     const caller = callerOf();
-    const session = await platform.createSession(caller, { text: "Hi" });
+    const { sessionId: session } = await platform.createSession(caller, { text: "Hi" });
     await platform.send(caller, session, { text: "Also this" });
     platform.respond((message, turnId) => replyLines(`You said: ${message.text}`, turnId));
     const events = platform.session(session).events.map((event) => event.type);
@@ -64,23 +80,20 @@ describe("the fake eve platform", () => {
     ]);
     await platform.cancel(caller, session);
     await platform.send(caller, session, { text: "Hello" });
-    assert.deepEqual(
-      await read(platform.stream(caller, session, { follow: false, startIndex: 3 })),
-      [
-        "3.0 turn.settled",
-        "4.0 turn.started",
-        "4.1 delivery.consumed",
-        "5.0 content.completed",
-        "6.0 turn.settled",
-      ],
-    );
+    assert.deepEqual(await read(platform.stream(caller, session, recorded(3))), [
+      "3.0 turn.settled",
+      "4.0 turn.started",
+      "4.1 delivery.consumed",
+      "5.0 content.completed",
+      "6.0 turn.settled",
+    ]);
     assert.equal(platform.session(session).cancels, 1);
   });
 
   test("a stream reads from its line and follows until the session ends; progress takes a line", async () => {
     const platform = createFakeAgentPlatform();
     const caller = callerOf();
-    const session = await platform.createSession(caller, { text: "Hi" });
+    const { sessionId: session } = await platform.createSession(caller, { text: "Hi" });
     const following = read(platform.stream(caller, session, { startIndex: -1 }));
     platform.progress(session, {
       data: { delta: "Th", kind: "text", partId: "part_1" },
@@ -95,15 +108,13 @@ describe("the fake eve platform", () => {
       "3.0 content.completed",
       "4.0 session.ended",
     ]);
-    assert.deepEqual(await read(platform.stream(caller, session, { follow: true }), 1), [
-      "0.0 session.started",
-    ]);
+    assert.deepEqual(await read(platform.stream(caller, session), 1), ["0.0 session.started"]);
   });
 
   test("an abort ends a stream that is following", async () => {
     const platform = createFakeAgentPlatform();
     const caller = callerOf();
-    const session = await platform.createSession(caller, { text: "Hi" });
+    const { sessionId: session } = await platform.createSession(caller, { text: "Hi" });
     const stop = new AbortController();
     const following = read(platform.stream(caller, session, { signal: stop.signal }));
     stop.abort();
@@ -114,7 +125,7 @@ describe("the fake eve platform", () => {
   test("an ended session takes nothing more, and ending it again is gone", async () => {
     const platform = createFakeAgentPlatform();
     const caller = callerOf();
-    const session = await platform.createSession(caller, { text: "Hi" });
+    const { sessionId: session } = await platform.createSession(caller, { text: "Hi" });
     assert.equal(await platform.end(caller, session), "ended");
     assert.equal(await platform.end(caller, session), "gone");
     assert.equal(await platform.end(caller, "sess_unknown"), "gone");
@@ -131,7 +142,7 @@ describe("the fake eve platform", () => {
       calls.push(call);
       await Promise.resolve();
     });
-    const session = await platform.createSession(caller, { text: "Hi" });
+    const { sessionId: session } = await platform.createSession(caller, { text: "Hi" });
     assert.deepEqual(
       calls.map(({ event, position }) => `${position.line}.${position.index} ${event.type}`),
       ["0.0 session.started", "1.0 turn.started", "1.1 delivery.consumed"],
@@ -151,6 +162,9 @@ describe("the fake eve platform", () => {
     const caller = callerOf();
     platform.failNext("unavailable");
     assert.equal(await failureOf(platform.createSession(caller, { text: "Hi" })), "unavailable");
-    assert.equal(await failureOf(platform.createSession(caller, { text: "Hi" })), "none");
+    const { sessionId } = await platform.createSession(caller, { text: "Hi" });
+    platform.failNext("unavailable");
+    const sending = platform.send(caller, sessionId, { text: "Again" });
+    assert.equal(await failureOf(sending), "unavailable");
   });
 });

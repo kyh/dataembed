@@ -6,14 +6,10 @@ const PLUGIN_LOAD_ERROR_CODES = [
   "bad_settings_schema",
   /** Panel options don't parse {}; options lack JSON Schema or nest or default an attributeRef. */
   "bad_options_schema",
-  /** A plugin id; a local id within its kind; a full id across plugins; a bind; an action id. */
+  /** A plugin id; a local id within its kind; a full id across plugins. */
   "duplicate_id",
-  /** A non-core plugin declaring a field type: field types are core's. */
-  "core_only",
-  /** Declared, never bound on the server (field type, sample). */
+  /** A sample declared by a plugin listed with no server entry to bind it. */
   "unbound_contribution",
-  /** Bound on the server, never declared (reachable only through the erased API in tests). */
-  "undeclared_binding",
   /** when.attributeTypes or an attributeRef's types name no registered field type. */
   "unknown_field_type",
   /** A sample whose binding names a table it doesn't declare, or a view type no plugin declares. */

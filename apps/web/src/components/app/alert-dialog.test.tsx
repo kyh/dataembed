@@ -1,12 +1,4 @@
-import {
-  buttonNamed,
-  click,
-  mount,
-  openAlert,
-  pressEscape,
-  settled,
-  settledUntil,
-} from "@/testing/client-render";
+import { buttonNamed, mount, pressEscape, settled, shownAlert } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -19,7 +11,7 @@ import type { AlertHandle, AlertOptions } from "@repo/ui/components/alert-dialog
 interface HeldAction {
   readonly onClick: () => Promise<void>;
   /** Settles every run so far: resolved, or rejected with `failure`. */
-  readonly release: (failure?: Error) => void;
+  readonly release: (failure?: Error) => Promise<void>;
   readonly runs: () => number;
 }
 
@@ -36,75 +28,74 @@ const holdAction = (): HeldAction => {
       new Promise<void>((resolve, reject) => {
         runs.push({ reject, resolve });
       }),
-    release: (failure) => {
-      for (const run of runs) {
-        if (failure) {
-          run.reject(failure);
-        } else {
-          run.resolve();
+    release: (failure) =>
+      settled(() => {
+        for (const run of runs) {
+          if (failure) {
+            run.reject(failure);
+          } else {
+            run.resolve();
+          }
         }
-      }
-    },
+      }),
     runs: () => runs.length,
   };
 };
 
-/** The dialog as the root layout mounts it, for this test alone. */
-const mountDialog = async (t: TestContext) => {
-  const page = await mount(<GlobalAlertDialog />);
-  t.after(page.unmount);
+/** Renders the dialog's root for one test; the shared handle starts every test closed. */
+const mountRoot = async (t: TestContext) => {
+  const root = await mount(<GlobalAlertDialog />);
+  t.after(root.unmount);
 };
 
-const open = async (title: string, options: AlertOptions) => {
-  const handles: AlertHandle[] = [];
-  await settled(() => handles.push(alertDialog.open(title, options)));
-  const [handle] = handles;
+/** Opens a dialog the test's end closes. */
+const open = async (t: TestContext, title: string, options: AlertOptions) => {
+  const opened: AlertHandle[] = [];
+  await settled(() => opened.push(alertDialog.open(title, options)));
+  const [handle] = opened;
   assert.ok(handle);
+  t.after(handle.close);
   return handle;
 };
 
-/** Whether the button named `name` is there and takes no press: disabled, or running. */
-const isDisabled = (name: string) => {
-  const button = buttonNamed(name);
-  assert.ok(button, name);
-  return button.dataset.disabled !== undefined;
-};
+const shownTitle = () => shownAlert()?.querySelector("h2")?.textContent ?? null;
 
-/** The title of the dialog on screen, or null with none open. */
-const shownTitle = () => openAlert()?.querySelector("h2")?.textContent ?? null;
+const press = (name: string) =>
+  settled(() => {
+    const button = buttonNamed(name);
+    assert.ok(button, `a ${name} button`);
+    button.click();
+  });
 
-const closed = () => settledUntil(() => shownTitle() === null);
+const isRunning = (label: string) => buttonNamed(label)?.dataset.disabled !== undefined;
 
 /** The outcome if it has settled, else `pending`. */
 const peek = (handle: AlertHandle) => Promise.race([handle.outcome, setImmediate("pending")]);
 
-describe("the alert dialog", () => {
+describe("alertDialog", () => {
   test("runs a confirmed action once, showing it running, then closes confirmed", async (t) => {
-    await mountDialog(t);
+    await mountRoot(t);
     const action = holdAction();
-    const handle = await open("Delete it?", {
+    const handle = await open(t, "Delete it?", {
       action: { label: "Delete", onClick: action.onClick },
     });
-    assert.equal(shownTitle(), "Delete it?");
-
-    await click(buttonNamed("Delete"));
-    assert.ok(isDisabled("Delete"), "the action shows it runs");
-    assert.ok(isDisabled("Cancel"));
-    await click(buttonNamed("Delete"));
-    await click(buttonNamed("Cancel"));
+    await press("Delete");
+    assert.ok(isRunning("Delete"));
+    await press("Delete");
+    await press("Cancel");
     await pressEscape();
     assert.equal(action.runs(), 1);
     assert.equal(shownTitle(), "Delete it?", "a running action's dialog stays");
     assert.equal(await peek(handle), "pending");
 
-    await settled(() => action.release());
+    await action.release();
     assert.equal(await handle.outcome, "confirmed");
-    await closed();
+    assert.equal(shownTitle(), null);
   });
 
   test("closes failed when the action throws or rejects, and never rejects", async (t) => {
-    await mountDialog(t);
-    const throwing = await open("Now?", {
+    await mountRoot(t);
+    const throwing = await open(t, "Now?", {
       action: {
         label: "Go",
         onClick: () => {
@@ -112,78 +103,120 @@ describe("the alert dialog", () => {
         },
       },
     });
-    await click(buttonNamed("Go"));
+    await press("Go");
     assert.equal(await throwing.outcome, "failed");
-    await closed();
+    assert.equal(shownTitle(), null);
 
     const action = holdAction();
-    const rejecting = await open("Later?", { action: { label: "Go", onClick: action.onClick } });
-    await click(buttonNamed("Go"));
-    await settled(() => action.release(new Error("refused")));
+    const rejecting = await open(t, "Later?", { action: { label: "Go", onClick: action.onClick } });
+    await press("Go");
+    await action.release(new Error("refused"));
     assert.equal(await rejecting.outcome, "failed");
-    await closed();
+    assert.equal(shownTitle(), null);
   });
 
-  test("Cancel and Escape dismiss an asking dialog", async (t) => {
-    await mountDialog(t);
-    const cancelled = await open("Leave?", { action: { label: "Leave" } });
-    await click(buttonNamed("Cancel"));
+  test("resolves dismissed on Cancel or Escape", async (t) => {
+    await mountRoot(t);
+    const cancelled = await open(t, "Leave?", { action: { label: "Leave" } });
+    await press("Cancel");
     assert.equal(await cancelled.outcome, "dismissed");
-    await closed();
+    assert.equal(shownTitle(), null);
 
-    const escaped = await open("Leave?", { action: { label: "Leave" } });
+    const escaped = await open(t, "Leave now?", { action: { label: "Leave" } });
     await pressEscape();
     assert.equal(await escaped.outcome, "dismissed");
-    await closed();
+    assert.equal(shownTitle(), null);
+  });
+
+  test("keeps a closing dialog's content through its exit animation, its buttons doing nothing", async (t) => {
+    await mountRoot(t);
+    const exit = new Animation();
+    t.mock.method(Element.prototype, "getAnimations", function held(this: Element) {
+      return this.matches('[role="alertdialog"][data-closed]') ? [exit] : [];
+    });
+    const action = holdAction();
+    const handle = await open(t, "Delete it?", {
+      action: { label: "Delete", onClick: action.onClick },
+    });
+    await press("Cancel");
+    assert.equal(await handle.outcome, "dismissed");
+    const closing = shownAlert();
+    assert.ok(
+      closing instanceof HTMLElement && closing.dataset.closed !== undefined,
+      "it animates out",
+    );
+    assert.equal(shownTitle(), "Delete it?");
+    await press("Delete");
+    assert.equal(action.runs(), 0);
+
+    await settled(() => exit.finish());
+    assert.equal(shownAlert(), null);
   });
 
   test("dismisses an asking dialog another opens over", async (t) => {
-    await mountDialog(t);
-    const first = await open("First?", { action: { label: "OK" } });
-    await open("Second?", { action: { label: "OK" } });
+    await mountRoot(t);
+    const first = await open(t, "First?", { action: { label: "OK" } });
+    await open(t, "Second?", { action: { label: "OK" } });
     assert.equal(await first.outcome, "dismissed");
     assert.equal(shownTitle(), "Second?");
   });
 
   test("leaves a dialog opened over a running one asking when the first action ends", async (t) => {
-    await mountDialog(t);
+    await mountRoot(t);
     const action = holdAction();
-    const first = await open("First?", { action: { label: "OK", onClick: action.onClick } });
-    await click(buttonNamed("OK"));
-    const second = await open("Second?", { action: { label: "Fine" } });
-    await settled(() => action.release());
+    const first = await open(t, "First?", { action: { label: "OK", onClick: action.onClick } });
+    await press("OK");
+    const second = await open(t, "Second?", { action: { label: "Yes" } });
+    await action.release();
     assert.equal(await first.outcome, "confirmed");
     assert.equal(shownTitle(), "Second?");
-    assert.ok(!isDisabled("Fine"), "the second still asks");
+    assert.ok(!isRunning("Yes"));
     assert.equal(await peek(second), "pending");
   });
 
   test("closes only its own dialog, and mid-action waits for the action", async (t) => {
-    await mountDialog(t);
-    const first = await open("First?", { action: { label: "OK" } });
-    const second = await open("Second?", { action: { label: "OK" } });
+    await mountRoot(t);
+    const first = await open(t, "First?", { action: { label: "OK" } });
+    const second = await open(t, "Second?", { action: { label: "OK" } });
     await settled(first.close);
     assert.equal(shownTitle(), "Second?");
     await settled(second.close);
     await settled(second.close);
     assert.equal(await second.outcome, "dismissed");
-    await closed();
+    assert.equal(shownTitle(), null);
 
     const action = holdAction();
-    const running = await open("Running?", { action: { label: "OK", onClick: action.onClick } });
-    await click(buttonNamed("OK"));
+    const running = await open(t, "Running?", { action: { label: "OK", onClick: action.onClick } });
+    await press("OK");
     await settled(running.close);
-    await closed();
+    assert.equal(shownTitle(), null);
     assert.equal(await peek(running), "pending");
-    await settled(() => action.release());
+    await action.release();
     assert.equal(await running.outcome, "confirmed");
   });
 
-  test("confirms at once without an action to run", async (t) => {
-    await mountDialog(t);
-    const handle = await open("Allow?", { action: { label: "Allow" } });
-    await click(buttonNamed("Allow"));
+  test("confirms at once, never running, without an action to run", async (t) => {
+    await mountRoot(t);
+    const disabled: Node[] = [];
+    const observer = new MutationObserver((records) => {
+      disabled.push(...records.map((record) => record.target));
+    });
+    observer.observe(document.body, { attributeFilter: ["data-disabled"], subtree: true });
+    t.after(() => observer.disconnect());
+    const handle = await open(t, "Allow?", { action: { label: "Allow" } });
+    await press("Allow");
     assert.equal(await handle.outcome, "confirmed");
-    await closed();
+    assert.equal(shownTitle(), null);
+    assert.deepEqual(disabled, []);
+  });
+
+  test("shows a dialog opened before its root mounted, once it does", async (t) => {
+    t.mock.method(console, "warn", () => null);
+    const early = alertDialog.open("Early?", { action: { label: "OK" } });
+    t.after(early.close);
+    await mountRoot(t);
+    assert.equal(shownTitle(), "Early?");
+    await press("OK");
+    assert.equal(await early.outcome, "confirmed");
   });
 });

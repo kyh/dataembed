@@ -9,7 +9,8 @@ const nextPackages = ["apps/web/**", "packages/service/**"];
 /**
  * The plugin boundary: a plugin reaches the app only through the SDK (PluginContext on the
  * server, the host API in the browser), and imports no other plugin. `boundaries.test.ts` in
- * `@repo/bundled-plugins` adds what a lint can't see (a read's `.call` from a write's).
+ * `@repo/bundled-plugins` adds what a lint can't see (package.json exports, dependencies and
+ * versions); a raw `.call` doesn't compile, since the host's oRPC utils have none.
  */
 const pluginBoundary = {
   files: ["plugins/**"],
@@ -70,6 +71,8 @@ const eveToolSlots = {
 export default defineConfig({
   extends: [core, react, antiSlop],
   ignorePatterns: [...(core.ignorePatterns ?? []), ".claude", ".codex"],
+  // The repo's own rules (`packages/lint`).
+  jsPlugins: ["./packages/lint/src/index.ts"],
   // A clean gate: a disable directive that suppresses nothing fails it, and so would a warning.
   options: { denyWarnings: true, reportUnusedDisableDirectives: "error" },
   overrides: [
@@ -78,6 +81,8 @@ export default defineConfig({
     { files: nextPackages, plugins: next.plugins, rules: next.rules },
   ],
   rules: {
+    "dataembed/no-unexplained-effect": "error",
+    "dataembed/require-suppression-reason": "error",
     // Sequential awaits in loops are deliberate here (rate-limited source reads, ordered writes).
     "no-await-in-loop": "off",
   },

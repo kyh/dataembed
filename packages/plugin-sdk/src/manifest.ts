@@ -7,7 +7,6 @@ import { CONTRIBUTION_KINDS, localIdSchema, pluginIdSchema } from "@repo/contrac
 import type { ContributionWhen } from "@repo/contract/plugin/when";
 
 import type { ConnectionFormContribution } from "./contributions/connection-forms";
-import type { FieldTypeContribution } from "./contributions/field-types";
 import type { PanelContribution } from "./contributions/panels";
 import type { SampleContribution } from "./contributions/samples";
 import type { ViewTypeContribution } from "./contributions/view-types";
@@ -16,7 +15,6 @@ import { PluginLoadError } from "./errors";
 /** What a plugin adds, by kind; each kind's local ids are unique within the plugin. */
 export interface Contributes {
   connectionForms?: readonly ConnectionFormContribution[];
-  fieldTypes?: readonly FieldTypeContribution[];
   panels?: readonly PanelContribution[];
   samples?: readonly SampleContribution[];
   viewTypes?: readonly ViewTypeContribution[];

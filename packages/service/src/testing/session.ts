@@ -26,7 +26,6 @@ export const fakeSession = ({
     userId,
   };
   const user = {
-    banned: false,
     createdAt: now,
     email: `${userId}@example.com`,
     emailVerified: true,

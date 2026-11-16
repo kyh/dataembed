@@ -16,9 +16,9 @@ export const siteCard: PageCard = {
 };
 
 /** Under `/og/`, which the proxy skips. */
-export const prosePageCard = (page: { slugs: string[]; data: { title: string } }): PageCard => ({
+export const prosePageCard = (page: { url: string; data: { title: string } }): PageCard => ({
   alt: `${page.data.title} — ${siteConfig.name}`,
-  url: `/og/pages/${[...page.slugs, "image.png"].join("/")}`,
+  url: `/og/pages${page.url}/image.png`,
 });
 
 /** The trailing `image.png` keeps the docs index (no slugs) a valid catch-all. */

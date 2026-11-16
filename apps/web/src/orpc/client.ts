@@ -30,11 +30,14 @@ const link = new RPCLink<RetryLinkPluginContext>({
           listener();
         }
       }
-      // Not ORPCError (the caller shows it) or AbortError (react-query cancelling).
+      // Not ORPCError (the caller shows it), AbortError (react-query cancelling) or fetch's own
+      // TypeError for a call no answer came back to: the caller shows that too, and a page that
+      // reloads kills its calls that way, which is no error to log.
       if (
         process.env.NODE_ENV === "development" &&
         error instanceof Error &&
         !(error instanceof ORPCError) &&
+        !(error instanceof TypeError) &&
         error.name !== "AbortError"
       ) {
         console.error(error);

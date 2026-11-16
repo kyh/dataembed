@@ -26,7 +26,7 @@ import { callApproved } from "./approvals";
 import { browserFor } from "./browser";
 import { e2eFetch } from "./client-address";
 import type { Person } from "./people";
-import { browserFetch, rpcOk } from "./people";
+import { api, browserFetch } from "./people";
 import { keyTokenOf, workspaceOf } from "./shapes";
 
 /** Where the app's callback would be: the browser's visit there is caught, never served. */
@@ -249,7 +249,7 @@ export const runOAuthLeg = async ({
 }: OAuthLeg) => {
   // The owner used the other workspace last (the picker preselects it): the grant still goes
   // where they pick.
-  await rpcOk(owner, "workspace/get", {}, workspaceOf, second.slug);
+  await api(owner).workspace.get({ workspace: second.slug });
   const approver = { person: owner, workspace: workspace.slug };
 
   const client = memoryOAuthClient();

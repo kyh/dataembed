@@ -39,27 +39,33 @@ import {
 import { designateKey, keyText } from "./object-key";
 import { planReorder, positionCase } from "./reorder";
 import { openSource } from "./sources";
-import { syncInBackground } from "./table-sync";
+import { syncSoon } from "./table-sync";
 import { listViewsByObject } from "./views";
 
 export const listObjects = async (workspace: WorkspaceContext) => {
-  const [rows, sources, fieldCounts] = await Promise.all([
+  // The sources first: a listing that says no sync is under way then holds what the last one
+  // to end its claim left, since a sync's tables and the end of its claim commit together.
+  const sources = await db
+    .select({
+      accessMode: dataSource.accessMode,
+      id: dataSource.id,
+      introspectedAt: dataSource.introspectedAt,
+      organizationId: dataSource.organizationId,
+      syncClaimedAt: dataSource.syncClaimedAt,
+      syncFailedAt: dataSource.syncFailedAt,
+    })
+    .from(dataSource)
+    .where(eq(dataSource.organizationId, workspace.organizationId));
+  // So tables made or dropped in the database show up without anyone syncing: a source read too
+  // long ago is claimed here and synced after the response.
+  const underWay = await Promise.all(sources.map((source) => syncSoon(source, "listed")));
+  const syncing = underWay.some(Boolean);
+  const [rows, fieldCounts] = await Promise.all([
     db
       .select()
       .from(crmObject)
       .where(eq(crmObject.organizationId, workspace.organizationId))
       .orderBy(asc(crmObject.position), asc(crmObject.createdAt)),
-    db
-      .select({
-        accessMode: dataSource.accessMode,
-        id: dataSource.id,
-        introspectedAt: dataSource.introspectedAt,
-        organizationId: dataSource.organizationId,
-        syncClaimedAt: dataSource.syncClaimedAt,
-        syncFailedAt: dataSource.syncFailedAt,
-      })
-      .from(dataSource)
-      .where(eq(dataSource.organizationId, workspace.organizationId)),
     db
       .select({ count: count(), objectId: attribute.objectId })
       .from(attribute)
@@ -68,10 +74,6 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       )
       .groupBy(attribute.objectId),
   ]);
-  // So tables made or dropped in the database show up without anyone syncing.
-  for (const source of sources) {
-    syncInBackground(source, "listed");
-  }
   const accessModes = new Map(sources.map((source) => [source.id, source]));
   const visibleFields = new Map(fieldCounts.map((row) => [row.objectId, row.count]));
   return {
@@ -86,6 +88,7 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       };
       return [listed];
     }),
+    syncing,
   };
 };
 

@@ -7,6 +7,7 @@ import {
   attributeRef,
   attributeRefFields,
   attributeRefFieldsOfJsonSchema,
+  findRef,
   presentAttributeRefs,
   resolveAttributeRefs,
   sanitizeAttributeRefs,
@@ -62,10 +63,10 @@ describe("attributeRef", () => {
 });
 
 describe("resolveAttributeRefs", () => {
-  test("resolves by slug, label or id to the attribute's id", () => {
+  test("resolves by slug or id to the attribute's id", () => {
     assert.deepEqual(
       resolveAttributeRefs(
-        { fields: ["Notes", "a-stage"], groupBy: "stage", limit: 3, sortBy: "PRIORITY" },
+        { fields: ["notes", "a-stage"], groupBy: " stage ", limit: 3, sortBy: "priority" },
         fields,
         attributes,
       ),
@@ -79,6 +80,20 @@ describe("resolveAttributeRefs", () => {
         },
       },
     );
+  });
+
+  test("a label names no field, so a rename can't point a ref at another field", () => {
+    // "Status" was renamed Phase, and another field took the label: `status` is still the first.
+    const renamed = [
+      { id: "a-phase", label: "Phase", slug: "status", type: "select" },
+      { id: "a-status", label: "Status", slug: "status_2", type: "select" },
+    ];
+    assert.equal(findRef(renamed, "status")?.id, "a-phase");
+    assert.equal(findRef(renamed, "status_2")?.id, "a-status");
+    assert.equal(findRef(renamed, "a-status")?.id, "a-status");
+    for (const label of ["Status", "Phase", "STATUS", "phase"]) {
+      assert.equal(findRef(renamed, label), null, label);
+    }
   });
 
   test("names what it can't resolve: an unknown name, or a type the field doesn't take", () => {

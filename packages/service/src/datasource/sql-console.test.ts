@@ -9,7 +9,7 @@ import type postgres from "postgres";
 
 import { customerAdmin, closeCustomerAdmin, customerEndpoint } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { DataSourceError } from "./errors";
+import { connectionKindOf, DataSourceError } from "./errors";
 import { createExternalSource } from "./open";
 import type { ExternalConnection } from "./pool-cache";
 import { closeExternalPools, withSideConnection } from "./pool-cache";
@@ -260,8 +260,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
     const source = createExternalSource({ ...connection(), database: `missing_${schema}` });
     await assert.rejects(
       source.sql("SELECT 1", OPTIONS),
-      (error: Error) =>
-        error instanceof DataSourceError && error.connectionKind === "database_not_found",
+      (error: Error) => connectionKindOf(error) === "database_not_found",
     );
   });
 });

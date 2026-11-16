@@ -1,10 +1,10 @@
 import type { MetadataRoute } from "next";
 
 import { siteConfig } from "@/lib/site-config";
-import { proseSource, source } from "@/lib/source";
+import { prosePages, source } from "@/lib/source";
 
 const sitemap = (): MetadataRoute.Sitemap => {
-  const staticRoutes = ["", ...proseSource.getPages().map((page) => page.url)].map((path) => ({
+  const staticRoutes = ["", ...prosePages.getPages().map((page) => page.url)].map((path) => ({
     url: `${siteConfig.url}${path}`,
   }));
 

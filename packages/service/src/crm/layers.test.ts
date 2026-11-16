@@ -9,9 +9,10 @@ import { MAX_LAYER_PATHS } from "@repo/contract/layer/layer-schema";
 import { withEveryone, withMine } from "@repo/contract/layer/layers";
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import { layer } from "@repo/db/drizzle-schema";
 
 import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
+import { hasCode, violatesCheck } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
@@ -169,5 +170,18 @@ describe("layers", { skip: dbSuiteSkip }, () => {
       ),
       hasCode("NOT_FOUND", "No such object in this workspace."),
     );
+  });
+
+  test("the store refuses a layer whose ids don't fit its target", async () => {
+    // A stray id would be a second layer of one target for the same audience.
+    const stray = { fields: {}, organizationId: fixture.organizationId };
+    const refused = [
+      { ...stray, pluginId: "ws-x", target: "shell" as const },
+      { ...stray, target: "plugin" as const },
+      { ...stray, target: "view" as const },
+    ];
+    for (const row of refused) {
+      await assert.rejects(db.insert(layer).values(row), violatesCheck("layer_target_check"));
+    }
   });
 });

@@ -1,15 +1,18 @@
-import { buttonNamed, click, mount, settled, settledUntil } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
-import { isDeepStrictEqual } from "node:util";
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { FrameBody } from "@repo/contract/plugin/frame-bridge";
-import { FRAME_CONNECT, frameDocument } from "@repo/contract/plugin/frame-bridge";
+import {
+  FRAME_CONNECT,
+  frameDocument,
+  hostMessageSchema,
+} from "@repo/contract/plugin/frame-bridge";
 import type { SpecContext } from "@repo/contract/plugin/ui-spec";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
@@ -243,6 +246,8 @@ describe("a frame panel", () => {
       handles.push(handle);
       return handle;
     });
+    const root = await mount(<GlobalAlertDialog />);
+    t.after(root.unmount);
     const { iframe } = await mountPanel(t, COMPANY, { ...BODY, calls: ["records.update"] });
     const { inbox, port } = await connect(iframe);
     t.after(() => {
@@ -251,11 +256,6 @@ describe("a frame panel", () => {
         handle.close();
       }
     });
-    const dialog = await mount(<GlobalAlertDialog />);
-    t.after(dialog.unmount);
-    // An open dialog locks the page's scroll, a restyle that sends the frame its context again.
-    const answers = () =>
-      inbox.filter((message) => !isDeepStrictEqual(message, contextMessage(COMPANY)));
     await settledUntil(() => inbox.length > 0);
     inbox.splice(0);
     viewer.focused = iframe;
@@ -275,13 +275,20 @@ describe("a frame panel", () => {
     assert.deepEqual(asked, [
       "Let Pipeline make this change? Update a record: companies · 7. It may overwrite what's stored; undo it from the activity log.",
     ]);
+    // A modal dialog restyles the document, which the frame hears as a change of theme.
+    const answers = () =>
+      inbox.filter((message) => hostMessageSchema.parse(message).type !== "context");
     await settled(() => alertDialog.open("Something else?", { action: { label: "OK" } }));
     await settledUntil(() => answers().length > 0);
     assert.deepEqual(answers(), [declined(1)], "another dialog took its place");
     inbox.splice(0);
 
     await update(2);
-    await click(buttonNamed("Cancel"));
+    await settled(() => {
+      const asking = shownAlert();
+      assert.ok(asking);
+      buttonNamed("Cancel", asking)?.click();
+    });
     await settledUntil(() => answers().length > 0);
     assert.deepEqual(answers(), [declined(2)], "asked again, not left waiting");
   });

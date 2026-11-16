@@ -8,20 +8,26 @@ import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 
 import { followFinishedCalls } from "./copilot-writes";
-import { EMPTY_THREAD, threadReducer } from "./thread-state";
+import { sendLifecycle, threadReducer, threadStartedWith } from "./thread-state";
+import type { Outgoing, SentMessage } from "./thread-state";
 
 // The stream reconnects by itself where it left off. A refusal (the thread was deleted, the person
-// left the workspace) or the thread's end stops it, and `retry` opens it afresh.
-export const useThread = (threadId: string) => {
+// left the workspace) or the thread's end stops it, and `retry` opens it afresh. `first` is the
+// message a thread just started with, shown until its history brings it.
+export const useThread = (threadId: string, first: SentMessage | null) => {
   const { applyAgentCalls, orpc, slug } = useHost();
-  const [state, dispatch] = useReducer(threadReducer, EMPTY_THREAD);
+  const [state, dispatch] = useReducer(threadReducer, first, threadStartedWith);
   const reopen = useRef<(() => void) | null>(null);
   // A failed send shows on its own bubble, with a retry.
   const sending = useMutation(
-    orpc.agent.sendMessage.mutationOptions({ meta: { errorToast: false } }),
+    orpc.agent.sendMessage.mutationOptions<string>({
+      ...sendLifecycle(dispatch),
+      meta: { errorToast: false },
+    }),
   );
   const interrupt = useMutation(orpc.agent.interrupt.mutationOptions());
 
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the thread's event stream (`agent.threadEvents`): open while this thread shows, aborted when it goes or another takes its place
   useEffect(() => {
     let connection = new AbortController();
     const open = () => {
@@ -73,23 +79,21 @@ export const useThread = (threadId: string) => {
     };
   }, [applyAgentCalls, orpc, slug, threadId]);
 
-  const post = (variables: NonNullable<typeof sending.variables>) => {
-    dispatch({ kind: "send", text: variables.message });
-    sending.mutate(variables, {
-      onError: (error) => dispatch({ kind: "sendFailed", message: error.message }),
-    });
-  };
+  const deliver = (text: string, context: JsonObject) =>
+    sending.mutate({ context, message: text, thread: threadId, workspace: slug });
 
   return {
-    /** The failed send again, with the page it was written on. */
-    resend: () => {
-      if (sending.variables) {
-        post(sending.variables);
-      }
+    /** A failed message again, with the page it was written on. */
+    resend: (failed: Extract<Outgoing, { kind: "failed" }>) => {
+      dispatch({ key: failed.key, kind: "discard" });
+      deliver(failed.text, failed.context);
     },
     retry: () => reopen.current?.(),
-    send: (text: string, context: JsonObject) =>
-      post({ context, message: text, thread: threadId, workspace: slug }),
+    /** A message written anew. */
+    send: (text: string, context: JsonObject) => {
+      dispatch({ kind: "giveUpFailed" });
+      deliver(text, context);
+    },
     sending: sending.isPending,
     state,
     stop: () => interrupt.mutate({ thread: threadId, workspace: slug }),

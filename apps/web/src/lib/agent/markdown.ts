@@ -2,11 +2,6 @@ import { siteConfig } from "@/lib/site-config";
 
 import { agentEndpoints, siteIntroParagraphs, siteSummary, whenToUse } from "./site-overview";
 
-/** A link list's entry: a bold label or a link, then optional Markdown text. */
-export type ProseListItem =
-  | { label: string; href?: string; text?: string }
-  | { label?: undefined; href?: undefined; text: string };
-
 /**
  * Agent-facing documents link to the deployment serving them: a preview must not send agents, and
  * their API keys, elsewhere. `origin` has no trailing slash; in-page anchors stay relative.
@@ -16,18 +11,24 @@ export const absoluteUrl = (path: string, origin: string): string =>
     ? path
     : `${origin}${path}`;
 
-const renderListItem = (item: ProseListItem, origin: string): string => {
+/** Markdown with its on-site links made absolute, so the text stands alone. */
+const absoluteLinks = (markdown: string, origin: string): string =>
+  markdown.replaceAll(/\]\((?<path>\/[^)\s]*)\)/gu, (_link, path: string) => `](${origin}${path})`);
+
+export type ProseListItem =
+  | { label: string; href?: string; text?: string }
+  | { label?: undefined; href?: undefined; text: string };
+
+const renderListItem = (item: ProseListItem): string => {
   if (item.label === undefined) {
     return `- ${item.text}`;
   }
-  const label = item.href
-    ? `[${item.label}](${absoluteUrl(item.href, origin)})`
-    : `**${item.label}**`;
+  const label = item.href ? `[${item.label}](${item.href})` : `**${item.label}**`;
   return item.text ? `- ${label}: ${item.text}` : `- ${label}`;
 };
 
 export const renderList = (items: ProseListItem[], origin: string): string =>
-  items.map((item) => renderListItem(item, origin)).join("\n");
+  absoluteLinks(items.map(renderListItem).join("\n"), origin);
 
 const gfmRow = (cells: readonly string[]) =>
   `| ${cells.map((cell) => cell.replaceAll(/\s+/gu, " ").replaceAll("|", String.raw`\|`)).join(" | ")} |`;
@@ -41,30 +42,32 @@ export const withTrailingNewline = (body: string): string => `${body.trimEnd()}\
 const footerLine = (origin: string): string =>
   `[${siteConfig.name}](${origin}) · [All pages](${absoluteUrl("/sitemap.xml", origin)}) · [llms.txt](${absoluteUrl("/llms.txt", origin)})`;
 
-export interface PageLink {
+/** A docs page or a prose page, as a list links it. */
+export interface DocPage {
   title: string;
   description?: string;
   url: string;
 }
 
-export const pageLinks = (pages: PageLink[]): ProseListItem[] =>
-  pages.map((page) => ({ href: page.url, label: page.title, text: page.description }));
-
-interface PageHeader {
-  heading: string;
-  description?: string;
-  /** Markdown, under the description. */
-  dateline?: string;
+/** The docs, then About, Contact, Privacy and Terms. */
+export interface SitePages {
+  docs: DocPage[];
+  pages: DocPage[];
 }
 
-/** A docs or prose page: its header, then the body its MDX was processed into. */
-export const renderPageMarkdown = (page: PageHeader, body: string, origin: string): string =>
+export const pageLinks = (pages: DocPage[]): ProseListItem[] =>
+  pages.map((page) => ({ href: page.url, label: page.title, text: page.description }));
+
+export const renderDocMarkdown = (
+  doc: Omit<DocPage, "url">,
+  body: string,
+  origin: string,
+): string =>
   withTrailingNewline(
     [
-      `# ${page.heading}`,
+      `# ${doc.title}`,
       "",
-      ...(page.description ? [`> ${page.description}`, ""] : []),
-      ...(page.dateline ? [page.dateline, ""] : []),
+      ...(doc.description ? [`> ${doc.description}`, ""] : []),
       body.trim(),
       "",
       "---",
@@ -73,11 +76,29 @@ export const renderPageMarkdown = (page: PageHeader, body: string, origin: strin
     ].join("\n"),
   );
 
-export const renderHomeMarkdown = (
-  docs: PageLink[],
-  prosePages: PageLink[],
+interface ProsePageMarkdown {
+  heading: string;
+  description: string;
+  dateline?: { label?: string; text: string };
+}
+
+/** `body` is the page's processed Markdown, whose on-site links are relative as written. */
+export const renderProsePageMarkdown = (
+  { heading, description, dateline }: ProsePageMarkdown,
+  body: string,
   origin: string,
-): string =>
+): string => {
+  const lead = dateline
+    ? `${dateline.label ? `**${dateline.label}** ` : ""}${dateline.text}\n\n`
+    : "";
+  return renderDocMarkdown(
+    { description, title: heading },
+    absoluteLinks(lead + body, origin),
+    origin,
+  );
+};
+
+export const renderHomeMarkdown = ({ docs, pages }: SitePages, origin: string): string =>
   withTrailingNewline(
     [
       `# ${siteConfig.name} — ${siteConfig.description}`,
@@ -95,7 +116,7 @@ export const renderHomeMarkdown = (
       "",
       "## Pages",
       "",
-      renderList(pageLinks([...docs, ...prosePages]), origin),
+      renderList(pageLinks([...docs, ...pages]), origin),
     ].join("\n"),
   );
 

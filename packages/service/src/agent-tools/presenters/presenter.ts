@@ -24,11 +24,6 @@ type Presented = { issues: readonly z.core.$ZodIssue[]; ok: false } | { ok: true
 export interface Presenter {
   input: z.ZodObject;
   present: (args: z.output<z.ZodObject>, call: PresenterCall) => Promise<Presented>;
-  /**
-   * Shapes an approved call's stored answer the way `present` shapes a live one (answerPresenter
-   * sets both); absent, the approval answers it as stored.
-   */
-  presentResult?: (result: JsonValue, view: PresentView) => JsonValue | undefined;
 }
 
 export const NO_INPUT = z.object({});
@@ -66,25 +61,6 @@ export const presenter = <TInput extends z.ZodObject>(
   checked(input, async (parsed, presenterCall) =>
     JSON.stringify(await present(parsed, presenterCall)),
   );
-
-/**
- * A presenter that only reworks its call's answer: `presentAnswer` serves the live answer and an
- * approved call's stored one, read back through `result`, so an approval answers as the tool would.
- */
-export const answerPresenter = <TInput extends z.ZodObject, TResult>(
-  input: TInput,
-  answer: (input: CheckedInput<TInput>, context: ORPCContext) => Promise<TResult>,
-  result: z.ZodType<TResult>,
-  presentAnswer: (result: TResult, view: PresentView) => JsonValue,
-): Presenter => ({
-  ...presenter(input, async (parsed, { context, view }) =>
-    presentAnswer(await answer(parsed, context), view),
-  ),
-  presentResult: (stored, view) => {
-    const parsed = result.safeParse(stored);
-    return parsed.success ? presentAnswer(parsed.data, view) : undefined;
-  },
-});
 
 /** What `JSON.parse` returns is JSON already, so it isn't checked again. */
 export const toJson = <TValue>(value: TValue): JsonValue =>

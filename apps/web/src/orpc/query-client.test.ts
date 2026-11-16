@@ -10,7 +10,7 @@ import { toast } from "@repo/ui/components/sonner";
 import type { ImportResult } from "@repo/contract/record/import-schema";
 
 import { orpc } from "./client";
-import { createQueryClient, shouldRetryQuery, TABLE_SYNC_SETTLE_MS } from "./query-client";
+import { createQueryClient, shouldRetryQuery } from "./query-client";
 
 /**
  * Dropping either half of the serializer wiring is invisible to typecheck and to
@@ -463,8 +463,7 @@ const tableGone = () =>
   );
 
 describe("a table gone from its database", () => {
-  test("a read refused for it reads the objects again, now and once the sync had time", async (context) => {
-    context.mock.timers.enable({ apis: ["setTimeout"] });
+  test("a read refused for it reads the objects again", async () => {
     const queryClient = createQueryClient();
     const objects = await showRead(
       queryClient,
@@ -475,13 +474,9 @@ describe("a table gone from its database", () => {
       .catch(() => null);
     await settle();
     assert.equal(objects.fetches(), 1);
-    context.mock.timers.tick(TABLE_SYNC_SETTLE_MS);
-    await settle();
-    assert.equal(objects.fetches(), 2);
   });
 
-  test("so does a write refused for it; another refusal doesn't", async (context) => {
-    context.mock.timers.enable({ apis: ["setTimeout"] });
+  test("so does a write refused for it; another refusal doesn't", async () => {
     const queryClient = createQueryClient();
     const objects = await showRead(
       queryClient,
@@ -494,13 +489,11 @@ describe("a table gone from its database", () => {
         cellEdit,
       );
     await assert.rejects(write(refusedName));
-    context.mock.timers.tick(TABLE_SYNC_SETTLE_MS);
     await settle();
     assert.equal(objects.fetches(), 0);
     await assert.rejects(write(tableGone));
-    context.mock.timers.tick(TABLE_SYNC_SETTLE_MS);
     await settle();
-    assert.equal(objects.fetches(), 2);
+    assert.equal(objects.fetches(), 1);
   });
 });
 
@@ -514,8 +507,7 @@ const ranButNotSetUp = () =>
   );
 
 describe("a schema change that ran without its fields set up", () => {
-  test("reads the objects again, now and once the sync it started had time", async (context) => {
-    context.mock.timers.enable({ apis: ["setTimeout"] });
+  test("reads the objects again", async () => {
     const queryClient = createQueryClient();
     const objects = await showRead(
       queryClient,
@@ -533,8 +525,5 @@ describe("a schema change that ran without its fields set up", () => {
     );
     await settle();
     assert.equal(objects.fetches(), 1);
-    context.mock.timers.tick(TABLE_SYNC_SETTLE_MS);
-    await settle();
-    assert.equal(objects.fetches(), 2);
   });
 });

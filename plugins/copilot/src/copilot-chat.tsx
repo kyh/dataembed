@@ -13,6 +13,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 import { cn } from "cn";
 
 import type { AgentThread } from "@repo/contract/agent/agent-schema";
+import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
@@ -25,6 +26,7 @@ import { CopilotWelcome } from "./copilot-welcome";
 import { PersonMessage } from "./person-message";
 import { ThreadConversation } from "./thread-conversation";
 import { ThreadList } from "./thread-list";
+import type { SentMessage } from "./thread-state";
 
 /** Where the thread last open in `workspace` is remembered: each has its own threads. */
 const threadKeyOf = (workspace: string) => `dataembed:copilot-thread:${workspace}`;
@@ -78,7 +80,7 @@ const NewThread = ({
   unavailable,
 }: {
   composerRef: Ref<HTMLTextAreaElement>;
-  onStarted: (thread: AgentThread) => void;
+  onStarted: (thread: AgentThread, first: SentMessage) => void;
   unavailable: string | null;
 }) => {
   const { orpc, slug } = useHost();
@@ -86,7 +88,12 @@ const NewThread = ({
   const starting = useMutation(
     orpc.agent.start.mutationOptions({
       meta: { errorToast: false },
-      onSuccess: ({ thread }) => onStarted(thread),
+      onSuccess: ({ messageId, thread }, { context, message }) =>
+        onStarted(thread, {
+          context: jsonObjectSchema.safeParse(context).data ?? {},
+          messageId,
+          text: message,
+        }),
     }),
   );
   const start = (message: string, context: JsonObject) => {
@@ -129,7 +136,10 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
   // Null on the server, the stored id once hydrating: both render the threads loading, since no
   // snapshot carries `agent.list`. Prefetching it would make the docked panel mismatch.
   const [activeId, setActiveId] = useState<string | null>(() => readStored(threadKeyOf(slug)));
-  const [started, setStarted] = useState<AgentThread | null>(null);
+  const [started, setStarted] = useState<{
+    first: SentMessage | null;
+    thread: AgentThread;
+  } | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   // The host's side-panel shortcut, which closes the copilot docked there.
   const closeHint = useHotkeyLabel("Mod+J");
@@ -138,9 +148,13 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
   );
 
   const listed = threads.kind === "ready" ? threads.data.threads : [];
-  // A thread just started shows before the list refetches with it.
-  const active =
-    listed.find((thread) => thread.id === activeId) ?? (started?.id === activeId ? started : null);
+  // A thread just started shows before the list refetches with it, and with its first message
+  // before its history brings it: until the person sends in it again, since from then its history
+  // says what became of that message, and a conversation opened anew would bring it back.
+  const startedActive = started?.thread.id === activeId ? started : null;
+  const firstAnswered = (threadId: string) =>
+    setStarted((before) => (before?.thread.id === threadId ? { ...before, first: null } : before));
+  const active = listed.find((thread) => thread.id === activeId) ?? startedActive?.thread ?? null;
 
   const openThread = (threadId: string | null) => {
     setActiveId(threadId);
@@ -154,8 +168,10 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
         <ThreadConversation
           key={active.id}
           composerRef={composer}
+          first={startedActive?.first ?? null}
           thread={active}
           onNew={() => openThread(null)}
+          onSend={() => firstAnswered(active.id)}
         />
       );
     }
@@ -173,8 +189,8 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
         key={activeId}
         composerRef={composer}
         unavailable={threads.data.unavailable}
-        onStarted={(thread) => {
-          setStarted(thread);
+        onStarted={(thread, first) => {
+          setStarted({ first, thread });
           openThread(thread.id);
         }}
       />
@@ -183,6 +199,7 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
 
   // Back from the list, typing goes to the chat again: a hidden composer keeps no focus, and the
   // chat stays mounted, so its autoFocus doesn't run.
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus: back from the list of threads, the composer can take it only once the render that unhides it has committed
   useEffect(() => {
     if (view === "chat") {
       composer.current?.focus();

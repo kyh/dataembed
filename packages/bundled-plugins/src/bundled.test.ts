@@ -27,15 +27,7 @@ describe("bundled plugins", () => {
     );
     assert.deepEqual(
       BUNDLED_MANIFESTS.filter((manifest) => manifest.tier === "core").map(({ id }) => id),
-      [
-        "core-fields",
-        "core-views",
-        "core-record",
-        "core-home",
-        "core-nav",
-        "postgres-source",
-        "crm-starter",
-      ],
+      ["core-views", "core-record", "core-home", "core-nav", "postgres-source", "crm-starter"],
     );
   });
 

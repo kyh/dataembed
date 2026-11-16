@@ -12,6 +12,10 @@ const lastToast = () => {
   return shown;
 };
 
+/** As better-auth's client throws a refusal: the status text as its message, the body apart. */
+const refused = (body: string | { code: string; message: string }) =>
+  Object.assign(new Error("Bad Request"), { error: body, status: 400, statusText: "Bad Request" });
+
 describe("showError", () => {
   test("an error's own message", () => {
     showError(new ORPCError("CONFLICT", { message: 'The slug "deals" is taken.' }));
@@ -29,6 +33,13 @@ describe("showError", () => {
       }),
     );
     assert.equal(lastToast().title, "This list changed in the meantime. Try again.");
+  });
+
+  test("better-auth's reason, from its answer's body; the status when it gave none", () => {
+    showError(refused({ code: "INVALID_TOKEN", message: "Invalid token" }));
+    assert.equal(lastToast().title, "Invalid token");
+    showError(refused("<html>Bad gateway</html>"));
+    assert.equal(lastToast().title, "That didn't go through (400). Try again.");
   });
 
   test("the text given for a throw that wasn't an Error", () => {

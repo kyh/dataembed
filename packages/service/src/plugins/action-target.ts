@@ -87,7 +87,7 @@ export const resolveActionTarget = async (
   }
   const schema = await loadObjectSchema(db, workspace.organizationId, target.object);
   if (action.requires.length > 0) {
-    assertTablePresent({ object: schema.object, source: schema.dataSource });
+    assertTablePresent(schema);
   }
   const { attributes, object } = toObjectSchema(schema);
   switch (action.target) {

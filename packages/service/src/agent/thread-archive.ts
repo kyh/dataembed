@@ -1,17 +1,14 @@
 // A thread's history as the panel shows it, since eve deletes an ended session's own. The hooks
-// archive each event as eve records it (`apps/web/agent/hooks/record.ts`); a hook runs at most
-// once, so a session's stream is copied whole before the thread leaves it. Like activity values, it
-// is cleared after `ACTIVITY_VALUES_KEPT_DAYS`: what the agent read belongs in the customer's
-// database.
+// are its one writer: each event is archived as eve records it (`apps/web/agent/hooks/record.ts`),
+// so one a hook never ran for is missing. Like activity values, it is cleared after
+// `ACTIVITY_VALUES_KEPT_DAYS`: what the agent read belongs in the customer's database.
 import { ACTIVITY_VALUES_KEPT_DAYS } from "@repo/contract/activity/activity-schema";
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 import { and, asc, eq, lt, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { threadEvent } from "@repo/db/drizzle-schema";
 
-import type { AgentCaller, AgentPlatform } from "./platform";
 import type { ThreadPosition } from "./thread-events";
-import { recordedThreadEvent } from "./thread-events";
 
 export interface ArchivedEvent {
   at: ThreadPosition;
@@ -40,26 +37,6 @@ export const archiveThreadEvents = async (thread: Thread, events: readonly Archi
       })),
     )
     .onConflictDoNothing();
-};
-
-/** Archives what eve recorded of one of the thread's sessions that no hook did. */
-export const archiveEveSession = async (
-  platform: AgentPlatform,
-  caller: AgentCaller,
-  eveSessionId: string,
-) => {
-  const events: ArchivedEvent[] = [];
-  for await (const recorded of platform.stream(caller, eveSessionId, { follow: false })) {
-    const at = { ...recorded.meta.position, session: caller.eveSessionNumber };
-    const event = recordedThreadEvent(recorded, at);
-    if (event !== null) {
-      events.push({ at, event });
-    }
-  }
-  await archiveThreadEvents(
-    { id: caller.agentSessionId, organizationId: caller.organizationId },
-    events,
-  );
 };
 
 const positionOf = (row: typeof threadEvent.$inferSelect): ThreadPosition => ({

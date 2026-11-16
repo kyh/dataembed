@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import type { Locator, Page } from "playwright";
 import { z } from "zod";
 
-import { rpcOk } from "../mcp-e2e/people";
+import { api } from "../mcp-e2e/people";
 import type { Check } from "./harness";
 import {
   absent,
@@ -21,12 +21,6 @@ import {
 const GLOBEX_ID = "10000000-0000-4000-8000-000000000002";
 const NEWCO = "Runtime Imports Inc";
 
-const domainsOf = z.object({
-  attributes: z.array(z.object({ id: z.string(), slug: z.string() })),
-});
-const rowsOf = z.object({
-  rows: z.array(z.object({ id: z.string(), values: z.record(z.string(), z.unknown()) })),
-});
 const importWire = z.object({ json: z.object({ match: z.unknown().optional() }) });
 
 /** The CSV the import reads: one company it adds, one it finds by name and updates. */
@@ -37,23 +31,12 @@ export const csvImport: Check = {
   run: async (run) => {
     const person = run.member;
     const { slug } = await ownWorkspace(run, "Import", person);
-    const { attributes } = await rpcOk(
-      person,
-      "objects/get",
-      { object: "companies" },
-      domainsOf,
-      slug,
-    );
+    const client = api(person);
+    const { attributes } = await client.objects.get({ object: "companies", workspace: slug });
     const domain = attributes.find((attribute) => attribute.slug === "domain");
     assert.ok(domain, "companies have a domain");
     const companiesNamed = async (search: string) => {
-      const { rows } = await rpcOk(
-        person,
-        "records/list",
-        { object: "companies", search },
-        rowsOf,
-        slug,
-      );
+      const { rows } = await client.records.list({ object: "companies", search, workspace: slug });
       return rows;
     };
     const globexDomain = async () => {

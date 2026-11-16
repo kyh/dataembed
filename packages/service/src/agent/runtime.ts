@@ -26,7 +26,7 @@ export const requireRuntime = (runtime: AgentRuntime | null) => {
 
 export type AgentSessionRow = typeof agentSession.$inferSelect;
 
-export const actingUserOf = (row: Pick<AgentSessionRow, "principal">) =>
+const actingUserOf = (row: Pick<AgentSessionRow, "principal">) =>
   agentSessionPrincipalSchema.safeParse(row.principal).data?.userId ?? null;
 
 export const RETIRED_WHILE_STARTING =

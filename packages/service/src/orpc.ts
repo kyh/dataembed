@@ -7,6 +7,7 @@ import { implement, ORPCError, os as builder } from "@orpc/server";
 
 import { holdForApproval } from "./agent/approval-requests";
 import { AgentPlatformError, agentPlatformClientError } from "./agent/platform";
+import { resyncAfterRefusal } from "./crm/drift";
 import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from "./crm/errors";
 import { DataSourceError } from "./datasource/errors";
 import { isDatabaseUnavailable } from "./datasource/driver-error";
@@ -169,7 +170,12 @@ export const requireWorkspace = base.middleware(async ({ context, next, procedur
   const requested = workspaceInput.safeParse(input).data?.workspace ?? null;
   const workspace = await workspaceOf(context, requested);
   assertProcedureAccess(workspace, declared);
-  return holdForApproval({ access: declared, context, input, workspace }, () =>
-    next({ context: { workspace } }),
-  );
+  return holdForApproval({ access: declared, context, input, workspace }, async () => {
+    try {
+      return await next({ context: { workspace } });
+    } catch (error) {
+      await resyncAfterRefusal(workspace.organizationId, [error]);
+      throw error;
+    }
+  });
 });

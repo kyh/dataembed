@@ -17,6 +17,7 @@ import { closeTestPools } from "../testing/workspace-fixture";
 import {
   assertCan,
   capabilitiesOf,
+  columnsRefusalOf,
   takesColumnsOf,
   valueWriteRefusal,
   writeAccessOf,
@@ -216,22 +217,26 @@ describe("writeAccessOf", () => {
   });
 });
 
-describe("takesColumnsOf", () => {
+describe("columnsRefusalOf", () => {
   test("only a table still in a source that allows schema changes takes columns", () => {
-    assert.equal(takesColumnsOf(facts(), { accessMode: "read_write" }), false);
-    assert.equal(takesColumnsOf(facts(), { accessMode: "schema_write" }), true);
-    assert.equal(
-      takesColumnsOf(facts({ relationKind: "partitioned_table" }), { accessMode: "schema_write" }),
-      true,
-    );
-    assert.equal(
-      takesColumnsOf(facts({ relationKind: "view" }), { accessMode: "schema_write" }),
-      false,
-    );
-    assert.equal(
-      takesColumnsOf(facts({ drift: "missing" }), { accessMode: "schema_write" }),
-      false,
-    );
+    const cases: [Partial<ObjectFacts>, AccessMode, ReturnType<typeof columnsRefusalOf>][] = [
+      [{}, "schema_write", null],
+      [{ relationKind: "partitioned_table" }, "schema_write", null],
+      [{}, "read_write", "schema_access"],
+      [{ relationKind: "view" }, "schema_write", "not_a_table"],
+      [{ drift: "missing" }, "schema_write", "table_missing"],
+    ];
+    for (const [patch, accessMode, refusal] of cases) {
+      assert.equal(columnsRefusalOf(facts(patch), { accessMode }), refusal);
+      assert.equal(takesColumnsOf(facts(patch), { accessMode }), refusal === null);
+    }
+  });
+
+  test("a table that is gone says so first, then a relation that is no table", () => {
+    const goneView = facts({ drift: "missing", relationKind: "view" });
+    assert.equal(columnsRefusalOf(goneView, { accessMode: "read_only" }), "table_missing");
+    const view = facts({ relationKind: "view" });
+    assert.equal(columnsRefusalOf(view, { accessMode: "read_only" }), "not_a_table");
   });
 });
 

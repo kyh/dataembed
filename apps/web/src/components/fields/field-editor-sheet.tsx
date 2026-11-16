@@ -28,6 +28,7 @@ import type {
   Attribute,
   AttributeConfigInput,
   AttributeConfigPatch,
+  AttributeType,
 } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { updateAttributeInput } from "@repo/contract/object/object-schema";
@@ -319,7 +320,7 @@ export const FieldEditorSheet = ({
 interface NewFieldDraft {
   label: string;
   name: string;
-  type: string;
+  type: AttributeType;
 }
 
 const NEW_FIELD: NewFieldDraft = { label: "", name: "", type: "text" };
@@ -423,7 +424,13 @@ const AddFieldForm = ({
             }}
           >
             {(field) => (
-              <field.TextField label="Name" autoFocus maxLength={80} placeholder="Deal stage" />
+              <field.TextField
+                label="Name"
+                autoFocus
+                maxLength={80}
+                placeholder="Deal stage"
+                disabled={schemaChange.applying}
+              />
             )}
           </form.AppField>
           <form.AppField name="name" validators={{ onChange: columnNameSchema }}>
@@ -436,11 +443,18 @@ const AddFieldForm = ({
                 autoCapitalize="off"
                 autoComplete="off"
                 className="[&_input]:font-mono"
+                disabled={schemaChange.applying}
               />
             )}
           </form.AppField>
           <form.AppField name="type" listeners={{ onChange: () => setConfig({}) }}>
-            {(field) => <field.SelectField label="Type" options={typeOptions} />}
+            {(field) => (
+              <field.SelectField
+                label="Type"
+                options={typeOptions}
+                disabled={schemaChange.applying}
+              />
+            )}
           </form.AppField>
           <TypeConfig
             attribute={null}

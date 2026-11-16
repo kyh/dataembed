@@ -1,9 +1,8 @@
 import type { InfiniteQueryObserverResult } from "@tanstack/react-query";
 
-import { failureOf } from "@repo/contract/failure";
 import type { RecordTotal } from "@repo/contract/record/record-schema";
-import type { GridRowsStatus, MoreRows } from "@repo/datagrid/lib/data-grid-rows-status";
-import { readFailureOf, readStateOf } from "@repo/plugin-sdk/read-state";
+import type { GridRowsStatus } from "@repo/datagrid/lib/data-grid-rows-status";
+import { nextPageOf, readStateOf } from "@repo/plugin-sdk/read-state";
 
 /** What `useInfiniteQuery` answers that the grid's status reads. */
 export type ListRead = Pick<
@@ -18,35 +17,6 @@ export type ListRead = Pick<
   | "isPlaceholderData"
   | "refetch"
 >;
-
-const moreRowsOf = (list: ListRead): MoreRows => {
-  if (list.isFetchingNextPage) {
-    return { kind: "loading" };
-  }
-  if (list.isFetchNextPageError) {
-    const failure = failureOf(list.error);
-    // A stale cursor answers the same on every try: only reading the list again moves on.
-    return {
-      kind: "failed",
-      read: readFailureOf(failure, () => {
-        void (failure.kind === "stale" ? list.refetch() : list.fetchNextPage());
-      }),
-    };
-  }
-  if (!list.hasNextPage) {
-    return { kind: "none" };
-  }
-  // A refresh of the loaded pages is running: a page asked for now would cancel it.
-  if (list.isFetching) {
-    return { kind: "loading" };
-  }
-  return {
-    kind: "available",
-    load: () => {
-      void list.fetchNextPage();
-    },
-  };
-};
 
 /**
  * A paged list as the grid's status. Failures read as everywhere else (`readStateOf`): a failed
@@ -65,7 +35,7 @@ export const rowsStatusOf = (list: ListRead, total: RecordTotal | null): GridRow
     case "ready": {
       return list.isPlaceholderData
         ? { kind: "replacing", total }
-        : { kind: "ready", more: moreRowsOf(list), total };
+        : { kind: "ready", more: nextPageOf(list), total };
     }
     default: {
       return read satisfies never;

@@ -67,6 +67,10 @@ jobs:
       - name: Format
         run: pnpm format
 
+      # Exports, files and dependencies nothing uses.
+      - name: Knip
+        run: pnpm knip
+
       - name: Push schema
         run: pnpm db:push
         env:

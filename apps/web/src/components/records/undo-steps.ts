@@ -15,7 +15,7 @@ export interface UndoStep {
 /** `activity.undo`: takes entries back and answers what doing so logged. */
 export type TakeBack = (entries: ActivityIds) => Promise<ActivityIds>;
 
-export type UndoOutcome =
+type UndoOutcome =
   /** No step, or the step's own write failed or logged nothing: nothing to take back. */
   | { kind: "none" }
   | { kind: "taken"; logged: ActivityIds }

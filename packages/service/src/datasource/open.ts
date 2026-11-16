@@ -32,10 +32,7 @@ export const enteredHostTrust = (): HostTrust =>
   env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS ? "private" : "public";
 
 /** A connection failure, or any failed `test`, forgets the pool so the next call starts fresh. */
-export const createExternalSource = (
-  connection: ExternalConnection,
-  onSchemaMismatch?: () => void,
-): SourceHandle => {
+export const createExternalSource = (connection: ExternalConnection): SourceHandle => {
   const operations = operationsOf(
     {
       forget: () => {
@@ -45,7 +42,6 @@ export const createExternalSource = (
     },
     {
       accessMode: connection.accessMode,
-      onSchemaMismatch,
       statementTimeoutMs: connection.statementTimeoutMs,
     },
   );

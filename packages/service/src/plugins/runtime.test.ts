@@ -64,67 +64,63 @@ const echoInput = z.object({ text: z.string().min(1).describe("What to echo") })
 
 const scoredOn: string[] = [];
 
-const testKit = definePluginServer(manifest, (api) => {
-  api.actions.register({
-    description: "Echoes its input with the plugin's view of the workspace.",
-    execute: ({ ctx, input }) =>
-      Promise.resolve({
-        data: { greeting: ctx.settings.greeting, text: input.text },
-        kind: "result",
-        message: "Echoed",
-      }),
-    icon: "repeat",
-    id: "echo",
-    input: echoInput,
-    target: "workspace",
-    title: "Echo",
-  });
-  api.actions.register({
-    description: "Reads the object's first record through the record service.",
-    execute: async ({ ctx, target: { object } }) => {
-      const page = await ctx.records.list({ limit: 1, object: object.id });
-      return { data: page.rows[0]?.id ?? null, kind: "result" };
+const testKit = definePluginServer(manifest, {
+  actions: {
+    "column-tool": {
+      description: "Changes its column.",
+      execute: () => Promise.resolve({ kind: "result" }),
+      icon: "table",
+      input: z.object({}),
+      requires: ["update"],
+      target: "attribute",
+      title: "Column tool",
     },
-    icon: "eye",
-    id: "first",
-    input: z.object({}),
-    target: "object",
-    title: "First",
-  });
-  api.actions.register({
-    description: "Counts the target records.",
-    execute: ({ target: { object, recordIds } }) => {
-      scoredOn.push(object.slug);
-      return Promise.resolve({ data: recordIds.length, kind: "result" });
+    echo: {
+      description: "Echoes its input with the plugin's view of the workspace.",
+      execute: ({ ctx, input }) =>
+        Promise.resolve({
+          data: { greeting: ctx.settings.greeting, text: input.text },
+          kind: "result",
+          message: "Echoed",
+        }),
+      icon: "list-restart",
+      input: echoInput,
+      target: "workspace",
+      title: "Echo",
     },
-    icon: "gauge",
-    id: "score",
-    input: z.object({}),
-    target: "records",
-    title: "Score",
-  });
-  api.actions.register({
-    description: "Changes its column.",
-    execute: () => Promise.resolve({ kind: "result" }),
-    icon: "columns",
-    id: "column-tool",
-    input: z.object({}),
-    requires: ["update"],
-    target: "attribute",
-    title: "Column tool",
-  });
-  api.actions.register({
-    description: "Fails with a multi-line error.",
-    execute: () => Promise.reject(new Error("Boom happened\n    at secret/stack.ts:1")),
-    icon: "bomb",
-    id: "explode",
-    input: z.object({}),
-    target: "workspace",
-    title: "Explode",
-  });
-  api.instructions.contribute(({ ctx }) =>
+    explode: {
+      description: "Fails with a multi-line error.",
+      execute: () => Promise.reject(new Error("Boom happened\n    at secret/stack.ts:1")),
+      icon: "zap",
+      input: z.object({}),
+      target: "workspace",
+      title: "Explode",
+    },
+    first: {
+      description: "Reads the object's first record through the record service.",
+      execute: async ({ ctx, target: { object } }) => {
+        const page = await ctx.records.list({ limit: 1, object: object.id });
+        return { data: page.rows[0]?.id ?? null, kind: "result" };
+      },
+      icon: "eye",
+      input: z.object({}),
+      target: "object",
+      title: "First",
+    },
+    score: {
+      description: "Counts the target records.",
+      execute: ({ target: { object, recordIds } }) => {
+        scoredOn.push(object.slug);
+        return Promise.resolve({ data: recordIds.length, kind: "result" });
+      },
+      icon: "activity",
+      input: z.object({}),
+      target: "records",
+      title: "Score",
+    },
+  },
+  instructions: ({ ctx }) =>
     Promise.resolve(`Greet with ${ctx.settings.greeting}. ${"x".repeat(5000)}`),
-  );
 });
 
 const registry = createPluginRegistry([manifest], { "test-kit": testKit });
@@ -133,31 +129,28 @@ const noJobs: AgentApi = {
   startJob: () => Promise.reject(new Error("These plugins start no jobs.")),
 };
 
-/** A core plugin's field type: only core plugins declare field types. */
+/** A core plugin's view type: a core type's id is bare. */
 const typesManifest = definePluginManifest({
-  category: "data",
+  category: "views",
   contributes: {
-    fieldTypes: [
+    viewTypes: [
       {
-        description: "A score",
-        filterVariant: "number",
+        description: "A score board.",
         icon: "star",
         id: "score",
-        label: "Score",
-        storage: { column: "numeric" },
+        options: z.object({}),
+        title: "Score",
       },
     ],
   },
-  description: "Declares a field type.",
+  description: "Declares a view type.",
   icon: "star",
   id: "types-kit",
   name: "Types kit",
   tier: "core",
 });
 const typesOptions = {
-  registry: createPluginRegistry([typesManifest], {
-    "types-kit": definePluginServer(typesManifest, (api) => api.fieldTypes.bind("score", {})),
-  }),
+  registry: createPluginRegistry([typesManifest], { "types-kit": null }),
 };
 
 const offeredOn = (actions: readonly DescribedAction[] | undefined) =>
@@ -174,21 +167,23 @@ const capabilityManifest = definePluginManifest({
   tier: "default",
 });
 
-const capabilityKit = definePluginServer(capabilityManifest, (api) => {
-  api.actions.register({
-    description: "Adds records to the object.",
-    execute: ({ target }) => {
-      insertedInto.push(target.object.slug);
-      return Promise.resolve({ kind: "result" });
+const capabilityKit = definePluginServer(capabilityManifest, {
+  actions: {
+    "add-records": {
+      description: "Adds records to the object.",
+      execute: ({ target }) => {
+        insertedInto.push(target.object.slug);
+        return Promise.resolve({ kind: "result" });
+      },
+      icon: "sparkles",
+      input: z.object({}),
+      requires: ["insert"],
+      target: "object",
+      title: "Add records",
     },
-    icon: "plus",
-    id: "add-records",
-    input: z.object({}),
-    requires: ["insert"],
-    target: "object",
-    title: "Add records",
-  });
+  },
 });
+
 const capabilityOptions = {
   registry: createPluginRegistry([capabilityManifest], { "capability-kit": capabilityKit }),
 };
@@ -234,7 +229,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     const types = await getPluginInfo(fixture.workspace, "types-kit", typesOptions);
     assert.deepEqual(
       types.contributions.map((contribution) => [contribution.kind, contribution.id]),
-      [["fieldTypes", "score"]],
+      [["viewTypes", "score"]],
     );
   });
 
@@ -464,7 +459,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       return actions.map((action) => action.id);
     };
     assert.deepEqual(await ids(), ["echo", "explode"]);
-    assert.deepEqual(await ids("companies"), ["first", "score", "column-tool"]);
+    assert.deepEqual(await ids("companies"), ["column-tool", "first", "score"]);
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "test-kit" }, options);
     assert.deepEqual(await ids("companies"), []);
     await assert.rejects(

@@ -247,6 +247,18 @@ export const ViewSwitcher = ({
     });
   };
 
+  // A rename or a change of type on its way shows as the view's, until the views are read again.
+  const renaming = saveForEveryone.isPending ? saveForEveryone.variables : null;
+  const retyping = update.isPending ? update.variables : null;
+  const onItsWay = (view: View) => {
+    const changingType = retyping?.view === view.id;
+    return {
+      changingType,
+      name: (renaming?.view === view.id ? renaming.name : undefined) ?? view.name,
+      type: (changingType ? retyping.type : undefined) ?? view.type,
+    };
+  };
+
   const tab = (view: View, index: number) => {
     const isActive = view.id === active.id;
     if (renamingId === view.id) {
@@ -264,9 +276,10 @@ export const ViewSwitcher = ({
         />
       );
     }
-    const viewType = appRegistry.viewType(view.type);
+    const { changingType, name, type } = onItsWay(view);
+    const viewType = appRegistry.viewType(type);
     const others = appRegistry.viewTypes.filter(
-      (candidate) => candidate.type !== view.type && stateOf(candidate) === "available",
+      (candidate) => candidate.type !== type && stateOf(candidate) === "available",
     );
     const changed = view.mine.length > 0;
     return (
@@ -278,7 +291,7 @@ export const ViewSwitcher = ({
       >
         {mayReorder ? (
           <SortableItemHandle
-            aria-label={`Reorder ${view.name}`}
+            aria-label={`Reorder ${name}`}
             className="flex h-full w-4 items-center justify-center rounded-l-md opacity-0 outline-none group-hover/tab:opacity-60 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             <GripVerticalIcon className="size-3" />
@@ -290,7 +303,7 @@ export const ViewSwitcher = ({
           className="h-full flex-none border-0 py-0"
         >
           <Icon name={viewType?.declaration.icon ?? "table"} className="size-3.5" />
-          <span className="max-w-40 truncate">{view.name}</span>
+          <span className="max-w-40 truncate">{name}</span>
           {changed ? (
             <Tooltip>
               <TooltipTrigger
@@ -307,7 +320,7 @@ export const ViewSwitcher = ({
         {isActive ? (
           <DropdownMenu>
             <DropdownMenuTrigger
-              aria-label={`${view.name} view options`}
+              aria-label={`${name} view options`}
               className="-ml-1 flex size-6 items-center justify-center rounded-md outline-none hover:bg-background/60 focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               <ChevronDownIcon className="size-3.5" />
@@ -353,6 +366,7 @@ export const ViewSwitcher = ({
                     {others.map((candidate) => (
                       <DropdownMenuItem
                         key={candidate.type}
+                        disabled={changingType}
                         onClick={() => {
                           void changeTo(view, candidate);
                         }}

@@ -3,13 +3,11 @@ import { setTimeout } from "node:timers/promises";
 
 import { alterSample } from "@repo/service/testing/sample-schema";
 import type { Browser, BrowserContext, ConsoleMessage, Locator, Page, Request } from "playwright";
-import { z } from "zod";
 
 import type { ViewerPlace } from "../mcp-e2e/browser";
 import { browserFor } from "../mcp-e2e/browser";
 import type { Person } from "../mcp-e2e/people";
-import { browserFetch, giveSample, join, rpcOk } from "../mcp-e2e/people";
-import { membershipOf } from "../mcp-e2e/shapes";
+import { api, browserFetch, giveSample, join } from "../mcp-e2e/people";
 
 const ACTION_TIMEOUT_MS = 30_000;
 const EVENTUALLY_TIMEOUT_MS = 30_000;
@@ -256,13 +254,7 @@ export const serverHtml = async (person: Person, path: string) => {
 /** Runs `sql` on the sample and syncs it, as a person changing their database would. */
 export const changeSample = async (person: Person, workspace: Workspace, sql: string) => {
   await alterSample(workspace.id, sql);
-  await rpcOk(
-    person,
-    "dataSources/sync",
-    { dataSource: "Sales sample" },
-    z.unknown(),
-    workspace.slug,
-  );
+  await api(person).dataSources.sync({ dataSource: "Sales sample", workspace: workspace.slug });
 };
 
 /**
@@ -274,7 +266,7 @@ export const ownWorkspace = async (
   name: string,
   owner = run.owner,
 ): Promise<Workspace> => {
-  const { workspace } = await rpcOk(owner, "workspace/create", { name }, membershipOf);
+  const { workspace } = await api(owner).workspace.create({ name });
   await giveSample(owner, workspace.slug);
   await join(owner, owner === run.owner ? run.member : run.owner, workspace.slug);
   return workspace;

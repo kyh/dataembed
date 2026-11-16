@@ -1,10 +1,10 @@
 "use client";
 
-import { createContext, createElement, use } from "react";
+import { createContext, createElement, use, useCallback, useMemo, useState } from "react";
 import type { ComponentType, Context, ReactNode } from "react";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
-import type { RouterUtils } from "@orpc/tanstack-query";
+import type { RouterUtils, SharedUtils } from "@orpc/tanstack-query";
 
 import type { ContractClient, ContractPath } from "@repo/contract";
 import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
@@ -16,10 +16,12 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTarget, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import { mayCall } from "@repo/contract/procedure-access";
+import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import { mergeReferenceLabels, referenceLabelOf } from "@repo/contract/record/record-schema";
 import type { MemberRole, WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 
 import type { ConnectionFormAppBinding } from "./contributions/connection-forms";
-import type { FieldTypeAppBinding, FieldValueContext } from "./contributions/field-type-app";
+import type { FieldValueContext } from "./contributions/field-type-app";
 import type {
   FieldSaveResult,
   HostPanelOptionsFormProps,
@@ -45,10 +47,6 @@ export interface ActionFormProps {
   submitting: boolean;
   target: ActionTarget;
 }
-
-type FieldTypeBindings<M> = [LocalIdsOf<M, "fieldTypes">] extends [never]
-  ? { readonly fieldTypes?: never }
-  : { readonly fieldTypes: { readonly [I in LocalIdsOf<M, "fieldTypes">]: FieldTypeAppBinding } };
 
 type ViewTypeBindings<M> = [LocalIdsOf<M, "viewTypes">] extends [never]
   ? { readonly viewTypes?: never }
@@ -81,8 +79,7 @@ type ConnectionFormBindings<M> = [LocalIdsOf<M, "connectionForms">] extends [nev
     };
 
 /** Declaring some of a kind requires every id; declaring none forbids the key; an extra id is an error. */
-export type AppBindings<M extends PluginManifest> = FieldTypeBindings<M> &
-  ViewTypeBindings<M> &
+export type AppBindings<M extends PluginManifest> = ViewTypeBindings<M> &
   PanelBindings<M> &
   ConnectionFormBindings<M> & {
     /** By action id; actions without one get a form from their input schema. */
@@ -94,7 +91,6 @@ export interface PluginAppDefinition {
   readonly bindings: {
     readonly actionForms?: Readonly<Record<string, ComponentType<ActionFormProps>>>;
     readonly connectionForms?: Readonly<Record<string, ConnectionFormAppBinding>>;
-    readonly fieldTypes?: Readonly<Record<string, FieldTypeAppBinding>>;
     readonly panels?: Readonly<
       Record<
         string,
@@ -120,7 +116,7 @@ export const definePluginApp = <const M extends PluginManifest>(
 });
 
 // oxlint-disable-next-line typescript/consistent-type-definitions -- TanStack's `Register` takes a meta type assignable to Record<string, unknown>, which an interface isn't
-export type MutationMeta = {
+type MutationMeta = {
   /** The caller shows the failure itself (next to a form's button, in a dialog): no error toast. */
   errorToast?: false;
   /** Queries the caller already wrote into (a grid's rows): marked stale, not refetched, so rows stay put. */
@@ -164,7 +160,7 @@ export interface FieldValueProps {
 }
 
 export interface FieldInputProps extends FieldValueProps {
-  onCommit: (value: JsonValue, label?: string) => Promise<FieldSaveResult>;
+  onCommit: (value: JsonValue) => Promise<FieldSaveResult>;
 }
 
 export interface RecordLinkProps {
@@ -225,6 +221,21 @@ export interface HostComponents {
 }
 
 /**
+ * oRPC's utils with no procedure's raw `call`, which would bypass the mutation cache, but a
+ * stream's (`agent.threadEvents`): it reads nothing a query caches. A namespace keeps its own
+ * `key()` and loses the `call` of each procedure below it.
+ */
+type WithoutRawCall<TUtils> = TUtils extends { call: (...args: never[]) => Promise<infer TOutput> }
+  ? TOutput extends AsyncIterable<unknown>
+    ? TUtils
+    : Omit<TUtils, "call">
+  : {
+      [K in keyof TUtils]: K extends keyof SharedUtils<unknown>
+        ? TUtils[K]
+        : WithoutRawCall<TUtils[K]>;
+    };
+
+/**
  * Plugin UI's only way into the app. Every member is fixed for the workspace, so the value never
  * changes while its pages are open and no consumer re-renders because of it.
  */
@@ -242,8 +253,8 @@ export interface PluginHost {
     type: (type: string) => { icon: IconName; label: string; multiline: boolean } | null;
   };
   navigate: (href: `/${string}`, options?: { replace?: boolean }) => void;
-  /** Writes go through `mutationOptions()`, never a raw `.call`, so their invalidations apply. */
-  orpc: RouterUtils<ContractClient>;
+  /** Writes go through `mutationOptions()`, so their invalidations apply: there is no raw `call`. */
+  orpc: WithoutRawCall<RouterUtils<ContractClient>>;
   showError: (problem: Error | string) => void;
   /** The workspace's slug (the URL's), for hrefs and what every call names (`workspace`). */
   slug: string;
@@ -275,6 +286,36 @@ export const useObjects = () => {
   const { orpc, slug } = useHost();
   return useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } })).data
     .objects;
+};
+
+/**
+ * A FieldValueContext's labels: those a read brought (`loaded`), plus those remembered since for
+ * the records no read has named yet (a record just picked). A read's label wins: the record may
+ * have been renamed since. Whoever builds the context calls it, so a field's picker writes where
+ * its chip reads.
+ */
+export const useReferenceLabels = (
+  loaded: ReferenceLabels,
+): Pick<FieldValueContext, "labelOf" | "remember"> => {
+  const [remembered, setRemembered] = useState<ReferenceLabels>({});
+  const remember = useCallback(
+    (targetObjectId: string, recordId: string, label: string) =>
+      setRemembered((before) => ({
+        ...before,
+        [targetObjectId]: { ...before[targetObjectId], [recordId]: label },
+      })),
+    [],
+  );
+  return useMemo(() => {
+    const labels = mergeReferenceLabels([
+      { referenceLabels: remembered },
+      { referenceLabels: loaded },
+    ]);
+    return {
+      labelOf: (targetObjectId, recordId) => referenceLabelOf(labels, targetObjectId, recordId),
+      remember,
+    };
+  }, [loaded, remember, remembered]);
 };
 
 /** Suspends like useWorkspaceRole. */

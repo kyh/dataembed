@@ -15,7 +15,7 @@ export type ActionTargetKind = z.infer<typeof actionTargetKindSchema>;
 
 const actionTargetSchema = z
   .object({
-    /** For `attribute` actions: a field of `object` (id, slug or label). */
+    /** For `attribute` actions: a field of `object` (id or slug). */
     attributeId: attributeRefSchema.optional(),
     object: objectRefSchema.optional(),
     recordIds: z.array(recordIdSchema).max(MAX_RECORDS_PER_WRITE).optional(),
@@ -51,7 +51,7 @@ export const listActionsInput = z.object({
 
 export const pluginActionInfoSchema = z.object({
   description: z.string(),
-  icon: z.string(),
+  icon: iconNameSchema,
   id: z.string(),
   /** JSON Schema. */
   input: jsonObjectSchema,
@@ -89,7 +89,6 @@ const contributionInfoBase = {
 };
 
 const pluginContributionInfoSchema = z.discriminatedUnion("kind", [
-  z.object({ ...contributionInfoBase, kind: z.literal("fieldTypes") }),
   z.object({
     ...contributionInfoBase,
     attributeTypes: z.array(z.string()),

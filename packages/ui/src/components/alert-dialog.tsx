@@ -55,19 +55,6 @@ const AlertDialogDescription = ({ ...props }: AlertDialogPrimitive.Description.P
   />
 );
 
-const AlertDialogCancel = ({
-  variant = "outline",
-  size = "default",
-  ...props
-}: AlertDialogPrimitive.Close.Props &
-  Pick<React.ComponentProps<typeof Button>, "variant" | "size">) => (
-  <AlertDialogPrimitive.Close
-    data-slot="alert-dialog-cancel"
-    render={<Button variant={variant} size={size} />}
-    {...props}
-  />
-);
-
 /** What `alertDialog.open` asks. */
 export interface AlertOptions {
   action: {
@@ -106,22 +93,39 @@ export interface AlertHandle {
   readonly close: () => void;
 }
 
-/** What the dialog shows, and the only ways its outcome settles. */
-interface AlertPrompt extends AlertOptions {
-  readonly title: React.ReactNode;
-  /** Begins the action, once. Null when there's nothing to wait for: the dialog closed confirmed. */
-  readonly confirm: () => Promise<void> | null;
-  /** Settles `dismissed`, unless the action has begun: then false, and the outcome is the action's. */
-  readonly dismiss: () => boolean;
+/** What one `open` call asks: a new object per call, so it names that dialog. */
+type AlertPrompt = AlertOptions & { title: React.ReactNode };
+
+interface Shown {
+  readonly prompt: AlertPrompt;
+  /** Its action has begun: only the action's end settles it now. */
+  readonly running: boolean;
+  readonly settle: (outcome: AlertOutcome) => void;
 }
 
-const handle = AlertDialogPrimitive.createHandle<AlertPrompt>();
+const handle = AlertDialogPrimitive.createHandle<Shown>();
 
-/** The prompt on screen, until the dialog closes. */
-let shown: AlertPrompt | null = null;
+/**
+ * The dialog shown, or null. The handle can't say which call it shows, and ignores calls until its
+ * root mounts; the root shows this then.
+ */
+let current: Shown | null = null;
 
-const closeIfShown = (prompt: AlertPrompt) => {
-  if (shown === prompt) {
+const show = (shown: Shown) => {
+  current = shown;
+  handle.openWithPayload(shown);
+};
+
+/** Hides `prompt` if it is the one shown, settling it `dismissed` if its action hasn't begun. */
+const hide = (prompt: AlertPrompt) => {
+  if (current?.prompt !== prompt) {
+    return;
+  }
+  if (!current.running) {
+    current.settle("dismissed");
+  }
+  current = null;
+  if (handle.isOpen) {
     handle.close();
   }
 };
@@ -138,112 +142,87 @@ const getActionOutcome = async (
   }
 };
 
-/** Escape and Cancel dismiss an asking dialog; a running action's dialog stays. */
-const onOpenChange = (open: boolean, details: AlertDialogPrimitive.Root.ChangeEventDetails) => {
-  if (open) {
+const confirm = async (prompt: AlertPrompt) => {
+  if (current?.prompt !== prompt || current.running) {
     return;
   }
-  if (details.reason !== "imperative-action" && shown?.dismiss() === false) {
-    details.cancel();
-    return;
+  const { settle } = current;
+  const { onClick } = prompt.action;
+  if (onClick) {
+    show({ prompt, running: true, settle });
+    settle(await getActionOutcome(onClick));
+  } else {
+    settle("confirmed");
   }
-  shown = null;
+  // Settled already, so hiding dismisses nothing; one opened over it stays.
+  hide(prompt);
 };
 
 /**
- * Imperative global alert dialog: call `alertDialog.open(title, options)` from an event handler or
- * an effect, and await `outcome` on the handle it returns when the answer matters. Render
- * <GlobalAlertDialog /> once at the root: without it, nothing opens.
+ * Imperative global alert dialog: call `alertDialog.open(title, options)` from anywhere, and await
+ * `outcome` on the handle it returns when the answer matters. Render <GlobalAlertDialog /> once at
+ * the root.
  */
 export const alertDialog = {
   /** Shows the dialog at once, in place of any shown one; an asking one is `dismissed`. */
   open: (title: React.ReactNode, options: AlertOptions): AlertHandle => {
-    let settle: (outcome: AlertOutcome) => void;
-    // oxlint-disable-next-line promise/avoid-new -- settled by whichever ends the dialog first: the person, or its action
+    const prompt: AlertPrompt = { ...options, title };
+    // A running dialog's outcome stays its action's.
+    if (current?.running === false) {
+      current.settle("dismissed");
+    }
+    // oxlint-disable-next-line promise/avoid-new -- settled by whichever choice or call ends the dialog
     const outcome = new Promise<AlertOutcome>((resolve) => {
-      settle = resolve;
+      show({ prompt, running: false, settle: resolve });
     });
-    let begun = false;
-    const prompt: AlertPrompt = {
-      ...options,
-      confirm: () => {
-        if (begun) {
-          return null;
-        }
-        begun = true;
-        const { onClick } = options.action;
-        if (!onClick) {
-          settle("confirmed");
-          closeIfShown(prompt);
-          return null;
-        }
-        const run = async () => {
-          settle(await getActionOutcome(onClick));
-          closeIfShown(prompt);
-        };
-        return run();
-      },
-      dismiss: () => {
-        if (!begun) {
-          settle("dismissed");
-        }
-        return !begun;
-      },
-      title,
-    };
-    shown?.dismiss();
-    shown = prompt;
-    handle.openWithPayload(prompt);
-    return {
-      close: () => {
-        if (shown === prompt) {
-          prompt.dismiss();
-          handle.close();
-        }
-      },
-      outcome,
-    };
+    return { close: () => hide(prompt), outcome };
   },
 };
 
-export const GlobalAlertDialog = () => {
-  const [running, setRunning] = React.useState<AlertPrompt | null>(null);
+/** Escape cancels only while asking: a running action's dialog stays. */
+const onOpenChange = (open: boolean, details: AlertDialogPrimitive.Root.ChangeEventDetails) => {
+  if (open || !current) {
+    return;
+  }
+  if (current.running) {
+    details.cancel();
+    return;
+  }
+  current.settle("dismissed");
+  current = null;
+};
 
-  const confirm = async (prompt: AlertPrompt) => {
-    const action = prompt.confirm();
-    if (action) {
-      setRunning(prompt);
-      await action;
-      setRunning((current) => (current === prompt ? null : current));
+/** Once its dialog is gone it stays for the exit animation, and its buttons do nothing. */
+const AlertBody = ({ prompt, running }: Shown) => (
+  <>
+    <AlertDialogHeader>
+      <AlertDialogTitle>{prompt.title}</AlertDialogTitle>
+    </AlertDialogHeader>
+    {prompt.description && <AlertDialogDescription>{prompt.description}</AlertDialogDescription>}
+    <AlertDialogFooter>
+      <Button variant="ghost" onClick={() => hide(prompt)} disabled={running}>
+        {prompt.cancel?.label ?? "Cancel"}
+      </Button>
+      <Button variant={prompt.action.variant} onClick={() => confirm(prompt)} loading={running}>
+        {prompt.action.label}
+      </Button>
+    </AlertDialogFooter>
+  </>
+);
+
+export const GlobalAlertDialog = () => {
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- keeps the handle in step with a dialog opened before this root attached to it, a call the handle ignored
+  React.useEffect(() => {
+    if (current) {
+      handle.openWithPayload(current);
     }
-  };
+  }, []);
 
   return (
     <AlertDialog handle={handle} onOpenChange={onOpenChange}>
-      {({ payload: prompt }) => (
-        <AlertDialogContent finalFocus={prompt?.finalFocus}>
-          {prompt ? (
-            <>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{prompt.title}</AlertDialogTitle>
-              </AlertDialogHeader>
-              {prompt.description && (
-                <AlertDialogDescription>{prompt.description}</AlertDialogDescription>
-              )}
-              <AlertDialogFooter>
-                <AlertDialogCancel variant="ghost" disabled={running === prompt}>
-                  {prompt.cancel?.label ?? "Cancel"}
-                </AlertDialogCancel>
-                <Button
-                  variant={prompt.action.variant}
-                  onClick={() => confirm(prompt)}
-                  loading={running === prompt}
-                >
-                  {prompt.action.label}
-                </Button>
-              </AlertDialogFooter>
-            </>
-          ) : null}
+      {({ payload }) => (
+        <AlertDialogContent finalFocus={payload?.prompt.finalFocus}>
+          {payload ? <AlertBody {...payload} /> : null}
         </AlertDialogContent>
       )}
     </AlertDialog>

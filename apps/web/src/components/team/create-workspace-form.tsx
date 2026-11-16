@@ -8,6 +8,7 @@ import { useAppForm } from "@repo/ui/lib/form";
 
 import { collapseDisplayText } from "@repo/contract/workspace/display-name";
 import { workspacePath } from "@repo/contract/workspace/workspace-paths";
+import { useLeaving } from "@/hooks/use-leaving";
 import { orpc } from "@/orpc/client";
 
 import { typedWorkspaceName } from "./workspace-name";
@@ -38,9 +39,10 @@ export const useCreateWorkspaceForm = () => {
       create.mutate({ name: collapseDisplayText(value.name) });
     },
   });
+  // Until the new workspace has opened.
+  const busy = useLeaving(create);
   return {
-    // Stays busy after success: the new workspace is opening.
-    busy: create.isPending || create.isSuccess,
+    busy,
     error: create.error,
     form,
     reset: () => {

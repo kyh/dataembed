@@ -6,7 +6,7 @@ import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connec
 import { LRUCache } from "lru-cache";
 import postgres from "postgres";
 
-import { assertBetween, DataSourceError, validationError } from "./errors";
+import { assertBetween, connectionKindOf, validationError } from "./errors";
 import type { HostTrust, ResolvedHost } from "./connect";
 import { resolveHost, tlsOptionsFor } from "./connect";
 import { DEADLINE_GRACE_MS } from "./limits";
@@ -190,7 +190,7 @@ const revalidate = async (connection: ExternalConnection, entry: PoolEntry) => {
     const [{ target }, fresh] = await Promise.all([entry.ready, resolveTarget(connection)]);
     moved = !fresh.addresses.includes(target.address);
   } catch (error) {
-    moved = error instanceof DataSourceError && error.connectionKind === "blocked_host";
+    moved = connectionKindOf(error) === "blocked_host";
     if (!moved) {
       console.warn(`[data-sources] couldn't check ${connection.host}'s address again`, error);
     }

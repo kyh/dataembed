@@ -16,22 +16,28 @@ export interface CsvFile {
 
 /** "Choose a CSV file", read in the browser; what is wrong with a file shows under it. */
 export const CsvFileInput = ({
+  disabled = false,
   label = "Choose a CSV file",
   onPicked,
 }: {
+  disabled?: boolean;
   label?: string;
   onPicked: (file: CsvFile) => void;
 }) => {
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="grid justify-items-start gap-2">
-      <label className={buttonVariants({ variant: "outline" })}>
+      <label
+        className={buttonVariants({ variant: "outline" })}
+        data-disabled={disabled ? "" : undefined}
+      >
         <UploadIcon />
         {label}
         <input
           type="file"
           accept=".csv,text/csv"
           className="sr-only"
+          disabled={disabled}
           onChange={async (event) => {
             const [file] = event.currentTarget.files ?? [];
             // The same file picked again (after fixing it) fires a change only once it's cleared.

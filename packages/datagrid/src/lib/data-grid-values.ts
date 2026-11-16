@@ -1,3 +1,5 @@
+import Papa from "papaparse";
+
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { isCalendarDate } from "@repo/contract/crm/value-schema";
 import {
@@ -14,8 +16,14 @@ import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-
 
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/u;
 const TIME_OF_DAY_PATTERN = /^(?<hours>\d{2}):(?<minutes>\d{2})(?::\d{2}(?:\.\d+)?)?$/u;
-const TSV_SPECIAL_PATTERN = /[\t\n\r]/u;
-const TRAILING_CR_PATTERN = /\r$/u;
+/** What a field can't hold bare: a tab or a line break would end it, a leading quote would open one. */
+const NEEDS_QUOTES_PATTERN = /^"|[\t\n\r]/u;
+/**
+ * A field that opens with a quote, at the text's start or after a tab or line break. `quoted` when
+ * the quote that closes it ends the field (a tab, a line break or the text's end follows): any
+ * other is a cell's own text, up to the next tab or line break.
+ */
+const QUOTE_LED_FIELD_PATTERN = /(?<=^|[\t\n])"(?:(?<quoted>(?:[^"]|"")*"(?=[\t\n]|$))|[^\t\n]*)/gu;
 
 const TRUTHY_BOOLEANS = new Set(["true", "1", "yes", "checked"]);
 const VALID_BOOLEANS = new Set([...TRUTHY_BOOLEANS, "false", "0", "no", "unchecked"]);
@@ -345,10 +353,6 @@ export const formatDateForDisplay = (
 };
 
 const PINNED_DATE_FORMAT = new Intl.DateTimeFormat("en-US", { timeZone: "UTC" });
-const PINNED_LONG_DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "long",
-  timeZone: "UTC",
-});
 const PINNED_DATE_TIME_FORMAT = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
   timeStyle: "short",
@@ -363,10 +367,6 @@ const PINNED_DATE_TIME_FORMAT = new Intl.DateTimeFormat("en-US", {
  */
 export const formatPinnedDate = (value: Date | string | number): string =>
   PINNED_DATE_FORMAT.format(new Date(value));
-
-/** A date pinned like `formatPinnedDate`, its month written out for prose: "October 25, 2026". */
-export const formatPinnedLongDate = (value: Date | string | number): string =>
-  PINNED_LONG_DATE_FORMAT.format(new Date(value));
 
 /** A date and time pinned like `formatPinnedDate`, naming its zone: "Oct 25, 2026, 3:04 PM UTC". */
 export const formatPinnedDateTime = (value: Date | string | number): string =>
@@ -449,10 +449,29 @@ export const serializeCellValue = (value: CellValue, variant: CellVariant | unde
   }
 };
 
-export const quoteTsvField = (field: string): string =>
-  TSV_SPECIAL_PATTERN.test(field) || field.startsWith('"')
-    ? `"${field.replaceAll('"', '""')}"`
-    : field;
+const quoteTsvField = (field: string) => `"${field.replaceAll('"', '""')}"`;
+
+/**
+ * Rows of fields as clipboard text: a line per row, a tab between fields. A field is quoted, as
+ * spreadsheets quote one, only when it holds a tab or a line break or opens with a quote, so a
+ * cell pastes elsewhere as the text it is (papaparse's writer quotes any field with a quote or an
+ * outer space). A blank cell that is the whole last row of several is quoted too: bare, the line
+ * ending before it would read as the end of the text. `parseTsv` reads the fields back, a CRLF
+ * inside one as LF.
+ */
+export const formatTsv = (rows: string[][]): string =>
+  rows
+    .map((row, index) => {
+      const blankLastRow = index > 0 && index === rows.length - 1 && row.length === 1;
+      return row
+        .map((field) =>
+          NEEDS_QUOTES_PATTERN.test(field) || (blankLastRow && field === "")
+            ? quoteTsvField(field)
+            : field,
+        )
+        .join("\t");
+    })
+    .join("\n");
 
 const matchSelectOption = (text: string, options: CellSelectOption[]): string | undefined => {
   const lower = text.toLowerCase();
@@ -579,79 +598,53 @@ export const parsePastedCellValue = (text: string, cellOpts?: CellOpts): PastedV
 
 const countTabs = (line: string): number => line.split("\t").length - 1;
 
-const pushRow = (rows: string[][], row: string[]) => {
-  if (row.length > 1 || row.some((field) => field.length > 0)) {
-    rows.push(row);
+/**
+ * Quotes each quote-led field that is a cell's own text, so every field that opens with a quote
+ * is a quoted one. `quoted` says whether the text had a quoted field to begin with.
+ */
+const quoteLedFieldsQuoted = (text: string) => {
+  let quoted = false;
+  let read = 0;
+  let result = "";
+  for (const match of text.matchAll(QUOTE_LED_FIELD_PATTERN)) {
+    const [field] = match;
+    const isQuoted = match.groups?.quoted !== undefined;
+    quoted ||= isQuoted;
+    result += text.slice(read, match.index) + (isQuoted ? field : quoteTsvField(field));
+    read = match.index + field.length;
   }
-};
-
-/** Parses quoted TSV (the format spreadsheets put on the clipboard for multi-line cells). */
-const parseQuotedTsv = (text: string): string[][] => {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let inQuotes = false;
-  let index = 0;
-
-  while (index < text.length) {
-    const char = text[index];
-    const next = text[index + 1];
-    if (inQuotes) {
-      if (char === '"' && next === '"') {
-        field += '"';
-        index += 2;
-        continue;
-      }
-      if (char === '"') {
-        inQuotes = false;
-      } else {
-        field += char;
-      }
-      index += 1;
-      continue;
-    }
-    if (char === '"' && field === "") {
-      inQuotes = true;
-      index += 1;
-    } else if (char === "\t") {
-      row.push(field);
-      field = "";
-      index += 1;
-    } else if (char === "\n" || (char === "\r" && next === "\n")) {
-      row.push(field);
-      pushRow(rows, row);
-      row = [];
-      field = "";
-      index += char === "\r" ? 2 : 1;
-    } else {
-      field += char;
-      index += 1;
-    }
-  }
-
-  row.push(field);
-  pushRow(rows, row);
-  return rows;
+  return { quoted, text: result + text.slice(read) };
 };
 
 /**
- * Parses tab-separated clipboard text into rows of fields. Unquoted multi-line values are
- * re-joined when a line has fewer tabs than the widest row; lines that never add up to a full
- * row are dropped.
+ * Parses tab-separated clipboard text into rows of fields. Text with a quoted field is a
+ * spreadsheet's or this grid's own (`formatTsv`), which quote a field that holds a line break.
+ * Text with none is anything else's (a web page's table quotes nothing): its multi-line values are
+ * re-joined when a line has fewer tabs than the widest row, and lines that never add up to a full
+ * row are dropped. Text with no tab at all is one column, each line a cell, a blank one too.
  */
-export const parseTsv = (text: string, fallbackColumnCount: number): string[][] => {
-  if (text.startsWith('"') || text.includes('\t"')) {
-    return parseQuotedTsv(text);
-  }
-
-  const lines = text.split("\n").map((line) => line.replace(TRAILING_CR_PATTERN, ""));
-  const maxTabCount = Math.max(0, ...lines.map(countTabs));
-  const columnCount = maxTabCount > 0 ? maxTabCount + 1 : fallbackColumnCount;
-  if (columnCount <= 0) {
+export const parseTsv = (clipboardText: string): string[][] => {
+  if (clipboardText === "") {
     return [];
   }
+  // A row ends in LF or CRLF, and a clipboard may hand back either for the other. The text's
+  // last line ending ends its last row: it opens no blank one.
+  const text = clipboardText.replaceAll("\r\n", "\n").replace(/\n$/u, "");
+  const fields = quoteLedFieldsQuoted(text);
+  if (fields.quoted) {
+    // The line ending is given: papaparse would guess it by pairing quotes, a cell's own included.
+    const parsed = Papa.parse<string[]>(fields.text, { delimiter: "\t", newline: "\n" });
+    if (parsed.errors.length === 0) {
+      return parsed.data;
+    }
+  }
 
-  const expectedTabCount = columnCount - 1;
+  const lines = text.split("\n");
+  const expectedTabCount = Math.max(0, ...lines.map(countTabs));
+  if (expectedTabCount === 0) {
+    return lines.map((line) => [line]);
+  }
+
   const rows: string[][] = [];
   let buffer = "";
   let bufferTabCount = 0;
@@ -673,7 +666,5 @@ export const parseTsv = (text: string, fallbackColumnCount: number): string[][] 
     }
   }
 
-  return rows.length > 0
-    ? rows
-    : lines.filter((line) => line.length > 0).map((line) => line.split("\t"));
+  return rows;
 };

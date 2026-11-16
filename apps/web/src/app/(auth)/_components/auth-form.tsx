@@ -7,6 +7,7 @@ import { Button, buttonVariants } from "@repo/ui/components/button";
 import { FieldGroup } from "@repo/ui/components/field";
 import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useMutation } from "@tanstack/react-query";
 import { cn } from "cn";
 import { z } from "zod";
 
@@ -14,7 +15,9 @@ import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
 import { emailLocalPart } from "@repo/contract/workspace/display-name";
 import { safeNextPath } from "@/auth/next-path";
 import { authClient } from "@/auth/auth-client";
+import { authRefusalOf } from "@/auth/auth-refusal";
 import { WaitlistForm } from "@/components/waitlist/waitlist-form";
+import { useLeaving } from "@/hooks/use-leaving";
 import { usePageRestored } from "@/hooks/use-page-restored";
 import { showError } from "@/lib/show-error";
 
@@ -256,29 +259,30 @@ export const AuthForm = ({
 const RESET_PASSWORD_DISABLED = "RESET_PASSWORD_DISABLED";
 
 export const RequestPasswordResetForm = () => {
-  const [emailSent, setEmailSent] = useState(false);
+  const request = useMutation({
+    // In our words when the deployment can't send the link; any other failure as every mutation's.
+    meta: { errorToast: false },
+    mutationFn: (email: string) =>
+      authClient.requestPasswordReset({
+        email,
+        fetchOptions: { throw: true },
+        redirectTo: "/auth/password-update",
+      }),
+    onError: (error) => {
+      showError(
+        authRefusalOf(error)?.code === RESET_PASSWORD_DISABLED
+          ? "This deployment sends no email, so passwords can't be reset here. Ask whoever runs it."
+          : error,
+      );
+    },
+  });
 
   const form = useAppForm({
     defaultValues: {
       email: "",
     },
-    onSubmit: async ({ value }) => {
-      await authClient.requestPasswordReset({
-        email: value.email,
-        fetchOptions: {
-          onError: (ctx) => {
-            showError(
-              ctx.error.code === RESET_PASSWORD_DISABLED
-                ? "This deployment sends no email, so passwords can't be reset here. Ask whoever runs it."
-                : ctx.error.message,
-            );
-          },
-          onSuccess: () => {
-            setEmailSent(true);
-          },
-        },
-        redirectTo: "/auth/password-update",
-      });
+    onSubmit: ({ value }) => {
+      request.mutate(value.email);
     },
     validators: {
       onSubmit: z.object({
@@ -287,7 +291,7 @@ export const RequestPasswordResetForm = () => {
     },
   });
 
-  if (emailSent) {
+  if (request.isSuccess) {
     return (
       <div className="space-y-4 text-center">
         <div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 p-4">
@@ -321,9 +325,9 @@ export const RequestPasswordResetForm = () => {
           )}
         </form.AppField>
       </FieldGroup>
-      <form.AppForm>
-        <form.SubmitButton>Request Password Reset</form.SubmitButton>
-      </form.AppForm>
+      <Button type="submit" loading={request.isPending}>
+        Request Password Reset
+      </Button>
     </form>
   );
 };
@@ -334,28 +338,25 @@ interface UpdatePasswordFormProps {
 
 export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
   const router = useRouter();
+  const update = useMutation({
+    mutationFn: (reset: { newPassword: string; token: string }) =>
+      authClient.resetPassword({ ...reset, fetchOptions: { throw: true } }),
+    onSuccess: () => {
+      toast.success("Password updated. Sign in with your new password.");
+      router.replace("/auth/login");
+    },
+  });
+  // Until the sign-in page has opened: the link's token is spent.
+  const leaving = useLeaving(update);
 
   const form = useAppForm({
     defaultValues: {
       password: "",
     },
-    onSubmit: async ({ value }) => {
-      if (!token) {
-        return;
+    onSubmit: ({ value }) => {
+      if (token) {
+        update.mutate({ newPassword: value.password, token });
       }
-      await authClient.resetPassword({
-        fetchOptions: {
-          onError: (ctx) => {
-            showError(ctx.error.message);
-          },
-          onSuccess: () => {
-            toast.success("Password updated. Sign in with your new password.");
-            router.replace("/auth/login");
-          },
-        },
-        newPassword: value.password,
-        token,
-      });
     },
     validators: {
       onSubmit: z.object({
@@ -401,9 +402,9 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
           )}
         </form.AppField>
       </FieldGroup>
-      <form.AppForm>
-        <form.SubmitButton>Update Password</form.SubmitButton>
-      </form.AppForm>
+      <Button type="submit" loading={leaving}>
+        Update Password
+      </Button>
     </form>
   );
 };

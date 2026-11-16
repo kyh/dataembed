@@ -150,7 +150,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
   });
 
   test("a board stores its group-by field by id, with its options' defaults", async () => {
-    const { view } = await make({ name: "Pipeline", options: { groupBy: "Stage" }, type: BOARD });
+    const { view } = await make({ name: "Pipeline", options: { groupBy: "stage" }, type: BOARD });
     assert.equal(view.type, BOARD);
     assert.equal(view.typeState, "available");
     assert.deepEqual(view.config.options[BOARD], {

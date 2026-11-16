@@ -15,6 +15,8 @@ import {
   rejectedApprovalSchema,
 } from "./approval-schema";
 
+const REASON = `A person decides what agents may do: owners and admins approve or reject held changes and revoke allowances in ${AI_SETTINGS_LOCATION}.`;
+
 /**
  * An `irreversible` call by anything but a person signed in is held as an approval; an owner or
  * admin approves it here, and it runs then as the one that asked. Approved with `always`, that
@@ -31,7 +33,7 @@ export const approvalContract = {
       access({
         callers: "people",
         kind: "read",
-        reason: `A person decides what agents may do without asking: owners and admins see and revoke it in ${AI_SETTINGS_LOCATION}.`,
+        reason: REASON,
       }),
     )
     .output(z.object({ allowances: z.array(allowanceSchema) })),
@@ -48,7 +50,7 @@ export const approvalContract = {
         invalidates: ["approvals"],
         irreversible: true,
         kind: "write",
-        reason: `A person decides what agents may do that can't be undone: owners and admins approve it in ${AI_SETTINGS_LOCATION}.`,
+        reason: REASON,
       }),
     )
     .input(approveInput)
@@ -88,7 +90,7 @@ export const approvalContract = {
         callers: "people",
         invalidates: ["approvals"],
         kind: "write",
-        reason: `A person decides what agents may do that can't be undone: owners and admins reject it in ${AI_SETTINGS_LOCATION}.`,
+        reason: REASON,
       }),
     )
     .input(approvalRefInput)
@@ -105,7 +107,7 @@ export const approvalContract = {
         callers: "people",
         invalidates: ["approvals.allowances"],
         kind: "write",
-        reason: `A person decides what agents may do without asking: owners and admins revoke it in ${AI_SETTINGS_LOCATION}.`,
+        reason: REASON,
       }),
     )
     .input(allowanceRefInput)

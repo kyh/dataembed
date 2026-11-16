@@ -11,11 +11,11 @@ import { ReadFallback, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type {
   FieldCellProps,
   FieldEditorProps,
+  FieldValueContext,
 } from "@repo/plugin-sdk/contributions/field-type-app";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import {
   Command,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
@@ -56,14 +56,17 @@ const ReferenceChip = ({
   );
 };
 
+/** A record picked is named to the field's context first: the chip that shows next reads it. */
 const RecordPicker = ({
   onClear,
   onSelect,
+  remember,
   selectedId,
   target,
 }: {
   onClear: () => void;
-  onSelect: (recordId: string, label: string) => void;
+  onSelect: (recordId: string) => void;
+  remember: FieldValueContext["remember"];
   selectedId: string | null;
   target: CrmObject;
 }) => {
@@ -79,20 +82,12 @@ const RecordPicker = ({
     }),
   );
   const plural = target.labelPlural.toLowerCase();
+  const found = results.kind === "ready" ? results.data.results : [];
 
   return (
     <Command shouldFilter={false} className="w-72">
       <CommandInput value={query} onValueChange={setQuery} placeholder={`Search ${plural}…`} />
       <CommandList>
-        {results.kind === "loading" ? (
-          <div className="flex justify-center py-6">
-            <Spinner />
-          </div>
-        ) : (
-          <CommandEmpty>
-            {results.kind === "ready" ? `No ${plural} found.` : <ReadFallback read={results} />}
-          </CommandEmpty>
-        )}
         {selectedId === null ? null : (
           <CommandGroup>
             <CommandItem value="__clear__" onSelect={onClear} className="text-muted-foreground">
@@ -101,18 +96,32 @@ const RecordPicker = ({
             </CommandItem>
           </CommandGroup>
         )}
-        <CommandGroup>
-          {(results.kind === "ready" ? results.data.results : []).map((result) => (
-            <CommandItem
-              key={result.id}
-              value={result.id}
-              data-checked={result.id === selectedId}
-              onSelect={() => onSelect(result.id, result.label)}
-            >
-              <span className="truncate">{result.label}</span>
-            </CommandItem>
-          ))}
-        </CommandGroup>
+        {/* Not cmdk's Empty: it counts Clear as an item, so it would never show. */}
+        {found.length === 0 ? (
+          <div className="flex justify-center px-3 py-6 text-center text-sm">
+            {results.kind === "ready" ? (
+              `No ${plural} found.`
+            ) : (
+              <ReadFallback read={results} loading={<Spinner />} />
+            )}
+          </div>
+        ) : (
+          <CommandGroup>
+            {found.map((result) => (
+              <CommandItem
+                key={result.id}
+                value={result.id}
+                data-checked={result.id === selectedId}
+                onSelect={() => {
+                  remember(target.id, result.id, result.label);
+                  onSelect(result.id);
+                }}
+              >
+                <span className="truncate">{result.label}</span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
       </CommandList>
     </Command>
   );
@@ -133,7 +142,7 @@ const referencedOf = ({
 };
 
 export const ReferenceCell = (props: FieldCellProps) => {
-  const { editing } = props;
+  const { context, editing } = props;
   const anchorRef = useRef<HTMLSpanElement>(null);
   const { label, recordId, target } = referencedOf(props);
   return (
@@ -155,7 +164,8 @@ export const ReferenceCell = (props: FieldCellProps) => {
               <RecordPicker
                 target={target}
                 selectedId={recordId}
-                onSelect={(id, picked) => editing.commit(id, picked)}
+                remember={context.remember}
+                onSelect={(id) => editing.commit(id)}
                 onClear={() => editing.commit(null)}
               />
             ) : (
@@ -171,7 +181,7 @@ export const ReferenceCell = (props: FieldCellProps) => {
 };
 
 export const ReferenceEditor = (props: FieldEditorProps) => {
-  const { onCommit } = props;
+  const { context, onCommit } = props;
   const [open, setOpen] = useState(false);
   const { label, recordId, target } = referencedOf(props);
   const chip =
@@ -194,9 +204,10 @@ export const ReferenceEditor = (props: FieldEditorProps) => {
           <RecordPicker
             target={target}
             selectedId={recordId}
-            onSelect={(id, picked) => {
+            remember={context.remember}
+            onSelect={(id) => {
               setOpen(false);
-              onCommit(id, picked);
+              onCommit(id);
             }}
             onClear={() => {
               setOpen(false);

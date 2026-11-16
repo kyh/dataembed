@@ -198,8 +198,8 @@ export const collectPluginInstructions = async (
   workspace: WorkspaceContext,
   options: RegistryOptions = {},
 ): Promise<string> => {
-  const plugins = [...registryOf(options).plugins.values()].filter(
-    (plugin) => plugin.instructions.length > 0,
+  const plugins = [...registryOf(options).plugins.values()].flatMap(
+    ({ instructions, ...plugin }) => (instructions ? [{ ...plugin, instructions }] : []),
   );
   const installationOf = await loadInstallations(workspace.organizationId);
   const sections = await Promise.all(
@@ -216,11 +216,10 @@ export const collectPluginInstructions = async (
           INSTRUCTIONS_TIMEOUT_MS,
           NO_JOBS,
         );
-        const parts = await pTimeout(
-          Promise.all(plugin.instructions.map((contribute) => contribute({ ctx }))),
-          { milliseconds: INSTRUCTIONS_TIMEOUT_MS },
-        );
-        const text = parts.filter(Boolean).join("\n\n").trim();
+        const written = await pTimeout(plugin.instructions({ ctx }), {
+          milliseconds: INSTRUCTIONS_TIMEOUT_MS,
+        });
+        const text = written?.trim();
         return text
           ? `## ${plugin.manifest.name}\n\n${truncate(text, MAX_INSTRUCTION_CHARS)}`
           : null;

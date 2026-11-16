@@ -13,8 +13,10 @@ import { activity as activityTable, attribute as attributeTable } from "@repo/db
 import { invitation as invitationTable } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
+import { APP_URL } from "../auth/app-url";
 import { clearOldActivityValues } from "../crm/activity";
 import { updateAttribute } from "../crm/attributes";
+import { recordHealth, startSync } from "../crm/source-health";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -32,7 +34,6 @@ import {
 } from "../testing/workspace-fixture";
 import type { CredentialPrincipal } from "../orpc-context";
 import { callAgentTool } from "./call";
-import { pendingApprovalIdIn } from "./call-outcome";
 import { MAX_READ_RESULT_CHARS } from "./compact";
 import { findAgentTool } from "./registry";
 
@@ -91,13 +92,13 @@ const refused = async (principal: CredentialPrincipal, name: string, args: JsonO
   return outcome.text;
 };
 
-/** The approval it waits as, which its text names for the copilot to read back. */
+/** The approval it waits as, which its text names for the model to follow. */
 const held = async (principal: CredentialPrincipal, name: string, args: JsonObject) => {
   const outcome = await outcomeOf(principal, name, args);
   if (outcome.kind !== "held") {
     return assert.fail(`${name} should wait for approval: ${outcome.text}`);
   }
-  assert.equal(pendingApprovalIdIn(outcome.text), outcome.approval.id);
+  assert.ok(outcome.text.includes(`approval ${outcome.approval.id}: `), outcome.text);
   return outcome.approval.id;
 };
 
@@ -278,7 +279,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const big = pageSchema.parse(
       await ok(copilot, "records_list", {
-        filter: { conditions: [{ attributeId: "Employees", operator: "gt", value: 800 }] },
+        filter: { conditions: [{ attributeId: "employees", operator: "gt", value: 800 }] },
         object: "companies",
         sorts: [{ attributeId: "employees", direction: "desc" }],
       }),
@@ -331,46 +332,47 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     );
   });
 
-  test("a condition without its value is named as left out, and a view drops it", async () => {
+  test("a condition without its value is refused, by a read and a view alike: nothing lists every record", async () => {
+    const forgotten = { attributeId: "industry", operator: "eq" };
     const blank = { attributeId: "name", operator: "iLike", value: "" };
-    const listed = pageSchema
-      .extend({ ignoredConditions: z.array(z.string()) })
-      .parse(
-        await ok(copilot, "records_list", { filter: { conditions: [blank] }, object: "companies" }),
-      );
-    assert.deepEqual(listed.ignoredConditions, ["name iLike needs a value"]);
-    assert.ok(listed.records.length > 0, "the read went on without it");
-    const filtered = z.record(z.string(), z.json()).parse(
-      await ok(copilot, "records_list", {
-        filter: { conditions: [{ ...blank, value: "acme" }] },
+    const retail = { attributeId: "industry", operator: "eq", value: "retail" };
+    assert.equal(
+      await refused(copilot, "records_list", {
+        filter: { conditions: [forgotten] },
         object: "companies",
       }),
+      "Invalid input for records_list: filter.conditions.0.value: industry eq needs a value",
     );
-    assert.ok(!Object.hasOwn(filtered, "ignoredConditions"));
-
-    const presented = z.object({
-      view: z.object({
-        config: z.object({
-          filter: z.object({ conditions: z.array(z.object({ attributeId: z.string() })) }),
-        }),
+    assert.equal(
+      await refused(copilot, "records_aggregate", {
+        filter: { conditions: [retail, blank] },
+        measures: [{ fn: "count" }],
+        object: "companies",
       }),
-    });
-    const { view } = presented.parse(
-      await ok(copilot, "views_create", {
-        config: {
-          filter: {
-            conditions: [blank, { attributeId: "industry", operator: "eq", value: "retail" }],
-          },
-        },
+      "Invalid input for records_aggregate: filter.conditions.1.value: name iLike needs a value",
+    );
+    assert.equal(
+      await refused(copilot, "views_create", {
+        config: { filter: { conditions: [blank, retail] } },
         name: "Blank name",
         object: "companies",
       }),
+      "Invalid input for views_create: config.filter.conditions.0.value: name iLike needs a value",
     );
-    assert.deepEqual(
-      view.config.filter.conditions.map((condition) => condition.attributeId),
-      ["industry"],
+    await ok(copilot, "views_create", {
+      config: { filter: { conditions: [retail] } },
+      name: "Retail only",
+      object: "companies",
+    });
+    assert.equal(
+      await refused(copilot, "views_update", {
+        config: { filter: { conditions: [retail, forgotten] } },
+        object: "companies",
+        view: "Retail only",
+      }),
+      "Invalid input for views_update: config.filter.conditions.1.value: industry eq needs a value",
     );
-    await ok(copilot, "views_delete", { object: "companies", view: "Blank name" });
+    await ok(copilot, "views_delete", { object: "companies", view: "Retail only" });
   });
 
   test("refusals and invalid values come back as tool errors saying what to fix", async () => {
@@ -454,9 +456,9 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         records: [
           {
             values: {
-              "Job title": "CFO",
               company: initech,
               email: "sam@initech.example",
+              job_title: "CFO",
               name: "Sam Lee",
             },
           },
@@ -721,7 +723,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       .object({ invitation: z.object({ email: z.string(), id: z.string(), url: z.string() }) })
       .parse(await approvedAnswer(copilot, "workspace_invite", { email, role: "member" }));
     assert.equal(invited.invitation.email, email);
-    assert.equal(invited.invitation.url, `${ORIGIN}/invite/${invited.invitation.id}`);
+    assert.equal(invited.invitation.url, `${APP_URL}/invite/${invited.invitation.id}`);
     const listedOf = async () =>
       z
         .object({
@@ -734,7 +736,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     assert.deepEqual(await listedOf(), {
       email,
       status: "open",
-      url: `${ORIGIN}/invite/${invited.invitation.id}`,
+      url: `${APP_URL}/invite/${invited.invitation.id}`,
     });
     // An expired one's link is dead, so it has none.
     await db
@@ -747,14 +749,13 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     const minted = z
       .object({
         apiKey: z.object({ issuedByName: z.string().nullable(), scope: z.literal("read") }),
-        note: z.string(),
         token: z.string().startsWith("de_"),
       })
       .parse(
         await approvedAnswer(copilot, "api_keys_create", { name: "Agent's key", scope: "read" }),
       );
     assert.equal(minted.apiKey.issuedByName, "Copilot");
-    assert.match(minted.note, /shown once/u);
+    assert.match(findAgentTool("api_keys_create")?.description ?? "", /store it now/u);
     await approvedAnswer(copilot, "api_keys_revoke", { key: "Agent's key" });
   });
 
@@ -1010,6 +1011,21 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         slug: "people",
       },
     );
+  });
+
+  test("objects_list says a table sync is under way, and nothing of one otherwise", async () => {
+    const listing = z.object({ syncing: z.boolean().optional() });
+    assert.equal(listing.parse(await ok(copilot, "objects_list")).syncing, undefined);
+
+    const source = await db.query.dataSource.findFirst({
+      where: { organizationId: fixture.organizationId },
+    });
+    assert.ok(source);
+    const attempt = await startSync(source, "asked");
+    assert.ok(attempt);
+    assert.equal(listing.parse(await ok(copilot, "objects_list")).syncing, true);
+    await recordHealth(attempt.source, { kind: "synced", startedAt: attempt.startedAt });
+    assert.equal(listing.parse(await ok(copilot, "objects_list")).syncing, undefined);
   });
 
   test("records filter by the record a reference points at", async () => {

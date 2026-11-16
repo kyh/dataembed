@@ -1,7 +1,6 @@
 // The run approves held calls in the app; the agent that asked reads the answer (`approvals_get`).
 import assert from "node:assert/strict";
 
-import { allowanceSchema, ranApprovalSchema } from "@repo/contract/approval/approval-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
@@ -9,16 +8,13 @@ import { z } from "zod";
 import type { Agent } from "./agents";
 import { callOk } from "./agents";
 import type { Person } from "./people";
-import { rpcOk } from "./people";
+import { api } from "./people";
 
 export interface Approver {
   person: Person;
   workspace: string;
 }
 
-const decidedOf = z.object({ approval: ranApprovalSchema });
-const allowancesOf = z.object({ allowances: z.array(allowanceSchema) });
-const revokedOf = z.object({ allowance: allowanceSchema });
 const answeredOf = z.object({
   approval: z.object({
     run: z.object({ result: jsonValueSchema.optional(), state: z.literal("succeeded") }),
@@ -42,34 +38,22 @@ export const approve = async (
   approval: string,
   { always = false }: { always?: boolean } = {},
 ) => {
-  const decided = await rpcOk(
-    approver.person,
-    "approvals/approve",
-    { always, approval },
-    decidedOf,
-    approver.workspace,
-  );
-  const { run } = decided.approval;
+  const {
+    approval: { run },
+  } = await api(approver.person).approvals.approve({
+    always,
+    approval,
+    workspace: approver.workspace,
+  });
   return run.state === "failed" ? run.error : null;
 };
 
 /** Revokes, as `approver`, every allowance the workspace has: the tools they allowed. */
-export const revokeAllowances = async (approver: Approver) => {
-  const { allowances } = await rpcOk(
-    approver.person,
-    "approvals/allowances",
-    {},
-    allowancesOf,
-    approver.workspace,
-  );
+export const revokeAllowances = async ({ person, workspace }: Approver) => {
+  const client = api(person);
+  const { allowances } = await client.approvals.allowances({ workspace });
   for (const { id } of allowances) {
-    await rpcOk(
-      approver.person,
-      "approvals/revokeAllowance",
-      { allowance: id },
-      revokedOf,
-      approver.workspace,
-    );
+    await client.approvals.revokeAllowance({ allowance: id, workspace });
   }
   return allowances.map(({ procedure }) => procedure);
 };

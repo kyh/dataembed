@@ -2,17 +2,20 @@
 import { lazy } from "react";
 import type { ComponentType } from "react";
 
-import { BUNDLED_APPS } from "@repo/bundled-plugins/app";
+import { BUNDLED_APPS, CORE_FIELD_BINDINGS } from "@repo/bundled-plugins/app";
+import type { FieldTypeDeclaration } from "@repo/bundled-plugins/field-types";
+import { FIELD_TYPES } from "@repo/bundled-plugins/field-types";
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import type { BundledId, InAppPluginId } from "@repo/bundled-plugins/manifests";
 import { attributeRefFields } from "@repo/contract/crm/attribute-ref";
+import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
+import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 import type { ViewTypeSpec } from "@repo/contract/crm/view-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import type { ActionFormProps, PluginAppDefinition } from "@repo/plugin-sdk/app";
 import type { ComponentBinding } from "@repo/plugin-sdk/contributions/base";
 import type { ConnectionFormAppBinding } from "@repo/plugin-sdk/contributions/connection-forms";
 import type { FieldTypeAppBinding } from "@repo/plugin-sdk/contributions/field-type-app";
-import type { FieldTypeContribution } from "@repo/plugin-sdk/contributions/field-types";
 import type {
   HostPanelOptionsFormProps,
   HostPanelProps,
@@ -39,9 +42,8 @@ export const PLUGIN_APPS = { ...BUNDLED_APPS, ...IN_APP_APPS } satisfies Record<
 
 export interface ClientFieldType {
   binding: FieldTypeAppBinding;
-  declaration: FieldTypeContribution;
-  /** Full id. */
-  type: string;
+  declaration: FieldTypeDeclaration;
+  type: AttributeType;
 }
 
 export interface ClientViewType {
@@ -53,7 +55,7 @@ export interface ClientViewType {
   type: string;
 }
 
-export interface ClientPanel {
+interface ClientPanel {
   Component: ComponentType<HostPanelProps>;
   /** Full id. */
   id: string;
@@ -61,7 +63,7 @@ export interface ClientPanel {
   optionsSchema: z.ZodObject | null;
 }
 
-export interface ClientConnectionForm {
+interface ClientConnectionForm {
   binding: ConnectionFormAppBinding;
   id: string;
   title: string;
@@ -71,7 +73,7 @@ export interface AppRegistry {
   actionForm: (pluginId: string, actionId: string) => ComponentType<ActionFormProps> | null;
   connectionForm: ClientConnectionForm | null;
   fieldType: (type: string) => ClientFieldType | null;
-  /** In bundled order (the field picker). */
+  /** In `CORE_ATTRIBUTE_TYPES` order (the field picker). */
   fieldTypes: readonly ClientFieldType[];
   panel: (id: string) => ClientPanel | null;
   viewType: (type: string) => ClientViewType | null;
@@ -98,13 +100,6 @@ const boundEach = <D extends { id: string }, B, E>(
     const binding = bindings?.[declaration.id];
     return binding ? [entry(declaration, binding)] : [];
   });
-
-const fieldTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf): ClientFieldType[] =>
-  boundEach(manifest.contributes.fieldTypes, bindings?.fieldTypes, (declaration, binding) => ({
-    binding,
-    declaration,
-    type: contributionId(manifest, "fieldTypes", declaration.id),
-  }));
 
 const viewTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf): ClientViewType[] =>
   boundEach(manifest.contributes.viewTypes, bindings?.viewTypes, (declaration, binding) => ({
@@ -137,6 +132,15 @@ const connectionFormsOf = (
     }),
   );
 
+const fieldTypes = CORE_ATTRIBUTE_TYPES.map((type): ClientFieldType => ({
+  binding: CORE_FIELD_BINDINGS[type],
+  declaration: FIELD_TYPES[type],
+  type,
+}));
+const fieldTypeOf = new Map<string, ClientFieldType>(
+  fieldTypes.map((fieldType) => [fieldType.type, fieldType]),
+);
+
 /**
  * Never throws: a module-scope throw would fail every page's hydration. Each `load` binding's
  * React.lazy is made once per id. registry.test.ts holds the bindings to the manifests.
@@ -150,7 +154,6 @@ export const createAppRegistry = (
     bindings: appOf.get(manifest.id)?.bindings,
     manifest,
   }));
-  const fieldTypes = bound.flatMap(({ bindings, manifest }) => fieldTypesOf(manifest, bindings));
   const viewTypes = bound.flatMap(({ bindings, manifest }) => viewTypesOf(manifest, bindings));
   const panels = new Map(
     bound.flatMap(({ bindings, manifest }) =>
@@ -160,7 +163,6 @@ export const createAppRegistry = (
   const [connectionForm = null] = bound.flatMap(({ bindings, manifest }) =>
     connectionFormsOf(manifest, bindings),
   );
-  const fieldTypeOf = new Map(fieldTypes.map((fieldType) => [fieldType.type, fieldType]));
   const viewTypeOf = new Map(viewTypes.map((viewType) => [viewType.type, viewType]));
   return {
     actionForm: (pluginId, actionId) =>

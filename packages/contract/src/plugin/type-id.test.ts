@@ -18,10 +18,10 @@ describe("contribution ids", () => {
 
   test("contributionId follows tier × kind: core types are bare, everything else qualified", () => {
     const core = { id: "core-record", tier: "core" as const };
-    const fields = { id: "core-fields", tier: "core" as const };
+    const views = { id: "core-views", tier: "core" as const };
     const plugin = { id: "kanban", tier: "default" as const };
     assert.equal(contributionId(core, "panels", "fields"), "core-record/fields");
-    assert.equal(contributionId(fields, "fieldTypes", "text"), "text");
+    assert.equal(contributionId(views, "viewTypes", "table"), "table");
     assert.equal(contributionId(core, "samples", "sales"), "core-record/sales");
     assert.equal(contributionId(plugin, "viewTypes", "board"), "kanban/board");
     assert.equal(contributionId(plugin, "panels", "dock"), "kanban/dock");

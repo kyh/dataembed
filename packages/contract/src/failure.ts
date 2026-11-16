@@ -24,7 +24,7 @@ export type Failure =
   | { kind: "unconfirmed"; message: string }
   | { kind: "transient"; message: string };
 export type RetryableFailure = Extract<Failure, { kind: "stale" | "transient" }>;
-export type FinalFailure = Exclude<Failure, RetryableFailure>;
+type FinalFailure = Exclude<Failure, RetryableFailure>;
 
 /** Why a read shows nothing: `retry` only where another try may answer differently. */
 export type ReadFailure =

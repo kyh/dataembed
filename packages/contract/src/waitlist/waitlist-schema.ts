@@ -16,14 +16,14 @@ const entryFields = {
   signedUp: z.boolean(),
 };
 
-export const approvedWaitlistEntrySchema = z.object({
+const approvedWaitlistEntrySchema = z.object({
   ...entryFields,
   approvedAt: z.string(),
   status: z.literal("approved"),
 });
 export type ApprovedWaitlistEntry = z.infer<typeof approvedWaitlistEntrySchema>;
 
-export const waitlistEntrySchema = z.discriminatedUnion("status", [
+const waitlistEntrySchema = z.discriminatedUnion("status", [
   z.object({ ...entryFields, status: z.literal("pending") }),
   approvedWaitlistEntrySchema,
 ]);

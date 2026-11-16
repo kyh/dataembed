@@ -44,7 +44,6 @@ describe("first-party plugins without the deployment's agent", { skip: dbSuiteSk
     assert.deepEqual(
       plugins.map((plugin) => [plugin.id, plugin.tier, plugin.status]),
       [
-        ["core-fields", "core", ON],
         ["core-views", "core", ON],
         ["core-record", "core", ON],
         ["core-home", "core", ON],

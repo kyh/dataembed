@@ -11,7 +11,6 @@ import { toast } from "@repo/ui/components/sonner";
 import { cn } from "cn";
 
 import type { ApiKey } from "@repo/contract/ai/ai-schema";
-import { isLiveKey } from "@repo/contract/ai/ai-schema";
 import type { Allowance } from "@repo/contract/approval/approval-schema";
 import { TimeAgo } from "@/components/app/time-ago";
 import { AllowanceList, useAllowancesOf } from "@/components/approvals/allowance-list";
@@ -43,9 +42,6 @@ const KeyStatus = ({ apiKey }: { apiKey: ApiKey }) => {
         </span>
       ) : null;
     }
-    case "paused": {
-      return <StatusNote badge="Paused" note="Its creator is suspended" />;
-    }
     case "dead": {
       return <StatusNote badge="Unusable" note={DEAD_NOTES[apiKey.reason]} />;
     }
@@ -71,20 +67,15 @@ const KeyRow = ({
   apiKey: ApiKey;
   onRevoke: () => void;
 }) => {
-  const live = isLiveKey(apiKey.status);
+  const active = apiKey.status === "active";
   return (
-    <tr
-      className={cn(
-        "border-b last:border-0",
-        apiKey.status !== "active" && "text-muted-foreground",
-      )}
-    >
+    <tr className={cn("border-b last:border-0", !active && "text-muted-foreground")}>
       <td className="py-3 pr-3 align-top">
         <div className="flex flex-col gap-1">
           <span className="font-medium">{apiKey.name}</span>
           <code className="font-mono text-xs text-muted-foreground">{apiKey.prefix}</code>
           <KeyStatus apiKey={apiKey} />
-          {live ? <AllowanceList agentName={apiKey.name} allowances={allowances} /> : null}
+          {active ? <AllowanceList agentName={apiKey.name} allowances={allowances} /> : null}
         </div>
       </td>
       <td className="py-3 pr-3 align-top">
@@ -105,7 +96,7 @@ const KeyRow = ({
         </div>
       </td>
       <td className="py-3 text-right align-top">
-        {live ? (
+        {active ? (
           <Button type="button" variant="ghost" size="xs" onClick={onRevoke}>
             Revoke<span className="sr-only"> {apiKey.name}</span>
           </Button>

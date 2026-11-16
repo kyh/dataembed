@@ -1,21 +1,17 @@
 // Real threads only where `next dev` runs the agent on its mock model (`AGENT_MOCK_MODEL`).
 import assert from "node:assert/strict";
 
-import { jobSchema } from "@repo/contract/job/job-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { MOCK_MODEL_REPLY } from "@repo/service/agent/availability";
 import type { Locator, Page } from "playwright";
-import { z } from "zod";
 
-import { rpcOk } from "../mcp-e2e/people";
+import { api } from "../mcp-e2e/people";
 import type { Check, Run } from "./harness";
 import { eventually, gone, open, ownWorkspace, shown, toast, visit } from "./harness";
 
 const QUESTION = "Which deals close this month?";
 const FOLLOW_UP = "And next month?";
 const answerTo = (message: string) => `${MOCK_MODEL_REPLY}${message}`;
-
-const jobsOf = z.object({ jobs: z.array(jobSchema) });
 
 /** Whether the server runs AI on the mock model: never a production server. */
 const mockModelOn = (run: Run) =>
@@ -84,7 +80,7 @@ const fillJob = async (run: Run, page: Page, slug: string) => {
   await dialog.getByRole("button", { exact: true, name: "Fill with AI" }).click();
   await shown(toast(page, /^Filling Domain for \d+ companies\.$/u));
   await shown(page.getByRole("button", { name: "Fill Domain · Done" }));
-  const { jobs } = await rpcOk(run.owner, "jobs/list", { object: "companies" }, jobsOf, slug);
+  const { jobs } = await api(run.owner).jobs.list({ object: "companies", workspace: slug });
   assert.deepEqual(
     jobs.map(({ status, title }) => [title, status]),
     [["Fill Domain", "done"]],

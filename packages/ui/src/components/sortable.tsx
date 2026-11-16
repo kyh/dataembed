@@ -44,9 +44,15 @@ import { cn } from "cn";
  * A drag-and-drop reorderable list (dnd-kit) with keyboard support, a column unless `orientation`
  * says otherwise. Controlled: `value`
  * is the list, `getItemValue` names each item by a unique, non-empty string, and `onValueChange`
- * receives the reordered list.
+ * receives the reordered list and the move that made it.
  */
 type Orientation = "horizontal" | "vertical";
+
+/** One drag: the item at `from` in the list as it was went to `to`, where another item lay. */
+interface SortableMove {
+  from: number;
+  to: number;
+}
 
 const MODIFIERS: Record<Orientation, Modifiers> = {
   horizontal: [restrictToHorizontalAxis, restrictToParentElement],
@@ -79,7 +85,7 @@ const useSortableRootContext = (consumerName: string): SortableRootContextValue 
 interface SortableProps<TItem> {
   children: React.ReactNode;
   getItemValue: (item: TItem) => string;
-  onValueChange: (value: TItem[]) => void;
+  onValueChange: (value: TItem[], move: SortableMove) => void;
   /** How the items are laid out (and may move): a column by default. */
   orientation?: Orientation;
   value: TItem[];
@@ -108,7 +114,7 @@ const Sortable = <TItem,>({
       const from = itemIds.indexOf(String(active.id));
       const to = itemIds.indexOf(String(over.id));
       if (from !== -1 && to !== -1) {
-        onValueChange(arrayMove(value, from, to));
+        onValueChange(arrayMove(value, from, to), { from, to });
       }
     },
     [itemIds, onValueChange, value],
@@ -246,3 +252,4 @@ const SortableOverlay = ({ children }: { children: React.ReactNode }) => {
 
 export { arrayMove } from "@dnd-kit/sortable";
 export { Sortable, SortableContent, SortableItem, SortableItemHandle, SortableOverlay };
+export type { SortableMove };

@@ -1,31 +1,19 @@
+import { createMoveFocus } from "@repo/ui/lib/move-focus";
+
 type Focusable = Pick<HTMLElement, "focus">;
 
 /**
- * Focus follows a card "Move to" moved: its menu leaves with the old card, so the card's menu in
- * its new column takes focus as it mounts. A card its new column doesn't show hands focus to that
- * column's menu.
+ * A board's focus after "Move to": the card's menu in its new column takes it as it mounts
+ * (`createMoveFocus`). A card its new column doesn't show hands focus to that column's menu.
  */
-export const createMoveFocus = () => {
+export const createBoardMoveFocus = () => {
+  const moveFocus = createMoveFocus();
   const columnMenus = new Map<string, Focusable>();
   // One ref callback per column: a new one each render would detach and attach the menu again.
   const columnMenuRefs = new Map<string, (menu: Focusable | null) => () => void>();
-  let following: { columnKey: string; recordId: string } | null = null;
-
-  const take = (recordId: string) => {
-    if (following?.recordId !== recordId) {
-      return null;
-    }
-    const taken = following;
-    following = null;
-    return taken;
-  };
 
   return {
-    cardMounted: (recordId: string, menu: Focusable | null) => {
-      if (take(recordId)) {
-        menu?.focus();
-      }
-    },
+    cardMounted: moveFocus.mounted,
     columnMenu: (columnKey: string) => {
       const known = columnMenuRefs.get(columnKey);
       if (known) {
@@ -43,15 +31,14 @@ export const createMoveFocus = () => {
       return ref;
     },
     follow: (recordId: string, columnKey: string) => {
-      following = { columnKey, recordId };
+      moveFocus.follow(recordId, () => columnMenus.get(columnKey));
     },
     moved: (recordId: string, shown: boolean) => {
-      const taken = shown ? null : take(recordId);
-      if (taken) {
-        columnMenus.get(taken.columnKey)?.focus();
+      if (!shown) {
+        moveFocus.notShown(recordId);
       }
     },
   };
 };
 
-export type MoveFocus = ReturnType<typeof createMoveFocus>;
+export type BoardMoveFocus = ReturnType<typeof createBoardMoveFocus>;

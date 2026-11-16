@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -26,18 +26,11 @@ import { ObjectVisibilitySwitch } from "@/components/objects/object-visibility-s
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
-import { invalidateReads } from "@/orpc/query-client";
 import { ContributionBoundary, UnknownContribution } from "@/plugins/contribution-boundary";
 import { appRegistry } from "@/plugins/registry";
 
 import { ConnectSourceDialog } from "./connect-source-dialog";
-import {
-  AccessPill,
-  healthProblem,
-  SourcePill,
-  StatusPill,
-  SYNC_POLL_MS,
-} from "./data-source-badges";
+import { AccessPill, healthProblem, SourcePill, StatusPill } from "./data-source-badges";
 
 const Detail = ({ label, children }: { children: ReactNode; label: string }) => (
   <div className="flex flex-col gap-0.5">
@@ -302,24 +295,13 @@ const SourceActions = ({ actions, offered, onDisconnected, source }: SourceActio
 /** The sample's connection is dataembed's, so it isn't shown or edited. */
 const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () => void }) => {
   const workspace = useWorkspaceSlug();
-  const source = useSuspenseQuery({
-    ...orpc.dataSources.get.queryOptions({ input: { dataSource: id, workspace } }),
-    refetchInterval: (query) =>
-      query.state.data?.dataSource.health.state === "syncing" ? SYNC_POLL_MS : false,
-  });
+  // Both say while a sync runs, and the query client reads them again until it lands, then
+  // everything the sync changed (`followTableSync`).
+  const source = useSuspenseQuery(
+    orpc.dataSources.get.queryOptions({ input: { dataSource: id, workspace } }),
+  );
   const { dataSource } = source.data;
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
-  // A background sync is no mutation and commits its tables all at once, so they are read again
-  // here when it ends rather than polled while it runs.
-  const queryClient = useQueryClient();
-  const syncing = dataSource.health.state === "syncing";
-  const wasSyncing = useRef(syncing);
-  useEffect(() => {
-    if (wasSyncing.current && !syncing) {
-      void invalidateReads(queryClient, ["objects"]);
-    }
-    wasSyncing.current = syncing;
-  }, [queryClient, syncing]);
   const actions = useSourceActions(dataSource);
 
   const ownObjects = objects.data.objects.filter((object) => object.dataSourceId === dataSource.id);

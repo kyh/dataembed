@@ -65,7 +65,7 @@ const toSqlFailure = (cause: unknown) => {
   if (cause instanceof SqlError) {
     return cause;
   }
-  if (cause instanceof postgres.PostgresError && !isConnectionState(cause.code)) {
+  if (cause instanceof postgres.PostgresError && !isConnectionState(cause)) {
     const position = Math.trunc(Number(cause.position));
     return new SqlError(messageOf(cause), cause.code, position > 0 ? position : null, cause);
   }

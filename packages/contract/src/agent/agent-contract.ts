@@ -23,6 +23,9 @@ const threads = (kind: "read" | "write"): PeopleAccess =>
 
 const threadOutput = z.object({ thread: agentThreadSchema });
 
+/** `messageId` is the id the thread's events give the message, so its sender knows its echo. */
+const sentOutput = threadOutput.extend({ messageId: z.string() });
+
 export const agentContract = {
   delete: workspaceBase
     .meta(
@@ -84,7 +87,7 @@ export const agentContract = {
       access(threads("write")),
     )
     .input(sendThreadMessageInput)
-    .output(threadOutput),
+    .output(sentOutput),
 
   start: workspaceBase
     .meta(
@@ -96,7 +99,7 @@ export const agentContract = {
       access(threads("write")),
     )
     .input(startThreadInput)
-    .output(threadOutput),
+    .output(sentOutput),
 
   threadEvents: workspaceBase
     .meta(

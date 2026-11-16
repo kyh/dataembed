@@ -7,6 +7,7 @@ import {
   BanIcon,
   CircleAlertIcon,
   CircleDashedIcon,
+  CircleStopIcon,
   DatabaseIcon,
   GlobeIcon,
   PencilIcon,
@@ -41,7 +42,7 @@ import { readStateOf } from "@repo/plugin-sdk/read-state";
 
 import type { ToolCall } from "./thread-state";
 import { alwaysAllowNote, approvalGroups, describeToolCall, heldOutcome } from "./tool-display";
-import type { ApprovalValue, ToolIcon, ToolStatus } from "./tool-display";
+import type { ApprovalValue, ToolIcon, ToolLabel, ToolStatus } from "./tool-display";
 
 const IRREVERSIBLE_NOTE = "It can't be undone. Allowed, it runs at once as the copilot.";
 
@@ -64,6 +65,9 @@ const StatusIcon = ({ icon, status }: { icon: ToolIcon; status: ToolStatus }) =>
     case "denied": {
       return <BanIcon />;
     }
+    case "stopped": {
+      return <CircleStopIcon />;
+    }
     case "pending": {
       return <CircleDashedIcon />;
     }
@@ -76,13 +80,23 @@ const StatusIcon = ({ icon, status }: { icon: ToolIcon; status: ToolStatus }) =>
   }
 };
 
-/** The trace line has no state of its own for a call done or denied: it shows plain. */
+/** The trace line has no state of its own for a call done, denied or stopped: it shows plain. */
 const LINE_STATUS: Record<ToolStatus, ComponentProps<typeof TraceLine>["status"]> = {
   denied: undefined,
   done: undefined,
   error: "error",
   pending: "pending",
   running: "running",
+  stopped: undefined,
+};
+
+const STATUS_LABELS: Record<ToolStatus, ToolLabel> = {
+  denied: "denied",
+  done: "done",
+  error: "failed",
+  pending: "approval",
+  running: "running",
+  stopped: "stopped",
 };
 
 const ToolDetail = ({ className, ...props }: ComponentProps<"pre">) => (
@@ -105,13 +119,6 @@ const ToolRow = ({
   status: ToolStatus;
 }) => {
   const display = describeToolCall(call.name, call.input);
-  const labels: Record<ToolStatus, string> = {
-    denied: display.denied,
-    done: display.done,
-    error: display.failed,
-    pending: display.approval,
-    running: display.running,
-  };
   const shown = jsonText(call.input, 2);
   const input = shown === "{}" ? "" : shown;
   const line = (
@@ -120,7 +127,7 @@ const ToolRow = ({
         <StatusIcon icon={display.icon} status={status} />
       </TraceIcon>
       <TraceTitle className={cn(status === "denied" && "line-through decoration-1")}>
-        {labels[status]}
+        {display[STATUS_LABELS[status]]}
       </TraceTitle>
     </TraceLine>
   );
@@ -341,6 +348,9 @@ const CallBlockImpl = ({ call }: { call: ToolCall }) => {
     }
     case "failed": {
       return <ToolRow call={call} status="error" result={step.result} />;
+    }
+    case "stopped": {
+      return <ToolRow call={call} status="stopped" />;
     }
     default: {
       throw step satisfies never;

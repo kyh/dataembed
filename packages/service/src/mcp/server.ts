@@ -43,7 +43,7 @@ import type { CredentialPrincipal } from "../orpc-context";
 import { countCredentialRequest, RATE_LIMITS } from "../rate-limit";
 import type { CredentialWorkspace } from "../workspace/workspace-context";
 import { credentialWorkspace } from "../workspace/workspace-context";
-import { mcpInstructions } from "./instructions";
+import { agentInstructions } from "./instructions";
 
 export const MCP_SERVER_NAME = "dataembed";
 const MCP_SERVER_VERSION = "1.0.0";
@@ -57,7 +57,7 @@ const errorResult = (message: string): CallToolResult => ({
 });
 
 // A held call's approval is data too, so a client follows it with approvals_get without reading
-// the sentence; the text stays, since a thread's history keeps only text.
+// the sentence; the text stays for the model, which reads nothing else.
 const toolResultOf = (outcome: AgentCallOutcome): CallToolResult => {
   switch (outcome.kind) {
     case "ran": {
@@ -307,7 +307,7 @@ export const handleMcpRequest = async (request: Request): Promise<Response> => {
   }
   const { body } = read;
   const serving: Serving = {
-    instructions: opensConnection(body) ? await mcpInstructions(workspace) : undefined,
+    instructions: opensConnection(body) ? await agentInstructions(workspace) : undefined,
     origin: new URL(request.url).origin,
     principal,
     tools: agentToolsFor(workspace),

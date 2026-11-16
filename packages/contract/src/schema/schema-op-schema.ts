@@ -53,7 +53,7 @@ export const newColumnSchema = z.object({
 });
 export type NewColumn = z.infer<typeof newColumnSchema>;
 
-export const schemaTargetSchema = z.discriminatedUnion("kind", [
+const schemaTargetSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("object"),
     object: objectRefSchema.describe("The object whose table gets the columns"),

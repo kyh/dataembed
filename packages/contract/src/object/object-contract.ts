@@ -47,12 +47,12 @@ export const objectContract = {
     .meta(
       openapi({
         description:
-          "The objects in the workspace's order (objects_reorder): each one's slug, name and data source, whether an admin hid it, whether its table is gone (missing) or keyless, and why its records can't be written (writeRefusal). workspace_describe (object) and objects_get have their fields.",
+          "The objects in the workspace's order (objects_reorder): each one's slug, name and data source, whether it's hidden, whether its table is gone (missing) or keyless, and why its records can't be written (writeRefusal). syncing: a table sync runs; list again when it's gone. workspace_describe (object) and objects_get have their fields.",
         summary: "List objects",
       }),
       access(AGENT_READ),
     )
-    .output(z.object({ objects: z.array(listedObjectSchema) })),
+    .output(z.object({ objects: z.array(listedObjectSchema), syncing: z.boolean() })),
 
   reorder: workspaceBase
     .meta(

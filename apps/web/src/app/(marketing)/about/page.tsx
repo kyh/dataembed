@@ -1,10 +1,7 @@
-import { getProsePage } from "@/lib/source";
 import { ProsePageView, prosePageMetadata } from "../_components/prose-page";
 
-const page = getProsePage("/about");
+export const metadata = prosePageMetadata("/about");
 
-export const metadata = prosePageMetadata(page);
-
-const Page = () => <ProsePageView page={page} />;
+const Page = () => <ProsePageView path="/about" />;
 
 export default Page;
