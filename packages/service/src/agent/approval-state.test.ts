@@ -197,10 +197,10 @@ type Expected = { ok: true } | { code: "CONFLICT" | "FORBIDDEN"; reason: string 
 
 const READ_BACK = "This approval's change can't be read back as it was asked for, so it can't run.";
 
-const peopleOnly = (verb: "approve" | "reject"): Expected => ({
+const PEOPLE_ONLY: Expected = {
   code: "FORBIDDEN",
-  reason: `A person decides what agents may do that can't be undone: owners and admins ${verb} it in ${AI_SETTINGS_LOCATION}.`,
-});
+  reason: `A person decides what agents may do: owners and admins approve or reject held changes and revoke allowances in ${AI_SETTINGS_LOCATION}.`,
+};
 
 const adminsOnly = (verb: "approve" | "reject"): Expected => ({
   code: "FORBIDDEN",
@@ -219,7 +219,7 @@ describe("deciding an approval", () => {
     const verdicts: [string, WorkspaceContext, StoredApproval, Expected, Expected][] = [
       ["an admin", admin, renamed, ok, ok],
       ["a member", member, renamed, adminsOnly("approve"), adminsOnly("reject")],
-      ["a key", ownersKey, renamed, peopleOnly("approve"), peopleOnly("reject")],
+      ["a key", ownersKey, renamed, PEOPLE_ONLY, PEOPLE_ONLY],
       [
         "an admin, on an owner's change",
         admin,
