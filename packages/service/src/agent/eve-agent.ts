@@ -157,6 +157,19 @@ const jobEndingOf = (settled: TurnSettled): AgentSessionEnding => {
   }
 };
 
+/** eve gives a request the model's context window can't hold no code of its own, only these words. */
+const CONTEXT_OVERFLOW = "The request exceeds the model's context window.";
+
+/**
+ * eve keeps that session, history and all, and compacts only past its own estimate, which the
+ * refused request didn't reach: the thread's next message would be refused alike.
+ */
+const outgrewContext = (event: Fact | Progress) =>
+  event.type === "turn.settled" &&
+  event.data.outcome === "failed" &&
+  event.data.error?.code === "MODEL_CALL_FAILED" &&
+  event.data.error.message === CONTEXT_OVERFLOW;
+
 const transitionOf = (event: Fact | Progress): EveTransition | null => {
   switch (event.type) {
     case "turn.started": {
@@ -183,7 +196,10 @@ export interface RecordedFact {
   position: { index: number; line: number };
 }
 
-/** A thread's event joins its history; a turn's start or settle moves the row. */
+/**
+ * A thread's event joins its history; a turn's start or settle moves the row; a thread's turn the
+ * model's context window refused compacts its eve session.
+ */
 export const recordEveFact = async (
   { auth, event, eveSessionId, position }: RecordedFact,
   runtime: AgentRuntime | null = deploymentAgentRuntime(),
@@ -204,6 +220,12 @@ export const recordEveFact = async (
       : null,
     transition === null ? null : applyEveTransition(runtime, row, eveSessionId, transition),
   ]);
+  if (runtime !== null && row.kind === "thread" && outgrewContext(event)) {
+    runtime.background(
+      () => runtime.platform.compact(eveCallerOf(auth), eveSessionId),
+      `compact the eve session of thread ${row.id}`,
+    );
+  }
 };
 
 /** Counts what the eve session has cost so far; true once the session spent its budget. */

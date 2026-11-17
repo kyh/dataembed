@@ -82,12 +82,13 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
     });
   });
 
-  test("a session token sends to, streams, cancels and ends only its session", async () => {
+  test("a session token sends to, streams, compacts, cancels and ends only its session", async () => {
     const sessionToken = await mintEveToken(acting);
     for (const [method, pathname] of [
       ["POST", session()],
       ["POST", session("/")],
       ["GET", session("/stream")],
+      ["POST", session("/compact")],
       ["POST", session("/cancel")],
       ["POST", session("/end")],
     ] as const) {
@@ -98,7 +99,6 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
       ["GET", session()],
       ["POST", session("/stream")],
       ["POST", session("/clear")],
-      ["POST", session("/compact")],
       ["GET", "/eve/v1/info"],
       ["POST", "/eve/v1/session"],
     ] as const) {

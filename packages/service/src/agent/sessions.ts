@@ -98,8 +98,8 @@ export const startThread = async (
 
 /**
  * One message at a time starts a thread's next eve session: eve answers a repeated create with the
- * session it made, without that message, and creates that race may even get different ids. The
- * lock is the transaction's own, so the new session's hooks, writing the row, never wait on it.
+ * session it made, without that message. The lock is the transaction's own, so the new session's
+ * hooks, writing the row, never wait on it.
  */
 const rotate = (platform: AgentPlatform, ended: AgentSessionRow, message: AgentMessage) =>
   db.transaction(async (tx) => {

@@ -13,10 +13,11 @@ const ISSUER = "dataembed";
 const CREATE_ROUTE = /^\/eve\/v1\/session\/?$/u;
 const SESSION_ROUTE = /^\/eve\/v1\/session\/(?<sessionId>[^/]+)(?<action>\/[a-z]+)?\/?$/u;
 
-/** What follows a session's id, by method; every other route (info, clear, compact) is refused. */
+/** What follows a session's id, by method; every other route (info, clear) is refused. */
 const SESSION_ACTIONS: ReadonlyMap<string, { kind: "act" | "stop"; method: string }> = new Map([
   ["", { kind: "act", method: "POST" }],
   ["/stream", { kind: "act", method: "GET" }],
+  ["/compact", { kind: "act", method: "POST" }],
   ["/cancel", { kind: "stop", method: "POST" }],
   ["/end", { kind: "stop", method: "POST" }],
 ]);

@@ -48,7 +48,7 @@ catalog:
   dotenv-cli: ^11.1.0
   drizzle-kit: 1.0.0-rc.5
   drizzle-orm: 1.0.0-rc.5
-  eve: 1.0.0-rc.9
+  eve: 1.0.0
   ipaddr.js: 2.5.0
   just-bash: ^3.6.0
   lru-cache: 11.5.3

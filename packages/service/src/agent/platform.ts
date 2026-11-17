@@ -97,6 +97,8 @@ export interface AgentPlatform {
   send: (caller: AgentCaller, sessionId: string, message: AgentMessage) => Promise<string>;
   /** Stops the running turn and the tasks it started; an idle session ignores it. */
   cancel: (caller: AgentCaller, sessionId: string) => Promise<void>;
+  /** Summarizes the session's history once its running turn ends, adding no message. */
+  compact: (caller: AgentCaller, sessionId: string) => Promise<void>;
   /** Retires the eve session for good, stopping whatever it runs: "gone" when it already was. */
   end: (caller: AgentCaller, sessionId: string) => Promise<"ended" | "gone">;
   stream: (
@@ -144,8 +146,11 @@ const platformError = (cause: unknown) => {
   if (ClientError.is(cause)) {
     return failureOf(cause);
   }
+  // A retryable one is a session still settling which owner takes its address: it hasn't ended.
   if (SessionNotActiveError.is(cause)) {
-    return new AgentPlatformError("ended", cause.message, { cause });
+    return new AgentPlatformError(cause.retryable ? "unavailable" : "ended", cause.message, {
+      cause,
+    });
   }
   return cause instanceof TypeError
     ? new AgentPlatformError("unavailable", cause.message, { cause })
@@ -191,6 +196,11 @@ export const deploymentAgentPlatform = (): AgentPlatform => ({
   cancel: (caller, sessionId) =>
     calling(async () => {
       await clientFor(caller, sessionId).sessions.attach(sessionId).cancel();
+    }),
+
+  compact: (caller, sessionId) =>
+    calling(async () => {
+      await clientFor(caller, sessionId).sessions.attach(sessionId).compact();
     }),
 
   // The client takes no operationId, so the create goes through its raw fetch.

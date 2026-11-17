@@ -3,8 +3,9 @@
 // message is answered with the delivery id its turn records it as consumed under; a recorded line and
 // its facts never move, and a progress record takes a line of its own; a stream reads from its start
 // line and waits until the session ends (the minute's lease eve gives each response is
-// the real platform's to renew: `platform.test.ts`); an ended session takes nothing more, but is
-// still read. Each fact goes to the hook as eve's `*` hook gets it, after its line is saved.
+// the real platform's to renew: `platform.test.ts`); a compaction waits for the running turn and
+// adds no message; an ended session takes nothing more, but is still read. Each fact goes to the
+// hook as eve's `*` hook gets it, after its line is saved.
 import { randomBytes } from "node:crypto";
 
 import type { Fact, Progress } from "eve/events";
@@ -63,6 +64,8 @@ interface Follower {
 interface SessionState {
   caller: AgentCaller;
   cancels: number;
+  /** Compactions asked for while a turn ran, which run once it settles. */
+  compactionsQueued: number;
   ended: boolean;
   events: AgentStreamEvent[];
   followers: Set<Follower>;
@@ -143,6 +146,15 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
     }
   };
 
+  const compactionLines = (): readonly (readonly Fact[])[] => {
+    const changeId = nextId("chg");
+    const cause = { deliveryId: nextId("dlv") };
+    return [
+      [{ data: { cause, changeId, kind: "compaction" }, type: "context.started" }],
+      [{ data: { changeId, kind: "compaction", outcome: "completed" }, type: "context.settled" }],
+    ];
+  };
+
   const record = async (sessionId: string, facts: readonly Fact[]) => {
     const state = stateOf(sessionId);
     const line = state.lines;
@@ -166,6 +178,12 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
         event,
         position: { index, line },
       });
+    }
+    while (state.turnId === null && state.compactionsQueued > 0) {
+      state.compactionsQueued -= 1;
+      for (const step of compactionLines()) {
+        await record(sessionId, step);
+      }
     }
   };
 
@@ -206,6 +224,18 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
       }
     },
 
+    compact: async (_caller, sessionId) => {
+      failing();
+      const state = live(sessionId);
+      if (state.turnId !== null) {
+        state.compactionsQueued += 1;
+        return;
+      }
+      for (const step of compactionLines()) {
+        await record(sessionId, step);
+      }
+    },
+
     createSession: async (caller, message) => {
       failing();
       const operationId = eveOperationId(caller.agentSessionId, caller.eveSessionNumber);
@@ -217,6 +247,7 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
       sessions.set(sessionId, {
         caller,
         cancels: 0,
+        compactionsQueued: 0,
         ended: false,
         events: [],
         followers: new Set(),

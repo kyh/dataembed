@@ -136,7 +136,7 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(second.body, { message: "Hi", operationId: `${caller.agentSessionId}.2` });
   });
 
-  test("sends, cancels and ends only its own session, with that session's token", async (t) => {
+  test("sends, compacts, cancels and ends only its own session, with that session's token", async (t) => {
     const requests = stubEve(t, () => receipt("sess_1"));
     const pageContext = { currentPage: { page: "home" } };
     assert.equal(
@@ -144,12 +144,14 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
       "dlv_1",
       "a message is answered with its delivery's id",
     );
+    await platform.compact(caller, "sess_1");
     await platform.cancel(caller, "sess_1");
     assert.equal(await platform.end(caller, "sess_1"), "ended");
     assert.deepEqual(
       requests.map(({ method, path }) => `${method} ${path}`),
       [
         "POST /eve/v1/session/sess_1",
+        "POST /eve/v1/session/sess_1/compact",
         "POST /eve/v1/session/sess_1/cancel",
         "POST /eve/v1/session/sess_1/end",
       ],
@@ -182,6 +184,10 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
     });
     const offline = await failureOf(platform.cancel(caller, "sess_1"));
     assert.equal(offline.failure, "unavailable", "a network failure");
+    t.mock.restoreAll();
+    stubEve(t, () => Response.json({ code: "session_not_ready" }, { status: 409 }));
+    const settling = await failureOf(platform.cancel(caller, "sess_1"));
+    assert.equal(settling.failure, "unavailable", "a session still taking its address");
   });
 
   test("our channel's refusal keeps its words; a page that isn't ours gets a plain one", async (t) => {

@@ -244,6 +244,33 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(sent.toSorted(), ["Second", "Third"]);
   });
 
+  test("a turn the model's context window refused compacts the thread's eve session, which goes on", async () => {
+    let refusal = "The request exceeds the model's context window.";
+    fake.respond((_message, turnId) => [
+      [
+        {
+          data: {
+            error: { code: "MODEL_CALL_FAILED", message: refusal },
+            outcome: "failed",
+            turnId,
+          },
+          type: "turn.settled",
+        },
+      ],
+    ]);
+    const row = await startedRow("A long question");
+    await afterResponse();
+    const compactions = () =>
+      fake.session(row.eveSessionId).events.filter(({ type }) => type === "context.settled").length;
+    assert.equal(compactions(), 1);
+    refusal = "The model is overloaded.";
+    await sendThreadMessage(runtime, fixture.workspace, { message: "Again", thread: row.id });
+    await afterResponse();
+    assert.equal(compactions(), 1, "only the window's refusal compacts");
+    const rested = await agentSessionRow(row.id);
+    assert.deepEqual([rested?.eveSessionNumber, rested?.eveSessionId], [1, row.eveSessionId]);
+  });
+
   test("a session row ends with how it ended, and only then", async () => {
     const row = await startedRow();
     const stored = (values: Partial<typeof agentSession.$inferInsert>) =>
