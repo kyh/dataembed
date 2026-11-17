@@ -1,7 +1,9 @@
 // A frame's HTML is trusted code, not contained data: no sandbox flag or CSP directive stops a
 // document navigating itself, so whatever its calls answer can leave in a URL. Hence the host
 // narrows what it answers (`panelCallVerdict`), runs writes only while the viewer uses the panel,
-// confirms destructive ones, and tears a frame down once it navigates.
+// confirms destructive ones, and tears a frame down once it navigates. The bridge's port is born in
+// the document the host wrote, before any author code runs, and comes with the nonce the host wrote
+// there: a page the frame navigates to, or one a browser restores into its iframe, never holds it.
 import { z } from "zod";
 
 import type { Access, Scope } from "../access";
@@ -46,6 +48,14 @@ export const FRAME_CSP = [
 ].join("; ");
 
 export const FRAME_CONNECT = "dataembed:connect";
+
+const frameNonceSchema = z.string().regex(/^[\w-]{16,64}$/u);
+
+/** What the frame's document posts its parent first, with its end of the bridge. */
+export const frameConnectSchema = z.strictObject({
+  nonce: frameNonceSchema,
+  type: z.literal(FRAME_CONNECT),
+});
 
 const callIdSchema = z.number().int().min(0);
 
@@ -117,15 +127,14 @@ export type HostMessage = z.infer<typeof hostMessageSchema>;
 
 // A string, not a function's toString: bundlers rewrite functions (helpers, renamed bindings) into
 // code the frame doesn't have.
-const FRAME_BOOTSTRAP = `(() => {
+const frameBootstrap = (nonce: string) => `(() => {
   "use strict";
-  let port = null;
+  const { port1: port, port2 } = new MessageChannel();
   let context = null;
   let nextId = 0;
-  const outbox = [];
   const pending = new Map();
   const handlers = { context: new Set(), invalidate: new Set() };
-  const send = (message) => (port ? port.postMessage(message) : outbox.push(message));
+  const send = (message) => port.postMessage(message);
   const emit = (event, value) => {
     for (const handler of handlers[event]) {
       try {
@@ -155,16 +164,12 @@ const FRAME_BOOTSTRAP = `(() => {
       emit("invalidate", null);
     }
   };
-  const connect = (event) => {
-    if (event.source !== window.parent || !event.data || event.data.type !== ${JSON.stringify(FRAME_CONNECT)} || !event.ports || !event.ports[0]) return;
-    window.removeEventListener("message", connect);
-    port = event.ports[0];
-    port.onmessage = receive;
-    for (const message of outbox.splice(0)) port.postMessage(message);
-  };
-  window.addEventListener("message", connect);
+  port.onmessage = receive;
+  window.parent.postMessage({ nonce: ${JSON.stringify(nonce)}, type: ${JSON.stringify(FRAME_CONNECT)} }, "*", [port2]);
   if (typeof ResizeObserver === "function") {
     new ResizeObserver(() => {
+      // Out of view the frame has no box, and its height says nothing.
+      if (window.innerWidth === 0) return;
       send({ height: Math.ceil(document.documentElement.getBoundingClientRect().height), type: "resize" });
     }).observe(document.documentElement);
   }
@@ -191,10 +196,10 @@ const FRAME_BOOTSTRAP = `(() => {
 
 /**
  * The CSP meta goes first so it holds before any author markup is parsed (a policy an author adds
- * can only narrow it).
+ * can only narrow it). `nonce` is the host's, fresh for each document it writes.
  */
-export const frameDocument = (html: string) =>
-  `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><script>${FRAME_BOOTSTRAP}</script></head><body>${html}</body></html>`;
+export const frameDocument = (html: string, nonce: string) =>
+  `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><script>${frameBootstrap(frameNonceSchema.parse(nonce))}</script></head><body>${html}</body></html>`;
 
 export interface FrameCallAccess {
   callers: Access["callers"];

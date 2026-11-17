@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { SyntheticEvent } from "react";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -14,7 +15,7 @@ import { useHost } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { FrameConnection, FrameContextMessage } from "./frame-bridge-host";
+import type { FrameContextMessage } from "./frame-bridge-host";
 import { frameConnection } from "./frame-bridge-host";
 
 const INITIAL_HEIGHT = 160;
@@ -109,9 +110,10 @@ const FrameDocument = ({
   const [stopped, setStopped] = useState(false);
   // Fixed for the mount: a change of html, calls or workspace remounts this (FramePanel's key).
   const declared = useRef(calls);
-  const srcDoc = useMemo(() => frameDocument(html), [html]);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const connection = useRef<FrameConnection | null>(null);
+  // oxlint-disable-next-line react/hook-use-state -- made once for the document's life: nothing sets it
+  const [connection] = useState(frameConnection);
+  const srcDoc = useMemo(() => frameDocument(html, connection.nonce), [connection, html]);
   const object = context?.object;
   const recordId = context?.recordId;
 
@@ -119,25 +121,38 @@ const FrameDocument = ({
     confirmWrite(title, call, input, signal),
   );
   const contextMessage = useEffectEvent(() => contextMessageOf(context));
-  const stop = useEffectEvent(() => {
-    console.warn(`[plugins] ${title}'s frame loaded another page, so it was stopped`);
-    setStopped(true);
-  });
 
-  // The bridge connects on the document's load, which a server-rendered iframe could fire before
-  // hydration attaches to it: the iframe exists only in the browser.
+  // A server-rendered iframe could connect before the bridge listens, or load before hydration
+  // attaches `onLoad`: the iframe exists only in the browser.
   const hydrated = useIsHydrated();
 
-  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the iframe's `load` listener and the bridge to its document (a MessagePort): set up at commit, before the document loads, and never again while the iframe stands, since that would close the bridge and the loaded document never connects again
-  useLayoutEffect(() => {
-    const iframe = iframeRef.current;
-    if (!hydrated || stopped || iframe === null) {
-      return;
+  // The iframe's own handler, which hiding the page (Suspense, an Activity) never detaches: an
+  // effect's listener would miss the frame navigating while hidden.
+  const onLoad = (event: SyntheticEvent<HTMLIFrameElement>) => {
+    if (connection.loaded(event.currentTarget.contentWindow) === "navigated") {
+      console.warn(`[plugins] ${title}'s frame loaded another page, so it was stopped`);
+      setStopped(true);
     }
-    const current = frameConnection(
-      {
+  };
+
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the bridge's MessagePort and a MutationObserver on the root element: the frame is told the record it sits on and the theme again when either changes (the theme switches by the root's class and inline style)
+  useEffect(() => {
+    const now = object === undefined || recordId === undefined ? null : { object, recordId };
+    const send = () => connection.post(contextMessageOf(now));
+    send();
+    const theme = new MutationObserver(send);
+    theme.observe(document.documentElement, { attributeFilter: ["class", "style"] });
+    return () => theme.disconnect();
+  }, [connection, object, recordId]);
+
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- answering the frame while the page shows it, which hiding the page (Suspense, an Activity) stops; at commit, since the frame's document can connect before passive effects run
+  useLayoutEffect(
+    () =>
+      connection.serve({
         calls: declared.current,
         confirm: (call, input, signal) => confirm(call, input, signal),
+        context: () => contextMessage(),
+        frame: () => iframeRef.current?.contentWindow ?? null,
         navigate: (to) => host.navigate(hrefOf(host.slug, to)),
         openRecord: (target, id) => host.navigate(recordHref(host.slug, target, id)),
         queryClient,
@@ -145,31 +160,12 @@ const FrameDocument = ({
         toast: (message, tone) => toast[tone](message),
         // A click or key press in the frame activates the page too; focus alone doesn't, and a
         // frame can focus itself.
-        viewerActing: () => navigator.userActivation.isActive && document.activeElement === iframe,
+        viewerActing: () =>
+          navigator.userActivation.isActive && document.activeElement === iframeRef.current,
         workspace: host.slug,
-      },
-      () => contextMessage(),
-      () => stop(),
-    );
-    connection.current = current;
-    const onLoad = () => current.loaded(iframe.contentWindow);
-    iframe.addEventListener("load", onLoad);
-    return () => {
-      iframe.removeEventListener("load", onLoad);
-      current.close();
-      connection.current = null;
-    };
-  }, [host, hydrated, queryClient, stopped]);
-
-  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the bridge's MessagePort and a MutationObserver on the root element: the frame is told the record it sits on and the theme again when either changes (the theme switches by the root's class and inline style)
-  useEffect(() => {
-    const now = object === undefined || recordId === undefined ? null : { object, recordId };
-    const send = () => connection.current?.post(contextMessageOf(now));
-    send();
-    const theme = new MutationObserver(send);
-    theme.observe(document.documentElement, { attributeFilter: ["class", "style"] });
-    return () => theme.disconnect();
-  }, [object, recordId]);
+      }),
+    [connection, host, queryClient],
+  );
 
   if (stopped) {
     return (
@@ -188,6 +184,7 @@ const FrameDocument = ({
       sandbox={FRAME_SANDBOX}
       allow=""
       srcDoc={srcDoc}
+      onLoad={onLoad}
       referrerPolicy="no-referrer"
       className="block w-full border-0 bg-transparent"
       style={{ height }}

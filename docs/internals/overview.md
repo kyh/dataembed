@@ -271,15 +271,21 @@ manifest when written and again before everyone gets it; agents read the catalog
   procedures and buttons call them, through the viewer's client (`procedureUtilsAt`), only those a
   frame may call. The catalog only grows (stored specs carry no version); a node this build can't
   draw is salvaged in place.
-- **Frame** (`@repo/contract/plugin/frame-bridge.ts`, `apps/web/src/plugins/frame`): author HTML
-  in an iframe sandboxed to `allow-scripts` (an opaque origin: no cookies, no storage) under a CSP
-  that refuses fetches, reaching the app only through a `MessagePort`. The host runs a call, as
-  the viewer, only when the panel declared it and `frameCallAllowed` admits it: a reversible agent
-  tool needing at most write that stays in the workspace and changes no plugin. Writes run only
-  while the viewer uses the panel, a destructive one after a confirm; navigation waits for an
-  interaction; a frame that navigates itself is torn down. The residual risk: the HTML is trusted
-  code, and what its calls answer can leave in a URL. So whoever saves one for everyone is shown
-  its calls.
+- **Frame** (`@repo/contract/plugin/frame-bridge.ts`, `apps/web/src/plugins/frame`): author HTML in
+  an iframe sandboxed to `allow-scripts` (an opaque origin: no cookies, no storage) under a CSP that
+  refuses fetches, reaching the app only through a `MessagePort` its document makes and posts to the
+  page before any author code runs. The host takes only each window's first connect, and only with
+  the nonce it wrote into that mount's srcdoc: a later connect comes from a page the frame navigated
+  to, and a window needn't start with the srcdoc (Safari restores a page a frame navigated to into a
+  new iframe on Back). React moving the iframe reloads the srcdoc in a new window, which connects
+  anew. Hiding the page (a Suspense fallback, Next's Activity) only stops the host answering: calls
+  wait, toasts are dropped. The host runs a call, as the viewer, only when the panel declared it and
+  `frameCallAllowed` admits it: a reversible agent tool needing at most write that stays in the
+  workspace and changes no plugin. Writes run only while the viewer uses the panel, a destructive
+  one after a confirm; navigation waits for an interaction; a frame that loads a second page in its
+  window is torn down (one that navigates before its own load shows the other page unstopped,
+  holding nothing of the bridge). The residual risk: the HTML is trusted code, and what its calls
+  answer can leave in a URL. So whoever saves one for everyone is shown its calls.
 
 ## The agent
 

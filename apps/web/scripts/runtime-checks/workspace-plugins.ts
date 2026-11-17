@@ -117,6 +117,7 @@ export const workspacePlugins: Check = {
 
 const FRAME_HTML = `<p><span id="fetch">fetch pending</span> · <span id="parent">parent pending</span> · <span id="records">records pending</span></p>
 <button id="open" type="button">Open Globex</button>
+<button id="mark" type="button">Mark</button>
 <button id="leave" type="button">Leave</button>
 <script>
 const show = (id, text) => { document.getElementById(id).textContent = text; };
@@ -129,6 +130,7 @@ window.dataembed.call("records.list", { object: "companies", search: "Globex", l
 const openGlobex = () => window.dataembed.openRecord("companies", "${GLOBEX_ID}");
 openGlobex();
 document.getElementById("open").addEventListener("click", openGlobex);
+document.getElementById("mark").addEventListener("click", (event) => { event.target.textContent = "Marked"; });
 document.getElementById("leave").addEventListener("click", () => { location.href = "about:blank"; });
 </script>`;
 
@@ -170,6 +172,22 @@ export const pluginFrame: Check = {
       await page.keyboard.press("Escape");
       await gone(peek);
       await page.waitForURL(new RegExp(`/${slug}$`, "u"));
+
+      // Next keeps the page it left in a hidden Activity and shows it again: the same document, on
+      // the same port.
+      await frame.getByRole("button", { exact: true, name: "Mark" }).click();
+      await page
+        .getByRole("navigation", { name: "Workspace" })
+        .getByRole("link", { exact: true, name: "Companies" })
+        .click();
+      await page.waitForURL(new RegExp(`/${slug}/objects/companies$`, "u"));
+      await page.goBack();
+      await page.waitForURL(new RegExp(`/${slug}$`, "u"));
+      await shown(frame.getByRole("button", { exact: true, name: "Marked" }));
+      await frame.getByRole("button", { exact: true, name: "Open Globex" }).click();
+      await shown(heading("Globex"));
+      await page.keyboard.press("Escape");
+      await gone(peek);
 
       await frame.getByRole("button", { exact: true, name: "Leave" }).click();
       await shown(

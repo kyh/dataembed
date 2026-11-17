@@ -45,6 +45,8 @@ const ACCESS = new Map<string, FrameCallAccess>([
     { callers: "agents", invalidates: ["plugins"], kind: "write", scope: "write" },
   ],
 ]);
+const NONCE = "00000000-0000-4000-8000-000000000000";
+
 const fakeAccessAt = (path: readonly string[]) => ACCESS.get(path.join("."));
 
 const isContractPath = (path: ProcedurePath): path is ContractPath => accessAt(path) !== undefined;
@@ -56,7 +58,7 @@ describe("frameDocument", () => {
   test("the CSP meta comes first, before the bootstrap and any author markup", () => {
     const html =
       '<head><meta http-equiv="Content-Security-Policy" content="default-src *"></head><p>Hi</p>';
-    const document = frameDocument(html);
+    const document = frameDocument(html, NONCE);
     assert.ok(document.startsWith(`<!doctype html><html><head>${CSP_META}<script>`));
     assert.ok(document.indexOf(CSP_META) < document.indexOf(html));
     assert.ok(document.endsWith(`<body>${html}</body></html>`));
@@ -73,8 +75,13 @@ describe("frameDocument", () => {
     ]);
   });
 
+  test("takes only a nonce that stays a nonce in the bootstrap", () => {
+    assert.throws(() => frameDocument("", '"</script><script>alert(1)//'));
+    assert.throws(() => frameDocument("", "short"));
+  });
+
   test("the bootstrap ends only where its script does", () => {
-    const head = frameDocument("").split("</head>")[0] ?? "";
+    const head = frameDocument("", NONCE).split("</head>")[0] ?? "";
     assert.equal(head.split("</script>").length, 2);
   });
 });
@@ -210,17 +217,12 @@ describe("frameCallAllowed", () => {
   });
 });
 
-interface Peer {
-  name: string;
+/** What the bootstrap posts the page around it. */
+interface Posted {
+  message: JsonValue;
+  targetOrigin: string;
+  transfer: readonly MessagePort[];
 }
-
-interface WindowMessage {
-  data: JsonValue;
-  ports: readonly MessagePort[];
-  source: Peer;
-}
-
-type WindowListener = (message: WindowMessage) => void;
 
 interface FrameEvents {
   context: JsonObject;
@@ -241,29 +243,25 @@ interface FrameApi {
 }
 
 interface FakeFrame {
-  addEventListener: (type: string, listener: WindowListener) => void;
   dataembed?: FrameApi;
-  parent: Peer;
-  post: WindowListener;
-  removeEventListener: (type: string, listener: WindowListener) => void;
+  innerWidth: number;
+  parent: {
+    postMessage: (message: JsonValue, targetOrigin: string, transfer: MessagePort[]) => void;
+  };
 }
 
-const fakeFrame = (): FakeFrame => {
-  const listeners = new Set<WindowListener>();
-  return {
-    addEventListener: (_type, listener) => {
-      listeners.add(listener);
-    },
-    parent: { name: "host" },
-    post: (message) => {
-      for (const listener of listeners) {
-        listener(message);
-      }
-    },
-    removeEventListener: (_type, listener) => {
-      listeners.delete(listener);
+/** A frame's window `innerWidth` wide, and what it posted its parent. */
+const fakeFrame = (innerWidth: number) => {
+  const posted: Posted[] = [];
+  const frame: FakeFrame = {
+    innerWidth,
+    parent: {
+      postMessage: (message, targetOrigin, transfer) => {
+        posted.push({ message, targetOrigin, transfer });
+      },
     },
   };
+  return { frame, posted };
 };
 
 class FakeResizeObserver {
@@ -278,6 +276,24 @@ class FakeResizeObserver {
   }
 }
 
+/** Runs the bootstrap in `frame`, as a document with a root `height` tall and the theme tokens it set. */
+const bootstrapIn = (frame: FakeFrame, height: number) => {
+  const tokens = new Map<string, string>();
+  const documentElement = {
+    getBoundingClientRect: () => ({ height }),
+    style: { setProperty: (name: string, value: string) => tokens.set(name, value) },
+  };
+  const script = /<script>(?<code>[\s\S]*)<\/script>/u.exec(frameDocument("", NONCE))?.groups?.code;
+  runInNewContext(script ?? "", {
+    MessageChannel,
+    ResizeObserver: FakeResizeObserver,
+    console,
+    document: { documentElement },
+    window: frame,
+  });
+  return tokens;
+};
+
 const hostEnd = (port: MessagePort) => {
   const posted = on(port, "message");
   return {
@@ -291,41 +307,32 @@ const hostEnd = (port: MessagePort) => {
 
 describe("the bootstrap", () => {
   test(
-    "queues until the host's port arrives, then speaks the protocol",
+    "hands its parent a port of its own as it starts, then speaks the protocol over it",
     {
       timeout: 5000,
     },
     async () => {
-      const frame = fakeFrame();
-      const tokens = new Map<string, string>();
-      const documentElement = {
-        getBoundingClientRect: () => ({ height: 120.2 }),
-        style: { setProperty: (name: string, value: string) => tokens.set(name, value) },
-      };
-      const script = /<script>(?<code>[\s\S]*)<\/script>/u.exec(frameDocument(""))?.groups?.code;
-      runInNewContext(script ?? "", {
-        ResizeObserver: FakeResizeObserver,
-        console,
-        document: { documentElement },
-        window: frame,
-      });
+      const { frame, posted } = fakeFrame(800);
+      const tokens = bootstrapIn(frame, 120.2);
       const api = frame.dataembed;
       assert.ok(api);
       assert.equal(api.context, null);
       const listed = api.call("records.list", { object: "people" });
 
-      const decoy = new MessageChannel();
-      frame.post({
-        data: { type: FRAME_CONNECT },
-        ports: [decoy.port2],
-        source: { name: "other" },
-      });
-      decoy.port1.close();
-      const { port1, port2 } = new MessageChannel();
-      frame.post({ data: { type: FRAME_CONNECT }, ports: [port2], source: frame.parent });
+      const port1 = posted[0]?.transfer[0];
+      assert.ok(port1);
       const host = hostEnd(port1);
 
       try {
+        // Cloned: what the frame's realm made has its own prototypes.
+        assert.deepEqual(
+          posted.map(({ message, targetOrigin, transfer }) => [
+            structuredClone(message),
+            targetOrigin,
+            transfer.length,
+          ]),
+          [[{ nonce: NONCE, type: FRAME_CONNECT }, "*", 1]],
+        );
         assert.deepEqual(await host.next(), { height: 121, type: "resize" });
         assert.deepEqual(await host.next(), {
           id: 0,
@@ -389,4 +396,18 @@ describe("the bootstrap", () => {
       }
     },
   );
+
+  test("says nothing of its height while it has no box, out of view", async () => {
+    const { frame, posted } = fakeFrame(0);
+    bootstrapIn(frame, 0);
+    const port = posted[0]?.transfer[0];
+    assert.ok(port);
+    const host = hostEnd(port);
+    try {
+      frame.dataembed?.toast("Hi");
+      assert.deepEqual(await host.next(), { message: "Hi", tone: "info", type: "toast" });
+    } finally {
+      port.close();
+    }
+  });
 });

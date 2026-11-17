@@ -8,11 +8,12 @@ import { QueryClient } from "@tanstack/react-query";
 
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import type { FrameNavigateTarget, FrameToastTone } from "@repo/contract/plugin/frame-bridge";
+import { FRAME_CONNECT } from "@repo/contract/plugin/frame-bridge";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import { orpc } from "@/orpc/client";
 
-import type { FrameBridgeOptions, FrameContextMessage, FrameWindow } from "./frame-bridge-host";
-import { frameConnection, MAX_READS_OBSERVED, openFrameBridge } from "./frame-bridge-host";
+import type { FrameBridgeOptions, FrameContextMessage } from "./frame-bridge-host";
+import { frameConnection, MAX_READS_OBSERVED } from "./frame-bridge-host";
 
 const WORKSPACE = "acme-k3x9q0";
 const OTHER_WORKSPACE = "other-q1w2e3";
@@ -28,6 +29,12 @@ const CONTEXT: FrameContextMessage = {
   context: { object: "companies", recordId: "7" },
   themeTokens: { primary: "oklch(0.2 0 0)" },
   type: "context",
+};
+
+/** The refusal of a write whose question the page took away as it hid. */
+const OUT_OF_VIEW = {
+  code: "FORBIDDEN",
+  message: "The page went out of view before the viewer answered",
 };
 
 interface Sent {
@@ -79,16 +86,27 @@ const queryClientForTest = () =>
     },
   });
 
+/** A frame's window as the host knows it: which one it is. Any source of messages stands in. */
+const frameWindow = (t: TestContext) => {
+  const { port1, port2 } = new MessageChannel();
+  t.after(() => port1.close());
+  return port2;
+};
+
 const optionsFor = (t: TestContext, calls: readonly string[], viewer = AGREEING) => {
   const heard: Heard = { asked: [], navigated: [], opened: [], resized: [], toasts: [] };
   const queryClient = queryClientForTest();
   t.after(() => queryClient.clear());
+  /** The iframe, whose window is another once it moves. */
+  const iframe = { window: frameWindow(t) };
   const options: FrameBridgeOptions = {
     calls,
     confirm: (call, input, signal) => {
       heard.asked.push([call, input]);
       return viewer.answer(signal);
     },
+    context: () => CONTEXT,
+    frame: () => iframe.window,
     navigate: (to) => heard.navigated.push(to),
     openRecord: (object, recordId) => heard.opened.push([object, recordId]),
     queryClient,
@@ -97,7 +115,7 @@ const optionsFor = (t: TestContext, calls: readonly string[], viewer = AGREEING)
     viewerActing: () => viewer.acting,
     workspace: WORKSPACE,
   };
-  return { heard, options, queryClient };
+  return { heard, iframe, options, queryClient };
 };
 
 /** The frame's end of a bridge: what it posts, and what the host answers, in order. */
@@ -122,21 +140,33 @@ const frameEnd = (port: MessagePort) => {
   };
 };
 
-const bridged = (t: TestContext, calls: readonly string[], viewer = AGREEING) => {
-  const channel = new MessageChannel();
-  const { heard, options, queryClient } = optionsFor(t, calls, viewer);
-  const bridge = openFrameBridge(channel.port1, options);
-  t.after(() => {
-    bridge.close();
-    channel.port2.close();
-  });
-  return { bridge, frame: frameEnd(channel.port2), heard, queryClient };
+/**
+ * A document in `source` starting: its bootstrap hands the page its end of a channel, with the
+ * nonce written into it.
+ */
+const connectFrom = (t: TestContext, source: MessageEventSource, nonce: string) => {
+  const { port1, port2 } = new MessageChannel();
+  t.after(() => port1.close());
+  window.dispatchEvent(
+    new MessageEvent("message", { data: { nonce, type: FRAME_CONNECT }, ports: [port2], source }),
+  );
+  return frameEnd(port1);
+};
+
+const bridged = async (t: TestContext, calls: readonly string[], viewer = AGREEING) => {
+  const { heard, iframe, options, queryClient } = optionsFor(t, calls, viewer);
+  const connection = frameConnection();
+  const hide = connection.serve(options);
+  t.after(hide);
+  const frame = connectFrom(t, iframe.window, connection.nonce);
+  assert.deepEqual(await frame.next(), CONTEXT, "told the context as it connects");
+  return { connection, frame, heard, hide, iframe, options, queryClient };
 };
 
 describe("a frame's bridge", () => {
   test("runs a declared read as the viewer, in the panel's workspace whatever the frame names", async (t) => {
     const sent = fakeServer(t, answering(PAGE));
-    const { frame } = bridged(t, ["records.list"]);
+    const { frame } = await bridged(t, ["records.list"]);
     frame.post({
       id: 0,
       input: { object: "deals", workspace: OTHER_WORKSPACE },
@@ -151,7 +181,7 @@ describe("a frame's bridge", () => {
 
   test("refuses what the panel didn't declare, what can't be undone and what's for people, calling nothing", async (t) => {
     const sent = fakeServer(t, answering(PAGE));
-    const { frame } = bridged(t, ["records.delete", "workspace.list", "records.list"]);
+    const { frame } = await bridged(t, ["records.delete", "workspace.list", "records.list"]);
     const refusals = {
       "records.delete": "records.delete can't be undone, so a panel may not call it",
       "records.update": "records.update isn't among the calls this panel declares",
@@ -181,7 +211,7 @@ describe("a frame's bridge", () => {
       t,
       answering({ code: "NOT_FOUND", defined: false, message: "No object deals" }, 404),
     );
-    const { frame } = bridged(t, ["records.list"]);
+    const { frame } = await bridged(t, ["records.list"]);
     frame.post({ id: 3, input: { object: "deals" }, path: "records.list", type: "call" });
     assert.deepEqual(await frame.next(), {
       error: { code: "NOT_FOUND", message: "No object deals" },
@@ -194,7 +224,7 @@ describe("a frame's bridge", () => {
   test("writes as the app's mutations do, and tells the frame when what it read changed", async (t) => {
     const updated = { record: { id: "7", values: {} } };
     fakeServer(t, (url) => Response.json({ json: url.endsWith("/list") ? PAGE : updated }));
-    const { frame, heard, queryClient } = bridged(t, ["records.list", "records.update"]);
+    const { frame, heard, queryClient } = await bridged(t, ["records.list", "records.update"]);
     const written: unknown[] = [];
     t.after(
       queryClient.getMutationCache().subscribe((event) => {
@@ -243,7 +273,7 @@ describe("a frame's bridge", () => {
       answering({ code: "CONFLICT", defined: false, message: "Changed since" }, 409),
     ];
     fakeServer(t, () => answers.shift()?.() ?? assert.fail("a call too many"));
-    const { frame, queryClient } = bridged(t, ["records.create"]);
+    const { frame, queryClient } = await bridged(t, ["records.create"]);
     for (const [id, ok] of [true, false].entries()) {
       frame.post({
         id,
@@ -260,7 +290,7 @@ describe("a frame's bridge", () => {
   test("tells the frame of a change to what it read however long ago", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     fakeServer(t, answering(PAGE));
-    const { frame, queryClient } = bridged(t, ["records.list"]);
+    const { frame, queryClient } = await bridged(t, ["records.list"]);
     frame.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
     assert.deepEqual(await frame.next(), { data: PAGE, id: 0, ok: true, type: "result" });
 
@@ -272,7 +302,7 @@ describe("a frame's bridge", () => {
   test("tells the frame when the app drops what it read, and holds its next read of it", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     fakeServer(t, answering(PAGE));
-    const { frame, queryClient } = bridged(t, ["records.list"]);
+    const { frame, queryClient } = await bridged(t, ["records.list"]);
     const read = async (id: number) => {
       frame.post({ id, input: { object: "deals" }, path: "records.list", type: "call" });
       assert.deepEqual(await frame.next(), { data: PAGE, id, ok: true, type: "result" });
@@ -294,7 +324,7 @@ describe("a frame's bridge", () => {
       answering(PAGE),
     ];
     fakeServer(t, () => answers.shift()?.() ?? assert.fail("a call too many"));
-    const { frame, queryClient } = bridged(t, ["records.list"]);
+    const { frame, queryClient } = await bridged(t, ["records.list"]);
     frame.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
     assert.partialDeepStrictEqual(await frame.next(), { id: 0, ok: false });
 
@@ -309,7 +339,7 @@ describe("a frame's bridge", () => {
     const { promise: before, resolve: answerBefore } = Promise.withResolvers<Response>();
     const answers = [() => before, () => Promise.resolve(Response.json({ json: written }))];
     t.mock.method(globalThis, "fetch", () => answers.shift()?.() ?? assert.fail("a call too many"));
-    const { frame, queryClient } = bridged(t, ["records.list"]);
+    const { frame, queryClient } = await bridged(t, ["records.list"]);
     frame.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
     while (queryClient.getQueryCache().getAll().length === 0) {
       await setImmediate();
@@ -326,7 +356,7 @@ describe("a frame's bridge", () => {
   test("keeps only the reads the frame made most recently, and hears nothing of one it let go", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     fakeServer(t, answering(PAGE));
-    const { frame, queryClient } = bridged(t, ["records.list"]);
+    const { frame, queryClient } = await bridged(t, ["records.list"]);
     const read = async (id: number, object: string) => {
       frame.post({ id, input: { object }, path: "records.list", type: "call" });
       assert.deepEqual(await frame.next(), { data: PAGE, id, ok: true, type: "result" });
@@ -352,7 +382,7 @@ describe("a frame's bridge", () => {
   });
 
   test("hands what else the frame asks to the panel, and drops what doesn't parse", async (t) => {
-    const { frame, heard } = bridged(t, []);
+    const { frame, heard } = await bridged(t, []);
     frame.post({ height: 240.5, type: "resize" });
     frame.post({ to: { object: "deals", view: "Pipeline" }, type: "navigate" });
     frame.post({ object: "people", recordId: "7", type: "openRecord" });
@@ -373,7 +403,7 @@ describe("a frame's bridge", () => {
   test("writes and takes the viewer elsewhere only while they're using the panel", async (t) => {
     const sent = fakeServer(t, answering({ record: { id: "8", values: {} } }));
     const viewer: Viewer = { ...AGREEING, acting: false };
-    const { frame, heard } = bridged(t, ["records.create"], viewer);
+    const { frame, heard } = await bridged(t, ["records.create"], viewer);
     frame.post({ to: { object: "deals" }, type: "navigate" });
     frame.post({ object: "people", recordId: "7", type: "openRecord" });
     frame.post({
@@ -411,7 +441,7 @@ describe("a frame's bridge", () => {
   test("asks before a write that may overwrite, one question at a time, and writes nothing on a no", async (t) => {
     const sent = fakeServer(t, answering({ record: { id: "7", values: {} } }));
     const answer = Promise.withResolvers<boolean>();
-    const { frame, heard } = bridged(t, ["records.update"], {
+    const { frame, heard } = await bridged(t, ["records.update"], {
       acting: true,
       answer: () => answer.promise,
     });
@@ -448,11 +478,11 @@ describe("a frame's bridge", () => {
     assert.equal(sent.length, 0);
   });
 
-  test("withdraws its question when it closes, and writes nothing whatever the answer", async (t) => {
+  test("withdraws its question as the page hides, and writes nothing whatever the answer", async (t) => {
     const sent = fakeServer(t, answering({ record: { id: "7", values: {} } }));
     const answer = Promise.withResolvers<boolean>();
     const asked = Promise.withResolvers<AbortSignal>();
-    const { bridge, frame } = bridged(t, ["records.update"], {
+    const { frame, hide } = await bridged(t, ["records.update"], {
       acting: true,
       answer: (signal) => {
         asked.resolve(signal);
@@ -467,80 +497,131 @@ describe("a frame's bridge", () => {
     });
     const signal = await asked.promise;
     assert.equal(signal.aborted, false);
-    bridge.close();
-    assert.equal(signal.aborted, true, "the question goes away with the panel");
+    hide();
+    assert.equal(signal.aborted, true, "the question goes away with the page");
     answer.resolve(true);
-    await setTimeout(20);
+    assert.deepEqual(await frame.next(), { error: OUT_OF_VIEW, id: 1, ok: false, type: "result" });
     assert.equal(sent.length, 0);
   });
 
-  test("answers nothing once closed", async (t) => {
+  test("hidden, holds the frame's calls until it shows, dropping the rest but its latest height", async (t) => {
     const sent = fakeServer(t, answering(PAGE));
-    const { bridge, frame } = bridged(t, ["records.list"]);
-    bridge.close();
+    const { connection, frame, heard, hide, options } = await bridged(t, ["records.list"]);
+    hide();
     frame.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
+    frame.post({ height: 120, type: "resize" });
+    frame.post({ height: 240, type: "resize" });
+    frame.post({ message: "Hello", type: "toast" });
+    await setTimeout(20);
+    assert.deepEqual(frame.inbox, []);
+    assert.equal(sent.length, 0);
+    assert.deepEqual(heard.resized, []);
+
+    t.after(connection.serve(options));
+    assert.deepEqual(heard.resized, [240]);
+    assert.deepEqual(heard.toasts, [], "a toast from a page out of view never shows");
+    assert.deepEqual(await frame.next(), { type: "invalidate" }, "what it read may have changed");
+    assert.deepEqual(await frame.next(), { data: PAGE, id: 0, ok: true, type: "result" });
+  });
+
+  test("answers a call that started before the page hid: it ran", async (t) => {
+    const server = Promise.withResolvers<Response>();
+    t.mock.method(globalThis, "fetch", () => server.promise);
+    const { frame, hide } = await bridged(t, ["records.create"]);
+    frame.post({
+      id: 0,
+      input: { object: "companies", values: { name: "Initech" } },
+      path: "records.create",
+      type: "call",
+    });
+    await setTimeout(20);
+    hide();
+    const record = { record: { id: "8", values: {} } };
+    server.resolve(Response.json({ json: record }));
+    assert.deepEqual(await frame.next(), { data: record, id: 0, ok: true, type: "result" });
+  });
+
+  test("hidden, hears nothing of the cache, holding none of what the frame read", async (t) => {
+    fakeServer(t, answering(PAGE));
+    const { frame, hide, queryClient } = await bridged(t, ["records.list"]);
+    frame.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
+    await frame.next();
+    const [query] = queryClient.getQueryCache().getAll();
+    assert.ok(query);
+    assert.equal(query.getObserversCount(), 1);
+    hide();
+    assert.equal(query.getObserversCount(), 0);
+    await queryClient.invalidateQueries();
+    await setTimeout(20);
+    assert.deepEqual(frame.inbox, []);
+  });
+});
+
+describe("a frame's connection", () => {
+  test("takes only its window's first connect, made before any author code ran", async (t) => {
+    fakeServer(t, answering(PAGE));
+    const { connection, frame, iframe } = await bridged(t, ["records.list"]);
+    const later = connectFrom(t, iframe.window, connection.nonce);
+    later.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
+    frame.post({ id: 1, input: { object: "deals" }, path: "records.list", type: "call" });
+    assert.deepEqual(await frame.next(), { data: PAGE, id: 1, ok: true, type: "result" });
+    assert.deepEqual(later.inbox, [], "a page the frame navigated to gets nothing");
+  });
+
+  test("takes no connect without the nonce it wrote, as from a page Safari restores into the iframe", async (t) => {
+    const { iframe, options } = optionsFor(t, []);
+    const connection = frameConnection();
+    t.after(connection.serve(options));
+    const restored = connectFrom(t, iframe.window, "11111111-1111-4111-8111-111111111111");
+    restored.post({ id: 0, path: "records.list", type: "call" });
+    await setTimeout(20);
+    assert.deepEqual(restored.inbox, []);
+    assert.equal(connection.loaded(iframe.window), "first");
+  });
+
+  test("a second load in the window closes it for good, answering nothing", async (t) => {
+    const sent = fakeServer(t, answering(PAGE));
+    const { connection, frame, iframe, options } = await bridged(t, ["records.list"]);
+    assert.equal(connection.loaded(iframe.window), "first");
+    assert.equal(connection.loaded(iframe.window), "navigated");
+    connection.post(CONTEXT);
+    frame.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
+    t.after(connection.serve(options));
     await setTimeout(20);
     assert.deepEqual(frame.inbox, []);
     assert.equal(sent.length, 0);
   });
-});
 
-/** An iframe's window as the host sees it: what it was posted, with the port it was handed. */
-const fakeWindow = () => {
-  const connects: { message: JsonObject; port: MessagePort | undefined; targetOrigin: string }[] =
-    [];
-  const frame: FrameWindow = {
-    postMessage: (message, targetOrigin, transfer) => {
-      const [port] = transfer;
-      connects.push({ message, port, targetOrigin });
-    },
-  };
-  return { connects, frame };
-};
-
-describe("a frame's connection", () => {
-  test("closes for good when the frame loads another document: it navigated itself away", async (t) => {
-    const sent = fakeServer(t, answering(PAGE));
-    const { options } = optionsFor(t, ["records.list"]);
-    let navigatedAway = 0;
-    const connection = frameConnection(
-      options,
-      () => CONTEXT,
-      () => {
-        navigatedAway += 1;
-      },
-    );
-    t.after(connection.close);
-    const { connects, frame } = fakeWindow();
-    connection.loaded(frame);
-    const port = connects[0]?.port;
-    assert.ok(port);
-    t.after(() => port.close());
-    const end = frameEnd(port);
-    assert.deepEqual(await end.next(), CONTEXT);
-
-    connection.loaded(frame);
-    connection.loaded(frame);
-    connection.post(CONTEXT);
-    end.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
+  test("a document in a new window, as React moves the iframe, connects anew; the old one hears nothing", async (t) => {
+    const server = Promise.withResolvers<Response>();
+    t.mock.method(globalThis, "fetch", () => server.promise);
+    const { connection, frame, hide, iframe, options } = await bridged(t, ["records.list"]);
+    assert.equal(connection.loaded(iframe.window), "first");
+    frame.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
     await setTimeout(20);
-    assert.equal(connects.length, 1, "no other document gets a port");
-    assert.equal(navigatedAway, 1, "the panel hears of it once");
-    assert.deepEqual(end.inbox, []);
-    assert.equal(sent.length, 0);
+    hide();
+
+    iframe.window = frameWindow(t);
+    assert.equal(connection.loaded(iframe.window), "first", "its own document, not a navigation");
+    const moved = connectFrom(t, iframe.window, connection.nonce);
+    t.after(connection.serve(options));
+    assert.deepEqual(await moved.next(), CONTEXT);
+    server.resolve(Response.json({ json: PAGE }));
+    await setTimeout(20);
+    assert.deepEqual(frame.inbox, []);
+    assert.deepEqual(moved.inbox, [], "an answer goes only to the document that asked");
   });
 
-  test("sends nothing before the frame loads, nor once closed", (t) => {
-    const { options } = optionsFor(t, []);
-    const connection = frameConnection(
-      options,
-      () => CONTEXT,
-      () => {},
-    );
+  test("sends nothing before it connects, and takes a connect heard while hidden once shown", async (t) => {
+    const { iframe, options } = optionsFor(t, []);
+    const connection = frameConnection();
     connection.post(CONTEXT);
-    connection.close();
-    const { connects, frame } = fakeWindow();
-    connection.loaded(frame);
-    assert.deepEqual(connects, []);
+    const frame = connectFrom(t, iframe.window, connection.nonce);
+    await setTimeout(20);
+    assert.deepEqual(frame.inbox, []);
+    t.after(connection.serve(options));
+    assert.deepEqual(await frame.next(), CONTEXT);
+    await setTimeout(20);
+    assert.deepEqual(frame.inbox, [], "a document it just connected to has read nothing");
   });
 });

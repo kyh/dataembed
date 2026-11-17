@@ -1,7 +1,7 @@
 ---
 title: Plugins
 description: The plugins Dataembed ships, and building your own by asking — panels as a UI spec or a sandboxed frame.
-modified: 2026-11-15
+modified: 2026-11-17
 ---
 
 The [field types](./objects-and-fields.mdx#field-types) are built in; every other feature ships as a plugin: view types, the sections of each page, actions, agent instructions, the data-source connection form. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
@@ -132,7 +132,7 @@ Everything runs as the viewer: a panel never shows what its viewer can't read.
 
 When the catalog can't draw it, a panel can be a **frame**: up to 256 KB of HTML, scripts and styles inline, in a sandboxed iframe (`allow-scripts` only, no fetches, images only as `data:` URLs), styled with the app's theme. It declares up to 20 `calls`, under the same rules as a spec's bindings and buttons, and reaches the app only through `window.dataembed`:
 
-- `call(procedure, input)`: runs a declared call as the viewer;
+- `call(procedure, input)`: runs a declared call as the viewer. While the page is out of view, as the viewer works elsewhere, calls wait and toasts are dropped; `invalidate` fires as it shows again;
 - `context`, and `on("context" | "invalidate", handler)`: the record shown, and when what it read may have changed;
 - `navigate(...)`, `openRecord(object, recordId)`, `toast(message, tone)`.
 

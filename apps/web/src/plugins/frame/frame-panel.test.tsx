@@ -3,6 +3,7 @@ import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@/testing
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
+import { Activity } from "react";
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -19,13 +20,14 @@ import { fakeHost } from "@repo/plugin-sdk/testing";
 import { alertDialog, GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import type { AlertHandle } from "@repo/ui/components/alert-dialog";
 
-import type { FrameWindow } from "./frame-bridge-host";
 import { FramePanel, themeTokensOf } from "./frame-panel";
 
 const WORKSPACE = "workspace";
 const BODY: FrameBody = { calls: [], html: "<p>Hi</p>", kind: "frame" };
 const COMPANY: SpecContext = { object: "companies", recordId: "7" };
 const PERSON: SpecContext = { object: "people", recordId: "9" };
+/** What the panel writes into each document it loads, here. */
+const NONCE = "00000000-0000-4000-8000-000000000000";
 
 /** The bridge's answer to a write the viewer didn't allow. */
 const declined = (id: number) => ({
@@ -71,6 +73,7 @@ const viewerOnPage = (t: TestContext) => {
 
 /** The panel on a page. */
 const mountPanel = async (t: TestContext, context: SpecContext | null, body: FrameBody = BODY) => {
+  t.mock.method(crypto, "randomUUID", () => NONCE);
   const navigated: string[] = [];
   const queryClient = new QueryClient();
   const host = fakeHost({ navigate: (href) => navigated.push(href), slug: WORKSPACE });
@@ -78,10 +81,13 @@ const mountPanel = async (t: TestContext, context: SpecContext | null, body: Fra
     next: SpecContext | null,
     nextBody: FrameBody = body,
     title = "Pipeline",
+    mode: "hidden" | "visible" = "visible",
   ): ReactNode => (
     <QueryClientProvider client={queryClient}>
       <PluginHostContext value={host}>
-        <FramePanel body={nextBody} context={next} title={title} />
+        <Activity mode={mode}>
+          <FramePanel body={nextBody} context={next} title={title} />
+        </Activity>
       </PluginHostContext>
     </QueryClientProvider>
   );
@@ -102,6 +108,8 @@ const mountPanel = async (t: TestContext, context: SpecContext | null, body: Fra
     navigated,
     rerender: (next: SpecContext | null, nextBody?: FrameBody, title?: string) =>
       page.render(panel(next, nextBody, title)),
+    /** The page as an Activity hides it, as Next does a page navigated away from, or shows it. */
+    show: (mode: "hidden" | "visible") => page.render(panel(context, body, "Pipeline", mode)),
   };
 };
 
@@ -112,23 +120,48 @@ const contextMessage = (context: SpecContext) => ({
   type: "context",
 });
 
-/** Loads the iframe as a browser does, with `frame` as its window: the frame's end of the bridge. */
-const connect = async (iframe: HTMLIFrameElement) => {
-  const ports: MessagePort[] = [];
-  const frame: FrameWindow = {
-    postMessage: (message, targetOrigin, transfer) => {
-      assert.deepEqual([message, targetOrigin], [{ type: FRAME_CONNECT }, "*"]);
-      ports.push(...transfer);
-    },
-  };
-  Object.defineProperty(iframe, "contentWindow", { configurable: true, value: frame });
-  await settled(() => iframe.dispatchEvent(new Event("load")));
-  const [port] = ports;
-  assert.ok(port, "the first load gets the port");
+/** The frame's end of a bridge: what the host posts it. */
+const frameEnd = (port: MessagePort) => {
   const inbox: JsonValue[] = [];
   port.addEventListener("message", (event: MessageEvent<JsonValue>) => inbox.push(event.data));
   port.start();
   return { inbox, port };
+};
+
+/** An iframe's window as the panel knows it: which one it is. Any source of messages stands in. */
+const frameWindow = (t: TestContext) => {
+  const { port1, port2 } = new MessageChannel();
+  t.after(() => port1.close());
+  return port2;
+};
+
+/** A document in `source` starting: its bootstrap hands the page its end of a channel. */
+const connectFrom = (t: TestContext, source: MessageEventSource) => {
+  const { port1, port2 } = new MessageChannel();
+  t.after(() => port1.close());
+  window.dispatchEvent(
+    new MessageEvent("message", {
+      data: { nonce: NONCE, type: FRAME_CONNECT },
+      ports: [port2],
+      source,
+    }),
+  );
+  return frameEnd(port1);
+};
+
+/** Gives `iframe` a new window, as moving it in the page does. */
+const newWindow = (t: TestContext, iframe: HTMLIFrameElement) => {
+  const source = frameWindow(t);
+  Object.defineProperty(iframe, "contentWindow", { configurable: true, value: source });
+  return source;
+};
+
+/** Starts the iframe's document as a browser does: it connects, then loads. */
+const connect = async (t: TestContext, iframe: HTMLIFrameElement) => {
+  const source = newWindow(t, iframe);
+  const end = connectFrom(t, source);
+  await settled(() => iframe.dispatchEvent(new Event("load")));
+  return { ...end, source };
 };
 
 describe("a frame panel", () => {
@@ -136,7 +169,7 @@ describe("a frame panel", () => {
     const { iframe } = await mountPanel(t, COMPANY);
     assert.equal(iframe.getAttribute("sandbox"), "allow-scripts");
     assert.equal(iframe.getAttribute("allow"), "");
-    assert.equal(iframe.getAttribute("srcdoc"), frameDocument(BODY.html));
+    assert.equal(iframe.getAttribute("srcdoc"), frameDocument(BODY.html, NONCE));
     assert.equal(iframe.getAttribute("referrerpolicy"), "no-referrer");
     assert.equal(iframe.getAttribute("title"), "Pipeline");
     assert.equal(iframe.getAttribute("src"), null);
@@ -145,8 +178,7 @@ describe("a frame panel", () => {
   test("connects on load, with the context, and keeps the frame on the panel's page", async (t) => {
     const viewer = viewerOnPage(t);
     const { iframe, navigated, rerender } = await mountPanel(t, COMPANY);
-    const { inbox, port } = await connect(iframe);
-    t.after(() => port.close());
+    const { inbox, port } = await connect(t, iframe);
     await settledUntil(() => inbox.length > 0);
     assert.deepEqual(inbox.splice(0), [contextMessage(COMPANY)]);
 
@@ -178,8 +210,7 @@ describe("a frame panel", () => {
   test("takes the viewer elsewhere only while they use the panel, not when it focuses itself", async (t) => {
     const viewer = viewerOnPage(t);
     const { iframe, navigated } = await mountPanel(t, COMPANY);
-    const { inbox, port } = await connect(iframe);
-    t.after(() => port.close());
+    const { inbox, port } = await connect(t, iframe);
     await settledUntil(() => inbox.length > 0);
     inbox.splice(0);
     // The host handles the frame's messages in order: once the call after it is answered, the
@@ -207,8 +238,7 @@ describe("a frame panel", () => {
 
   test("keeps the bridge across a new title and equal calls, and loads new calls afresh", async (t) => {
     const { iframe, iframeNow, rerender } = await mountPanel(t, COMPANY);
-    const { inbox, port } = await connect(iframe);
-    t.after(() => port.close());
+    const { inbox, port } = await connect(t, iframe);
     await settledUntil(() => inbox.length > 0);
     inbox.splice(0);
 
@@ -249,9 +279,8 @@ describe("a frame panel", () => {
     const root = await mount(<GlobalAlertDialog />);
     t.after(root.unmount);
     const { iframe } = await mountPanel(t, COMPANY, { ...BODY, calls: ["records.update"] });
-    const { inbox, port } = await connect(iframe);
+    const { inbox, port } = await connect(t, iframe);
     t.after(() => {
-      port.close();
       for (const handle of handles) {
         handle.close();
       }
@@ -295,9 +324,8 @@ describe("a frame panel", () => {
 
   test("tells the frame when the viewer's theme switches", async (t) => {
     const { iframe } = await mountPanel(t, null);
-    const { inbox, port } = await connect(iframe);
+    const { inbox } = await connect(t, iframe);
     t.after(() => {
-      port.close();
       document.documentElement.className = "";
     });
     await settledUntil(() => inbox.length > 0);
@@ -312,8 +340,7 @@ describe("a frame panel", () => {
   test("stops the frame, and says so, once it navigates itself away", async (t) => {
     t.mock.method(console, "warn", () => {});
     const { container, iframe } = await mountPanel(t, COMPANY);
-    const { inbox, port } = await connect(iframe);
-    t.after(() => port.close());
+    const { inbox, port } = await connect(t, iframe);
     await settledUntil(() => inbox.length > 0);
     inbox.splice(0);
     await settled(() => iframe.dispatchEvent(new Event("load")));
@@ -322,6 +349,82 @@ describe("a frame panel", () => {
     assert.notEqual(iframe.style.height, "500px");
     assert.equal(container.querySelector("iframe"), null);
     assert.match(container.textContent ?? "", /Pipeline stopped: it tried to load another page/u);
+  });
+
+  test("keeps the frame's port as the page hides and shows: hidden, its calls wait", async (t) => {
+    const { iframe, iframeNow, show } = await mountPanel(t, COMPANY);
+    const { inbox, port } = await connect(t, iframe);
+    await settledUntil(() => inbox.length > 0);
+    inbox.splice(0);
+
+    await show("hidden");
+    port.postMessage({ id: 0, path: "records.list", type: "call" });
+    await settled();
+    assert.deepEqual(inbox, [], "nothing runs while the page is out of view");
+
+    await show("visible");
+    assert.equal(iframeNow(), iframe, "the document stands");
+    await settledUntil(() => inbox.length > 2);
+    const [first, ...rest] = inbox.splice(0);
+    assert.deepEqual(first, { type: "invalidate" });
+    assert.deepEqual(
+      new Set(rest),
+      new Set([
+        contextMessage(COMPANY),
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "records.list isn't among the calls this panel declares",
+          },
+          id: 0,
+          ok: false,
+          type: "result",
+        },
+      ]),
+    );
+  });
+
+  test("hands nothing to a page the frame navigates to before its own document loads", async (t) => {
+    const { container, iframe } = await mountPanel(t, COMPANY);
+    const source = newWindow(t, iframe);
+    const own = connectFrom(t, source);
+    const { inbox, port } = connectFrom(t, source);
+    await settled(() => iframe.dispatchEvent(new Event("load")));
+    await settledUntil(() => own.inbox.length > 0);
+    port.postMessage({ id: 0, path: "records.list", type: "call" });
+    await settled();
+    assert.deepEqual(inbox, [], "the port is the one the host's own document made");
+    assert.notEqual(container.querySelector("iframe"), null);
+  });
+
+  test("stops a frame that navigated while the page was hidden, handing the next page nothing", async (t) => {
+    t.mock.method(console, "warn", () => {});
+    const { container, iframe, show } = await mountPanel(t, COMPANY);
+    const { source } = await connect(t, iframe);
+
+    await show("hidden");
+    const next = connectFrom(t, source);
+    await settled(() => iframe.dispatchEvent(new Event("load")));
+    await show("visible");
+    await settled();
+    assert.deepEqual(next.inbox, []);
+    assert.equal(container.querySelector("iframe"), null);
+    assert.match(container.textContent ?? "", /Pipeline stopped: it tried to load another page/u);
+  });
+
+  test("connects anew to a frame React moved while the page was hidden, its own document reloaded", async (t) => {
+    const { container, iframe, show } = await mountPanel(t, COMPANY);
+    const { inbox } = await connect(t, iframe);
+    await settledUntil(() => inbox.length > 0);
+    inbox.splice(0);
+
+    await show("hidden");
+    const moved = await connect(t, iframe);
+    await show("visible");
+    await settledUntil(() => moved.inbox.length > 0);
+    assert.deepEqual(moved.inbox.splice(0, 1), [contextMessage(COMPANY)]);
+    assert.notEqual(container.querySelector("iframe"), null, "not a navigation");
+    assert.deepEqual(inbox, [], "the document it replaced is gone");
   });
 });
 
