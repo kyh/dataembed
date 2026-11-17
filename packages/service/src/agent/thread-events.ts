@@ -17,6 +17,7 @@ import type {
   Progress,
   TurnSettled,
 } from "eve/events";
+import type { BashToolOutput } from "eve/tools/bash";
 import { z } from "zod";
 
 import { agentCallOutcomeSchema } from "../agent-tools/call-outcome";
@@ -90,6 +91,47 @@ type ToolResult = Extract<ThreadEvent, { kind: "toolResult" }>;
 
 const summarized = (text: string) => truncate(text, MAX_SUMMARY_CHARS);
 
+/** A call's settle doesn't name its tool, so bash's answer is known by its shape, as eve knows it. */
+const bashOutputSchema: z.ZodType<BashToolOutput> = z.discriminatedUnion("status", [
+  z.strictObject({
+    exitCode: z.number(),
+    status: z.literal("completed"),
+    stderr: z.string(),
+    stdout: z.string(),
+    truncated: z.boolean(),
+  }),
+  z.strictObject({
+    message: z.string(),
+    outputDirectory: z.string(),
+    pid: z.number(),
+    status: z.literal("running"),
+    stderr: z.string(),
+    stdout: z.string(),
+    truncated: z.boolean(),
+  }),
+]);
+
+/** Worded as eve words it for the model (its bash tool's model output): a non-zero exit failed. */
+const bashResultOf = (
+  result: Pick<ToolResult, "id" | "kind" | "toolUseId">,
+  bash: BashToolOutput,
+): ToolResult => {
+  const printed = [bash.stdout, bash.stderr && `[stderr]\n${bash.stderr}`]
+    .filter((stream) => stream.length > 0)
+    .map((stream) => (stream.endsWith("\n") ? stream : `${stream}\n`))
+    .join("\n");
+  if (bash.status === "running") {
+    return { ...result, outcome: "done", summary: summarized(`${printed}${bash.message}`) };
+  }
+  return bash.exitCode === 0
+    ? { ...result, outcome: "done", summary: summarized(printed === "" ? "(no output)" : printed) }
+    : {
+        ...result,
+        outcome: "failed",
+        summary: summarized(`${printed}[exit code: ${bash.exitCode}]`),
+      };
+};
+
 const toolResultOf = (id: string, toolUseId: string, { data }: CallSettled): ToolResult => {
   const result: Pick<ToolResult, "id" | "kind" | "toolUseId"> = {
     id,
@@ -97,12 +139,15 @@ const toolResultOf = (id: string, toolUseId: string, { data }: CallSettled): Too
     toolUseId,
   };
   switch (data.outcome) {
-    // A dataembed tool answers its outcome as data (`runAgentTool`), so a call eve completed may
-    // still be held or failed; any other tool's output is what it answered.
+    // A dataembed tool answers its outcome as data (`runAgentTool`), and bash its exit code, so a
+    // call eve completed may still be held or failed; any other tool's output is what it answered.
     case "completed": {
       const outcome = agentCallOutcomeSchema.safeParse(data.output).data;
       if (outcome === undefined) {
-        return { ...result, outcome: "done", summary: summarized(textOf(data.output)) };
+        const bash = bashOutputSchema.safeParse(data.output).data;
+        return bash === undefined
+          ? { ...result, outcome: "done", summary: summarized(textOf(data.output)) }
+          : bashResultOf(result, bash);
       }
       if (outcome.kind === "held") {
         return { ...result, approvalId: outcome.approval.id, outcome: "held" };

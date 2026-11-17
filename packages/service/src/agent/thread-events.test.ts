@@ -222,6 +222,43 @@ describe("a thread's events as the panel sees them", () => {
     assert.ok(long.summary.length <= 2000);
   });
 
+  test("a bash call reads as its model read it: a non-zero exit failed", () => {
+    const result = { id: "2.7.1", kind: "toolResult", toolUseId: "2:call_1" };
+    const ran = (exitCode: number, stdout: string, stderr = "") =>
+      shown(
+        settled({
+          outcome: "completed",
+          output: { exitCode, status: "completed", stderr, stdout, truncated: false },
+        }),
+      );
+    assert.deepEqual(ran(0, "3 rows"), { ...result, outcome: "done", summary: "3 rows\n" });
+    assert.deepEqual(ran(0, ""), { ...result, outcome: "done", summary: "(no output)" });
+    assert.deepEqual(ran(2, "", "No such file"), {
+      ...result,
+      outcome: "failed",
+      summary: "[stderr]\nNo such file\n[exit code: 2]",
+    });
+    const running = {
+      message: "Still running as process 42.",
+      outputDirectory: "/tmp/bash-42",
+      pid: 42,
+      status: "running",
+      stderr: "",
+      stdout: "Fetching\n",
+      truncated: false,
+    };
+    assert.deepEqual(shown(settled({ outcome: "completed", output: running })), {
+      ...result,
+      outcome: "done",
+      summary: "Fetching\nStill running as process 42.",
+    });
+    assert.deepEqual(
+      shown(settled({ outcome: "completed", output: { exitCode: 1, extra: true } })),
+      { ...result, outcome: "done", summary: '{"exitCode":1,"extra":true}' },
+      "another tool's output that only looks alike",
+    );
+  });
+
   test("a call its turn stopped, or a retry replaced, is stopped, not failed", () => {
     const stopped: Omit<CallSettledData, "callId">[] = [
       { outcome: "interrupted", reason: "turn-cancelled" },
