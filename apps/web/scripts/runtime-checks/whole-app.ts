@@ -210,8 +210,10 @@ export const consoleIconsHydration: Check = {
     await assertGatedControls(run, run.member);
 
     const everyPage = new Set([...PUBLIC_PAGES, ...pagesOf(slug), ...run.visited]);
-    await requestTwice(run, run.owner, everyPage);
-    await requestTwice(run, run.member, everyPage);
+    await Promise.all([
+      requestTwice(run, run.owner, everyPage),
+      requestTwice(run, run.member, everyPage),
+    ]);
   },
   title: "Console, icons and hydration",
 };

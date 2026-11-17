@@ -1,15 +1,17 @@
 /**
  * `pnpm ci:local`: CI's three jobs (`.github/workflows/ci.yml`, which this follows step for step),
- * run on this machine as CI runs them: in a fresh worktree of HEAD with no .env, against throwaway
- * databases on the local Postgres (`pnpm db:start`), one job after another on one port.
+ * run on this machine as CI runs them: at once, each in its own worktree of HEAD with no .env, on
+ * its own throwaway databases on the local Postgres (`pnpm db:start`) and its own port, counting up
+ * from `CI_LOCAL_PORT` (default 3100).
  *
  *   pnpm ci:local [--only=ci,runtime,runtime-dev] [--keep]
  *
- * `--keep` leaves the worktree and the databases. Each job's output goes to its log in the
+ * `--keep` leaves the worktrees and the databases. Each job's output goes to its log in the
  * artifacts folder it prints; a failed step prints its last lines.
  */
 import type { ChildProcess } from "node:child_process";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -25,11 +27,9 @@ type Job = (typeof JOBS)[number];
 const only = process.argv.find((arg) => arg.startsWith("--only="))?.slice("--only=".length);
 const jobs = JOBS.filter((job) => only === undefined || only.split(",").includes(job));
 const keep = process.argv.includes("--keep");
-const port = process.env.CI_LOCAL_PORT ?? "3100";
-const origin = `http://localhost:${port}`;
+const basePort = Number(process.env.CI_LOCAL_PORT ?? "3100");
 const run = `ci_${Date.now().toString(36)}`;
 const workdir = fs.mkdtempSync(path.join(os.tmpdir(), "dataembed-ci-"));
-const worktree = path.join(workdir, "repo");
 const artifacts = path.join(workdir, "artifacts");
 
 const serverUrl = () => {
@@ -45,8 +45,32 @@ const serverUrl = () => {
 };
 
 const server = serverUrl();
+// One connection: CREATE DATABASE copies template1, and refuses while another session is on it.
 const admin = postgres(server, { max: 1, onnotice: () => null });
 const created: string[] = [];
+const worktrees: string[] = [];
+
+/** What GitHub gives each job: a checkout, a Postgres and a machine (here, a port) of its own. */
+interface Runner {
+  job: Job;
+  log: string;
+  origin: string;
+  port: string;
+  server: ChildProcess | null;
+  worktree: string;
+}
+
+const runnerFor = (job: Job): Runner => {
+  const port = String(basePort + JOBS.indexOf(job));
+  return {
+    job,
+    log: path.join(artifacts, `${job}.log`),
+    origin: `http://localhost:${port}`,
+    port,
+    server: null,
+    worktree: path.join(workdir, job),
+  };
+};
 
 const databaseUrl = (name: string, query = "") => {
   const url = new URL(server);
@@ -55,8 +79,7 @@ const databaseUrl = (name: string, query = "") => {
   return url.toString();
 };
 
-/** A job's own database and its sample server's, as each CI job gets a Postgres of its own. */
-const databasesFor = async (job: Job) => {
+const databasesFor = async ({ job }: Runner) => {
   const name = `${run}_${job.replaceAll("-", "_")}`;
   for (const database of [name, `${name}_samples`]) {
     await admin.unsafe(`CREATE DATABASE "${database}"`);
@@ -69,28 +92,59 @@ const databasesFor = async (job: Job) => {
   };
 };
 
-const logOf = (job: Job) => path.join(artifacts, `${job}.log`);
+/** Every process a step or a server runs, each leading a group of its own so its whole tree stops. */
+const running = new Set<ChildProcess>();
+const interrupted = new AbortController();
 
-class StepFailedError extends Error {
-  override name = "StepFailedError";
+const signalGroup = (child: ChildProcess, signal: NodeJS.Signals) => {
+  if (child.pid === undefined) {
+    return;
+  }
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    // Already gone.
+  }
+};
+
+// Its children lead groups of their own, which a Ctrl-C at the terminal doesn't reach.
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    interrupted.abort();
+    for (const child of running) {
+      signalGroup(child, "SIGTERM");
+    }
+  });
 }
 
-const step = (job: Job, title: string, args: string[], env: Record<string, string>) => {
-  console.log(`  ▸ ${title}`);
-  const log = logOf(job);
-  const from = fs.existsSync(log) ? fs.statSync(log).size : 0;
-  fs.appendFileSync(log, `\n=== ${title}\n`);
-  const fd = fs.openSync(log, "a");
-  const result = spawnSync("pnpm", args, {
-    cwd: worktree,
+const spawnIn = (runner: Runner, args: string[], env: Record<string, string>) => {
+  const fd = fs.openSync(runner.log, "a");
+  const child = spawn("pnpm", args, {
+    cwd: runner.worktree,
+    detached: true,
     env: { ...process.env, ...env },
     stdio: ["ignore", fd, fd],
   });
   fs.closeSync(fd);
-  if (result.status !== 0) {
-    const output = fs.readFileSync(log, "utf-8").slice(from).split("\n");
-    console.log(output.slice(-60).join("\n"));
-    throw new StepFailedError(`${title} failed (exit ${String(result.status ?? result.signal)})`);
+  running.add(child);
+  child.once("close", () => running.delete(child));
+  return child;
+};
+
+const step = async (runner: Runner, title: string, args: string[], env: Record<string, string>) => {
+  if (interrupted.signal.aborted) {
+    throw new Error(`${title}: interrupted`);
+  }
+  console.log(`  ${runner.job} ▸ ${title}`);
+  const from = fs.existsSync(runner.log) ? fs.statSync(runner.log).size : 0;
+  fs.appendFileSync(runner.log, `\n=== ${title}\n`);
+  const child = spawnIn(runner, args, env);
+  await once(child, "close");
+  const exit = child.exitCode ?? child.signalCode;
+  if (exit !== 0) {
+    const output = fs.readFileSync(runner.log).subarray(from).toString("utf-8").split("\n");
+    console.log([`--- ${runner.job}: ${title}`, ...output.slice(-60)].join("\n"));
+    throw new Error(`${title} failed (exit ${String(exit)})`);
   }
 };
 
@@ -104,7 +158,7 @@ const answers = async (url: string) => {
   }
 };
 
-const listening = async () => {
+const listening = async (origin: string) => {
   try {
     await fetch(origin, { signal: AbortSignal.timeout(2000) });
     return true;
@@ -113,47 +167,35 @@ const listening = async () => {
   }
 };
 
-const waitFor = async (job: Job, url: string) => {
-  console.log(`  ▸ ${url} answers`);
-  for (let attempt = 0; attempt < 180; attempt += 1) {
+const waitFor = async (runner: Runner, urlPath: string) => {
+  const url = `${runner.origin}${urlPath}`;
+  console.log(`  ${runner.job} ▸ ${url} answers`);
+  for (let attempt = 0; attempt < 180 && !interrupted.signal.aborted; attempt += 1) {
     if (await answers(url)) {
       return;
     }
     await sleep(1000);
   }
-  throw new StepFailedError(`${url} never answered (see ${logOf(job)})`);
+  throw new Error(`${url} never answered (see ${runner.log})`);
 };
 
-let serving: ChildProcess | null = null;
-
-const serve = (job: Job, args: string[], env: Record<string, string>) => {
-  console.log(`  ▸ pnpm ${args.join(" ")}`);
-  const fd = fs.openSync(logOf(job), "a");
-  serving = spawn("pnpm", args, {
-    cwd: worktree,
-    detached: true,
-    env: { ...process.env, ...env },
-    stdio: ["ignore", fd, fd],
-  });
-  fs.closeSync(fd);
+const serve = (runner: Runner, args: string[], env: Record<string, string>) => {
+  console.log(`  ${runner.job} ▸ pnpm ${args.join(" ")}`);
+  runner.server = spawnIn(runner, args, env);
 };
 
-/** Only the server this run started: its process group, never another `next` on the machine. */
-const stopServing = async () => {
-  const pid = serving?.pid;
-  serving = null;
-  if (pid === undefined) {
+/** Only the server this job started: its process group, never another `next` on the machine. */
+const stopServing = async (runner: Runner) => {
+  const { server: serving } = runner;
+  runner.server = null;
+  if (serving === null) {
     return;
   }
-  process.kill(-pid, "SIGTERM");
-  for (let attempt = 0; attempt < 30 && (await listening()); attempt += 1) {
+  signalGroup(serving, "SIGTERM");
+  for (let attempt = 0; attempt < 30 && (await listening(runner.origin)); attempt += 1) {
     await sleep(1000);
   }
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch {
-    // Already gone.
-  }
+  signalGroup(serving, "SIGKILL");
 };
 
 const BASE_ENV = {
@@ -164,142 +206,157 @@ const BASE_ENV = {
   TURBO_TELEMETRY_DISABLED: "1",
 };
 
-const ciJob = async () => {
-  const { database, samples } = await databasesFor("ci");
+const ciJob = async (runner: Runner) => {
+  const { database, samples } = await databasesFor(runner);
   const env = {
     ...BASE_ENV,
     POSTGRES_URL: "postgresql://placeholder@127.0.0.1:5432/placeholder",
     SAMPLE_DATABASE_URL: samples,
     TEST_POSTGRES_URL: database,
   };
-  step("ci", "Typecheck", ["typecheck"], env);
-  step("ci", "Lint", ["lint"], env);
-  step("ci", "Format", ["format"], env);
-  step("ci", "Knip", ["knip"], env);
-  step("ci", "Push schema", ["db:push"], { ...env, POSTGRES_URL: database });
-  step("ci", "Push schema again (must change nothing)", ["-F", "db", "push:check"], {
+  await step(runner, "Typecheck", ["typecheck"], env);
+  await step(runner, "Lint", ["lint"], env);
+  await step(runner, "Format", ["format"], env);
+  await step(runner, "Knip", ["knip"], env);
+  await step(runner, "Push schema", ["db:push"], { ...env, POSTGRES_URL: database });
+  await step(runner, "Push schema again (must change nothing)", ["-F", "db", "push:check"], {
     ...env,
     POSTGRES_URL: database,
   });
-  step("ci", "Test", ["test"], env);
-  step("ci", "Build", ["build"], env);
+  await step(runner, "Test", ["test"], env);
+  await step(runner, "Build", ["build"], env);
 };
 
-const runtimeEnv = async (job: Job) => {
-  const { database, samples } = await databasesFor(job);
+const runtimeEnv = async (runner: Runner) => {
+  const { database, samples } = await databasesFor(runner);
   return {
     ...BASE_ENV,
     DATA_SOURCE_ALLOW_PRIVATE_HOSTS: "true",
-    PORT: port,
+    PORT: runner.port,
     POSTGRES_URL: database,
-    RUNTIME_ARTIFACTS: path.join(artifacts, job),
-    RUNTIME_ORIGIN: origin,
+    RUNTIME_ARTIFACTS: path.join(artifacts, runner.job),
+    RUNTIME_ORIGIN: runner.origin,
     SAMPLE_DATABASE_URL: samples,
   };
 };
 
-const runtimeJob = async () => {
+const installChromium = (runner: Runner) =>
+  step(
+    runner,
+    "Install Chromium",
+    ["-F", "@repo/web", "exec", "playwright", "install", "chromium"],
+    BASE_ENV,
+  );
+
+const runtimeJob = async (runner: Runner) => {
   const env = {
-    ...(await runtimeEnv("runtime")),
+    ...(await runtimeEnv(runner)),
     AGENT_MOCK_MODEL: "true",
     OPERATOR_EMAILS: "runtime-operator@dataembed.local",
   };
-  step("runtime", "Push schema", ["db:push"], env);
-  step("runtime", "Build", ["build"], env);
-  step("runtime", "Build the agent", ["-F", "@repo/web", "build:agent"], env);
-  serve("runtime", ["-F", "@repo/web", "start"], env);
-  await waitFor("runtime", `${origin}/auth/login`);
-  await waitFor("runtime", `${origin}/eve/v1/health`);
-  step("runtime", "Runtime checks", ["-F", "@repo/web", "runtime:checks"], env);
+  await installChromium(runner);
+  await step(runner, "Push schema", ["db:push"], env);
+  await step(runner, "Build", ["build"], env);
+  await step(runner, "Build the agent", ["-F", "@repo/web", "build:agent"], env);
+  serve(runner, ["-F", "@repo/web", "start"], env);
+  await waitFor(runner, "/auth/login");
+  await waitFor(runner, "/eve/v1/health");
+  await step(runner, "Runtime checks", ["-F", "@repo/web", "runtime:checks"], env);
 };
 
-const runtimeDevJob = async () => {
-  const env = { ...(await runtimeEnv("runtime-dev")), MCP_E2E_ORIGIN: origin };
-  step("runtime-dev", "Push schema", ["db:push"], env);
-  serve("runtime-dev", ["-F", "@repo/web", "dev"], env);
-  await waitFor("runtime-dev", `${origin}/auth/login`);
-  await waitFor("runtime-dev", `${origin}/eve/v1/health`);
-  step("runtime-dev", "Every agent tool (MCP e2e)", ["-F", "@repo/web", "mcp:e2e"], env);
-  await stopServing();
+const runtimeDevJob = async (runner: Runner) => {
+  const env = { ...(await runtimeEnv(runner)), MCP_E2E_ORIGIN: runner.origin };
+  await installChromium(runner);
+  await step(runner, "Push schema", ["db:push"], env);
+  serve(runner, ["-F", "@repo/web", "dev"], env);
+  await waitFor(runner, "/auth/login");
+  await waitFor(runner, "/eve/v1/health");
+  await step(runner, "Every agent tool (MCP e2e)", ["-F", "@repo/web", "mcp:e2e"], env);
+  await stopServing(runner);
   const inviteOnly = {
     ...env,
     AGENT_MOCK_MODEL: "true",
     OPERATOR_EMAILS: "runtime-operator@dataembed.local",
   };
-  serve("runtime-dev", ["-F", "@repo/web", "dev"], inviteOnly);
-  await waitFor("runtime-dev", `${origin}/auth/login`);
-  step(
-    "runtime-dev",
+  serve(runner, ["-F", "@repo/web", "dev"], inviteOnly);
+  await waitFor(runner, "/auth/login");
+  await step(
+    runner,
     "Data sources, AI, the waitlist and the pages once",
     ["-F", "@repo/web", "runtime:checks", "--only=12,11,31,13"],
     inviteOnly,
   );
 };
 
-const JOB_RUNS: Record<Job, () => Promise<void>> = {
+const JOB_RUNS: Record<Job, (runner: Runner) => Promise<void>> = {
   ci: ciJob,
   runtime: runtimeJob,
   "runtime-dev": runtimeDevJob,
 };
 
-const cleanUp = async () => {
-  await stopServing();
+const minutes = new Intl.NumberFormat("en", {
+  maximumFractionDigits: 1,
+  style: "unit",
+  unit: "minute",
+  unitDisplay: "narrow",
+});
+
+const runJob = async (runner: Runner) => {
+  const started = performance.now();
+  const took = () => minutes.format((performance.now() - started) / 60_000);
+  try {
+    await step(runner, "Install", ["install", "--frozen-lockfile"], BASE_ENV);
+    await JOB_RUNS[runner.job](runner);
+    return `✓ ${runner.job} (${took()})`;
+  } catch (error) {
+    return `✗ ${runner.job} (${took()}): ${error instanceof Error ? error.message : String(error)}`;
+  } finally {
+    await stopServing(runner);
+  }
+};
+
+const cleanUp = async (runners: Runner[]) => {
+  await Promise.all(runners.map(stopServing));
   if (!keep) {
     for (const database of created) {
       await admin.unsafe(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
     }
-    execFileSync("git", ["worktree", "remove", "--force", worktree], { cwd: ROOT_DIR });
+    for (const worktree of worktrees) {
+      execFileSync("git", ["worktree", "remove", "--force", worktree], { cwd: ROOT_DIR });
+    }
   }
   await admin.end();
 };
 
 const main = async () => {
-  if (await listening()) {
-    throw new Error(`Something already answers at ${origin}: set CI_LOCAL_PORT to a free port.`);
+  const runners = jobs.map(runnerFor);
+  for (const { origin } of runners) {
+    if (await listening(origin)) {
+      throw new Error(`Something already answers at ${origin}: set CI_LOCAL_PORT to a free port.`);
+    }
   }
   fs.mkdirSync(artifacts, { recursive: true });
-  execFileSync("git", ["worktree", "add", "--detach", worktree, "HEAD"], { cwd: ROOT_DIR });
   const head = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
     cwd: ROOT_DIR,
     encoding: "utf-8",
   }).trim();
-  console.log(`CI on ${head}, in ${worktree}; logs in ${artifacts}`);
-  const failed: string[] = [];
+  console.log(`CI on ${head}: ${jobs.join(", ")} at once; logs in ${artifacts}`);
+  let results: string[] = [];
   try {
-    step(jobs[0] ?? "ci", "Install", ["install", "--frozen-lockfile"], BASE_ENV);
-    if (jobs.some((job) => job !== "ci")) {
-      step(
-        jobs.at(-1) ?? "ci",
-        "Install Chromium",
-        ["-F", "@repo/web", "exec", "playwright", "install", "chromium"],
-        BASE_ENV,
-      );
+    for (const { worktree } of runners) {
+      execFileSync("git", ["worktree", "add", "--detach", worktree, head], { cwd: ROOT_DIR });
+      worktrees.push(worktree);
     }
-    for (const job of jobs) {
-      console.log(`\n${job}`);
-      try {
-        await JOB_RUNS[job]();
-        console.log(`  ✓ ${job}`);
-      } catch (error) {
-        if (!(error instanceof StepFailedError)) {
-          throw error;
-        }
-        failed.push(`${job}: ${error.message}`);
-        console.log(`  ✗ ${error.message}`);
-      } finally {
-        await stopServing();
-      }
-    }
+    results = await Promise.all(runners.map(runJob));
   } finally {
-    await cleanUp();
+    await cleanUp(runners);
   }
-  if (failed.length > 0) {
-    console.log(
-      `\nFailed (logs in ${artifacts}):\n${failed.map((line) => `  ${line}`).join("\n")}`,
-    );
+  console.log(`\n${results.join("\n")}`);
+  if (results.some((result) => result.startsWith("✗"))) {
+    console.log(`\nLogs in ${artifacts}`);
     process.exitCode = 1;
   } else {
-    console.log(`\nCI passed on ${head}: ${jobs.join(", ")}.`);
+    console.log(`\nCI passed on ${head}.`);
   }
 };
 
