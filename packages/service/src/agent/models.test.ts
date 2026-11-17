@@ -4,7 +4,6 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { AgentModel } from "@repo/contract/ai/ai-schema";
 import { ORPCError } from "@orpc/server";
 
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -19,12 +18,15 @@ import {
   workspaceModel,
 } from "./models";
 
-const SERVED: readonly AgentModel[] = [
+const LISTED = [
   { id: AGENT_MODEL, name: "Claude Opus 5.5", pricing: { input: 5, output: 25 }, searches: true },
   { id: "openai/gpt-5.5", name: "GPT-5.5", pricing: null, searches: true },
 ];
+const SERVED = LISTED.map((model) => ({ ...model, contextWindowTokens: 1_000_000 }));
 const catalog = () => Promise.resolve(SERVED);
 const noGateway = () => Promise.resolve(null);
+const failing = () => Promise.reject(new Error("The AI Gateway didn't list its models."));
+const withoutGpt = () => Promise.resolve(SERVED.slice(0, 1));
 
 const refusalOf = async (call: Promise<unknown>) => {
   try {
@@ -62,12 +64,12 @@ describe("the agents' model", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("unset, agents run the default", async () => {
-    assert.equal(await workspaceModel(fixture.organizationId), AGENT_MODEL);
+  test("unset, agents run the default, with eve's own window for it", async () => {
+    assert.equal(await workspaceModel(fixture.organizationId, catalog), AGENT_MODEL);
     assert.deepEqual(await listAgentModels(fixture.workspace, catalog), {
       defaultModel: AGENT_MODEL,
       model: null,
-      models: SERVED,
+      models: LISTED,
       unavailable: null,
     });
   });
@@ -89,19 +91,30 @@ describe("the agents' model", { skip: dbSuiteSkip }, () => {
       defaultModel: AGENT_MODEL,
       model: "openai/gpt-5.5",
     });
-    assert.equal(await workspaceModel(fixture.organizationId), "openai/gpt-5.5");
+    assert.deepEqual(await workspaceModel(fixture.organizationId, catalog), {
+      model: "openai/gpt-5.5",
+      modelContextWindowTokens: 1_000_000,
+    });
     const { model } = await listAgentModels(fixture.workspace, catalog);
     assert.equal(model, "openai/gpt-5.5");
 
     await setAgentModel(fixture.workspace, null, catalog);
-    assert.equal(await workspaceModel(fixture.organizationId), AGENT_MODEL);
+    assert.equal(await workspaceModel(fixture.organizationId, catalog), AGENT_MODEL);
+  });
+
+  test("a choice the listing can't size, now or any more, leaves the window to eve", async () => {
+    await setAgentModel(fixture.workspace, "openai/gpt-5.5", catalog);
+    assert.equal(await workspaceModel(fixture.organizationId, failing), "openai/gpt-5.5");
+    assert.equal(await workspaceModel(fixture.organizationId, noGateway), "openai/gpt-5.5");
+    assert.equal(await workspaceModel(fixture.organizationId, withoutGpt), "openai/gpt-5.5");
   });
 
   test("a model the gateway doesn't serve is refused, and the choice stays", async () => {
     await setAgentModel(fixture.workspace, "openai/gpt-5.5", catalog);
     const code = await refusalOf(setAgentModel(fixture.workspace, "acme/unknown", catalog));
     assert.equal(code, "BAD_REQUEST");
-    assert.equal(await workspaceModel(fixture.organizationId), "openai/gpt-5.5");
+    const { model } = await listAgentModels(fixture.workspace, catalog);
+    assert.equal(model, "openai/gpt-5.5");
   });
 
   test("a member can't choose it", async () => {
