@@ -188,11 +188,16 @@ export const markStarted = async (
   return current;
 };
 
-/** A thread whose eve session ended goes on in another, numbered after it. */
+/** A thread whose eve session ended, or grew old, goes on in another, numbered after it. */
 export const markRotated = async (row: AgentSessionRow, eveSessionId: string) => {
   const [rotated] = await db
     .update(agentSession)
-    .set({ eveSessionCostCents: 0, eveSessionId, eveSessionNumber: row.eveSessionNumber + 1 })
+    .set({
+      eveSessionCostCents: 0,
+      eveSessionId,
+      eveSessionNumber: row.eveSessionNumber + 1,
+      eveSessionStartedAt: sql`now()`,
+    })
     .where(
       and(
         eq(agentSession.id, row.id),

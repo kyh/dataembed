@@ -245,6 +245,10 @@ export const agentSession = pgTable.withRLS(
     eveSessionId: text("eve_session_id").unique(),
     /** Which of its eve sessions it runs now, or starts next: a thread's events order by it. */
     eveSessionNumber: integer("eve_session_number").default(1).notNull(),
+    /** When the eve session it runs now began: a thread's next one starts once it's a week old. */
+    eveSessionStartedAt: timestamp("eve_session_started_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
     kind: agentSessionKindEnum("kind").notNull(),
     objectId: uuid("object_id").references(() => crmObject.id, { onDelete: "set null" }),

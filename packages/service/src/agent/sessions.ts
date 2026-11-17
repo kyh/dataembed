@@ -1,5 +1,6 @@
 // A thread runs on one eve session at a time. When that one has ended (idle too long, or stranded
-// by an eve upgrade), its next message starts the next, its messages carried over (`eve-agent.ts`).
+// by an eve upgrade) or is a week old, its next message starts the next, its messages carried over
+// (`eve-agent.ts`).
 import type {
   AgentThread,
   SendThreadMessageInput,
@@ -14,7 +15,7 @@ import { conflict, notFound, preconditionFailed } from "../crm/errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { THREAD_BUDGET_CENTS } from "./budgets";
 import { launchSession } from "./launch";
-import type { AgentMessage, AgentPlatform } from "./platform";
+import type { AgentMessage } from "./platform";
 import { AgentPlatformError, agentPlatformClientError, isSessionEnded } from "./platform";
 import { retireSessions } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
@@ -25,6 +26,15 @@ import { threadEntityId } from "./thread-events";
 
 const MAX_TITLE_CHARS = 80;
 const MAX_THREADS_LISTED = 100;
+
+// eve records an eve session's events on the Vercel deployment that started it for as long as the
+// session lives, and Vercel deletes a production deployment 30 days on, once 20 newer exist: a
+// week's age plus eve's week of idle (`apps/web/agent/agent.ts`) keeps every session well inside.
+const EVE_SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Only between turns, so a running turn is never cut off: a message to it steers it. */
+const outlived = (row: AgentSessionRow) =>
+  row.status === "idle" && Date.now() - row.eveSessionStartedAt.getTime() >= EVE_SESSION_MAX_AGE_MS;
 
 const toThread = (row: AgentSessionRow): AgentThread => ({
   createdAt: row.createdAt.toISOString(),
@@ -99,16 +109,18 @@ export const startThread = async (
 /**
  * One message at a time starts a thread's next eve session: eve answers a repeated create with the
  * session it made, without that message. The lock is the transaction's own, so the new session's
- * hooks, writing the row, never wait on it.
+ * hooks, writing the row, never wait on it. The superseded one is ended after the response, which
+ * also ends its stream, so the relay moves on to the next (`relay.ts`).
  */
-const rotate = (platform: AgentPlatform, ended: AgentSessionRow, message: AgentMessage) =>
+const rotate = (runtime: AgentRuntime, superseded: AgentSessionRow, message: AgentMessage) =>
   db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${ended.id}))`);
-    const row = await tx.query.agentSession.findFirst({ where: { id: ended.id } });
+    const { platform } = runtime;
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${superseded.id}))`);
+    const row = await tx.query.agentSession.findFirst({ where: { id: superseded.id } });
     if (!row || row.deletedAt !== null) {
       throw notFound("No such thread.");
     }
-    if (row.eveSessionNumber !== ended.eveSessionNumber && row.eveSessionId !== null) {
+    if (row.eveSessionNumber !== superseded.eveSessionNumber && row.eveSessionId !== null) {
       const deliveryId = await platform.send(requireCaller(row), row.eveSessionId, message);
       return { deliveryId, row };
     }
@@ -118,13 +130,19 @@ const rotate = (platform: AgentPlatform, ended: AgentSessionRow, message: AgentM
     if (rotated === null) {
       throw notFound("No such thread.");
     }
+    const { eveSessionId } = row;
+    if (eveSessionId !== null) {
+      runtime.background(async () => {
+        await platform.end(requireCaller(row), eveSessionId);
+      }, `end the superseded eve session of thread ${row.id}`);
+    }
     return { deliveryId, row: rotated };
   });
 
-const deliver = async (platform: AgentPlatform, row: AgentSessionRow, message: AgentMessage) => {
-  if (row.eveSessionId !== null) {
+const deliver = async (runtime: AgentRuntime, row: AgentSessionRow, message: AgentMessage) => {
+  if (row.eveSessionId !== null && !outlived(row)) {
     try {
-      const deliveryId = await platform.send(requireCaller(row), row.eveSessionId, message);
+      const deliveryId = await runtime.platform.send(requireCaller(row), row.eveSessionId, message);
       return { deliveryId, row };
     } catch (error) {
       if (!isSessionEnded(error)) {
@@ -132,7 +150,7 @@ const deliver = async (platform: AgentPlatform, row: AgentSessionRow, message: A
       }
     }
   }
-  return rotate(platform, row, message);
+  return rotate(runtime, row, message);
 };
 
 export const sendThreadMessage = async (
@@ -140,7 +158,7 @@ export const sendThreadMessage = async (
   workspace: WorkspaceContext,
   input: SendThreadMessageInput,
 ): Promise<SentThreadMessage> => {
-  const { platform } = requireRuntime(runtime);
+  const live = requireRuntime(runtime);
   const row = await ownThread(workspace, input.thread);
   const pluginOff = await sessionPluginOff(row.organizationId, row.kind);
   if (pluginOff !== null) {
@@ -150,7 +168,7 @@ export const sendThreadMessage = async (
     throw conflict(THREAD_OUT_OF_BUDGET);
   }
   const delivered = await throwingPlatformFailures(() =>
-    deliver(platform, row, { pageContext: input.context, text: input.message }),
+    deliver(live, row, { pageContext: input.context, text: input.message }),
   );
   return toSent(delivered);
 };

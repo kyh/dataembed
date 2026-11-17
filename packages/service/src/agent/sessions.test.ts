@@ -223,6 +223,34 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     ]);
   });
 
+  test("a thread on a week-old eve session goes on in the next between turns, and the old one ends", async () => {
+    const row = await startedRow("First");
+    const weekOld = (status: "idle" | "running") =>
+      db
+        .update(agentSession)
+        .set({ eveSessionStartedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000), status })
+        .where(eq(agentSession.id, row.id));
+    await weekOld("running");
+    await sendThreadMessage(runtime, fixture.workspace, { message: "Second", thread: row.id });
+    const steered = await agentSessionRow(row.id);
+    assert.equal(steered?.eveSessionNumber, 1, "a running turn takes the message");
+
+    await weekOld("idle");
+    const third = await sendThreadMessage(runtime, fixture.workspace, {
+      message: "Third",
+      thread: row.id,
+    });
+    assert.match(third.messageId, /^2:/u);
+    const rotated = await agentSessionRow(row.id);
+    assert.equal(rotated?.eveSessionNumber, 2);
+    assert.ok(Date.now() - (rotated?.eveSessionStartedAt.getTime() ?? 0) < 60_000);
+    assert.equal(fake.session(row.eveSessionId).ended, false, "ended after the response");
+    await afterResponse();
+    assert.equal(fake.session(row.eveSessionId).ended, true);
+    const history = await historyText(row.id);
+    assert.deepEqual(history.slice(-2), ["person: Third", "agent: You said: Third"]);
+  });
+
   test("two messages racing to an ended eve session both reach the one next session", async () => {
     const row = await startedRow("First");
     await fake.expire(row.eveSessionId);
