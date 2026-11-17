@@ -102,6 +102,8 @@ pnpm dev              # start all
 pnpm dev:web          # web only
 pnpm build            # build all
 pnpm verify           # typecheck · lint · format · knip · test (the gate)
+pnpm ci:local         # CI's three jobs here, on a worktree of HEAD and throwaway databases
+pnpm deploy:check     # after a push to main: waits for Vercel, then probes production
 pnpm lint             # oxlint (ultracite presets, every rule an error)
 pnpm typecheck        # tsc (apps/web generates Next's route types first: next typegen)
 pnpm test             # node:test

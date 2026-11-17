@@ -88,6 +88,9 @@ calling work done, walk this list and say which entries applied.
 - **Then look at it.** `apps/web` is the only runtime surface. Start it and drive the flow with
   Playwright's Chromium; `pnpm -F @repo/web runtime:checks --only=<ids>` runs the checks that
   cover it. A change to a procedure agents call needs its step in the MCP e2e.
+- **Before a push to main**, commit and run `pnpm ci:local`: CI's three jobs on this machine, in a
+  worktree of HEAD on throwaway databases. A push to main deploys; `pnpm deploy:check` waits for
+  it and asks production whether it answers.
 - **Never call a real model.** Tests use the fake platform; `next dev` with
   `AGENT_MOCK_MODEL=true` runs eve's mock. `pnpm agent:smoke` is the owner's.
 - **Never** `pnpm db:push-remote` (it targets production), and never skip or weaken a test to get

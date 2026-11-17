@@ -340,6 +340,9 @@ importers:
       oxlint:
         specifier: ^1.93.0
         version: 1.93.0
+      postgres:
+        specifier: 'catalog:'
+        version: 3.4.9(patch_hash=88d5d5569f978bd4bd3c95d0edd0724c95141b629b1e1b409f431f048eab6727)
       tsx:
         specifier: 'catalog:'
         version: 4.23.15
@@ -352,6 +355,9 @@ importers:
       ultracite:
         specifier: 8.0.0
         version: 8.0.0(oxfmt@0.73.0)(oxlint@1.93.0)
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
 
   apps/web:
     dependencies:

@@ -21,7 +21,9 @@ pnpm verify           # typecheck · lint · format · knip · test
   `PageProps` errors in `apps/web/.cache/tsbuildinfo.json` that outlive typegen: delete the file.
 - **CI** (`.github/workflows/ci.yml`) adds a frozen-lockfile install, a schema push that a second
   must leave unchanged (`pnpm -F db push:check`) and `pnpm build`, which type-checks
-  `apps/web/scripts/**`.
+  `apps/web/scripts/**`. `pnpm ci:local` runs its three jobs here, step for step
+  (`scripts/ci-local.ts`, kept in step with the workflow): a fresh worktree of HEAD with no `.env`,
+  throwaway databases on the local Postgres, one port (`CI_LOCAL_PORT`, default 3100).
 
 Runtime: `apps/web` is the only runtime surface; drive it with Playwright's Chromium or
 `agent-browser`. Don't stop at typecheck: open the flow and look at it.
