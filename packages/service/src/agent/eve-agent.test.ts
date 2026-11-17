@@ -330,6 +330,39 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await threadHistory(retired, null), []);
   });
 
+  test("a thread whose eve session failed rests, unless it had moved on to the next", async () => {
+    const failed: Fact = {
+      data: { error: { code: "MODEL_SELECTION_FAILED", message: "No window" }, outcome: "failed" },
+      type: "session.ended",
+    };
+    const started: Fact = {
+      data: { cause: { deliveryId: "dlv_1" }, follows: null, turnId: "turn_1" },
+      type: "turn.started",
+    };
+    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
+    await recorded(thread, started);
+    await recorded(thread, failed, 4);
+    const rested = await agentSessionRow(thread);
+    assert.equal(rested?.status, "idle");
+    const history = await threadHistory(thread, null);
+    assert.deepEqual(history.at(-1)?.event, {
+      id: "1.4.0",
+      kind: "status",
+      status: "idle",
+      stopReason: "other",
+    });
+
+    const movedOn = await createAgentSession(fixture.organizationId, fixture.userId);
+    await recorded(movedOn, started);
+    await db
+      .update(agentSession)
+      .set({ eveSessionId: "sess_next" })
+      .where(eq(agentSession.id, movedOn));
+    await recorded(movedOn, failed, 4);
+    const running = await agentSessionRow(movedOn);
+    assert.equal(running?.status, "running");
+  });
+
   test("a thread's history reads in order, after a cursor", async () => {
     const thread = await createAgentSession(fixture.organizationId, fixture.userId);
     await archiveThreadEvents({ id: thread, organizationId: fixture.organizationId }, [

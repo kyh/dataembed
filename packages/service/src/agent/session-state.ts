@@ -257,9 +257,13 @@ export const applyEveTransition = async (
       return;
     }
     case "sessionEnded": {
-      // A thread's next message starts another.
       if (row.kind !== "thread") {
         await finish(runtime, row, row.cancelRequestedAt === null ? "gone" : "cancelled", known);
+        return;
+      }
+      // A thread's next message starts another. One it moved on from ends after the next began.
+      if (row.eveSessionId === null || row.eveSessionId === eveSessionId) {
+        await write(row, ["starting", "running"], { ...known, status: "idle" });
       }
       return;
     }

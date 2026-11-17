@@ -249,6 +249,12 @@ export const recordedThreadEvent = (
     case "turn.settled": {
       return { id, kind: "status", status: "idle", stopReason: stopReasonOf(fact) };
     }
+    case "session.ended": {
+      // A failure that ends the session settles no turn; the thread's next message starts another.
+      return fact.data.outcome === "failed"
+        ? { id, kind: "status", status: "idle", stopReason: "other" }
+        : null;
+    }
     case "model.retried": {
       return { id, kind: "error", message: fact.data.error.message, retrying: true };
     }

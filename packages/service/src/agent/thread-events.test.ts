@@ -290,6 +290,17 @@ describe("a thread's events as the panel sees them", () => {
     assert.deepEqual(turnSettled({ outcome: "failed" }), idle("retriesExhausted"));
     assert.deepEqual(
       shown({
+        data: {
+          error: { code: "MODEL_SELECTION_FAILED", message: "No window" },
+          outcome: "failed",
+        },
+        type: "session.ended",
+      }),
+      idle("other"),
+      "a failure that ends the session settles no turn",
+    );
+    assert.deepEqual(
+      shown({
         data: { attempt: 1, error: { code: "overloaded", message: "Overloaded" }, runId: "run_1" },
         type: "model.retried",
       }),
