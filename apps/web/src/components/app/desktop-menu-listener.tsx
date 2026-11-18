@@ -8,7 +8,8 @@ import { desktopBridge } from "@/lib/desktop-bridge";
 
 /**
  * The Mac app's menu. Settings… (⌘,) opens the settings of the workspace on screen, and does
- * nothing outside one. Renders nothing, and in a browser tab does nothing.
+ * nothing outside one; DesktopUpdates answers Check for Updates…. Renders nothing, and in a
+ * browser tab does nothing.
  */
 export const DesktopMenuListener = () => {
   const router = useRouter();
@@ -28,7 +29,10 @@ export const DesktopMenuListener = () => {
           if (workspace !== null) {
             router.push(settingsRootHref(workspace));
           }
-          return;
+          break;
+        }
+        case "check-for-updates": {
+          break;
         }
         default: {
           return action satisfies never;

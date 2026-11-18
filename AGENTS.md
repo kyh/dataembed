@@ -79,7 +79,7 @@ calling work done, walk this list and say which entries applied.
   is refused in place, and reaches the browser (or Mail) only as a new-window request, so an
   off-site link opens in a new tab. The web app reaches the shell only through
   `apps/web/src/lib/desktop-bridge.ts`, whose zod schema mirrors `UpdateState` in `updater.rs`,
-  with the `menu-action` and `update-state` events and three commands. Change both sides together,
+  with the `menu-action` and `update-state` events and four commands. Change both sides together,
   and never drop a shape a copy still installed speaks.
 - **Docs.** User docs in `apps/web/content/docs` (bump `modified`), and whatever here or in
   `docs/` the change makes untrue.

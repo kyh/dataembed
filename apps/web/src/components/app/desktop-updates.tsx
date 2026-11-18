@@ -9,6 +9,8 @@ import type { DesktopBridge, DesktopUpdateState } from "@/lib/desktop-bridge";
 import { siteConfig } from "@/lib/site-config";
 
 const UPDATE_TOAST = "desktop-update";
+// Its own: a not-available report dismisses the update toast, and can arrive after the answer.
+const UP_TO_DATE_TOAST = "desktop-up-to-date";
 
 type Command = () => Promise<DesktopUpdateState>;
 
@@ -82,23 +84,42 @@ const showUpdate = (bridge: DesktopBridge, state: DesktopUpdateState): void => {
   }
 };
 
+/** Check for Updates… in the app menu: the one check that answers when there's nothing new. */
+const checkAsked = async (bridge: DesktopBridge) => {
+  const state = await bridge.checkForUpdates();
+  if (state.status === "not-available") {
+    toast.success(`${siteConfig.name} is up to date`, { id: UP_TO_DATE_TOAST });
+    return;
+  }
+  showUpdate(bridge, state);
+};
+
 /**
- * The Mac app's updates. It checks as the page loads; the download and the restart each wait for
- * a click. Renders nothing, and in a browser tab does nothing.
+ * The Mac app's updates. The app checks as it launches, and each page shows what it found as it
+ * loads; Check for Updates… asks again. The download and the restart each wait for a click.
+ * Renders nothing, and in a browser tab does nothing.
  */
 export const DesktopUpdates = () => {
-  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the app's update-state events: its updater runs outside the page and reports each step through them
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the app's update-state and menu-action events: its updater and its menu run outside the page and report through them
   useEffect(() => {
     const bridge = desktopBridge();
     if (bridge === null) {
       return;
     }
-    const unsubscribe = bridge.onUpdateState((state) => showUpdate(bridge, state));
-    const check = async () => {
-      showUpdate(bridge, await bridge.checkForUpdates());
+    const unsubscribeState = bridge.onUpdateState((state) => showUpdate(bridge, state));
+    const unsubscribeMenu = bridge.onMenuAction((action) => {
+      if (action === "check-for-updates") {
+        void checkAsked(bridge);
+      }
+    });
+    const read = async () => {
+      showUpdate(bridge, await bridge.updateState());
     };
-    void check();
-    return unsubscribe;
+    void read();
+    return () => {
+      unsubscribeState();
+      unsubscribeMenu();
+    };
   }, []);
 
   return null;

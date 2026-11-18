@@ -20,13 +20,15 @@ const updateStateSchema = z.discriminatedUnion("status", [
 export type DesktopUpdateState = z.infer<typeof updateStateSchema>;
 
 /** What the app menu sends (apps/desktop/src-tauri/src/menu.rs). */
-const menuActionSchema = z.enum(["open-settings"]);
+const menuActionSchema = z.enum(["open-settings", "check-for-updates"]);
 
 type DesktopMenuAction = z.infer<typeof menuActionSchema>;
 
 export interface DesktopBridge {
   onMenuAction: (listener: (action: DesktopMenuAction) => void) => () => void;
   checkForUpdates: () => Promise<DesktopUpdateState>;
+  /** What the app's last check found, without asking its feed again. */
+  updateState: () => Promise<DesktopUpdateState>;
   downloadUpdate: () => Promise<DesktopUpdateState>;
   installUpdate: () => Promise<DesktopUpdateState>;
   onUpdateState: (listener: (state: DesktopUpdateState) => void) => () => void;
@@ -85,6 +87,7 @@ const tauriBridge: DesktopBridge = {
   installUpdate: async () => await ask("install_update"),
   onMenuAction: (listener) => subscribe("menu-action", menuActionSchema, listener),
   onUpdateState: (listener) => subscribe("update-state", updateStateSchema, listener),
+  updateState: async () => await ask("update_state"),
 };
 
 /** The Mac app, or null in a browser tab. */

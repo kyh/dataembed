@@ -1,5 +1,5 @@
 //! The Dataembed desktop shell: one window on the web app, the macOS menu, and the update flow the
-//! web app drives through three commands.
+//! web app drives through four commands.
 
 mod menu;
 mod navigation;
@@ -28,13 +28,20 @@ pub fn run() {
         .manage(updater::Updates::new(updates))
         .invoke_handler(tauri::generate_handler![
             updater::check_for_updates,
+            updater::update_state,
             updater::download_update,
             updater::install_update,
         ])
         .on_menu_event(|app, event| menu::on_event(app, &event))
-        .setup(|app| {
+        .setup(move |app| {
             menu::install(app.handle())?;
             window::create_main(app.handle())?;
+            if updates {
+                let app = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    updater::check(&app).await;
+                });
+            }
             Ok(())
         })
         .run(context);

@@ -7,6 +7,7 @@
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "allow-check-for-updates",
+    "allow-update-state",
     "allow-download-update",
     "allow-install-update"
   ]

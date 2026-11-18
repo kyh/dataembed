@@ -1,12 +1,12 @@
-//! The update flow, behind three commands and one event the shell owns. The web app is deployed
+//! The update flow, behind four commands and one event the shell owns. The web app is deployed
 //! apart from the installed shell, so it speaks this contract rather than the updater plugin's
-//! own API, and holds no plugin permission. Nothing moves without the user: the web app checks
-//! when a page loads, and the download and the restart each wait for a click.
+//! own API, and holds no plugin permission. The shell checks once as it launches and again when
+//! the person asks; the download and the restart each wait for a click.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// The event the web app listens for (`apps/web/src/lib/desktop-bridge.ts`).
@@ -67,7 +67,7 @@ impl Updates {
     }
 }
 
-pub fn announce<R: Runtime>(app: &AppHandle<R>, state: &UpdateState) {
+fn announce<R: Runtime>(app: &AppHandle<R>, state: &UpdateState) {
     if let Err(error) = app.emit(UPDATE_STATE_EVENT, state) {
         eprintln!("[desktop] could not send the update state: {error}");
     }
@@ -202,6 +202,17 @@ pub fn install<R: Runtime>(app: AppHandle<R>) -> UpdateState {
         }
     });
     state
+}
+
+/// What the last check found, or where the update is now, without asking the feed: a page reads it
+/// as it loads, however often that is.
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "a command's arguments are owned: Tauri builds each one from the request"
+)]
+pub fn update_state(updates: State<'_, Updates>) -> UpdateState {
+    updates.lock().state.clone()
 }
 
 #[tauri::command]

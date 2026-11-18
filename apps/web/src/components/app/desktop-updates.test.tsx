@@ -59,6 +59,11 @@ const report = (state: Record<string, string | number>) =>
     void emit("update-state", state);
   });
 
+const choose = (action: string) =>
+  settled(() => {
+    void emit("menu-action", action);
+  });
+
 describe("the Mac app's updates", () => {
   test("in a browser tab, ask nothing and show nothing", async (t) => {
     const page = await openPage(t, "tab", () => AVAILABLE);
@@ -74,10 +79,10 @@ describe("the Mac app's updates", () => {
     );
 
     await settledUntil(() => page.offers("Download"));
-    assert.deepEqual(page.sent, ["check_for_updates"]);
+    assert.deepEqual(page.sent, ["update_state"], "the page reads the app's check, never its own");
 
     await click(page.offered("Download"));
-    assert.deepEqual(page.sent, ["check_for_updates", "download_update"]);
+    assert.deepEqual(page.sent, ["update_state", "download_update"]);
     assert.equal(page.toasts(), 1);
 
     await report({ downloadPercent: 40, status: "downloading" });
@@ -100,6 +105,31 @@ describe("the Mac app's updates", () => {
 
     await report({ status: "not-available" });
     await settledUntil(() => page.toasts() === 0);
+  });
+
+  test("Check for Updates… says when there's nothing new, and shows an update under way", async (t) => {
+    let checked: DesktopUpdateState = { status: "not-available" };
+    const page = await openPage(t, "app", (command) =>
+      command === "check_for_updates" ? checked : { status: "not-available" },
+    );
+    await settledUntil(() => page.sent.length > 0);
+    assert.equal(page.toasts(), 0, "a page load says nothing when there's nothing new");
+
+    await choose("open-settings");
+    assert.deepEqual(page.sent, ["update_state"]);
+
+    await choose("check-for-updates");
+    await settledUntil(() => page.text().includes("Dataembed is up to date"));
+    assert.deepEqual(page.sent, ["update_state", "check_for_updates"]);
+    await report({ status: "not-available" });
+    assert.ok(
+      page.text().includes("Dataembed is up to date"),
+      "the app's report leaves the answer",
+    );
+
+    checked = { downloadPercent: 60, status: "downloading" };
+    await choose("check-for-updates");
+    await settledUntil(() => page.progress() === "60");
   });
 
   test("a command the app refuses shows as a failed update", async (t) => {
