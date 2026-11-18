@@ -19,6 +19,7 @@ import { procedureNameOf } from "./procedure-path";
 const toolNamed = (name: string) => {
   const tool = agentToolNamed(name);
   assert.ok(tool, name);
+
   return tool;
 };
 
@@ -34,14 +35,17 @@ describe("agent catalog", () => {
       assert.equal(agentToolNamed(tool.name), tool);
       assert.equal(agentToolAt(procedureNameOf(tool.path)), tool, tool.name);
     }
+
     for (const operation of excludedOperations()) {
       assert.equal(agentToolAt(procedureNameOf(operation.path)), undefined);
     }
+
     assert.equal(agentToolAt("records_list"), undefined);
   });
 
   test("no subject field is ever a secret", () => {
     const subjects: ReadonlySet<string> = new Set(SUBJECT_FIELDS);
+
     for (const tool of agentCatalog()) {
       for (const path of tool.writeOnly) {
         assert.equal(subjects.has(path), false, `${tool.name}: ${path}`);
@@ -77,6 +81,7 @@ describe("agent catalog", () => {
       },
       name: "Production",
     });
+
     assert.deepEqual(shown, {
       connection: {
         host: "db.example.com",

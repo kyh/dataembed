@@ -21,7 +21,6 @@ import { frameConnection } from "./frame-bridge-host";
 const INITIAL_HEIGHT = 160;
 const MAX_HEIGHT = 2000;
 
-/** The app's theme variables a frame gets, so it can look like the app in light and dark. */
 const THEME_TOKENS = [
   "background",
   "foreground",
@@ -46,20 +45,23 @@ export const themeTokensOf = (style: Pick<CSSStyleDeclaration, "getPropertyValue
   Object.fromEntries(
     THEME_TOKENS.flatMap((name) => {
       const value = style.getPropertyValue(`--${name}`).trim();
+
       return value === "" ? [] : [[name, value]];
     }),
   );
 
-const contextMessageOf = (context: SpecContext | null): FrameContextMessage => ({
-  context: { ...context },
-  themeTokens: themeTokensOf(getComputedStyle(document.documentElement)),
-  type: "context",
-});
+const contextMessageOf = (context: SpecContext | null) =>
+  ({
+    context: { ...context },
+    themeTokens: themeTokensOf(getComputedStyle(document.documentElement)),
+    type: "context",
+  }) satisfies FrameContextMessage;
 
-const hrefOf = (workspace: string, to: FrameNavigateTarget): `/${string}` => {
+const hrefOf = (workspace: string, to: FrameNavigateTarget) => {
   if ("recordId" in to) {
     return recordHref(workspace, to.object, to.recordId);
   }
+
   return to.view === undefined
     ? objectHref(workspace, to.object)
     : viewHref(workspace, to.object, to.view);
@@ -67,13 +69,12 @@ const hrefOf = (workspace: string, to: FrameNavigateTarget): `/${string}` => {
 
 const clampHeight = (height: number) => Math.min(Math.ceil(height), MAX_HEIGHT);
 
-/** A call as the viewer reads it: "Update a record: deals · 7". */
 const callShown = (call: string, input: JsonObject) => {
   const tool = agentToolAt(call);
+
   return tool === undefined ? call : callTitle(tool, input);
 };
 
-/** False too when another dialog takes this one's place, or `signal` aborts. */
 const confirmWrite = async (
   title: string,
   call: string,
@@ -83,13 +84,16 @@ const confirmWrite = async (
   if (signal.aborted) {
     return false;
   }
+
   const dialog = alertDialog.open(`Let ${title} make this change?`, {
     action: { label: "Allow", variant: "destructive" },
     description: `${callShown(call, input)}. It may overwrite what's stored; undo it from the activity log.`,
   });
+
   signal.addEventListener("abort", dialog.close, { once: true });
   const outcome = await dialog.outcome;
   signal.removeEventListener("abort", dialog.close);
+
   return outcome === "confirmed";
 };
 
@@ -108,7 +112,6 @@ const FrameDocument = ({
   const queryClient = useQueryClient();
   const [height, setHeight] = useState(INITIAL_HEIGHT);
   const [stopped, setStopped] = useState(false);
-  // Fixed for the mount: a change of html, calls or workspace remounts this (FramePanel's key).
   const declared = useRef(calls);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   // oxlint-disable-next-line react/hook-use-state -- made once for the document's life: nothing sets it
@@ -120,14 +123,11 @@ const FrameDocument = ({
   const confirm = useEffectEvent((call: string, input: JsonObject, signal: AbortSignal) =>
     confirmWrite(title, call, input, signal),
   );
+
   const contextMessage = useEffectEvent(() => contextMessageOf(context));
 
-  // A server-rendered iframe could connect before the bridge listens, or load before hydration
-  // attaches `onLoad`: the iframe exists only in the browser.
   const hydrated = useIsHydrated();
 
-  // The iframe's own handler, which hiding the page (Suspense, an Activity) never detaches: an
-  // effect's listener would miss the frame navigating while hidden.
   const onLoad = (event: SyntheticEvent<HTMLIFrameElement>) => {
     if (connection.loaded(event.currentTarget.contentWindow) === "navigated") {
       console.warn(`[plugins] ${title}'s frame loaded another page, so it was stopped`);
@@ -142,6 +142,7 @@ const FrameDocument = ({
     send();
     const theme = new MutationObserver(send);
     theme.observe(document.documentElement, { attributeFilter: ["class", "style"] });
+
     return () => theme.disconnect();
   }, [connection, object, recordId]);
 
@@ -158,8 +159,6 @@ const FrameDocument = ({
         queryClient,
         resize: (next) => setHeight(clampHeight(next)),
         toast: (message, tone) => toast[tone](message),
-        // A click or key press in the frame activates the page too; focus alone doesn't, and a
-        // frame can focus itself.
         viewerActing: () =>
           navigator.userActivation.isActive && document.activeElement === iframeRef.current,
         workspace: host.slug,
@@ -174,9 +173,11 @@ const FrameDocument = ({
       </output>
     );
   }
+
   if (!hydrated) {
     return <div className="w-full" style={{ height }} />;
   }
+
   return (
     <iframe
       ref={iframeRef}
@@ -206,10 +207,9 @@ export const FramePanel = ({
   context: SpecContext | null;
   title: string;
 }) => {
-  // The document, the calls it may make and the workspace they run in go together: a change to
-  // any loads it anew. Made once per body, not per render: the document may be 256 KB.
   const { slug } = useHost();
   const { calls, html } = body;
   const frameKey = useMemo(() => JSON.stringify([slug, html, calls]), [calls, html, slug]);
+
   return <FrameDocument key={frameKey} calls={calls} context={context} html={html} title={title} />;
 };

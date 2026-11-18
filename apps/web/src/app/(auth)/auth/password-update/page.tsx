@@ -9,9 +9,9 @@ export const metadata: Metadata = {
   title: "Update Password",
 };
 
-// The reset token is URL data, so the form streams in behind Suspense.
 const Form = async ({ searchParams }: Pick<PageProps<"/auth/password-update">, "searchParams">) => {
   const { token: rawToken } = await searchParams;
+
   return <UpdatePasswordForm token={firstSearchParam(rawToken)} />;
 };
 

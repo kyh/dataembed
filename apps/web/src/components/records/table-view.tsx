@@ -38,7 +38,6 @@ import { YoursMarker } from "./view-toolbar";
 
 const MAX_PASTE_ROWS = 50;
 
-/** The grid's one row add, held while the new record's dialog is open: `answer` ends it. */
 interface RecordAsk {
   answer: (added: RowAddResult | null) => void;
 }
@@ -71,6 +70,7 @@ export const TableView = ({
   const listQuery = { ...query, object: object.id };
   const list = useRecordList(listQuery, object);
   const references = useReferenceLabels(list.referenceLabels);
+
   const {
     cancel: handleCancelExport,
     progress: exportProgress,
@@ -83,20 +83,22 @@ export const TableView = ({
   );
 
   const createRecord = list.create;
-  // The grid adds a row, then edits it: a blank one, unless the table takes none without some
-  // fields, which a dialog asks for first (and no paste adds rows).
   const canAdd = object.writeAccess.insert.allowed && object.writeAccess.update.allowed;
   const toAsk = fieldsToAskOnCreate(attributesById.values());
   const [asking, setAsking] = useState<RecordAsk | null>(null);
+
   const focusColumnId =
     object.labelAttributeId ??
     [...attributesById.values()].find((attribute) => attribute.writable.update)?.id;
+
   const addRecord = async (values: Record<string, JsonValue>) => {
     const {
       records: [record],
     } = await createRecord({ at: "top", records: [{ values }] });
+
     return record ? { columnId: focusColumnId, rowId: record.id } : null;
   };
+
   const addOne =
     toAsk.length === 0
       ? () => addRecord({})
@@ -105,13 +107,15 @@ export const TableView = ({
           new Promise<RowAddResult | null>((resolve) => {
             setAsking({ answer: resolve });
           });
+
   const answer = (added: RowAddResult | null) => {
     asking?.answer(added);
     setAsking(null);
   };
 
-  const deleteRecords = async (recordIds: string[]): Promise<RowsDeleteOutcome> => {
+  const deleteRecords = async (recordIds: string[]) => {
     const { description, title } = deleteRecordsPrompt(object, recordIds.length);
+
     const dialog = alertDialog.open(title, {
       action: {
         label: "Delete",
@@ -122,7 +126,10 @@ export const TableView = ({
       },
       description,
     });
-    return (await dialog.outcome) === "confirmed" ? "deleted" : "kept";
+
+    return (
+      (await dialog.outcome) === "confirmed" ? "deleted" : "kept"
+    ) satisfies RowsDeleteOutcome;
   };
 
   const grid = useDataGrid<RecordRow>({
@@ -134,6 +141,7 @@ export const TableView = ({
     onCellsUpdate: (cells) => {
       const { unreadable, updates } = groupCellUpdates(cells, attributesById);
       const [first] = unreadable;
+
       if (first) {
         const { name } = first.expected;
         toast.error(
@@ -143,6 +151,7 @@ export const TableView = ({
           { description: first.expected.example },
         );
       }
+
       if (updates.length > 0) {
         list.updateMany(updates);
       }
@@ -156,6 +165,7 @@ export const TableView = ({
               at: "end",
               records: Array.from({ length: count }, () => ({ values: {} })),
             });
+
             return records.map((record) => record.id);
           }
         : undefined,
@@ -171,8 +181,6 @@ export const TableView = ({
   const selectedRowIds = useSelectedRowIds(grid.table);
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: mirrors the records checked in the grid (read from its store above) into the page's state through `onSelectionChange`; the grid has no selection callback to call it from
   useEffect(() => onSelectionChange(selectedRowIds), [onSelectionChange, selectedRowIds]);
-  // Keyed on content: `query` is rebuilt on every view-config edit, and a column resize mustn't
-  // uncheck rows.
   const listKey = JSON.stringify([query.filter, query.search, query.sorts]);
   const selectedForListKey = useRef(listKey);
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- resets the grid's own store, where records are checked, when the filter, search or sorts change, since they list other records; a `key` would remount the grid, its scroll and focus with it
@@ -225,6 +233,7 @@ export const TableView = ({
               format,
               getDisplayColumns(grid.table).flatMap((column) => {
                 const attribute = attributesById.get(column.id);
+
                 return attribute ? [attribute] : [];
               }),
             )

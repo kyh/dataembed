@@ -1,4 +1,4 @@
-import { buttonNamed, mount, settled, settledUntil, typeInto } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil, typeInto } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -12,7 +12,7 @@ import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";
-import { TestRouter } from "@/testing/app-router";
+import { TestRouter } from "@/test/app-router";
 
 import { ObjectSettings } from "./object-settings";
 
@@ -24,6 +24,7 @@ const DEALS = makeObject({
   labelSingular: "Deal",
   slug: "deals",
 });
+
 const ATTRIBUTES = [makeAttribute({ slug: "name" })];
 
 const ADMIN: WorkspaceSummary = {
@@ -36,32 +37,33 @@ const ADMIN: WorkspaceSummary = {
 
 const SAVED: CrmObject = { ...DEALS, description: "Every open opportunity" };
 
-/** What the page reads of the object: itself, and the list its name is checked against. */
 const readsOf = (object: CrmObject) => ({
   get: { attributes: ATTRIBUTES, object, views: [] },
   list: { objects: [{ ...object, visibleFieldCount: ATTRIBUTES.length }], syncing: false },
 });
 
-/**
- * A server that stores a save as `SAVED`, then answers the reads its `invalidates` names or fails
- * them. Returns the path of each call, and adds each save's body to `saves`.
- */
 const stubServer = (t: TestContext, reads: "answered" | "failed", saves: unknown[] = []) => {
   const sent: string[] = [];
+
   const answers = new Map<string, object>([
     ["/api/orpc/objects/update", { activityIds: [], object: SAVED }],
   ]);
+
   if (reads === "answered") {
     answers.set("/api/orpc/objects/get", readsOf(SAVED).get);
     answers.set("/api/orpc/objects/list", readsOf(SAVED).list);
   }
+
   t.mock.method(globalThis, "fetch", (url: string, init?: RequestInit) => {
     const { pathname } = new URL(url);
     sent.push(pathname);
+
     if (pathname === "/api/orpc/objects/update") {
       saves.push(JSON.parse(String(init?.body)));
     }
+
     const answer = answers.get(pathname);
+
     return Promise.resolve(
       answer === undefined
         ? Response.json(
@@ -71,17 +73,17 @@ const stubServer = (t: TestContext, reads: "answered" | "failed", saves: unknown
         : Response.json({ json: answer }),
     );
   });
+
   return sent;
 };
 
-/** The settings page of Deals, and `read`: the page reading the object again, as it then is. */
 const mountSettings = async (t: TestContext) => {
   const queryClient = createQueryClient();
-  // No garbage-collection timer is left to keep the test process alive.
   queryClient.setDefaultOptions({
     ...queryClient.getDefaultOptions(),
     mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
   });
+
   const read = (object: CrmObject) => {
     const { get, list } = readsOf(object);
     queryClient.setQueryData(orpc.objects.list.queryKey({ input: { workspace } }), list);
@@ -90,8 +92,10 @@ const mountSettings = async (t: TestContext) => {
       get,
     );
   };
+
   queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), ADMIN);
   read(DEALS);
+
   const page = await mount(
     <QueryClientProvider client={queryClient}>
       <WorkspaceSlug value={workspace}>
@@ -103,24 +107,28 @@ const mountSettings = async (t: TestContext) => {
       </WorkspaceSlug>
     </QueryClientProvider>,
   );
-  // A form submits only while it's in the document.
+
   document.body.append(page.container);
   t.after(async () => {
     await page.unmount();
     page.container.remove();
     queryClient.clear();
   });
-  /** Queried at each use: a form mounted afresh has new inputs. */
+
   const description = () => {
     const input = page.container.querySelector('input[name="description"]');
     assert.ok(input instanceof HTMLInputElement, "the description input");
+
     return input;
   };
+
   const save = () => {
     const button = buttonNamed("Save changes", page.container);
     assert.ok(button, "the Save changes button");
+
     return button;
   };
+
   return {
     description,
     queryClient,
@@ -134,7 +142,6 @@ describe("an object's settings", () => {
     const { description, read } = await mountSettings(t);
     await settled(() => typeInto(description(), "Every open opportunity"));
 
-    // Someone hid the table, and a sync counted its rows again.
     await read({ ...DEALS, approxRows: 120, isHidden: true });
     assert.equal(description().value, "Every open opportunity");
   });
@@ -167,7 +174,6 @@ describe("an object's settings", () => {
     await settled(() => save().click());
     await settledUntil(() => sent.includes("/api/orpc/objects/get"));
     await settledUntil(() => queryClient.isMutating() === 0);
-    // Reaching for the toast's Undo leaves the input.
     await settled(() => {
       description().focus();
       description().blur();

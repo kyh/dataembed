@@ -35,13 +35,16 @@ export const nextViewSave = (stored: ViewConfig, draft: ViewConfig, type: string
   const savable = savableConfig(draft);
   const config = sharedConfigChanges(stored, savable);
   const options = optionChanges(stored, savable, type);
+
   if (Object.keys(config).length === 0 && Object.keys(options).length === 0) {
     return null;
   }
+
   const save: ViewSave = {
     ...(Object.keys(config).length > 0 && { config }),
     ...(Object.keys(options).length > 0 && { options }),
   };
+
   return save;
 };
 
@@ -59,10 +62,6 @@ export type ViewSaveStatus =
 
 export type ViewSaveOutcome = "failed" | "saved";
 
-/**
- * `held` is the page's read of the view, kept until no change or save is under way. `after` is what
- * follows the save in flight: nothing newer, a newer change on its timer, or a flush asked for.
- */
 type Phase =
   | { kind: "saved" }
   | { held: ViewConfig | null; kind: "waiting" }
@@ -84,28 +83,32 @@ const RETRYING: ViewSaveStatus = { kind: "retrying" };
 
 const asIs = (config: ViewConfig) => config;
 
-const statusOf = (phase: Phase): ViewSaveStatus => {
+const statusOf = (phase: Phase) => {
   switch (phase.kind) {
     case "saved": {
       return SAVED;
     }
+
     case "waiting": {
       return PENDING;
     }
+
     case "saving": {
       return phase.retrying ? RETRYING : PENDING;
     }
+
     case "failed": {
-      return { kind: "failed", reason: phase.reason };
+      return { kind: "failed", reason: phase.reason } satisfies ViewSaveStatus;
     }
+
     default: {
       return phase satisfies never;
     }
   }
 };
 
-const outcomeOf = (result: SaveResult): ViewSaveOutcome =>
-  result.kind === "stored" ? "saved" : "failed";
+const outcomeOf = (result: SaveResult) =>
+  (result.kind === "stored" ? "saved" : "failed") satisfies ViewSaveOutcome;
 
 interface ViewEditsOptions {
   delayMs: number;
@@ -128,6 +131,7 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
     draft: saved,
     status: SAVED,
   });
+
   let known = saved;
   let prepare = asIs;
   let phase: Phase = { kind: "saved" };
@@ -141,37 +145,43 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
   const enter = (next: Phase) => {
     phase = next;
     const shown = statusOf(next);
+
     if (shown.kind !== state.get().status.kind || shown.kind === "failed") {
       state.setState((current) => ({ ...current, status: shown }));
     }
   };
 
-  /** Takes what changed since `known` into the draft, which keeps the rest. */
   const absorb = (now: ViewConfig) => {
     const parts = sharedConfigChanges(known, now);
     const options = changesOptions(known, now, type);
     known = now;
+
     if (options || Object.keys(parts).length > 0) {
       show({ ...draft(), ...parts, options: options ? now.options : draft().options });
     }
+
     if (phase.kind === "failed" && nextViewSave(known, prepare(draft()), type) === null) {
       enter({ kind: "saved" });
     }
   };
 
-  /** Sends what the draft hasn't saved, again for a flush asked for meanwhile, then settles. */
-  const drain = async (held: ViewConfig | null, retrying: boolean): Promise<ViewSaveOutcome> => {
+  const drain = async (held: ViewConfig | null, retrying: boolean) => {
     const next = prepare(draft());
     const save = nextViewSave(known, next, type);
+
     if (save === null) {
       enter({ kind: "saved" });
+
       if (held !== null) {
         absorb(held);
       }
-      return "saved";
+
+      return "saved" satisfies ViewSaveOutcome;
     }
+
     enter({ after: "settle", held, kind: "saving", retrying });
     let result: SaveResult;
+
     try {
       result = { answer: await send(save), kind: "stored", sent: savableConfig(next) };
     } catch (error) {
@@ -180,60 +190,77 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
         reason: error instanceof Error ? error.message : "The view couldn't be saved.",
       };
     }
-    // Only this save leaves "saving"; the check narrows `phase` again after the await.
+
     if (phase.kind !== "saving") {
       return outcomeOf(result);
     }
+
     let echo = phase.held;
+
     if (result.kind === "stored") {
       known = result.sent;
       echo = result.answer;
     }
+
     switch (phase.after) {
       case "save": {
         return drain(echo, false);
       }
+
       case "wait": {
         enter({ held: echo, kind: "waiting" });
+
         return outcomeOf(result);
       }
+
       case "settle": {
         enter(result.kind === "stored" ? { kind: "saved" } : result);
+
         if (echo !== null) {
           absorb(echo);
         }
+
         return outcomeOf(result);
       }
+
       default: {
         return phase.after satisfies never;
       }
     }
   };
 
-  /** A refusal goes again only when `retryRefused`: leaving doesn't repeat one already shown. */
-  const settle = (retryRefused: boolean): Promise<ViewSaveOutcome> => {
+  const settle: (retryRefused: boolean) => Promise<ViewSaveOutcome> = (retryRefused: boolean) => {
     clearTimeout(timer);
+
     switch (phase.kind) {
       case "saved": {
         return Promise.resolve("saved");
       }
+
       case "waiting": {
         draining = drain(phase.held, false);
+
         return draining;
       }
+
       case "saving": {
         if (phase.after === "wait") {
           enter({ ...phase, after: "save" });
         }
+
         return draining;
       }
+
       case "failed": {
         if (!retryRefused) {
           return Promise.resolve("failed");
         }
+
         draining = drain(null, true);
+
         return draining;
       }
+
       default: {
         return phase satisfies never;
       }
@@ -247,13 +274,13 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
       show(edit(draft()));
       clearTimeout(timer);
       timer = setTimeout(flush, delayMs);
+
       if (phase.kind === "saved" || phase.kind === "failed") {
         enter({ held: null, kind: "waiting" });
       } else if (phase.kind === "saving" && phase.after === "settle") {
         enter({ ...phase, after: "wait" });
       }
     },
-    /** Only a refused save is dropped: anything else is still on its way. */
     discard: () => {
       if (phase.kind === "failed") {
         show(known);
@@ -286,8 +313,8 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
  */
 export const useViewLayer = (view: View, attributes: readonly Attribute[]) => {
   const workspace = useWorkspaceSlug();
-  // A mutation, so its invalidations apply: a save resolves once the object's views were read again.
   const { mutateAsync: saveView } = useMutation(orpc.views.update.mutationOptions());
+
   // oxlint-disable-next-line react/hook-use-state -- made once for the view's life: nothing sets it
   const [store] = useState(() =>
     createViewEdits({
@@ -300,11 +327,13 @@ export const useViewLayer = (view: View, attributes: readonly Attribute[]) => {
           view: view.id,
           workspace,
         });
+
         return answer.view.config;
       },
       type: view.type,
     }),
   );
+
   const draft = useSelector(store.state, (state) => state.draft);
   const saveStatus = useSelector(store.state, (state) => state.status);
   const config = useMemo(() => sanitizeDraft(draft, attributes, viewTypeOf), [attributes, draft]);

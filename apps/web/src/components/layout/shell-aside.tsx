@@ -15,14 +15,13 @@ import { useSurfaceLayout } from "./layout-editor";
 
 export const asideOccupantOf = (layout: Layout) => {
   const slot = layout.slots.find((candidate) => candidate.slot === "shell.aside");
+
   return slot?.sections.find((section) => section.id === slot.occupant) ?? null;
 };
 
-/** Hidden below `md` by CSS, not by `isDesktop`: the server renders as desktop, phones too. */
 const DOCK =
   "hidden w-[22rem] shrink-0 flex-col border-l border-sidebar-border md:flex lg:w-[26rem]";
 
-/** Docked, it's marked `data-side-panel`, whose keys edit mode's Escape leaves alone. */
 const AsideOccupant = ({
   aside: { isDesktop, open, openMobile, setOpen, setOpenMobile, toggle },
 }: {
@@ -31,9 +30,11 @@ const AsideOccupant = ({
   const layout = useSurfaceLayout({ surface: "shell" });
   const occupant = asideOccupantOf(layout);
   useHotkey(SHORTCUTS.sidePanel, toggle, { enabled: occupant !== null });
+
   if (!occupant) {
     return null;
   }
+
   const close = () => {
     if (isDesktop) {
       setOpen(false);
@@ -41,7 +42,9 @@ const AsideOccupant = ({
       setOpenMobile(false);
     }
   };
+
   const panel = appRegistry.panel(occupant.id);
+
   const content = panel ? (
     <ContributionBoundary id={occupant.id} title={occupant.title}>
       <panel.Component context={{ close }} options={occupant.options} />
@@ -49,6 +52,7 @@ const AsideOccupant = ({
   ) : (
     <UnknownContribution title={occupant.title} />
   );
+
   if (isDesktop) {
     return open ? (
       <aside aria-label={occupant.title} data-side-panel="" className={DOCK}>
@@ -56,6 +60,7 @@ const AsideOccupant = ({
       </aside>
     ) : null;
   }
+
   return (
     <Sheet open={openMobile} onOpenChange={setOpenMobile}>
       <SheetContent
@@ -76,9 +81,11 @@ const AsideOccupant = ({
  */
 export const ShellAside = () => {
   const aside = useAside();
+
   if (!aside) {
     return null;
   }
+
   return (
     <Suspense fallback={aside.open ? <div aria-hidden className={DOCK} /> : null}>
       <AsideOccupant aside={aside} />

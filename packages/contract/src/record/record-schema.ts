@@ -12,7 +12,6 @@ import {
 } from "../crm/value-schema";
 import { crmObjectSchema } from "../object/object-schema";
 
-/** The object's label field is always returned. */
 const attributeIds = z
   .array(attributeRefSchema)
   .max(500)
@@ -66,6 +65,7 @@ export const listRecordsInput = z.object({
     .describe('IANA time zone date filters are read in, e.g. "Europe/Berlin" (default UTC)'),
   viewId: z.uuid().optional(),
 });
+
 export type ListRecordsInput = z.infer<typeof listRecordsInput>;
 
 export const recordRefInput = z.object({ object: objectRefSchema, recordId: recordIdSchema });
@@ -85,7 +85,6 @@ export const createRecordsInput = z.object({
     .describe("The records to create, all or none"),
 });
 
-/** No actor: the change's is its writer, so a caller can't name another. */
 const provenanceInput = z
   .record(attributeRefSchema, provenanceSchema.omit({ actor: true }))
   .refine((provenance) => Object.keys(provenance).length <= 500, "At most 500 at once")
@@ -129,13 +128,14 @@ export const searchRecordsInput = z.object({
 
 /** Labels of referenced records: target object id → record id → label. */
 export const referenceLabelsSchema = z.record(z.string(), z.record(z.string(), z.string()));
+
 export type ReferenceLabels = z.infer<typeof referenceLabelsSchema>;
 
-/** `estimate`: unfiltered, from table statistics; `at_least`: counting stopped at `count`. */
 const recordTotalSchema = z.object({
   count: z.number(),
   kind: z.enum(["exact", "estimate", "at_least"]),
 });
+
 export type RecordTotal = z.infer<typeof recordTotalSchema>;
 
 export const recordPageSchema = z.object({
@@ -145,9 +145,10 @@ export const recordPageSchema = z.object({
   /** First page only; null on the pages a cursor continues. */
   total: recordTotalSchema.nullable(),
 });
+
 export type RecordPage = z.infer<typeof recordPageSchema>;
 
-export const withTotal = (page: RecordPage, delta: number): RecordPage => ({
+export const withTotal = (page: RecordPage, delta: number) => ({
   ...page,
   total:
     page.total === null ? null : { ...page.total, count: Math.max(0, page.total.count + delta) },
@@ -160,6 +161,7 @@ export const relatedRecordsSchema = z.object({
   rows: z.array(recordRowSchema),
   total: recordTotalSchema,
 });
+
 export type RelatedRecords = z.infer<typeof relatedRecordsSchema>;
 
 /** `object`: the slug of the object the record is in. */
@@ -168,13 +170,15 @@ export const recordSearchResultSchema = z.object({
   label: z.string(),
   object: z.string(),
 });
+
 export type RecordSearchResult = z.infer<typeof recordSearchResultSchema>;
 
 /** A reference's value as the record id `ReferenceLabels` keys it by; null when empty. */
-export const referenceIdOf = (value: JsonValue | undefined): string | null => {
+export const referenceIdOf = (value: JsonValue | undefined) => {
   if (value === undefined || value === null || value === "") {
     return null;
   }
+
   return Array.isArray(value) || isJsonObject(value) ? JSON.stringify(value) : String(value);
 };
 
@@ -182,17 +186,17 @@ export const referenceLabelOf = (
   labels: ReferenceLabels,
   targetObjectId: string,
   recordId: string,
-): string => labels[targetObjectId]?.[recordId] ?? recordId;
+) => labels[targetObjectId]?.[recordId] ?? recordId;
 
 /** Every page's labels in one map: a later page's label for a record wins. */
-export const mergeReferenceLabels = (
-  pages: readonly Pick<RecordPage, "referenceLabels">[],
-): ReferenceLabels => {
+export const mergeReferenceLabels = (pages: readonly Pick<RecordPage, "referenceLabels">[]) => {
   const merged: ReferenceLabels = {};
+
   for (const page of pages) {
     for (const [objectId, labels] of Object.entries(page.referenceLabels)) {
       merged[objectId] = { ...merged[objectId], ...labels };
     }
   }
+
   return merged;
 };

@@ -18,9 +18,11 @@ export const useDeleteAttribute = (attribute: Attribute) => {
   const workspace = useWorkspaceSlug();
   const mayDelete = useMayCall(["attributes", "delete"]);
   const { mutateAsync: remove } = useMutation(orpc.attributes.delete.mutationOptions());
+
   if (!mayDelete || attributeDeleteProblem(attribute) !== null) {
     return null;
   }
+
   return () =>
     alertDialog.open(`Delete “${attribute.label}”?`, {
       action: {

@@ -9,7 +9,7 @@ import { formatCount } from "@repo/contract/text";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { Link, useHost, useObjects } from "@repo/plugin-sdk/app";
 
-const objectSubtitle = (object: CrmObject): string =>
+const objectSubtitle = (object: CrmObject) =>
   object.approxRows === null ? "Connected database" : `~${formatCount(object.approxRows)} records`;
 
 const NoObjects = ({ href, text }: { href: string; text: string }) => (
@@ -26,6 +26,7 @@ export const ObjectsPanel = () => {
   const { slug } = useHost();
   const objects = useObjects();
   const listed = objects.filter(isListed);
+
   if (objects.length === 0) {
     return (
       <NoObjects
@@ -34,6 +35,7 @@ export const ObjectsPanel = () => {
       />
     );
   }
+
   if (listed.length === 0) {
     return (
       <NoObjects
@@ -42,6 +44,7 @@ export const ObjectsPanel = () => {
       />
     );
   }
+
   return (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
       {listed.map((object) => (

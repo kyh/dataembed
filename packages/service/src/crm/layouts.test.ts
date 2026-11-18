@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -8,7 +7,6 @@ import { attributeRef } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type {
   Layout,
-  ResolvedSection,
   SaveLayoutForEveryoneInput,
   UpdateLayoutInput,
 } from "@repo/contract/layout/layout-schema";
@@ -25,7 +23,7 @@ import { createWorkspacePlugin, resetWorkspacePlugin } from "../plugins/workspac
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
-import type { TestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   addMember,
   alterSalesSample,
@@ -33,7 +31,7 @@ import {
   connectSalesSample,
   createTestWorkspace,
   testKeyPrincipal,
-} from "../testing/workspace-fixture";
+} from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { deleteAttribute } from "./attributes";
@@ -109,6 +107,7 @@ const registry = createPluginRegistry([pages, extras], {
   "test-extras": null,
   "test-pages": null,
 });
+
 const options = { registry };
 
 const FIELDS = "test-pages/fields";
@@ -123,11 +122,13 @@ const sectionsIn = (resolved: Layout, slot: string) =>
 const idsIn = (resolved: Layout, slot: string) =>
   sectionsIn(resolved, slot).map((section) => section.id);
 
-const sectionOf = (resolved: Layout, id: string): ResolvedSection => {
+const sectionOf = (resolved: Layout, id: string) => {
   const found = resolved.slots
     .flatMap((slot) => slot.sections)
     .find((section) => section.id === id);
+
   assert.ok(found, id);
+
   return found;
 };
 
@@ -141,6 +142,7 @@ const saveForEveryone = (workspace: WorkspaceContext, input: SaveLayoutForEveryo
 
 const read = async (workspace: WorkspaceContext, object = "companies") => {
   const answer = await getLayout(workspace, record(object), options);
+
   return answer.layout;
 };
 
@@ -177,10 +179,10 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       assert.deepEqual(resolved.layers, { everyone: empty, me: empty });
       assert.deepEqual(resolved.diagnostics, []);
     }
+
     const companies = await read(fixture.workspace);
     assert.deepEqual(idsIn(companies, "record.aside"), [FIELDS, RELATED, SUMMARY]);
     assert.deepEqual(idsIn(companies, "record.tabs"), [ACTIVITY]);
-    // Revenue applies where there is a currency field (companies), not on people.
     assert.deepEqual(companies.offered, [REVENUE]);
     const people = await read(fixture.workspace, "people");
     assert.deepEqual(people.offered, []);
@@ -209,6 +211,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
         { body: heading("Later"), icon: "star", id: "later", slot: "record.tabs", title: "Later" },
       ],
     };
+
     await createWorkspacePlugin(member, { manifest });
     const GLANCE = "ws-glance/glance";
     const mine = await read(member);
@@ -239,10 +242,12 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       }),
       hasCode("BAD_REQUEST", /Glance is a workspace plugin's: it takes no options/u),
     );
+
     const hidden = await update(member, {
       ...record("companies"),
       ops: [{ id: GLANCE, op: "hide" }],
     });
+
     assert.equal(sectionOf(hidden.layout, GLANCE).shown, false);
 
     await update(member, { ...record("companies"), ops: [{ op: "reset" }] });
@@ -267,8 +272,10 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       ...record("deals"),
       ops: [{ id: RELATED, op: "hide" }],
     });
+
     assert.equal(sectionOf(shared.layout, RELATED).hiddenBy, "everyone");
     assert.equal(shared.layout.layers.everyone.customized, true);
+
     const mine = await update(member, {
       ...record("deals"),
       ops: [
@@ -276,16 +283,15 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
         { id: FIELDS, op: "configure", options: { attributes: ["stage", "name"] } },
       ],
     });
+
     const fields = sectionOf(mine.layout, FIELDS);
     const { attributes } = await getObject(fixture.workspace, "deals");
     const idOf = (slug: string) => attributes.find((attribute) => attribute.slug === slug)?.id;
-    // Configured by slug and label, stored and answered by id.
     assert.deepEqual(fields.options, { attributes: [idOf("stage"), idOf("name")] });
     assert.equal(fields.optionsFrom, "me");
     assert.equal(sectionOf(mine.layout, RELATED).shown, true);
     assert.equal(sectionOf(mine.layout, RELATED).setBy, "me");
     assert.equal(mine.layout.layers.me.customized, true);
-    // The owner has no layer of their own here: they see everyone's.
     const owners = await read(fixture.workspace, "deals");
     assert.equal(sectionOf(owners, RELATED).shown, false);
     assert.deepEqual(owners.layers.me, empty);
@@ -309,6 +315,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       ...record("people"),
       promote: [FIELDS],
     });
+
     assert.equal(sectionOf(some.layout, FIELDS).hiddenBy, "everyone");
     assert.equal(sectionOf(some.layout, RELATED).hiddenBy, "me");
     assert.deepEqual(Object.keys(some.layout.layers.me.doc.items), [RELATED]);
@@ -329,13 +336,14 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     const overtaken = await read(member, "people");
     assert.equal(sectionOf(overtaken, ACTIVITY).hiddenBy, "everyone");
     assert.deepEqual(overtaken.layers.me, empty);
-    // Their next write drops it.
     await update(member, { ...record("people"), ops: [{ id: RELATED, op: "show" }] });
     const { object: people } = await getObject(fixture.workspace, "people");
+
     const [stored] = await db
       .select({ fields: layer.fields })
       .from(layer)
       .where(and(eq(layer.objectId, people.id), eq(layer.userId, memberId)));
+
     assert.deepEqual(Object.keys(stored?.fields ?? {}), [`section:${RELATED}`]);
   });
 
@@ -344,6 +352,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       ops: [{ op: "reset" }],
       surface: "home",
     });
+
     assert.deepEqual(untouched.layout.layers.everyone, empty);
     const target = record("companies");
     await saveForEveryone(fixture.workspace, {
@@ -353,10 +362,12 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
         { before: FIELDS, id: SUMMARY, op: "move" },
       ],
     });
+
     const one = await saveForEveryone(fixture.workspace, {
       ...target,
       ops: [{ id: SUMMARY, op: "reset" }],
     });
+
     assert.deepEqual(idsIn(one.layout, "record.aside"), [FIELDS, RELATED, SUMMARY]);
     assert.equal(sectionOf(one.layout, RELATED).hiddenBy, "everyone");
     const all = await saveForEveryone(fixture.workspace, { ...target, ops: [{ op: "reset" }] });
@@ -381,7 +392,6 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       off.diagnostics.map(({ code, id }) => [code, id]),
       [["PLUGIN_OFF", SUMMARY]],
     );
-    // Offered while off (an admin can turn it on), unless it can't apply here.
     assert.deepEqual(off.offered, [REVENUE]);
     await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "test-extras" }, options);
     const on = await read(fixture.workspace);
@@ -425,6 +435,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
   test("a read key can't change layouts, a write key not everyone's", async () => {
     const keyClient = (scope: "read" | "write") =>
       routerClientFor(testKeyPrincipal(fixture, scope));
+
     await assert.rejects(
       keyClient("read").layouts.update({
         ops: [{ op: "reset" }],
@@ -470,18 +481,22 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
         .select({ id: layer.id })
         .from(layer)
         .where(and(eq(layer.organizationId, fixture.organizationId), eq(layer.userId, userId)));
+
       return rows.length;
     };
+
     assert.ok((await layersOf(memberId)) > 0);
     await removeMember(fixture.workspace, `${memberId}@example.com`);
     assert.equal(await layersOf(memberId), 0);
 
     const leaverId = await addMember(fixture.organizationId, "member", "Leo");
+
     const leaver = sessionWorkspace(
       { id: leaverId, name: "Leo" },
       fixture.organizationId,
       "member",
     );
+
     await update(leaver, { ops: [{ id: "test-pages/objects", op: "hide" }], surface: "home" });
     assert.equal(await layersOf(leaverId), 1);
     await leaveWorkspace(leaver);
@@ -497,12 +512,14 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       ops: [{ id: RELATED, op: "hide" }],
     });
     await db.delete(crmObject).where(eq(crmObject.id, projects.id));
+
     const left = await db
       .select({ id: layer.id })
       .from(layer)
       .where(
         and(eq(layer.organizationId, fixture.organizationId), eq(layer.objectId, projects.id)),
       );
+
     assert.deepEqual(left, []);
   });
 });

@@ -1,4 +1,4 @@
-import { click, menuItems, settled, settledUntil, typeInto } from "@/testing/client-render";
+import { click, menuItems, settled, settledUntil, typeInto } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -23,7 +23,7 @@ import { ViewSwitcher } from "./view-switcher";
 const workspace = "acme-k3x9q0";
 
 const DEALS = makeObject({ labelPlural: "Deals", labelSingular: "Deal", slug: "deals" });
-/** A select field, so a board applies to Deals. */
+
 const ATTRIBUTES = [
   makeAttribute({ slug: "name" }),
   makeAttribute({ slug: "stage", type: "select" }),
@@ -37,30 +37,32 @@ const ADMIN: WorkspaceSummary = {
   workspace: { id: "w1", name: "Acme", role: "admin", slug: "acme" },
 };
 
-const viewOf = (type: string, typeState: View["typeState"]): View => ({
-  config: emptyViewConfig(),
-  id: "v1",
-  mine: [],
-  name: "Pipeline",
-  objectId: DEALS.id,
-  position: 0,
-  type,
-  typeState,
-});
+const viewOf = (type: string, typeState: View["typeState"]) =>
+  ({
+    config: emptyViewConfig(),
+    id: "v1",
+    mine: [],
+    name: "Pipeline",
+    objectId: DEALS.id,
+    position: 0,
+    type,
+    typeState,
+  }) satisfies View;
 
-const pluginOf = (id: string, status: PluginStatus): BundledPluginInfo => ({
-  actions: [],
-  category: "views",
-  contributions: [],
-  description: "",
-  icon: "table",
-  id,
-  name: id,
-  origin: "bundled",
-  settings: { schema: {}, values: {} },
-  status,
-  tier: id === "core-views" ? "core" : "default",
-});
+const pluginOf = (id: string, status: PluginStatus) =>
+  ({
+    actions: [],
+    category: "views",
+    contributions: [],
+    description: "",
+    icon: "table",
+    id,
+    name: id,
+    origin: "bundled",
+    settings: { schema: {}, values: {} },
+    status,
+    tier: id === "core-views" ? "core" : "default",
+  }) satisfies BundledPluginInfo;
 
 const READ: BundledPluginInfo[] = [
   pluginOf("core-views", { byDefault: true, state: "enabled" }),
@@ -74,7 +76,6 @@ const ON: BundledPluginInfo[] = [
 
 const ignore = () => null;
 
-/** The switcher as the page holds it: which view is being renamed is the page's to keep. */
 const Switcher = ({
   active,
   onSelect,
@@ -87,6 +88,7 @@ const Switcher = ({
   views: View[];
 }) => {
   const [renamingId, setRenamingId] = useState<string | null>(null);
+
   return (
     <ViewSwitcher
       active={active}
@@ -103,7 +105,6 @@ const Switcher = ({
   );
 };
 
-/** The switcher for an admin, in the document (its menus portal there). */
 const mountSwitcher = async (
   t: TestContext,
   plugins: BundledPluginInfo[],
@@ -112,7 +113,6 @@ const mountSwitcher = async (
   onSelect: (id: string) => void = ignore,
 ) => {
   const queryClient = createQueryClient();
-  // No garbage-collection timer is left to keep the test process alive.
   queryClient.setDefaultOptions({
     ...queryClient.getDefaultOptions(),
     mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
@@ -137,6 +137,7 @@ const mountSwitcher = async (
       </QueryClientProvider>,
     ),
   );
+
   return container;
 };
 
@@ -145,9 +146,9 @@ const button = (container: HTMLElement, name: string) =>
     (candidate) => candidate.textContent === name || candidate.getAttribute("aria-label") === name,
   );
 
-/** Opens the menu `trigger` opens; the text of each item open in the document. */
 const openMenu = async (trigger: Element | undefined) => {
   await click(trigger);
+
   return menuItems().map((item) => item.textContent);
 };
 
@@ -185,9 +186,11 @@ describe("the view switcher", () => {
     const selected: string[] = [];
     const pipeline = viewOf("table", "available");
     const mine = { ...pipeline, id: "v2", name: "Mine", position: 1 };
+
     const container = await mountSwitcher(t, READ, pipeline, [pipeline, mine], (id) => {
       selected.push(id);
     });
+
     const tabs = [...container.querySelectorAll('[role="tab"]')];
     assert.deepEqual(
       tabs.map((tab) => tab.getAttribute("aria-selected")),

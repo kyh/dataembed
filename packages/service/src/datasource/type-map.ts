@@ -1,9 +1,6 @@
-// A column's type is recorded as a canonical source type, from which `bindColumn` rebuilds the
-// binding without another catalog round trip: a builtin's name, an enum's quoted qualified name
-// (also its cast), or anything else as `schema.name`, compared as text and read-only.
 import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 
-import type { ColumnBinding, ColumnKind } from "./source";
+import type { ColumnKind } from "./source";
 
 interface PgTypeInfo {
   cast: string;
@@ -11,11 +8,10 @@ interface PgTypeInfo {
   orderAsText?: boolean;
 }
 
-const info = (kind: ColumnKind, cast: string): PgTypeInfo => ({ cast, kind });
+const info = (kind: ColumnKind, cast: string) => ({ cast, kind });
 
-const textOrdered = (): PgTypeInfo => ({ cast: "text", kind: "text", orderAsText: true });
+const textOrdered = () => ({ cast: "text", kind: "text", orderAsText: true }) satisfies PgTypeInfo;
 
-/** String-like types bind as `text`: assignment casts take it into varchar, bpchar and citext. */
 const BUILTIN_TYPES: ReadonlyMap<string, PgTypeInfo> = new Map([
   ["bool", info("boolean", "bool")],
   ["bpchar", info("text", "text")],
@@ -47,13 +43,13 @@ const BUILTIN_TYPES: ReadonlyMap<string, PgTypeInfo> = new Map([
 
 const OTHER = info("other", "text");
 
-/** `"schema"."name"` with properly doubled quotes: the only non-builtin cast we emit. */
 const QUOTED_QUALIFIED_NAME = /^"(?:[^"\0]|"")+"\."(?:[^"\0]|"")+"$/u;
 
-export const pgTypeInfo = (sourceType: string): PgTypeInfo => {
+export const pgTypeInfo: (sourceType: string) => PgTypeInfo = (sourceType: string) => {
   if (QUOTED_QUALIFIED_NAME.test(sourceType)) {
     return info("enum", sourceType);
   }
+
   return BUILTIN_TYPES.get(sourceType) ?? OTHER;
 };
 
@@ -81,18 +77,22 @@ const CURRENCY_HINTS = ["amount", "price", "revenue", "arr", "mrr", "cost", "sal
 const hasHint = (tokens: ReadonlySet<string>, hints: readonly string[]) =>
   hints.some((hint) => tokens.has(hint));
 
-const textAttributeType = (name: string): AttributeType => {
+const textAttributeType = (name: string) => {
   const tokens = nameTokens(name);
+
   if (hasHint(tokens, EMAIL_HINTS)) {
-    return "email";
+    return "email" satisfies AttributeType;
   }
+
   if (hasHint(tokens, PHONE_HINTS)) {
-    return "phone";
+    return "phone" satisfies AttributeType;
   }
+
   if (hasHint(tokens, URL_HINTS)) {
-    return "url";
+    return "url" satisfies AttributeType;
   }
-  return "text";
+
+  return "text" satisfies AttributeType;
 };
 
 /** The field type a column suggests: foreign keys and CHECK lists are decided before this. */
@@ -106,40 +106,52 @@ export const attributeTypeOf = ({
   kind: ColumnKind;
   name: string;
   sourceType: string;
-}): AttributeType => {
+}) => {
   if (isArray) {
-    return kind === "text" || kind === "enum" ? "multi_select" : "json";
+    return (kind === "text" || kind === "enum" ? "multi_select" : "json") satisfies AttributeType;
   }
+
   switch (kind) {
     case "text": {
       return textAttributeType(name);
     }
+
     case "number": {
-      return sourceType === "numeric" && hasHint(nameTokens(name), CURRENCY_HINTS)
-        ? "currency"
-        : "number";
+      return (
+        sourceType === "numeric" && hasHint(nameTokens(name), CURRENCY_HINTS)
+          ? "currency"
+          : "number"
+      ) satisfies AttributeType;
     }
+
     case "boolean": {
-      return "checkbox";
+      return "checkbox" satisfies AttributeType;
     }
+
     case "date": {
-      return "date";
+      return "date" satisfies AttributeType;
     }
+
     case "timestamp": {
-      return "timestamp";
+      return "timestamp" satisfies AttributeType;
     }
+
     case "enum": {
-      return "select";
+      return "select" satisfies AttributeType;
     }
+
     case "json": {
-      return "json";
+      return "json" satisfies AttributeType;
     }
+
     case "uuid":
     case "other": {
-      return "text";
+      return "text" satisfies AttributeType;
     }
+
     default: {
       const unknownKind: never = kind;
+
       return unknownKind;
     }
   }
@@ -152,7 +164,7 @@ export interface StoredColumn {
 }
 
 /** The binding of a stored column, without another catalog round trip. */
-export const bindColumn = ({ isArray, name, sourceType }: StoredColumn): ColumnBinding => ({
+export const bindColumn = ({ isArray, name, sourceType }: StoredColumn) => ({
   column: name,
   isArray,
   kind: pgTypeInfo(sourceType).kind,

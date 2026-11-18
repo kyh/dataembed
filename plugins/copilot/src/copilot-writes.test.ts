@@ -7,29 +7,24 @@ import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 
 import { followFinishedCalls } from "./copilot-writes";
 
-const use = (
-  id: string,
-  path: readonly [string, string],
-): Extract<ThreadEvent, { kind: "toolUse" }> => ({
-  id,
-  input: {},
-  kind: "toolUse",
-  name: toolNameOf(path),
-  runner: "dataembed",
-});
+const use = (id: string, path: readonly [string, string]) =>
+  ({
+    id,
+    input: {},
+    kind: "toolUse",
+    name: toolNameOf(path),
+    runner: "dataembed",
+  }) satisfies Extract<ThreadEvent, { kind: "toolUse" }>;
 
-const result = (toolUseId: string, outcome: "done" | "failed" = "done"): ThreadEvent => ({
-  id: `${toolUseId}_result`,
-  kind: "toolResult",
-  outcome,
-  summary: "{}",
-  toolUseId,
-});
+const result = (toolUseId: string, outcome: "done" | "failed" = "done") =>
+  ({
+    id: `${toolUseId}_result`,
+    kind: "toolResult",
+    outcome,
+    summary: "{}",
+    toolUseId,
+  }) satisfies ThreadEvent;
 
-/**
- * The calls a look at `events` counts, a failed one marked so, catching up before the event at
- * `caughtUpAt` (null: never).
- */
 const callsOf = (
   threadId: string,
   events: readonly ThreadEvent[],
@@ -37,15 +32,19 @@ const callsOf = (
 ) => {
   const finished = followFinishedCalls(threadId);
   const calls: string[] = [];
+
   for (const [index, event] of [...events, null].entries()) {
     if (index === caughtUpAt) {
       finished.caughtUp();
     }
+
     const call = event === null ? null : finished.next(event);
+
     if (call !== null) {
       calls.push(`${call.path.join(".")}${call.failed ? " (failed)" : ""}`);
     }
   }
+
   return calls;
 };
 
@@ -75,6 +74,7 @@ describe("the copilot's writes reach the page", () => {
 
   test("a failed call counts as failed, as a failed mutation does; the sandbox's calls and tools it doesn't know count for nothing", () => {
     const thread = randomUUID();
+
     const events: ThreadEvent[] = [
       use("a", ["records", "update"]),
       result("a", "failed"),
@@ -85,6 +85,7 @@ describe("the copilot's writes reach the page", () => {
       { ...use("c", ["records", "update"]), name: "not_a_tool" },
       result("c"),
     ];
+
     assert.deepEqual(callsOf(thread, events), [
       "records.update (failed)",
       "workspace.delete (failed)",
@@ -93,6 +94,7 @@ describe("the copilot's writes reach the page", () => {
 
   test("a stopped call may have written, so it counts as a failed one; a held call ran nothing", () => {
     const thread = randomUUID();
+
     const events: ThreadEvent[] = [
       use("a", ["workspace", "leave"]),
       { id: "a_result", kind: "toolResult", outcome: "stopped", toolUseId: "a" },
@@ -105,6 +107,7 @@ describe("the copilot's writes reach the page", () => {
         toolUseId: "held",
       },
     ];
+
     assert.deepEqual(callsOf(thread, events), ["workspace.leave (failed)"]);
   });
 });

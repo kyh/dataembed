@@ -15,6 +15,7 @@ interface AuthPageProps {
 
 const Form = async ({ searchParams, type }: AuthPageProps & { type: AuthFormType }) => {
   const params = await searchParams;
+
   return (
     <AuthForm
       type={type}
@@ -44,6 +45,7 @@ interface SwitchFormLinkProps extends AuthPageProps {
 
 const SwitchLink = async ({ label, page, searchParams }: SwitchFormLinkProps) => {
   const params = await searchParams;
+
   return (
     <Link href={authPageHref(page, params.next, oauthQueryOf(params))} className="underline">
       {label}

@@ -18,13 +18,11 @@ import { appRegistry, createAppRegistry, PLUGIN_APPS } from "./registry";
 const MANIFESTS: readonly PluginManifest[] = BUNDLED_MANIFESTS;
 const apps = new Map(Object.entries(PLUGIN_APPS));
 
-/** The ids one kind of a plugin's bindings names (the binding map's keys). */
 const boundIds = (
   bindings: PluginAppDefinition["bindings"] | undefined,
   kind: "connectionForms" | "panels" | "viewTypes",
 ) => Object.keys(bindings?.[kind] ?? {}).toSorted();
 
-/** The local ids a manifest declares of one kind. */
 const declared = (declarations: readonly { id: string }[] | undefined) =>
   (declarations ?? []).map((declaration) => declaration.id).toSorted();
 
@@ -74,6 +72,7 @@ describe("plugin app registry", () => {
       assert.ok(fieldType.binding.Editor, type);
       assert.ok(fieldType.binding.grid.defaultWidth > 0, type);
     }
+
     const reference = appRegistry.fieldType("record_reference")?.binding;
     assert.ok(reference?.Cell);
     assert.equal(reference.grid.editsInCell, true);
@@ -111,14 +110,17 @@ describe("plugin app registry", () => {
         const binding = apps.get(manifest.id)?.bindings.panels?.[declaration.id];
         const panel = appRegistry.panel(id);
         assert.ok(binding && panel, id);
+
         if (manifest.tier === "core") {
           assert.ok("Component" in binding && panel.Component === binding.Component, id);
         } else {
           assert.ok("load" in binding, id);
         }
+
         assert.equal(appRegistry.panel(id)?.Component, panel.Component, id);
       }
     }
+
     assert.ok(appRegistry.panel("core-record/fields")?.OptionsForm);
     assert.ok(appRegistry.panel("copilot/dock"));
   });
@@ -153,6 +155,7 @@ describe("plugin app registry", () => {
       name: "Scoring",
       tier: "default",
     });
+
     const registry = createAppRegistry([scoring], { "zz-scoring": null });
     assert.equal(registry.viewType("zz-scoring/score"), null);
     assert.deepEqual(registry.viewTypes, []);

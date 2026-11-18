@@ -25,28 +25,30 @@ const COLUMNS = [{ color: null, label: "lead", value: "lead" }, WON];
 const listInput = z.object({ group: z.object({ value: z.string() }) });
 const updateInput = z.object({ recordId: z.string(), values: z.object({ stage: z.string() }) });
 
-const ticks = async (left = 12): Promise<void> => {
+const ticks: (left?: number) => Promise<void> = async (left = 12) => {
   await settled();
+
   return left > 0 ? ticks(left - 1) : undefined;
 };
 
-const cardIn = (id: string, stage: string): RecordRow => ({
-  id,
-  values: { amount: 1, name: id, stage },
-});
+const cardIn = (id: string, stage: string) =>
+  ({
+    id,
+    values: { amount: 1, name: id, stage },
+  }) satisfies RecordRow;
 
-/** The server, behind the oRPC client the app has: what it stores, and moves left to answer. */
 const createServer = (stored: Record<string, string[]>) => {
   const answers = new Map<string, { fail: () => void; saved: () => void }>();
 
-  const read = ({ group }: z.infer<typeof listInput>): RecordPage => {
+  const read = ({ group }: z.infer<typeof listInput>) => {
     const ids = stored[group.value] ?? [];
+
     return {
       nextCursor: null,
       referenceLabels: {},
       rows: ids.map((id) => cardIn(id, group.value)),
       total: { count: ids.length, kind: "exact" },
-    };
+    } satisfies RecordPage;
   };
 
   const write = ({ recordId, values }: z.infer<typeof updateInput>) => {
@@ -58,9 +60,11 @@ const createServer = (stored: Record<string, string[]>) => {
           stored[value] =
             value === values.stage ? [...ids, recordId] : ids.filter((id) => id !== recordId);
         }
+
         answer.resolve({ record: cardIn(recordId, values.stage) });
       },
     });
+
     return answer.promise;
   };
 
@@ -75,17 +79,13 @@ const createServer = (stored: Record<string, string[]>) => {
     answerOf: (recordId: string) => {
       const answer = answers.get(recordId);
       assert.ok(answer, `${recordId} was written`);
+
       return answer;
     },
     orpc: createTanstackQueryUtils(createORPCClient<ContractClient>(link)),
   };
 };
 
-/**
- * Boards of one object on the app's query client, each column under the key it really reads, so a
- * read of one board matches another's columns as in the browser. This sits in the app, not beside
- * `useMoveCard`: a plugin can import neither the query client nor oRPC's client.
- */
 const openBoards = (orpc: ReturnType<typeof createServer>["orpc"]) => {
   const queryClient = createQueryClient("browser");
 
@@ -94,14 +94,17 @@ const openBoards = (orpc: ReturnType<typeof createServer>["orpc"]) => {
       column,
       key: columnListOptions(orpc, params, column).queryKey,
     }));
+
     const stops = COLUMNS.map((column) =>
       new InfiniteQueryObserver(queryClient, columnListOptions(orpc, params, column)).subscribe(
         () => null,
       ),
     );
+
     await ticks();
 
     const moves: ReturnType<typeof useMoveCard>[] = [];
+
     const Probe = () => {
       moves.push(
         useMoveCard({
@@ -112,8 +115,10 @@ const openBoards = (orpc: ReturnType<typeof createServer>["orpc"]) => {
           onMoved: () => null,
         }),
       );
+
       return null;
     };
+
     renderToString(
       <QueryClientProvider client={queryClient}>
         <PluginHostContext value={fakeHost({ orpc, slug: params.workspace })}>
@@ -134,7 +139,6 @@ const openBoards = (orpc: ReturnType<typeof createServer>["orpc"]) => {
         void move(recordId, WON);
         await ticks();
       },
-      /** The columns' cards, as the board shows them. */
       shown: () =>
         Object.fromEntries(
           loaded.map(({ column, key }) => [

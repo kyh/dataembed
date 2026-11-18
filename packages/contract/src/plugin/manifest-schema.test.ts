@@ -17,6 +17,7 @@ describe("plugin identity", () => {
   test("a bundled or a workspace plugin's id, a name, a description and a shipped icon", () => {
     assert.deepEqual(pluginIdentitySchema.parse(identity), identity);
     assert.equal(pluginIdentitySchema.safeParse({ ...identity, id: "kanban" }).success, true);
+
     for (const bad of [
       { id: "Pipeline" },
       { icon: "not-an-icon" },
@@ -47,6 +48,7 @@ describe("record panel declarations", () => {
       recordPanelDeclarationSchema.safeParse({ ...panel, default: { order: 10 } }).success,
       true,
     );
+
     const bads: JsonObject[] = [
       { default: { order: 1.5 } },
       { id: "Chart" },
@@ -54,6 +56,7 @@ describe("record panel declarations", () => {
       { title: "x".repeat(61) },
       { options: {} },
     ];
+
     for (const bad of bads) {
       assert.equal(
         recordPanelDeclarationSchema.safeParse({ ...panel, ...bad }).success,

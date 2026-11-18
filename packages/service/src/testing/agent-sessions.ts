@@ -16,6 +16,7 @@ export const createAgentSession = async (
   kind: AgentSessionKind = "thread",
 ) => {
   const principal: AgentSessionPrincipal = { kind: "person", userId };
+
   const [row] = await db
     .insert(agentSession)
     .values({
@@ -27,29 +28,34 @@ export const createAgentSession = async (
       userId,
     })
     .returning({ id: agentSession.id });
+
   if (!row) {
     throw new Error("The agent session wasn't created.");
   }
+
   return row.id;
 };
 
 export const agentSessionRow = async (id: string) => {
   const row = await db.query.agentSession.findFirst({ where: { id } });
+
   return row ?? null;
 };
 
-/** Holds what a call leaves for after its response until the test runs it with `afterResponse`. */
 const deferredRuntime = (platform: AgentPlatform) => {
   const queued: (() => Promise<void>)[] = [];
+
   const runtime: AgentRuntime = {
     background: (task) => {
       queued.push(task);
     },
     platform,
   };
+
   const afterResponse = async () => {
     await Promise.all(queued.splice(0).map((task) => task()));
   };
+
   return { afterResponse, runtime };
 };
 
@@ -58,19 +64,17 @@ export const fakeEveRuntime = () => {
   const platform = createFakeAgentPlatform();
   const deferred = deferredRuntime(platform);
   platform.onFact((fact) => recordEveFact(fact, deferred.runtime));
+
   return { ...deferred, platform };
 };
 
 /** The copilot as a request carries it: a live session for `userId`, checked with `role`. */
-export const agentPrincipal = async (
-  organizationId: string,
-  userId: string,
-  role: MemberRole,
-): Promise<AgentRequestPrincipal> => ({
-  agentSessionId: await createAgentSession(organizationId, userId),
-  kind: "agent",
-  organizationId,
-  role,
-  sessionKind: "thread",
-  userId,
-});
+export const agentPrincipal = async (organizationId: string, userId: string, role: MemberRole) =>
+  ({
+    agentSessionId: await createAgentSession(organizationId, userId),
+    kind: "agent",
+    organizationId,
+    role,
+    sessionKind: "thread",
+    userId,
+  }) satisfies AgentRequestPrincipal;

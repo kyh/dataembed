@@ -41,6 +41,7 @@ const Detail = ({ label, children }: { children: ReactNode; label: string }) => 
 
 const SourceObjects = ({ mayHide, objects }: { mayHide: boolean; objects: CrmObject[] }) => {
   const workspace = useWorkspaceSlug();
+
   return (
     <section className="flex flex-col gap-2">
       <div>
@@ -82,6 +83,7 @@ const LastSynced = ({ source }: { source: DataSource }) => {
   if (source.health.state === "syncing") {
     return "Syncing…";
   }
+
   return source.introspectedAt ? <TimeAgo value={source.introspectedAt} /> : "Never";
 };
 
@@ -103,6 +105,7 @@ const SourceConnection = ({ source }: { source: DataSource }) => {
   const form = appRegistry.connectionForm;
   const title = form?.title ?? "Connection details";
   const Details = form?.binding.ConnectionDetails;
+
   return (
     <ContributionBoundary id={form?.id ?? "connection-form"} title={title}>
       {Details ? <Details source={source} /> : <UnknownContribution title={title} />}
@@ -112,10 +115,10 @@ const SourceConnection = ({ source }: { source: DataSource }) => {
 
 type OfferedActions = Record<"disconnect" | "edit" | "sync" | "test", boolean>;
 
-/** One of each, for the header and the health banner alike. */
 const useSourceActions = (source: DataSource) => {
   const workspace = useWorkspaceSlug();
   const [editing, setEditing] = useState(false);
+
   const sync = useMutation(
     orpc.dataSources.sync.mutationOptions({
       onSuccess: ({ added, missing, tables }) => {
@@ -127,6 +130,7 @@ const useSourceActions = (source: DataSource) => {
       },
     }),
   );
+
   const test = useMutation(
     orpc.dataSources.test.mutationOptions({
       onSuccess: (result) => {
@@ -138,7 +142,9 @@ const useSourceActions = (source: DataSource) => {
       },
     }),
   );
+
   const ref = { dataSource: source.id, workspace };
+
   return {
     editing,
     handleEdit: () => setEditing(true),
@@ -179,16 +185,17 @@ interface HealthFixesProps {
   offered: OfferedActions;
 }
 
-/** Each failure's one way back. */
 const HealthFixes = ({ actions, health, offered }: HealthFixesProps) => {
   switch (health.state) {
     case "ok":
     case "syncing": {
       return null;
     }
+
     case "sync_failed": {
       return offered.sync ? <SyncButton actions={actions} /> : null;
     }
+
     case "connection_failed": {
       return (
         <>
@@ -197,9 +204,11 @@ const HealthFixes = ({ actions, health, offered }: HealthFixesProps) => {
         </>
       );
     }
+
     case "credentials_unreadable": {
       return offered.edit ? <EditButton actions={actions} /> : null;
     }
+
     default: {
       throw health satisfies never;
     }
@@ -213,10 +222,13 @@ const SourceHealthBanner = ({
 }: Omit<HealthFixesProps, "health"> & { source: DataSource }) => {
   const { health } = source;
   const problem = healthProblem(health);
+
   if (problem === null) {
     return null;
   }
+
   const sampleUnreadable = source.sample !== null && health.state === "credentials_unreadable";
+
   return (
     <div
       role="alert"
@@ -239,7 +251,6 @@ const SourceHealthBanner = ({
 interface SourceActionsProps {
   actions: SourceActionsState;
   offered: OfferedActions;
-  /** The source is gone: called before its reads are refreshed. */
   onDisconnected: () => void;
   source: DataSource;
 }
@@ -248,11 +259,10 @@ const SourceActions = ({ actions, offered, onDisconnected, source }: SourceActio
   const router = useRouter();
   const workspace = useWorkspaceSlug();
   const [dialog, setDialog] = useState<AlertHandle | null>(null);
+
   const disconnect = useMutation(
     orpc.dataSources.delete.mutationOptions({
       onSuccess: () => {
-        // The confirm dialog awaits the delete, which stays pending until its reads land: the
-        // page it confirmed on is gone now.
         dialog?.close();
         onDisconnected();
         toast.success(`${source.name} disconnected`);
@@ -260,6 +270,7 @@ const SourceActions = ({ actions, offered, onDisconnected, source }: SourceActio
       },
     }),
   );
+
   const confirmDisconnect = () => {
     setDialog(
       alertDialog.open(`Disconnect ${source.name}?`, {
@@ -292,26 +303,27 @@ const SourceActions = ({ actions, offered, onDisconnected, source }: SourceActio
   );
 };
 
-/** The sample's connection is dataembed's, so it isn't shown or edited. */
 const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () => void }) => {
   const workspace = useWorkspaceSlug();
-  // Both say while a sync runs, and the query client reads them again until it lands, then
-  // everything the sync changed (`followTableSync`).
+
   const source = useSuspenseQuery(
     orpc.dataSources.get.queryOptions({ input: { dataSource: id, workspace } }),
   );
+
   const { dataSource } = source.data;
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
   const actions = useSourceActions(dataSource);
 
   const ownObjects = objects.data.objects.filter((object) => object.dataSourceId === dataSource.id);
   const sample = dataSource.sample !== null;
+
   const offered: OfferedActions = {
     disconnect: useMayCall(["dataSources", "delete"]),
     edit: useMayCall(["dataSources", "updateConnection"]) && !sample,
     sync: useMayCall(["dataSources", "sync"]),
     test: useMayCall(["dataSources", "test"]),
   };
+
   const mayHide = useMayCall(["objects", "update"]);
 
   return (
@@ -372,10 +384,12 @@ export const DataSourceDetail = ({ id }: { id: string }) => {
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   const [disconnected, setDisconnected] = useState(false);
+
   const onDisconnected = () => {
     setDisconnected(true);
     queryClient.removeQueries({ queryKey: orpc.dataSources.key({ input: { dataSource: id } }) });
   };
+
   if (disconnected) {
     return (
       <ErrorState
@@ -386,5 +400,6 @@ export const DataSourceDetail = ({ id }: { id: string }) => {
       />
     );
   }
+
   return <SourceDetail id={id} onDisconnected={onDisconnected} />;
 };

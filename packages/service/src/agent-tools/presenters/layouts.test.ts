@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -19,17 +18,18 @@ const contribution = (
   id: string,
   title: string,
   optionsSchema: LayoutContributionInfo["optionsSchema"] = null,
-): LayoutContributionInfo => ({
-  default: { order: 10, placed: true, slot: "record.aside" },
-  description: null,
-  icon: "list",
-  id,
-  optionsSchema,
-  plugin: { id: "core-record", name: "Record page", origin: "bundled", tier: "core" },
-  rank: 2,
-  state: "available",
-  title,
-});
+) =>
+  ({
+    default: { order: 10, placed: true, slot: "record.aside" },
+    description: null,
+    icon: "list",
+    id,
+    optionsSchema,
+    plugin: { id: "core-record", name: "Record page", origin: "bundled", tier: "core" },
+    rank: 2,
+    state: "available",
+    title,
+  }) satisfies LayoutContributionInfo;
 
 const LAYOUT: Layout = {
   contributions: [
@@ -97,7 +97,6 @@ describe("presenters", () => {
         "record.aside": [
           {
             id: "core-record/fields",
-            // An id no attribute has any more stays as it is.
             options: { attributes: ["name", "stage", "gone"] },
             optionsFrom: "me",
             title: "Fields",

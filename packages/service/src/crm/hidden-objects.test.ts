@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -12,7 +11,7 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { backendOf, waiterOn } from "../testing/row-locks";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { undoActivity } from "./activity";
 import { describeWorkspace } from "./describe";
@@ -37,6 +36,7 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
 
   const hiddenNow = async (slug: string) => {
     const { objects } = await listObjects(fixture.owner.workspace);
+
     return objects.find((object) => object.slug === slug)?.isHidden;
   };
 
@@ -61,6 +61,7 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
       isHidden: true,
       object: "payroll",
     });
+
     assert.equal(object.isHidden, true);
     assert.equal(await hiddenNow("payroll"), true);
     const page = await listRecords(fixture.owner.workspace, { object: "payroll" });
@@ -90,6 +91,7 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
       fixture.owner.workspace,
       fixture.dataSourceId,
     );
+
     assert.equal(defaultSchema, "public");
     assert.deepEqual(
       tables.map(({ columns, name, schema }) => [schema, name, columns.toSorted()]),
@@ -107,12 +109,15 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
 
   test("a member's rename leaves hidden a table an admin hid meanwhile, and is theirs to undo", async () => {
     const { object } = await getObject(fixture.owner.workspace, "customers");
+
     const { renaming } = await db.transaction(async (tx) => {
       await tx.update(crmObject).set({ isHidden: true }).where(eq(crmObject.id, object.id));
       const rename = updateObject(asMember(), { labelSingular: "Client", object: "customers" });
       await waiterOn(await backendOf(tx));
+
       return { renaming: rename };
     });
+
     const { activityIds } = await renaming;
     assert.equal(await hiddenNow("customers"), true);
     await undoActivity(asMember(), { activityIds });

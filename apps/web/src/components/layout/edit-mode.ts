@@ -5,23 +5,12 @@ import { createAtom, useSelector } from "@tanstack/react-store";
 
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 
-/**
- * A layout's edit mode. One editor holds it at a time across the app (the sidebar and the page
- * each have one), so only one toolbar and one Escape handler are live; the claim is an external
- * store, so editors share it without a provider. Whether an editor started (`on`) is its own
- * state: a hidden page (Next keeps a left route in a hidden `Activity`) keeps `on` but not the
- * claim, and takes the claim back when shown, unless another editor has it by then.
- */
-
 /** What keeps a layout from being edited here: another layout's edit mode, or a screen below `md`. */
 export type EditBlock = "elsewhere" | "narrow";
 
 export type EditMode =
-  /** Customize starts it unless blocked. */
   | { blocked: EditBlock | null; kind: "viewing" }
-  /** Frames, drag, every change. */
   | { kind: "editing" }
-  /** Still in edit mode; the toolbar offers only Done. */
   | { kind: "paused"; reason: EditBlock };
 
 /** One editor's view of the facts. Holding edit mode without having started can't be said. */
@@ -32,49 +21,62 @@ export type EditFacts = { wide: boolean } & (
 
 export type EditEvent = "start" | "stop" | "write";
 
-export type EditStep =
-  | { next: EditFacts; ok: true }
-  | { ok: false; refusal: EditBlock | "not_editing" };
+type EditStep = { next: EditFacts; ok: true } | { ok: false; refusal: EditBlock | "not_editing" };
 
-/** Another layout's edit mode comes before a narrow screen. */
-const blockOf = (facts: EditFacts): EditBlock | null => {
+const blockOf = (facts: EditFacts) => {
   if (facts.holder === "other") {
-    return "elsewhere";
+    return "elsewhere" satisfies EditBlock | null;
   }
-  return facts.wide ? null : "narrow";
+
+  return (facts.wide ? null : "narrow") satisfies EditBlock | null;
 };
 
 /** Started without the claim is editing: a page shown again, before it takes the claim back. */
-export const editModeOf = (facts: EditFacts): EditMode => {
+export const editModeOf = (facts: EditFacts) => {
   const block = blockOf(facts);
+
   if (!facts.on) {
-    return { blocked: block, kind: "viewing" };
+    return { blocked: block, kind: "viewing" } satisfies EditMode;
   }
-  return block === null ? { kind: "editing" } : { kind: "paused", reason: block };
+
+  return (
+    block === null ? { kind: "editing" } : { kind: "paused", reason: block }
+  ) satisfies EditMode;
 };
 
 /** A write needs the claim held, not only `on`. */
-export const editModeStep = (facts: EditFacts, event: EditEvent): EditStep => {
+export const editModeStep = (facts: EditFacts, event: EditEvent) => {
   switch (event) {
     case "start": {
       const block = blockOf(facts);
-      return block === null
-        ? { next: { holder: "me", on: true, wide: facts.wide }, ok: true }
-        : { ok: false, refusal: block };
+
+      return (
+        block === null
+          ? { next: { holder: "me", on: true, wide: facts.wide }, ok: true }
+          : { ok: false, refusal: block }
+      ) satisfies EditStep;
     }
+
     case "stop": {
       const holder = facts.holder === "other" ? "other" : "none";
-      return { next: { holder, on: false, wide: facts.wide }, ok: true };
+
+      return { next: { holder, on: false, wide: facts.wide }, ok: true } satisfies EditStep;
     }
+
     case "write": {
       if (facts.holder === "other") {
-        return { ok: false, refusal: "elsewhere" };
+        return { ok: false, refusal: "elsewhere" } satisfies EditStep;
       }
+
       if (facts.holder === "none") {
-        return { ok: false, refusal: "not_editing" };
+        return { ok: false, refusal: "not_editing" } satisfies EditStep;
       }
-      return facts.wide ? { next: facts, ok: true } : { ok: false, refusal: "narrow" };
+
+      return (
+        facts.wide ? { next: facts, ok: true } : { ok: false, refusal: "narrow" }
+      ) satisfies EditStep;
     }
+
     default: {
       return event satisfies never;
     }
@@ -85,20 +87,20 @@ export const editModeStep = (facts: EditFacts, event: EditEvent): EditStep => {
 export const ownsEditMode = (mode: EditMode) =>
   mode.kind === "editing" || (mode.kind === "paused" && mode.reason === "narrow");
 
-/** The editor holding edit mode. Never set on the server: edit mode starts with a click. */
 const holder = createAtom<string | null>(null);
 
-/** Whether `editor` now holds edit mode; the holder may claim again. */
 const claim = (editor: string) => {
   const held = holder.get();
+
   if (held !== null && held !== editor) {
     return false;
   }
+
   holder.set(editor);
+
   return true;
 };
 
-/** Only the holder releases. */
 const release = (editor: string) => {
   if (holder.get() === editor) {
     holder.set(null);
@@ -109,11 +111,14 @@ const sideOf = (editor: string, held: string | null) => {
   if (held === null) {
     return "none";
   }
+
   return held === editor ? "me" : "other";
 };
 
-const factsOf = (side: "me" | "none" | "other", on: boolean, wide: boolean): EditFacts =>
-  side === "me" || on ? { holder: side, on: true, wide } : { holder: side, on: false, wide };
+const factsOf = (side: "me" | "none" | "other", on: boolean, wide: boolean) =>
+  (side === "me" || on
+    ? { holder: side, on: true, wide }
+    : { holder: side, on: false, wide }) satisfies EditFacts;
 
 export const useEditMode = () => {
   const editorId = useId();
@@ -127,22 +132,25 @@ export const useEditMode = () => {
     if (!owns || !claim(editorId)) {
       return;
     }
+
     return () => release(editorId);
   }, [owns, editorId]);
 
-  // The live claim, not `on`, gates a write: Done releases it at once, so a drop that follows in
-  // the same event finds edit mode over before React renders again.
-  const send = (event: EditEvent): EditStep => {
+  const send = (event: EditEvent) => {
     const step = editModeStep(factsOf(sideOf(editorId, holder.get()), on, wide), event);
+
     if (step.ok) {
       if (step.next.holder === "me") {
         claim(editorId);
       } else {
         release(editorId);
       }
+
       setOn(step.next.on);
     }
+
     return step;
   };
+
   return { mode, send };
 };

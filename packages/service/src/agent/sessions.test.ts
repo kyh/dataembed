@@ -18,13 +18,13 @@ import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
 import { eveAuthOf, replyLines } from "../testing/fake-agent-platform";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
-import type { TestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   addMember,
   closeTestPools,
   createTestWorkspace,
   insertTestKey,
-} from "../testing/workspace-fixture";
+} from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
 import { THREAD_BUDGET_CENTS } from "./budgets";
@@ -47,14 +47,15 @@ const codeOf = async (work: Promise<unknown>) => {
   } catch (error) {
     return error instanceof Error && "code" in error ? error.code : "other";
   }
+
   return "resolved";
 };
 
 const PAGE = { currentPage: { object: "companies", page: "object" } };
 
-/** The ids a thread's events give the person's messages, oldest first. */
 const personMessageIds = async (threadId: string) => {
   const history = await threadHistory(threadId, null);
+
   return history.flatMap(({ event }) =>
     event.kind === "message" && event.role === "person" ? [event.id] : [],
   );
@@ -62,6 +63,7 @@ const personMessageIds = async (threadId: string) => {
 
 const historyText = async (threadId: string) => {
   const history = await threadHistory(threadId, null);
+
   return history.flatMap(({ event }) =>
     event.kind === "message" ? [`${event.role}: ${event.text}`] : [],
   );
@@ -79,8 +81,10 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       context: PAGE,
       message,
     });
+
     const row = await agentSessionRow(thread.id);
     assert.ok(row?.eveSessionId, "the thread started");
+
     return { ...row, eveSessionId: row.eveSessionId, messageId, thread };
   };
 
@@ -153,6 +157,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
             .update(agentSession)
             .set({ deletedAt: new Date() })
             .where(eq(agentSession.id, caller.agentSessionId));
+
           return created;
         },
       },
@@ -180,11 +185,13 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
   test("a message goes to the thread's eve session with the page, and is named as its events name it", async () => {
     const row = await startedRow();
+
     const sent = await sendThreadMessage(runtime, fixture.workspace, {
       context: PAGE,
       message: "And in Paris?",
       thread: row.id,
     });
+
     assert.deepEqual(await personMessageIds(row.id), [row.messageId, sent.messageId]);
     assert.notEqual(sent.messageId, row.messageId);
     assert.deepEqual(fake.session(row.eveSessionId).sent.at(-1), {
@@ -201,10 +208,12 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
   test("once its eve session ended, a message starts the next, and the history runs on", async () => {
     const row = await startedRow("First");
     await fake.expire(row.eveSessionId);
+
     const second = await sendThreadMessage(runtime, fixture.workspace, {
       message: "Second",
       thread: row.id,
     });
+
     assert.equal(second.thread.id, row.id);
     assert.deepEqual(await personMessageIds(row.id), [row.messageId, second.messageId]);
     assert.match(second.messageId, /^2:/u, "named in the session it went to");
@@ -225,21 +234,25 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
   test("a thread on a week-old eve session goes on in the next between turns, and the old one ends", async () => {
     const row = await startedRow("First");
+
     const weekOld = (status: "idle" | "running") =>
       db
         .update(agentSession)
         .set({ eveSessionStartedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000), status })
         .where(eq(agentSession.id, row.id));
+
     await weekOld("running");
     await sendThreadMessage(runtime, fixture.workspace, { message: "Second", thread: row.id });
     const steered = await agentSessionRow(row.id);
     assert.equal(steered?.eveSessionNumber, 1, "a running turn takes the message");
 
     await weekOld("idle");
+
     const third = await sendThreadMessage(runtime, fixture.workspace, {
       message: "Third",
       thread: row.id,
     });
+
     assert.match(third.messageId, /^2:/u);
     const rotated = await agentSessionRow(row.id);
     assert.equal(rotated?.eveSessionNumber, 2);
@@ -254,11 +267,13 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
   test("two messages racing to an ended eve session both reach the one next session", async () => {
     const row = await startedRow("First");
     await fake.expire(row.eveSessionId);
+
     const racing = await Promise.all(
       ["Second", "Third"].map((message) =>
         sendThreadMessage(runtime, fixture.workspace, { message, thread: row.id }),
       ),
     );
+
     const rotated = await agentSessionRow(row.id);
     assert.equal(rotated?.eveSessionNumber, 2);
     assert.equal(fake.sessionFor(row.id, 3), undefined);
@@ -288,8 +303,10 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     ]);
     const row = await startedRow("A long question");
     await afterResponse();
+
     const compactions = () =>
       fake.session(row.eveSessionId).events.filter(({ type }) => type === "context.settled").length;
+
     assert.equal(compactions(), 1);
     refusal = "The model is overloaded.";
     await sendThreadMessage(runtime, fixture.workspace, { message: "Again", thread: row.id });
@@ -301,8 +318,10 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
   test("a session row ends with how it ended, and only then", async () => {
     const row = await startedRow();
+
     const stored = (values: Partial<typeof agentSession.$inferInsert>) =>
       db.update(agentSession).set(values).where(eq(agentSession.id, row.id));
+
     const refused = violatesCheck("agent_session_ended_check");
     await assert.rejects(stored({ endedAt: new Date() }), refused, "working, yet ended");
     await assert.rejects(stored({ status: "ended" }), refused, "ended, with no end");
@@ -340,6 +359,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
   test("with its plugin off, a thread takes no message, as a start is refused; it still stops and goes", async () => {
     const row = await startedRow();
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "copilot" });
+
     try {
       const off = hasCode("PRECONDITION_FAILED", /The Copilot plugin \(copilot\) is turned off/u);
       await assert.rejects(startThread(runtime, fixture.workspace, { message: "Hi" }), off);
@@ -394,10 +414,12 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       await codeOf(startThread(null, fixture.workspace, { message: "Hi" })),
       "PRECONDITION_FAILED",
     );
+
     const asOwner = routerClientFor({
       kind: "session",
       session: fakeSession({ userId: fixture.userId }),
     });
+
     const listed = await asOwner.agent.list({ workspace: fixture.slug });
     assert.equal(listed.unavailable, AGENT_UNAVAILABLE_MESSAGE);
   });

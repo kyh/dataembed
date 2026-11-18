@@ -20,6 +20,7 @@ const STAGE = makeAttribute({
   slug: "stage",
   type: "select",
 });
+
 const AMOUNT = makeAttribute({
   filterVariant: "number",
   id: "amount",
@@ -27,6 +28,7 @@ const AMOUNT = makeAttribute({
   slug: "amount",
   type: "number",
 });
+
 const CLOSED = makeAttribute({
   filterVariant: "date",
   id: "closed",
@@ -34,6 +36,7 @@ const CLOSED = makeAttribute({
   slug: "closed",
   type: "date",
 });
+
 const COMPANY = makeAttribute({
   config: {
     reference: {
@@ -48,19 +51,20 @@ const COMPANY = makeAttribute({
   slug: "company",
   type: "record_reference",
 });
+
 const ATTRIBUTES = [STAGE, AMOUNT, CLOSED, COMPANY];
 
-/** Options by their labels, the rest as their text: what the host's format does for these. */
 const format = (target: Attribute, value: JsonValue) =>
   target.config.options?.find((option) => option.value === value)?.label ?? String(value);
 
 const BY_GROUP: AggregateSort = { by: "group", direction: "asc" };
 
-const result = (groups: AggregateResult["groups"]): AggregateResult => ({
-  groups,
-  referenceLabels: { "object-companies": { 1: "Acme" } },
-  truncated: false,
-});
+const result = (groups: AggregateResult["groups"]) =>
+  ({
+    groups,
+    referenceLabels: { "object-companies": { 1: "Acme" } },
+    truncated: false,
+  }) satisfies AggregateResult;
 
 describe("aggregateSeries", () => {
   test("one grouping: a row per group, a series per measure", () => {
@@ -77,6 +81,7 @@ describe("aggregateSeries", () => {
         sort: BY_GROUP,
       },
     );
+
     assert.deepEqual(series, {
       rows: [
         { key: '"lead"', label: "Lead", values: [3, 1200.5] },
@@ -97,6 +102,7 @@ describe("aggregateSeries", () => {
       measures: [{ fn: "count" as const }],
       sort: BY_GROUP,
     };
+
     assert.deepEqual(
       aggregateSeries(result([{ keys: [], values: [7] }]), {
         ...options,
@@ -141,6 +147,7 @@ describe("aggregateSeries", () => {
         sort: BY_GROUP,
       },
     );
+
     assert.deepEqual(series.series, [
       { key: '"lead"', label: "Lead" },
       { key: '"won"', label: "Won" },
@@ -161,6 +168,7 @@ describe("aggregateSeries", () => {
       { keys: ["won"], values: [3] },
       { keys: ["lead"], values: [4] },
     ]);
+
     const order = (sort: AggregateSort) =>
       aggregateSeries(groups, {
         attributes: ATTRIBUTES,
@@ -169,6 +177,7 @@ describe("aggregateSeries", () => {
         measures: [{ fn: "count" }],
         sort,
       }).rows.map((row) => row.label);
+
     assert.deepEqual(order(BY_GROUP), ["Lead", "Won", "lost", "No Stage"]);
     assert.deepEqual(order({ by: "group", direction: "desc" }), [
       "Won",

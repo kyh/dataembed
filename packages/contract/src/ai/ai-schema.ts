@@ -11,7 +11,6 @@ const keyFields = {
   issuedByName: z.string().nullable(),
   lastUsedAt: z.string().nullable(),
   name: z.string(),
-  /** The full token is shown once, at creation. */
   prefix: z.string(),
   scope: scopeSchema,
 };
@@ -29,9 +28,11 @@ export const apiKeySchema = z.discriminatedUnion("status", [
   z.object({ ...keyFields, expiresAt: z.string(), status: z.literal("expired") }),
   z.object({ ...keyFields, revokedAt: z.string(), status: z.literal("revoked") }),
 ]);
+
 export type ApiKey = z.infer<typeof apiKeySchema>;
 
 export const createdApiKeySchema = z.object({ apiKey: apiKeySchema, token: z.string() });
+
 export type CreatedApiKey = z.infer<typeof createdApiKeySchema>;
 
 export const createApiKeyInput = z.object({
@@ -43,6 +44,7 @@ export const createApiKeyInput = z.object({
       "What the key may do: read, write (read and change records, objects, fields, views and layouts) or admin",
     ),
 });
+
 export type CreateApiKeyInput = z.infer<typeof createApiKeyInput>;
 
 export const apiKeyRefInput = z.object({
@@ -63,19 +65,18 @@ const agentModelSchema = z.object({
     .describe("USD per million tokens"),
   searches: z.boolean().describe("Whether it can search the web"),
 });
+
 export type AgentModel = z.infer<typeof agentModelSchema>;
 
 export const agentModelChoiceSchema = z.object({
   defaultModel: z.string(),
   model: z.string().nullable(),
 });
-export type AgentModelChoice = z.infer<typeof agentModelChoiceSchema>;
 
 export const agentModelsSchema = agentModelChoiceSchema.extend({
   models: z.array(agentModelSchema),
   unavailable: z.string().nullable(),
 });
-export type AgentModels = z.infer<typeof agentModelsSchema>;
 
 export const setAgentModelInput = z.object({
   model: z

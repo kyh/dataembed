@@ -9,17 +9,16 @@ import { phaseOf } from "./session-state";
 
 const at = new Date("2026-01-02T03:04:05Z");
 
-const row = (
-  fields: Partial<Parameters<typeof phaseOf>[0]> = {},
-): Parameters<typeof phaseOf>[0] => ({
-  cancelRequestedAt: null,
-  deletedAt: null,
-  endedAt: null,
-  id: "session",
-  status: "running",
-  stopReason: null,
-  ...fields,
-});
+const row = (fields: Partial<Parameters<typeof phaseOf>[0]> = {}) =>
+  ({
+    cancelRequestedAt: null,
+    deletedAt: null,
+    endedAt: null,
+    id: "session",
+    status: "running",
+    stopReason: null,
+    ...fields,
+  }) satisfies Parameters<typeof phaseOf>[0];
 
 describe("a session's phase", () => {
   test("starting or working, with or without a cancel", () => {
@@ -29,6 +28,7 @@ describe("a session's phase", () => {
         cancelling,
         phase: "starting",
       });
+
       for (const status of ["running", "idle"] as const) {
         assert.deepEqual(phaseOf(row({ cancelRequestedAt, status })), {
           cancelling,

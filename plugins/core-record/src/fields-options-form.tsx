@@ -13,7 +13,6 @@ import type { PanelOptionsFormProps } from "@repo/plugin-sdk/contributions/panel
 import { fieldsOption, fieldsToShow } from "./fields";
 import type { FieldsOptions } from "./manifest";
 
-// Showing every field in the object's order stores none, so fields added later show too.
 export const FieldsOptionsForm = ({
   context,
   onChange,
@@ -23,26 +22,32 @@ export const FieldsOptionsForm = ({
   const id = useId();
   const shownFields = fieldsToShow(context.attributes, options.attributes);
   const shown = shownFields.map((attribute) => attribute.id);
+
   const rows = [
     ...shownFields,
     ...context.attributes.filter(
       (attribute) => isVisibleAttribute(attribute) && !shown.includes(attribute.id),
     ),
   ];
+
   const write = (ids: readonly string[]) =>
     onChange({ ...options, attributes: fieldsOption(context.attributes, ids) });
+
   const toggle = (attributeId: string, checked: boolean) =>
     write(
       checked ? [...shown, attributeId] : shown.filter((candidate) => candidate !== attributeId),
     );
+
   const move = (at: number, by: -1 | 1) => {
     const next = [...shown];
     const [moved] = next.splice(at, 1);
+
     if (moved !== undefined) {
       next.splice(at + by, 0, moved);
       write(next);
     }
   };
+
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-2 text-sm font-medium">Show in this section</legend>
@@ -51,6 +56,7 @@ export const FieldsOptionsForm = ({
           const at = shown.indexOf(attribute.id);
           const checkboxId = `${id}-${attribute.id}`;
           const onlyOneShown = at !== -1 && shown.length === 1;
+
           return (
             <li key={attribute.id} className="flex items-center gap-2 text-sm">
               <Checkbox

@@ -44,23 +44,27 @@ export type ColumnMenuItemsRenderer<TData extends RowData> = (
 
 const getColumnIcon = <TData extends RowData>(column: Column<DataGridFeatures, TData>) => {
   const { meta } = column.columnDef;
+
   if (meta?.icon) {
     return meta.icon;
   }
+
   return meta?.cell ? CELL_KINDS[meta.cell.variant].icon : undefined;
 };
 
-/** Widest multi-select badge list among loaded rows (badges are laid out by the grid). */
 const getBadgeContentSize = <TData extends RowData>(
   column: Column<DataGridFeatures, TData>,
   table: Table<DataGridFeatures, TData>,
-): number => {
+) => {
   const cellOpts = column.columnDef.meta?.cell;
+
   if (cellOpts?.variant !== "multi-select") {
     return 0;
   }
+
   const optionByValue = getOptionIndex(cellOpts.options);
   let size = 0;
+
   for (const row of table.getRowModel().rows) {
     const values = getOptionsCellValue(row.getValue(column.id));
     size = Math.max(
@@ -68,10 +72,10 @@ const getBadgeContentSize = <TData extends RowData>(
       getBadgeListWidth(values.map((value) => optionByValue.get(value)?.label ?? value)),
     );
   }
+
   return size;
 };
 
-/** Base UI opens the menu on mousedown; a press on the grid's scrollbar shouldn't. */
 const onTriggerMouseDown = (
   event: Parameters<
     NonNullable<React.ComponentProps<typeof DropdownMenuTrigger>["onMouseDown"]>
@@ -96,9 +100,9 @@ const DataGridColumnResizer = <TData extends RowData>({
   const { column } = header;
   const { max: maxSize, min: minSize } = getColumnSizeBounds(column);
 
-  // Double-click fits the column to its widest loaded cell.
   const onDoubleClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const gridElement = event.currentTarget.closest<HTMLElement>('[role="grid"]');
+
     const fitSize = gridElement
       ? getColumnFitSize({
           columnId: column.id,
@@ -108,10 +112,13 @@ const DataGridColumnResizer = <TData extends RowData>({
           wrapperContentSize: getBadgeContentSize(column, table),
         })
       : null;
+
     if (fitSize === null) {
       column.resetSize();
+
       return;
     }
+
     table.setColumnSizing((previous) => ({ ...previous, [column.id]: fitSize }));
   };
 
@@ -139,10 +146,10 @@ interface ColumnMenuItemsProps<TData extends RowData> {
   column: Column<DataGridFeatures, TData>;
 }
 
-/** Sort ascending / descending / remove, adding to the sort while the contract allows more keys. */
 const ColumnSortItems = <TData extends RowData>({ column }: ColumnMenuItemsProps<TData>) => {
   const sorted = column.getIsSorted();
   const canSort = sorted !== false || column.table.atoms.sorting.get().length < MAX_SORTS;
+
   return (
     <>
       <DropdownMenuCheckboxItem
@@ -172,13 +179,13 @@ const ColumnSortItems = <TData extends RowData>({ column }: ColumnMenuItemsProps
 };
 
 interface ColumnPinItemProps<TData extends RowData> extends ColumnMenuItemsProps<TData> {
-  /** The pinning region: `start` is the left edge, `end` the right one. */
   side: "end" | "start";
 }
 
 const ColumnPinItem = <TData extends RowData>({ column, side }: ColumnPinItemProps<TData>) => {
   const isPinned = column.getIsPinned() === side;
   const edge = side === "start" ? "left" : "right";
+
   return (
     <DropdownMenuItem onClick={() => column.pin(isPinned ? false : side)}>
       {isPinned ? <PinOffIcon /> : <PinIcon />}

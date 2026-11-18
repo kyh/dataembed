@@ -7,8 +7,9 @@ export const recordTitle = (
   attributes: readonly Attribute[],
   values: Readonly<Record<string, JsonValue>>,
   format: (attribute: Attribute, value: JsonValue | undefined) => string,
-): string => {
+) => {
   const label = attributes.find((attribute) => attribute.id === object.labelAttributeId);
   const text = label ? format(label, values[label.id]) : "";
+
   return text === "" ? `Untitled ${object.labelSingular.toLowerCase()}` : text;
 };

@@ -22,12 +22,13 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
   const form = useAppForm({
     defaultValues: { email: defaultEmail },
     onSubmit: async ({ value }) => {
-      try {
-        await join.mutateAsync(value);
+      const added = await join
+        .mutateAsync(value)
+        .then(() => true)
+        .catch(() => false);
+
+      if (added) {
         setJoined(value.email.trim());
-      } catch {
-        // Refused (too many tries from this address): the mutation's toast says why, and the
-        // form stays to try again.
       }
     },
     validators: { onSubmit: waitlistEmailInput },

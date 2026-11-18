@@ -9,19 +9,13 @@ import { siteConfig } from "@/lib/site-config";
 import { source } from "@/lib/source";
 import { getMDXComponents } from "@/mdx-components";
 
-// Docs are MDX, fully static. Under Cache Components an unknown slug would
-// otherwise stream the fallback shell before notFound() fires and answer 200;
-// requiring static output makes it wait for the render, so it 404s.
 export const ensureStatic = "navigation";
-// So a navigation loads a prerendered page and needs no App Shell. The slug is
-// read up front, not behind Suspense (where an unknown slug would answer 200),
-// which the dev App Shell check reports as URL data outside Suspense: opt this
-// route out of that check.
 export const instant = false;
 
 const Page = async (props: PageProps<"/docs/[[...slug]]">) => {
   const params = await props.params;
   const page = source.getPage(params.slug);
+
   if (!page) {
     notFound();
   }
@@ -53,6 +47,7 @@ export const generateStaticParams = () => source.generateParams();
 export const generateMetadata = async (props: PageProps<"/docs/[[...slug]]">) => {
   const params = await props.params;
   const page = source.getPage(params.slug);
+
   if (!page) {
     notFound();
   }

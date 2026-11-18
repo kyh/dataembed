@@ -56,6 +56,7 @@ describe("getEditEndForKey", () => {
     ["Enter while an IME composes", key("Enter", { isComposing: true }), "commit-down", null],
     ["Escape while an IME composes", key("Escape", { isComposing: true }), "commit-down", null],
   ];
+
   for (const [name, event, enter, expected] of cases) {
     it(name, () => {
       assert.deepEqual(getEditEndForKey(event, enter), expected);
@@ -74,6 +75,7 @@ describe("getEditEndForTab", () => {
 describe("getEditEndForClose", () => {
   it("cancels on Escape and commits on any other close", () => {
     assert.deepEqual(getEditEndForClose("escape-key"), CANCEL);
+
     for (const reason of ["outside-press", "focus-out", "item-press", "trigger-press"]) {
       assert.deepEqual(getEditEndForClose(reason), COMMIT, reason);
     }

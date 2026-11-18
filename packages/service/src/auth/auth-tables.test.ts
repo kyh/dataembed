@@ -9,12 +9,6 @@ import { getColumns, is, Table } from "drizzle-orm";
 import { apiKeyAuth } from "./api-keys";
 import { getAuth } from "./auth";
 
-// better-auth checks its tables against the schema only at startup; this runs that check in the
-// gate, which has no database, and adds what it skips (unknown columns, NOT NULL parity), for each
-// instance. The others share people's tables without the plugins that add to them, so each checks
-// only its own. Both sides match on export key and property name, as the drizzle adapter resolves
-// them. Making people's instance seeds the OAuth resource, so the pool is closed afterwards.
-
 const instances = { apiKeys: apiKeyAuth(), people: getAuth() };
 const peopleTables = getAuthTables(getAuth().options);
 
@@ -38,9 +32,11 @@ const checkTables = (authTables: ReturnType<typeof getAuthTables>) => {
 
       test("does not declare fields better-auth does not know about", () => {
         const table = drizzleTables.get(authTable?.modelName ?? "");
+
         if (!authTable || !table) {
           return;
         }
+
         const known = new Set([...fieldNamesOf(authTable), "id"]);
         const extra = Object.keys(getColumns(table)).filter((property) => !known.has(property));
         assert.deepEqual(extra, []);
@@ -48,10 +44,13 @@ const checkTables = (authTables: ReturnType<typeof getAuthTables>) => {
 
       test("matches better-auth on which fields are NOT NULL", () => {
         const table = drizzleTables.get(authTable?.modelName ?? "");
+
         if (!authTable || !table) {
           return;
         }
+
         const columns = getColumns(table);
+
         const mismatched = Object.entries(authTable.fields)
           .map(([fieldKey, field]) => ({
             fieldName: field.fieldName ?? fieldKey,
@@ -59,9 +58,11 @@ const checkTables = (authTables: ReturnType<typeof getAuthTables>) => {
           }))
           .filter(({ fieldName, required }) => {
             const column = columns[fieldName];
+
             return column !== undefined && column.notNull !== required;
           })
           .map(({ fieldName, required }) => `${fieldName}: expected notNull=${required}`);
+
         assert.deepEqual(mismatched, []);
       });
     });

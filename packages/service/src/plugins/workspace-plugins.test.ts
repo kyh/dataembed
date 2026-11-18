@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -14,27 +13,28 @@ import { listedPayload } from "../crm/activity";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { sessionClientFor } from "../testing/router-client";
-import type { TestWorkspace } from "../testing/workspace-fixture";
-import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
+import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 
 type Manifest = z.input<typeof workspacePluginManifestSchema>;
 
-const manifestOf = (title: string, id = "ws-pipeline"): Manifest => ({
-  description: "Open deals at a glance.",
-  icon: "chart-line",
-  id,
-  name: "Pipeline",
-  panels: [
-    {
-      body: { kind: "spec", spec: { root: { text: title, type: "heading" } } },
-      default: { order: 50 },
-      icon: "chart-line",
-      id: "board",
-      slot: "home.main",
-      title,
-    },
-  ],
-});
+const manifestOf = (title: string, id = "ws-pipeline") =>
+  ({
+    description: "Open deals at a glance.",
+    icon: "chart-line",
+    id,
+    name: "Pipeline",
+    panels: [
+      {
+        body: { kind: "spec", spec: { root: { text: title, type: "heading" } } },
+        default: { order: 50 },
+        icon: "chart-line",
+        id: "board",
+        slot: "home.main",
+        title,
+      },
+    ],
+  }) satisfies Manifest;
 
 const summaryOf = (title: string) => ({
   name: "Pipeline",
@@ -55,11 +55,13 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
   ) => {
     const { plugin } = await client.plugins.get({ ...ws(), pluginId });
     assert.equal(plugin.origin, "workspace");
+
     return plugin.origin === "workspace" ? plugin.panels[0]?.title : undefined;
   };
 
   const workspaceIdsFor = async (client: ReturnType<typeof sessionClientFor>) => {
     const { plugins } = await client.plugins.list(ws());
+
     return plugins.filter((plugin) => plugin.origin === "workspace").map((plugin) => plugin.id);
   };
 
@@ -155,6 +157,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
 
   test("a manifest that can't work is refused, each problem named where it is", async () => {
     const manifest = manifestOf("Frame", "ws-frame");
+
     const frame: Manifest = {
       ...manifest,
       panels: [
@@ -167,6 +170,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
         },
       ],
     };
+
     await assert.rejects(
       owner().plugins.create({ ...ws(), manifest: frame }),
       hasCode(
@@ -191,13 +195,16 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
       ...ws(),
       manifest: manifestOf("Renamed"),
     });
+
     assert.equal(activityIds.length, 1);
     assert.equal(await titleFor(owner()), "Renamed");
+
     const { entries } = await owner().activity.list({
       ...ws(),
       kinds: ["layer_updated"],
       limit: 1,
     });
+
     assert.deepEqual(
       entries.map((entry) =>
         entry.kind === "layer_updated" && entry.cleared !== true ? entry.after : null,
@@ -211,6 +218,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
 
   test("a list cuts a frame's HTML from the logged manifest in the database; undo reads it whole", async () => {
     const html = `<p>${"x".repeat(200_000)}</p>`;
+
     const { activityIds } = await owner().plugins.create({
       ...ws(),
       manifest: {
@@ -227,6 +235,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
         ],
       },
     });
+
     const loggedBodies = z
       .object({
         after: z.object({
@@ -238,10 +247,12 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
         }),
       })
       .transform((payload) => payload.after.manifest.value.panels.map((panel) => panel.body));
+
     const rows = await db
       .select({ listed: listedPayload, whole: activity.payload })
       .from(activity)
       .where(inArray(activity.id, activityIds));
+
     assert.deepEqual(
       rows.map((row) => loggedBodies.parse(row.listed)),
       [[{ kind: "frame" }]],
@@ -255,6 +266,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
 
   test("undo brings back no manifest that can't work now", async () => {
     await owner().plugins.create({ ...ws(), manifest: manifestOf("Stale", "ws-stale") });
+
     const stale = {
       ...manifestOf("Stale", "ws-stale"),
       panels: [
@@ -267,7 +279,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
         },
       ],
     };
-    // What a manifest written before its call was withdrawn from panels looks like stored.
+
     await db
       .update(layer)
       .set({ fields: { manifest: { value: stale } } })
@@ -278,10 +290,12 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
           eq(layer.userId, fixture.userId),
         ),
       );
+
     const { activityIds } = await owner().plugins.update({
       ...ws(),
       manifest: manifestOf("Fresh", "ws-stale"),
     });
+
     await assert.rejects(
       owner().activity.undo({ ...ws(), activityIds }),
       hasCode("BAD_REQUEST", /views\.create is for owners and admins/u),
@@ -295,12 +309,15 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
       ...ws(),
       manifest: manifestOf("Two", "ws-two"),
     });
+
     const saved = await owner().plugins.saveForEveryone({ ...ws(), pluginId: "ws-two" });
     assert.equal(saved.activityIds.length, 2);
+
     const mine = await member().plugins.update({
       ...ws(),
       manifest: manifestOf("Mia's", "ws-two"),
     });
+
     await owner().plugins.delete({ ...ws(), pluginId: "ws-two" });
     const deletes = await member().activity.list({ ...ws(), kinds: ["plugin_deleted"] });
     const [logged] = deletes.entries;
@@ -346,6 +363,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     );
     assert.equal(await titleFor(owner(), "ws-two"), "Again");
     assert.deepEqual(await workspaceIdsFor(member()), ["ws-pipeline"]);
+
     const everyones = await db
       .select({ id: layer.id })
       .from(layer)
@@ -356,6 +374,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
           isNull(layer.userId),
         ),
       );
+
     assert.deepEqual(everyones, [], "a refused undo leaves no layer behind");
     await owner().plugins.delete({ ...ws(), pluginId: "ws-two" });
   });
@@ -376,12 +395,14 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
 
     const deletesFor = async (client: ReturnType<typeof sessionClientFor>) => {
       const { entries } = await client.activity.list({ ...ws(), kinds: ["plugin_deleted"] });
+
       return entries.flatMap((entry) =>
         entry.kind === "plugin_deleted" && ["ws-secret", "ws-shared"].includes(entry.pluginId)
           ? [`${entry.pluginId}: ${entry.name} (${entry.audience})`]
           : [],
       );
     };
+
     assert.deepEqual(await deletesFor(owner()), [
       "ws-shared: Pipeline (everyone)",
       "ws-secret: Secret reorg plan (me)",
@@ -391,14 +412,17 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
 
   test("deleting one only its deleter had leaves another member's own plugin of that id", async () => {
     await member().plugins.create({ ...ws(), manifest: manifestOf("Mia's", "ws-twin") });
+
     const edited = await member().plugins.update({
       ...ws(),
       manifest: manifestOf("Mia's, edited", "ws-twin"),
     });
+
     const created = await owner().plugins.create({
       ...ws(),
       manifest: manifestOf("Owner's", "ws-twin"),
     });
+
     assert.equal(created.plugin.version, "mine");
     assert.deepEqual(await owner().plugins.delete({ ...ws(), pluginId: "ws-twin" }), {
       deleted: true,

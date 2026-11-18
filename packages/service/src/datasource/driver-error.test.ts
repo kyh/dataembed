@@ -9,7 +9,6 @@ import { toDataSourceError } from "./driver-error";
 const withCode = (code: string) =>
   Object.assign(new Error(`failure ${code} at 10.0.0.5`), { code });
 
-// A 42501 as the driver parses it: a field the server didn't send is absent.
 const refused = (severity: Partial<Pick<postgres.PostgresError, "severity" | "severity_local">>) =>
   toDataSourceError(
     Object.assign(new postgres.PostgresError('permission denied for database "crm"'), {
@@ -26,6 +25,7 @@ describe("toDataSourceError", () => {
       ["CONNECT_TIMEOUT", "timeout"],
       ["ERR_TLS_CERT_ALTNAME_INVALID", "tls"],
     ] as const;
+
     for (const [code, kind] of cases) {
       const error = toDataSourceError(withCode(code));
       assert.equal(error.code, "connection", code);
@@ -49,6 +49,7 @@ describe("toDataSourceError", () => {
       assert.equal(error.code, "connection", JSON.stringify(severity));
       assert.equal(connectionKindOf(error), "permission", JSON.stringify(severity));
     }
+
     const statement = refused({ severity: "ERROR", severity_local: "ERROR" });
     assert.equal(statement.code, "permission");
     assert.equal(connectionKindOf(statement), null);
@@ -60,6 +61,7 @@ describe("toDataSourceError", () => {
       withCode("SOMETHING_ELSE"),
       "password=hunter2",
     ];
+
     for (const cause of causes) {
       const error = toDataSourceError(cause);
       assert.equal(error.code, "query");

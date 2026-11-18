@@ -1,4 +1,3 @@
-/** The agent cron, called by Vercel Cron with CRON_SECRET's bearer (`serveAgentCron`). */
 import { serveAgentCron } from "@repo/service/agent/cron";
 
 export const GET = (request: Request) => serveAgentCron(request);

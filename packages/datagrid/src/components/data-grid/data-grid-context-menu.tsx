@@ -46,11 +46,13 @@ const ContextMenu = <TData extends RowData>({
 
   const onFinalFocus = React.useCallback(() => {
     const focusedCell = table.getFocusedCell();
+
     if (focusedCell) {
       table.options.onCellFocus?.({ columnId: focusedCell.column.id, rowId: focusedCell.row.id });
     } else {
       dataGridRef.current?.focus();
     }
+
     return false;
   }, [dataGridRef, table]);
 
@@ -73,7 +75,6 @@ const ContextMenu = <TData extends RowData>({
 
   const onClear = React.useCallback(() => table.clearSelectedCells(), [table]);
 
-  // `onRowsDelete` confirms and reports; the grid moves on only once it answers `deleted`.
   const onDelete = React.useCallback(() => {
     void table.deleteRows(getSelectionTargetRows(table));
   }, [table]);

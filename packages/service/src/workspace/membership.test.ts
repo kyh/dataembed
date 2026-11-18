@@ -14,25 +14,26 @@ import { customerAdmin } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
-import type { TestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
   membershipOf,
   salesSchemaOf,
-} from "../testing/workspace-fixture";
+} from "../testing/workspace.fixture";
 import { NOT_A_MEMBER_MESSAGE } from "./resolve-workspace";
 import type { WorkspaceContext } from "./workspace-context";
 
-/** How many companies a workspace has (a page holds them all here). */
 const companiesOf = async (workspace: WorkspaceContext) => {
   const page = await listRecords(workspace, { limit: 200, object: "companies" });
+
   return page.rows.length;
 };
 
 const schemaExists = async (schema: string) => {
   const [row] = await customerAdmin().unsafe("SELECT to_regnamespace($1)::text AS oid", [schema]);
+
   return row?.oid !== null && row?.oid !== undefined;
 };
 
@@ -62,6 +63,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
   test("members read records; a role stored as a list reads as its strongest", async () => {
     const bobsTab = () =>
       routerClientFor({ kind: "session", session: fakeSession({ userId: bob.userId }) });
+
     const workspace = alice.slug;
     const page = await bobsTab().records.list({ object: "companies", workspace });
     assert.ok(page.rows.length > 0);
@@ -69,12 +71,14 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
       .update(member)
       .set({ role: "member,admin" })
       .where(eq(member.id, await membershipOf(alice.organizationId, bob.userId)));
+
     try {
       const { apiKey: created } = await bobsTab().apiKeys.create({
         name: "Admin's",
         scope: "read",
         workspace,
       });
+
       assert.equal(created.name, "Admin's");
       assert.deepEqual(await bobsTab().dataSources.sync({ dataSource: "Sales", workspace }), {
         added: 0,
@@ -90,7 +94,6 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
   });
 
   test("a page of a workspace the person left can't act in it, nor in any other", async () => {
-    // Bob leaves Alice's workspace; his tab still shows it.
     await db
       .delete(member)
       .where(and(eq(member.organizationId, alice.organizationId), eq(member.userId, bob.userId)));
@@ -100,6 +103,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
     const [bobs, alices] = [await companiesOf(bob.workspace), await companiesOf(alice.workspace)];
 
     const workspace = alice.slug;
+
     for (const attempt of [
       () => tab.records.create({ object: "companies", records: [{ values: {} }], workspace }),
       () => tab.records.list({ object: "companies", workspace }),
@@ -107,6 +111,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
     ]) {
       await assert.rejects(attempt(), { code: "FORBIDDEN", message: NOT_A_MEMBER_MESSAGE });
     }
+
     assert.equal(await companiesOf(alice.workspace), alices, "nothing was written there");
     assert.equal(await companiesOf(bob.workspace), bobs, "nor in his own workspace");
 

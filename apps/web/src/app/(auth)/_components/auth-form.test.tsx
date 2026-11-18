@@ -1,4 +1,4 @@
-import { buttonNamed, mount, settled, settledUntil, typeInto } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil, typeInto } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, mock, test } from "node:test";
@@ -14,11 +14,10 @@ import { createQueryClient } from "@/orpc/query-client";
 
 import { attemptOnLoad } from "./sign-in-attempt";
 
-/** Each test sets how the server answers. */
 let respond: () => Promise<Response> = () => Promise.reject(new Error("No answer set"));
-// better-auth's client keeps the `fetch` there was when it was made: one stub, set before the forms
-// load, serves every test.
+
 mock.method(globalThis, "fetch", () => respond());
+
 const { AuthForm, RequestPasswordResetForm } = await import("./auth-form");
 
 const formHtml = (type: "login" | "register", passwordResetEnabled = true) =>
@@ -31,10 +30,10 @@ const formHtml = (type: "login" | "register", passwordResetEnabled = true) =>
     />,
   );
 
-/** Each input of the form, as `[name, autocomplete, required]`. */
 const inputsOf = (type: "login" | "register") => {
   const host = document.createElement("div");
   host.innerHTML = formHtml(type);
+
   return [...host.querySelectorAll("input")].map((input) => [
     input.name,
     input.autocomplete,
@@ -42,7 +41,6 @@ const inputsOf = (type: "login" | "register") => {
   ]);
 };
 
-/** The waitlist form inside a notice joins through oRPC, so it needs the app's query client. */
 const withQueries = (ui: ReactNode) => (
   <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>
 );
@@ -95,13 +93,15 @@ describe("AuthForm", () => {
     const email = container.querySelector('input[name="email"]');
     const password = container.querySelector('input[name="password"]');
     assert.ok(email instanceof HTMLInputElement && password instanceof HTMLInputElement);
-    /** The text of what `input` is described by: what a screen reader reads on focusing it. */
+
     const describing = (input: HTMLInputElement) => {
       const describedBy = input.getAttribute("aria-describedby");
+
       return describedBy === null
         ? null
         : (container.querySelector(`[id="${describedBy}"]`)?.textContent ?? null);
     };
+
     assert.match(describing(password) ?? "", /At least/u);
     assert.equal(describing(email), null);
 
@@ -132,6 +132,7 @@ describe("AuthForm", () => {
         />,
       ),
     );
+
     assert.match(html, /role="alert"/u);
     assert.match(html, /invite-only for now, and that address isn&#x27;t let in yet/u);
     assert.match(html, />Join the waitlist</u);
@@ -147,17 +148,18 @@ describe("AuthForm", () => {
         initial={attemptOnLoad({ error: "state_mismatch" })}
       />,
     );
+
     assert.match(html, /That sign-in didn&#x27;t finish \(state_mismatch\)/u);
     assert.doesNotMatch(html, /Join the waitlist/u);
     assert.doesNotMatch(formHtml("register"), /role="alert"/u);
   });
 });
 
-/** The form on a page with the app's query client, whose mutation cache toasts a failure. */
 const mountResetRequest = async (t: TestContext) => {
   const toasts: string[] = [];
   t.mock.method(toast, "error", (message: string) => {
     toasts.push(message);
+
     return message;
   });
   const client = createQueryClient();
@@ -165,25 +167,26 @@ const mountResetRequest = async (t: TestContext) => {
     ...client.getDefaultOptions(),
     mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
   });
+
   const page = await mount(
     <QueryClientProvider client={client}>
       <RequestPasswordResetForm />
     </QueryClientProvider>,
   );
-  // A form submits only while it's in the document.
+
   document.body.append(page.container);
   t.after(async () => {
     await page.unmount();
     page.container.remove();
     client.clear();
   });
-  // The form validates before it sends, so nothing is mutating yet right after the click: wait
-  // for one more request to settle, then for React to show it.
+
   const answered = () =>
     client
       .getMutationCache()
       .findAll({ predicate: ({ state }) => state.status === "success" || state.status === "error" })
       .length;
+
   const request = async () => {
     const before = answered();
     const email = page.container.querySelector('input[name="email"]');
@@ -193,6 +196,7 @@ const mountResetRequest = async (t: TestContext) => {
     await settledUntil(() => answered() > before);
     await settled();
   };
+
   return { container: page.container, request, toasts };
 };
 

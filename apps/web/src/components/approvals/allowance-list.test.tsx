@@ -1,4 +1,4 @@
-import { buttonNamed, click, mount, settledUntil } from "@/testing/client-render";
+import { buttonNamed, click, mount, settledUntil } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -29,22 +29,24 @@ const ALLOWANCE: Allowance = {
 
 const rpcSchema = z.object({ json: z.unknown() });
 
-const summaryAs = (role: MemberRole): WorkspaceSummary => ({
-  dataSourceCount: 0,
-  objectCount: 0,
-  optionalPluginsOn: 0,
-  ownDataSourceCount: 0,
-  workspace: { id: "org", name: "Acme", role, slug: WORKSPACE },
-});
+const summaryAs = (role: MemberRole) =>
+  ({
+    dataSourceCount: 0,
+    objectCount: 0,
+    optionalPluginsOn: 0,
+    ownDataSourceCount: 0,
+    workspace: { id: "org", name: "Acme", role, slug: WORKSPACE },
+  }) satisfies WorkspaceSummary;
 
-/** The viewer is `role`; a revoke answers with what it revoked. */
 const show = async (t: TestContext, role: MemberRole) => {
   const revoked: unknown[] = [];
   t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
     if (url.endsWith("/approvals/revokeAllowance")) {
       revoked.push(rpcSchema.parse(JSON.parse(String(init.body))).json);
+
       return Promise.resolve(Response.json({ json: { allowance: ALLOWANCE } }));
     }
+
     return Promise.resolve(Response.json({ json: summaryAs(role) }));
   });
   const client = createQueryClient();
@@ -52,6 +54,7 @@ const show = async (t: TestContext, role: MemberRole) => {
     ...client.getDefaultOptions(),
     mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
   });
+
   const page = await mount(
     <QueryClientProvider client={client}>
       <WorkspaceSlug value={WORKSPACE}>
@@ -63,11 +66,13 @@ const show = async (t: TestContext, role: MemberRole) => {
       </WorkspaceSlug>
     </QueryClientProvider>,
   );
+
   t.after(async () => {
     await page.unmount();
     client.clear();
   });
   await settledUntil(() => page.container.textContent?.includes("Always allowed") === true);
+
   return { client, container: page.container, revoked };
 };
 

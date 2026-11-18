@@ -45,6 +45,7 @@ export const DataGridActionBar = <TData extends RowData>({
   if (!isNonEmpty(rowIds)) {
     return null;
   }
+
   return (
     <ActionBar data-grid-popover="" onOpenChange={onOpenChange}>
       <ActionBarSelection>

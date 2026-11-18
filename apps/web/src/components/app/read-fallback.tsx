@@ -15,6 +15,7 @@ export const ReadFallback = ({ className, loading, read }: ReadFallbackProps) =>
     case "loading": {
       return loading ?? <Skeleton className="h-16 w-full" />;
     }
+
     case "unavailable": {
       return (
         <span className={cn("inline-block text-sm text-muted-foreground", className)}>
@@ -22,6 +23,7 @@ export const ReadFallback = ({ className, loading, read }: ReadFallbackProps) =>
         </span>
       );
     }
+
     case "failed": {
       return (
         <span
@@ -37,6 +39,7 @@ export const ReadFallback = ({ className, loading, read }: ReadFallbackProps) =>
         </span>
       );
     }
+
     default: {
       return read satisfies never;
     }

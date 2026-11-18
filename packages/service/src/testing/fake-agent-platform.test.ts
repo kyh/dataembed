@@ -1,4 +1,3 @@
-/** The fake holds to eve's contract, so a test written against it holds for the real one. */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, test } from "node:test";
@@ -8,35 +7,40 @@ import { AgentPlatformError } from "../agent/platform";
 import type { FakeHookCall } from "./fake-agent-platform";
 import { createFakeAgentPlatform, replyLines } from "./fake-agent-platform";
 
-const callerOf = (eveSessionNumber = 1): AgentCaller => ({
-  agentSessionId: randomUUID(),
-  eveSessionNumber,
-  organizationId: randomUUID(),
-  userId: "user-1",
-});
+const callerOf = (eveSessionNumber = 1) =>
+  ({
+    agentSessionId: randomUUID(),
+    eveSessionNumber,
+    organizationId: randomUUID(),
+    userId: "user-1",
+  }) satisfies AgentCaller;
 
-const failureOf = async (work: Promise<unknown>): Promise<AgentPlatformFailure | "none"> => {
+const failureOf = async (work: Promise<unknown>) => {
   try {
     await work;
   } catch (error) {
     assert.ok(error instanceof AgentPlatformError, String(error));
+
     return error.failure;
   }
-  return "none";
+
+  return "none" satisfies AgentPlatformFailure | "none";
 };
 
 const read = async (events: AsyncIterable<AgentStreamEvent>, count = Infinity) => {
   const seen: string[] = [];
+
   for await (const event of events) {
     seen.push(`${event.meta.position.line}.${event.meta.position.index} ${event.type}`);
+
     if (seen.length === count) {
       break;
     }
   }
+
   return seen;
 };
 
-/** An aborted stream stops at the tail: it reads what is recorded so far. */
 const recorded = (startIndex = 0) => ({ signal: AbortSignal.abort(), startIndex });
 
 describe("the fake eve platform", () => {
@@ -57,11 +61,13 @@ describe("the fake eve platform", () => {
     const caller = callerOf();
     const { deliveryId, sessionId } = await platform.createSession(caller, { text: "Hi" });
     const steered = await platform.send(caller, sessionId, { text: "Also this" });
+
     const consumed = platform
       .session(sessionId)
       .events.flatMap((event) =>
         event.type === "delivery.consumed" ? [event.data.deliveryId] : [],
       );
+
     assert.deepEqual(consumed, [deliveryId, steered]);
   });
 

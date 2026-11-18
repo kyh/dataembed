@@ -1,4 +1,3 @@
-/** Every runtime check, in order. */
 import { commandMenu } from "./command-menu";
 import { ai } from "./copilot";
 import { dataSources } from "./data-sources";

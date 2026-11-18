@@ -16,23 +16,30 @@ const viewOf = (entry: ActivityEntry) =>
 
 const targetName = (entry: LayerEntry) => {
   const { target } = entry;
+
   switch (target.kind) {
     case "view": {
       return viewOf(entry);
     }
+
     case "home": {
       return "the home page";
     }
+
     case "shell": {
       return "the sidebar";
     }
+
     case "record": {
       return `the ${entry.objectLabel?.toLowerCase() ?? "record"} page`;
     }
+
     case "plugin": {
       const name = entry.cleared === true ? null : changedPluginName(entry);
+
       return name === null ? "a plugin" : `the ${name} plugin`;
     }
+
     default: {
       return target satisfies never;
     }
@@ -46,60 +53,78 @@ interface EntryPhrase {
 
 type SettingsEntry = Extract<ActivityEntry, { kind: "attribute_updated" | "object_updated" }>;
 
-const settingsPhrase = (entry: SettingsEntry): EntryPhrase => ({
-  subject: `the ${entry.name} ${entry.kind === "attribute_updated" ? "field" : "object"}`,
-  verb: entry.revertsId === null ? "changed" : "undid a change to",
-});
+const settingsPhrase = (entry: SettingsEntry) =>
+  ({
+    subject: `the ${entry.name} ${entry.kind === "attribute_updated" ? "field" : "object"}`,
+    verb: entry.revertsId === null ? "changed" : "undid a change to",
+  }) satisfies EntryPhrase;
 
-const describe = (entry: ActivityEntry): EntryPhrase => {
+const describe = (entry: ActivityEntry) => {
   const record = `a ${entry.objectLabel?.toLowerCase() ?? "record"}`;
+
   switch (entry.kind) {
     case "record_created": {
-      return { subject: record, verb: "created" };
+      return { subject: record, verb: "created" } satisfies EntryPhrase;
     }
+
     case "record_updated": {
-      return { subject: record, verb: entry.revertsId === null ? "updated" : "undid an edit to" };
+      return {
+        subject: record,
+        verb: entry.revertsId === null ? "updated" : "undid an edit to",
+      } satisfies EntryPhrase;
     }
+
     case "record_deleted": {
-      return { subject: record, verb: "deleted" };
+      return { subject: record, verb: "deleted" } satisfies EntryPhrase;
     }
+
     case "comment": {
-      return { subject: record, verb: "commented on" };
+      return { subject: record, verb: "commented on" } satisfies EntryPhrase;
     }
+
     case "layer_updated": {
       return {
         subject: targetName(entry),
         verb: entry.audience === "me" ? "changed, for themselves," : "changed, for everyone,",
-      };
+      } satisfies EntryPhrase;
     }
+
     case "view_created": {
-      return { subject: `the ${entry.name} view`, verb: "created" };
+      return { subject: `the ${entry.name} view`, verb: "created" } satisfies EntryPhrase;
     }
+
     case "view_updated": {
-      return { subject: viewOf(entry), verb: "changed" };
+      return { subject: viewOf(entry), verb: "changed" } satisfies EntryPhrase;
     }
+
     case "view_deleted": {
-      return { subject: `the ${entry.view.name} view`, verb: "deleted" };
+      return { subject: `the ${entry.view.name} view`, verb: "deleted" } satisfies EntryPhrase;
     }
+
     case "schema_changed": {
-      return { subject: entry.summary, verb: "changed the schema:" };
+      return { subject: entry.summary, verb: "changed the schema:" } satisfies EntryPhrase;
     }
+
     case "plugin_deleted": {
-      return { subject: `the ${entry.name} plugin`, verb: "deleted" };
+      return { subject: `the ${entry.name} plugin`, verb: "deleted" } satisfies EntryPhrase;
     }
+
     case "attribute_updated":
     case "object_updated": {
       return settingsPhrase(entry);
     }
+
     case "records_imported": {
       const count = entry.inserted + entry.updated;
+
       return {
         subject: [formatCount(count), entry.objectLabel?.toLowerCase(), pluralNoun(count, "record")]
           .filter((word) => word !== undefined)
           .join(" "),
         verb: "imported",
-      };
+      } satisfies EntryPhrase;
     }
+
     default: {
       return entry satisfies never;
     }
@@ -108,11 +133,14 @@ const describe = (entry: ActivityEntry): EntryPhrase => {
 
 export const ActivityPanel = () => {
   const { orpc, slug } = useHost();
+
   const { entries } = useSuspenseQuery(
     orpc.activity.list.queryOptions({ input: { limit: HOME_FEED_SIZE, workspace: slug } }),
   ).data;
+
   const objects = useObjects();
   const objectsById = new Map(objects.map((object) => [object.id, object]));
+
   if (entries.length === 0) {
     return (
       <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
@@ -120,12 +148,14 @@ export const ActivityPanel = () => {
       </p>
     );
   }
+
   return (
     <ul className="divide-y rounded-lg border">
       {entries.map((entry) => {
         const object = entry.objectId === null ? undefined : objectsById.get(entry.objectId);
         const { subject, verb } = describe(entry);
         const recordId = entry.kind === "record_deleted" ? null : entry.recordId;
+
         const label = (
           <>
             <span className="font-medium">{entry.actor.name}</span>{" "}
@@ -133,6 +163,7 @@ export const ActivityPanel = () => {
             <span className="font-medium">{subject}</span>
           </>
         );
+
         return (
           <li key={entry.id} className="flex items-center gap-3 px-3 py-2 text-sm">
             <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted">

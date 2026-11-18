@@ -36,10 +36,13 @@ export const ConnectSourceDialog = ({
   const form = appRegistry.connectionForm;
   const title = form?.title ?? "a database";
   const Form = form?.binding.ConnectionForm;
+
   const onSaved: ConnectionFormProps["onSaved"] = ({ created, dataSource }) => {
     onOpenChange(false);
+
     if (created) {
       toast.success(`${dataSource.name} connected`);
+
       if (onConnected) {
         onConnected(dataSource);
       } else {

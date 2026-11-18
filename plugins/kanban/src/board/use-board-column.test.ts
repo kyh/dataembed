@@ -5,14 +5,15 @@ import type { ColumnPages } from "./move";
 import type { ColumnQuery } from "./use-board-column";
 import { columnPhaseOf } from "./use-board-column";
 
-const pages = (count: number): ColumnPages => ({
-  pageParams: [undefined],
-  pages: [{ nextCursor: null, referenceLabels: {}, rows: [], total: { count, kind: "exact" } }],
-});
+const pages = (count: number) =>
+  ({
+    pageParams: [undefined],
+    pages: [{ nextCursor: null, referenceLabels: {}, rows: [], total: { count, kind: "exact" } }],
+  }) satisfies ColumnPages;
 
-/** A column's query as TanStack hands it over, counting what the phase asks of it. */
 const queryOf = (state: Partial<Pick<ColumnQuery, "data" | "error" | "hasNextPage">> = {}) => {
   const asked = { nextPages: 0, refetches: 0 };
+
   const query: ColumnQuery = {
     data: undefined,
     error: null,
@@ -26,6 +27,7 @@ const queryOf = (state: Partial<Pick<ColumnQuery, "data" | "error" | "hasNextPag
     },
     ...state,
   };
+
   return { asked, query };
 };
 

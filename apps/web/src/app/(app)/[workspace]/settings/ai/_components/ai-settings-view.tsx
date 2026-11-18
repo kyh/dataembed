@@ -21,8 +21,8 @@ import { ConnectedAppsPanel } from "./connected-apps-panel";
  * the OAuth check refuses.
  */
 export const AiSettingsView = ({ origin }: { origin: string }) => {
-  // The page prefetches the keys for the same people (`mayCall`).
   const mayManageKeys = useMayCall(["apiKeys", "list"]);
+
   return (
     <SettingsSection
       title="AI & agents"

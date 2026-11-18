@@ -28,11 +28,11 @@ interface PreviewParams {
   width: number;
 }
 
-/** The core cell's read-only DOM, with the same `data-grid-cell-content` the wrapper clamps. */
 const getPreviewContent = ({ cellOpts, rowHeight, value, width }: PreviewParams) => {
   switch (cellOpts?.variant) {
     case "checkbox": {
       const isChecked = getBooleanCellValue(value);
+
       return (
         <span
           data-checked={isChecked ? "" : undefined}
@@ -42,8 +42,10 @@ const getPreviewContent = ({ cellOpts, rowHeight, value, width }: PreviewParams)
         </span>
       );
     }
+
     case "select": {
       const selected = getOptionCellValue(value);
+
       return selected === null ? null : (
         <OptionBadge
           data-slot="data-grid-cell-content"
@@ -52,6 +54,7 @@ const getPreviewContent = ({ cellOpts, rowHeight, value, width }: PreviewParams)
         />
       );
     }
+
     case "multi-select": {
       return (
         <SelectOptionBadgeList
@@ -62,6 +65,7 @@ const getPreviewContent = ({ cellOpts, rowHeight, value, width }: PreviewParams)
         />
       );
     }
+
     case "date": {
       return (
         <span data-slot="data-grid-cell-content">
@@ -69,9 +73,11 @@ const getPreviewContent = ({ cellOpts, rowHeight, value, width }: PreviewParams)
         </span>
       );
     }
+
     case "url": {
       const url = getTextCellValue(value);
       const link = webLink(url);
+
       return link ? (
         <div data-slot="data-grid-cell-content" className="size-full overflow-hidden">
           <span
@@ -85,6 +91,7 @@ const getPreviewContent = ({ cellOpts, rowHeight, value, width }: PreviewParams)
         <span data-slot="data-grid-cell-content">{url}</span>
       );
     }
+
     case "number": {
       return (
         <span data-slot="data-grid-cell-content" className="tabular-nums">
@@ -92,11 +99,13 @@ const getPreviewContent = ({ cellOpts, rowHeight, value, width }: PreviewParams)
         </span>
       );
     }
+
     case "long-text":
     case "short-text":
     case undefined: {
       return <div data-slot="data-grid-cell-content">{getTextCellValue(value)}</div>;
     }
+
     default: {
       return cellOpts satisfies never;
     }

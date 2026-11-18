@@ -16,28 +16,29 @@ export const siteIntroParagraphs: string[] = [
 ];
 
 /** The jobs it's not right for too, so an agent can rule it out fast. */
-export const whenToUse = (origin: string): ProseListItem[] => [
-  {
-    label: "Running customer data an agent can work on",
-    text: "people, companies, deals or any other table in your database, with filters, saved views, charts, record pages and an activity log you can undo from",
-  },
-  {
-    label: "Keeping the data in your own database",
-    text: "connect a Postgres you run and work on its tables in place, without syncing or exporting them",
-  },
-  {
-    label: "Filling and finding records with AI",
-    text: "AI fill computes a column's values from a prompt, with web search, and keeps the sources it used; web-search imports create records from what they find",
-  },
-  {
-    label: "Letting your own agent operate the CRM",
-    text: `point an MCP client at ${origin}/api/mcp and sign in (or give it a workspace API key from ${AI_SETTINGS_LOCATION}), or call the JSON API at ${origin}/api/v1 described by ${origin}/openapi.json with a key`,
-  },
-  {
-    label: "Not a fit",
-    text: "high-volume event analytics, a data warehouse, marketing email automation, or databases other than Postgres; sign-up is invite-only and there are no anonymous workspaces, so every call needs an account or an API key",
-  },
-];
+export const whenToUse = (origin: string) =>
+  [
+    {
+      label: "Running customer data an agent can work on",
+      text: "people, companies, deals or any other table in your database, with filters, saved views, charts, record pages and an activity log you can undo from",
+    },
+    {
+      label: "Keeping the data in your own database",
+      text: "connect a Postgres you run and work on its tables in place, without syncing or exporting them",
+    },
+    {
+      label: "Filling and finding records with AI",
+      text: "AI fill computes a column's values from a prompt, with web search, and keeps the sources it used; web-search imports create records from what they find",
+    },
+    {
+      label: "Letting your own agent operate the CRM",
+      text: `point an MCP client at ${origin}/api/mcp and sign in (or give it a workspace API key from ${AI_SETTINGS_LOCATION}), or call the JSON API at ${origin}/api/v1 described by ${origin}/openapi.json with a key`,
+    },
+    {
+      label: "Not a fit",
+      text: "high-volume event analytics, a data warehouse, marketing email automation, or databases other than Postgres; sign-up is invite-only and there are no anonymous workspaces, so every call needs an account or an API key",
+    },
+  ] satisfies ProseListItem[];
 
 export const agentEndpoints: ProseListItem[] = [
   {

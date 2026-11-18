@@ -15,7 +15,7 @@ export type PluginNeedingSetup = Pick<BundledPluginInfo, "icon" | "id" | "name">
 export const pluginsNeedingSetup = (
   plugins: readonly BundledPluginInfo[],
   object: ObjectCapabilities,
-): PluginNeedingSetup[] =>
+) =>
   plugins.flatMap(({ actions, icon, id, name, status }) =>
     status.state === "needs_configuration" &&
     actions.some((action) => actionOfferProblem(action, { object }) === null)

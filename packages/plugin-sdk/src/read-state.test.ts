@@ -8,7 +8,7 @@ import { joinReads, nextPageOf, readFailureOf, readStateOf, unreadable } from ".
 const ROWS = ["Acme"];
 const ignore = () => null;
 
-const read = (answer: Partial<QueryRead<string[]>> = {}): QueryRead<string[]> => ({
+const read = (answer: Partial<QueryRead<string[]>> = {}) => ({
   data: answer.data,
   error: answer.error ?? null,
   refetch: answer.refetch ?? ignore,
@@ -16,13 +16,15 @@ const read = (answer: Partial<QueryRead<string[]>> = {}): QueryRead<string[]> =>
 
 const transient = () => new ORPCError("SERVICE_UNAVAILABLE", { message: "Down for a moment" });
 
-const both = (a: string, b: number): ReadState<string> => ({ data: `${a} ${b}`, kind: "ready" });
+const both = (a: string, b: number) =>
+  ({ data: `${a} ${b}`, kind: "ready" }) satisfies ReadState<string>;
 
-const failed = (message: string, retry: () => void): ReadState<never> => ({
-  failure: { kind: "transient", message },
-  kind: "failed",
-  retry,
-});
+const failed = (message: string, retry: () => void) =>
+  ({
+    failure: { kind: "transient", message },
+    kind: "failed",
+    retry,
+  }) satisfies ReadState<never>;
 
 describe("readStateOf", () => {
   test("loading until an answer, then ready", () => {
@@ -32,6 +34,7 @@ describe("readStateOf", () => {
 
   test("a failure that may answer differently offers a retry that reads again", () => {
     let refetches = 0;
+
     const state = readStateOf(
       read({
         error: transient(),
@@ -40,6 +43,7 @@ describe("readStateOf", () => {
         },
       }),
     );
+
     assert.ok(state.kind === "failed");
     assert.deepEqual(state.failure, { kind: "transient", message: "Down for a moment" });
     state.retry();
@@ -87,20 +91,22 @@ test("unreadable is final, in its own words", () => {
   });
 });
 
-const paged = (answer: Partial<PagedRead> = {}): PagedRead => ({
-  error: null,
-  fetchNextPage: ignore,
-  hasNextPage: true,
-  isFetchNextPageError: false,
-  isFetching: false,
-  isFetchingNextPage: false,
-  refetch: ignore,
-  ...answer,
-});
+const paged = (answer: Partial<PagedRead> = {}) =>
+  ({
+    error: null,
+    fetchNextPage: ignore,
+    hasNextPage: true,
+    isFetchNextPageError: false,
+    isFetching: false,
+    isFetchingNextPage: false,
+    refetch: ignore,
+    ...answer,
+  }) satisfies PagedRead;
 
 describe("nextPageOf", () => {
   test("offers the next page while one remains, then none", () => {
     let fetched = 0;
+
     const more = nextPageOf(
       paged({
         fetchNextPage: () => {
@@ -108,6 +114,7 @@ describe("nextPageOf", () => {
         },
       }),
     );
+
     assert.ok(more.kind === "available");
     more.load();
     assert.equal(fetched, 1);
@@ -121,6 +128,7 @@ describe("nextPageOf", () => {
 
   test("a failed next page shows its failure, and its retry asks for that page again", () => {
     let fetched = 0;
+
     const more = nextPageOf(
       paged({
         error: transient(),
@@ -130,6 +138,7 @@ describe("nextPageOf", () => {
         isFetchNextPageError: true,
       }),
     );
+
     assert.ok(more.kind === "failed" && more.read.kind === "failed");
     assert.equal(more.read.failure.message, "Down for a moment");
     more.read.retry();
@@ -138,6 +147,7 @@ describe("nextPageOf", () => {
 
   test("a stale cursor reads the list again rather than the same page", () => {
     let refetched = 0;
+
     const more = nextPageOf(
       paged({
         error: new ORPCError("CONFLICT", { message: "Changed" }),
@@ -147,6 +157,7 @@ describe("nextPageOf", () => {
         },
       }),
     );
+
     assert.ok(more.kind === "failed" && more.read.kind === "failed");
     more.read.retry();
     assert.equal(refetched, 1);
@@ -172,11 +183,13 @@ describe("joinReads", () => {
 
   test("its retry reads each failed read again", () => {
     const retried: string[] = [];
+
     const joined = joinReads(
       failed("First", () => retried.push("a")),
       failed("Second", () => retried.push("b")),
       both,
     );
+
     assert.ok(joined.kind === "failed");
     assert.equal(joined.failure.message, "First");
     joined.retry();

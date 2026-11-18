@@ -11,17 +11,12 @@ import { SELECT_COLUMN_ID } from "../../lib/data-grid-columns";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 
 type SelectCheckboxProps = Omit<React.ComponentProps<typeof Checkbox>, "id"> & {
-  /** Shows the row number until hovered or checked. */
   rowNumber?: number;
 };
 
-/**
- * A checkbox with a hitbox covering the whole cell, optionally showing the row number. The
- * checkbox is a native button (Base UI's way to label one with a sibling `<label>`): the hitbox
- * then clicks the checkbox itself, modifier keys included, so a Shift-click reaches its `onClick`.
- */
 const SelectCheckbox = ({ checked, className, rowNumber, ...props }: SelectCheckboxProps) => {
   const id = React.useId();
+
   return (
     <div className="group relative -my-1.5 -ms-3 -me-2 h-[calc(100%+0.75rem)] py-1.5 ps-3 pe-2">
       {rowNumber === undefined ? null : (
@@ -59,6 +54,7 @@ const SelectAllHeader = <TData extends RowData>({
   table,
 }: Pick<HeaderContext<DataGridFeatures, TData>, "table">) => {
   const onCheckedChange = (checked: boolean) => table.select({ checked, type: "all-rows" });
+
   return (
     <Subscribe
       source={table.store}
@@ -66,6 +62,7 @@ const SelectAllHeader = <TData extends RowData>({
         const selection = table.getSelection();
         const checkedCount = selection.kind === "rows" ? selection.rowIds.length : 0;
         const isAllChecked = checkedCount > 0 && checkedCount === table.getRowModel().rows.length;
+
         return { checked: isAllChecked, indeterminate: checkedCount > 0 && !isAllChecked };
       }}
     >
@@ -95,7 +92,6 @@ const SelectRowCell = <TData extends RowData>({
 
   const onCheckedChange = () => toggle(false);
 
-  // Shift-click toggles the run from the last toggled row, in place of the checkbox's own toggle.
   const onClick: CheckboxClick = (event) => {
     if (event.shiftKey) {
       event.preventBaseUIHandler();
@@ -120,17 +116,15 @@ const SelectRowCell = <TData extends RowData>({
  * read them with `useSelectedRowIds(table)` (or `table.getSelection()`). A utility column: out of
  * cell selection and keyboard reordering.
  */
-export const getDataGridSelectColumn = <TData extends RowData>(): ColumnDef<
-  DataGridFeatures,
-  TData
-> => ({
-  cell: ({ column, row, table }) => <SelectRowCell table={table} column={column} row={row} />,
-  enableCellSelection: false,
-  enableHiding: false,
-  enableOrdering: false,
-  enableResizing: false,
-  enableSorting: false,
-  header: ({ table }) => <SelectAllHeader table={table} />,
-  id: SELECT_COLUMN_ID,
-  size: 40,
-});
+export const getDataGridSelectColumn = <TData extends RowData>() =>
+  ({
+    cell: ({ column, row, table }) => <SelectRowCell table={table} column={column} row={row} />,
+    enableCellSelection: false,
+    enableHiding: false,
+    enableOrdering: false,
+    enableResizing: false,
+    enableSorting: false,
+    header: ({ table }) => <SelectAllHeader table={table} />,
+    id: SELECT_COLUMN_ID,
+    size: 40,
+  }) satisfies ColumnDef<DataGridFeatures, TData>;

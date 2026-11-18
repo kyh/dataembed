@@ -16,14 +16,16 @@ interface FieldDisplay {
   type: AttributeType;
 }
 
-const displayOf = (display: SampleFieldDisplay): FieldDisplay => {
+const displayOf = (display: SampleFieldDisplay) => {
   switch (display.type) {
     case "currency": {
-      return { config: { currency: DEFAULT_CURRENCY }, type: "currency" };
+      return { config: { currency: DEFAULT_CURRENCY }, type: "currency" } satisfies FieldDisplay;
     }
+
     case "select": {
-      return { config: { options: [...display.options] }, type: "select" };
+      return { config: { options: [...display.options] }, type: "select" } satisfies FieldDisplay;
     }
+
     default: {
       return { config: {}, type: display.type };
     }
@@ -48,15 +50,18 @@ export const applyFieldDisplays = async (
 ) => {
   const objects = await objectsOf(executor, source);
   const byTable = new Map(objects.map((object) => [object.sourceTable, object]));
+
   const attributes = await loadAttributeRowsByObject(
     executor,
     source.organizationId,
     objects.map((object) => object.id),
   );
+
   for (const [key, display] of Object.entries(fields)) {
     const [table = "", column = ""] = key.split(".");
     const object = byTable.get(table);
     const row = object && attributes.get(object.id)?.find((field) => field.columnName === column);
+
     if (row) {
       await executor.update(attribute).set(displayOf(display)).where(eq(attribute.id, row.id));
     }
@@ -75,6 +80,7 @@ export const applySamplePresets = async (
   const declared = declaration.tables.flatMap((table) => byTable.get(table) ?? []);
   const ordered = [...declared, ...objects.filter((object) => !declared.includes(object))];
   const positions = objects.map((object) => object.position).toSorted((a, b) => a - b);
+
   for (const [index, object] of ordered.entries()) {
     await executor
       .update(crmObject)
@@ -84,14 +90,18 @@ export const applySamplePresets = async (
       })
       .where(eq(crmObject.id, object.id));
   }
+
   await applyFieldDisplays(executor, source, binding.fields ?? {});
+
   const presented = await loadAttributeRowsByObject(
     executor,
     source.organizationId,
     objects.map((object) => object.id),
   );
+
   for (const view of binding.views ?? []) {
     const object = byTable.get(view.table);
+
     if (object) {
       await insertViewFromInput(
         executor,
@@ -120,7 +130,9 @@ export const prepareFirstObjects = async (tx: DbTransaction, source: DataSourceR
   if (source.sampleBuiltAt === null) {
     return;
   }
+
   const [sample] = getPluginRegistry().samples;
+
   if (sample) {
     await applySamplePresets(tx, source, sample);
   }

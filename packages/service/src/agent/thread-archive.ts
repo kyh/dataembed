@@ -1,7 +1,3 @@
-// A thread's history as the panel shows it, since eve deletes an ended session's own. The hooks
-// are its one writer: each event is archived as eve records it (`apps/web/agent/hooks/record.ts`),
-// so one a hook never ran for is missing. Like activity values, it is cleared after
-// `ACTIVITY_VALUES_KEPT_DAYS`: what the agent read belongs in the customer's database.
 import { ACTIVITY_VALUES_KEPT_DAYS } from "@repo/contract/activity/activity-schema";
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 import { and, asc, eq, lt, sql } from "@repo/db";
@@ -24,6 +20,7 @@ export const archiveThreadEvents = async (thread: Thread, events: readonly Archi
   if (events.length === 0) {
     return;
   }
+
   await db
     .insert(threadEvent)
     .values(
@@ -39,17 +36,14 @@ export const archiveThreadEvents = async (thread: Thread, events: readonly Archi
     .onConflictDoNothing();
 };
 
-const positionOf = (row: typeof threadEvent.$inferSelect): ThreadPosition => ({
+const positionOf = (row: typeof threadEvent.$inferSelect) => ({
   index: row.index,
   line: row.line,
   session: row.eveSessionNumber,
 });
 
 /** Oldest first, after `after` when given. */
-export const threadHistory = async (
-  agentSessionId: string,
-  after: ThreadPosition | null,
-): Promise<ArchivedEvent[]> => {
+export const threadHistory = async (agentSessionId: string, after: ThreadPosition | null) => {
   const rows = await db
     .select()
     .from(threadEvent)
@@ -62,6 +56,7 @@ export const threadHistory = async (
       ),
     )
     .orderBy(asc(threadEvent.eveSessionNumber), asc(threadEvent.line), asc(threadEvent.index));
+
   return rows.map((row) => ({ at: positionOf(row), event: row.event }));
 };
 
@@ -71,12 +66,15 @@ export interface TranscriptEntry {
   text: string;
 }
 
-const transcriptRole = (role: "agent" | "person"): TranscriptEntry["role"] =>
-  role === "person" ? "user" : "assistant";
+const transcriptRole = (role: "agent" | "person") =>
+  (role === "person" ? "user" : "assistant") satisfies TranscriptEntry["role"];
 
 /** What a thread's new eve session reads first: its messages so far, as user and assistant turns. */
-export const threadTranscript = async (agentSessionId: string): Promise<TranscriptEntry[]> => {
+export const threadTranscript: (agentSessionId: string) => Promise<TranscriptEntry[]> = async (
+  agentSessionId: string,
+) => {
   const history = await threadHistory(agentSessionId, null);
+
   return history.flatMap(({ event }) =>
     event.kind === "message" && event.text.trim() !== ""
       ? [{ id: event.id, role: transcriptRole(event.role), text: event.text }]
@@ -86,9 +84,11 @@ export const threadTranscript = async (agentSessionId: string): Promise<Transcri
 
 export const pruneThreadEvents = async (now: Date) => {
   const cutoff = new Date(now.getTime() - ACTIVITY_VALUES_KEPT_DAYS * 24 * 60 * 60 * 1000);
+
   const pruned = await db
     .delete(threadEvent)
     .where(lt(threadEvent.createdAt, cutoff))
     .returning({ line: threadEvent.line });
+
   return pruned.length;
 };

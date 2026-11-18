@@ -1,6 +1,3 @@
-// A spec holds no code and no expressions: its only refs are a binding's answer
-// (`{ "$data": key }`) where a node shows a value and the panel's record (`{ "$context": key }`)
-// in a call's input, and its only URL is a literal https link. It calls only what a frame may.
 import { z } from "zod";
 
 import type { Access } from "../access";
@@ -31,7 +28,9 @@ export const UI_SPEC_LIMITS = {
 } as const;
 
 const SPEC_CONTEXT_KEYS = ["object", "recordId"] as const;
+
 type SpecContextKey = (typeof SPEC_CONTEXT_KEYS)[number];
+
 export type SpecContext = Readonly<Record<SpecContextKey, string>>;
 
 const bindingKeySchema = z
@@ -52,6 +51,7 @@ const dataRefSchema = z
   .describe(
     "A binding's answer, or the value at path in it: one text, number or yes/no, — where it holds none; a list or object there says to point path at one value",
   );
+
 export type DataRef = z.infer<typeof dataRefSchema>;
 
 const inputSchema = jsonObjectSchema.describe(
@@ -64,6 +64,7 @@ const dataBindingSchema = z.strictObject({
     "An agent tool that reads the workspace, by its procedure: records.list, objects.get",
   ),
 });
+
 export type DataBinding = z.infer<typeof dataBindingSchema>;
 
 const textSchema = z
@@ -222,8 +223,11 @@ export const uiNodeSchema = z.discriminatedUnion("type", [
   chartNodeSchema,
   aggregateStatNodeSchema,
 ]);
+
 export type UiNode = z.infer<typeof uiNodeSchema>;
+
 export type UiNodeType = UiNode["type"];
+
 export type UiNodeOf<T extends UiNodeType> = Extract<UiNode, { type: T }>;
 
 interface PlacedNode {
@@ -232,17 +236,21 @@ interface PlacedNode {
   path: string;
 }
 
-const placedNodes = (root: UiNode): PlacedNode[] => {
+const placedNodes = (root: UiNode) => {
   const placed: PlacedNode[] = [];
+
   const visit = (node: UiNode, path: string, depth: number) => {
     placed.push({ depth, node, path });
+
     if (node.type === "stack" || node.type === "grid") {
       for (const [index, child] of node.children.entries()) {
         visit(child, `${path}.children[${index}]`, depth + 1);
       }
     }
   };
+
   visit(root, "root", 1);
+
   return placed;
 };
 
@@ -265,11 +273,15 @@ export const uiSpecSchema = z
         message: `At most ${UI_SPEC_LIMITS.bytes / 1024} KB as JSON`,
       });
     }
+
     const placed = placedNodes(spec.root);
+
     if (placed.length > UI_SPEC_LIMITS.nodes) {
       context.addIssue({ code: "custom", message: `At most ${UI_SPEC_LIMITS.nodes} nodes` });
     }
+
     const deep = placed.find(({ depth }) => depth > UI_SPEC_LIMITS.depth);
+
     if (deep) {
       context.addIssue({
         code: "custom",
@@ -277,6 +289,7 @@ export const uiSpecSchema = z
       });
     }
   });
+
 export type UiSpec = z.infer<typeof uiSpecSchema>;
 
 const WRONG_KIND = {
@@ -284,62 +297,71 @@ const WRONG_KIND = {
   write: (name: string) => `${name} only reads: a button makes a write`,
 } satisfies Record<Access["kind"], (name: string) => string>;
 
-const specCallProblem = (
-  name: string,
-  accessAt: PanelAccessAt,
-  kind: Access["kind"],
-): string | null => {
+const specCallProblem = (name: string, accessAt: PanelAccessAt, kind: Access["kind"]) => {
   const access = accessAt(procedurePathOf(name));
+
   if (access !== undefined && access.kind !== kind) {
     return WRONG_KIND[kind](name);
   }
+
   const verdict = panelCallVerdict(name, accessAt);
+
   return verdict.allowed ? null : verdict.reason;
 };
 
-export const bindingProblem = (name: string, accessAt: PanelAccessAt): string | null =>
+export const bindingProblem = (name: string, accessAt: PanelAccessAt) =>
   specCallProblem(name, accessAt, "read");
 
-export const actionProblem = (name: string, accessAt: PanelAccessAt): string | null =>
+export const actionProblem = (name: string, accessAt: PanelAccessAt) =>
   specCallProblem(name, accessAt, "write");
 
 const isContextKey = (value: JsonValue | undefined): value is SpecContextKey =>
   SPEC_CONTEXT_KEYS.some((key) => key === value);
 
-const contextRefOf = (value: JsonValue): SpecContextKey | undefined => {
+const contextRefOf = (value: JsonValue) => {
   if (!isJsonObject(value) || Object.keys(value).length !== 1 || !isContextKey(value.$context)) {
-    return undefined;
+    return;
   }
+
   return value.$context;
 };
 
 /** Null when a ref can't resolve: no record off a record page. */
-export const resolveInput = (input: JsonObject, context: SpecContext | null): JsonObject | null => {
+export const resolveInput = (input: JsonObject, context: SpecContext | null) => {
   let missing = false;
-  const resolve = (value: JsonValue): JsonValue => {
+
+  const resolve: (value: JsonValue) => JsonValue = (value: JsonValue) => {
     const key = contextRefOf(value);
+
     if (key !== undefined) {
       if (context === null) {
         missing = true;
+
         return null;
       }
+
       return context[key];
     }
+
     if (Array.isArray(value)) {
       return value.map(resolve);
     }
+
     return isJsonObject(value)
       ? Object.fromEntries(Object.entries(value).map(([name, item]) => [name, resolve(item)]))
       : value;
   };
+
   const resolved = Object.fromEntries(
     Object.entries(input).map(([key, value]) => [key, resolve(value)]),
   );
+
   return missing ? null : resolved;
 };
 
-export const valueAt = (answer: JsonValue, path?: string): JsonValue | undefined => {
+export const valueAt = (answer: JsonValue, path?: string) => {
   let value: JsonValue | undefined = answer;
+
   for (const key of path?.split(".") ?? []) {
     if (Array.isArray(value)) {
       value = /^\d+$/u.test(key) ? value[Number(key)] : undefined;
@@ -350,26 +372,25 @@ export const valueAt = (answer: JsonValue, path?: string): JsonValue | undefined
           : undefined;
     }
   }
+
   return value;
 };
 
-export interface UiSpecDiagnostic {
+interface UiSpecDiagnostic {
   message: string;
   path: string;
 }
 
-const inputDiagnostics = (
-  input: JsonObject | undefined,
-  path: string,
-  recordPanel: boolean,
-): UiSpecDiagnostic[] => {
+const inputDiagnostics = (input: JsonObject | undefined, path: string, recordPanel: boolean) => {
   if (input === undefined) {
     return [];
   }
+
   const diagnostics: UiSpecDiagnostic[] =
     "workspace" in input
       ? [{ message: "Leave workspace out: the host names it", path: `${path}.workspace` }]
       : [];
+
   const visit = (value: JsonValue, at: string) => {
     if (contextRefOf(value) !== undefined) {
       if (!recordPanel) {
@@ -392,36 +413,46 @@ const inputDiagnostics = (
       }
     }
   };
+
   visit(input, path);
+
   return diagnostics;
 };
 
 const isDataRef = (value: string | number | DataRef): value is DataRef => typeof value === "object";
 
-const dataRefsOf = (node: UiNode, path: string): { path: string; ref: DataRef }[] => {
-  const shown = (value: string | number | DataRef, at: string) =>
-    isDataRef(value) ? [{ path: at, ref: value }] : [];
+const dataRefsAt = (value: string | number | DataRef, at: string) =>
+  isDataRef(value) ? [{ path: at, ref: value }] : [];
+
+const dataRefsOf = (node: UiNode, path: string) => {
   switch (node.type) {
     case "heading":
     case "text":
     case "badge": {
-      return shown(node.text, `${path}.text`);
+      return dataRefsAt(node.text, `${path}.text`);
     }
+
     case "stat": {
-      return shown(node.value, `${path}.value`);
+      return dataRefsAt(node.value, `${path}.value`);
     }
+
     case "recordList":
     case "recordTable":
     case "chart":
     case "aggregateStat": {
-      return [{ path: `${path}.data`, ref: { $data: node.data } }];
+      return [{ path: `${path}.data`, ref: { $data: node.data } }] satisfies {
+        path: string;
+        ref: DataRef;
+      }[];
     }
+
     case "stack":
     case "grid":
     case "link":
     case "button": {
-      return [];
+      return [] satisfies { path: string; ref: DataRef }[];
     }
+
     default: {
       return node satisfies never;
     }
@@ -430,19 +461,22 @@ const dataRefsOf = (node: UiNode, path: string): { path: string; ref: DataRef }[
 
 const namesObject = (binding: DataBinding) => {
   const object = binding.input?.object;
+
   return object !== undefined && (isText(object) || contextRefOf(object) === "object");
 };
 
-const readLaidOutBy = (node: UiNode): "records.aggregate" | "records.list" | null => {
+const readLaidOutBy = (node: UiNode) => {
   switch (node.type) {
     case "recordList":
     case "recordTable": {
-      return "records.list";
+      return "records.list" satisfies "records.aggregate" | "records.list" | null;
     }
+
     case "chart":
     case "aggregateStat": {
-      return "records.aggregate";
+      return "records.aggregate" satisfies "records.aggregate" | "records.list" | null;
     }
+
     default: {
       return null;
     }
@@ -451,70 +485,83 @@ const readLaidOutBy = (node: UiNode): "records.aggregate" | "records.list" | nul
 
 const groups = (binding: DataBinding) => {
   const groupBy = binding.input?.groupBy;
+
   return groupBy !== undefined && !(Array.isArray(groupBy) && groupBy.length === 0);
 };
 
-const laidOutDiagnostics = (
-  node: UiNode,
-  path: string,
-  key: string,
-  binding: DataBinding,
-): UiSpecDiagnostic[] => {
+const laidOutDiagnostics = (node: UiNode, path: string, key: string, binding: DataBinding) => {
   const read = readLaidOutBy(node);
+
   if (read === null) {
     return [];
   }
+
   if (binding.procedure !== read) {
-    return [{ message: `${key} must be a ${read} binding`, path }];
+    return [{ message: `${key} must be a ${read} binding`, path }] satisfies UiSpecDiagnostic[];
   }
+
   if (!namesObject(binding)) {
     return [
       {
         message: `${key} names its object (a slug, or { "$context": "object" })`,
         path: `data.${key}.input.object`,
       },
-    ];
+    ] satisfies UiSpecDiagnostic[];
   }
-  return node.type === "aggregateStat" && groups(binding)
-    ? [{ message: `${key} shows one number: drop its groupBy`, path: `data.${key}.input.groupBy` }]
-    : [];
+
+  return (
+    node.type === "aggregateStat" && groups(binding)
+      ? [
+          {
+            message: `${key} shows one number: drop its groupBy`,
+            path: `data.${key}.input.groupBy`,
+          },
+        ]
+      : []
+  ) satisfies UiSpecDiagnostic[];
 };
 
 /** Empty when it renders as written; every message says what to change. */
-export const validateUiSpec = (
-  spec: UiSpec,
-  accessAt: PanelAccessAt,
-  slot: SlotId,
-): UiSpecDiagnostic[] => {
+export const validateUiSpec = (spec: UiSpec, accessAt: PanelAccessAt, slot: SlotId) => {
   const recordPanel = isRecordSlot(slot);
   const bindings = new Map(Object.entries(spec.data ?? {}));
   const diagnostics: UiSpecDiagnostic[] = [];
+
   for (const [key, binding] of bindings) {
     const problem = bindingProblem(binding.procedure, accessAt);
+
     if (problem !== null) {
       diagnostics.push({ message: problem, path: `data.${key}.procedure` });
     }
+
     diagnostics.push(...inputDiagnostics(binding.input, `data.${key}.input`, recordPanel));
   }
+
   const shown = new Set<string>();
+
   for (const { node, path } of placedNodes(spec.root)) {
     for (const { path: at, ref } of dataRefsOf(node, path)) {
       shown.add(ref.$data);
       const binding = bindings.get(ref.$data);
+
       if (binding === undefined) {
         diagnostics.push({ message: `No binding ${ref.$data} in data`, path: at });
       } else {
         diagnostics.push(...laidOutDiagnostics(node, at, ref.$data, binding));
       }
     }
+
     if (node.type === "button") {
       const problem = actionProblem(node.action.call, accessAt);
+
       if (problem !== null) {
         diagnostics.push({ message: problem, path: `${path}.action.call` });
       }
+
       diagnostics.push(...inputDiagnostics(node.action.input, `${path}.action.input`, recordPanel));
     }
   }
+
   for (const key of bindings.keys()) {
     if (!shown.has(key)) {
       diagnostics.push({
@@ -523,5 +570,6 @@ export const validateUiSpec = (
       });
     }
   }
+
   return diagnostics;
 };

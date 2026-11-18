@@ -23,17 +23,12 @@ interface DataGridHeaderProps<TData extends RowData> {
   table: Table<DataGridFeatures, TData>;
 }
 
-/**
- * The header state the cells read beyond `headerGroups` (which changes with column order,
- * pinning and visibility): sizes and pinned offsets, the resizing column, and sorting.
- */
 const selectHeaderState = (state: TableState<DataGridFeatures>) => ({
   columnSizing: state.columnSizing,
   resizingColumnId: state.columnResizing.isResizingColumn,
   sorting: state.sorting,
 });
 
-/** Header cells without a focusable control don't take focus on mousedown. */
 const onHeaderCellMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
   if (!event.currentTarget.querySelector("button, input, a[href]")) {
     event.preventDefault();
@@ -42,9 +37,11 @@ const onHeaderCellMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
 
 const getAriaSort = (sorting: TableState<DataGridFeatures>["sorting"], columnId: string) => {
   const [primary] = sorting;
+
   if (primary?.id !== columnId) {
     return;
   }
+
   return primary.desc ? "descending" : "ascending";
 };
 
@@ -74,6 +71,7 @@ const HeaderCellContent = <TData extends RowData>({
       />
     );
   }
+
   return (
     <div
       className={cn(
@@ -114,13 +112,16 @@ const DataGridHeaderImpl = <TData extends RowData>({
               if (entry.type === "spacer") {
                 return <ColumnSpacer key={entry.key} size={entry.size} />;
               }
+
               const { colIndex, item: header } = entry;
               const { column } = header;
+
               const layout = getColumnCellLayout({
                 column,
                 nextColumn: headerGroup.headers[colIndex + 1]?.column,
                 width: header.getSize(),
               });
+
               const cornerClassName = cn(
                 rowIndex === 0 && {
                   "rounded-se-[calc(var(--radius-md)-1px)]":
@@ -171,9 +172,7 @@ const getIsSameHeader = <TData extends RowData>(
   previous.headerRef === next.headerRef &&
   previous.renderColumnMenuItems === next.renderColumnMenuItems;
 
-/** The sticky header row(s). Columns with a string (or no) `header` get the column menu. */
-// SAFETY: React.memo erases the generic parameter; the memoized component renders exactly
-// DataGridHeaderImpl, so restoring its generic signature is sound.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- React.memo erases the generic parameter; the memoized component renders exactly the inner one, so its generic signature is sound
 export const DataGridHeader = React.memo(
   DataGridHeaderImpl,
   getIsSameHeader,

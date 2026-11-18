@@ -1,6 +1,3 @@
-// A record write's entries are logged after its source committed, best effort: an entry may be
-// missing, never a change. A config change is in our own database, so its entries share its
-// transaction.
 import { randomUUID } from "node:crypto";
 
 import type {
@@ -35,15 +32,18 @@ export type NewObjectActivity =
 
 export type ActivityRow = typeof activity.$inferSelect;
 
-const rowOf = (
+const rowOf: (
+  workspace: ActingContext,
+  arg1: NewActivity,
+) => typeof activity.$inferInsert & { id: string } = (
   workspace: ActingContext,
   { body, objectId, recordId, revertsId }: NewActivity,
-): typeof activity.$inferInsert & { id: string } => {
+) => {
   const { kind, ...payload } = body;
+
   return {
     actor: workspace.actor,
     agentSessionId: workspace.agentSession?.id ?? null,
-    // Made here, not by the database, so an insert names its entries without RETURNING them.
     id: randomUUID(),
     kind,
     objectId,
@@ -59,46 +59,62 @@ const rowOf = (
  * The entries' ids, in order. Nothing is read back: a plugin's entries hold whole manifests, an
  * import's hundreds of rows. A second undo of one entry fails the unique `reverts_id`.
  */
-export const insertActivity = async (
+export const insertActivity: (
   executor: DbExecutor,
   workspace: ActingContext,
   entries: readonly NewActivity[],
-): Promise<string[]> => {
+) => Promise<string[]> = async (
+  executor: DbExecutor,
+  workspace: ActingContext,
+  entries: readonly NewActivity[],
+) => {
   if (entries.length === 0) {
     return [];
   }
+
   const rows = entries.map((entry) => rowOf(workspace, entry));
   await executor.insert(activity).values(rows);
+
   return rows.map((row) => row.id);
 };
 
 /** For an entry shown as soon as it is written (a comment), read back whole. */
-export const insertActivityRow = async (
+export const insertActivityRow: (
   executor: DbExecutor,
   workspace: WorkspaceContext,
   entry: NewActivity,
-): Promise<ActivityRow> => {
+) => Promise<ActivityRow> = async (
+  executor: DbExecutor,
+  workspace: WorkspaceContext,
+  entry: NewActivity,
+) => {
   const [row] = await executor.insert(activity).values(rowOf(workspace, entry)).returning();
+
   if (!row) {
     throw new Error("The activity insert returned no row.");
   }
+
   return row;
 };
 
 /** Never rejects: the change stands. `what` names it in the warning. */
-export const logBestEffort = async (
+export const logBestEffort: (
   workspace: ActingContext,
   entries: readonly NewActivity[],
   what: string,
-): Promise<string[]> => {
+) => Promise<string[]> = async (
+  workspace: ActingContext,
+  entries: readonly NewActivity[],
+  what: string,
+) => {
   try {
     return await pTimeout(insertActivity(db, workspace, entries), {
       message: "Logging the activity took too long.",
       milliseconds: BEST_EFFORT_DEADLINE_MS,
     });
   } catch (error) {
-    // `causeOf` names no values: the entries hold customer data.
     console.warn(`[activity] couldn't log ${entries.length} entries of ${what}`, causeOf(error));
+
     return [];
   }
 };

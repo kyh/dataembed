@@ -1,10 +1,3 @@
-// The boundary is the server's: a `READ ONLY` transaction that always rolls back, over the extended
-// protocol, whose Parse refuses more than one statement (postgres.js's simple protocol would run
-// `COMMIT; DELETE …` whole). The connection then closes, taking any session state with it. READ ONLY
-// doesn't stop what a role may do outside the database (`pg_terminate_backend`, dblink): the role
-// the source connects as is the real limit. Rows come through a portal in small batches, closed
-// past the caps, so a huge result is never fetched.
-import type { SqlResult } from "@repo/contract/sql/sql-schema";
 import { MAX_SQL_ROWS } from "@repo/contract/sql/sql-schema";
 import pTimeout from "p-timeout";
 import postgres from "postgres";
@@ -21,20 +14,18 @@ import {
 import type { DataSourceSql } from "./pool-cache";
 
 export const MAX_SQL_CELL_CHARS = 10_000;
+
 /** The characters of every cell together: a response stays well within a serverless body limit. */
 export const MAX_SQL_RESULT_CHARS = 2_000_000;
+
 /** The driver holds a whole batch before it's cut, so a batch of wide rows must stay small. */
 export const SQL_BATCH_ROWS = 100;
-/** The bytes of a cell decoded at most: a UTF-16 unit is at most three bytes of UTF-8. */
 const MAX_SQL_CELL_BYTES = MAX_SQL_CELL_CHARS * 3;
 const SQL_LOCK_TIMEOUT_MS = 2000;
 
-/** What a read-only transaction refuses: a write, or a lock taken to write. */
 const READ_ONLY_SQL = "25006";
 const SYNTAX_ERROR = "42601";
-/** A parameter with no value: what Postgres says of `$1` in a plain query. */
 const UNDEFINED_PARAMETER = "42P02";
-/** Where Parse refuses more than one statement. Matched by routine: the message may be translated. */
 const PARSE_ROUTINE = "exec_parse_message";
 
 /** Its message is the server's own (the caller wrote the query); `position` counts characters from 1. */
@@ -50,14 +41,15 @@ export class SqlError extends Error {
   }
 }
 
-/** The console's own rules say so when they refuse; any other refusal is in the server's words. */
 const messageOf = (error: postgres.PostgresError) => {
   if (error.code === READ_ONLY_SQL) {
     return `Only queries that read run here: ${error.message}.`;
   }
+
   if (error.code === SYNTAX_ERROR && error.routine === PARSE_ROUTINE) {
     return "Run one statement at a time.";
   }
+
   return error.message;
 };
 
@@ -65,10 +57,13 @@ const toSqlFailure = (cause: unknown) => {
   if (cause instanceof SqlError) {
     return cause;
   }
+
   if (cause instanceof postgres.PostgresError && !isConnectionState(cause)) {
     const position = Math.trunc(Number(cause.position));
+
     return new SqlError(messageOf(cause), cause.code, position > 0 ? position : null, cause);
   }
+
   return toDataSourceError(cause);
 };
 
@@ -83,7 +78,9 @@ const cellText = (value: Buffer | null) => {
   if (value === null) {
     return { cut: false, text: null };
   }
+
   const text = value.toString("utf-8", 0, MAX_SQL_CELL_BYTES);
+
   return text.length > MAX_SQL_CELL_CHARS || value.length > MAX_SQL_CELL_BYTES
     ? { cut: true, text: text.slice(0, MAX_SQL_CELL_CHARS) }
     : { cut: false, text };
@@ -94,21 +91,27 @@ const textRows = (rowCap: number) => {
   let full = false;
   let truncated = false;
   let size = 0;
+
   const add = (raw: RawRow) => {
     if (!full && rows.length < rowCap) {
       const cells = raw.map(cellText);
       const width = cells.reduce((total, cell) => total + (cell.text?.length ?? 0), 0);
+
       if (size + width <= MAX_SQL_RESULT_CHARS) {
         size += width;
         truncated ||= cells.some((cell) => cell.cut);
         rows.push(cells.map((cell) => cell.text));
+
         return true;
       }
     }
+
     full = true;
     truncated = true;
+
     return false;
   };
+
   return { add, result: () => ({ rows, truncated }) };
 };
 
@@ -116,10 +119,12 @@ const typeNames = async (sql: DataSourceSql, oids: number[]) => {
   if (oids.length === 0) {
     return new Map<number, string>();
   }
+
   const rows = await sql.unsafe<{ name: string | null; oid: string }[]>(
     "SELECT t::text AS oid, format_type(t, NULL) AS name FROM unnest($1::text::oid[]) AS t",
     [`{${[...new Set(oids)].join(",")}}`],
   );
+
   return new Map(rows.map((row) => [Number(row.oid), row.name ?? "unknown"]));
 };
 
@@ -128,36 +133,33 @@ export interface SqlRunOptions {
   timeoutMs: number;
 }
 
-// `max: 1` alone lets a plain BEGIN through. The deadline (timeout plus a grace) covers a server that
-// ignores `statement_timeout`.
 export const runReadOnlySql = async (
   sql: DataSourceSql,
   text: string,
   { rowCap, timeoutMs }: SqlRunOptions,
-): Promise<SqlResult> => {
+) => {
   const cap = Math.min(Math.max(1, Math.trunc(rowCap)), MAX_SQL_ROWS);
+
   const timeout = Math.min(
     Math.max(MIN_STATEMENT_TIMEOUT_MS, Math.trunc(timeoutMs)),
     SQL_STATEMENT_TIMEOUT_MS,
   );
-  // Not `sql.begin`, which commits work that returns, nor `sql.reserve`, which never resolves
-  // without `fetch_types`: the one connection runs these in order.
-  const run = async (): Promise<SqlResult> => {
+
+  // WARNING: not `sql.begin` (commits work that returns) nor `sql.reserve` (never resolves without `fetch_types`).
+  const run = async () => {
     try {
       await sql.unsafe(`BEGIN READ ONLY; ${openingStatement(timeout)}`);
-      // Described apart: a cursor's result names no columns once it has read more than a batch.
       const { columns, types } = await sql.unsafe(text).describe();
-      // Bound with no values, a statement that takes some fails as a protocol violation, which
-      // reads as a lost connection.
+
       if (types.length > 0) {
         throw new SqlError(
           "Parameters ($1, …) aren't supported: write the values into the query.",
           UNDEFINED_PARAMETER,
         );
       }
+
       const collected = textRows(cap);
       const started = performance.now();
-      // A cursor goes over the extended protocol; each batch is cut to text before the next.
       await sql
         .unsafe(text)
         .raw()
@@ -165,10 +167,12 @@ export const runReadOnlySql = async (
           batch.every((row) => collected.add(row)) ? undefined : sql.CLOSE,
         );
       const durationMs = Math.round(performance.now() - started);
+
       const names = await typeNames(
         sql,
         columns.map((column) => column.type),
       );
+
       return {
         columns: columns.map((column) => ({
           name: column.name,
@@ -178,10 +182,10 @@ export const runReadOnlySql = async (
         ...collected.result(),
       };
     } finally {
-      // The connection ends after this anyway: a ROLLBACK that fails leaves nothing behind.
       await sql.unsafe("ROLLBACK").catch(() => null);
     }
   };
+
   try {
     return await pTimeout(run(), {
       fallback: () => {

@@ -55,7 +55,6 @@ const FAILURE_TITLES: Record<Failure["kind"], string> = {
   unconfirmed: "Maybe saved",
 };
 
-/** A page's input that doesn't parse is a malformed id or slug: its details mean nothing to a person. */
 const MALFORMED_LINK_MESSAGE = "This page doesn't exist. Check the link and try again.";
 
 /** Server-safe: a page's failed read with its way back, and `actions` (a client's Try again). */

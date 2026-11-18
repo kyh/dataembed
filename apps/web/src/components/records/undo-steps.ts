@@ -15,22 +15,16 @@ export interface UndoStep {
 /** `activity.undo`: takes entries back and answers what doing so logged. */
 export type TakeBack = (entries: ActivityIds) => Promise<ActivityIds>;
 
-type UndoOutcome =
-  /** No step, or the step's own write failed or logged nothing: nothing to take back. */
-  | { kind: "none" }
-  | { kind: "taken"; logged: ActivityIds }
-  /** `activity.undo` failed, and its error toast says why: the step leaves both stacks. */
-  | { kind: "failed" };
+type UndoOutcome = { kind: "none" } | { kind: "taken"; logged: ActivityIds } | { kind: "failed" };
 
 export const MAX_UNDO_STEPS = 100;
 
 const NOTHING: ActivityIds = [];
 
-const opposite = (direction: UndoDirection): UndoDirection =>
-  direction === "undo" ? "redo" : "undo";
+const opposite = (direction: UndoDirection) =>
+  (direction === "undo" ? "redo" : "undo") satisfies UndoDirection;
 
-/** A failed write or undo is the mutation's own error toast; here it just logged nothing. */
-const loggedBy = async (answer: Promise<ActivityIds>): Promise<ActivityIds> => {
+const loggedBy = async (answer: Promise<ActivityIds>) => {
   try {
     return await answer;
   } catch {
@@ -38,57 +32,57 @@ const loggedBy = async (answer: Promise<ActivityIds>): Promise<ActivityIds> => {
   }
 };
 
-const takeBackOnce = async (step: UndoStep, takeBack: TakeBack): Promise<UndoOutcome> => {
+const takeBackOnce = async (step: UndoStep, takeBack: TakeBack) => {
   const entries = await step.logged;
+
   if (entries.length === 0) {
-    return { kind: "none" };
+    return { kind: "none" } satisfies UndoOutcome;
   }
+
   try {
-    return { kind: "taken", logged: await takeBack(entries) };
+    return { kind: "taken", logged: await takeBack(entries) } satisfies UndoOutcome;
   } catch {
-    return { kind: "failed" };
+    return { kind: "failed" } satisfies UndoOutcome;
   }
 };
 
-/** What taking a step back logged: the step that undoes that again. */
-const loggedOn = async (outcome: Promise<UndoOutcome>): Promise<ActivityIds> => {
+const loggedOn = async (outcome: Promise<UndoOutcome>) => {
   const taken = await outcome;
+
   return taken.kind === "taken" ? taken.logged : NOTHING;
 };
 
-/** The grid's undo and redo stacks, oldest first, for one table. */
-export interface UndoSteps {
-  /**
-   * Takes `step` back (a toast's, wherever it is), or else the latest of `direction`'s stack,
-   * once its own write has answered. What taking it back logs goes on the opposite stack as
-   * it's issued: `activity.undo` of an undo's own entries redoes it.
-   */
+interface UndoSteps {
   take: (direction: UndoDirection, takeBack: TakeBack, step?: UndoStep) => Promise<UndoOutcome>;
-  /** A write, as it's issued: undone first, and the end of what could be redone. */
   wrote: (answer: Promise<ActivityIds>) => UndoStep;
 }
 
-export const undoSteps = (): UndoSteps => {
+export const undoSteps = () => {
   let stacks: Readonly<Record<UndoDirection, readonly UndoStep[]>> = { redo: [], undo: [] };
 
   const push = (direction: UndoDirection, step: UndoStep) => {
     stacks = { ...stacks, [direction]: [...stacks[direction], step].slice(-MAX_UNDO_STEPS) };
   };
+
   const drop = (step: UndoStep) => {
     stacks = {
       redo: stacks.redo.filter((kept) => kept !== step),
       undo: stacks.undo.filter((kept) => kept !== step),
     };
   };
+
   const dropIfNothingLogged = async (step: UndoStep) => {
     const logged = await step.logged;
+
     if (logged.length === 0) {
       drop(step);
     }
   };
-  const issue = (answer: Promise<ActivityIds>): UndoStep => {
+
+  const issue = (answer: Promise<ActivityIds>) => {
     const step = { logged: loggedBy(answer) };
     void dropIfNothingLogged(step);
+
     return step;
   };
 
@@ -97,16 +91,19 @@ export const undoSteps = (): UndoSteps => {
       if (step === undefined) {
         return { kind: "none" };
       }
+
       drop(step);
       const outcome = takeBackOnce(step, takeBack);
       push(opposite(direction), issue(loggedOn(outcome)));
+
       return await outcome;
     },
     wrote: (answer) => {
       const step = issue(answer);
       stacks = { ...stacks, redo: [] };
       push("undo", step);
+
       return step;
     },
-  };
+  } satisfies UndoSteps;
 };

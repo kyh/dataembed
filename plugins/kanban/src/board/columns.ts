@@ -14,61 +14,55 @@ export interface BoardColumn {
 export const MAX_BOARD_COLUMNS = 50;
 export const MAX_CARD_FIELDS = 6;
 
-export const allColumnsOf = (groupBy: Attribute): BoardColumn[] => [
-  ...(groupBy.config.options ?? []).map((option) => ({
-    color: option.color,
-    label: option.label,
-    value: option.value,
-  })),
-  { color: null, label: `No ${groupBy.label}`, value: null },
-];
+export const allColumnsOf = (groupBy: Attribute) =>
+  [
+    ...(groupBy.config.options ?? []).map((option) => ({
+      color: option.color,
+      label: option.label,
+      value: option.value,
+    })),
+    { color: null, label: `No ${groupBy.label}`, value: null },
+  ] satisfies BoardColumn[];
 
-/** The columns a board shows; `capped`: more options than MAX_BOARD_COLUMNS were left out. */
-export interface BoardColumns {
+interface BoardColumns {
   capped: boolean;
   columns: BoardColumn[];
 }
 
 /** The columns not hidden: past MAX_BOARD_COLUMNS options, the first ones and No value. */
-export const boardColumnsOf = (
-  groupBy: Attribute,
-  options: Pick<BoardOptions, "hiddenGroups">,
-): BoardColumns => {
+export const boardColumnsOf = (groupBy: Attribute, options: Pick<BoardOptions, "hiddenGroups">) => {
   const hidden = new Set(options.hiddenGroups);
   const visible = allColumnsOf(groupBy).filter((column) => !hidden.has(column.value));
   const optionColumns = visible.filter((column) => column.value !== null);
+
   if (optionColumns.length <= MAX_BOARD_COLUMNS) {
-    return { capped: false, columns: visible };
+    return { capped: false, columns: visible } satisfies BoardColumns;
   }
+
   return {
     capped: true,
     columns: [
       ...optionColumns.slice(0, MAX_BOARD_COLUMNS),
       ...visible.filter((column) => column.value === null),
     ],
-  };
+  } satisfies BoardColumns;
 };
 
 export const shownColumns = (
   columns: readonly BoardColumn[],
   options: Pick<BoardOptions, "hideEmptyGroups">,
   totalOf: (column: BoardColumn) => number | null,
-): BoardColumn[] =>
-  options.hideEmptyGroups ? columns.filter((column) => totalOf(column) !== 0) : [...columns];
+) => (options.hideEmptyGroups ? columns.filter((column) => totalOf(column) !== 0) : [...columns]);
 
 export const columnKeyOf = (column: Pick<BoardColumn, "value">) =>
   column.value === null ? "\u0000none" : `option:${column.value}`;
 
-export const withGroupHidden = (
-  options: BoardOptions,
-  value: string | null,
-  hidden: boolean,
-): BoardOptions => {
+export const withGroupHidden = (options: BoardOptions, value: string | null, hidden: boolean) => {
   const others = options.hiddenGroups.filter((candidate) => candidate !== value);
+
   return { ...options, hiddenGroups: hidden ? [...others, value] : others };
 };
 
-/** The record's key is left out: the card links by it. */
 const isCardField = (attribute: Attribute, groupById: string, labelId: string | null) =>
   !attribute.isHidden &&
   !attribute.isPrimaryKey &&
@@ -80,16 +74,19 @@ export const cardFieldsOf = (
   attributes: readonly Attribute[],
   groupById: string,
   labelId: string | null,
-): Attribute[] => {
+) => {
   const byId = new Map(attributes.map((attribute) => [attribute.id, attribute]));
   const listed = new Set(config.columns.map((column) => column.attributeId));
+
   const ordered = [
     ...config.columns.flatMap((column) => {
       const attribute = byId.get(column.attributeId);
+
       return attribute && !column.hidden ? [attribute] : [];
     }),
     ...attributes.filter((attribute) => !listed.has(attribute.id)),
   ];
+
   return ordered
     .filter((attribute) => isCardField(attribute, groupById, labelId))
     .slice(0, MAX_CARD_FIELDS);
@@ -106,12 +103,16 @@ export const cardFieldChoices = (
   labelId: string | null,
 ) => {
   const full = shown.length >= MAX_CARD_FIELDS;
-  return attributes
-    .filter((attribute) => isCardField(attribute, groupById, labelId))
-    .map((attribute) => {
-      const checked = shown.some((field) => field.id === attribute.id);
-      return { attribute, checked, disabled: full && !checked };
-    });
+
+  return attributes.flatMap((attribute) => {
+    if (!isCardField(attribute, groupById, labelId)) {
+      return [];
+    }
+
+    const checked = shown.some((field) => field.id === attribute.id);
+
+    return [{ attribute, checked, disabled: full && !checked }];
+  });
 };
 
 /** Writes the shared config, so a field hidden from the cards is hidden from the table too. */
@@ -119,7 +120,7 @@ export const withFieldHidden = (
   columns: readonly ViewColumn[],
   attributeId: string,
   hidden: boolean,
-): ViewColumn[] =>
+) =>
   columns.some((column) => column.attributeId === attributeId)
     ? columns.map((column) => (column.attributeId === attributeId ? { ...column, hidden } : column))
     : [...columns, { attributeId, hidden }];

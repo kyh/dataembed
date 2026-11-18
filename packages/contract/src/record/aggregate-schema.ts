@@ -7,6 +7,7 @@ import { listRecordsInput, referenceLabelsSchema } from "./record-schema";
 
 export const AGGREGATE_FUNCTIONS = ["count", "sum", "avg", "min", "max"] as const;
 export const aggregateFunctionSchema = z.enum(AGGREGATE_FUNCTIONS);
+
 export type AggregateFunction = z.infer<typeof aggregateFunctionSchema>;
 
 export const AGGREGATE_FUNCTION_LABELS: Readonly<Record<AggregateFunction, string>> = {
@@ -20,6 +21,7 @@ export const AGGREGATE_FUNCTION_LABELS: Readonly<Record<AggregateFunction, strin
 /** A week starts on Monday. */
 export const TIME_BUCKETS = ["day", "week", "month", "quarter", "year"] as const;
 export const timeBucketSchema = z.enum(TIME_BUCKETS);
+
 export type TimeBucket = z.infer<typeof timeBucketSchema>;
 
 export const MAX_AGGREGATE_GROUPINGS = 2;
@@ -41,10 +43,11 @@ const GROUPABLE_VARIANTS: ReadonlySet<FilterVariant> = new Set([
   "text",
 ]);
 
-export const isGroupable = (attribute: AggregatedAttribute): boolean => {
+export const isGroupable = (attribute: AggregatedAttribute) => {
   if (attribute.isArray) {
     return false;
   }
+
   return attribute.type === "record_reference"
     ? attribute.config.reference?.columns.length === 1
     : attribute.filterVariant !== null && GROUPABLE_VARIANTS.has(attribute.filterVariant);
@@ -53,7 +56,7 @@ export const isGroupable = (attribute: AggregatedAttribute): boolean => {
 export const isMeasurable = (
   fn: Exclude<AggregateFunction, "count">,
   attribute: Pick<AggregatedAttribute, "filterVariant" | "isArray">,
-): boolean =>
+) =>
   !attribute.isArray &&
   (attribute.filterVariant === "number" ||
     ((fn === "min" || fn === "max") && attribute.filterVariant === "date"));
@@ -64,6 +67,7 @@ const aggregateGroupingSchema = z.object({
     .optional()
     .describe("For a date: group by its day, week, month, quarter or year"),
 });
+
 export type AggregateGrouping = z.infer<typeof aggregateGroupingSchema>;
 
 const aggregateMeasureSchema = z.discriminatedUnion("fn", [
@@ -73,12 +77,14 @@ const aggregateMeasureSchema = z.discriminatedUnion("fn", [
     fn: z.enum(["sum", "avg", "min", "max"]),
   }),
 ]);
+
 export type AggregateMeasure = z.infer<typeof aggregateMeasureSchema>;
 
 const aggregateSortSchema = z.object({
   by: z.enum(["group", "measure"]).describe("The groups' values, or the first measure"),
   direction: sortDirectionSchema,
 });
+
 export type AggregateSort = z.infer<typeof aggregateSortSchema>;
 
 export const aggregateRecordsInput = z.object({
@@ -100,15 +106,19 @@ export const aggregateRecordsInput = z.object({
   timeZone: listRecordsInput.shape.timeZone,
   viewId: listRecordsInput.shape.viewId,
 });
+
 export type AggregateRecordsInput = z.infer<typeof aggregateRecordsInput>;
+
 export type AggregateRecordsQuery = z.input<typeof aggregateRecordsInput>;
 
 /** A bucket's first day is `YYYY-MM-DD`, a reference its id. */
 export const aggregateKeySchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+
 export type AggregateKey = z.infer<typeof aggregateKeySchema>;
 
 /** Text when a number would lose precision (a big sum). */
 export const aggregateValueSchema = z.union([z.number(), z.string(), z.null()]);
+
 export type AggregateValue = z.infer<typeof aggregateValueSchema>;
 
 const aggregateGroupSchema = z.object({
@@ -121,4 +131,5 @@ export const aggregateResultSchema = z.object({
   referenceLabels: referenceLabelsSchema,
   truncated: z.boolean(),
 });
+
 export type AggregateResult = z.infer<typeof aggregateResultSchema>;

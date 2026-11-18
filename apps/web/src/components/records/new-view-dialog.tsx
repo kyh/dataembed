@@ -59,22 +59,22 @@ const DialogBody = ({
 }: NewViewDialogProps & { target: NewViewTarget }) => {
   const { viewType } = target;
   const workspace = useWorkspaceSlug();
-  // Only what the type needs to work: its required options (a board's group-by field).
+
   const fields = useMemo(
     () => fieldsOfZodSchema(viewType.declaration.options).fields.filter((field) => field.required),
     [viewType],
   );
-  // Pending until the object's views are read again, so the new view's tab is there to open.
+
   const create = useMutation(orpc.views.create.mutationOptions());
   const change = useMutation(orpc.views.update.mutationOptions());
   const pending = create.isPending || change.isPending;
 
-  /** Null when the open view's draft didn't save: switching would remount it and drop it. */
   const save = async (name: string, options: JsonObject) => {
     if (target.kind === "change") {
       if ((await flush()) === "failed") {
         return null;
       }
+
       return change.mutateAsync({
         object: object.id,
         options,
@@ -83,6 +83,7 @@ const DialogBody = ({
         workspace,
       });
     }
+
     return create.mutateAsync({
       name: name.trim(),
       object: object.id,
@@ -95,15 +96,13 @@ const DialogBody = ({
   const form = useAppForm({
     defaultValues: { name: viewType.declaration.title, options: initialValuesOf(fields) },
     onSubmit: async ({ value }) => {
-      try {
-        const saved = await save(value.name, submittableValues(fields, value.options));
-        if (saved) {
-          onDone(saved.view.id);
-          onOpenChange(false);
-        }
-      } catch {
-        // Refused (the plugin was turned off, the field deleted meanwhile): the mutation's toast
-        // says why, and the dialog stays open.
+      const saved = await save(value.name, submittableValues(fields, value.options)).catch(
+        () => null,
+      );
+
+      if (saved) {
+        onDone(saved.view.id);
+        onOpenChange(false);
       }
     },
     validationLogic: revalidateLogic(),
@@ -112,6 +111,7 @@ const DialogBody = ({
         const problems = Object.entries(
           fieldProblems(viewType.declaration.options, fields, value.options),
         );
+
         return problems.length > 0
           ? {
               fields: Object.fromEntries(
@@ -122,9 +122,11 @@ const DialogBody = ({
       },
     },
   });
+
   const attempted = useStore(form.store, (state) => state.submissionAttempts > 0);
 
   const { title } = viewType.declaration;
+
   return (
     <form
       className="grid gap-6"
@@ -175,6 +177,7 @@ const DialogBody = ({
 /** Also for a view switching to a type it has no options stored for ("Change to → Board"). */
 export const NewViewDialog = (props: NewViewDialogProps) => {
   const { onOpenChange, target } = props;
+
   return (
     <Dialog open={target !== null} onOpenChange={onOpenChange}>
       <DialogContent>

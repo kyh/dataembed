@@ -26,7 +26,6 @@ import {
   serializeCellValue,
 } from "./data-grid-values";
 
-// Date-time cells work in the viewer's zone; pin one with a DST change (EST → EDT on 2026-03-08).
 process.env.TZ = "America/New_York";
 
 const DISPLAY_DATE: Intl.DateTimeFormatOptions = {
@@ -34,20 +33,20 @@ const DISPLAY_DATE: Intl.DateTimeFormatOptions = {
   month: "numeric",
   year: "numeric",
 };
+
 const DISPLAY_DATE_TIME: Intl.DateTimeFormatOptions = {
   ...DISPLAY_DATE,
   hour: "numeric",
   minute: "2-digit",
 };
+
 const isEnUs = new Intl.DateTimeFormat().resolvedOptions().locale === "en-US";
-/** Newer ICU puts a narrow no-break space before AM/PM. */
 const plainSpaces = (text: string) => text.replaceAll(/\s/gu, " ");
 
 const USD: Intl.NumberFormatOptions = { currency: "USD", style: "currency" };
 const YEN: Intl.NumberFormatOptions = { currency: "JPY", style: "currency" };
 const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
 
-/** A stored value as a number cell shows it. */
 const shownNumber = (value: JsonValue, options?: Intl.NumberFormatOptions, locale = "en-US") =>
   formatNumberCellValue(getNumberCellValue(value), options, locale);
 
@@ -81,9 +80,11 @@ describe("cell value coercion", () => {
     assert.equal(getNumberCellValue(3.5), 3.5);
     assert.equal(getNumberCellValue("12"), 12);
     assert.equal(getNumberCellValue(" "), null);
+
     for (const text of ["NaN", "Infinity", "1,000"]) {
       assert.equal(getNumberCellValue(text), null, text);
     }
+
     assert.equal(getNumberCellValue(null), null);
     assert.equal(formatNumberCellValue(null, undefined, "en-US"), "");
   });
@@ -91,15 +92,18 @@ describe("cell value coercion", () => {
   it("takes only the numbers a number cell allows", () => {
     const rating = { max: 5, min: 1, step: 1 };
     assert.equal(parseNumberCellText(" 3 ", rating), 3);
+
     for (const refused of ["0", "6", "3.5", "", "x"]) {
       assert.equal(parseNumberCellText(refused, rating), null, refused);
     }
+
     assert.equal(parseNumberCellText("0.3", { step: 0.1 }), 0.3);
     assert.equal(parseNumberCellText("-12.5"), -12.5);
   });
 
   it("holds the digits to a cell's limits, not the double they round to", () => {
     const rating = { max: 5, min: 1, step: 1 };
+
     for (const refused of [
       "1.00000000000000000001",
       "5.00000000000000000001",
@@ -108,6 +112,7 @@ describe("cell value coercion", () => {
       assert.equal(parseNumberCellText(refused, rating), null, refused);
       assert.deepEqual(parsePastedCellValue(refused, { variant: "number", ...rating }), null);
     }
+
     assert.equal(parseNumberCellText("5.000000000000000000000", rating), 5);
   });
 
@@ -167,6 +172,7 @@ describe("cell value coercion", () => {
       1e21,
       "9007199254740993",
     ];
+
     for (const value of stored) {
       assert.ok(
         getIsSameCellValue(value, parseNumberCellText(String(value)), "number"),
@@ -187,10 +193,12 @@ describe("cell value coercion", () => {
       [1e21, "1000000000000000000000"],
       ["0", "-0.00"],
     ];
+
     for (const [stored, written] of same) {
       assert.equal(getIsSameCellValue(stored, written, "number"), true, String(written));
       assert.equal(getIsSameCellValue(written, stored, "number"), true, String(written));
     }
+
     const changed: [JsonValue, JsonValue][] = [
       ["9007199254740993", 9_007_199_254_740_992],
       ["0.1000000000000000000000001", 0.1],
@@ -200,6 +208,7 @@ describe("cell value coercion", () => {
       ["NaN", null],
       ["1e999999999", "2e999999999"],
     ];
+
     for (const [stored, written] of changed) {
       assert.equal(getIsSameCellValue(stored, written, "number"), false, String(stored));
     }
@@ -275,7 +284,9 @@ describe("cell value coercion", () => {
       { currency: "EUR", style: "currency" },
       { currency: "USD", currencySign: "accounting", style: "currency" },
     ];
+
     const values: `${number}`[] = ["0", "1234.5", "-1234567.891", "0.001", "-0.5", "1000000"];
+
     for (const locale of [
       "en-US",
       "de-DE",
@@ -291,6 +302,7 @@ describe("cell value coercion", () => {
     ]) {
       for (const option of options) {
         const exact = new Intl.NumberFormat(locale, { ...option, maximumFractionDigits: 20 });
+
         for (const value of values) {
           assert.equal(
             shownNumber(value, option, locale),
@@ -366,6 +378,7 @@ describe("cell value coercion", () => {
       assert.equal(shownNumber(text), text);
       assert.equal(shownNumber(text, USD), text);
     }
+
     assert.equal(shownNumber("1e131071").length, 174_762);
   });
 
@@ -379,6 +392,7 @@ describe("cell value coercion", () => {
       { label: "Lead", value: "lead" },
       { label: "Won", value: "won" },
     ];
+
     const index = getOptionIndex(options);
     assert.equal(index.get("won")?.label, "Won");
     assert.equal(index.get("lost"), undefined);
@@ -400,13 +414,11 @@ describe("cell value coercion", () => {
     assert.equal(date?.getDate(), 29);
     assert.equal(parseLocalDate("2023-02-29"), null);
     assert.equal(parseLocalDate("not a date"), null);
-    // Years before 100 stay as written (`new Date(50, 0, 1)` would be 1950).
     const early = parseLocalDate("0050-01-01");
     assert.equal(early?.getFullYear(), 50);
     assert.equal(early?.getMonth(), 0);
     assert.equal(early?.getDate(), 1);
     assert.equal(early?.getHours(), 0);
-    // ...and are written back as they were read.
     assert.equal(early && formatDateToString(early), "0050-01-01");
     assert.equal(formatDateToString(new Date(2026, 9, 5)), "2026-10-05");
   });
@@ -437,9 +449,9 @@ describe("clipboard", () => {
       [[""], [""]],
     ]) {
       assert.deepEqual(parseTsv(formatTsv(rows)), rows, JSON.stringify(rows));
-      // A spreadsheet ends its last row with a line ending too.
       assert.deepEqual(parseTsv(`${formatTsv(rows)}\n`), rows, JSON.stringify(rows));
     }
+
     assert.equal(formatTsv([[""]]), "", "a lone blank cell copies as nothing");
     assert.equal(formatTsv([["Ann"], [""], ["Bob"]]), "Ann\n\nBob");
     assert.deepEqual(parseTsv(""), []);
@@ -459,6 +471,7 @@ describe("clipboard", () => {
       ['"quoted"', "a\tb"],
       ["", " outer spaces "],
     ];
+
     assert.deepEqual(parseTsv(formatTsv(rows)), rows);
   });
 
@@ -484,9 +497,11 @@ describe("clipboard", () => {
       parsePastedCellValue(["javascript", "alert(1)"].join(":"), { variant: "url" }),
       null,
     );
+
     for (const text of ["mailto:a@b.co", "N/A", "{}", "localhost:3000"]) {
       assert.equal(parsePastedCellValue(text, { variant: "url" }), null, text);
     }
+
     assert.deepEqual(parsePastedCellValue("", { variant: "short-text" }), { value: null });
     assert.deepEqual(parsePastedCellValue('["a","b"]'), { value: "a, b" });
   });
@@ -505,7 +520,6 @@ describe("clipboard", () => {
       ["a", "b"],
       ["multi\nline", "c"],
     ]);
-    // A spreadsheet's rows end in CRLF, the last one too.
     assert.deepEqual(parseTsv('a\tb\r\n"multi\nline"\tc\r\n'), [
       ["a", "b"],
       ["multi\nline", "c"],
@@ -513,7 +527,6 @@ describe("clipboard", () => {
   });
 
   it("ends a row at CRLF whatever quotes the cells before it hold", () => {
-    // A spreadsheet leaves a quote inside a one-line cell as it is.
     assert.deepEqual(parseTsv('5" pipe\tx\r\n"multi\nline"\ty\r\n'), [
       ['5" pipe', "x"],
       ["multi\nline", "y"],
@@ -558,14 +571,12 @@ describe("date-time cells", () => {
   const TIMESTAMP: CellOpts = { variant: "date", withTime: true };
 
   it("shows an instant's local date and time with withTime, and only the date without", () => {
-    // 02:00 UTC on the 11th is 22:00 on the 10th in New York.
     const instant = "2026-03-11T02:00:00.000Z";
     const local = new Date(2026, 2, 10, 22, 0);
     const shown = formatDateForDisplay(instant, { withTime: true });
     assert.equal(shown, local.toLocaleString(undefined, DISPLAY_DATE_TIME));
     assert.match(shown, /10:00|22:00/u);
     assert.equal(formatDateForDisplay(instant), local.toLocaleDateString(undefined, DISPLAY_DATE));
-    // A bare calendar date has no time to show.
     assert.equal(
       formatDateForDisplay("2026-03-10", { withTime: true }),
       new Date(2026, 2, 10).toLocaleDateString(undefined, DISPLAY_DATE),
@@ -577,6 +588,7 @@ describe("date-time cells", () => {
     const shown = formatDateForDisplay("2026-10-25T12:44:00.000Z", { withTime: true });
     assert.match(shown, /2026/u);
     assert.match(formatDateForDisplay("2026-10-25"), /2026/u);
+
     if (isEnUs) {
       assert.equal(plainSpaces(shown), "10/25/2026, 8:44 AM");
       assert.equal(formatDateForDisplay("2026-10-25"), "10/25/2026");
@@ -584,7 +596,6 @@ describe("date-time cells", () => {
   });
 
   it("pins dates to en-US in UTC, whatever the viewer's zone and locale", () => {
-    // 02:00 UTC on the 26th is still the 25th in New York: the pinned date is the UTC one.
     assert.equal(formatPinnedDate("2026-10-26T02:00:00.000Z"), "10/26/2026");
     assert.equal(formatPinnedDate(Date.UTC(2026, 0, 5)), "1/5/2026");
     assert.equal(
@@ -619,13 +630,12 @@ describe("date-time cells", () => {
 });
 
 describe("getTimestampDraft", () => {
-  // 14:30 EST on 2026-03-05.
   const current = new Date("2026-03-05T19:30:00.000Z");
   const now = new Date("2026-03-12T15:00:00.000Z");
 
   it("moves the stored instant to a picked day, keeping its time of day to the millisecond", () => {
-    // 14:30:15.250 EST; the new day is after the switch to EDT. A cleared time input keeps it too.
     const stored = new Date(2026, 2, 5, 14, 30, 15, 250);
+
     for (const time of ["14:30", ""]) {
       assert.equal(
         getTimestampDraft({

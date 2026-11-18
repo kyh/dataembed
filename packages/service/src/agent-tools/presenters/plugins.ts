@@ -11,13 +11,16 @@ import { presenter } from "./presenter";
 export const pluginPresenters = {
   "plugins.runAction": presenter(runActionInput, async (input, { context }) => {
     const outcome = await call(appRouter.plugins.runAction, input, { context });
+
     if (outcome.kind === "job") {
       return { ...presentJob(outcome.job), message: outcome.message };
     }
+
     const presented: JsonObject = {
       data: compactValue(outcome.data, LIST_TEXT_LIMIT),
       message: outcome.message,
     };
+
     return presented;
   }),
 } satisfies Presenters;

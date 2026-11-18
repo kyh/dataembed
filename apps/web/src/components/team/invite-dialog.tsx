@@ -44,6 +44,7 @@ const InvitationReady = ({
   useEffect(() => {
     titleRef.current?.focus();
   }, []);
+
   return (
     <>
       <DialogHeader className="min-w-0">
@@ -95,17 +96,18 @@ export const InviteDialog = ({
   workspaceName,
 }: InviteDialogProps) => {
   const workspace = useWorkspaceSlug();
+
   const invite = useMutation(
     orpc.workspace.invite.mutationOptions({ meta: { errorToast: false } }),
   );
+
   const refused = invite.error !== null && isRefusal(invite.error);
+
   const form = useAppForm({
     defaultValues: NO_INVITE,
     onSubmit: ({ value }) => {
       invite.mutate({ email: value.email.trim(), role: value.role, workspace });
     },
-    // On submit only, so a flagged address is cleared by the next keystroke: a blur check would
-    // keep Send disabled while the address is being fixed.
     validators: { onSubmit: inviteInput },
   });
 

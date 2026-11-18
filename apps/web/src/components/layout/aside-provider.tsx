@@ -7,28 +7,22 @@ import { useIsDesktop } from "@/hooks/use-is-desktop";
 
 import { ASIDE_COOKIE } from "./aside-cookie";
 
-/** A week, as shadcn's sidebar keeps its own. */
 const ASIDE_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-/**
- * Best effort, through the Cookie Store since lint bans `document.cookie`. A browser without it
- * (Safari before 18.4, Firefox before 140) loads every page with the panel closed.
- */
 const saveDocked = async (docked: boolean) => {
   if (!("cookieStore" in window)) {
     return;
   }
-  try {
-    await cookieStore.set({
+
+  await cookieStore
+    .set({
       expires: Date.now() + ASIDE_COOKIE_MAX_AGE_MS,
       name: ASIDE_COOKIE,
       path: "/",
       sameSite: "lax",
       value: String(docked),
-    });
-  } catch {
-    // Not kept: the next load docks it as before.
-  }
+    })
+    .catch(() => null);
 };
 
 export interface Aside {
@@ -62,11 +56,13 @@ export const AsideProvider = ({
   const isDesktop = useIsDesktop();
   const [docked, setDocked] = useState(defaultOpen);
   const [openMobile, setOpenMobile] = useState(false);
-  const aside = useMemo((): Aside => {
+
+  const aside = useMemo(() => {
     const setOpen = (next: boolean) => {
       setDocked(next);
       void saveDocked(next);
     };
+
     const toggle = () => {
       if (isDesktop) {
         setOpen(!docked);
@@ -74,7 +70,9 @@ export const AsideProvider = ({
         setOpenMobile(!openMobile);
       }
     };
+
     return { isDesktop, open: docked, openMobile, setOpen, setOpenMobile, toggle };
   }, [isDesktop, docked, openMobile]);
+
   return <AsideContext value={aside}>{children}</AsideContext>;
 };

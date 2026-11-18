@@ -1,5 +1,5 @@
 import { presentAttributeRefs } from "@repo/contract/crm/attribute-ref";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { columnPath } from "@repo/contract/crm/view-layer";
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
 import {
@@ -21,11 +21,13 @@ import { answerWithIndex, presenter, toJson } from "./presenter";
 const presentLayerPaths = (paths: readonly string[], slugs: ReadonlyMap<string, string>) =>
   paths.map((path) => {
     const column = keyOf(path, "column");
+
     return column === null ? path : columnPath(slugs.get(column) ?? column);
   });
 
 const presentViewConfig = (config: ViewConfig, slugs: ReadonlyMap<string, string>) => {
   const slug = (attributeId: string) => slugs.get(attributeId) ?? attributeId;
+
   return toJson({
     columns: config.columns.map((column) => ({ ...column, attributeId: slug(column.attributeId) })),
     filter: {
@@ -51,8 +53,9 @@ export const presentView = (
     object,
     slugs,
   }: { links: RecordLinks; object: Pick<CrmObject, "slug">; slugs: ReadonlyMap<string, string> },
-): JsonObject => {
+) => {
   const refs = getPluginRegistry().viewTypes.get(view.type)?.attributeRefs ?? new Map();
+
   const presented: JsonObject = {
     config: presentViewConfig(view.config, slugs),
     id: view.id,
@@ -63,12 +66,15 @@ export const presentView = (
     type: view.type,
     url: `${links.origin}${viewHref(links.workspace, object.slug, view.id)}`,
   };
+
   if (view.mine.length > 0) {
     presented.mine = presentLayerPaths(view.mine, slugs);
   }
+
   if (view.typeState !== "available") {
     presented.typeState = view.typeState;
   }
+
   return presented;
 };
 
@@ -76,8 +82,9 @@ const presentAnsweredView = async (
   answer: Promise<{ activityIds: string[]; view: View }>,
   presentFor: PresentView,
   object: string,
-): Promise<JsonValue> => {
+) => {
   const { index, result } = await answerWithIndex(answer, presentFor, object);
+
   return {
     activityIds: result.activityIds,
     view: presentView(result.view, { links: presentFor, object: index.object, slugs: index.slugs }),

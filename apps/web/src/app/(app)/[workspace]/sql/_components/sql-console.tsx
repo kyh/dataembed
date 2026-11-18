@@ -29,13 +29,12 @@ import { useSqlRun } from "./use-sql-run";
 
 const TITLE = "SQL console";
 const ICON = <SquareTerminalIcon />;
-/** The editor's height, the same in the static shell, before CodeMirror loads and after. */
 const EDITOR_HEIGHT = "h-40";
 
-/** CodeMirror is large and only this page needs it; it can't render on the server either. */
 const SqlEditor = dynamic(
   async () => {
     const { SqlEditor: Editor } = await import("./sql-editor");
+
     return Editor;
   },
   { ssr: false },
@@ -71,6 +70,7 @@ const RunStatus = ({ run }: { run: SqlRun }) => {
     case "idle": {
       return null;
     }
+
     case "running": {
       return (
         <output className="block text-xs text-muted-foreground">
@@ -78,33 +78,38 @@ const RunStatus = ({ run }: { run: SqlRun }) => {
         </output>
       );
     }
+
     case "done": {
       return <ResultSummary run={run} />;
     }
+
     case "failed": {
       return <SqlErrorNotice location={run.location} message={run.message} />;
     }
+
     default: {
       return run satisfies never;
     }
   }
 };
 
-/** Keyed by the run: each answer's grid starts fresh. A failure shows no stale rows. */
 const RunResult = ({ run }: { run: SqlRun }) => {
   switch (run.phase) {
     case "idle":
     case "failed": {
       return null;
     }
+
     case "running": {
       return run.previous ? (
         <SqlResultGrid key={run.previous.id} busy result={run.previous.result} />
       ) : null;
     }
+
     case "done": {
       return <SqlResultGrid key={run.id} busy={false} result={run.result} />;
     }
+
     default: {
       return run satisfies never;
     }
@@ -128,9 +133,11 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
   const editor = useRef<SqlEditorHandle>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const source = sources.find((candidate) => candidate.id === picked) ?? sources[0];
+
   const { data: completion } = useQuery(
     orpc.objects.tables.queryOptions({ input: { dataSource: source.id, workspace } }),
   );
+
   const { setSql, sql } = useSqlDraft(workspace);
   const { run, start } = useSqlRun({ source, sql });
   const runHint = useHotkeyLabel("Mod+Enter");
@@ -140,12 +147,14 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
       ? null
       : async () => {
           const settled = await start();
+
           if (settled.phase === "failed" && settled.location !== null) {
             editor.current?.pointAt(settled.location.offset);
           }
         };
 
   const shown = run.phase === "done" ? run : null;
+
   return (
     <>
       <div className="flex shrink-0 flex-col gap-2 px-4 py-3">
@@ -210,10 +219,13 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
 
 export const SqlConsole = () => {
   const workspace = useWorkspaceSlug();
+
   const { dataSources } = useSuspenseQuery(
     orpc.dataSources.list.queryOptions({ input: { workspace } }),
   ).data;
+
   const [first, ...rest] = dataSources;
+
   return (
     <>
       <PageHeader icon={ICON} title={TITLE} />

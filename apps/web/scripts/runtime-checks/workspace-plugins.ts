@@ -24,22 +24,22 @@ import {
 
 const GLOBEX_ID = "10000000-0000-4000-8000-000000000002";
 
-const homePlugin = (id: string, title: string, body: JsonObject): JsonObject => ({
-  description: `${title}, on the home page.`,
-  icon: "chart-line",
-  id,
-  name: title,
-  panels: [
-    { body, default: { order: 0 }, icon: "chart-line", id: "main", slot: "home.main", title },
-  ],
-});
+const homePlugin = (id: string, title: string, body: JsonObject) =>
+  ({
+    description: `${title}, on the home page.`,
+    icon: "chart-line",
+    id,
+    name: title,
+    panels: [
+      { body, default: { order: 0 }, icon: "chart-line", id: "main", slot: "home.main", title },
+    ],
+  }) satisfies JsonObject;
 
 const section = (page: Page, title: string) =>
   page.getByRole("main").getByRole("region", { exact: true, name: title });
 
 const pluginOf = z.object({ plugin: z.object({ version: z.string() }) });
 
-/** What the browser logs as it reads a plugin that is gone. */
 const PLUGIN_GONE = /api\/orpc\/plugins\/get: .*404/u;
 
 export const workspacePlugins: Check = {
@@ -48,6 +48,7 @@ export const workspacePlugins: Check = {
     const { slug } = await ownWorkspace(run, "Workspace plugins");
     const title = "Deals to chase";
     const pluginId = "ws-deals-to-chase";
+
     const { token } = keyTokenOf.parse(
       await api(run.owner).apiKeys.create({
         name: "Plugin builder",
@@ -55,7 +56,9 @@ export const workspacePlugins: Check = {
         workspace: slug,
       }),
     );
+
     const agent = await connectAgent(run.origin, "plugin builder", { bearer: token }, "legacy");
+
     try {
       const made = pluginOf.parse(
         await callOk(agent, "plugins_create", {
@@ -65,6 +68,7 @@ export const workspacePlugins: Check = {
           }),
         }),
       );
+
       assert.equal(made.plugin.version, "mine", "the agent's plugin is its person's own");
     } finally {
       await agent.close();
@@ -97,16 +101,16 @@ export const workspacePlugins: Check = {
     await owner.page.goto(`/${slug}`);
     await settled(owner.page);
     await shown(section(owner.page, title));
+
     const built = section(owner.page, "Recent activity")
       .getByRole("listitem")
       .filter({ hasText: `changed, for themselves, the ${title} plugin` })
       .last();
+
     assert.equal(takeExpected(run, PLUGIN_GONE), 0, "nothing read the plugin as gone yet");
     await built.getByRole("button", { exact: true, name: "Undo" }).click();
     await gone(section(owner.page, title));
     await settled(owner.page);
-    // The undo reads the layout and the plugin again at once, and the plugin, gone, may answer 404
-    // before the layout drops its section.
     const notFound = takeExpected(run, PLUGIN_GONE);
     assert.ok(notFound <= 1, `one read of the undone plugin at most, not ${notFound}`);
     await reload(owner.page);
@@ -134,7 +138,6 @@ document.getElementById("mark").addEventListener("click", (event) => { event.tar
 document.getElementById("leave").addEventListener("click", () => { location.href = "about:blank"; });
 </script>`;
 
-/** What the browser logs as the frame's policy refuses its fetch. */
 const CSP_REFUSAL = /Content Security Policy/u;
 
 export const pluginFrame: Check = {
@@ -151,6 +154,7 @@ export const pluginFrame: Check = {
       }),
       workspace: slug,
     });
+
     try {
       const { close, page } = await open(run, run.owner, `/${slug}`);
       const frame = page.frameLocator(`iframe[title="${title}"]`);
@@ -173,8 +177,6 @@ export const pluginFrame: Check = {
       await gone(peek);
       await page.waitForURL(new RegExp(`/${slug}$`, "u"));
 
-      // Next keeps the page it left in a hidden Activity and shows it again: the same document, on
-      // the same port.
       await frame.getByRole("button", { exact: true, name: "Mark" }).click();
       await page
         .getByRole("navigation", { name: "Workspace" })
@@ -195,10 +197,9 @@ export const pluginFrame: Check = {
       );
       await eventually(() => {
         assert.ok(takeExpected(run, CSP_REFUSAL) > 0, "the frame's policy refuses its fetch");
+
         return Promise.resolve();
       });
-      // Not left to settle: Playwright can lose track of the page's network once a child frame
-      // that navigated is removed, and never call it idle.
       await close();
     } finally {
       await api(run.owner).plugins.delete({ pluginId, workspace: slug });

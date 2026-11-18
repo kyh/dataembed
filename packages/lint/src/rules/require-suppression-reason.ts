@@ -7,6 +7,7 @@ import { defineRule } from "@oxlint/plugins";
 export const requireSuppressionReason = defineRule({
   create(context) {
     const { sourceCode } = context;
+
     return {
       Program() {
         for (const directive of sourceCode.getDisableDirectives().directives) {

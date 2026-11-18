@@ -1,6 +1,3 @@
-// What an approval says beyond its summary where a count says too little: the records a held call
-// hits, named when it's asked (they may be gone once it runs), and what a run came to, which
-// everyone may read. Keyed by procedure; a procedure without one says only its summary.
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { deleteRecordsInput } from "@repo/contract/record/record-schema";
 import { listSome, pluralize, truncate } from "@repo/contract/text";
@@ -38,15 +35,18 @@ const DESCRIBERS = new Map<string, Describer>([
     {
       outcome: (result) => {
         const deleted = deletedSchema.safeParse(result).data?.deleted;
+
         if (deleted === undefined) {
           return null;
         }
+
         return deleted === 0
           ? "Deleted nothing: none of the records was there anymore."
           : `Deleted ${pluralize(deleted, "record")}.`;
       },
       targets: async (workspace, input) => {
         const parsed = deleteRecordsInput.safeParse(input);
+
         return parsed.success ? recordTargets(await recordsNamed(workspace, parsed.data)) : null;
       },
     },
@@ -60,9 +60,11 @@ export const targetsOf = async (
   input: JsonObject,
 ) => {
   const describer = DESCRIBERS.get(procedure);
+
   if (!describer) {
     return null;
   }
+
   try {
     return await describer.targets(workspace, input);
   } catch {

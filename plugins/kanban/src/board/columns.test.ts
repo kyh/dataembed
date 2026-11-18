@@ -17,7 +17,7 @@ import {
   withGroupHidden,
 } from "./columns";
 
-const attribute = (id: string, extra: Partial<Attribute> = {}): Attribute =>
+const attribute = (id: string, extra: Partial<Attribute> = {}) =>
   makeAttribute({ id, objectId: "deals", slug: id, ...extra });
 
 const stage = attribute("stage", {
@@ -64,12 +64,14 @@ describe("board columns", () => {
 
   test("hide empty columns only once their totals say so", () => {
     const { columns } = boardColumnsOf(stage, options);
+
     const totals = new Map<string | null, number | null>([
       ["lead", 2],
       ["proposal", 0],
       ["won", null],
       [null, 0],
     ]);
+
     const totalOf = (column: { value: string | null }) => totals.get(column.value) ?? null;
     assert.deepEqual(
       shownColumns(columns, { hideEmptyGroups: true }, totalOf).map((column) => column.value),
@@ -91,6 +93,7 @@ describe("board columns", () => {
       label: "Phase",
       type: "select",
     });
+
     const board = boardColumnsOf(many, options);
     assert.equal(board.capped, true);
     assert.equal(board.columns.length, MAX_BOARD_COLUMNS + 1);
@@ -127,6 +130,7 @@ describe("card fields", () => {
       "stage",
       "name",
     );
+
     assert.deepEqual(
       fields.map((field) => field.id),
       ["owner"],
@@ -139,6 +143,7 @@ describe("card fields", () => {
 
   describe("in the Fields menu", () => {
     const many = Array.from({ length: 9 }, (_, index) => attribute(`field${index}`));
+
     const menuOf = (columns: ViewColumn[]) =>
       cardFieldChoices(many, cardFieldsOf({ columns }, many, "stage", null), "stage", null);
 

@@ -1,6 +1,3 @@
-// Names here are written by people other than the recipient, in an email from our domain, so a name
-// must not read as our words or work as a link: each sits on a labelled line, capped, without
-// invisible characters or quotes, link shapes defanged.
 import { truncate } from "@repo/contract/text";
 import {
   asSeen,
@@ -30,7 +27,6 @@ interface WorkspaceInvitation {
 }
 
 const OTHER_FULL_STOPS = /[\uFF0E\u3002\uFF61\u2024]/gu;
-/** Double quotation marks and guillemets: a name could close the email's own quote with one. */
 const QUOTATION_MARKS = /["“”„‟«»‹›]/gu;
 const INNER_DOT = /(?<=\S)\.(?=\S)/gu;
 
@@ -47,12 +43,12 @@ export const inertName = (text: string, max: number) =>
 
 const inviterOf = (invite: WorkspaceInvitation) => {
   const name = inertName(invite.inviterName, PERSON_NAME_MAX_LENGTH);
+
   return invite.inviterEmailVerified
     ? `${name} (${displayName(invite.inviterEmail, EMAIL_MAX_LENGTH)})`
     : name;
 };
 
-/** The subject names no one: no name someone else wrote is in it. */
 const INVITATION_EMAIL_SUBJECT = "You're invited to a workspace on Dataembed";
 
 const invitationEmailText = (invite: WorkspaceInvitation, link: string) =>
@@ -67,9 +63,10 @@ ${link}
 
 The link expires in ${INVITATION_EXPIRES_IN_SECONDS / DAY_SECONDS} days. If you weren't expecting this, you can ignore this email.`;
 
-export const invitationEmail = (invite: WorkspaceInvitation, baseUrl: string): EmailMessage => ({
-  label: `invitation ${invite.id}`,
-  subject: INVITATION_EMAIL_SUBJECT,
-  text: invitationEmailText(invite, invitationLink(baseUrl, invite.id)),
-  to: invite.email,
-});
+export const invitationEmail = (invite: WorkspaceInvitation, baseUrl: string) =>
+  ({
+    label: `invitation ${invite.id}`,
+    subject: INVITATION_EMAIL_SUBJECT,
+    text: invitationEmailText(invite, invitationLink(baseUrl, invite.id)),
+    to: invite.email,
+  }) satisfies EmailMessage;

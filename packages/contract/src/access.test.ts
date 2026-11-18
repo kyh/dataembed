@@ -31,26 +31,21 @@ const declared: Declared[] = Object.entries(contract).flatMap(([namespace, route
     const path = `${namespace}.${name}`;
     const access = accessAt([namespace, name]);
     assert.ok(access, `${path} declares no access`);
+
     return { access, path, takesSecret: SECRET_TAKERS.has(path) };
   }),
 );
 
-/** Every write in these is irreversible: credentials, the team and the workspace. */
 const IRREVERSIBLE_NAMESPACES = new Set(["apiKeys", "connectedApps", "workspace"]);
 
-/** Deletes the activity log undoes: a view is config, so deleting one is destructive yet undone. */
 const UNDONE_DELETES = new Set(["views.delete"]);
 
-/** A key is part of the schema too: once set, nothing changes or removes it. */
 const SCHEMA_CHANGES = new Set(["schema.change", "objects.setKey"]);
 
-/** Letting someone in from the waitlist: nothing takes an account back. */
 const ACCESS_GRANTS = new Set(["waitlist.approve"]);
 
-/** Approving runs the irreversible change an approval holds. */
 const APPROVALS = new Set(["approvals.approve"]);
 
-/** Writes that can end or start an object's refusals (`writeAccess`), which decide its actions. */
 const WRITE_ACCESS_CHANGES = [
   "objects.setKey",
   "dataSources.sync",
@@ -58,18 +53,15 @@ const WRITE_ACCESS_CHANGES = [
   "schema.change",
 ];
 
-/** A namespace target refetches all of its reads. */
 const refetches = (targets: readonly string[], read: string) => {
   const [namespace] = read.split(".");
+
   return targets.some((target) => target === read || target === namespace);
 };
 
-/**
- * README "Undo first, approve what can't be undone": deletes, schema changes, credentials, team,
- * workspace and letting someone in are irreversible; record edits and config changes are not.
- */
 const irreversibleByRule = ({ access, path, takesSecret }: Declared) => {
   const [namespace = "", name = ""] = path.split(".");
+
   return (
     access.kind === "write" &&
     (IRREVERSIBLE_NAMESPACES.has(namespace) ||
@@ -93,7 +85,6 @@ describe("access", () => {
     assert.equal(roleCeiling(null), "write");
     assert.deepEqual(scopesUpTo("write"), ["read", "write"]);
     assert.equal(highestScope(["offline_access", "read", "write"]), "write");
-    // Grants naming no level parse to nothing.
     assert.equal(highestScope(["records:read", "schema:write"]), null);
   });
 
@@ -129,6 +120,7 @@ describe("access", () => {
         if (access.kind === "write") {
           assert.notEqual(access.scope, "read", path);
         }
+
         if (access.ownerOnly === true) {
           assert.equal(access.scope, "admin", path);
         }
@@ -138,9 +130,11 @@ describe("access", () => {
 
   test("only the admin scope takes secrets", () => {
     const secretTakers = declared.filter((entry) => entry.takesSecret);
+
     for (const { access, path } of secretTakers) {
       assert.ok(access.callers === "agents" && access.scope === "admin", path);
     }
+
     assert.deepEqual(secretTakers.map(({ path }) => path).toSorted(), [
       "dataSources.create",
       "dataSources.testConnection",
@@ -150,9 +144,11 @@ describe("access", () => {
 
   test("irreversible marks deletes, schema changes, credentials, team, workspace and letting in", () => {
     const paths = new Set(declared.map(({ path }) => path));
+
     for (const path of [...UNDONE_DELETES, ...SCHEMA_CHANGES, ...ACCESS_GRANTS, ...APPROVALS]) {
       assert.ok(paths.has(path), `${path} is gone: update the rule`);
     }
+
     for (const entry of declared) {
       assert.equal(isIrreversible(entry.access), irreversibleByRule(entry), entry.path);
     }
@@ -164,10 +160,13 @@ describe("access", () => {
         assert.equal("invalidates" in access, false, path);
         continue;
       }
+
       assert.ok(access.invalidates.length > 0, path);
+
       for (const target of access.invalidates) {
         const [namespace = "", procedure, ...rest] = target.split(".");
         assert.ok(namespace in contract && rest.length === 0, `${path}: ${target}`);
+
         if (procedure === undefined) {
           assert.ok(
             declared.some(
@@ -180,6 +179,7 @@ describe("access", () => {
         }
       }
     }
+
     assert.deepEqual(invalidationsOf(["records", "list"]), []);
     assert.deepEqual(invalidationsOf(["not", "a_procedure"]), []);
   });
@@ -194,6 +194,7 @@ describe("access", () => {
 
   test("an undo refetches every read an undoable write does: it writes their before back", () => {
     const undo = invalidationsOf(["activity", "undo"]);
+
     for (const { access, path } of declared) {
       if (
         access.kind === "write" &&
@@ -219,11 +220,14 @@ describe("access", () => {
   test("every procedure acts in the workspace its input names, but a person's own few and the waitlist's", () => {
     const outside = declared.filter(({ path }) => {
       const [namespace = "", procedure = ""] = path.split(".");
+
       return !actsInWorkspace(procedureAt([namespace, procedure]));
     });
+
     for (const { access, path } of outside) {
       assert.notEqual(access.callers, "agents", path);
     }
+
     for (const { access, path } of declared) {
       if (access.callers === "anyone") {
         assert.ok(
@@ -232,6 +236,7 @@ describe("access", () => {
         );
       }
     }
+
     assert.deepEqual(outside.map(({ path }) => path).toSorted(), [
       "waitlist.approve",
       "waitlist.join",

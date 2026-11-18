@@ -14,14 +14,15 @@ interface Row {
   id: string;
 }
 
-const utility = (id: string): ColumnDef<DataGridFeatures, Row> => ({
-  cell: () => null,
-  enableCellSelection: false,
-  id,
-});
-const data = (id: string): ColumnDef<DataGridFeatures, Row> => ({ accessorKey: "id", id });
+const utility = (id: string) =>
+  ({
+    cell: () => null,
+    enableCellSelection: false,
+    id,
+  }) satisfies ColumnDef<DataGridFeatures, Row>;
 
-/** Select and open lead; add-field trails the attributes, so it isn't a leading column. */
+const data = (id: string) => ({ accessorKey: "id", id }) satisfies ColumnDef<DataGridFeatures, Row>;
+
 const COLUMNS = [
   utility("select"),
   utility("open"),
@@ -55,11 +56,12 @@ const Grid = ({ onTable, onViewChange, view }: GridProps) => {
     onViewChange,
     view,
   });
+
   onTable(table);
+
   return null;
 };
 
-/** A grid laid out by `view`; `changed()` is the view after the grid's updates since. */
 const gridOf = (view: GridView) => {
   let current = view;
   let rendered: DataGridTable<Row> | undefined;
@@ -75,6 +77,7 @@ const gridOf = (view: GridView) => {
     />,
   );
   assert.ok(rendered, "the grid rendered");
+
   return { changed: () => current, table: rendered };
 };
 
@@ -108,6 +111,7 @@ describe("a grid laid out by a saved view", () => {
       ...VIEW,
       columns: [{ attributeId: "gone", hidden: false }],
     });
+
     table.setColumnVisibility({ arr: false });
     assert.deepEqual(changed().columns, [
       { attributeId: "name", hidden: false },
@@ -125,6 +129,7 @@ describe("a grid laid out by a saved view", () => {
         { attributeId: "arr", hidden: false },
       ],
     };
+
     const { changed, table } = gridOf(view);
     moveColumnBy(table, "name", 1);
     assert.equal(changed(), view);

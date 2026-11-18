@@ -21,28 +21,33 @@ export interface FilterField {
 }
 
 /** Reshapes a value for a new operator, keeping what still makes sense. */
-export const coerceFilterValue = (
-  operator: FilterOperator,
-  value: FilterCondition["value"],
-): FilterCondition["value"] => {
+export const coerceFilterValue = (operator: FilterOperator, value: FilterCondition["value"]) => {
   if (isValuelessOperator(operator)) {
-    return "";
+    return "" satisfies FilterCondition["value"];
   }
+
   const values = Array.isArray(value) ? value : [value];
+
   if (isListOperator(operator)) {
     return values.filter((item) => item !== "");
   }
+
   if (operator === "isBetween") {
-    return [values[0] ?? "", values[1] ?? ""];
+    return [values[0] ?? "", values[1] ?? ""] satisfies FilterCondition["value"];
   }
+
   if (operator === "isRelativeToToday") {
-    return values.find((item) => parseRelativeDate(item) !== null) ?? "";
+    return (values.find((item) => parseRelativeDate(item) !== null) ??
+      "") satisfies FilterCondition["value"];
   }
-  return values.find((item) => item !== "" && parseRelativeDate(item) === null) ?? "";
+
+  return (values.find((item) => item !== "" && parseRelativeDate(item) === null) ??
+    "") satisfies FilterCondition["value"];
 };
 
 /** A fresh condition for a field: its first operator and an empty value. */
-export const getDefaultFilterCondition = (field: FilterField): FilterCondition => {
+export const getDefaultFilterCondition = (field: FilterField) => {
   const [operator = "isEmpty"] = OPERATORS_BY_VARIANT[field.variant];
+
   return { attributeId: field.id, operator, value: coerceFilterValue(operator, "") };
 };

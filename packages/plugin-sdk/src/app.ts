@@ -18,7 +18,7 @@ import type { SlotId } from "@repo/contract/plugin/slots";
 import { mayCall } from "@repo/contract/procedure-access";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { mergeReferenceLabels, referenceLabelOf } from "@repo/contract/record/record-schema";
-import type { MemberRole, WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
+import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 
 import type { ConnectionFormAppBinding } from "./contributions/connection-forms";
 import type { FieldValueContext } from "./contributions/field-type-app";
@@ -107,10 +107,8 @@ export interface PluginAppDefinition {
 export const definePluginApp = <const M extends PluginManifest>(
   manifest: M,
   bindings: AppBindings<M>,
-): PluginAppDefinition => ({
-  // SAFETY: the host renders a panel only in its own slot (or one sharing that slot's context
-  // type), with options its own schema parsed, and a view type with options its schema parsed —
-  // exactly the props each binding was typed with.
+) => ({
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- the host renders a panel only in its own slot, with options its own schema parsed, and a view type with options its schema parsed: exactly the props each binding was typed with
   bindings: bindings as PluginAppDefinition["bindings"],
   manifest,
 });
@@ -143,12 +141,10 @@ export type PageContext =
 
 export const NO_PAGE: PageContext = { page: null };
 
-// The type argument: inferred from NO_PAGE (narrowed to `{ page: null }`), every other variant
-// would be a type error.
 export const PageContextValue: Context<PageContext> = createContext<PageContext>(NO_PAGE);
 
 /** The page the viewer is on, or NO_PAGE outside one that publishes. */
-export const usePageContext = (): PageContext => use(PageContextValue);
+export const usePageContext = () => use(PageContextValue);
 
 export interface FieldValueProps {
   attribute: Attribute;
@@ -262,19 +258,22 @@ export interface PluginHost {
 
 export const PluginHostContext = createContext<PluginHost | null>(null);
 
-export const useHost = (): PluginHost => {
+export const useHost = () => {
   const host = use(PluginHostContext);
+
   if (!host) {
     throw new Error("useHost() renders only inside the app's PluginHostProvider.");
   }
+
   return host;
 };
 
 const selectRole = (summary: WorkspaceSummary) => summary.workspace.role;
 
 /** The viewer's role, from workspace.get (suspends: the page prefetches it settled, so server and hydration agree). */
-export const useWorkspaceRole = (): MemberRole => {
+export const useWorkspaceRole = () => {
   const { orpc, slug } = useHost();
+
   return useSuspenseQuery({
     ...orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
     select: selectRole,
@@ -284,6 +283,7 @@ export const useWorkspaceRole = (): MemberRole => {
 /** The workspace's objects, from objects.list (suspends like useWorkspaceRole). */
 export const useObjects = () => {
   const { orpc, slug } = useHost();
+
   return useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } })).data
     .objects;
 };
@@ -294,10 +294,11 @@ export const useObjects = () => {
  * have been renamed since. Whoever builds the context calls it, so a field's picker writes where
  * its chip reads.
  */
-export const useReferenceLabels = (
+export const useReferenceLabels: (
   loaded: ReferenceLabels,
-): Pick<FieldValueContext, "labelOf" | "remember"> => {
+) => Pick<FieldValueContext, "labelOf" | "remember"> = (loaded: ReferenceLabels) => {
   const [remembered, setRemembered] = useState<ReferenceLabels>({});
+
   const remember = useCallback(
     (targetObjectId: string, recordId: string, label: string) =>
       setRemembered((before) => ({
@@ -306,41 +307,51 @@ export const useReferenceLabels = (
       })),
     [],
   );
+
   return useMemo(() => {
     const labels = mergeReferenceLabels([
       { referenceLabels: remembered },
       { referenceLabels: loaded },
     ]);
+
     return {
       labelOf: (targetObjectId, recordId) => referenceLabelOf(labels, targetObjectId, recordId),
       remember,
     };
-  }, [loaded, remember, remembered]);
+  }, [loaded, remember, remembered]) satisfies Pick<FieldValueContext, "labelOf" | "remember">;
 };
 
 /** Suspends like useWorkspaceRole. */
-export const useMayCall = (path: ContractPath): boolean => mayCall(path, useWorkspaceRole());
+export const useMayCall = (path: ContractPath) => mayCall(path, useWorkspaceRole());
 
 /** For what renders outside a page's prefetch (the copilot) or only after a click: false until the role is known. */
-export const useMayCallOnceKnown = (path: ContractPath): boolean => {
+export const useMayCallOnceKnown = (path: ContractPath) => {
   const { orpc, slug } = useHost();
+
   const role = useQuery({
     ...orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
     select: selectRole,
   }).data;
+
   return role !== undefined && mayCall(path, role);
 };
 
 export const ActivityUndo = (props: ActivityUndoProps) =>
   createElement(useHost().components.ActivityUndo, props);
+
 export const FieldInput = (props: FieldInputProps) =>
   createElement(useHost().components.FieldInput, props);
+
 export const FieldValue = (props: FieldValueProps) =>
   createElement(useHost().components.FieldValue, props);
+
 export const Link = (props: LinkProps) => createElement(useHost().components.Link, props);
 export const NavLink = (props: NavLinkProps) => createElement(useHost().components.NavLink, props);
+
 export const ReadFallback = (props: ReadFallbackProps) =>
   createElement(useHost().components.ReadFallback, props);
+
 export const RecordLink = (props: RecordLinkProps) =>
   createElement(useHost().components.RecordLink, props);
+
 export const TimeAgo = (props: TimeAgoProps) => createElement(useHost().components.TimeAgo, props);

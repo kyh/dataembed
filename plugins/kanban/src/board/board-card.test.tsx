@@ -14,6 +14,7 @@ const WON: BoardColumn = { color: "green", label: "Won", value: "won" };
 
 const renderCard = ({ keyed, movable }: { keyed: boolean; movable: boolean }) => {
   const object = makeObject(keyed ? {} : { primaryKey: null });
+
   return renderToString(
     <PluginHostContext value={fakeHost()}>
       <BoardCard

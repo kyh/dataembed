@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -14,27 +13,28 @@ import { actionsOn, assertTeamChange, leavePermission, teamRefusal } from "./tea
 
 const VIEWER = "viewer";
 
-const teamOf = (role: MemberRole, owners: number): Team => ({
+const teamOf = (role: MemberRole, owners: number) => ({
   owners,
   viewer: { role, userId: VIEWER },
 });
 
-const seat = (role: MemberRole, userId = "someone"): Seat => ({ role, userId });
+const seat = (role: MemberRole, userId = "someone") => ({ role, userId });
 
 const reasonOf = (team: Team, change: TeamChange) => teamRefusal(team, change)?.reason ?? null;
 
 const NONE_REFUSED: CredentialRefusals = { changeRole: null, leave: null, remove: null };
 
-/** Every change a viewer could ask for against one other seat and their own. */
-const changesFor = (target: Seat): TeamChange[] => [
-  { kind: "leave" },
-  { kind: "remove", target },
-  ...MEMBER_ROLES.map((to): TeamChange => ({ kind: "changeRole", target, to })),
-];
+const changesFor = (target: Seat) =>
+  [
+    { kind: "leave" },
+    { kind: "remove", target },
+    ...MEMBER_ROLES.map((to) => ({ kind: "changeRole", target, to }) satisfies TeamChange),
+  ] satisfies TeamChange[];
 
 describe("team rules", () => {
   test("a member changes nobody's role and removes nobody: the role is the blocker", () => {
     const team = teamOf("member", 1);
+
     for (const target of [seat("owner"), seat("member"), seat("member", VIEWER)]) {
       assert.equal(reasonOf(team, { kind: "remove", target }), ADMINS_ONLY);
       assert.equal(reasonOf(team, { kind: "changeRole", target, to: "admin" }), ADMINS_ONLY);
@@ -96,6 +96,7 @@ describe("team rules", () => {
     for (const viewerRole of MEMBER_ROLES) {
       for (const owners of [1, 2]) {
         const team = teamOf(viewerRole, owners);
+
         for (const target of MEMBER_ROLES.flatMap((role) => [seat(role), seat(role, VIEWER)])) {
           const actions = actionsOn(team, target, NONE_REFUSED);
           const remove = teamRefusal(team, { kind: "remove", target });
@@ -103,8 +104,10 @@ describe("team rules", () => {
             actions.remove,
             remove === null ? { allowed: true } : { allowed: false, reason: remove.reason },
           );
+
           for (const change of changesFor(target)) {
             const refusal = teamRefusal(team, change);
+
             if (refusal === null) {
               assert.doesNotThrow(() => assertTeamChange(team, change));
             } else {
@@ -113,6 +116,7 @@ describe("team rules", () => {
                 hasCode(refusal.code, refusal.reason),
               );
             }
+
             if (change.kind === "changeRole" && actions.changeRole.allowed) {
               assert.equal(actions.changeRole.roles.includes(change.to), refusal === null);
             }
@@ -128,6 +132,7 @@ describe("team rules", () => {
       leave: "No write.",
       remove: "No admin.",
     };
+
     assert.deepEqual(actionsOn(teamOf("owner", 2), seat("member"), refused), {
       changeRole: { allowed: false, reason: "No admin." },
       remove: { allowed: false, reason: "No admin." },
@@ -142,23 +147,30 @@ describe("team rules", () => {
     const rosters: MemberRole[][] = MEMBER_ROLES.flatMap((first) =>
       MEMBER_ROLES.flatMap((second) => MEMBER_ROLES.map((third) => [first, second, third])),
     ).filter((roles) => roles.includes("owner"));
+
     for (const roles of rosters) {
       const seats = roles.map((role, index) => seat(role, `seat-${index}`));
       const owners = roles.filter((role) => role === "owner").length;
+
       for (const viewer of seats) {
         const team: Team = { owners, viewer };
+
         for (const target of seats) {
           for (const change of changesFor(target)) {
             if (teamRefusal(team, change) !== null) {
               continue;
             }
+
             const leaving = change.kind === "leave" ? viewer : target;
-            const remaining = seats.flatMap((each): MemberRole[] => {
+
+            const remaining = seats.flatMap((each) => {
               if (each !== leaving) {
                 return [each.role];
               }
+
               return change.kind === "changeRole" ? [change.to] : [];
             });
+
             assert.ok(
               remaining.includes("owner"),
               `${viewer.role} ${change.kind} on ${target.role} in [${roles.join(", ")}]`,

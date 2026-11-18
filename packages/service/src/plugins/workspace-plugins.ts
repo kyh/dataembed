@@ -1,6 +1,3 @@
-// Each plugin is a layer of target `plugin`, written, logged and undone as any layer is. A manifest
-// is checked when written, and again before everyone gets it: the procedures a panel may call can
-// change after it was written.
 import { accessAt } from "@repo/contract";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
@@ -9,12 +6,10 @@ import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-s
 import { promote, withMine } from "@repo/contract/layer/layers";
 import type {
   StoredPanel,
-  WorkspacePluginDetail,
   WorkspacePluginDiagnostic,
   WorkspacePluginInfo,
   WorkspacePluginReset,
   WorkspacePluginVersion,
-  WrittenPlugin,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import {
   checkWorkspacePluginManifest,
@@ -36,7 +31,7 @@ import { deletePluginLayers, readPluginLayers, undoLayerChange, writeLayers } fr
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import { inputJsonSchema } from "./json-schema";
 
-const targetOf = (pluginId: string): LayerTarget => ({ kind: "plugin", pluginId });
+const targetOf = (pluginId: string) => ({ kind: "plugin", pluginId }) satisfies LayerTarget;
 
 /** Each panel parsed alone, so one out of date drops alone. */
 interface StoredManifest {
@@ -53,19 +48,25 @@ const storedIdentitySchema = z.object({
   panels: z.array(jsonValueSchema),
 });
 
-const storedManifestOf = (pluginId: string, value: JsonValue): StoredManifest | null => {
+const storedManifestOf = (pluginId: string, value: JsonValue) => {
   const identity = storedIdentitySchema.safeParse(value);
+
   if (!identity.success) {
     warnUnreadableOnce("workspace-plugins", pluginId, identity.error);
+
     return null;
   }
+
   const panels = identity.data.panels.flatMap((panel, index) => {
     const parsed = storedPanelSchema.safeParse(panel);
+
     if (!parsed.success) {
       warnUnreadableOnce("workspace-plugins", `${pluginId} panels[${index}]`, parsed.error);
     }
+
     return parsed.success ? [parsed.data] : [];
   });
+
   return { ...identity.data, panels };
 };
 
@@ -83,22 +84,20 @@ const UPDATED_IN = {
   mine_over_everyone: "me",
 } as const satisfies Record<WorkspacePluginVersion, Audience>;
 
-/** Everyone else still sees everyone's version of one the deleter changed for themselves. */
 const DELETION_SEEN_BY = {
   everyone: "everyone",
   mine: "me",
   mine_over_everyone: "everyone",
 } as const satisfies Record<WorkspacePluginVersion, Audience>;
 
-const resolvedOf = (
-  id: string,
-  { createdAt, layers, updatedAt }: PluginLayers,
-): ResolvedWorkspacePlugin | null => {
+const resolvedOf = (id: string, { createdAt, layers, updatedAt }: PluginLayers) => {
   const shown = shownWorkspacePlugin(layers);
   const manifest = shown === null ? null : storedManifestOf(id, shown.manifest);
+
   if (shown === null || manifest === null) {
     return null;
   }
+
   return {
     createdAt,
     id,
@@ -111,8 +110,9 @@ const resolvedOf = (
 export const resolveWorkspacePlugins = async (
   reader: Pick<WorkspaceContext, "organizationId" | "userId">,
   executor: DbExecutor = db,
-): Promise<ResolvedWorkspacePlugin[]> => {
+) => {
   const stored = await readPluginLayers(executor, reader);
+
   return [...stored]
     .flatMap(([id, layers]) => resolvedOf(id, layers) ?? [])
     .toSorted(
@@ -127,6 +127,7 @@ const resolveOne = async (
 ) => {
   const read = await readPluginLayers(db, reader, pluginId);
   const stored = read.get(pluginId);
+
   return stored === undefined ? null : resolvedOf(pluginId, stored);
 };
 
@@ -137,43 +138,38 @@ const requireResolved = async (
   pluginId: string,
 ) => {
   const resolved = await resolveOne(reader, pluginId);
+
   if (resolved === null) {
     throw missing(pluginId);
   }
+
   return resolved;
 };
 
-const infoOf = ({
-  id,
-  manifest,
-  updatedAt,
-  version,
-}: ResolvedWorkspacePlugin): WorkspacePluginInfo => ({
-  description: manifest.description,
-  icon: manifest.icon,
-  id,
-  name: manifest.name,
-  origin: "workspace",
-  panels: manifest.panels.map(({ body, ...declaration }) => ({
-    ...declaration,
-    body: body.kind === "spec" ? { kind: "spec" } : { calls: body.calls, kind: "frame" },
-  })),
-  updatedAt: updatedAt.toISOString(),
-  version,
-});
+const infoOf = ({ id, manifest, updatedAt, version }: ResolvedWorkspacePlugin) =>
+  ({
+    description: manifest.description,
+    icon: manifest.icon,
+    id,
+    name: manifest.name,
+    origin: "workspace",
+    panels: manifest.panels.map(({ body, ...declaration }) => ({
+      ...declaration,
+      body: body.kind === "spec" ? { kind: "spec" } : { calls: body.calls, kind: "frame" },
+    })),
+    updatedAt: updatedAt.toISOString(),
+    version,
+  }) satisfies WorkspacePluginInfo;
 
-export const listWorkspacePlugins = async (
-  workspace: WorkspaceContext,
-): Promise<WorkspacePluginInfo[]> => {
+export const listWorkspacePlugins = async (workspace: WorkspaceContext) => {
   const plugins = await resolveWorkspacePlugins(workspace);
+
   return plugins.map(infoOf);
 };
 
-export const getWorkspacePlugin = async (
-  workspace: WorkspaceContext,
-  pluginId: string,
-): Promise<WorkspacePluginDetail> => {
+export const getWorkspacePlugin = async (workspace: WorkspaceContext, pluginId: string) => {
   const resolved = await requireResolved(workspace, pluginId);
+
   return {
     ...infoOf(resolved),
     diagnostics: workspacePluginDiagnostics(resolved.manifest.panels, accessAt),
@@ -192,34 +188,39 @@ const unworkable = (name: string, diagnostics: readonly WorkspacePluginDiagnosti
 
 const assertStillWorkable = (pluginId: string, value: JsonValue) => {
   const manifest = storedManifestOf(pluginId, value);
+
   const diagnostics =
     manifest === null ? [] : workspacePluginDiagnostics(manifest.panels, accessAt);
+
   if (manifest === null || diagnostics.length > 0) {
     throw unworkable(manifest?.name ?? pluginId, diagnostics);
   }
 };
 
-/** The person's own version, which only a reset or a save for everyone acts on. */
 const ownManifest = (pluginId: string, layers: Layers, verb: "reset" | "save for everyone") => {
   const shown = shownWorkspacePlugin(layers);
+
   if (shown === null) {
     throw missing(pluginId);
   }
+
   if (shown.version === "everyone") {
     throw badRequest(
       `You see everyone's version of ${pluginId}, with none of your own to ${verb}.`,
     );
   }
+
   return shown.manifest;
 };
 
 const workableManifest = (manifest: JsonObject) => {
   const checked = checkWorkspacePluginManifest(manifest, accessAt);
+
   if (!checked.ok) {
     const name = z.string().trim().min(1).safeParse(manifest.name).data ?? "The plugin";
     throw unworkable(name, checked.diagnostics);
   }
-  // A parsed manifest is JSON: the schema holds nothing else.
+
   return { id: checked.manifest.id, value: jsonObjectSchema.parse(checked.manifest) };
 };
 
@@ -227,31 +228,36 @@ const writeMine = async (
   workspace: WorkspaceContext,
   manifest: JsonObject,
   expect: "absent" | "present",
-): Promise<WrittenPlugin> => {
+) => {
   const { id, value } = workableManifest(manifest);
+
   const { activityIds } = await writeLayers(workspace, targetOf(id), ["me"], (layers) => {
     const shown = shownWorkspacePlugin(layers) !== null;
+
     if (expect === "absent" && shown) {
       throw conflict(`There is a plugin ${id} already: plugins_update changes it.`);
     }
+
     if (expect === "present" && !shown) {
       throw missing(id);
     }
+
     return { ...layers, me: withMine(layers, { set: { [WORKSPACE_PLUGIN_LAYER_PATH]: value } }) };
   });
+
   return { activityIds, plugin: infoOf(await requireResolved(workspace, id)) };
 };
 
 export const createWorkspacePlugin = (
   workspace: WorkspaceContext,
   input: { manifest: JsonObject },
-): Promise<WrittenPlugin> => writeMine(workspace, input.manifest, "absent");
+) => writeMine(workspace, input.manifest, "absent");
 
 /** Over everyone's, theirs shows instead; one equal to everyone's follows it again. */
 export const updateWorkspacePlugin = (
   workspace: WorkspaceContext,
   input: { manifest: JsonObject },
-): Promise<WrittenPlugin> => writeMine(workspace, input.manifest, "present");
+) => writeMine(workspace, input.manifest, "present");
 
 export const WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA: JsonObject = inputJsonSchema(
   workspacePluginManifestSchema,
@@ -260,31 +266,38 @@ export const WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA: JsonObject = inputJsonSchema
 export const saveWorkspacePluginForEveryone = async (
   workspace: WorkspaceContext,
   { pluginId }: { pluginId: string },
-): Promise<WrittenPlugin> => {
+) => {
   const { activityIds } = await writeLayers(
     workspace,
     targetOf(pluginId),
     ["everyone", "me"],
     (layers) => {
       assertStillWorkable(pluginId, ownManifest(pluginId, layers, "save for everyone"));
+
       return promote(layers, [WORKSPACE_PLUGIN_LAYER_PATH]);
     },
   );
+
   return { activityIds, plugin: infoOf(await requireResolved(workspace, pluginId)) };
 };
 
 export const resetWorkspacePlugin = async (
   workspace: WorkspaceContext,
   { pluginId }: { pluginId: string },
-): Promise<WorkspacePluginReset> => {
+) => {
   const { activityIds } = await writeLayers(workspace, targetOf(pluginId), ["me"], (layers) => {
     ownManifest(pluginId, layers, "reset");
+
     return { ...layers, me: withMine(layers, { reset: [WORKSPACE_PLUGIN_LAYER_PATH] }) };
   });
+
   const resolved = await resolveOne(workspace, pluginId);
-  return resolved === null
-    ? { activityIds, kind: "removed" }
-    : { activityIds, kind: "reverted", plugin: infoOf(resolved) };
+
+  return (
+    resolved === null
+      ? { activityIds, kind: "removed" }
+      : { activityIds, kind: "reverted", plugin: infoOf(resolved) }
+  ) satisfies WorkspacePluginReset;
 };
 
 /** Whether the plugin is still there is the activity log's to check. */
@@ -295,9 +308,11 @@ export const undoWorkspacePluginChange = async (
 ) => {
   const written = await undoLayerChange(tx, workspace, entryId, change);
   const restored = written.deltas[change.audience]?.after[WORKSPACE_PLUGIN_LAYER_PATH];
+
   if (restored !== undefined) {
     assertStillWorkable(pluginId, restored.value);
   }
+
   return written.activityIds;
 };
 
@@ -308,15 +323,19 @@ export const undoWorkspacePluginChange = async (
 export const deleteWorkspacePlugin = async (
   workspace: WorkspaceContext,
   { pluginId }: { pluginId: string },
-): Promise<{ deleted: boolean }> => {
+) => {
   const resolved = await requireResolved(workspace, pluginId);
+
   const everyones =
     resolved.version === "mine_over_everyone"
       ? await resolveOne({ organizationId: workspace.organizationId, userId: null }, pluginId)
       : resolved;
+
   const whose = resolved.version === "mine" ? { userId: workspace.userId } : "all";
+
   const deleted = await db.transaction(async (tx) => {
     const gone = await deletePluginLayers(tx, workspace.organizationId, pluginId, whose);
+
     if (gone) {
       await insertActivity(tx, workspace, [
         {
@@ -331,7 +350,9 @@ export const deleteWorkspacePlugin = async (
         },
       ]);
     }
+
     return gone;
   });
+
   return { deleted };
 };

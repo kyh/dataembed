@@ -1,6 +1,3 @@
-// The approvals gate. A held input is sealed (it may carry customer data and secrets) and hashed,
-// so an approval's replay runs exactly the call that was asked for. A call an allowance lets
-// through runs as it is, recorded as an approval decided ahead of time.
 import { createHash, randomUUID } from "node:crypto";
 
 import type { Access, Scope } from "@repo/contract/access";
@@ -38,14 +35,13 @@ import { outcomeOf, targetsOf } from "./approval-describers";
 
 let toolsByAccess: ReadonlyMap<Access, AgentToolInfo> | null = null;
 
-// By declared access: the middleware has no path for an in-process call. oRPC hands a procedure its
-// contract's own meta object, and each irreversible procedure declares its own (`approvals.test.ts`).
 export const toolDeclaring = (access: Access) => {
   toolsByAccess ??= new Map(
     agentCatalog()
       .filter((tool) => isIrreversible(tool.access))
       .map((tool) => [tool.access, tool]),
   );
+
   return toolsByAccess.get(access);
 };
 
@@ -63,25 +59,23 @@ export const approvalTargetsAad = (organizationId: string, id: string) =>
 export const hashApprovalInput = (input: JsonObject) =>
   createHash("sha256").update(canonicalJson(input)).digest("hex");
 
-/** Leaves out the workspace: an approved change runs under the slug it has then. */
-const ownFields = (fields: JsonObject): JsonObject =>
+const ownFields = (fields: JsonObject) =>
   Object.fromEntries(Object.entries(fields).filter(([key]) => key !== "workspace"));
 
 interface Requester {
-  /** Whom an allowance names: for our agent, its session rather than its person. */
   agent: AllowanceAgent;
   agentSessionId: string | null;
   id: string;
   kind: ApprovalRequesterKind;
   label: string;
-  /** A connected app's: its replay is rebuilt from the consent, which can hold more. */
   scope: Scope | null;
 }
 
-const requesterOf = async (principal: CredentialPrincipal): Promise<Requester> => {
+const requesterOf = async (principal: CredentialPrincipal) => {
   switch (principal.kind) {
     case "api_key": {
       const { id, name } = principal.key;
+
       return {
         agent: { keyId: id, kind: "api_key" },
         agentSessionId: null,
@@ -89,16 +83,20 @@ const requesterOf = async (principal: CredentialPrincipal): Promise<Requester> =
         kind: "api_key",
         label: name,
         scope: null,
-      };
+      } satisfies Requester;
     }
+
     case "agent": {
       const { agentSessionId, sessionKind, userId } = principal;
+
       const person = await db.query.user.findFirst({
         columns: { name: true },
         where: { id: userId },
       });
+
       const name = AGENT_ACTOR_NAMES[sessionKind];
       const label = person ? `${name} via ${person.name}` : name;
+
       return {
         agent: { agentSessionId, kind: "agent" },
         agentSessionId,
@@ -106,10 +104,12 @@ const requesterOf = async (principal: CredentialPrincipal): Promise<Requester> =
         kind: "agent",
         label,
         scope: null,
-      };
+      } satisfies Requester;
     }
+
     case "oauth": {
       const { consentId, name } = principal.grant;
+
       return {
         agent: { appId: consentId, kind: "oauth" },
         agentSessionId: null,
@@ -117,8 +117,9 @@ const requesterOf = async (principal: CredentialPrincipal): Promise<Requester> =
         kind: "oauth",
         label: name,
         scope: credentialWorkspace(principal).scope,
-      };
+      } satisfies Requester;
     }
+
     default: {
       throw principal satisfies never;
     }
@@ -154,22 +155,26 @@ interface RunningApproval {
 export const ranOf = async (
   { id, organizationId, procedure }: RunningApproval,
   settled: PromiseSettledResult<unknown>,
-): Promise<Ran> => {
+) => {
   if (settled.status === "rejected") {
     if (settled.reason instanceof ORPCError) {
-      return { error: settled.reason.message, state: "failed" };
+      return { error: settled.reason.message, state: "failed" } satisfies Ran;
     }
+
     console.error("[approvals] an approved change failed", settled.reason);
-    return { error: "It failed unexpectedly.", state: "failed" };
+
+    return { error: "It failed unexpectedly.", state: "failed" } satisfies Ran;
   }
-  // Apart from the call: the change ran, so a fault sealing its answer mustn't record it as failed.
+
   const sealed = await sealSecret(
     JSON.stringify(settled.value) ?? "null",
     approvalResultAad(organizationId, id),
   );
+
   const answer = jsonValueSchema.safeParse(settled.value);
   const outcome = answer.success ? outcomeOf(procedure, answer.data) : null;
-  return { outcome, sealed, state: "succeeded" };
+
+  return { outcome, sealed, state: "succeeded" } satisfies Ran;
 };
 
 export const recordRun = async ({ id, organizationId }: RunningApproval, ran: Ran) => {
@@ -186,29 +191,27 @@ export const recordRun = async ({ id, organizationId }: RunningApproval, ran: Ra
 /** What the procedure answers past the gate: oRPC's `next()`, its output beside its context. */
 type Run<T> = () => T | PromiseLike<T>;
 
-/** A promise either way: one that throws at once rejects it instead. */
-const started = async <T>(run: Run<T>): Promise<T> => await run();
+const started = async <T>(run: Run<T>) => await run();
 
 const outputOf = async (running: Promise<{ output: unknown }>) => {
   const { output } = await running;
+
   return output;
 };
 
-/**
- * The agent hears the call's own answer either way: a change that ran mustn't read as failed, and
- * be asked for again, because its record didn't land. Unrecorded, it reads unknown in time.
- */
 const runAllowed = async <T extends { output: unknown }>(
   approval: RunningApproval,
   run: Run<T>,
-): Promise<T> => {
+) => {
   const running = started(run);
   const [settled] = await Promise.allSettled([outputOf(running)]);
+
   try {
     await recordRun(approval, await ranOf(approval, settled));
   } catch (error) {
     console.error("[approvals] an allowed change went unrecorded", error);
   }
+
   return running;
 };
 
@@ -220,34 +223,43 @@ const runAllowed = async <T extends { output: unknown }>(
 export const holdForApproval = async <T extends { output: unknown }>(
   { access, context, input, workspace }: Call,
   run: Run<T>,
-): Promise<T> => {
+) => {
   const { principal } = context;
-  // A person signed in approves their own changes by making them.
+
   if (!isCredential(principal) || !isIrreversible(access)) {
     return run();
   }
+
   const tool = toolDeclaring(access);
+
   if (!tool) {
     throw new ORPCError("INTERNAL_SERVER_ERROR", {
       message: "An irreversible operation open to agents isn't one of the agent tools.",
     });
   }
+
   const fields = jsonObjectSchema.safeParse(input);
+
   if (!fields.success) {
     throw new ORPCError("BAD_REQUEST", { message: "This operation takes a JSON object." });
   }
+
   const own = ownFields(fields.data);
   const procedure = procedureNameOf(tool.path);
   const inputHash = hashApprovalInput(own);
+
   if (context.approval !== undefined) {
     if (context.approval.procedure === procedure && context.approval.inputHash === inputHash) {
       return run();
     }
+
     throw new ORPCError("FORBIDDEN", { message: "An approval runs only the change it approved." });
   }
+
   if (!ownInputOf(procedureAt(tool.path)).safeParse(own).success) {
     return run();
   }
+
   const requester = await requesterOf(principal);
   const { organizationId } = workspace;
   const allowance = await allowanceFor(organizationId, requester.agent, procedure);
@@ -255,6 +267,7 @@ export const holdForApproval = async <T extends { output: unknown }>(
   const now = new Date();
   const summary = callTitle(tool, maskWriteOnly(tool, own));
   const targets = await targetsOf(workspace, procedure, own);
+
   const asked = {
     agentSessionId: requester.agentSessionId,
     id,
@@ -270,6 +283,7 @@ export const holdForApproval = async <T extends { output: unknown }>(
     targets:
       targets === null ? null : await sealSecret(targets, approvalTargetsAad(organizationId, id)),
   };
+
   if (allowance) {
     await db.insert(pendingApproval).values({
       ...asked,
@@ -279,8 +293,10 @@ export const holdForApproval = async <T extends { output: unknown }>(
       expiresAt: now,
       status: "approved",
     });
+
     return runAllowed({ id, organizationId, procedure }, run);
   }
+
   const expiresAt = new Date(now.getTime() + APPROVAL_TTL_MS);
   await db.insert(pendingApproval).values({ ...asked, expiresAt });
   throw pendingApprovalError({ expiresAt: expiresAt.toISOString(), id, summary });

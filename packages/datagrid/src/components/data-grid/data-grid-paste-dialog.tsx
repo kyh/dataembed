@@ -31,10 +31,6 @@ const getAddRowsDescription = ({ rowsNeeded, rowsToAdd }: PasteDialogProps<RowDa
     ? `Add ${pluralize(rowsToAdd, "row")}, the most one paste adds; ${pluralize(rowsNeeded - rowsToAdd, "row")} won't fit`
     : `Add ${pluralize(rowsToAdd, "row")} and paste all data`;
 
-/**
- * Stays mounted while it adds the rows: Continue spins and the choice locks until they load. The
- * grid runs one row add at a time, so adding rows also spins while another add runs.
- */
 const PasteDialog = <TData extends RowData>({ paste, table }: PasteDialogProps<TData>) => {
   const id = React.useId();
   const [choice, setChoice] = React.useState<PasteChoice>("add-rows");

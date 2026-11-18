@@ -1,7 +1,7 @@
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 
 import { connectionKindOf } from "./errors";
-import type { MatchedId, ObjectBinding } from "./source";
+import type { ObjectBinding } from "./source";
 import { compileMatchIds, readRow, REQUESTED_ALIAS } from "./compile";
 import type { DataSourceSql } from "./pool-cache";
 import type { SqlQuery } from "./sql";
@@ -33,29 +33,31 @@ export interface Operations {
   target: SourceTarget;
 }
 
-export const operationsOf = (target: SourceTarget, options: OperationOptions): Operations => {
+export const operationsOf = (target: SourceTarget, options: OperationOptions) => {
   const run: Operations["run"] = async (work, transactionOptions = options) => {
     try {
       return await runTransaction(await target.pool(), transactionOptions, work);
     } catch (error) {
       if (connectionKindOf(error) !== null) {
-        // The pool is forgotten at once; the transactions in it drain to their own end.
         target.forget();
       }
+
       throw error;
     }
   };
+
   return {
     options,
     read: (work, statementTimeoutMs = options.statementTimeoutMs) =>
       run(work, { accessMode: "read_only", statementTimeoutMs }),
     run,
     target,
-  };
+  } satisfies Operations;
 };
 
 export const firstRow = async (scope: TransactionScope, query: SqlQuery) => {
   const [row] = await scope.query(query);
+
   return row;
 };
 
@@ -67,6 +69,7 @@ export const firstNumber = async (
 ) => {
   const row = await firstRow(scope, query);
   const text = row?.[alias];
+
   return text === undefined || text === null ? fallback : Number(text);
 };
 
@@ -75,14 +78,17 @@ export const matchIn = async (
   object: ObjectBinding,
   recordIds: string[],
   select: string[],
-): Promise<MatchedId[]> => {
+) => {
   const compiled = compileMatchIds(object, recordIds, select);
   const rows = await scope.query(compiled);
+
   return rows.flatMap((row) => {
     const requested = row[REQUESTED_ALIAS];
+
     if (requested === undefined || requested === null) {
       return [];
     }
+
     return [{ requested, row: readRow(compiled.plan, row) }];
   });
 };

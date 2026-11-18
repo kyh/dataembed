@@ -1,5 +1,4 @@
 import type { MDXComponents } from "mdx/types";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { cn } from "cn";
 
@@ -14,7 +13,6 @@ import { getProsePage } from "@/lib/source";
 import { Grid } from "./grid";
 import { Wrapper } from "./wrapper";
 
-/** The pages that switch between each other at the top: the legal ones. */
 const LEGAL_PAGES = [getProsePage("/privacy"), getProsePage("/terms")];
 
 const PROSE_LINK = "text-foreground hover:text-muted-foreground duration-200";
@@ -66,8 +64,9 @@ const proseComponents: MDXComponents = {
   ),
 };
 
-export const prosePageMetadata = (path: ProsePagePath): Metadata => {
+export const prosePageMetadata = (path: ProsePagePath) => {
   const page = getProsePage(path);
+
   return pageMetadata({
     card: prosePageCard(page),
     description: page.data.description,
@@ -83,6 +82,7 @@ const LegalSwitcher = ({ path }: { path: string }) => (
   >
     {LEGAL_PAGES.map((legal) => {
       const current = legal.url === path;
+
       return (
         <Link
           key={legal.url}
@@ -105,6 +105,7 @@ export const ProsePageView = ({ path }: { path: ProsePagePath }) => {
   const { body: Body, dateline } = page.data;
   const sections = page.data.toc.filter((item) => item.depth === 2);
   const legal = LEGAL_PAGES.some((legalPage) => legalPage.url === page.url);
+
   return (
     <>
       <JsonLd

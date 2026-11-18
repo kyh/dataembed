@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -13,13 +12,13 @@ import { appRouter } from "../root-router";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { until } from "../testing/timing";
 import { fakeSession } from "../testing/session";
-import type { TestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   connectSalesSample,
   closeTestPools,
   createTestWorkspace,
   insertTestKey,
-} from "../testing/workspace-fixture";
+} from "../testing/workspace.fixture";
 
 const bearer = (token: string) => new Headers({ authorization: `Bearer ${token}` });
 
@@ -58,6 +57,7 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     assert.ok(objects.length > 0);
     await until(async () => {
       const stored = await db.query.apikey.findFirst({ where: { id: key.id } });
+
       return Boolean(stored?.lastRequest);
     }, "the plugin records the key's last request");
   });
@@ -65,12 +65,15 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
   test("a write key's changes are attributed to the key", async () => {
     const key = await insertKey("write");
     const client = await clientFor({ headers: bearer(key.token) });
+
     const { attributes } = await client.objects.get({
       object: "companies",
       workspace: fixture.slug,
     });
+
     const name = attributes.find((candidate) => candidate.slug === "name");
     assert.ok(name);
+
     const {
       records: [record],
     } = await client.records.create({
@@ -78,12 +81,15 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
       records: [{ values: { [name.id]: "Keyed Co" } }],
       workspace: fixture.slug,
     });
+
     assert.ok(record);
+
     const { entries } = await client.activity.list({
       object: "companies",
       recordId: record.id,
       workspace: fixture.slug,
     });
+
     assert.deepEqual(entries[0]?.actor, { id: key.id, name: "Claude Code", type: "api_key" });
   });
 
@@ -92,6 +98,7 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
       activeOrganizationId: fixture.organizationId,
       userId: fixture.userId,
     });
+
     for (const token of ["de_not-a-real-key", "some-other-token", "deo_an-oauth-like-token"]) {
       const client = await clientFor({ headers: bearer(token), session });
       await assert.rejects(client.workspace.get({ workspace: fixture.slug }), {

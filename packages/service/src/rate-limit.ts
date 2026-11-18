@@ -1,7 +1,3 @@
-// Counted in Postgres, in better-auth's own `rate_limit` table, so every server instance shares the
-// counters and a deploy doesn't reset them. Each limit is a fixed window from the first call it
-// counts (`last_request` holds when the window started). Better-auth prunes rows older than its
-// longest window, an hour (OAuth client registration): no window here may be longer.
 import { randomUUID } from "node:crypto";
 
 import { sql } from "@repo/db";
@@ -83,10 +79,10 @@ export const RATE_LIMITS = {
   },
 } as const satisfies Record<string, RateLimit>;
 
-/** One statement, so concurrent calls each get their own count. */
 const count = async (limit: RateLimit, key: string, now: number) => {
   const windowStartedBefore = now - limit.windowMs;
   const expired = sql`${rateLimit.lastRequest} <= ${windowStartedBefore}`;
+
   const [counted] = await db
     .insert(rateLimit)
     .values({ count: 1, id: randomUUID(), key, lastRequest: now })
@@ -98,6 +94,7 @@ const count = async (limit: RateLimit, key: string, now: number) => {
       target: rateLimit.key,
     })
     .returning({ count: rateLimit.count });
+
   return counted !== undefined && counted.count <= limit.max;
 };
 

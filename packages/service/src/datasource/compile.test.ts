@@ -64,6 +64,7 @@ const notes: ObjectBinding = {
 };
 
 const VALIDATION_ERROR = { code: "validation", name: "DataSourceError" };
+
 const MISSING_VALUE = {
   ...VALIDATION_ERROR,
   message: / needs (?:a|two|a from or to) value| expects a relative date/u,
@@ -76,11 +77,14 @@ const where = (
   options: { join?: "and" | "or"; object?: ObjectBinding; timeZone?: string } = {},
 ) => {
   const params = createParamList();
+
   const context = createFilterContext(options.object ?? deals, params, {
     now: NOW,
     timeZone: options.timeZone ?? "UTC",
   });
+
   const text = compileFilter(context, { conditions, join: options.join ?? "and" });
+
   return { params: params.values, text };
 };
 
@@ -88,7 +92,7 @@ const condition = (
   column: string,
   operator: SourceCondition["operator"],
   value: string | string[] = "",
-): SourceCondition => ({ column, operator, value });
+) => ({ column, operator, value });
 
 const one = (
   column: string,
@@ -96,22 +100,24 @@ const one = (
   value?: string | string[],
 ) => where([condition(column, operator, value)]);
 
-const listQuery = (overrides: Partial<ListQuery> = {}): ListQuery => ({
-  cursor: null,
-  filter: null,
-  limit: 2,
-  now: NOW,
-  object: deals,
-  search: null,
-  select: ["title"],
-  sorts: [],
-  timeZone: "UTC",
-  ...overrides,
-});
+const listQuery = (overrides: Partial<ListQuery> = {}) =>
+  ({
+    cursor: null,
+    filter: null,
+    limit: 2,
+    now: NOW,
+    object: deals,
+    search: null,
+    select: ["title"],
+    sorts: [],
+    timeZone: "UTC",
+    ...overrides,
+  }) satisfies ListQuery;
 
 const membership = (recordIds: string[], object = deals) => {
   const params = createParamList();
   const text = recordMembership(params, object, recordIds);
+
   return { params: params.values, text };
 };
 
@@ -127,6 +133,7 @@ const sorted = (cursor: string | null) =>
 
 const cursorAfter = (sorts: (string | null)[], key: string[]) => {
   const first = compileList(sorted(null));
+
   return nextCursorOf(first, [
     { k0: key[0] ?? "", s0: sorts[0] ?? null, s1: sorts[1] ?? null, v0: "x", v1: "x" },
     { k0: "999", s0: null, s1: null, v0: "y", v1: "y" },
@@ -326,7 +333,6 @@ describe("date operators", () => {
         text: `("due" >= (($2::text::timestamptz AT TIME ZONE $3::text)::date + make_interval(weeks => $1::text::int4))::date AND "due" < ((($2::text::timestamptz AT TIME ZONE $3::text)::date + make_interval(weeks => $1::text::int4))::date + make_interval(weeks => 1))::date)`,
       },
     );
-    // "-7 days" is the single day a week ago: [today - 7, today - 7 + 1 day), today the query's.
     const weekAgo = one("due", "isRelativeToToday", "-7 days");
     assert.deepEqual(weekAgo.params, ["-7", NOW.toISOString(), "UTC"]);
     assert.match(
@@ -412,12 +418,13 @@ describe("groups", () => {
       condition("due", "isRelativeToToday", ""),
       condition("due", "isRelativeToToday", "  "),
     ];
+
     for (const entry of missing) {
       const what = `${entry.column} ${entry.operator} ${JSON.stringify(entry.value)}`;
       assert.throws(() => where([entry]), MISSING_VALUE, what);
-      // Beside a condition that filters, too: it never narrows to the others alone.
       assert.throws(() => where([condition("won", "eq", "true"), entry]), MISSING_VALUE, what);
     }
+
     assert.throws(() => one("title", "iLike", ""), {
       column: "title",
       message: 'A filter on "title" needs a value.',
@@ -448,6 +455,7 @@ describe("groups", () => {
         { column: "title", isArray: false, kind: "other", sourceType: "text); DROP TABLE x; --" },
       ],
     };
+
     assert.deepEqual(where([condition("title", "eq", "x")], { object: tampered }), {
       params: ["x"],
       text: `"title"::text = $1::text`,
@@ -465,7 +473,6 @@ describe("groups", () => {
         text: `(("title" = $1::text OR "score" > $2::text::int8) AND "won" IS TRUE)`,
       },
     );
-    // A group with no conditions is left out; one condition needs no parentheses.
     assert.deepEqual(where([{ conditions: [], join: "or" }, condition("won", "eq", "true")]), {
       params: [],
       text: `"won" IS TRUE`,
@@ -504,10 +511,12 @@ describe("record membership", () => {
 describe("search", () => {
   test("ORs a case-insensitive match across columns by their text", () => {
     const params = createParamList();
+
     const text = compileSearch(createFilterContext(deals, params, { now: NOW, timeZone: "UTC" }), {
       columns: ["title", "score"],
       text: " 5%_ ",
     });
+
     assert.equal(
       text,
       `("title"::text ILIKE $1::text ESCAPE '!' OR "score"::text ILIKE $1::text ESCAPE '!')`,
@@ -537,6 +546,7 @@ describe("list", () => {
         ],
       }),
     );
+
     assert.equal(
       compiled.text,
       `SELECT "title"::text AS "v0", "id"::text AS "v1", ("id")::text AS "k0", ("amount")::text AS "s0", ("title")::text AS "s1" FROM "crm"."deals" ORDER BY "amount" DESC NULLS FIRST, "title" ASC NULLS LAST, "id" ASC LIMIT $1::text::int8`,
@@ -573,6 +583,7 @@ describe("list", () => {
 
   test("reads rows back into ids and normalized values", () => {
     const compiled = compileList(listQuery({ select: ["title", "amount", "tags"] }));
+
     const row = readRow(compiled.plan, {
       k0: "7",
       v0: "Acme",
@@ -580,6 +591,7 @@ describe("list", () => {
       v2: '["a"]',
       v3: "7",
     });
+
     assert.deepEqual(row, { id: "7", values: { amount: 12.5, id: 7, tags: ["a"], title: "Acme" } });
   });
 });
@@ -609,10 +621,12 @@ describe("keyset paging", () => {
 
   test("composite keys compare as a row", () => {
     const first = compileList(listQuery({ limit: 1, object: notes, select: ["body"] }));
+
     const cursor = nextCursorOf(first, [
       { k0: "1", k1: "2024-01-01", v0: "a", v1: "1", v2: "2024-01-01" },
       { k0: "2", k1: "2024-01-02", v0: "b", v1: "2", v2: "2024-01-02" },
     ]);
+
     const next = compileList(listQuery({ cursor, limit: 1, object: notes, select: ["body"] }));
     assert.match(
       next.text,
@@ -644,16 +658,17 @@ describe("keyset paging", () => {
 
   test("keyless objects break sort ties by each selected text, in byte order", () => {
     const keyless = { ...deals, primaryKey: null };
+
     const sortedByScore = listQuery({
       object: keyless,
       select: ["title", "tags"],
       sorts: [{ column: "score", direction: "desc" }],
     });
+
     assert.match(
       compileList(sortedByScore).text,
       / ORDER BY "score" DESC NULLS FIRST, \("title"::text\) COLLATE "C" ASC, \(array_to_json\("tags"::text\[\]\)::text\) COLLATE "C" ASC LIMIT /u,
     );
-    // The tiebreak is part of the order a cursor was made for: another selection can't reuse it.
     const cursor = nextCursorOf(compileList({ ...sortedByScore, limit: 1 }), [{}, {}]);
     assert.throws(
       () => compileList({ ...sortedByScore, cursor, select: ["title"] }),
@@ -675,6 +690,7 @@ describe("other statements", () => {
       },
       100,
     );
+
     assert.deepEqual(compiled, {
       params: ["101"],
       text: `SELECT count(*)::text AS "n" FROM (SELECT 1 FROM "crm"."deals" WHERE "won" IS TRUE LIMIT $1::text::int8) AS capped`,
@@ -710,6 +726,7 @@ describe("other statements", () => {
       { recordId: '["1","2024-01-01"]', values: { body: "x" } },
       { recordId: '["2","2024-01-02"]', values: { body: null } },
     ]);
+
     assert.match(
       updated.text,
       /^UPDATE "crm"\."notes" SET "body" = "~match"\."~c0" FROM unnest\(\$1::text::text\[\], \$2::text::text\[\], \$3::text::text\[\], \$4::text::text\[\]\) AS "~match"\("~requested", "~k0", "~k1", "~c0"\) WHERE "deal_id" = "~match"\."~k0"::int8 AND "day" = "~match"\."~k1"::date RETURNING "~match"\."~requested" AS "requested", /u,
@@ -724,6 +741,7 @@ describe("other statements", () => {
       { score: 1, tags: ["a"] },
       { score: null, tags: [] },
     ]);
+
     assert.match(
       inserted.text,
       /^INSERT INTO "crm"\."deals" \("score", "tags"\) SELECT "~match"\."~c0"::int4, "~match"\."~c1"::text\[\] FROM unnest\(\$1::text::text\[\], \$2::text::text\[\]\) AS "~match"\("~c0", "~c1"\) RETURNING /u,

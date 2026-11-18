@@ -5,7 +5,6 @@ import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
 
 import { FALLBACK_WORKSPACE_SLUG, randomSlugSuffix, workspaceSlug } from "./workspace-slug";
 
-/** The slug before its suffix. */
 const baseOf = (name: string) => workspaceSlug(name, "abc123").slice(0, -"-abc123".length);
 
 describe("workspaceSlug", () => {
@@ -58,6 +57,7 @@ describe("workspaceSlug", () => {
       "Café Ünited",
       "123",
     ];
+
     for (const name of names) {
       for (let round = 0; round < 20; round += 1) {
         const slug = workspaceSlug(name, randomSlugSuffix());
@@ -70,9 +70,11 @@ describe("workspaceSlug", () => {
 describe("randomSlugSuffix", () => {
   test("is six base-36 characters, different each time", () => {
     const suffixes = new Set(Array.from({ length: 20 }, () => randomSlugSuffix()));
+
     for (const suffix of suffixes) {
       assert.match(suffix, /^[0-9a-z]{6}$/u);
     }
+
     assert.ok(suffixes.size > 1);
   });
 });

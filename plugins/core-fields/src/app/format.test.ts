@@ -48,6 +48,7 @@ describe("core values as text", () => {
       { color: "blue" as const, label: "Qualified", value: "qualified" },
       { color: "green" as const, label: "Won", value: "won" },
     ];
+
     assert.equal(formatSelect(field("select", { options }), "won", pinned), "Won");
     assert.equal(
       formatMultiSelect(field("multi_select", { options }), ["qualified", "other"], pinned),
@@ -80,6 +81,7 @@ describe("core values as text", () => {
       assert.equal(formatDate(field("date"), text, pinned), text);
       assert.equal(formatDate(field("date"), text, viewer), text);
     }
+
     for (const text of [
       "infinity",
       "-infinity",

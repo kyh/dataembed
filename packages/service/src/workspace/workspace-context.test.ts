@@ -11,39 +11,42 @@ import { credentialWorkspace, pluginWorkspace, sessionWorkspace } from "./worksp
 
 const ORG = "org-1";
 
-const keyOf = (scope: Scope, creatorRole: MemberRole): CredentialPrincipal => ({
-  key: {
-    creatorId: "user-1",
-    creatorRole,
-    id: "key-1",
-    name: "Script",
-    organizationId: ORG,
-    scope,
-  },
-  kind: "api_key",
-});
+const keyOf = (scope: Scope, creatorRole: MemberRole) =>
+  ({
+    key: {
+      creatorId: "user-1",
+      creatorRole,
+      id: "key-1",
+      name: "Script",
+      organizationId: ORG,
+      scope,
+    },
+    kind: "api_key",
+  }) satisfies CredentialPrincipal;
 
-const grantOf = (scope: Scope, role: MemberRole): CredentialPrincipal => ({
-  grant: {
-    consentId: "consent-1",
-    name: "Claude via Max",
+const grantOf = (scope: Scope, role: MemberRole) =>
+  ({
+    grant: {
+      consentId: "consent-1",
+      name: "Claude via Max",
+      organizationId: ORG,
+      role,
+      scope,
+      userId: "user-1",
+    },
+    kind: "oauth",
+  }) satisfies CredentialPrincipal;
+
+const fillJob = (scope: Scope) =>
+  ({
+    agentSessionId: "session-1",
+    kind: "agent",
     organizationId: ORG,
-    role,
+    role: "owner",
     scope,
+    sessionKind: "fill",
     userId: "user-1",
-  },
-  kind: "oauth",
-});
-
-const fillJob = (scope: Scope): CredentialPrincipal => ({
-  agentSessionId: "session-1",
-  kind: "agent",
-  organizationId: ORG,
-  role: "owner",
-  scope,
-  sessionKind: "fill",
-  userId: "user-1",
-});
+  }) satisfies CredentialPrincipal;
 
 describe("workspace context", () => {
   test("a session holds its role's ceiling", () => {
@@ -112,6 +115,7 @@ describe("workspace context", () => {
         },
       ],
     ];
+
     for (const [name, principal, expected] of cases) {
       assert.deepEqual(credentialWorkspace(principal), expected, name);
     }
@@ -141,6 +145,7 @@ describe("workspace context", () => {
       { id: "enrich", name: "Enrich" },
       credentialWorkspace(keyOf("read", "owner")),
     );
+
     const cases: [string, string][] = [
       [
         scopeRefusal(credentialWorkspace(keyOf("read", "owner")), "write"),
@@ -158,12 +163,12 @@ describe("workspace context", () => {
         scopeRefusal(credentialWorkspace(fillJob("read")), "write"),
         "This agent session acts with the scope of the call that started it, which doesn't have the Write scope (write).",
       ],
-      // Above the role's ceiling, no credential of theirs can get it.
       [
         scopeRefusal(credentialWorkspace(keyOf("write", "member")), "admin"),
         "This key doesn't have the Admin scope (admin). Only owners and admins hold it.",
       ],
     ];
+
     for (const [refusal, expected] of cases) {
       assert.equal(refusal, expected);
     }

@@ -21,8 +21,7 @@ import { JsonSchemaForm } from "@/components/forms/json-schema-form";
 import { useLayoutEditorContext } from "./layout-editor";
 import { optionsEditorOf } from "./section-frame";
 
-/** The options a form submitted, over the section's: a cleared field (null) goes back to its default. */
-const mergedOptions = (current: JsonObject, changes: JsonObject): JsonObject =>
+const mergedOptions = (current: JsonObject, changes: JsonObject) =>
   Object.fromEntries(
     Object.entries({ ...current, ...changes }).filter(([, value]) => value !== null),
   );
@@ -45,20 +44,25 @@ export const ConfigureSectionSheet = <S extends Exclude<SlotId, "shell.aside">>(
 }) => {
   const { dispatch, layout } = useLayoutEditorContext();
   const [options, setOptions] = useState<JsonObject>(section.options);
+
   const editor = optionsEditorOf(
     layout.contributions.find((contribution) => contribution.id === section.id),
   );
+
   const apply = (next: JsonObject) => {
     dispatch({ op: { id: section.id, op: "configure", options: next }, type: "op" });
     onClose();
   };
+
   const renderEditor = () => {
     if (editor === null) {
       return null;
     }
+
     switch (editor.kind) {
       case "custom": {
         const { Form } = editor;
+
         return (
           <>
             <div className="px-4">
@@ -73,6 +77,7 @@ export const ConfigureSectionSheet = <S extends Exclude<SlotId, "shell.aside">>(
           </>
         );
       }
+
       case "schema": {
         return (
           <div className="px-4 pb-4">
@@ -88,11 +93,13 @@ export const ConfigureSectionSheet = <S extends Exclude<SlotId, "shell.aside">>(
           </div>
         );
       }
+
       default: {
         return editor satisfies never;
       }
     }
   };
+
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
       <SheetContent side="right" className="w-full gap-0 overflow-y-auto">

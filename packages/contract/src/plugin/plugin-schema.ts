@@ -11,16 +11,17 @@ import { pluginIdSchema, pluginTierSchema, workspacePluginIdSchema } from "./typ
 import { workspacePluginDetailSchema, workspacePluginInfoSchema } from "./workspace-plugin-schema";
 
 export const actionTargetKindSchema = z.enum(["workspace", "object", "records", "attribute"]);
+
 export type ActionTargetKind = z.infer<typeof actionTargetKindSchema>;
 
 const actionTargetSchema = z
   .object({
-    /** For `attribute` actions: a field of `object` (id or slug). */
     attributeId: attributeRefSchema.optional(),
     object: objectRefSchema.optional(),
     recordIds: z.array(recordIdSchema).max(MAX_RECORDS_PER_WRITE).optional(),
   })
   .describe("Fields by the action's target kind; leave out those it doesn't take");
+
 export type ActionTarget = z.infer<typeof actionTargetSchema>;
 
 export const runActionInput = z.object({
@@ -29,6 +30,7 @@ export const runActionInput = z.object({
   pluginId: pluginIdSchema,
   target: actionTargetSchema.default({}),
 });
+
 export type RunActionInput = z.infer<typeof runActionInput>;
 
 export const pluginRefInput = z.object({
@@ -41,6 +43,7 @@ export const updatePluginSettingsInput = z.object({
   pluginId: pluginIdSchema,
   settings: jsonObjectSchema.describe("Setting key → value; null resets a setting to its default"),
 });
+
 export type UpdatePluginSettingsInput = z.infer<typeof updatePluginSettingsInput>;
 
 export const listActionsInput = z.object({
@@ -61,17 +64,15 @@ export const pluginActionInfoSchema = z.object({
   target: actionTargetKindSchema,
   title: z.string(),
 });
+
 export type PluginActionInfo = z.infer<typeof pluginActionInfoSchema>;
 
 const pluginCategorySchema = z.enum(["agents", "ai", "data", "views"]);
+
 export type PluginCategory = z.infer<typeof pluginCategorySchema>;
 
-// A reason only where something is missing, and `byDefault` only while on: a plugin an admin turned
-// off has neither. `needs_configuration` is on, but what it needs (AI on the deployment) isn't there;
-// core plugins are never `disabled`.
 export const pluginStatusSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("disabled") }),
-  /** `byDefault`: on because nobody turned it off here; always for core. */
   z.object({ byDefault: z.boolean(), state: z.literal("enabled") }),
   z.object({
     byDefault: z.boolean(),
@@ -79,6 +80,7 @@ export const pluginStatusSchema = z.discriminatedUnion("state", [
     state: z.literal("needs_configuration"),
   }),
 ]);
+
 export type PluginStatus = z.infer<typeof pluginStatusSchema>;
 
 const contributionInfoBase = {
@@ -98,7 +100,6 @@ const pluginContributionInfoSchema = z.discriminatedUnion("kind", [
   z.object({
     ...contributionInfoBase,
     attributeTypes: z.array(z.string()),
-    /** Null: offered in "Add section", not placed. */
     default: z.object({ order: z.number() }).nullable(),
     kind: z.literal("panels"),
     options: jsonObjectSchema.nullable(),
@@ -107,6 +108,7 @@ const pluginContributionInfoSchema = z.discriminatedUnion("kind", [
   z.object({ ...contributionInfoBase, kind: z.literal("connectionForms") }),
   z.object({ ...contributionInfoBase, kind: z.literal("samples"), tables: z.array(z.string()) }),
 ]);
+
 export type PluginContributionInfo = z.infer<typeof pluginContributionInfoSchema>;
 
 export const bundledPluginInfoSchema = z.object({
@@ -122,18 +124,21 @@ export const bundledPluginInfoSchema = z.object({
   status: pluginStatusSchema,
   tier: pluginTierSchema,
 });
+
 export type BundledPluginInfo = z.infer<typeof bundledPluginInfoSchema>;
 
 export const pluginInfoSchema = z.discriminatedUnion("origin", [
   bundledPluginInfoSchema,
   workspacePluginInfoSchema,
 ]);
+
 export type PluginInfo = z.infer<typeof pluginInfoSchema>;
 
 export const pluginDetailSchema = z.discriminatedUnion("origin", [
   bundledPluginInfoSchema,
   workspacePluginDetailSchema,
 ]);
+
 export type PluginDetail = z.infer<typeof pluginDetailSchema>;
 
 export const isBundled = (plugin: PluginInfo): plugin is BundledPluginInfo =>
@@ -143,4 +148,5 @@ export const actionResultSchema = z.discriminatedUnion("kind", [
   z.object({ data: jsonValueSchema, kind: z.literal("result"), message: z.string().nullable() }),
   z.object({ job: jobSchema, kind: z.literal("job"), message: z.string().nullable() }),
 ]);
+
 export type ActionResult = z.infer<typeof actionResultSchema>;

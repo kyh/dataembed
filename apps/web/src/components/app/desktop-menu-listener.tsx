@@ -16,20 +16,23 @@ export const DesktopMenuListener = () => {
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the app's menu-action events: its menu lives outside the page
   useEffect(() => {
     const bridge = desktopBridge();
+
     if (bridge === null) {
       return;
     }
+
     return bridge.onMenuAction((action) => {
       switch (action) {
         case "open-settings": {
-          // Read as the menu fires: `usePathname` in the root layout would suspend every page
-          // below a workspace's dynamic segment.
           const workspace = workspaceOfPath(window.location.pathname);
+
           if (workspace !== null) {
             router.push(settingsRootHref(workspace));
           }
+
           return;
         }
+
         default: {
           return action satisfies never;
         }

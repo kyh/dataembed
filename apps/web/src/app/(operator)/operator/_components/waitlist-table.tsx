@@ -23,7 +23,6 @@ import { orpc } from "@/orpc/client";
 
 type Pending = Extract<WaitlistEntry, { status: "pending" }>;
 
-/** Let in, but no email reached them: what to do instead. */
 const LET_IN_EMAIL_NOTES = {
   failed: "The email didn't go out. Tell them to sign up with this address.",
   logged: "No email in development: it's in the server's log.",
@@ -34,33 +33,40 @@ const toastLetIn = ({ entry, outcome }: WaitlistApproved) => {
   switch (outcome.kind) {
     case "already_approved": {
       toast.info(`${entry.email} was let in already`, { description: "Nothing was sent again." });
+
       return;
     }
+
     case "approved": {
       const { emailDelivery } = outcome;
+
       if (emailDelivery === "sent") {
         toast.success(`${entry.email} is let in`, {
           description: "We emailed them a link to sign up.",
         });
+
         return;
       }
+
       toast.warning(`${entry.email} is let in`, {
         description: LET_IN_EMAIL_NOTES[emailDelivery],
       });
+
       return;
     }
+
     default: {
       throw outcome satisfies never;
     }
   }
 };
 
-/** Lets an address in; the answer says whether this call did, and what became of its email. */
 const useApprove = () =>
   useMutation(orpc.waitlist.approve.mutationOptions({ onSuccess: toastLetIn }));
 
 const PendingRow = ({ entry }: { entry: Pending }) => {
   const approve = useApprove();
+
   return (
     <tr className="border-b last:border-0">
       <td className="py-3 pr-3 align-middle">
@@ -113,21 +119,24 @@ const PENDING_COLUMNS = [
 
 const APPROVED_COLUMNS = [{ label: "Email" }, { label: "Let in" }, { label: "Account" }];
 
-/** Lets in an address that isn't waiting: someone asked by other means. */
 const LetInForm = () => {
   const approve = useApprove();
+
   const form = useAppForm({
     defaultValues: { email: "" },
     onSubmit: async ({ value, formApi }) => {
-      try {
-        await approve.mutateAsync(value);
+      const approved = await approve
+        .mutateAsync(value)
+        .then(() => true)
+        .catch(() => false);
+
+      if (approved) {
         formApi.reset();
-      } catch {
-        // Refused: the mutation's toast says why, and the address stays to try again.
       }
     },
     validators: { onSubmit: waitlistEmailInput },
   });
+
   return (
     <form
       className="flex items-start gap-2"
@@ -161,11 +170,14 @@ const LetInForm = () => {
 /** The waitlist for an operator: who waits, letting them in, and who is in already. */
 export const WaitlistTable = () => {
   const waitlist = readStateOf(useQuery(orpc.waitlist.list.queryOptions({ input: {} })));
+
   if (waitlist.kind !== "ready") {
     return <ReadFallback read={waitlist} loading={<Skeleton className="h-40" />} />;
   }
+
   const pending: Pending[] = [];
   const approved: ApprovedWaitlistEntry[] = [];
+
   for (const entry of waitlist.data.entries) {
     if (entry.status === "pending") {
       pending.push(entry);
@@ -173,6 +185,7 @@ export const WaitlistTable = () => {
       approved.push(entry);
     }
   }
+
   return (
     <div className="flex flex-col gap-8">
       <section aria-labelledby="waitlist-waiting" className="flex flex-col gap-3">

@@ -5,13 +5,15 @@ import { setImmediate as settled } from "node:timers/promises";
 import { MAX_UNDO_STEPS, undoSteps } from "./undo-steps";
 import type { ActivityIds, TakeBack } from "./undo-steps";
 
-/** `activity.undo` answering `u<n>` for its nth call, and remembering what it was asked. */
 const fakeUndo = () => {
   const asked: ActivityIds[] = [];
+
   const takeBack: TakeBack = (entries) => {
     asked.push(entries);
+
     return Promise.resolve([`u${asked.length}`]);
   };
+
   return { asked, takeBack };
 };
 
@@ -123,9 +125,11 @@ describe("the grid's undo steps", () => {
   test(`keeps the last ${MAX_UNDO_STEPS} writes`, async () => {
     const steps = undoSteps();
     const activity = fakeUndo();
+
     for (let index = 0; index <= MAX_UNDO_STEPS; index += 1) {
       steps.wrote(Promise.resolve([`w${index}`]));
     }
+
     for (let index = 0; index < MAX_UNDO_STEPS; index += 1) {
       await steps.take("undo", activity.takeBack);
     }

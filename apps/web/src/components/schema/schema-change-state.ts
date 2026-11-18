@@ -11,13 +11,10 @@ export type SchemaChange = z.input<typeof schemaChangeInput>;
 
 /** One state drives the preview and the button, so they can't disagree. */
 export type SchemaPreviewState =
-  /** The form doesn't make a change yet. */
   | { kind: "incomplete" }
-  /** Debouncing, or a first fetch or a placeholder in flight. */
   | { kind: "checking"; previous: SchemaPreview | null }
   | { kind: "failed"; message: string }
   | { kind: "refused"; refusal: string; statements: readonly string[] }
-  /** `change` is the one these statements are for: the only one a submit may run. */
   | { kind: "ready"; change: SchemaChange; statements: readonly string[] };
 
 export type ReadySchemaPreview = Extract<SchemaPreviewState, { kind: "ready" }>;
@@ -43,41 +40,40 @@ export const previewStateOf = (
   change: SchemaChange | null,
   settled: SchemaChange | null,
   { data, error, isPlaceholderData }: PreviewAnswer,
-): SchemaPreviewState => {
+) => {
   if (change === null) {
-    return { kind: "incomplete" };
+    return { kind: "incomplete" } satisfies SchemaPreviewState;
   }
+
   if (settled === null || isPlaceholderData) {
-    return { kind: "checking", previous: data ?? null };
+    return { kind: "checking", previous: data ?? null } satisfies SchemaPreviewState;
   }
+
   if (error !== null) {
-    return { kind: "failed", message: error.message };
+    return { kind: "failed", message: error.message } satisfies SchemaPreviewState;
   }
+
   if (data === undefined) {
-    return { kind: "checking", previous: null };
+    return { kind: "checking", previous: null } satisfies SchemaPreviewState;
   }
-  return data.refusal === null
-    ? { change: settled, kind: "ready", statements: data.statements }
-    : { kind: "refused", refusal: data.refusal, statements: data.statements };
+
+  return (
+    data.refusal === null
+      ? { change: settled, kind: "ready", statements: data.statements }
+      : { kind: "refused", refusal: data.refusal, statements: data.statements }
+  ) satisfies SchemaPreviewState;
 };
 
 export type SchemaChangeOutcome =
   | { kind: "applied"; result: SchemaChangeResult }
-  /** Its SQL ran but its fields weren't set up: the form is done, the change stands. */
   | { kind: "ran"; message: string }
-  /**
-   * The refusal shows on the form. Nothing ran, or with a lost COMMIT (`may-have-saved`) it may
-   * have: trying again is safe, since a table or column made already refuses it.
-   */
   | { kind: "refused" };
 
 /**
  * "ran" only by its reason: a change against a vanished table is PRECONDITION_FAILED too, with
  * nothing run.
  */
-export const failedOutcomeOf = (
-  cause: unknown,
-): Exclude<SchemaChangeOutcome, { kind: "applied" }> =>
-  refusalReasonOf(cause) === "schema-ran" && cause instanceof Error
+export const failedOutcomeOf = (cause: unknown) =>
+  (refusalReasonOf(cause) === "schema-ran" && cause instanceof Error
     ? { kind: "ran", message: cause.message }
-    : { kind: "refused" };
+    : { kind: "refused" }) satisfies Exclude<SchemaChangeOutcome, { kind: "applied" }>;

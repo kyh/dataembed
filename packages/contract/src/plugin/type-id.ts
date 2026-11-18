@@ -1,5 +1,3 @@
-// A core plugin's type contributions are bare product vocabulary (`table`, `postgres`), as the
-// field types are; every other contribution id is `<pluginId>/<localId>`.
 import { z } from "zod";
 
 export const pluginIdSchema = z
@@ -14,13 +12,15 @@ export const workspacePluginIdSchema = z
   .regex(/^ws-[a-z][a-z0-9-]{0,56}$/u, "Expected ws- and kebab-case, at most 60 characters");
 
 export const pluginTierSchema = z.enum(["core", "default"]);
+
 export type PluginTier = z.infer<typeof pluginTierSchema>;
 
 export const CONTRIBUTION_KINDS = ["connectionForms", "panels", "samples", "viewTypes"] as const;
+
 export type ContributionKind = (typeof CONTRIBUTION_KINDS)[number];
 
-/** Stored in typed columns and named by the host, so a core plugin's are bare. */
 const TYPE_KINDS = ["connectionForms", "viewTypes"] as const satisfies readonly ContributionKind[];
+
 export type TypeKind = (typeof TYPE_KINDS)[number];
 
 export const localIdSchema = z
@@ -42,4 +42,4 @@ export const contributionId = (
   plugin: { id: string; tier: PluginTier },
   kind: ContributionKind,
   localId: string,
-): string => (plugin.tier === "core" && isTypeKind(kind) ? localId : `${plugin.id}/${localId}`);
+) => (plugin.tier === "core" && isTypeKind(kind) ? localId : `${plugin.id}/${localId}`);

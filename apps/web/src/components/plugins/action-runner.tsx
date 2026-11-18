@@ -37,9 +37,10 @@ export interface ActionRunner {
  * runs the dialog stays put; a failure leaves it open with its input, and it closes once what the
  * run changed is read again. Render `dialog`.
  */
-export const useActionRunner = (object: CrmObject | null): ActionRunner => {
+export const useActionRunner = (object: CrmObject | null) => {
   const [request, setRequest] = useState<ActionRequest | null>(null);
   const workspace = useWorkspaceSlug();
+
   const { isPending, mutate } = useMutation(
     orpc.plugins.runAction.mutationOptions({
       onSuccess: (result) => {
@@ -64,6 +65,7 @@ export const useActionRunner = (object: CrmObject | null): ActionRunner => {
     if (!request || isPending) {
       return;
     }
+
     mutate(
       {
         actionId: request.action.id,
@@ -81,6 +83,7 @@ export const useActionRunner = (object: CrmObject | null): ActionRunner => {
     : null;
 
   let form: ReactNode = null;
+
   if (request && CustomForm) {
     form = createElement(CustomForm, {
       action: request.action,

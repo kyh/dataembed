@@ -1,17 +1,16 @@
-// Every expectation comes from hand-written SQL run directly, never from the compiler under test.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import type { AggregateKey, AggregateValue } from "@repo/contract/record/aggregate-schema";
+import type { AggregateKey } from "@repo/contract/record/aggregate-schema";
 import postgres from "postgres";
 import { z } from "zod";
 
 import { customerDatabaseUrl, customerEndpoint } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
-import type { AggregateQuery, AggregateRow, ObjectBinding } from "./source";
+import type { AggregateQuery, ObjectBinding } from "./source";
 import { createExternalSource } from "./open";
 import { closeExternalPools } from "./pool-cache";
 import { bindColumn } from "./type-map";
@@ -48,26 +47,28 @@ SELECT
 FROM generate_series(1, 40) AS i;
 `;
 
-const numberOf = (text: string | null): AggregateValue => {
+const numberOf = (text: string | null) => {
   if (text === null) {
     return null;
   }
+
   const value = Number(text);
   const digits = text.includes(".") ? text.replace(/\.?0+$/u, "") : text;
+
   return Number.isFinite(value) && String(value) === digits ? value : text;
 };
 
 const textSchema = z.string().nullable();
 
 describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
-  // A source read pins `extra_float_digits` (transaction.ts), so the SQL it is checked against
-  // does too: local Supabase's server default is 0, which rounds a float's text to 15 digits.
   const admin = postgres(customerDatabaseUrl(), {
     connection: { extra_float_digits: 3 },
     max: 1,
     onnotice: () => null,
   });
+
   const { password, ...endpoint } = customerEndpoint();
+
   const source = createExternalSource({
     ...endpoint,
     accessMode: "read_write",
@@ -79,6 +80,7 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
     statementTimeoutMs: 5000,
     trust: "private",
   });
+
   const deals: ObjectBinding = {
     columns: [
       { isArray: false, name: "id", sourceType: "int4" },
@@ -115,14 +117,17 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
     sql: string,
     keys: number,
     readKey: (text: string) => AggregateKey = (text) => text,
-  ): Promise<AggregateRow[]> => {
+  ) => {
     const rows = await admin.unsafe(sql);
+
     return rows.map((row) => {
       const textAt = (name: string) => textSchema.parse(row[name] ?? null);
       const measures = Object.keys(row).filter((name) => name.startsWith("m"));
+
       return {
         keys: Array.from({ length: keys }, (_, index) => {
           const text = textAt(`k${index}`);
+
           return text === null ? null : readKey(text);
         }),
         values: measures.map((name) => numberOf(textAt(name))),
@@ -152,24 +157,28 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
         { column: "score", fn: "max" },
       ],
     });
+
     const expected = await truth(
       `SELECT stage::text AS k0, count(*)::text AS m0, sum(amount)::text AS m1,
          avg(score)::float8::text AS m2, min(amount)::text AS m3, max(score)::text AS m4
        FROM ${S}.deals GROUP BY stage ORDER BY stage NULLS LAST`,
       1,
     );
+
     assert.deepEqual(result, { rows: expected, truncated: false });
     assert.equal(result.rows.at(-1)?.keys[0], null);
   });
 
   test("month buckets follow the query's zone", async () => {
     const counts = new Set<string>();
+
     for (const timeZone of ["UTC", "Pacific/Auckland", "America/Los_Angeles"]) {
       const result = await aggregate({
         groupBy: [{ bucket: "month", column: "closed_at" }],
         measures: [{ fn: "count" }, { column: "closed_at", fn: "min" }],
         timeZone,
       });
+
       const expected = await truth(
         `SELECT date_trunc('month', closed_at AT TIME ZONE '${timeZone}')::date::text AS k0,
            count(*)::text AS m0,
@@ -177,9 +186,11 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
          FROM ${S}.deals GROUP BY 1 ORDER BY 1 NULLS LAST`,
         1,
       );
+
       assert.deepEqual(result.rows, expected, timeZone);
       counts.add(JSON.stringify(result.rows.map((row) => row.values[0])));
     }
+
     assert.equal(counts.size, 3, "each zone splits the months differently");
   });
 
@@ -188,6 +199,7 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
       groupBy: [{ bucket: "day", column: "local_at" }],
       timeZone: "Asia/Tokyo",
     });
+
     assert.deepEqual(
       wall.rows,
       await truth(
@@ -197,10 +209,12 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
         1,
       ),
     );
+
     const weeks = await aggregate({
       groupBy: [{ bucket: "week", column: "due" }],
       timeZone: "Pacific/Auckland",
     });
+
     assert.deepEqual(
       weeks.rows,
       await truth(
@@ -227,6 +241,7 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
       measures: [{ fn: "count" }, { column: "amount", fn: "sum" }],
       search: { columns: ["title"], text: "acme" },
     });
+
     const expected = await truth(
       `SELECT stage::text AS k0, date_trunc('quarter', due)::date::text AS k1,
          count(*)::text AS m0, sum(amount)::text AS m1
@@ -236,6 +251,7 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
        ORDER BY stage NULLS LAST, date_trunc('quarter', due) NULLS LAST`,
       2,
     );
+
     assert.ok(expected.length > 1);
     assert.deepEqual(result.rows, expected);
   });
@@ -246,12 +262,14 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
       limit: 3,
       sort: { by: "measure", direction: "desc" },
     });
+
     const expected = await truth(
       `SELECT score::text AS k0, count(*)::text AS m0
        FROM ${S}.deals GROUP BY score ORDER BY count(*) DESC, score NULLS LAST LIMIT 3`,
       1,
       Number,
     );
+
     assert.deepEqual(result, { rows: expected, truncated: true });
   });
 
@@ -259,6 +277,7 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
     const result = await aggregate({
       measures: [{ fn: "count" }, { column: "huge", fn: "sum" }],
     });
+
     const [row] = await admin.unsafe(`SELECT sum(huge)::text AS s FROM ${S}.deals`);
     assert.deepEqual(result, {
       rows: [{ keys: [], values: [40, String(row?.s)] }],
@@ -271,10 +290,12 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
       conditions: [{ column: "title", operator: "eq" as const, value: "nobody" }],
       join: "and" as const,
     };
+
     const all = await aggregate({
       filter,
       measures: [{ fn: "count" }, { column: "amount", fn: "sum" }],
     });
+
     assert.deepEqual(all.rows, [{ keys: [], values: [0, null] }]);
     const grouped = await aggregate({ filter, groupBy: [{ bucket: null, column: "stage" }] });
     assert.deepEqual(grouped, { rows: [], truncated: false });

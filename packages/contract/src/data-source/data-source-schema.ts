@@ -7,6 +7,7 @@ import { connectionInput, identifierSchema, postgresConnection } from "./postgre
 /** Each level includes the ones before it. */
 export const ACCESS_MODES = ["read_only", "read_write", "schema_write"] as const;
 export const accessModeSchema = z.enum(ACCESS_MODES);
+
 export type AccessMode = z.infer<typeof accessModeSchema>;
 
 export const DEFAULT_ACCESS_MODE = "read_write" satisfies AccessMode;
@@ -32,7 +33,9 @@ export const CONNECTION_ERROR_KINDS = [
   "permission",
   "unknown",
 ] as const;
+
 const connectionErrorKindSchema = z.enum(CONNECTION_ERROR_KINDS);
+
 export type ConnectionErrorKind = z.infer<typeof connectionErrorKindSchema>;
 
 /** The worst cause first: each failure has its one fix. */
@@ -48,6 +51,7 @@ export const sourceHealthSchema = z.discriminatedUnion("state", [
   }),
   z.object({ state: z.literal("credentials_unreadable") }),
 ]);
+
 export type SourceHealth = z.infer<typeof sourceHealthSchema>;
 
 const schemasSchema = z
@@ -56,7 +60,6 @@ const schemasSchema = z
   .max(20)
   .describe("Postgres schemas whose tables the workspace browses");
 
-/** Matched as names compare: case, width and invisible characters aside. */
 const dataSourceRefSchema = z.string().trim().min(1).max(100).describe("Data source id or name");
 
 export const testConnectionInput = z.object({
@@ -68,11 +71,13 @@ export const testConnectionInput = z.object({
   connection: connectionInput,
   schemas: schemasSchema.default(["public"]),
 });
+
 export type TestConnectionInput = z.infer<typeof testConnectionInput>;
 
 export const createDataSourceInput = testConnectionInput.extend({
   name: z.string().trim().min(1, "Name is required").max(80),
 });
+
 export type CreateDataSourceInput = z.infer<typeof createDataSourceInput>;
 
 export const updateDataSourceInput = z.object({
@@ -80,6 +85,7 @@ export const updateDataSourceInput = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   schemas: schemasSchema.optional(),
 });
+
 export type UpdateDataSourceInput = z.infer<typeof updateDataSourceInput>;
 
 /**
@@ -95,6 +101,7 @@ export const updateConnectionInput = updateDataSourceInput.extend({
     ),
   connection: connectionInput,
 });
+
 export type UpdateConnectionInput = z.infer<typeof updateConnectionInput>;
 
 export const dataSourceRefInput = z.object({ dataSource: dataSourceRefSchema });
@@ -119,6 +126,7 @@ export const dataSourceSchema = z.object({
   schemas: z.array(z.string()),
   secretsSet: z.boolean(),
 });
+
 export type DataSource = z.infer<typeof dataSourceSchema>;
 
 export const dataSourceSyncSchema = z.object({
@@ -127,12 +135,14 @@ export const dataSourceSyncSchema = z.object({
   missing: z.number(),
   tables: z.number(),
 });
+
 export type DataSourceSync = z.infer<typeof dataSourceSyncSchema>;
 
 const connectionWarningSchema = z.object({
   code: z.enum(["no_schema_privilege", "overprivileged", "read_only_server"]),
   message: z.string(),
 });
+
 export type ConnectionWarning = z.infer<typeof connectionWarningSchema>;
 
 export const testConnectionResultSchema = z.discriminatedUnion("ok", [
@@ -143,6 +153,7 @@ export const testConnectionResultSchema = z.discriminatedUnion("ok", [
   }),
   z.object({ kind: connectionErrorKindSchema, message: z.string(), ok: z.literal(false) }),
 ]);
+
 export type TestConnectionResult = z.infer<typeof testConnectionResultSchema>;
 
 const connectionFailure = z.object({
@@ -154,11 +165,12 @@ const connectionFailure = z.object({
  * A connect or connection save refused because the connection failed, as a test would answer it;
  * null for any other error.
  */
-export const connectionFailureOf = (cause: unknown): TestConnectionResult | null => {
+export const connectionFailureOf = (cause: unknown) => {
   const parsed = connectionFailure.safeParse(cause);
-  return parsed.success
-    ? { kind: parsed.data.data.kind, message: parsed.data.message, ok: false }
-    : null;
+
+  return (
+    parsed.success ? { kind: parsed.data.data.kind, message: parsed.data.message, ok: false } : null
+  ) satisfies TestConnectionResult | null;
 };
 
 export interface IntrospectedColumn {

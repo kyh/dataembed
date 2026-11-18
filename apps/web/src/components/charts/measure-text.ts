@@ -9,9 +9,9 @@ import type { AggregateAnswer } from "./use-aggregate";
 /** What shows where there is no value: a sum of nothing, or a list a spec node can't lay out. */
 export const NO_VALUE = "—";
 
-/** An average to two places: its field's format would show every digit the division left. */
 const rounded = (value: AggregateValue) => {
   const number = Number(value);
+
   return Number.isFinite(number) ? Math.round(number * 100) / 100 : value;
 };
 
@@ -24,21 +24,25 @@ export const measureText = (
   attributes: readonly Attribute[],
   value: AggregateValue,
   format: FormatValue,
-): string => {
+) => {
   if (value === null) {
     return NO_VALUE;
   }
+
   if (measure.fn === "count") {
     return formatNumberCellValue(Number(value));
   }
+
   const attribute = findRef(attributes, measure.attributeId);
   const shown = measure.fn === "avg" ? rounded(value) : value;
+
   return (attribute ? format(attribute, shown) : "") || String(shown);
 };
 
 /** Measure `index` of the first group (the only one, without groupings), as a stat shows it. */
-export const measureShown = (answer: AggregateAnswer, format: FormatValue, index = 0): string => {
+export const measureShown = (answer: AggregateAnswer, format: FormatValue, index = 0) => {
   const measure = answer.input.measures[index];
   const value = answer.result.groups[0]?.values[index] ?? null;
+
   return measure === undefined ? NO_VALUE : measureText(measure, answer.attributes, value, format);
 };

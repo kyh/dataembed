@@ -150,6 +150,7 @@ describe("fieldLabel", () => {
     assert.equal(fieldLabel("api_key"), "API key");
     assert.equal(fieldLabel("imageUrl"), "Image URL");
     assert.equal(fieldLabel("onlyEmpty"), "Only empty");
+
     const labels = {
       apiKeyId: "API key ID",
       ca: "CA",
@@ -159,6 +160,7 @@ describe("fieldLabel", () => {
       sslMode: "SSL mode",
       url_ids: "URL IDs",
     };
+
     for (const [key, label] of Object.entries(labels)) {
       assert.equal(fieldLabel(key), label);
     }
@@ -167,6 +169,7 @@ describe("fieldLabel", () => {
   test("an initialism is a whole word, by Unicode", () => {
     assert.equal(fieldLabel("idée"), "Idée");
     assert.equal(fieldLabel("identity"), "Identity");
+
     for (const word of ["Caña", "Urlé", "Apiño", "Sslé", "Éid", "Ide\u0301e", "Id\u0301"]) {
       assert.equal(fieldLabel(word), word);
     }

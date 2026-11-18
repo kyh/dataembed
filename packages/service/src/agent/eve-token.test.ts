@@ -17,11 +17,12 @@ const creating = {
   organizationId: randomUUID(),
   userId: "user-1",
 };
+
 const acting = { ...creating, eveSessionId: "wrun_A" };
 const invalid = { message: "The agent token is invalid or expired.", ok: false };
 
-/** A JWT's header or payload, decoded. */
 const jwtPartSchema = z.record(z.string(), z.json());
+
 type JwtPart = z.infer<typeof jwtPartSchema>;
 
 const segment = (value: JwtPart) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -31,10 +32,10 @@ const decoded = (part: string) =>
 
 const partsOf = (token: string) => {
   const [header = "", payload = "", signature = ""] = token.split(".");
+
   return { header, payload, signature };
 };
 
-/** Signed as ours are, whatever it claims. */
 const signedAsOurs = (payload: Record<string, number | string>) =>
   signJWT(payload, deriveSecret("eve-token").toString("base64url"), EVE_TOKEN_TTL_SECONDS);
 
@@ -43,6 +44,7 @@ describe("eve tokens", () => {
     for (const subject of [creating, acting]) {
       assert.deepEqual(await verifyEveToken(await mintEveToken(subject)), { ok: true, subject });
     }
+
     context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
     const token = await mintEveToken(acting);
     context.mock.timers.tick((EVE_TOKEN_TTL_SECONDS - 30) * 1000);
@@ -60,10 +62,13 @@ describe("eve tokens", () => {
     const token = await mintEveToken(acting);
     const { header, payload, signature } = partsOf(token);
     const otherSession = segment({ ...decoded(payload), eveSessionId: "wrun_B" });
+
     const foreign = createHmac("sha256", "another secret")
       .update(`${header}.${payload}`)
       .digest("base64url");
+
     const unsigned = segment({ ...decoded(header), alg: "none" });
+
     for (const forged of [
       `${header}.${otherSession}.${signature}`,
       `${header}.${payload}.${signature.slice(0, -2)}`,
@@ -84,9 +89,11 @@ describe("eve tokens", () => {
       organizationId: creating.organizationId,
       sub: creating.userId,
     };
+
     const { organizationId: _organizationId, ...noWorkspace } = claims;
     const minted = await verifyEveToken(await signedAsOurs(claims));
     assert.equal(minted.ok, true, "the claims as minted");
+
     for (const token of [
       await signedAsOurs(noWorkspace),
       await signedAsOurs({ ...claims, agentSessionId: "not-a-uuid" }),

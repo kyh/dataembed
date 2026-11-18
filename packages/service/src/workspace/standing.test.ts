@@ -19,14 +19,16 @@ const LEFT: Record<Delegation, string> = {
 
 const ADA = { name: "Ada", role: "member", userId: "u-ada" };
 
-const left = (delegation: Delegation): Standing => ({ kind: "left", message: LEFT[delegation] });
+const left = (delegation: Delegation) =>
+  ({ kind: "left", message: LEFT[delegation] }) satisfies Standing;
 
-const ada = (role: MemberRole): Standing => ({
-  kind: "member",
-  name: "Ada",
-  role,
-  userId: "u-ada",
-});
+const ada = (role: MemberRole) =>
+  ({
+    kind: "member",
+    name: "Ada",
+    role,
+    userId: "u-ada",
+  }) satisfies Standing;
 
 describe("grantorStanding", () => {
   for (const delegation of DELEGATIONS) {

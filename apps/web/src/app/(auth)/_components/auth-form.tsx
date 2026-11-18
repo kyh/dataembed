@@ -34,7 +34,6 @@ const currentPasswordSchema = z.string().min(1, "Password is required");
 
 const emailSchema = z.email("Invalid email address");
 
-/** Taken as typed: an email or a password isn't prose. */
 const AUTH_INPUT_PROPS = {
   autoCapitalize: "none",
   autoCorrect: "off",
@@ -44,8 +43,6 @@ const AUTH_INPUT_PROPS = {
 
 const IDLE: SettledAttempt = { kind: "idle" };
 
-// A page load, not a client navigation: the router may cache a redirect to this login page, and
-// the caches may hold another account's data. Replace, so Back skips the form; narrowed again here.
 const leaveFor = (nextPath: string) => window.location.replace(safeNextPath(nextPath));
 
 const NotApproved = ({ email }: { email: string | null }) => (
@@ -68,14 +65,17 @@ const Notice = ({ attempt }: { attempt: SignInAttempt }) => {
         </p>
       );
     }
+
     case "notApproved": {
       return <NotApproved email={attempt.email} />;
     }
+
     case "idle":
     case "submitting":
     case "redirecting": {
       return null;
     }
+
     default: {
       return attempt satisfies never;
     }
@@ -126,30 +126,32 @@ export const AuthForm = ({
   ...props
 }: AuthFormProps) => {
   const [attempt, setAttempt] = useState<SignInAttempt>(initial);
-  // The handlers read this, not `attempt`: a second press, or TanStack's submit after its
-  // validation microtask, must see an attempt React hasn't rendered yet.
   const latest = useRef<SignInAttempt>(initial);
   const busy = inFlight(attempt);
   const passwordSchema = type === "register" ? newPasswordSchema : currentPasswordSchema;
 
-  const send = (event: SignInEvent): boolean => {
+  const send = (event: SignInEvent) => {
     const after = nextAttempt(latest.current, event);
+
     if (after === null) {
       return false;
     }
+
     latest.current = after;
     setAttempt(after);
+
     if (after.kind === "redirecting" && after.by === "page") {
       leaveFor(nextPath);
     }
+
     return true;
   };
 
   const settle = async (answer: Promise<AuthAnswer>) => {
     send(
       await answer
-        .then((result): SignInEvent => ({ answer: result, type: "answered" }))
-        .catch((): SignInEvent => ({ type: "unreachable" })),
+        .then((result) => ({ answer: result, type: "answered" }) satisfies SignInEvent)
+        .catch(() => ({ type: "unreachable" }) satisfies SignInEvent),
     );
   };
 
@@ -164,6 +166,7 @@ export const AuthForm = ({
       if (!send({ email: value.email.trim(), type: "start", via: "email" })) {
         return;
       }
+
       await settle(
         type === "register"
           ? authClient.signUp.email({
@@ -254,12 +257,10 @@ export const AuthForm = ({
   );
 };
 
-/** better-auth's refusal when it has no way to send the link: this deployment sends no email. */
 const RESET_PASSWORD_DISABLED = "RESET_PASSWORD_DISABLED";
 
 export const RequestPasswordResetForm = () => {
   const request = useMutation({
-    // In our words when the deployment can't send the link; any other failure as every mutation's.
     meta: { errorToast: false },
     mutationFn: (email: string) =>
       authClient.requestPasswordReset({
@@ -337,6 +338,7 @@ interface UpdatePasswordFormProps {
 
 export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
   const router = useRouter();
+
   const update = useMutation({
     mutationFn: (reset: { newPassword: string; token: string }) =>
       authClient.resetPassword({ ...reset, fetchOptions: { throw: true } }),
@@ -345,7 +347,7 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
       router.replace("/auth/login");
     },
   });
-  // Until the sign-in page has opened: the link's token is spent.
+
   const leaving = useLeaving(update);
 
   const form = useAppForm({

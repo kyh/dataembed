@@ -36,7 +36,6 @@ export type PageSlot = Exclude<SlotId, "shell.aside">;
 
 const isPageSlot = (slot: SlotId): slot is PageSlot => slot !== "shell.aside";
 
-/** Only by an item of its own: one move pins the order of every section in its slot. */
 const layerNames = (doc: LayoutDoc, id: string) => doc.items[id] !== undefined;
 
 const SectionBadges = ({
@@ -68,7 +67,7 @@ interface SectionFrameProps {
   slot: PageSlot;
 }
 
-export type OptionsEditor =
+type OptionsEditor =
   | { Form: ComponentType<HostPanelOptionsFormProps>; kind: "custom" }
   | { kind: "schema"; schema: JsonObject };
 
@@ -77,20 +76,24 @@ export type OptionsEditor =
  * Schema; null when there's nothing to edit. A workspace plugin's section has none: what it shows
  * changes with the plugin itself.
  */
-export const optionsEditorOf = (
-  contribution: LayoutContributionInfo | undefined,
-): OptionsEditor | null => {
+export const optionsEditorOf = (contribution: LayoutContributionInfo | undefined) => {
   if (contribution === undefined || contribution.plugin.origin === "workspace") {
     return null;
   }
+
   const Form = appRegistry.panel(contribution.id)?.OptionsForm ?? null;
+
   if (Form !== null) {
-    return { Form, kind: "custom" };
+    return { Form, kind: "custom" } satisfies OptionsEditor | null;
   }
+
   const schema = contribution.optionsSchema;
-  return schema !== null && parseObjectSchema(schema).fields.length > 0
-    ? { kind: "schema", schema }
-    : null;
+
+  return (
+    schema !== null && parseObjectSchema(schema).fields.length > 0
+      ? { kind: "schema", schema }
+      : null
+  ) satisfies OptionsEditor | null;
 };
 
 export const SectionFrame = ({
@@ -103,6 +106,7 @@ export const SectionFrame = ({
 }: SectionFrameProps) => {
   const { dispatch, layout, moveFocus, resetForEveryone, saveForEveryone } =
     useLayoutEditorContext();
+
   const menu = useRef<HTMLButtonElement>(null);
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus: the section a "Move to" moved gives its menu focus as it mounts in its new place (`moveFocus`); the handler that moved it ran before this menu was there
   useEffect(() => {
@@ -113,9 +117,11 @@ export const SectionFrame = ({
   const previous = siblings[index - 1];
   const next = siblings[index + 1];
   const contribution = layout.contributions.find((candidate) => candidate.id === section.id);
+
   const destinations = slotsOf(layout.surface)
     .filter(isPageSlot)
     .filter((other) => other !== slot);
+
   const configurable = optionsEditorOf(contribution) !== null;
   const hidden = section.hiddenBy !== null;
   const mine = layerNames(layout.layers.me.doc, section.id);

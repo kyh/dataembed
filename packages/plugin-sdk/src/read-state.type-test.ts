@@ -1,5 +1,3 @@
-// Compile-time only: typecheck compiles this and nothing runs it. Each `@ts-expect-error` marks code
-// the compiler must refuse, so a line that compiles fails typecheck.
 import type { ReadFailure } from "@repo/contract/failure";
 
 import type { ReadFallbackProps } from "./app";
@@ -11,6 +9,7 @@ export const gone: ReadFailure = {
   failure: { kind: "missing", message: "Gone" },
   kind: "unavailable",
 };
+
 export const down: ReadFailure = {
   failure: { kind: "transient", message: "Down" },
   kind: "failed",

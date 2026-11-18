@@ -14,8 +14,8 @@ import { agentSessionRow, createAgentSession, fakeEveRuntime } from "../testing/
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
 import { replyLines } from "../testing/fake-agent-platform";
-import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { runAgentCron, serveAgentCron, STRANDED_START_MS } from "./cron";
 import { startJob } from "./jobs";
 import { retireSessions } from "./retire";
@@ -50,8 +50,10 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
       task: "Find companies",
       title: "Import",
     });
+
     const row = await agentSessionRow(job.id);
     assert.ok(row?.eveSessionId);
+
     return { eveSessionId: row.eveSessionId, id: job.id };
   };
 
@@ -61,7 +63,6 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     fixture = await createTestWorkspace("Cass");
   });
 
-  // What a response leaves for after it is never run here: the cron retries it.
   beforeEach(() => {
     ({ platform: fake, runtime } = fakeEveRuntime());
     fake.respond(() => []);
@@ -79,6 +80,7 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
       }),
       { cronSecret: CRON_SECRET, runtime: null },
     );
+
     assert.equal(response.status, 200);
     const summary = summarySchema.parse(await response.json());
     assert.deepEqual([summary.purged, summary.released], [0, 0]);
@@ -146,6 +148,7 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
 
   test("deletes approvals older than values are kept, all but one still waiting", async () => {
     const old = new Date(Date.now() - (ACTIVITY_VALUES_KEPT_DAYS + 1) * DAY_MS);
+
     const approval = (createdAt: Date, expiresAt: Date) => ({
       createdAt,
       expiresAt,
@@ -159,14 +162,17 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
       requesterLabel: "Copilot",
       summary: "Delete an object",
     });
+
     const lapsedLongAgo = approval(old, new Date(old.getTime() + DAY_MS));
     const lapsedLately = approval(new Date(), new Date(Date.now() - 1000));
     const stillWaiting = approval(old, new Date(Date.now() + 60_000));
+
     const decided = (createdAt: Date, status: "approved" | "rejected") => ({
       ...approval(createdAt, new Date(createdAt.getTime() + DAY_MS)),
       decidedAt: createdAt,
       status,
     });
+
     const approvedLongAgo = { ...decided(old, "approved"), result: "sealed answer" };
     const rejectedLongAgo = decided(old, "rejected");
     const approvedLately = decided(new Date(), "approved");
@@ -182,9 +188,11 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
       ]);
     const summary = await runAgentCron(null, { organizationId: fixture.organizationId });
     assert.ok(summary.prunedApprovals >= 3);
+
     const rows = await db.query.pendingApproval.findMany({
       where: { organizationId: fixture.organizationId },
     });
+
     assert.deepEqual(
       new Set(rows.map((row) => row.id)),
       new Set([lapsedLately.id, stillWaiting.id, approvedLately.id]),

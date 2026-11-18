@@ -4,7 +4,6 @@ import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group";
 import { cn } from "cn";
 
-// Generic, unlike the registry's, so `value` and `onValueChange` keep the caller's type.
 const RadioGroup = <Value,>({ className, ...props }: RadioGroupPrimitive.Props<Value>) => (
   <RadioGroupPrimitive<Value>
     data-slot="radio-group"

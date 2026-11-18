@@ -1,7 +1,6 @@
 import { defineRule } from "@oxlint/plugins";
 import type { ESTree } from "@oxlint/plugins";
 
-/** React's, and Base UI's layout effect that runs on the server too. */
 const EFFECT_HOOKS = new Set([
   "useEffect",
   "useInsertionEffect",
@@ -11,10 +10,11 @@ const EFFECT_HOOKS = new Set([
 
 const TEST_FILE = /\.(?:test|type-test)\.[cm]?[jt]sx?$/u;
 
-const calleeName = (callee: ESTree.Expression): string | null => {
+const calleeName = (callee: ESTree.Expression) => {
   if (callee.type === "Identifier") {
     return callee.name;
   }
+
   if (
     callee.type === "MemberExpression" &&
     !callee.computed &&
@@ -22,6 +22,7 @@ const calleeName = (callee: ESTree.Expression): string | null => {
   ) {
     return callee.property.name;
   }
+
   return null;
 };
 
@@ -35,9 +36,11 @@ export const noUnexplainedEffect = defineRule({
     if (TEST_FILE.test(context.filename)) {
       return {};
     }
+
     return {
       CallExpression(node) {
         const name = calleeName(node.callee);
+
         if (name !== null && EFFECT_HOOKS.has(name)) {
           context.report({ messageId: "effect", node });
         }

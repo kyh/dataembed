@@ -1,17 +1,17 @@
 import type { Config } from "drizzle-kit";
 
-// drizzle-kit introspection stalls forever on Supabase's transaction pooler.
+// WARNING: drizzle-kit introspection stalls forever on Supabase's transaction pooler: keep the non-pooling URL first.
 const url = process.env.POSTGRES_URL_NON_POOLING ?? process.env.POSTGRES_URL;
 
 if (!url) {
   throw new Error("Missing POSTGRES_URL");
 }
 
-// DDL blocked by a long or orphaned statement fails after 5 s instead of queueing every write.
 const withLockTimeout = (connectionUrl: string) => {
   const parsed = new URL(connectionUrl);
   const options = parsed.searchParams.get("options");
   parsed.searchParams.set("options", `${options ? `${options} ` : ""}-c lock_timeout=5s`);
+
   return parsed.toString();
 };
 

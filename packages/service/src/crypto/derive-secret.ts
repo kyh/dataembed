@@ -8,8 +8,10 @@ export const hkdfSecret = (rootSecret: string, purpose: string, length = 32) =>
 
 export const deriveSecret = (purpose: string) => {
   const rootSecret = env.BETTER_AUTH_SECRET;
+
   if (!rootSecret) {
     throw new Error(`BETTER_AUTH_SECRET is not set, so no "${purpose}" secret can be derived.`);
   }
+
   return hkdfSecret(rootSecret, purpose);
 };

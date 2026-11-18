@@ -1,4 +1,4 @@
-import { buttonNamed, mount, pressEscape, settled, shownAlert } from "@/testing/client-render";
+import { buttonNamed, mount, pressEscape, settled, shownAlert } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -10,7 +10,6 @@ import type { AlertHandle, AlertOptions } from "@repo/ui/components/alert-dialog
 
 interface HeldAction {
   readonly onClick: () => Promise<void>;
-  /** Settles every run so far: resolved, or rejected with `failure`. */
   readonly release: (failure?: Error) => Promise<void>;
   readonly runs: () => number;
 }
@@ -20,8 +19,9 @@ interface HeldRun {
   readonly resolve: () => void;
 }
 
-const holdAction = (): HeldAction => {
+const holdAction: () => HeldAction = () => {
   const runs: HeldRun[] = [];
+
   return {
     onClick: () =>
       // oxlint-disable-next-line promise/avoid-new -- an action the test settles when it chooses
@@ -42,19 +42,18 @@ const holdAction = (): HeldAction => {
   };
 };
 
-/** Renders the dialog's root for one test; the shared handle starts every test closed. */
 const mountRoot = async (t: TestContext) => {
   const root = await mount(<GlobalAlertDialog />);
   t.after(root.unmount);
 };
 
-/** Opens a dialog the test's end closes. */
 const open = async (t: TestContext, title: string, options: AlertOptions) => {
   const opened: AlertHandle[] = [];
   await settled(() => opened.push(alertDialog.open(title, options)));
   const [handle] = opened;
   assert.ok(handle);
   t.after(handle.close);
+
   return handle;
 };
 
@@ -69,16 +68,17 @@ const press = (name: string) =>
 
 const isRunning = (label: string) => buttonNamed(label)?.dataset.disabled !== undefined;
 
-/** The outcome if it has settled, else `pending`. */
 const peek = (handle: AlertHandle) => Promise.race([handle.outcome, setImmediate("pending")]);
 
 describe("alertDialog", () => {
   test("runs a confirmed action once, showing it running, then closes confirmed", async (t) => {
     await mountRoot(t);
     const action = holdAction();
+
     const handle = await open(t, "Delete it?", {
       action: { label: "Delete", onClick: action.onClick },
     });
+
     await press("Delete");
     assert.ok(isRunning("Delete"));
     await press("Delete");
@@ -95,6 +95,7 @@ describe("alertDialog", () => {
 
   test("closes failed when the action throws or rejects, and never rejects", async (t) => {
     await mountRoot(t);
+
     const throwing = await open(t, "Now?", {
       action: {
         label: "Go",
@@ -103,6 +104,7 @@ describe("alertDialog", () => {
         },
       },
     });
+
     await press("Go");
     assert.equal(await throwing.outcome, "failed");
     assert.equal(shownTitle(), null);
@@ -135,9 +137,11 @@ describe("alertDialog", () => {
       return this.matches('[role="alertdialog"][data-closed]') ? [exit] : [];
     });
     const action = holdAction();
+
     const handle = await open(t, "Delete it?", {
       action: { label: "Delete", onClick: action.onClick },
     });
+
     await press("Cancel");
     assert.equal(await handle.outcome, "dismissed");
     const closing = shownAlert();
@@ -198,9 +202,11 @@ describe("alertDialog", () => {
   test("confirms at once, never running, without an action to run", async (t) => {
     await mountRoot(t);
     const disabled: Node[] = [];
+
     const observer = new MutationObserver((records) => {
       disabled.push(...records.map((record) => record.target));
     });
+
     observer.observe(document.body, { attributeFilter: ["data-disabled"], subtree: true });
     t.after(() => observer.disconnect());
     const handle = await open(t, "Allow?", { action: { label: "Allow" } });

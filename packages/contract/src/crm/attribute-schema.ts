@@ -21,6 +21,7 @@ export const CORE_ATTRIBUTE_TYPES = [
 ] as const;
 
 export const attributeTypeSchema = z.enum(CORE_ATTRIBUTE_TYPES);
+
 export type AttributeType = z.infer<typeof attributeTypeSchema>;
 
 export const selectOptionColorSchema = z.enum([
@@ -35,9 +36,9 @@ export const selectOptionColorSchema = z.enum([
   "purple",
   "pink",
 ]);
+
 export type SelectOptionColor = z.infer<typeof selectOptionColorSchema>;
 
-/** The most distinct first. */
 const NEW_OPTION_COLORS: readonly SelectOptionColor[] = [
   "blue",
   "green",
@@ -51,15 +52,15 @@ const NEW_OPTION_COLORS: readonly SelectOptionColor[] = [
   "gray",
 ];
 
-export const newOptionColor = (index: number): SelectOptionColor =>
-  NEW_OPTION_COLORS[index % NEW_OPTION_COLORS.length] ?? "gray";
+export const newOptionColor = (index: number) =>
+  (NEW_OPTION_COLORS[index % NEW_OPTION_COLORS.length] ?? "gray") satisfies SelectOptionColor;
 
 const selectOptionSchema = z.object({
   color: selectOptionColorSchema.default("gray"),
   label: z.string().trim().min(1).max(80),
-  /** For an introspected enum, the enum label. */
   value: z.string().min(1).max(200),
 });
+
 export type SelectOption = z.infer<typeof selectOptionSchema>;
 
 const referenceConfigSchema = z
@@ -74,10 +75,12 @@ const referenceConfigSchema = z
   );
 
 const CURRENCY_CODE = "Use a three-letter currency code like USD.";
+
 export const currencyCodeSchema = z
   .string()
   .toUpperCase()
   .regex(/^[A-Z]{3}$/u, CURRENCY_CODE);
+
 const RATING_MAX = "The maximum rating is a whole number from 1 to 10.";
 
 export const AI_FILL_PROMPT_MAX_CHARS = 4000;
@@ -99,7 +102,6 @@ export const aiFillConfigSchema = z.object({
 const attributeConfigParts = {
   ai: aiFillConfigSchema.optional(),
   currency: currencyCodeSchema.optional(),
-  /** Default 5. */
   max: z.number(RATING_MAX).int(RATING_MAX).min(1, RATING_MAX).max(10, RATING_MAX).optional(),
   options: z.array(selectOptionSchema).max(200).optional(),
 };
@@ -109,6 +111,7 @@ export const attributeConfigSchema = z.object({
   ...attributeConfigParts,
   reference: referenceConfigSchema.optional(),
 });
+
 export type AttributeConfig = z.infer<typeof attributeConfigSchema>;
 
 /** A reference names only its target object; the server derives its columns. */
@@ -118,6 +121,7 @@ export const attributeConfigInputSchema = z.object({
     .object({ targetObject: objectRefSchema.describe("The object the reference points at") })
     .optional(),
 });
+
 export type AttributeConfigInput = z.infer<typeof attributeConfigInputSchema>;
 
 /**
@@ -125,12 +129,9 @@ export type AttributeConfigInput = z.infer<typeof attributeConfigInputSchema>;
  * whole. A reference's target can't change.
  */
 export const attributeConfigPatchSchema = z.object(attributeConfigParts);
-export type AttributeConfigPatch = z.infer<typeof attributeConfigPatchSchema>;
 
 export const ATTRIBUTE_DRIFTS = ["ok", "missing"] as const;
 
-// Options without the input's limits: a sync keeps a column's enum or `CHECK … IN` values as the
-// database has them (a country enum's 250).
 export const storedAttributeConfigSchema = attributeConfigSchema.extend({
   options: z
     .array(z.object({ color: selectOptionColorSchema, label: z.string(), value: z.string() }))
@@ -146,15 +147,15 @@ export const filterVariantSchema = z.enum([
   "multiSelect",
   "none",
 ]);
+
 export type FilterVariant = z.infer<typeof filterVariantSchema>;
 
-/** Decided by the record service's rules (`crm/capabilities.ts`): every client offers them. */
 const attributeCapabilitiesSchema = z.object({
-  /** Null when its column is gone or its type is no longer registered. */
   filterVariant: filterVariantSchema.nullable(),
   sortable: z.boolean(),
   writable: z.object({ create: z.boolean(), update: z.boolean() }),
 });
+
 export type AttributeCapabilities = z.infer<typeof attributeCapabilitiesSchema>;
 
 export const attributeSchema = attributeCapabilitiesSchema.extend({
@@ -178,16 +179,16 @@ export const attributeSchema = attributeCapabilitiesSchema.extend({
   sourceType: z.string(),
   type: z.string(),
 });
+
 export type Attribute = z.infer<typeof attributeSchema>;
 
-export const hasLiveColumn = (attribute: Pick<Attribute, "drift">): boolean =>
-  attribute.drift === "ok";
+export const hasLiveColumn = (attribute: Pick<Attribute, "drift">) => attribute.drift === "ok";
 
 /** A create must give it a value: a create may write it, and its column takes no null and has no default. */
 export const isRequiredOnCreate = (
   column: Pick<Attribute, "hasDefault" | "isNullable">,
   writable: AttributeCapabilities["writable"],
-): boolean => writable.create && !column.isNullable && !column.hasDefault;
+) => writable.create && !column.isNullable && !column.hasDefault;
 
 /**
  * A sync adds a field for every column without one, so a field is deleted only once its column is
@@ -195,22 +196,24 @@ export const isRequiredOnCreate = (
  */
 export const attributeDeleteProblem = (
   attribute: Pick<Attribute, "drift" | "isPrimaryKey" | "label">,
-): string | null => {
+) => {
   if (attribute.isPrimaryKey) {
     return `${attribute.label} is a key column, which is never deleted.`;
   }
+
   switch (attribute.drift) {
     case "ok": {
       return `${attribute.label}'s column is still in its table, so the next sync would add the field back: hide it instead (isHidden).`;
     }
+
     case "missing": {
       return null;
     }
+
     default: {
       return attribute.drift satisfies never;
     }
   }
 };
 
-export const isVisibleAttribute = (attribute: Pick<Attribute, "isHidden">): boolean =>
-  !attribute.isHidden;
+export const isVisibleAttribute = (attribute: Pick<Attribute, "isHidden">) => !attribute.isHidden;

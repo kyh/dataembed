@@ -55,6 +55,7 @@ describe("renderProsePageMarkdown", () => {
       "See **this**, [the terms](/terms), [below](#index) and [mail](mailto:a@b.co).",
       ORIGIN,
     );
+
     assert.ok(
       body.includes(
         `See **this**, [the terms](${ORIGIN}/terms), [below](#index) and [mail](mailto:a@b.co).`,
@@ -74,6 +75,7 @@ describe("renderNotFoundMarkdown", () => {
   test("names the path and points at recovery surfaces", () => {
     const body = renderNotFoundMarkdown("/nope", ORIGIN);
     assert.ok(body.includes(`\`/nope\` does not exist on ${ORIGIN}.`));
+
     for (const path of ["/sitemap.xml", "/llms.txt", "/docs"]) {
       assert.ok(body.includes(`(${ORIGIN}${path})`), path);
     }

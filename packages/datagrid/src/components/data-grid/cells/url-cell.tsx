@@ -15,16 +15,12 @@ const BLOCKED_LINK_MESSAGE = "Not an http or https link";
 
 const parseUrl = (text: string) => {
   const trimmed = text.trim();
+
   return trimmed === "" ? null : trimmed;
 };
 
-/** Pointers without modifier keys or a middle button: a tap on the link opens it. */
 const TAP_POINTER_TYPES = new Set(["pen", "touch"]);
 
-/**
- * Middle-click opens the link (the browser's default on release); it neither starts a cell drag
- * nor moves focus to this cell.
- */
 const onLinkMouseDown = (event: React.MouseEvent<HTMLAnchorElement>) => {
   if (event.button === 1) {
     event.preventDefault();
@@ -52,10 +48,13 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const isOpenShortcut = event.key === "Enter" && (event.ctrlKey || event.metaKey);
+
     if (!isFocused || !isOpenShortcut) {
       return;
     }
+
     event.preventDefault();
+
     if (href) {
       window.open(href, "_blank", "noopener,noreferrer");
     } else if (isBlocked) {
@@ -63,7 +62,6 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
     }
   };
 
-  // The pointer that pressed the link last; its click opens the link when it was a tap.
   const pointerTypeRef = React.useRef<string | null>(null);
 
   const onLinkPointerDown = (event: React.PointerEvent<HTMLAnchorElement>) => {
@@ -74,13 +72,15 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
     const pointerType = pointerTypeRef.current;
     pointerTypeRef.current = null;
     const isTap = pointerType !== null && TAP_POINTER_TYPES.has(pointerType);
+
     if (!(isTap || event.ctrlKey || event.metaKey)) {
-      // A plain click selects the cell (the grid's click handler); it doesn't navigate.
       event.preventDefault();
+
       return;
     }
-    // A tap or Ctrl/Cmd-click opens the link, without toggling the cell in the grid's selection.
+
     event.stopPropagation();
+
     if (isBlocked) {
       event.preventDefault();
       notifyBlocked();
@@ -101,6 +101,7 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
       </DataGridCellWrapper>
     );
   }
+
   return (
     <DataGridCellWrapper<TData> {...props} onKeyDown={onKeyDown}>
       {link ? (

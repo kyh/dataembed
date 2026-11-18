@@ -1,3 +1,4 @@
+/* oxlint-disable landmines-structure/colocated-tests -- it tests the patched postgres driver in patches/, outside src, through testing/pg-proxy */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, afterEach, before, describe, test } from "node:test";
@@ -10,17 +11,14 @@ import type { PgProxy, PgProxyConnection } from "../testing/pg-proxy";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { timed, until } from "../testing/timing";
 
-// The postgres.js patch (`patches/postgres@3.4.9.patch`), through a proxy that breaks connections
-// on cue. Each case runs against our database and a customer's.
 const databases = [
   ["ours", process.env.TEST_POSTGRES_URL],
   ["a customer's", process.env.TEST_DATASOURCE_URL ?? process.env.TEST_POSTGRES_URL],
 ] as const;
+
 const STARTUP = /database\0/u;
-/** The array types fetch, the driver's own first query on a new connection. */
 const TYPES_FETCH = /typarray/u;
 
-/** A name for a test's sessions (`application_name`), so it finds only its own backends. */
 const sessionName = () => `driver-${randomBytes(4).toString("hex")}`;
 
 const lose = (connection: PgProxyConnection | null) => {
@@ -31,15 +29,19 @@ const lose = (connection: PgProxyConnection | null) => {
 
 const unhandledDuring = async (work: () => Promise<void>) => {
   const unhandled: unknown[] = [];
+
   const collect = (cause: unknown) => {
     unhandled.push(cause);
   };
+
   process.on("unhandledRejection", collect);
+
   try {
     await work();
   } finally {
     process.off("unhandledRejection", collect);
   }
+
   return unhandled;
 };
 
@@ -61,6 +63,7 @@ for (const [whose, url = ""] of databases) {
         "SELECT pid, state, query FROM pg_stat_activity WHERE application_name = $1",
         [name],
       );
+
       return rows.map((row) => ({
         pid: Number(row.pid),
         query: String(row.query),
@@ -71,6 +74,7 @@ for (const [whose, url = ""] of databases) {
     const withScratchTable = async (work: (table: string) => Promise<void>) => {
       const table = `driver_${randomBytes(4).toString("hex")}`;
       await direct.unsafe(`CREATE TABLE ${table} (n int NOT NULL)`);
+
       try {
         await work(table);
       } finally {
@@ -80,10 +84,10 @@ for (const [whose, url = ""] of databases) {
 
     const valuesIn = async (table: string) => {
       const rows = await direct.unsafe(`SELECT n FROM ${table} ORDER BY n`);
+
       return rows.map((row) => Number(row.n));
     };
 
-    /** `meanwhile` says whether the callback then returns (the driver would COMMIT) or throws (ROLLBACK). */
     const lostTransaction = async (
       sql: postgres.Sql,
       meanwhile: () => Promise<"commit" | "rollback">,
@@ -99,18 +103,22 @@ for (const [whose, url = ""] of databases) {
         once: true,
       });
       const callback = { done: Promise.resolve<"commit" | "rollback">("commit") };
+
       const ours = await timed(
         sql.begin(async (tx) => {
           await tx.unsafe(`SELECT '${marker}'`);
           lose(seen);
           callback.done = meanwhile();
+
           if ((await callback.done) === "rollback") {
             throw new Error("ours fails");
           }
         }),
       );
+
       await callback.done;
       await sleep(100);
+
       return ours;
     };
 
@@ -131,19 +139,16 @@ for (const [whose, url = ""] of databases) {
     test("H2 a transaction whose backend the server ended leaves nothing for the connection's next query", async () => {
       const name = sessionName();
       const sql = proxied(name);
+
       try {
-        // The server's FATAL (pg_terminate_backend) answers the transaction's statement while it
-        // runs, then it closes the connection.
         const statement = "SELECT pg_sleep(5)";
         const lost = sql.begin((tx) => tx.unsafe(statement));
-        // Expected before the server ends it: its failure may come before the ending returns.
         const failed = assert.rejects(lost);
-        // The statement itself: a new connection's backend is also active during the driver's
-        // startup query, and during BEGIN.
         let pid = 0;
         await until(async () => {
           const running = await backends(name);
           pid = running.find((row) => row.state === "active" && row.query === statement)?.pid ?? 0;
+
           return pid > 0;
         }, "the transaction's statement runs");
         await direct.unsafe("SELECT pg_terminate_backend($1)", [pid]);
@@ -158,10 +163,9 @@ for (const [whose, url = ""] of databases) {
     test("H3a the server ending a connection during its startup query fails the query waiting for it with its error, once; the next query runs on a clean connection", async () => {
       const name = sessionName();
       const sql = proxied(name);
+
       try {
         const unhandled = await unhandledDuring(async () => {
-          // Held longer than anything below takes: the backend waits idle meanwhile, and the
-          // server ends it.
           const held = { at: 0 };
           proxy.addRule({
             action: { kind: "delay", ms: 3000 },
@@ -182,6 +186,7 @@ for (const [whose, url = ""] of databases) {
           const [row] = await sql.unsafe("SELECT 2 AS n");
           assert.equal(row?.n, 2);
         });
+
         assert.deepEqual(unhandled, [], "the startup query's own failure is handled");
       } finally {
         await sql.end({ timeout: 1 });
@@ -190,6 +195,7 @@ for (const [whose, url = ""] of databases) {
 
     test("H3b a connection lost during its startup query fails the query waiting for it, once; the next query runs on a clean connection", async () => {
       const sql = proxied(sessionName());
+
       try {
         const unhandled = await unhandledDuring(async () => {
           proxy.addRule({ action: { kind: "kill" }, match: TYPES_FETCH, once: true });
@@ -197,6 +203,7 @@ for (const [whose, url = ""] of databases) {
           const [row] = await sql.unsafe("SELECT 2 AS n");
           assert.equal(row?.n, 2);
         });
+
         assert.deepEqual(unhandled, [], "the startup query's own failure is handled");
       } finally {
         await sql.end({ timeout: 1 });
@@ -205,7 +212,6 @@ for (const [whose, url = ""] of databases) {
 
     test("H4 a pool ended while a connect it scheduled waits opens no connection", async () => {
       const name = sessionName();
-      // After a failed connect, the next one waits a second.
       const sql = proxied(name, { backoff: () => 1, fetch_types: false });
       const startups = { count: 0 };
       proxy.addRule({
@@ -216,15 +222,13 @@ for (const [whose, url = ""] of databases) {
         },
       });
       proxy.addRule({ action: { kind: "kill" }, match: STARTUP, once: true });
+
       try {
-        // Two queries on a pool of one: the second waits for the connection, whose connect
-        // fails, so the pool schedules another for it; the pool ends before that one runs.
         const first = sql.unsafe("SELECT 1");
         const second = sql.unsafe("SELECT 2");
         await assert.rejects(first);
         await sql.end({ timeout: 0 });
         await assert.rejects(second);
-        // Twice the backoff: a connect still scheduled would have run by now.
         await sleep(2000);
         assert.equal(startups.count, 1, "no connect after the pool ended");
         assert.deepEqual(await backends(name), []);
@@ -235,8 +239,8 @@ for (const [whose, url = ""] of databases) {
 
     test("H5 a query that fails partway through its rows leaves none of them to the connection's next query", async () => {
       const sql = proxied(sessionName());
+
       try {
-        // Two rows arrive before the third fails (division by zero).
         await assert.rejects(
           sql.unsafe(
             "SELECT CASE WHEN i < 3 THEN i ELSE 1 / (i - 3) END AS n FROM generate_series(1, 5) AS i",
@@ -252,12 +256,12 @@ for (const [whose, url = ""] of databases) {
     test("H6 a lost transaction's COMMIT never lands in the transaction its connection runs next", async () => {
       await withScratchTable(async (table) => {
         const sql = proxied(sessionName());
+
         try {
           let other = timed(Promise.resolve("none"));
+
           const ours = await lostTransaction(sql, async () => {
             await sleep(100);
-            // The pool reconnects that same connection for this transaction, which then fails:
-            // our COMMIT, due once our callback returns, must not commit its first step.
             other = timed(
               sql.begin(async (tx) => {
                 await tx.unsafe(`INSERT INTO ${table} VALUES (1)`);
@@ -266,8 +270,10 @@ for (const [whose, url = ""] of databases) {
               }),
             );
             await sleep(400);
+
             return "commit";
           });
+
           const outcome = await other;
           assert.match(String(ours.error), /CONNECTION_CLOSED|CONNECTION_DESTROYED/u);
           assert.match(String(outcome.error), /the other transaction fails/u);
@@ -281,21 +287,22 @@ for (const [whose, url = ""] of databases) {
     test("H7 a lost transaction's ROLLBACK never lands in the transaction its connection runs next", async () => {
       await withScratchTable(async (table) => {
         const sql = proxied(sessionName());
+
         try {
           let other = timed(Promise.resolve("none"));
           await lostTransaction(sql, async () => {
             await sleep(100);
-            // Still open when ours fails and its ROLLBACK would go out: that ROLLBACK would undo
-            // this transaction's first step, and its second would then autocommit alone.
             other = timed(
               sql.begin(async (tx) => {
                 await tx.unsafe(`INSERT INTO ${table} VALUES (1)`);
                 await sleep(1500);
                 await tx.unsafe(`INSERT INTO ${table} VALUES (2)`);
+
                 return "committed";
               }),
             );
             await sleep(400);
+
             return "rollback";
           });
           const outcome = await other;
@@ -309,9 +316,8 @@ for (const [whose, url = ""] of databases) {
     });
 
     test("H8 a query sent between a connection's error and its close fails at once, never waits forever", async () => {
-      // The socket reports the error first and its close a moment later; a caller retrying from
-      // its catch handler gets the dead connection in between.
       const sql = proxied(sessionName());
+
       try {
         await sql.unsafe("SELECT 1");
         const marker = `cut-${randomBytes(4).toString("hex")}`;
@@ -335,8 +341,10 @@ for (const [whose, url = ""] of databases) {
 
     test("H9 a cursor over a query of comments alone ends at once, with no rows", async () => {
       const sql = proxied(sessionName());
+
       try {
         const batches: unknown[] = [];
+
         const ended = await timed(
           Promise.race([
             sql.unsafe("-- nothing").cursor(10, (batch) => {
@@ -345,6 +353,7 @@ for (const [whose, url = ""] of databases) {
             sleep(3000, "still waiting after 3 s"),
           ]),
         );
+
         assert.equal(ended.error, null);
         assert.notEqual(ended.value, "still waiting after 3 s");
         assert.deepEqual(batches, []);

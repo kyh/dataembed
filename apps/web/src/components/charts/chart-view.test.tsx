@@ -1,4 +1,4 @@
-import "@/testing/browser";
+import "@/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -20,18 +20,21 @@ import { ChartView } from "./chart-view";
 
 const WORKSPACE = "acme";
 const NAME = makeAttribute({ label: "Name", slug: "name" });
+
 const CLOSED = makeAttribute({
   filterVariant: "date",
   label: "Closed",
   slug: "closed",
   type: "date",
 });
+
 const AMOUNT = makeAttribute({
   filterVariant: "number",
   label: "Amount",
   slug: "amount",
   type: "currency",
 });
+
 const NOTES = makeAttribute({ filterVariant: "none", label: "Notes", slug: "notes", type: "json" });
 const ATTRIBUTES = [NAME, CLOSED, AMOUNT, NOTES];
 const OBJECT = makeObject();
@@ -63,14 +66,11 @@ const Table = ({ notice }: { notice?: ReactNode }) => <div data-table="">{notice
 
 type Answer = AggregateResult | ORPCError<string, unknown> | null;
 
-/**
- * A query client holding the chart's aggregate (what the view's options read), or its failure, and
- * its object. renderToString only ever mounts, and a mount would read a failed query again.
- */
 const clientWith = (result: Answer) => {
   const client = new QueryClient({
     defaultOptions: { queries: { retryOnMount: false, staleTime: Infinity } },
   });
+
   const input = aggregateRecordsInput.parse({
     filter: QUERY.filter,
     groupBy: [{ attributeId: CLOSED.id, bucket: "quarter" }],
@@ -79,24 +79,29 @@ const clientWith = (result: Answer) => {
     search: QUERY.search,
     timeZone: QUERY.timeZone,
   });
+
   const aggregate = orpc.records.aggregate.queryOptions({
     input: { ...input, workspace: WORKSPACE },
   });
+
   if (result instanceof ORPCError) {
     const query = client.getQueryCache().build(client, aggregate);
     query.setState({ ...query.state, error: result, status: "error" });
   } else if (result) {
     client.setQueryData(aggregate.queryKey, result);
   }
+
   client.setQueryData(
     orpc.objects.get.queryKey({ input: { object: OBJECT.slug, workspace: WORKSPACE } }),
     { attributes: ATTRIBUTES, object: OBJECT, views: [] },
   );
+
   return client;
 };
 
 const render = (options: ChartOptions | null, result: Answer = RESULT) => {
   const client = clientWith(result);
+
   try {
     return renderToString(
       <QueryClientProvider client={client}>
@@ -140,6 +145,7 @@ describe("the chart view", () => {
   test("charts the view's records by its options, and says when it shows only some groups", () => {
     const html = render(OPTIONS);
     assert.ok(!html.includes("data-table"));
+
     for (const picked of [
       "Chart: Line",
       "Group by: Closed",
@@ -149,6 +155,7 @@ describe("the chart view", () => {
     ]) {
       assert.ok(html.includes(picked), picked);
     }
+
     assert.ok(html.includes('<figure aria-label="Sum of Amount by Closed"'));
     assert.ok(html.includes("More groups match than the chart shows."));
   });

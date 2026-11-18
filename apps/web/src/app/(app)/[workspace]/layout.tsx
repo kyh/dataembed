@@ -19,32 +19,31 @@ import { PluginHostProvider } from "@/plugins/plugin-host-provider";
 
 export const metadata: Metadata = { robots: noIndex };
 
-/**
- * Signed out, it frames nothing: a layout can't know its path, so the page below redirects to sign
- * in and back. The shell hydrates from the server's snapshot, once, above the page's own boundary: a
- * client fetch could answer before the page's boundary hydrates, which would then show data the
- * server never rendered. The frame is per request anyway, so it reads the side panel's cookie too:
- * the server docks the panel as it was left.
- */
 const WorkspaceFrame = async ({ children, params, peek }: LayoutProps<"/[workspace]">) => {
   const { workspace } = await params;
   const session = await getSession();
+
   if (!session?.user) {
     return <WorkspaceProvider slug={workspace}>{children}</WorkspaceProvider>;
   }
+
   await requireMember(workspace, workspacePath(workspace));
   const objects = orpc.objects.list.queryOptions({ input: { workspace } });
+
   const [shell] = await Promise.all([
     prefetchLayoutSettled({ surface: "shell", workspace }),
     prefetchSettled(objects),
   ]);
+
   const requestCookies = await cookies();
   const asideOpen = requestCookies.get(ASIDE_COOKIE)?.value === "true";
+
   const snapshot = [
     orpc.workspace.get.queryKey({ input: { workspace } }),
     objects.queryKey,
     ...shell,
   ];
+
   return (
     <WorkspaceProvider slug={workspace}>
       <PageContextProvider>
@@ -70,9 +69,6 @@ const WorkspaceFrame = async ({ children, params, peek }: LayoutProps<"/[workspa
   );
 };
 
-// The gate reads the session and the URL, so the frame streams in behind Suspense; its skeleton
-// prerenders. Each page also gates itself (`requireMember`): a navigation within the workspace
-// renders the page again, not this layout.
 const Layout = (props: LayoutProps<"/[workspace]">) => (
   <Suspense fallback={<AppShellSkeleton />}>
     <WorkspaceFrame {...props} />

@@ -1,4 +1,4 @@
-import "@/testing/browser";
+import "@/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -28,6 +28,7 @@ describe("ReadFallback", () => {
     const missing = renderToString(
       <ReadFallback read={readFailureOf({ kind: "missing", message: "Deal not found" }, ignore)} />,
     );
+
     assert.ok(missing.startsWith("<span"));
     assert.ok(missing.includes("Deal not found"));
     assert.ok(!missing.includes("Try again"));
@@ -35,6 +36,7 @@ describe("ReadFallback", () => {
     const transient = renderToString(
       <ReadFallback read={readFailureOf({ kind: "transient", message: "Timed out" }, ignore)} />,
     );
+
     assert.ok(transient.includes("Timed out"));
     assert.ok(transient.includes(">Try again</button>"));
   });
@@ -80,10 +82,12 @@ describe("PageFailure", () => {
         title: "Something went wrong",
       },
     ] satisfies readonly { failure: Failure; message: string; retry: boolean; title: string }[];
+
     for (const { failure, message, retry, title } of pages) {
       const html = renderToString(
         <PageFailure back={BACK} read={readFailureOf(failure, ignore)} withHeader={false} />,
       );
+
       assert.ok(html.includes(`>${title}</p>`), failure.kind);
       assert.ok(html.includes(`>${message}</p>`), failure.kind);
       assert.equal(html.includes(">Try again</button>"), retry, failure.kind);

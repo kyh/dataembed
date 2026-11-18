@@ -27,6 +27,7 @@ export const settledUntil = async (
   if (done()) {
     return;
   }
+
   assert.ok(Date.now() < deadline, `not settled after ${UNTIL_TIMEOUT_MS} ms`);
   await settled();
   await settledUntil(done, deadline);
@@ -71,5 +72,6 @@ export const mount = async (ui: ReactNode) => {
   const root = createRoot(container);
   const render = (next: ReactNode) => settled(() => root.render(next));
   await render(ui);
+
   return { container, render, unmount: () => settled(() => root.unmount()) };
 };

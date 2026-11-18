@@ -51,10 +51,8 @@ import { ObjectFlags } from "./object-flags";
 import { ObjectVisibilitySwitch } from "./object-visibility-switch";
 import { RecordKeyForm } from "./record-key-form";
 
-/** Types whose value can name a record (the label field). */
 const LABEL_TYPES = new Set(["text", "email", "url", "phone", "number"]);
 
-/** A record-name choice; a hidden field (still the name) says so. */
 const candidateLabel = (attribute: Attribute) =>
   attribute.isHidden ? `${attribute.label} (hidden)` : attribute.label;
 
@@ -63,33 +61,28 @@ const singularName = contractRule(updateObjectInput.shape.labelSingular, "Enter 
 
 interface ObjectDraft {
   description: string;
-  /** The stored icon may be one objects can no longer pick: shown, sent only once another is picked. */
   icon: string;
   labelAttributeId: string | null;
   plural: string;
   singular: string;
 }
 
-const draftOf = (object: CrmObject): ObjectDraft => ({
-  description: object.description ?? "",
-  icon: object.icon,
-  labelAttributeId: object.labelAttributeId,
-  plural: object.labelPlural,
-  singular: object.labelSingular,
-});
+const draftOf = (object: CrmObject) =>
+  ({
+    description: object.description ?? "",
+    icon: object.icon,
+    labelAttributeId: object.labelAttributeId,
+    plural: object.labelPlural,
+    singular: object.labelSingular,
+  }) satisfies ObjectDraft;
 
-/**
- * The form's own fields as stored. It is keyed by them: it starts over when one changes (a save,
- * an undo, another person's edit) and keeps its edits through anything else read again (the
- * switch beside it, a table sync).
- */
 const draftKeyOf = (object: CrmObject) => JSON.stringify(draftOf(object));
 
-/** Only what the draft changes is sent: a save never writes back a value the form merely showed. */
 const changesOf = (draft: ObjectDraft, object: CrmObject) => {
   const description = draft.description.trim() === "" ? null : draft.description.trim();
   const plural = draft.plural.trim();
   const singular = draft.singular.trim();
+
   return {
     description: description === object.description ? undefined : description,
     icon: draft.icon === object.icon ? undefined : objectIconSchema.safeParse(draft.icon).data,
@@ -106,11 +99,9 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
   const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
   const router = useRouter();
   const offerUndo = useUndo();
-  // Pending until the page reads the saved object, which starts the form over on it.
+
   const update = useMutation(
     orpc.objects.update.mutationOptions({
-      // A name another tab or an agent took after the page read the names: once its
-      // `invalidates` lands, the form says so next to the name. Any other failure is a toast.
       meta: { errorToast: false },
       onError: (error) => {
         if (refusalReasonOf(error) !== "name-taken") {
@@ -119,19 +110,20 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
       },
       onSuccess: ({ activityIds, object: saved }) => {
         offerUndo("Object saved", activityIds);
+
         if (saved.slug !== object.slug) {
           router.replace(objectSettingsHref(workspace, saved.slug));
         }
       },
     }),
   );
+
   const form = useAppForm({
     defaultValues: draftOf(object),
     onSubmit: ({ formApi, value }) => {
       update.mutate(
         { ...changesOf(value, object), object: object.id, workspace },
         {
-          // What was stored, should the page not read it back: the form then still shows it.
           onSuccess: ({ object: saved }) => {
             formApi.reset(draftOf(saved), { keepDefaultValues: true });
           },
@@ -139,8 +131,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
       );
     },
   });
-  // The current record-name field always stays listed (marked when hidden), so the select never
-  // falls back to showing its raw id.
+
   const labelCandidates = attributes
     .filter(
       (attribute) =>
@@ -148,9 +139,9 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
         (!attribute.isHidden || attribute.id === object.labelAttributeId),
     )
     .map((attribute) => ({ label: candidateLabel(attribute), value: attribute.id }));
-  // Object names can't repeat in a workspace (whatever their case): said before the server does,
-  // and again once a refused save has read the name that took it.
+
   const plural = useStore(form.store, (state) => state.values.plural);
+
   const taken = objects.data?.objects.find(
     (other) => other.id !== object.id && nameKey(other.labelPlural) === nameKey(plural),
   );
@@ -168,6 +159,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
           <form.Field name="plural" validators={{ onChange: pluralName }}>
             {(field) => {
               const isInvalid = taken !== undefined || showsError(field.state.meta);
+
               return (
                 <Field data-invalid={isInvalid}>
                   <FieldLabel htmlFor={`${id}-plural`}>Name (plural)</FieldLabel>
@@ -246,6 +238,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
 
 const VisibilityForm = ({ object }: { object: CrmObject }) => {
   const id = useId();
+
   return (
     <Field orientation="horizontal" className="rounded-lg border p-4">
       <ObjectVisibilitySwitch id={id} object={object} />
@@ -259,9 +252,9 @@ const VisibilityForm = ({ object }: { object: CrmObject }) => {
   );
 };
 
-/** A field's type as its plugin names it; the stored id for a type this build lacks. */
 const FieldTypeName = ({ type }: { type: string }) => {
   const declaration = appRegistry.fieldType(type)?.declaration;
+
   return (
     <span className="flex items-center gap-1.5 text-muted-foreground">
       <Icon name={declaration?.icon} className="size-3.5" />
@@ -275,8 +268,10 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
   const [editing, setEditing] = useState<Attribute | null>(null);
   const reorder = useMutation(orpc.attributes.reorder.mutationOptions());
   const stored = attributes.toSorted((a, b) => a.position - b.position);
+
   const ordered =
     reorder.isPending && reorder.variables ? inOrder(stored, reorder.variables.attributes) : stored;
+
   const ids = ordered.map((attribute) => attribute.id);
 
   return (
@@ -370,13 +365,16 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
 
 export const ObjectSettings = ({ slug }: { slug: string }) => {
   const workspace = useWorkspaceSlug();
+
   const schema = useSuspenseQuery(
     orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
   );
+
   const mayDeleteFields = useMayCall(["attributes", "delete"]);
   const maySetKey = useMayCall(["objects", "setKey"]);
   const mayHide = useMayCall(["objects", "update"]);
   const { attributes, object } = schema.data;
+
   return (
     <SettingsSection
       title={

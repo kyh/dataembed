@@ -7,7 +7,7 @@ import {
   settled,
   settledUntil,
   typeInto,
-} from "@/testing/client-render";
+} from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -38,24 +38,28 @@ const SENT: SentInvitation = {
 const emailInput = () => {
   const input = document.body.querySelector('[role="dialog"] input[type="email"]');
   assert.ok(input instanceof HTMLInputElement);
+
   return input;
 };
 
-/** Opened by a button, as Members opens it, recording each change the dialog asks for. */
 const mountInvite = async (t: TestContext, answer: () => Promise<Response>) => {
   const sent: string[] = [];
   const openChanges: boolean[] = [];
   t.mock.method(globalThis, "fetch", (url: string) => {
     sent.push(url);
+
     return answer();
   });
+
   const client = new QueryClient({
     defaultOptions: {
       mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
     },
   });
+
   const Members = () => {
     const [open, setOpen] = useState(true);
+
     return (
       <>
         <button type="button" onClick={() => setOpen(true)}>
@@ -72,6 +76,7 @@ const mountInvite = async (t: TestContext, answer: () => Promise<Response>) => {
       </>
     );
   };
+
   const page = await mount(
     <QueryClientProvider client={client}>
       <WorkspaceSlug value={WORKSPACE}>
@@ -79,11 +84,13 @@ const mountInvite = async (t: TestContext, answer: () => Promise<Response>) => {
       </WorkspaceSlug>
     </QueryClientProvider>,
   );
+
   t.after(async () => {
     await page.unmount();
     client.clear();
   });
   await settledUntil(() => dialogTitle() === "Invite people");
+
   return { openChanges, page, sent };
 };
 

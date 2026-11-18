@@ -34,6 +34,7 @@ describe("record ids", () => {
       ['a"b', "c\\d", "é,🔑"],
       ["[", "]"],
     ];
+
     for (const parts of cases) {
       assert.deepEqual(decodeRecordId(encodeRecordId(parts), parts.length), parts);
     }
@@ -54,6 +55,7 @@ describe("record ids", () => {
     ] as const) {
       assert.throws(() => decodeRecordId(id, count), VALIDATION_ERROR);
     }
+
     assert.throws(() => decodeRecordId("1", 0), VALIDATION_ERROR);
     assert.throws(() => decodeRecordId("x".repeat(MAX_RECORD_ID_LENGTH + 1), 1), VALIDATION_ERROR);
   });
@@ -61,7 +63,6 @@ describe("record ids", () => {
   test("records are written under ids of at most 2048 UTF-8 bytes", () => {
     assert.equal(isWritableRecordId("x".repeat(2048)), true);
     assert.equal(isWritableRecordId("x".repeat(2049)), false);
-    // Bytes, not characters: 1024 two-byte letters fit, 1025 don't.
     assert.equal(isWritableRecordId("é".repeat(1024)), true);
     assert.equal(isWritableRecordId("é".repeat(1025)), false);
     assert.throws(() => assertWritableRecordId("🔑".repeat(513)), VALIDATION_ERROR);

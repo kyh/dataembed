@@ -12,27 +12,25 @@ export const createMoveFocus = () => {
     if (following?.id !== id) {
       return null;
     }
+
     const taken = following;
     following = null;
+
     return taken;
   };
 
   return {
-    /** `instead` is asked for what takes focus if the thing isn't shown where it went. */
     follow: (id: string, instead?: () => Focusable | undefined) => {
       following = { id, instead };
     },
-    /** A thing's menu mounted: the followed one's takes focus, once. */
     mounted: (id: string, menu: Focusable | null) => {
       if (take(id)) {
         menu?.focus();
       }
     },
-    /** The thing went where it isn't shown: focus goes where its follow said instead. */
     notShown: (id: string) => {
       take(id)?.instead?.()?.focus();
     },
-    /** What the move mounts has mounted: a thing still followed mounted nowhere, so no more. */
     settled: () => {
       following = null;
     },

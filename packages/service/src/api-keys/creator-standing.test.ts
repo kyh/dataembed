@@ -14,7 +14,7 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
 import { asPerson, removePeople, signUp } from "../testing/people";
 import { routerClientFor } from "../testing/router-client";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools } from "../testing/workspace.fixture";
 import { resolveWorkspace } from "../workspace/resolve-workspace";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { apiKeyPrincipalById } from "./api-key-auth";
@@ -24,6 +24,7 @@ const principalOf = async (token: string) => {
   const context = await createORPCContext({
     headers: new Headers({ authorization: `Bearer ${token}` }),
   });
+
   return context.principal;
 };
 
@@ -34,6 +35,7 @@ const clientOf = async (token: string) => routerClientFor(await principalOf(toke
 
 const resolved = async (token: string, slug: string) => {
   const workspace = await asKey(token, slug);
+
   return { organizationId: workspace.organizationId, role: workspace.role };
 };
 
@@ -49,19 +51,21 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
       role,
       workspace: owner.slug,
     });
+
     await asPerson(bob).workspace.acceptInvitation({ id: invitation.id });
   };
 
   const bobsKey = async (name: string, scope: Scope = "admin") => {
     const bobAdmin = sessionWorkspace({ id: bob.id, name: "Bob" }, organizationId, "admin");
+
     return await createApiKey(bobAdmin, { name, scope });
   };
 
-  /** As the workspace's owner lists it. */
   const listedAs = async (id: string) => {
     const owners = sessionWorkspace({ id: owner.id, name: "Owner" }, organizationId, "owner");
     const listed = await listApiKeys(owners);
     const found = listed.find((key) => key.id === id);
+
     return found?.status === "dead" ? `${found.status}/${found.reason}` : found?.status;
   };
 
@@ -82,7 +86,6 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     const { apiKey: created, token } = await bobsKey("Bob's schema key");
     const asAdmin = await resolved(token, owner.slug);
     assert.equal(asAdmin.role, "admin");
-    // An admin's write key does no admin work.
     const writeKey = await bobsKey("Bob's write key", "write");
     const writer = await clientOf(writeKey.token);
     await assert.rejects(writer.dataSources.sync({ dataSource: "Sales", workspace: owner.slug }), {
@@ -119,7 +122,6 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
       message: "This API key has been revoked.",
     });
 
-    // A key leaving missed stays dead once Bob is back: a new membership. Nothing writes it.
     await db
       .update(apiKeyIssuer)
       .set({ revokedAt: null })

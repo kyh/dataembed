@@ -1,4 +1,3 @@
-// First: the secret box needs a key and the Sales sample is on localhost (see test-env).
 import "@repo/service/testing/test-env";
 
 import assert from "node:assert/strict";
@@ -10,14 +9,9 @@ import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
 
-/**
- * `/api/v1` with workspace API keys, against a real database: a key reads and writes within its
- * scope, is refused beyond it, and every operation the spec marks for people refuses it.
- * The app's test script points POSTGRES_URL at a placeholder, so this suite swaps in
- * TEST_POSTGRES_URL before the database client loads (hence the dynamic imports).
- */
 const databaseUrl = process.env.TEST_POSTGRES_URL;
 const skip = databaseUrl ? false : "TEST_POSTGRES_URL is unset";
+
 if (databaseUrl) {
   process.env.POSTGRES_URL = databaseUrl;
 }
@@ -29,12 +23,11 @@ const errorSchema = z.object({ code: z.string(), message: z.string() });
 describe("REST endpoint with a workspace API key", { skip }, async () => {
   const route = await import("./route");
   const { createApiKey, revokeApiKey } = await import("@repo/service/api-keys/api-keys");
-  const fixtures = await import("@repo/service/testing/workspace-fixture");
+  const fixtures = await import("@repo/service/testing/workspace.fixture");
   const { generateOpenAPISpec } = await import("@/orpc/openapi-spec");
 
   let fixture: Awaited<ReturnType<typeof fixtures.createTestWorkspace>>;
 
-  /** A REST call with this key, its body naming the key's workspace. */
   const post = (path: string, token: string, body: JsonObject = {}) =>
     route.POST(
       new NextRequest(`${base}${path}`, {
@@ -46,6 +39,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
 
   const keyWith = async (scope: Scope) => {
     const { token } = await createApiKey(fixture.workspace, { name: "Sync script", scope });
+
     return token;
   };
 
@@ -63,33 +57,43 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     const token = await keyWith("write");
     const listed = await post("/records/list", token, { limit: 10, object: "companies" });
     assert.equal(listed.status, 200);
+
     const page = z
       .object({ rows: z.array(z.object({ id: z.string() })) })
       .parse(await listed.json());
+
     assert.equal(page.rows.length, 10);
 
     const described = await post("/objects/get", token, { object: "companies" });
+
     const schema = z
       .object({ attributes: z.array(z.object({ id: z.string(), slug: z.string() })) })
       .parse(await described.json());
+
     const nameId = schema.attributes.find((attribute) => attribute.slug === "name")?.id ?? "";
+
     const created = await post("/records/create", token, {
       object: "companies",
       records: [{ values: { [nameId]: "Hooli" } }, { values: { name: "Pied Piper" } }],
     });
+
     assert.equal(created.status, 200);
+
     const { records } = z
       .object({ records: z.array(z.object({ id: z.string() })) })
       .parse(await created.json());
+
     assert.equal(records.length, 2);
   });
 
   test("refuses operations beyond the key's scope", async () => {
     const token = await keyWith("read");
+
     const refused = await post("/records/create", token, {
       object: "companies",
       records: [{ values: {} }],
     });
+
     assert.equal(refused.status, 403);
     assert.equal(
       errorSchema.parse(await refused.json()).message,
@@ -100,17 +104,22 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
   test("every operation the spec marks for people refuses even an admin key", async () => {
     const token = await keyWith("admin");
     const spec = await generateOpenAPISpec();
+
     const operations = Object.entries(spec.paths ?? {}).map(([path, item]) => ({
       access: z
         .object({ callers: z.enum(["agents", "anyone", "people"]) })
         .parse(item?.post?.["x-dataembed-access"]),
       path,
     }));
+
     const people = operations.filter(({ access }) => access.callers === "people");
+
     const excluded = new Map(
       excludedOperations().map((operation) => [`/${operation.path.join("/")}`, operation]),
     );
+
     assert.deepEqual(new Set(people.map(({ path }) => path)), new Set(excluded.keys()));
+
     for (const { path } of people) {
       const response = await post(path, token);
       assert.equal(response.status, 403, path);
@@ -119,14 +128,14 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
         message: excluded.get(path)?.access.reason,
       });
     }
-    // The rest let the key past access (to input validation, a result, or an irreversible change
-    // held for approval). Empty bodies: no operation runs, beyond reads, a test of the
-    // (unconfigured) model and the sample database (the workspace's, where the server has one).
+
     for (const { path } of operations.filter(({ access }) => access.callers !== "people")) {
       const response = await post(path, token);
+
       const held =
         response.status === 403 &&
         errorSchema.parse(await response.json()).code === PENDING_APPROVAL;
+
       assert.ok(held || ![401, 403].includes(response.status), `${path} refused the key`);
     }
   });
@@ -136,6 +145,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
       name: "Old script",
       scope: "read",
     });
+
     await revokeApiKey(fixture.workspace, apiKey.id);
     const response = await post("/records/list", token, { object: "companies" });
     assert.equal(response.status, 401);
@@ -151,10 +161,12 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     const { db } = await import("@repo/db/drizzle-client");
     const { rateLimit } = await import("@repo/db/drizzle-schema-auth");
     const { credentialLimitKey, RATE_LIMITS } = await import("@repo/service/rate-limit");
+
     const { apiKey, token } = await createApiKey(fixture.workspace, {
       name: "Busy script",
       scope: "read",
     });
+
     const key = credentialLimitKey(apiKey.id);
     await db.insert(rateLimit).values({
       count: RATE_LIMITS.credential.max,
@@ -162,6 +174,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
       key,
       lastRequest: Date.now(),
     });
+
     try {
       const limited = await post("/records/list", token, { object: "companies" });
       assert.equal(limited.status, 429);

@@ -7,7 +7,6 @@ import { Maximize2Icon } from "lucide-react";
 import { buttonVariants } from "@repo/ui/components/button";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 
-// It mounts open, which Base UI doesn't animate: `starting:` slides it in as it's added.
 const SHEET_CLASS =
   "gap-0 p-0 starting:opacity-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl data-[side=right]:starting:translate-x-[2.5rem]";
 
@@ -17,6 +16,7 @@ const SHEET_CLASS =
  */
 export const RecordPeekSheet = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
+
   return (
     <Sheet open onOpenChange={() => router.back()}>
       <SheetContent side="right" className={SHEET_CLASS}>

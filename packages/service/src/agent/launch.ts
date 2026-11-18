@@ -1,5 +1,3 @@
-// Every session starts one way: its row, then its eve session with its first message. A failure
-// retires the row, so nothing half-started is listed or left running.
 import type { AgentSessionPrincipal } from "@repo/contract/agent/agent-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { db } from "@repo/db/drizzle-client";
@@ -49,16 +47,21 @@ export const launchSession = async (
 ) => {
   const { organizationId } = workspace;
   const pluginOff = await sessionPluginOff(organizationId, values.kind);
+
   if (pluginOff !== null) {
     throw preconditionFailed(pluginOff);
   }
+
   const [row] = await db
     .insert(agentSession)
     .values({ ...values, organizationId, principal, userId: principal.userId })
     .returning();
+
   if (!row) {
     throw new Error("The agent session wasn't created.");
   }
+
   const { deliveryId, sessionId } = await createEveSession(runtime, row, message, pageContext);
+
   return { deliveryId, row: await markStarted(runtime, row, sessionId) };
 };

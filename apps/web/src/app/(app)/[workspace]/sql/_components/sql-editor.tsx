@@ -4,7 +4,6 @@ import { useImperativeHandle, useMemo, useRef } from "react";
 import type { Ref } from "react";
 import { useStableCallback } from "@base-ui/utils/useStableCallback";
 import { PostgreSQL, sql } from "@codemirror/lang-sql";
-import type { SQLNamespace } from "@codemirror/lang-sql";
 import CodeMirror, { EditorView, keymap, oneDark, Prec } from "@uiw/react-codemirror";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { useTheme } from "next-themes";
@@ -16,7 +15,6 @@ export interface SqlEditorHandle {
   pointAt: (offset: number) => void;
 }
 
-/** The box around the editor is the console's: it fills it, with the box's colours and type. */
 const surface = (dark: boolean) =>
   EditorView.theme(
     {
@@ -33,14 +31,12 @@ const surface = (dark: boolean) =>
     { dark },
   );
 
-// Before One Dark: of two themes, the one given first wins.
 const LIGHT = surface(false);
 const DARK = [surface(true), oneDark];
 
-/** lang-sql reads a dot in a name as a step into a schema or table, unless escaped. */
 const segment = (name: string) => name.replaceAll(".", String.raw`\.`);
 
-const namespaceOf = (tables: SourceTables["tables"]): SQLNamespace =>
+const namespaceOf = (tables: SourceTables["tables"]) =>
   Object.fromEntries(
     [...Map.groupBy(tables, (table) => table.schema)].map(([schema, inSchema]) => [
       segment(schema),
@@ -79,9 +75,11 @@ export const SqlEditor = ({
     () => ({
       pointAt: (offset) => {
         const view = editor.current?.view;
+
         if (!view) {
           return;
         }
+
         const end = view.state.doc.length;
         const anchor = Math.min(offset, end);
         view.dispatch({
@@ -108,6 +106,7 @@ export const SqlEditor = ({
             key: "Mod-Enter",
             run: () => {
               run();
+
               return true;
             },
           },

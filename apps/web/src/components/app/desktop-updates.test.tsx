@@ -1,4 +1,4 @@
-import { buttonNamed, click, mount, settled, settledUntil } from "@/testing/client-render";
+import { buttonNamed, click, mount, settled, settledUntil } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -15,22 +15,23 @@ const AVAILABLE: DesktopUpdateState = { status: "available", version: "1.2.0" };
 
 type Answer = (command: string) => DesktopUpdateState | Promise<DesktopUpdateState>;
 
-/**
- * Opens a page with the updates on it, in the Mac app or a browser tab. Tauri's own fake stands in
- * for the app: it answers each command and carries events.
- */
 const openPage = async (t: TestContext, where: "app" | "tab", answer: Answer) => {
   const sent: string[] = [];
+  // oxlint-disable-next-line landmines-testing/no-test-doubles -- the Mac app's IPC exists only inside its native shell; Tauri's own mocks stand in for it here
   mockIPC(
     (command) => {
       sent.push(command);
+
       return answer(command);
     },
     { shouldMockEvents: where === "app" },
   );
+
   if (where === "app") {
+    // oxlint-disable-next-line landmines-testing/no-test-doubles -- isTauri is set by the native shell, which a test page has none of
     Object.assign(globalThis, { isTauri: true });
   }
+
   const toaster = await mount(<Toaster />);
   const updates = await mount(<DesktopUpdates />);
   t.after(async () => {
@@ -38,9 +39,10 @@ const openPage = async (t: TestContext, where: "app" | "tab", answer: Answer) =>
     toast.dismiss();
     await toaster.unmount();
     clearMocks();
+    // oxlint-disable-next-line landmines-testing/no-test-doubles -- undoes the stand-in for the native shell's isTauri flag
     Reflect.deleteProperty(globalThis, "isTauri");
   });
-  // Strings and booleans only: a failed assertion on a DOM node prints the whole window.
+
   return {
     offered: (label: string) => buttonNamed(label, toaster.container),
     offers: (label: string) => buttonNamed(label, toaster.container) !== undefined,
@@ -53,7 +55,6 @@ const openPage = async (t: TestContext, where: "app" | "tab", answer: Answer) =>
   };
 };
 
-/** A frame as the app emits it, malformed ones included. */
 const report = (state: Record<string, string | number>) =>
   settled(() => {
     void emit("update-state", state);
@@ -69,6 +70,7 @@ describe("the Mac app's updates", () => {
 
   test("one toast follows the app's reports, each action sending its command", async (t) => {
     const download = Promise.withResolvers<DesktopUpdateState>();
+
     const page = await openPage(t, "app", (command) =>
       command === "download_update" ? download.promise : AVAILABLE,
     );

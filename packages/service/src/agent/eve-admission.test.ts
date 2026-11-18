@@ -11,8 +11,8 @@ import { member } from "@repo/db/drizzle-schema-auth";
 
 import { createAgentSession } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
-import type { TestWorkspace } from "../testing/workspace-fixture";
-import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
+import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import type { EveRequest } from "./eve-admission";
 import { admitEveRequest } from "./eve-admission";
 import type { EveTokenSubject } from "./eve-token";
@@ -33,6 +33,7 @@ const admitted = async (eveRequest: EveRequest) => {
 const refusal = async (eveRequest: EveRequest) => {
   const admission = await admitEveRequest(eveRequest);
   assert.ok(!admission.ok, `${eveRequest.method} ${eveRequest.pathname} was admitted`);
+
   return admission.status;
 };
 
@@ -65,6 +66,7 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
       pathname: "/eve/v1/session",
       token: await mintEveToken(creating),
     });
+
     assert.deepEqual(admission, {
       ok: true,
       principal: {
@@ -84,6 +86,7 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
 
   test("a session token sends to, streams, compacts, cancels and ends only its session", async () => {
     const sessionToken = await mintEveToken(acting);
+
     for (const [method, pathname] of [
       ["POST", session()],
       ["POST", session("/")],
@@ -94,6 +97,7 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
     ] as const) {
       await admitted(request(method, pathname, sessionToken));
     }
+
     for (const [method, pathname] of [
       ["POST", "/eve/v1/session/wrun_B"],
       ["GET", session()],
@@ -111,6 +115,7 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
     context.mock.timers.enable({ apis: ["Date"], now: longAgo });
     const expired = await mintEveToken(acting);
     context.mock.timers.reset();
+
     for (const presented of [null, "", "not-a-token", expired]) {
       assert.equal(await refusal(request("POST", session(), presented)), 401);
     }
@@ -119,6 +124,7 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
   test("a creation token opens no session, and creates only its own numbered one", async () => {
     const creationToken = await mintEveToken(creating);
     assert.equal(await refusal(request("POST", session(), creationToken)), 403);
+
     for (const operationId of [
       null,
       randomUUID(),
@@ -145,17 +151,20 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
 
   test("a removed member's session can't act but still stops", async () => {
     const removed = await addMember(fixture.organizationId, "member", "Removed");
+
     const subject = {
       ...acting,
       agentSessionId: await createAgentSession(fixture.organizationId, removed),
       userId: removed,
     };
+
     await db
       .delete(member)
       .where(and(eq(member.organizationId, fixture.organizationId), eq(member.userId, removed)));
     const removedToken = await mintEveToken(subject);
     assert.equal(await refusal(request("POST", session(), removedToken)), 403);
     assert.equal(await refusal(request("GET", session("/stream"), removedToken)), 403);
+
     for (const action of ["/cancel", "/end"]) {
       await admitted(request("POST", session(action), removedToken));
     }
@@ -166,6 +175,7 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
       ...acting,
       agentSessionId: await createAgentSession(fixture.organizationId, fixture.userId),
     };
+
     await db
       .update(agentSession)
       .set({ deletedAt: new Date() })

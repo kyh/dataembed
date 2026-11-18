@@ -10,11 +10,10 @@ import type { ObjectsOptions } from "./manifest";
 import { SectionLabel } from "./section-label";
 import { visibleObjects } from "./visible-objects";
 
-// It renders inside the layout's snapshot of `objects.list` and `workspace.get`, so the server
-// renders it as the hydrated sidebar does.
 export const ObjectsSection = ({ options }: PanelProps<"shell.sidebar", ObjectsOptions>) => {
   const { slug } = useHost();
   const objects = useObjects();
+
   return (
     <div className="flex flex-col gap-px">
       <SectionLabel>Objects</SectionLabel>

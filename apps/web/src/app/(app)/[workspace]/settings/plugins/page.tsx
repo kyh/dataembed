@@ -14,6 +14,7 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/plugins">) => {
   const { workspace } = await params;
   await requireMember(workspace, settingsHref(workspace, "plugins"));
   prefetch(orpc.plugins.list.queryOptions({ input: { workspace } }));
+
   return (
     <HydrateClient>
       <PluginList />

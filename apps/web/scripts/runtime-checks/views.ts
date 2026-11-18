@@ -1,4 +1,3 @@
-/** Views: the board, group-by, the board plugin's switch, a new view and view order. */
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
@@ -29,16 +28,13 @@ import {
 
 const EVERY_COLUMN = { height: 800, width: 2300 };
 const KEY_LANDS_MS = 2000;
-/** Enough for a page without the board's code to hydrate as far as it can. */
 const HYDRATES_MS = 500;
 
 const CHUNKS = "**/_next/static/chunks/**";
-/** Text only the board's code has, which finds its chunk in a build and in `next dev`. */
 const BOARD_CODE = "Hide empty columns";
 
 const GLOBEX = "Globex pilot";
 const ACME = "Acme annual plan";
-/** The sample's first three deals' fixed ids: one each of qualified, proposal and won. */
 const FIRST_DEALS = [1, 2, 3].map((n) => `30000000-0000-4000-8000-00000000000${n}`);
 
 const tabsOf = (page: Page, plural = "Deals") =>
@@ -46,6 +42,7 @@ const tabsOf = (page: Page, plural = "Deals") =>
 
 const tabNames = async (page: Page, plural = "Deals") => {
   const tabs = await tabsOf(page, plural).allInnerTexts();
+
   return tabs.map((tab) => tab.trim());
 };
 
@@ -54,7 +51,6 @@ const openTab = async (page: Page, name: string) => {
   await settled(page);
 };
 
-/** A board's column, as its cards' list: its accessible name starts with the column's label. */
 const column = (page: Page, label: string) =>
   page.getByRole("list", { name: new RegExp(`^${label}, `, "u") });
 
@@ -68,12 +64,12 @@ export const viewSaved = async (page: Page, steps: () => Promise<void>) => {
   const saved = page.waitForResponse(
     (response) => response.url().endsWith("/api/orpc/views/update") && response.ok(),
   );
+
   await steps();
   await saved;
   await settled(page);
 };
 
-/** The tabs are the view type's `Header`: the server's HTML must stay until board code loads. */
 const reloadWithBoardCodeHeld = async (page: Page) => {
   const tabs = await tabNames(page);
   const answer = Promise.withResolvers<null>();
@@ -81,12 +77,15 @@ const reloadWithBoardCodeHeld = async (page: Page) => {
   await page.route(CHUNKS, async (route) => {
     const response = await route.fetch();
     const body = await response.text();
+
     if (body.includes(BOARD_CODE)) {
       asked = true;
       await answer.promise;
     }
+
     await route.fulfill({ body, response });
   });
+
   try {
     await page.reload({ waitUntil: "commit" });
     await eventually(() => Promise.resolve(assert.ok(asked, "the page asks for the board's code")));
@@ -96,10 +95,9 @@ const reloadWithBoardCodeHeld = async (page: Page) => {
     assert.ok(await column(page, "Won").isVisible(), "and so does the server's board");
   } finally {
     answer.resolve(null);
-    // The route's end sends on what it holds and refuses a later `fulfill`: a throw no check would
-    // catch. `wait` can't prevent it, as the first handler to finish ends the route for the others.
     await page.unrouteAll({ behavior: "ignoreErrors" });
   }
+
   await shown(card(page, GLOBEX));
   await settled(page);
 };
@@ -108,7 +106,6 @@ export const board: Check = {
   id: 4,
   run: async (run) => {
     const { slug } = await ownWorkspace(run, "Board");
-    // The board of 3 deals alone, so a column empties when its card moves on.
     await api(run.owner).views.update({
       config: {
         filter: {
@@ -132,7 +129,6 @@ export const board: Check = {
       "the board shows the 3 deals",
     );
 
-    // Wide enough for every column: a drag near the edge scrolls the board under the pointer.
     await page.setViewportSize(EVERY_COLUMN);
     await drag(page, card(page, GLOBEX), column(page, "Won"));
     await shown(card(column(page, "Won"), GLOBEX));
@@ -155,7 +151,6 @@ export const board: Check = {
     await page.keyboard.press("Space");
     const announced = page.locator('[id^="DndLiveRegion"]');
     await shown(announced.filter({ hasText: ACME }));
-    // dnd-kit listens for keys a timer after the drag starts, and a busy page runs input first.
     await eventually(async () => {
       await page.keyboard.press("ArrowRight");
       const over = announced.filter({ hasText: `${ACME} is over Won` });
@@ -196,9 +191,11 @@ export const board: Check = {
       await gone(column(page, "Qualified"));
     });
     await page.getByRole("link", { exact: true, name: ACME }).click();
+
     const saved = page.waitForResponse(
       (response) => response.url().endsWith("/api/orpc/records/update") && response.ok(),
     );
+
     await stageOf(peek).getByRole("button").click();
     await page.getByRole("menuitemradio", { exact: true, name: "Qualified" }).click();
     await saved;
@@ -339,7 +336,6 @@ const VIEW_SAVES = "**/api/orpc/views/update";
 const rowHeightIs = (page: Page, height: string) =>
   eventually(async () => {
     const trigger = await rowHeightOf(page).textContent();
-    // Its text ends in the select's caret.
     assert.match(trigger ?? "", new RegExp(`^${height}\\W*$`, "u"), "the row height");
   });
 
@@ -400,7 +396,6 @@ export const viewLayers: Check = {
     await rowHeightIs(member.page, "Medium");
     await absent(justMe(member.page));
 
-    // Aborted, not offline: TanStack pauses a mutation offline instead of failing it.
     await member.page.route(VIEW_SAVES, (route) => route.abort());
     await chooseRowHeight(member.page, "Tall");
     await shown(notSaved(member.page));
@@ -492,7 +487,6 @@ export const newViewAndOrder: Check = {
       "for others",
     );
 
-    // A member's reload while a tab is being dragged and dropped reads the list mid-write.
     await tabsOf(page).filter({ hasText: "All deals" }).hover();
     const reloading = reload(member.page);
     await drag(

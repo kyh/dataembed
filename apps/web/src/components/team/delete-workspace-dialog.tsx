@@ -45,10 +45,9 @@ export const DeleteWorkspaceDialog = ({
 }: DeleteWorkspaceDialogProps) => {
   const slug = useWorkspaceSlug();
   const router = useRouter();
+
   const remove = useMutation(
     orpc.workspace.delete.mutationOptions({
-      // The dialog shows a failure itself, but a refusal of the viewer's standing is a toast: the
-      // page re-reads their role and stops offering the dialog.
       meta: { errorToast: false },
       onError: (error) => {
         if (isRefusal(error)) {
@@ -61,8 +60,9 @@ export const DeleteWorkspaceDialog = ({
       },
     }),
   );
-  // Until another workspace has opened.
+
   const busy = useLeaving(remove);
+
   const form = useAppForm({
     defaultValues: { confirmName: "" },
     onSubmit: ({ value }) => {
@@ -70,6 +70,7 @@ export const DeleteWorkspaceDialog = ({
     },
     validators: { onSubmit: deleteWorkspaceInput },
   });
+
   const confirmed = useStore(form.store, (state) =>
     confirmsWorkspaceName(state.values.confirmName, workspace.name),
   );

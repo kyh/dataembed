@@ -1,4 +1,3 @@
-// Includes values only a real browser reaches: a part-typed input, a stale menu, a time zone.
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
@@ -31,13 +30,11 @@ import {
 
 const CLIPBOARD = ["clipboard-read", "clipboard-write"];
 const EVERY_COLUMN = { height: 800, width: 3200 };
-/** What leaving a field gets to save before a check reads what is stored. */
 const LEFT_MS = 400;
 
-const fieldRow = (page: Page, label: string): Locator =>
+const fieldRow = (page: Page, label: string) =>
   page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
 
-/** Why a record field holds what it can't save, under it. */
 const refusal = (page: Page, label: string, reason: string) =>
   fieldRow(page, label).getByRole("alert").getByText(reason, { exact: true });
 
@@ -95,18 +92,21 @@ export const fieldEditor: Check = {
       object: "companies",
       workspace: slug,
     });
+
     const idOf = (label: string) => {
       const attribute = attributes.find((candidate) => candidate.label === label);
       assert.ok(attribute, `${label} exists`);
+
       return attribute.id;
     };
 
-    // The grid renders only the columns near the viewport.
     await page.setViewportSize(EVERY_COLUMN);
     await visit(run, page, `/${slug}/objects/companies`);
     const globex = await gridRowId(page, "Globex");
+
     const cellOf = (label: string) =>
       page.locator(`[role="gridcell"][data-row-id="${globex}"][data-column-id="${idOf(label)}"]`);
+
     const revenue = cellOf("Revenue");
     await revenue.click();
     await page.keyboard.press("Enter");
@@ -154,8 +154,10 @@ export const fieldEditor: Check = {
         recordId: globex,
         workspace: slug,
       });
+
       return record.values[idOf("Revenue")];
     };
+
     const savedRevenue = await storedRevenue();
     const revenueInput = page.getByLabel("Revenue", { exact: true });
     await revenueInput.fill("12 apples");
@@ -197,31 +199,35 @@ const fieldWorkspace = async (run: Run, name: string) => {
   const { slug } = workspace;
   const client = api(person);
   const sample = (sql: string) => changeSample(person, workspace, sql);
-  /** Adds a column (`definition`, as ADD COLUMN takes it) to a table; returns its field's id. */
+
   const addField = async (table: string, definition: string) => {
     await sample(`ALTER TABLE ${table} ADD COLUMN ${definition}`);
     const [column = ""] = definition.split(" ");
     const { attributes } = await client.objects.get({ object: table, workspace: slug });
     const field = attributes.find((attribute) => attribute.slug === column);
     assert.ok(field, `${table}.${column} is a field`);
+
     return field.id;
   };
+
   const rowsIn = async (object: string) => {
     const { rows } = await client.records.list({ object, workspace: slug });
+
     return rows;
   };
+
   return { addField, client, person, rowsIn, sample, slug };
 };
 
-/** Whether an input holds what it can't read as a value: its own value then reads as empty. */
 const isPartTyped = (input: Locator) =>
   input.evaluate((element) => element instanceof HTMLInputElement && element.validity.badInput);
 
-const option = (value: string): SelectOption => ({
-  color: "blue",
-  label: value.toUpperCase(),
-  value,
-});
+const option = (value: string) =>
+  ({
+    color: "blue",
+    label: value.toUpperCase(),
+    value,
+  }) satisfies SelectOption;
 
 const UNFINISHED_DATE = "Close date: finish the date or clear it";
 
@@ -240,14 +246,17 @@ export const partTypedDate: Check = {
       values: { [closeDate]: "2025-01-31", [metAt]: "2025-01-31T09:30:00.000Z" },
       workspace: slug,
     });
+
     const stored = async (attribute: string) => {
       const { record } = await client.records.get({
         object: "companies",
         recordId,
         workspace: slug,
       });
+
       return record.values[attribute] ?? null;
     };
+
     const { page } = await open(run, person, `/${slug}/objects/companies/${recordId}`);
 
     const date = page.getByLabel("Close date", { exact: true });
@@ -296,9 +305,11 @@ export const partTypedDate: Check = {
     await leaveInput(page);
     await shown(refusal(page, "Close date", UNFINISHED_DATE));
     await date.focus();
+
     for (const key of ["Backspace", "Tab", "Backspace", "Tab", "Backspace"]) {
       await page.keyboard.press(key);
     }
+
     assert.equal(await isPartTyped(date), false, "every part cleared isn't part-typed");
     await leaveInput(page);
     await eventually(async () => {
@@ -332,6 +343,7 @@ export const multiSelectWithRemovedOption: Check = {
       run,
       "Multi-select",
     );
+
     const tags = await addField("companies", "tags text[]");
     await client.attributes.update({
       attribute: tags,
@@ -341,23 +353,26 @@ export const multiSelectWithRemovedOption: Check = {
     });
     const [first, second, third] = await rowsIn("companies");
     assert.ok(first && second && third, "the sample's first three companies");
-    // Rows written in the database itself hold a value the options lack.
     await sample(
       `UPDATE companies SET tags = CASE WHEN id = '${third.id}' THEN '{c}'::text[] ELSE '{a,c}'::text[] END WHERE id IN ('${first.id}', '${second.id}', '${third.id}')`,
     );
+
     const stored = async (recordId: string) => {
       const { record } = await client.records.get({
         object: "companies",
         recordId,
         workspace: slug,
       });
+
       return record.values[tags];
     };
 
     const { page } = await open(run, person, `/${slug}/objects/companies/${first.id}`);
     const openTags = () => fieldRow(page, "Tags").getByRole("button").first().click();
+
     const pick = (name: string) =>
       page.getByRole("menuitemcheckbox", { exact: true, name }).click();
+
     await openTags();
     await eventually(async () => {
       assert.deepEqual(
@@ -397,7 +412,7 @@ export const relatedInViewersZone: Check = {
     const metOn = await addField("people", "met_on timestamptz");
     const company = people.attributes.find((attribute) => attribute.slug === "company");
     assert.ok(company, "people link to companies");
-    // A related table shows an object's first fields.
+
     for (const attribute of people.attributes) {
       if (["email", "job_title", "linkedin", "phone", "title"].includes(attribute.slug)) {
         await client.attributes.update({
@@ -408,6 +423,7 @@ export const relatedInViewersZone: Check = {
         });
       }
     }
+
     const linked = await rowsIn("people");
     const contact = linked.find((row) => row.values[company.id]);
     assert.ok(contact, "a person with a company");
@@ -422,8 +438,8 @@ export const relatedInViewersZone: Check = {
     const { page } = await open(run, person, `/${slug}/objects/companies/${companyId}`, DESKTOP, {
       timezoneId: "Asia/Tokyo",
     });
+
     await eventually(async () => {
-      // The aside is too narrow to show these columns, which stay in the page.
       const cells = await page.locator("td").allTextContents();
       assert.ok(
         cells.some((text) => text.startsWith("10/26/2026") && text.includes("12:04")),
@@ -434,11 +450,8 @@ export const relatedInViewersZone: Check = {
   title: "Related records in the viewer's zone",
 };
 
-/** 2^53 + 1: the first whole number a double can't hold, so it reads as 9007199254740992. */
 const UNSAFE_INTEGER = "9007199254740993";
-/** The reader's number, whose 16 digits an editor's text reads back as decimal text. */
 const SAFE_16_DIGITS = 1_234_567_890_123_456;
-/** A double of 16 digits, as a float column or an added field holds it: never text. */
 const LONG_DOUBLE = 123_456_789.1234567;
 const GRID_WRITE = "/api/orpc/records/updateMany";
 
@@ -452,6 +465,7 @@ const gridWrites = (page: Page) => {
       writes.push(request.url());
     }
   });
+
   return writes;
 };
 
@@ -465,7 +479,6 @@ const pasteOverItself = async (page: Page, first: Locator, last: Locator) => {
   await setTimeout(LEFT_MS, 0);
 };
 
-/** Cuts one cell, which stays marked until a paste, copy, clear or Escape. */
 const cutCell = async (page: Page, cell: Locator) => {
   await cell.click();
   await page.keyboard.press("ControlOrMeta+x");
@@ -473,15 +486,16 @@ const cutCell = async (page: Page, cell: Locator) => {
   await shown(page.locator("[data-cut]"));
 };
 
-/** `next dev` only: production refuses TLS Off, the one way to a local Postgres. */
 const connectedNumbers = async (
   run: Run,
   { client, person, slug }: Awaited<ReturnType<typeof fieldWorkspace>>,
 ) => {
   await createScratchDatabase();
+
   if (!run.atEnd.includes(dropScratchDatabase)) {
     run.atEnd.push(dropScratchDatabase);
   }
+
   await client.dataSources.create({
     accessMode: "read_write",
     connection: scratchConnection(),
@@ -491,18 +505,23 @@ const connectedNumbers = async (
   });
   const object = "measures";
   const { attributes } = await client.objects.get({ object, workspace: slug });
+
   const column = (name: string) => {
     const attribute = attributes.find(({ slug: field }) => field === name);
     assert.ok(attribute, `${name} is a field`);
+
     return attribute.id;
   };
+
   const [count, ratio, amount] = [column("count"), column("ratio"), column("amount")];
   const [long, tiny, noisy] = ["1", "2", "3"];
 
   const { context, page } = await open(run, person, `/${slug}/objects/${object}`, EVERY_COLUMN);
   await context.grantPermissions(CLIPBOARD);
+
   const shows = (recordId: string, attribute: string, text: string) =>
     shown(gridCell(page, recordId, attribute).getByText(text, { exact: true }));
+
   await shows(long, count, "1,234,567,890,123,456");
   await shows(tiny, count, "9,007,199,254,740,993");
   await shows(long, ratio, "123,456,789.1234567");
@@ -526,14 +545,15 @@ export const exactNumbers: Check = {
     const rate = await addField("companies", "rate numeric");
     const score = await addField("companies", "score numeric");
     const founded = await addField("companies", "founded date");
-    // The sample's money column, as wide as the digits need.
     await sample("ALTER TABLE companies ALTER COLUMN annual_revenue TYPE numeric");
+
     const { attribute: worthField } = await client.attributes.update({
       attribute: "annual_revenue",
       label: "Worth",
       object: "companies",
       workspace: slug,
     });
+
     assert.equal(worthField.type, "currency", "the money column stays a currency");
     const worth = worthField.id;
     const [company] = await rowsIn("companies");
@@ -552,12 +572,14 @@ export const exactNumbers: Check = {
       },
       workspace: slug,
     });
+
     const stored = async (attribute: string) => {
       const { record } = await client.records.get({
         object: "companies",
         recordId,
         workspace: slug,
       });
+
       return record.values[attribute] ?? null;
     };
 
@@ -571,6 +593,7 @@ export const exactNumbers: Check = {
     await shown(cellOf(founded).getByText("1/31/2026", { exact: true }));
 
     const writes = gridWrites(page);
+
     const closeUnchanged = async (attribute: string, digits: string) => {
       await cellOf(attribute).click();
       await page.keyboard.press("Enter");
@@ -579,6 +602,7 @@ export const exactNumbers: Check = {
       await page.keyboard.press("Enter");
       await gone(editor);
     };
+
     await closeUnchanged(shares, UNSAFE_INTEGER);
     await closeUnchanged(units, String(SAFE_16_DIGITS));
     await setTimeout(LEFT_MS, 0);
@@ -586,7 +610,6 @@ export const exactNumbers: Check = {
     await pasteOverItself(page, cellOf(units), cellOf(units));
     assert.deepEqual(writes, [], "a value pasted over itself writes nothing");
     await cellOf(units).click();
-    // The header cell, not the checkbox: the invisible hitbox label covers the checkbox.
     await page
       .getByRole("columnheader")
       .filter({ has: page.getByRole("checkbox", { name: "Select all loaded rows" }) })
@@ -634,6 +657,7 @@ export const exactNumbers: Check = {
     const german = await open(run, person, `/${slug}/objects/companies/${recordId}`, DESKTOP, {
       locale: "de-DE",
     });
+
     await eventually(async () => {
       assert.equal(
         await german.page.getByLabel("Shares", { exact: true }).inputValue(),

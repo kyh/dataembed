@@ -6,7 +6,7 @@ import type { PgColumn } from "./binding";
 import { pgColumnOf } from "./binding";
 import { numberFromText, timestampFromText, valueFromText, valueToParam } from "./normalize";
 
-const column = (kind: ColumnKind, sourceType: string, isArray = false): PgColumn =>
+const column = (kind: ColumnKind, sourceType: string, isArray = false) =>
   pgColumnOf({ column: "c", isArray, kind, sourceType });
 
 const VALIDATION_ERROR = { code: "validation", column: "c", name: "DataSourceError" };
@@ -101,6 +101,7 @@ describe("writing values", () => {
       [column("text", "text", true), [["nested"]]],
       [column("other", "text"), "read-only type"],
     ];
+
     for (const [binding, value] of cases) {
       assert.throws(() => valueToParam(binding, value), VALIDATION_ERROR, JSON.stringify(value));
     }
@@ -118,7 +119,6 @@ describe("writing values", () => {
 
 describe("date validation", () => {
   test("dates are checked against the calendar, early years included", () => {
-    // Years before 100 once failed: Date.UTC reads a two-digit year as 19xx.
     assert.equal(valueToParam(column("date", "date"), "0050-01-01"), "0050-01-01");
     assert.throws(() => valueToParam(column("date", "date"), "2023-02-29"));
   });

@@ -1,4 +1,3 @@
-/** The command menu (⌘K). */
 import assert from "node:assert/strict";
 
 import type { Page } from "playwright";
@@ -6,7 +5,6 @@ import type { Page } from "playwright";
 import type { Check } from "./harness";
 import { eventually, gone, open, PHONE, shown, visit } from "./harness";
 
-/** Ample for a heard ⌘K to show the menu, even in `next dev`. */
 const SHOWS_MS = 5000;
 
 /** Nothing hears ⌘K until the page has hydrated, so it is pressed again until the menu shows. */
@@ -16,8 +14,10 @@ export const openCommandMenu = async (page: Page) => {
     if (!(await dialog.isVisible())) {
       await page.keyboard.press("ControlOrMeta+K");
     }
+
     await dialog.waitFor({ timeout: SHOWS_MS });
   });
+
   return dialog;
 };
 

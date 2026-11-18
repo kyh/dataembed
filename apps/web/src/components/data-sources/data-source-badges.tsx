@@ -20,13 +20,16 @@ export const healthProblem = (health: SourceHealth) => {
     case "syncing": {
       return null;
     }
+
     case "sync_failed":
     case "connection_failed": {
       return health.message;
     }
+
     case "credentials_unreadable": {
       return "The saved password can't be read anymore: this server's encryption key changed.";
     }
+
     default: {
       throw health satisfies never;
     }
@@ -35,6 +38,7 @@ export const healthProblem = (health: SourceHealth) => {
 
 export const StatusPill = ({ source }: { source: DataSource }) => {
   const pill = HEALTH_PILLS[source.health.state];
+
   return (
     <Flag title={healthProblem(source.health) ?? undefined}>
       <span className={cn("size-1.5 rounded-full", pill.dot)} />

@@ -4,7 +4,6 @@ import release from "./desktop-release.json";
 
 const httpsUrl = z.url({ protocol: /^https$/u });
 
-/** Tauri's updater compares versions as semver (https://semver.org). */
 const SEMVER =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\da-z-]+(?:\.[\da-z-]+)*)?(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?$/iu;
 
@@ -16,7 +15,6 @@ const SEMVER =
 export const desktopReleaseSchema = z.strictObject({
   dmg: httpsUrl,
   notes: z.string(),
-  // Tauri reads `pub_date` as RFC 3339, which a UTC ISO 8601 time is.
   pubDate: z.iso.datetime(),
   updater: z.strictObject({
     /** The `.sig` file `tauri build` writes beside the archive, as it is. */
@@ -36,11 +34,13 @@ export const desktopRelease = desktopReleaseSchema.nullable().parse(release);
  * (https://v2.tauri.app/plugin/updater/#static-json-file). The archive is universal, so both Mac
  * architectures get the same one.
  */
-export const feedResponse = (latest: DesktopRelease | null): Response => {
+export const feedResponse = (latest: DesktopRelease | null) => {
   if (latest === null) {
     return new Response(null, { status: 204 });
   }
+
   const archive = { signature: latest.updater.signature, url: latest.updater.url };
+
   return Response.json({
     notes: latest.notes,
     platforms: { "darwin-aarch64": archive, "darwin-x86_64": archive },
@@ -50,7 +50,7 @@ export const feedResponse = (latest: DesktopRelease | null): Response => {
 };
 
 /** /download/mac: the latest DMG, wherever its release put it. */
-export const downloadResponse = (latest: DesktopRelease | null): Response =>
+export const downloadResponse = (latest: DesktopRelease | null) =>
   latest === null
     ? new Response("There is no Mac release yet.", {
         headers: { "Content-Type": "text/plain; charset=utf-8" },

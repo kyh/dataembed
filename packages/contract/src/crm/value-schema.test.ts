@@ -14,7 +14,6 @@ describe("isCalendarDate", () => {
   });
 
   test("takes years before 100 as written", () => {
-    // `Date.UTC(50, 0, 1)` is 1950: a check built on it refused this day.
     assert.equal(isCalendarDate("0050-01-01"), true);
     assert.equal(isCalendarDate("0001-01-01"), true);
     assert.equal(isCalendarDate("0000-01-01"), false, "there is no year 0");

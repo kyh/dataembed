@@ -4,13 +4,11 @@ import { AUDIENCES } from "../layer/layer-schema";
 import type { LayoutSurface, SlotId } from "../plugin/slots";
 import { isAdditiveSlot, SLOTS, slotsOf } from "../plugin/slots";
 import type {
-  Layout,
   LayoutContributionInfo,
   LayoutDiagnostic,
   LayoutDiagnosticCode,
   LayoutDoc,
   LayoutItem,
-  ResolvedSection,
 } from "./layout-schema";
 
 export type OptionsParser = (
@@ -26,9 +24,7 @@ export interface ResolveLayoutInput {
   through?: Audience;
 }
 
-export type ResolvedLayout = Pick<Layout, "diagnostics" | "offered" | "slots">;
-
-export interface Placement {
+interface Placement {
   contribution: LayoutContributionInfo;
   hiddenBy: LayerSource | null;
   options: JsonObject;
@@ -52,7 +48,7 @@ export const SURFACE_NAMES: Record<LayoutSurface, string> = {
   shell: "the sidebar and side panel",
 };
 
-const layersThrough = (through: Audience | undefined): readonly Audience[] =>
+const layersThrough = (through: Audience | undefined) =>
   through === undefined ? AUDIENCES : AUDIENCES.slice(0, AUDIENCES.indexOf(through) + 1);
 
 const defaultOrderOf = (contribution: LayoutContributionInfo) =>
@@ -75,9 +71,11 @@ export const moveRefusal = (section: LayoutContributionInfo, to: SlotId, on: Lay
   if (SLOTS[to].surface !== on) {
     return `${SLOTS[to].title} isn't part of ${SURFACE_NAMES[on]}.`;
   }
+
   if (!isAdditiveSlot(section.default.slot)) {
     return `${section.title} is the ${SLOTS[section.default.slot].title.toLowerCase()}, which holds one section: hide or show it instead.`;
   }
+
   return isAdditiveSlot(to) ? null : `${SLOTS[to].title} holds one section: nothing moves into it.`;
 };
 
@@ -86,6 +84,7 @@ const arranger = (input: ResolveLayoutInput) => {
   const slots = slotsOf(surface);
   const sections = new Map<string, Placement>();
   const order = new Map<SlotId, string[]>(slots.map((slot) => [slot, []]));
+
   for (const contribution of contributions.toSorted(byDefaultPlace)) {
     const parsed = parseOptions(contribution.id);
     sections.set(contribution.id, {
@@ -102,8 +101,10 @@ const arranger = (input: ResolveLayoutInput) => {
 
   const diagnostics: LayoutDiagnostic[] = [];
   const reported = new Set<string>();
+
   const report = (layer: Audience, code: LayoutDiagnosticCode, id: string, message: string) => {
     const key = `${layer}\0${code}\0${id}`;
+
     if (!reported.has(key)) {
       reported.add(key);
       diagnostics.push({ code, id, layer, message });
@@ -112,6 +113,7 @@ const arranger = (input: ResolveLayoutInput) => {
 
   const referenced = (layer: Audience, id: string) => {
     const placement = sections.get(id);
+
     if (!placement) {
       report(
         layer,
@@ -119,12 +121,16 @@ const arranger = (input: ResolveLayoutInput) => {
         id,
         `"${id}" isn't a section of ${SURFACE_NAMES[surface]}: no plugin declares it (kept, not shown).`,
       );
+
       return null;
     }
+
     const { contribution } = placement;
+
     if (contribution.state !== "available") {
       report(layer, STATE_DIAGNOSTICS[contribution.state], id, stateMessage(contribution));
     }
+
     return placement;
   };
 
@@ -132,11 +138,15 @@ const arranger = (input: ResolveLayoutInput) => {
     if (slot === placement.slot) {
       return;
     }
+
     const { id, title } = placement.contribution;
+
     if (moveRefusal(placement.contribution, slot, surface) !== null) {
       report(layer, "WRONG_SLOT", id, `${title} can't be in ${SLOTS[slot].title} here (ignored).`);
+
       return;
     }
+
     order.set(
       placement.slot,
       (order.get(placement.slot) ?? []).filter((other) => other !== id),
@@ -148,6 +158,7 @@ const arranger = (input: ResolveLayoutInput) => {
   const applyOptions = (layer: Audience, placement: Placement, options: JsonObject) => {
     const { id, title } = placement.contribution;
     const parsed = parseOptions(id, options);
+
     if (parsed.ok) {
       placement.options = parsed.options;
       placement.optionsFrom = layer;
@@ -163,17 +174,22 @@ const arranger = (input: ResolveLayoutInput) => {
 
   const applyItem = (layer: Audience, id: string, item: LayoutItem) => {
     const placement = referenced(layer, id);
+
     if (!placement) {
       return;
     }
+
     placement.setBy = layer;
+
     if (item.slot !== undefined) {
       applySlot(layer, placement, item.slot);
     }
+
     if (item.hidden !== undefined) {
       placement.hiddenBy = item.hidden ? layer : null;
       placement.placed ||= !item.hidden;
     }
+
     if (item.options !== undefined) {
       applyOptions(layer, placement, item.options);
     }
@@ -181,15 +197,19 @@ const arranger = (input: ResolveLayoutInput) => {
 
   const applyOrder = (layer: Audience, slot: SlotId, pinned: readonly string[]) => {
     const current = order.get(slot) ?? [];
+
     const first = [...new Set(pinned)].filter(
       (id) => referenced(layer, id) !== null && current.includes(id),
     );
+
     for (const id of first) {
       const placement = sections.get(id);
+
       if (placement) {
         placement.setBy = layer;
       }
     }
+
     order.set(slot, [...first, ...current.filter((id) => !first.includes(id))]);
   };
 
@@ -197,35 +217,40 @@ const arranger = (input: ResolveLayoutInput) => {
     for (const [id, item] of Object.entries(doc.items)) {
       applyItem(layer, id, item);
     }
+
     for (const slot of slots) {
       const pinned = doc.order[slot];
+
       if (pinned !== undefined) {
         applyOrder(layer, slot, pinned);
       }
     }
   };
 
-  return { applyLayer, arrangement: (): Arrangement => ({ diagnostics, order, sections }) };
+  return { applyLayer, arrangement: () => ({ diagnostics, order, sections }) };
 };
 
-export const arrangeSections = (input: ResolveLayoutInput): Arrangement => {
+export const arrangeSections = (input: ResolveLayoutInput) => {
   const { applyLayer, arrangement } = arranger(input);
+
   for (const layer of layersThrough(input.through)) {
     applyLayer(layer, input.layers[layer]);
   }
+
   return arrangement();
 };
 
 const isShown = (placement: Readonly<Placement>) =>
   placement.placed && placement.hiddenBy === null && placement.contribution.state === "available";
 
-export const placementsIn = (arrangement: Arrangement, slot: SlotId): Readonly<Placement>[] =>
+export const placementsIn = (arrangement: Arrangement, slot: SlotId) =>
   (arrangement.order.get(slot) ?? []).flatMap((id) => {
     const placement = arrangement.sections.get(id);
+
     return placement ? [placement] : [];
   });
 
-const toResolvedSection = (placement: Readonly<Placement>): ResolvedSection => ({
+const toResolvedSection = (placement: Readonly<Placement>) => ({
   hiddenBy: placement.hiddenBy,
   icon: placement.contribution.icon,
   id: placement.contribution.id,
@@ -238,9 +263,10 @@ const toResolvedSection = (placement: Readonly<Placement>): ResolvedSection => (
   title: placement.contribution.title,
 });
 
-export const resolveLayout = (input: ResolveLayoutInput): ResolvedLayout => {
+export const resolveLayout = (input: ResolveLayoutInput) => {
   const arrangement = arrangeSections(input);
   const slotIds = slotsOf(input.surface);
+
   return {
     diagnostics: arrangement.diagnostics,
     offered: slotIds.flatMap((slot) =>
@@ -252,6 +278,7 @@ export const resolveLayout = (input: ResolveLayoutInput): ResolvedLayout => {
     ),
     slots: slotIds.map((slot) => {
       const placed = placementsIn(arrangement, slot).filter((placement) => placement.placed);
+
       return {
         occupant: isAdditiveSlot(slot) ? null : (placed.find(isShown)?.contribution.id ?? null),
         sections: placed.map(toResolvedSection),

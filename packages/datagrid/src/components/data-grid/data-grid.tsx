@@ -41,8 +41,11 @@ const COLUMN_OVERSCAN = 2;
 const SKELETON_ROW_COUNT = 8;
 
 type GridTable<TData extends RowData> = Table<DataGridFeatures, TData>;
+
 type GridVirtualizer = Virtualizer<HTMLDivElement, Element>;
+
 type GridRows<TData extends RowData> = ReturnType<GridTable<TData>["getRowModel"]>["rows"];
+
 type GridVirtualItems = ReturnType<GridVirtualizer["getVirtualItems"]>;
 
 export interface DataGridProps<TData extends RowData> extends UseDataGridReturn<TData> {
@@ -66,57 +69,60 @@ interface ViewportInsets {
 
 const EMPTY_INSETS: ViewportInsets = { end: 0, start: 0 };
 
-/**
- * What `create` made at the last render with a different `key`: an equal key keeps its identity,
- * so the memoized rows and header reading it skip renders that would change nothing.
- */
-const useKeyed = <TValue,>(key: string, create: () => TValue): TValue => {
+const useKeyed = <TValue,>(key: string, create: () => TValue) => {
   const [kept, setKept] = React.useState(() => ({ key, value: create() }));
+
   if (kept.key === key) {
     return kept.value;
   }
+
   const value = create();
   setKept({ key, value });
+
   return value;
 };
 
-/**
- * Measures the sticky header and footer so scrolling keeps the focused row clear of both. The
- * footer mounts while rows can be added, so the measuring restarts when it comes or goes.
- */
 const useViewportInsets = (
   dataGridRef: React.RefObject<HTMLDivElement | null>,
   headerRef: React.RefObject<HTMLDivElement | null>,
   footerRef: React.RefObject<HTMLDivElement | null>,
   hasFooter: boolean,
-): ViewportInsets => {
+) => {
   const [insets, setInsets] = React.useState(EMPTY_INSETS);
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- a ResizeObserver on the grid, its sticky header and its footer, first measured before paint: their sizes are the browser's layout to tell
   React.useLayoutEffect(() => {
     const dataGrid = dataGridRef.current;
+
     if (!dataGrid) {
       return;
     }
+
     const header = headerRef.current;
     const footer = hasFooter ? footerRef.current : null;
+
     const measure = () => {
       const gridRect = dataGrid.getBoundingClientRect();
+
       const next: ViewportInsets = {
         end: footer ? gridRect.bottom - footer.getBoundingClientRect().top : 0,
         start: (header?.getBoundingClientRect().bottom ?? gridRect.top) - gridRect.top,
       };
+
       setInsets((previous) =>
         previous.start === next.start && previous.end === next.end ? previous : next,
       );
     };
+
     measure();
     const observer = new ResizeObserver(measure);
+
     for (const element of [dataGrid, header, footer]) {
       if (element) {
         observer.observe(element);
       }
     }
+
     return () => observer.disconnect();
   }, [dataGridRef, footerRef, hasFooter, headerRef]);
 
@@ -125,7 +131,6 @@ const useViewportInsets = (
 
 interface RowVirtualizerParams {
   dataGridRef: React.RefObject<HTMLDivElement | null>;
-  /** The row that stays rendered wherever the grid scrolls, or -1. */
   getPinnedRowIndex: () => number;
   insets: ViewportInsets;
   rowCount: number;
@@ -133,10 +138,6 @@ interface RowVirtualizerParams {
   rowVirtualizerRef: React.RefObject<GridVirtualizer | null>;
 }
 
-/**
- * Row virtualization: `ROW_OVERSCAN` rows on each side, shifted toward the scroll direction, plus
- * the edited row, so its editor (and what the person typed) stays mounted while they scroll.
- */
 const useRowVirtualizer = ({
   dataGridRef,
   getPinnedRowIndex,
@@ -149,15 +150,20 @@ const useRowVirtualizer = ({
     ({ count, endIndex, overscan, startIndex }: Range) => {
       const direction = rowVirtualizerRef.current?.scrollDirection ?? null;
       let before = overscan;
+
       if (direction === "forward") {
         before = Math.ceil(overscan / 3);
       } else if (direction === "backward") {
         before = overscan * 2 - Math.ceil(overscan / 3);
       }
+
       const viewportHeight = rowVirtualizerRef.current?.scrollRect?.height ?? 0;
+
       const visibleCount =
         viewportHeight > 0 ? Math.ceil(viewportHeight / rowSize) + 1 : endIndex - startIndex + 1;
+
       const total = Math.min(count, visibleCount + overscan * 2);
+
       return getRowWindowIndexes({
         pinned: getPinnedRowIndex(),
         start: Math.max(0, Math.min(startIndex - before, count - total)),
@@ -178,11 +184,11 @@ const useRowVirtualizer = ({
     scrollPaddingStart: VIEWPORT_OFFSET,
   });
 
-  // Rows aren't measured in the DOM: they are `rowSize` tall, so a new size re-measures them all.
   const measuredRowSizeRef = React.useRef(rowSize);
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- TanStack Virtual's row virtualizer, an object of its own: the grid's handlers reach this render's through the ref, and a new row size measures its rows again before paint
   React.useLayoutEffect(() => {
     rowVirtualizerRef.current = rowVirtualizer;
+
     if (measuredRowSizeRef.current !== rowSize) {
       measuredRowSizeRef.current = rowSize;
       rowVirtualizer.measure();
@@ -199,7 +205,6 @@ interface ColumnVirtualizerParams<TData extends RowData> {
   table: GridTable<TData>;
 }
 
-/** Virtualizes the unpinned columns; the focused column (the edited one too) stays mounted. */
 const useColumnWindow = <TData extends RowData>({
   columnVirtualizerRef,
   dataGridRef,
@@ -217,9 +222,11 @@ const useColumnWindow = <TData extends RowData>({
     (range: Range) => {
       const indexes = defaultRangeExtractor(range);
       const columnId = table.getFocusedCell()?.column.id;
+
       const index = columnId
         ? centerColumnsRef.current.findIndex((column) => column.id === columnId)
         : -1;
+
       return index === -1 || indexes.includes(index)
         ? indexes
         : [...indexes, index].toSorted((a, b) => a - b);
@@ -248,6 +255,7 @@ const useColumnWindow = <TData extends RowData>({
   });
 
   const items = columnVirtualizer.getVirtualItems();
+
   const nextWindow: ColumnWindow | null =
     enabled && (centerColumns.length === 0 || items.length > 0)
       ? {
@@ -258,12 +266,12 @@ const useColumnWindow = <TData extends RowData>({
           startCount: startColumns.length,
         }
       : null;
+
   const columnWindow = useKeyed(nextWindow ? getColumnWindowKey(nextWindow) : "", () => nextWindow);
 
   return { columnVirtualizer, columnWindow };
 };
 
-/** Loads the next page through the end-of-rows latch (`endReached`) as the viewport moves. */
 const useEndReached = <TData extends RowData>(
   status: GridRowsStatus,
   lastRenderedIndex: number,
@@ -280,60 +288,68 @@ const useEndReached = <TData extends RowData>(
 
 type GridTail = { kind: "none" } | { kind: "loading" } | { kind: "failed"; read: ReadFailure };
 
-/** What the body shows for a status. */
 type GridBody =
   | { kind: "skeleton" }
   | { kind: "failed"; read: ReadFailure }
-  /** The rows (or the empty state) of the previous query, dimmed. */
   | { kind: "previous" }
   | { kind: "empty" }
   | { kind: "rows"; tail: GridTail };
 
 const NO_TAIL: GridTail = { kind: "none" };
 
-const bodyOf = (status: GridRowsStatus, rowCount: number): GridBody => {
+const bodyOf = (status: GridRowsStatus, rowCount: number) => {
   switch (status.kind) {
     case "loading": {
-      return { kind: "skeleton" };
+      return { kind: "skeleton" } satisfies GridBody;
     }
+
     case "failed": {
-      return { kind: "failed", read: status.read };
+      return { kind: "failed", read: status.read } satisfies GridBody;
     }
+
     case "replacing": {
-      return { kind: "previous" };
+      return { kind: "previous" } satisfies GridBody;
     }
+
     case "ready": {
       const { more } = status;
+
       switch (more.kind) {
         case "none": {
-          return rowCount === 0 ? { kind: "empty" } : { kind: "rows", tail: NO_TAIL };
+          return (
+            rowCount === 0 ? { kind: "empty" } : { kind: "rows", tail: NO_TAIL }
+          ) satisfies GridBody;
         }
+
         case "available": {
-          return { kind: "rows", tail: NO_TAIL };
+          return { kind: "rows", tail: NO_TAIL } satisfies GridBody;
         }
+
         case "loading": {
-          return { kind: "rows", tail: { kind: "loading" } };
+          return { kind: "rows", tail: { kind: "loading" } } satisfies GridBody;
         }
+
         case "failed": {
-          return { kind: "rows", tail: { kind: "failed", read: more.read } };
+          return { kind: "rows", tail: { kind: "failed", read: more.read } } satisfies GridBody;
         }
+
         default: {
           return more satisfies never;
         }
       }
     }
+
     default: {
       return status satisfies never;
     }
   }
 };
 
-const getIsBusy = (body: GridBody): boolean =>
+const getIsBusy = (body: GridBody) =>
   body.kind === "skeleton" ||
   body.kind === "previous" ||
   (body.kind === "rows" && body.tail.kind === "loading");
 
-/** Try again, where another try may answer differently. */
 const RetryButton = ({ read }: { read: ReadFailure }) =>
   read.kind === "failed" ? (
     <Button variant="outline" size="xs" onClick={() => read.retry()}>
@@ -355,13 +371,14 @@ const SkeletonRows = ({ rowSize, width }: { rowSize: number; width: number }) =>
   </div>
 );
 
-/** The row under the last loaded one: the next page loading, or why it didn't. */
 const TailRow = ({ rowSize, tail, top }: { rowSize: number; tail: GridTail; top: number }) => {
   const className = "absolute inset-s-0 flex items-center gap-2 px-3 text-sm text-muted-foreground";
+
   switch (tail.kind) {
     case "none": {
       return null;
     }
+
     case "loading": {
       return (
         <div
@@ -375,6 +392,7 @@ const TailRow = ({ rowSize, tail, top }: { rowSize: number; tail: GridTail; top:
         </div>
       );
     }
+
     case "failed": {
       return (
         <div
@@ -390,6 +408,7 @@ const TailRow = ({ rowSize, tail, top }: { rowSize: number; tail: GridTail; top:
         </div>
       );
     }
+
     default: {
       return tail satisfies never;
     }
@@ -407,16 +426,17 @@ interface AddRowFooterProps {
 const getAddingLabel = (count: number) =>
   count > 1 ? `Adding ${pluralize(count, "row")}…` : "Adding row…";
 
-/** Stays focusable while adding: the grid's one row add refuses presses meanwhile. */
 const AddRowFooter = ({ footerRef, onAdd, rowAdd, rowIndex, width }: AddRowFooterProps) => {
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
+
       if (!event.repeat) {
         onAdd();
       }
     }
   };
+
   const isAdding = rowAdd.kind === "adding";
 
   return (
@@ -467,8 +487,10 @@ const VirtualRows = <TData extends RowData>({
   virtualRows,
 }: VirtualRowsProps<TData>) => {
   const keys = getRowKeys(virtualRows);
+
   return virtualRows.map((virtualItem, position) => {
     const row = rows[virtualItem.index];
+
     return row ? (
       <DataGridRow
         key={keys[position]}
@@ -491,14 +513,14 @@ interface DataGridBodyProps<TData extends RowData> extends VirtualRowsProps<TDat
   totalWidth: number;
 }
 
-const getExtraRowCount = (body: GridBody): number => {
+const getExtraRowCount = (body: GridBody) => {
   if (body.kind === "skeleton") {
     return SKELETON_ROW_COUNT;
   }
+
   return body.kind === "rows" && body.tail.kind !== "none" ? 1 : 0;
 };
 
-/** Dims the previous query's answer, after a beat, so a fast answer doesn't flicker. */
 const getPreviousClassName = (body: GridBody) =>
   cn("transition-opacity", body.kind === "previous" && "opacity-60 delay-150");
 
@@ -529,7 +551,6 @@ const DataGridBody = <TData extends RowData>({
 const SLOT_CLASS_NAME =
   "sticky inset-s-0 flex min-h-32 w-full items-center justify-center p-6 text-sm text-muted-foreground";
 
-/** Under the body: why the first page failed, or the empty state. */
 const BodySlot = ({
   body,
   emptyState,
@@ -547,7 +568,9 @@ const BodySlot = ({
       </div>
     );
   }
+
   const isEmpty = body.kind === "empty" || (body.kind === "previous" && rowCount === 0);
+
   return isEmpty && emptyState !== undefined ? (
     <div data-slot="data-grid-empty" className={cn(SLOT_CLASS_NAME, getPreviousClassName(body))}>
       {emptyState}
@@ -577,13 +600,17 @@ const DataGridViewport = <TData extends RowData>({
   const rowAdd = table.getRowAddStatus();
   const hasFooter = rowAdd.kind !== "unavailable";
   const insets = useViewportInsets(dataGridRef, headerRef, footerRef, hasFooter);
+
   const onAdd = () => {
     void table.addRow();
   };
+
   const getPinnedRowIndex = React.useCallback(() => {
     const rowId = table.getEditSession()?.cell.rowId;
+
     return rowId === undefined ? -1 : getRowIndexById(table, rowId);
   }, [table]);
+
   const rowVirtualizer = useRowVirtualizer({
     dataGridRef,
     getPinnedRowIndex,
@@ -592,12 +619,14 @@ const DataGridViewport = <TData extends RowData>({
     rowSize,
     rowVirtualizerRef,
   });
+
   const { columnVirtualizer, columnWindow } = useColumnWindow({
     columnVirtualizerRef,
     dataGridRef,
     enabled: headerGroups.length === 1,
     table,
   });
+
   const isScrolling = rowVirtualizer.isScrolling || columnVirtualizer.isScrolling;
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the DOM's focus: rows and columns mount here as the virtualizers move, so a cell focus waited for may be in now
@@ -612,16 +641,19 @@ const DataGridViewport = <TData extends RowData>({
     rows,
   );
 
-  // Keyed by content so the row context (and every memoized row) only changes when it must.
   const readOnlyColumns = leafColumns.flatMap((column) => (column.getCanEdit() ? [] : [column.id]));
+
   const readOnlyColumnIds = useKeyed(
     readOnlyColumns.join("\u0000"),
     () => new Set(readOnlyColumns),
   );
+
   const displayColumns = getDisplayColumns(table);
+
   const columnLayouts = useKeyed(getColumnLayoutKey(displayColumns), () =>
     getBodyColumnLayouts(displayColumns),
   );
+
   const rowContext = React.useMemo(
     () => ({ adjustLayout, columnLayouts, readOnlyColumnIds }),
     [adjustLayout, columnLayouts, readOnlyColumnIds],

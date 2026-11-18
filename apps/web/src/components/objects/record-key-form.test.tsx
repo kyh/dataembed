@@ -1,4 +1,4 @@
-import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -18,11 +18,14 @@ describe("RecordKeyForm", () => {
     const sent: { body: string; url: string }[] = [];
     t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
       sent.push({ body: String(init.body), url });
+
       return Promise.resolve(Response.json({ json: { object } }));
     });
+
     const client = new QueryClient({
       defaultOptions: { mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false } },
     });
+
     const page = await mount(
       <QueryClientProvider client={client}>
         <WorkspaceSlug value={WORKSPACE}>
@@ -37,7 +40,7 @@ describe("RecordKeyForm", () => {
         <GlobalAlertDialog />
       </QueryClientProvider>,
     );
-    // A form submits only while it's in the document.
+
     document.body.append(page.container);
     t.after(async () => {
       await page.unmount();

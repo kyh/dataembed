@@ -1,5 +1,3 @@
-// Workspace tables reference each other by composite `(organization_id, id)` foreign keys, so a row
-// never points into another workspace; the few single-column ones only null their own column.
 import { SCOPES } from "@repo/contract/access";
 import type { ActivityPayload } from "@repo/contract/activity/activity-schema";
 import { ACTIVITY_KINDS, CLEARED_ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
@@ -69,17 +67,18 @@ export const agentSessionKindEnum = pgEnum("agent_session_kind", AGENT_SESSION_K
 export const agentSessionStatusEnum = pgEnum("agent_session_status", AGENT_SESSION_STATUSES);
 export const agentSessionEndingEnum = pgEnum("agent_session_ending", AGENT_SESSION_ENDINGS);
 export const approvalStatusEnum = pgEnum("approval_status", STORED_APPROVAL_STATUSES);
+
 export const approvalRequesterKindEnum = pgEnum(
   "approval_requester_kind",
   APPROVAL_REQUESTER_KINDS,
 );
+
 export const accessScopeEnum = pgEnum("access_scope", SCOPES);
 
 export const dataSource = pgTable.withRLS(
   "data_source",
   {
     accessMode: accessModeEnum("access_mode").default(DEFAULT_ACCESS_MODE).notNull(),
-    // Health evidence: written only by `crm/source-health.ts`, read through its `healthOf`.
     checkedAt: timestamp("checked_at", { withTimezone: true }).defaultNow().notNull(),
     /** Never a secret; parsed on every read (`connectionOfStored`). */
     connection: jsonb("connection").$type<JsonObject>().notNull(),
@@ -116,7 +115,6 @@ export const dataSource = pgTable.withRLS(
     uniqueIndex("data_source_org_sample_idx")
       .on(table.organizationId)
       .where(sql`${table.sampleBuiltAt} IS NOT NULL`),
-    // A cause is written whole or not at all: health reads one column of a pair and trusts the other.
     check(
       "data_source_connection_error_check",
       sql`(${table.connectionError} is null) = (${table.connectionErrorKind} is null)`,
@@ -127,6 +125,8 @@ export const dataSource = pgTable.withRLS(
     ),
   ],
 );
+
+const labelAttributeColumn: () => AnyPgColumn = () => attribute.id;
 
 export const crmObject = pgTable.withRLS(
   "object",
@@ -143,8 +143,7 @@ export const crmObject = pgTable.withRLS(
     id: uuid("id").defaultRandom().primaryKey(),
     /** Left out of the sidebar and lists to declutter them; still readable by anyone. */
     isHidden: boolean("is_hidden").default(false).notNull(),
-    // oxlint-disable-next-line no-use-before-define -- object ↔ attribute is a deliberate cycle; drizzle calls this lazily
-    labelAttributeId: uuid("label_attribute_id").references((): AnyPgColumn => attribute.id, {
+    labelAttributeId: uuid("label_attribute_id").references(labelAttributeColumn, {
       onDelete: "set null",
     }),
     labelPlural: text("label_plural").notNull(),
@@ -179,8 +178,6 @@ export const crmObject = pgTable.withRLS(
       table.sourceSchema,
       table.sourceTable,
     ),
-    // Null is how an object has no key, so an empty one would be a second spelling. No upper
-    // bound: a table's own key can have up to 32 columns. Not array_length, which is null for {}.
     check(
       "object_primary_key_check",
       sql`${table.primaryKey} is null or cardinality(${table.primaryKey}) > 0`,
@@ -268,8 +265,7 @@ export const agentSession = pgTable.withRLS(
     index("agent_session_user_idx").on(table.userId),
     index("agent_session_object_idx").on(table.objectId),
     uniqueIndex("agent_session_org_id_idx").on(table.organizationId, table.id),
-    // One row, one phase: the job list and the tools' check each read it without re-checking.
-    // Push never alters a check, so a changed one takes a new name.
+    // WARNING: push never alters an existing check: a changed check needs a new name.
     check(
       "agent_session_ended_check",
       sql`(${table.status} in ('ended', 'failed')) = (${table.endedAt} is not null) and (${table.endedAt} is null) = (${table.stopReason} is null)`,
@@ -357,10 +353,7 @@ export const pendingApproval = pgTable.withRLS(
     ),
     index("pending_approval_session_idx").on(table.agentSessionId),
     index("pending_approval_decided_by_idx").on(table.decidedBy),
-    // `approval-state.ts` reads one state from these columns and trusts the rest. By decided_at,
-    // since decided_by is nulled when its person is deleted. Push never alters a check's body:
-    // rename one to change it, and those naming `status` when its enum loses a value (push
-    // retypes the column under them, and fails; it fails too while a row still holds that value).
+    // WARNING: push never alters a check's body (rename it), and fails retyping an enum a check names when the enum loses a value.
     check(
       "pending_approval_decision_check",
       sql`(${table.status} = 'approved' or ${table.status} = 'rejected') = (${table.decidedAt} is not null)`,
@@ -373,8 +366,6 @@ export const pendingApproval = pgTable.withRLS(
       "pending_approval_run_outcome_check",
       sql`${table.outcome} is null or ${table.result} is not null`,
     ),
-    // An app's replay is rebuilt from its consent at the scope it asked with; only our agent has a
-    // session.
     check(
       "pending_approval_requester_check",
       sql`(${table.requesterKind} = 'oauth') = (${table.requesterScope} is not null) and (${table.requesterKind} = 'agent' or ${table.agentSessionId} is null)`,
@@ -403,7 +394,6 @@ export const approvalAllowance = pgTable.withRLS(
     procedure: text("procedure").notNull(),
   },
   (table) => [
-    // NULLS NOT DISTINCT (PostgreSQL 15+): one per agent and procedure, whichever column names it.
     unique("approval_allowance_key")
       .on(
         table.organizationId,
@@ -421,13 +411,11 @@ export const approvalAllowance = pgTable.withRLS(
       foreignColumns: [agentSession.organizationId, agentSession.id],
       name: "approval_allowance_agent_session_fk",
     }).onDelete("cascade"),
-    // References the hand-added `apikey_reference_id_uidx` in drizzle-schema-auth.ts.
     foreignKey({
       columns: [table.organizationId, table.apiKeyId],
       foreignColumns: [apikey.referenceId, apikey.id],
       name: "approval_allowance_api_key_fk",
     }).onDelete("cascade"),
-    // References the hand-added `oauth_consent_reference_id_uidx` in drizzle-schema-auth.ts.
     foreignKey({
       columns: [table.organizationId, table.oauthConsentId],
       foreignColumns: [oauthConsent.referenceId, oauthConsent.id],
@@ -563,12 +551,10 @@ export const apiKeyIssuer = pgTable.withRLS(
     index("api_key_issuer_created_by_idx").on(table.createdBy),
     index("api_key_issuer_issued_by_key_idx").on(table.organizationId, table.issuedByKeyId),
     index("api_key_issuer_issued_by_consent_idx").on(table.issuedByConsentId),
-    // An agent makes a key with one credential: a key of its own, or an app's grant.
     check(
       "api_key_issuer_one_issuer_check",
       sql`${table.issuedByConsentId} is null or ${table.issuedByKeyId} is null`,
     ),
-    // References the hand-added `apikey_reference_id_uidx` in drizzle-schema-auth.ts.
     foreignKey({
       columns: [table.organizationId, table.keyId],
       foreignColumns: [apikey.referenceId, apikey.id],
@@ -600,7 +586,6 @@ export const layer = pgTable.withRLS(
     viewId: uuid("view_id"),
   },
   (table) => [
-    // NULLS NOT DISTINCT (PostgreSQL 15+): one layer per target and audience, nulls included.
     unique("layer_target_key")
       .on(
         table.organizationId,
@@ -614,7 +599,6 @@ export const layer = pgTable.withRLS(
     index("layer_view_idx").on(table.organizationId, table.viewId),
     index("layer_object_idx").on(table.organizationId, table.objectId),
     index("layer_member_idx").on(table.organizationId, table.userId),
-    // A stray id would make a second layer of one target for the same audience, past the key above.
     check(
       "layer_target_check",
       sql`(${table.target} = 'view') = (${table.viewId} is not null) and (${table.target} = 'record') = (${table.objectId} is not null) and (${table.target} = 'plugin') = (${table.pluginId} is not null)`,
@@ -629,7 +613,6 @@ export const layer = pgTable.withRLS(
       foreignColumns: [crmObject.organizationId, crmObject.id],
       name: "layer_object_fk",
     }).onDelete("cascade"),
-    // References the hand-added `member_org_user_uidx` in drizzle-schema-auth.ts: keep that index.
     foreignKey({
       columns: [table.organizationId, table.userId],
       foreignColumns: [member.organizationId, member.userId],
@@ -651,7 +634,6 @@ export const waitlist = pgTable.withRLS(
   (table) => [
     uniqueIndex("waitlist_email_idx").on(sql`lower(${table.email})`),
     index("waitlist_approved_by_idx").on(table.approvedBy),
-    // `approved_by` is nulled when its operator is deleted, so only this way round.
     check(
       "waitlist_approved_check",
       sql`${table.approvedBy} is null or ${table.approvedAt} is not null`,

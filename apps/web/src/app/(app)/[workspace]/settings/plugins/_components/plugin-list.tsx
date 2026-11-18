@@ -37,6 +37,7 @@ export const PluginEnabledSwitch = ({
 }) => {
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
   const on = switchedOn(toggle.shown);
+
   return (
     <Switch
       checked={on}
@@ -63,6 +64,7 @@ const PluginCard = ({
 }) => {
   const workspace = useWorkspaceSlug();
   const adds = addsLine(plugin);
+
   return (
     <li className="flex flex-col gap-3 rounded-lg border bg-card p-4">
       <div className="flex items-start gap-3">
@@ -102,9 +104,9 @@ const PluginCard = ({
 const onByDefault = (shown: ShownStatus) =>
   (shown.state === "enabled" || shown.state === "needs_configuration") && shown.byDefault;
 
-/** A plugin that's off needs nothing yet; its readiness shows once it's turned on. */
 const SwitchedPluginCard = ({ plugin }: { plugin: BundledPluginInfo }) => {
   const toggle = usePluginToggle(plugin);
+
   return (
     <PluginCard
       plugin={plugin}
@@ -127,6 +129,7 @@ const WorkspacePluginCard = ({ plugin }: { plugin: WorkspacePluginInfo }) => (
 
 const CorePluginRow = ({ plugin }: { plugin: BundledPluginInfo }) => {
   const workspace = useWorkspaceSlug();
+
   return (
     <li>
       <Link
@@ -152,6 +155,7 @@ export const PluginList = () => {
   const switched = bundled.filter((plugin) => plugin.tier !== "core");
   const core = bundled.filter((plugin) => plugin.tier === "core");
   const made = data.plugins.flatMap((plugin) => (plugin.origin === "workspace" ? [plugin] : []));
+
   return (
     <>
       <SettingsSection

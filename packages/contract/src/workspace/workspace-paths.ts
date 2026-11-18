@@ -24,29 +24,29 @@ export const APP_ENTRY_PATH = "/workspaces";
 
 export const NEW_WORKSPACE_PATH = "/workspaces/new";
 
-export const invitationPath = (invitationId: string): `/${string}` =>
-  `/invite/${encodeURIComponent(invitationId)}`;
+export const invitationPath = (invitationId: string) =>
+  `/invite/${encodeURIComponent(invitationId)}` satisfies `/${string}`;
 
 export const invitationLink = (origin: string, invitationId: string) =>
   `${origin}${invitationPath(invitationId)}`;
 
-export const workspacePath = (workspace: string, path: `/${string}` | "" = ""): `/${string}` =>
-  `/${workspace}${path}`;
+export const workspacePath = (workspace: string, path: `/${string}` | "" = "") =>
+  `/${workspace}${path}` satisfies `/${string}`;
 
-export const objectHref = (workspace: string, objectSlug: string): `/${string}` =>
+export const objectHref = (workspace: string, objectSlug: string) =>
   workspacePath(workspace, `/objects/${objectSlug}`);
 
 /** The id is escaped: a composite key's id is JSON. */
-export const recordHref = (workspace: string, objectSlug: string, recordId: string): `/${string}` =>
-  `${objectHref(workspace, objectSlug)}/${encodeURIComponent(recordId)}`;
+export const recordHref = (workspace: string, objectSlug: string, recordId: string) =>
+  `${objectHref(workspace, objectSlug)}/${encodeURIComponent(recordId)}` satisfies `/${string}`;
 
 /** The object's page shows the view its URL names, else its first. */
 export const VIEW_PARAM = "view";
 
-export const viewHref = (workspace: string, objectSlug: string, viewId: string): `/${string}` =>
-  `${objectHref(workspace, objectSlug)}?${VIEW_PARAM}=${encodeURIComponent(viewId)}`;
+export const viewHref = (workspace: string, objectSlug: string, viewId: string) =>
+  `${objectHref(workspace, objectSlug)}?${VIEW_PARAM}=${encodeURIComponent(viewId)}` satisfies `/${string}`;
 
-export const sqlHref = (workspace: string): `/${string}` => workspacePath(workspace, "/sql");
+export const sqlHref = (workspace: string) => workspacePath(workspace, "/sql");
 
 export const SETTINGS_SECTIONS = [
   { icon: "settings", label: "General", section: "workspace" },
@@ -66,17 +66,13 @@ export interface SettingsSectionLink {
 }
 
 /** Every settings page sits below it; `next.config.ts` redirects it to General. */
-export const settingsRootHref = (workspace: string): `/${string}` =>
-  workspacePath(workspace, "/settings");
+export const settingsRootHref = (workspace: string) => workspacePath(workspace, "/settings");
 
-export const settingsHref = (workspace: string, section: SettingsSectionId): `/${string}` =>
-  `${settingsRootHref(workspace)}/${section}`;
+export const settingsHref = (workspace: string, section: SettingsSectionId) =>
+  `${settingsRootHref(workspace)}/${section}` satisfies `/${string}`;
 
-const settingsPageHref = (
-  workspace: string,
-  section: SettingsSectionId,
-  id: string,
-): `/${string}` => `${settingsHref(workspace, section)}/${encodeURIComponent(id)}`;
+const settingsPageHref = (workspace: string, section: SettingsSectionId, id: string) =>
+  `${settingsHref(workspace, section)}/${encodeURIComponent(id)}` satisfies `/${string}`;
 
 export const dataSourceSettingsHref = (workspace: string, dataSourceId: string) =>
   settingsPageHref(workspace, "data-sources", dataSourceId);
@@ -87,28 +83,29 @@ export const objectSettingsHref = (workspace: string, objectSlug: string) =>
 export const pluginSettingsHref = (workspace: string, pluginId: string) =>
   settingsPageHref(workspace, "plugins", pluginId);
 
-export const workspaceOfPath = (pathname: string): string | null => {
+export const workspaceOfPath = (pathname: string) => {
   const [, first = ""] = pathname.split("/", 2);
+
   return isWorkspaceSlug(first) ? first : null;
 };
 
-// Any dummy origin works: only whether a path stays on it matters.
 const SAME_ORIGIN = "http://localhost";
 
-/** A second slash or backslash after the first would read as "//host", another origin. */
-const isRootRelative = (path: string): boolean => /^\/(?![/\\])/u.test(path);
+const isRootRelative = (path: string) => /^\/(?![/\\])/u.test(path);
 
 /**
  * For untrusted paths (a `?next=`, a link a model wrote). The normalized result is checked again:
  * dot segments can collapse a same-origin input into a protocol-relative one (`/.//evil.com`).
  */
-export const sameOriginPath = (path: string): string | null => {
+export const sameOriginPath = (path: string) => {
   if (!isRootRelative(path)) {
     return null;
   }
+
   try {
     const url = new URL(path, SAME_ORIGIN);
     const result = `${url.pathname}${url.search}${url.hash}`;
+
     return url.origin === SAME_ORIGIN &&
       isRootRelative(result) &&
       new URL(result, SAME_ORIGIN).origin === SAME_ORIGIN

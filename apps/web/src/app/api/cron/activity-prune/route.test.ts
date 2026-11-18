@@ -20,6 +20,7 @@ describe("activity prune cron", () => {
     const response = await route.GET(
       new Request(url, { headers: { authorization: "Bearer guessed" } }),
     );
+
     assert.equal(response.status, 401);
   });
 });

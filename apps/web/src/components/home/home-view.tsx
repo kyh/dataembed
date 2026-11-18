@@ -24,10 +24,8 @@ import { orpc } from "@/orpc/client";
 
 const HOME: LayoutTarget = { surface: "home" };
 
-/** The home page names no object: its sections' options take no fields. */
 const parseOptions = panelOptionsParser([]);
 
-/** A titled section of the default home: Objects, Get started, Recent activity. */
 const SectionSkeleton = ({ children }: { children: ReactNode }) => (
   <div className="flex flex-col gap-2">
     <Skeleton className="h-5 w-24" />
@@ -80,7 +78,6 @@ export const HomeView = () => {
   const editor = useLayoutEditor(HOME, parseOptions);
   useSetPageContext({ page: "home", sections: shownSectionIds(editor.layout) });
   const { dataSourceCount, objectCount, workspace } = summary.data;
-  // Those who may connect one are sent to Settings → Data sources instead (the page's gate).
   const mayConnect = useMayCall(["dataSources", "create"]);
 
   return (

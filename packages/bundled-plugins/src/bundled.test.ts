@@ -6,7 +6,6 @@ import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 
 import { BUNDLED_MANIFESTS } from "./manifests";
 
-/** The bundled manifests as the registries read them: every kind of contribution optional. */
 const MANIFESTS: readonly PluginManifest[] = BUNDLED_MANIFESTS;
 
 const fullIds = (kind: "connectionForms" | "panels" | "samples" | "viewTypes") =>

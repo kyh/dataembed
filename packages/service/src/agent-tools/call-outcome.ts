@@ -21,8 +21,10 @@ const segment = (part: PropertyKey | { key: PropertyKey }) =>
 export const invalidInputMessage = (toolName: string, issues: readonly Issue[]) => {
   const described = issues.map((issue) => {
     const path = issue.path?.map(segment).join(".") ?? "";
+
     return path ? `${path}: ${issue.message}` : issue.message;
   });
+
   return `Invalid input for ${toolName}: ${described.join("; ")}`;
 };
 
@@ -37,35 +39,43 @@ const pendingMessage = (toolName: string, { approval }: PendingApprovalData) =>
  */
 export const agentCallOutcomeSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("ran"), text: z.string() }),
-  /** Can't be undone: it waits for an owner or admin. Nothing ran. */
   z.strictObject({
     approval: pendingApprovalData.shape.approval,
     kind: z.literal("held"),
     text: z.string(),
   }),
-  /** Refused (input, access, read limit) or broke (logged). A write that broke may have been saved. */
   z.strictObject({ kind: z.literal("failed"), text: z.string() }),
 ]);
+
 export type AgentCallOutcome = z.infer<typeof agentCallOutcomeSchema>;
 
-// Service errors carry messages written for callers and pass through; other faults stay in the log.
-export const outcomeOfError = (
+export const outcomeOfError: (
   toolName: string,
   cause: unknown,
-): Exclude<AgentCallOutcome, { kind: "ran" }> => {
+) => Exclude<AgentCallOutcome, { kind: "ran" }> = (toolName: string, cause: unknown) => {
   if (cause instanceof ORPCError) {
     const pending = pendingApprovalData.safeParse(cause.data);
+
     if (cause.code === PENDING_APPROVAL && pending.success) {
       const { approval } = pending.data;
-      return { approval, kind: "held", text: pendingMessage(toolName, pending.data) };
+
+      return {
+        approval,
+        kind: "held",
+        text: pendingMessage(toolName, pending.data),
+      };
     }
+
     const text =
       cause.cause instanceof ValidationError
         ? invalidInputMessage(toolName, cause.cause.issues)
         : cause.message;
+
     return { kind: "failed", text };
   }
+
   console.error(`[agent-tools] ${toolName} failed`, cause);
+
   return {
     kind: "failed",
     text: isDatabaseUnavailable(cause)

@@ -34,24 +34,29 @@ export const LongTextCell = <TData extends RowData>(props: DataGridCellProps<TDa
 
   const onInitialFocus = React.useCallback(() => {
     const textarea = textareaRef.current;
+
     if (!textarea) {
       return false;
     }
+
     textarea.focus();
     textarea.setSelectionRange(textarea.value.length, textarea.value.length);
     const session = cell.getEditSession();
+
     if (session?.seed.kind === "typed" && session.draft.kind !== "value") {
       insertTextAtSelection(textarea, session.seed.char);
-      // The insert may not reach onChange, and the typed character is the edit.
       cell.setDraft(parseText(textarea.value));
     }
+
     textarea.scrollTop = textarea.scrollHeight;
+
     return false;
   }, [cell]);
 
   const onTextareaKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     event.stopPropagation();
     const end = getEditEndForKey(event.nativeEvent, "mod-commit");
+
     if (end) {
       event.preventDefault();
       cell.endEdit(end);

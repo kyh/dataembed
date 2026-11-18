@@ -28,25 +28,23 @@ export type SqlRunDone = Started & { phase: "done"; result: SqlResult };
 
 export type SqlRun =
   | { phase: "idle" }
-  /** `previous` stays on screen, dimmed, until this run answers. */
   | (Started & { phase: "running"; previous: SqlRunDone | null })
   | SqlRunDone
-  /** `location` is where in `target.sql` the error is, when Postgres says. */
   | (Started & { location: ErrorLocation | null; message: string; phase: "failed" });
 
 export type SqlRunEvent =
   | { kind: "start"; target: SqlRunTarget }
   | { kind: "answered"; result: SqlResult }
-  /** `error` is what the call rejected with, as it came. */
   | { error: unknown; kind: "refused" };
 
-/** A refusal's words, and where in `sql` it points when it's the database's (SQL_ERROR). */
 const refusalOf = (sql: string, { error }: Extract<SqlRunEvent, { kind: "refused" }>) => {
   const data =
     error instanceof ORPCError && error.code === "SQL_ERROR"
       ? sqlErrorData.safeParse(error.data)
       : null;
+
   const position = data?.success ? data.data.position : null;
+
   return {
     location: position === null ? null : errorLocation(sql, position),
     message: error instanceof Error ? error.message : "The query didn't run. Try again.",
@@ -57,34 +55,42 @@ const refusalOf = (sql: string, { error }: Extract<SqlRunEvent, { kind: "refused
  * One run at a time, never a blank one; an answer lands only on the run that asked. A transition
  * the run doesn't admit returns the same object.
  */
-export const nextRun = (run: SqlRun, event: SqlRunEvent): SqlRun => {
+export const nextRun = (run: SqlRun, event: SqlRunEvent) => {
   switch (event.kind) {
     case "start": {
       if (run.phase === "running" || event.target.sql.trim() === "") {
         return run;
       }
+
       return {
         id: run.phase === "idle" ? 1 : run.id + 1,
         phase: "running",
         previous: run.phase === "done" ? run : null,
         target: event.target,
-      };
+      } satisfies SqlRun;
     }
+
     case "answered": {
-      return run.phase === "running"
-        ? { id: run.id, phase: "done", result: event.result, target: run.target }
-        : run;
+      return (
+        run.phase === "running"
+          ? { id: run.id, phase: "done", result: event.result, target: run.target }
+          : run
+      ) satisfies SqlRun;
     }
+
     case "refused": {
-      return run.phase === "running"
-        ? {
-            ...refusalOf(run.target.sql, event),
-            id: run.id,
-            phase: "failed",
-            target: run.target,
-          }
-        : run;
+      return (
+        run.phase === "running"
+          ? {
+              ...refusalOf(run.target.sql, event),
+              id: run.id,
+              phase: "failed",
+              target: run.target,
+            }
+          : run
+      ) satisfies SqlRun;
     }
+
     default: {
       return event satisfies never;
     }
@@ -101,7 +107,7 @@ export const useSqlRun = (draft: SqlRunTarget) => {
   const query = useMutation(orpc.sql.query.mutationOptions({ meta: { errorToast: false } }));
   const [run, setRun] = useState<SqlRun>({ phase: "idle" });
 
-  const answerOf = async (): Promise<SqlRunEvent> => {
+  const answerOf = async () => {
     try {
       const result = await query.mutateAsync({
         dataSource: draft.source.id,
@@ -109,22 +115,25 @@ export const useSqlRun = (draft: SqlRunTarget) => {
         sql: draft.sql,
         workspace,
       });
-      return { kind: "answered", result };
+
+      return { kind: "answered", result } satisfies SqlRunEvent;
     } catch (error) {
-      return { error, kind: "refused" };
+      return { error, kind: "refused" } satisfies SqlRunEvent;
     }
   };
 
   const running = nextRun(run, { kind: "start", target: draft });
+
   const start =
     running === run
       ? null
       : async () => {
-          // Before any await: the button and ⌘↵ see the run start in the same event.
           setRun(running);
           const settled = nextRun(running, await answerOf());
           setRun((current) => (current === running ? settled : current));
+
           return settled;
         };
+
   return { run, start };
 };

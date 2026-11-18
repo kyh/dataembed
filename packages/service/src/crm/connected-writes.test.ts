@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -14,7 +13,7 @@ import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
-import { closeTestPools, testKeyPrincipal } from "../testing/workspace-fixture";
+import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
 import { getObject } from "./objects";
 import { canonicalRecordIds, updateRecord, updateRecords } from "./records";
 import { createRecord } from "../testing/records";
@@ -45,6 +44,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     const [row] = await fixture.customer.unsafe(
       `SELECT count(*)::int AS count FROM ${fixture.S}.people`,
     );
+
     return Number(row?.count);
   };
 
@@ -53,6 +53,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
       `SELECT name FROM ${fixture.S}.people WHERE id = $1`,
       [id],
     );
+
     return String(row?.name);
   };
 
@@ -61,6 +62,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
       .select({ id: activity.id })
       .from(activity)
       .where(eq(activity.objectId, objectId));
+
     return rows.length;
   };
 
@@ -87,11 +89,10 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
       updateRecord(fixture.owner.workspace, { object: "people", recordId: "2", values: duplicate }),
       (error: Error) => {
         precise = error.message;
+
         return hasCode("CONFLICT")(error) && /already has this value/u.test(precise);
       },
     );
-    // A value refused, not a name taken (`name-taken`): no `data`, as Postgres doesn't name the
-    // column of a unique violation.
     await assert.rejects(
       client.records.update({
         object: "people",
@@ -113,8 +114,6 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
   });
 
   test("a column constraint that names its column names the field, by label and by id", async () => {
-    // Postgres names the column of a NOT NULL violation: the refusal starts with the field's label
-    // and carries its id (`attributeErrorData`), which is what a client tells the field by.
     await assert.rejects(
       createRecord(fixture.owner.workspace, {
         object: "people",
@@ -128,11 +127,13 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
   test("text that isn't well-formed UTF-16 is refused before anything is written", async () => {
     const ws = fixture.owner.workspace;
     const events = await eventCount();
+
     const malformed = [
       { label: "Name", values: { [nameId]: "x\uD800y" } },
       { label: "Extra", values: { [extraId]: { note: "x\uD800y" }, [nameId]: "Bobby" } },
       { label: "Extra", values: { [extraId]: { "k\uDC00": 1 }, [nameId]: "Bobby" } },
     ];
+
     for (const { label, values } of malformed) {
       await assert.rejects(createRecord(ws, { object: "people", values }), invalidText(label));
       await assert.rejects(
@@ -150,6 +151,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
         invalidText(label),
       );
     }
+
     assert.equal(await nameOf(1), "Ann");
     assert.equal(await nameOf(2), "Bob");
     assert.equal(await rowCount(), 2);
@@ -168,12 +170,14 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
       recordId: "2",
       values: { [noteId]: "Noted" },
     });
+
     const [entry] = await db
       .select({ payload: activity.payload })
       .from(activity)
       .where(eq(activity.objectId, objectId))
       .orderBy(desc(activity.createdAt))
       .limit(1);
+
     assert.deepEqual(entry?.payload, {
       changes: [
         {
@@ -190,8 +194,6 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
   });
 
   test("a failure saving activity leaves the source change standing", async () => {
-    // Our database refuses this object's activity with an error no retry fixes: the source has
-    // committed by then, so the write succeeds all the same.
     try {
       const events = await eventCount();
       await withAppTrigger(
@@ -207,6 +209,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
               { recordId: "2", values: { [emailId]: "robert@x.io" } },
             ],
           });
+
           assert.deepEqual(
             records.map((record) => [record.id, record.values[nameId]]),
             [
@@ -217,9 +220,11 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
           );
           assert.equal(await nameOf(1), "Annie");
           assert.equal(await nameOf(2), "Bobby");
+
           const [bob] = await fixture.customer.unsafe(
             `SELECT email FROM ${fixture.S}.people WHERE id = 2`,
           );
+
           assert.equal(bob?.email, "robert@x.io");
 
           await createRecord(fixture.owner.workspace, {
@@ -247,6 +252,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
         { recordId: "01", values: { [nameId]: "Ann B" } },
       ],
     });
+
     assert.deepEqual(
       records.map((record) => record.id),
       ["1", "1"],

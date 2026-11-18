@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "./testing/trusted-proxy-env";
 
 import assert from "node:assert/strict";
@@ -34,12 +33,13 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
   test("allows `max` calls in a window, refuses the rest until it ends", async () => {
     const person = randomUUID();
     const start = 1_000_000_000_000;
+
     for (let call = 0; call < 3; call += 1) {
       await takeRateLimit(limit, person, start + call * 1000);
     }
+
     await assert.rejects(takeRateLimit(limit, person, start + 30_000), tooMany);
     await assert.rejects(takeRateLimit(limit, person, start + 59_999), tooMany);
-    // The window runs from its first call, whatever came after.
     await takeRateLimit(limit, person, start + 60_000);
     await takeRateLimit(limit, person, start + 60_001);
   });
@@ -47,9 +47,11 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
   test("counts racing calls once each, and each person on their own", async () => {
     const person = randomUUID();
     const now = Date.now();
+
     const outcomes = await Promise.allSettled(
       Array.from({ length: 8 }, () => takeRateLimit(limit, person, now)),
     );
+
     assert.equal(outcomes.filter((outcome) => outcome.status === "fulfilled").length, 3);
     await takeRateLimit(limit, randomUUID(), now);
   });
@@ -57,9 +59,11 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
   test("counts a client IP on its own, apart from a person with the same id", async () => {
     const ip = "203.0.113.7";
     const now = Date.now();
+
     for (let call = 0; call < 3; call += 1) {
       await takeClientRateLimit(limit, ip, now);
     }
+
     await assert.rejects(takeClientRateLimit(limit, ip, now), tooMany);
     await takeRateLimit(limit, ip, now);
   });
@@ -70,9 +74,9 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
       max: 1,
       windowMs: Math.max(...Object.values(RATE_LIMITS).map(({ windowMs }) => windowMs)),
     };
+
     const person = randomUUID();
     await takeRateLimit(longest, person, Date.now() - longest.windowMs + 60_000);
-    // Better-auth prunes whenever one of its windows starts afresh: here, this address's sign-in.
     const pruned = `stale|${randomUUID()}`;
     const ip = `198.18.${randomInt(256)}.${randomInt(1, 255)}`;
     const signIn = `${ip}|/sign-in/email`;
@@ -80,6 +84,7 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
       { count: 1, id: randomUUID(), key: pruned, lastRequest: 0 },
       { count: 1, id: randomUUID(), key: signIn, lastRequest: Date.now() - 61_000 },
     ]);
+
     try {
       await getAuth().handler(
         new Request(`${APP_URL}/api/auth/sign-in/email`, {
@@ -90,6 +95,7 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
       );
       await until(async () => {
         const rows = await db.select().from(rateLimit).where(eq(rateLimit.key, pruned));
+
         return rows.length === 0;
       }, "better-auth pruned its rows");
       await assert.rejects(takeRateLimit(longest, person), tooMany);

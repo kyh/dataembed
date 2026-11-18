@@ -54,10 +54,12 @@ const VersionControl = ({
 }) => {
   const mayShare = useMayCall(["plugins", "saveForEveryone"]);
   const share = mayShare ? onSaveForEveryone : undefined;
+
   switch (version) {
     case "everyone": {
       return <WorkspacePluginVersionBadge version={version} />;
     }
+
     case "mine":
     case "mine_over_everyone": {
       return (
@@ -69,6 +71,7 @@ const VersionControl = ({
         />
       );
     }
+
     default: {
       return version satisfies never;
     }
@@ -150,8 +153,8 @@ export const WorkspacePluginPage = ({
   const mayDelete = useMayCall(["plugins", "delete"]);
   const ref = { pluginId: plugin.id, workspace };
   const save = useSaveWorkspacePluginForEveryone();
-  // Opening one dialog replaces another, so only the last one opened can still be shown.
   const [dialog, setDialog] = useState<AlertHandle | null>(null);
+
   const reset = useMutation(
     orpc.plugins.reset.mutationOptions({
       onSuccess: (result) => {
@@ -160,10 +163,12 @@ export const WorkspacePluginPage = ({
             onGone({ activityIds: result.activityIds, kind: "removed", name: plugin.name });
             break;
           }
+
           case "reverted": {
             offerUndo(`${plugin.name} reset to everyone's`, result.activityIds);
             break;
           }
+
           default: {
             result satisfies never;
           }
@@ -171,6 +176,7 @@ export const WorkspacePluginPage = ({
       },
     }),
   );
+
   const remove = useMutation(
     orpc.plugins.delete.mutationOptions({
       onSuccess: () => {
@@ -197,6 +203,7 @@ export const WorkspacePluginPage = ({
       }),
     );
   };
+
   const confirmDelete = () => {
     setDialog(
       alertDialog.open(`Delete ${plugin.name}?`, {

@@ -1,4 +1,4 @@
-import "@/testing/browser";
+import "@/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -31,6 +31,7 @@ describe("winning-layer markers", () => {
     const pending = renderToStaticMarkup(
       <JustMeChip onReset={ignore} onSaveForEveryone={ignore} pending />,
     );
+
     assert.equal(disabledButtons(pending), 2);
     const idle = renderToStaticMarkup(<JustMeChip onReset={ignore} onSaveForEveryone={ignore} />);
     assert.equal(disabledButtons(idle), 0);

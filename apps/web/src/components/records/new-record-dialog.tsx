@@ -24,7 +24,7 @@ import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";
 import { useRecordsGrid } from "./records-context";
 
 /** The fields a new record must be given: its table takes no row without them. */
-export const fieldsToAskOnCreate = (attributes: Iterable<Attribute>): Attribute[] =>
+export const fieldsToAskOnCreate = (attributes: Iterable<Attribute>) =>
   [...attributes].filter((attribute) => isRequiredOnCreate(attribute, attribute.writable));
 
 type Draft = Readonly<Record<string, JsonValue>>;
@@ -45,6 +45,7 @@ const DraftField = ({
 }) => {
   const { fieldContext } = useRecordsGrid();
   const host = useHost();
+
   return (
     <div className="grid grid-cols-[8.5rem_1fr] items-start gap-2">
       <dt
@@ -56,13 +57,13 @@ const DraftField = ({
       </dt>
       <dd className="min-w-0 rounded-md border">
         <FieldInput
-          // A draft's field is editable wherever a create writes it, a key column's included.
           attribute={{ ...attribute, writable: { ...attribute.writable, update: true } }}
           context={fieldContext}
           recordId=""
           value={value}
           onCommit={(next) => {
             onChange(next);
+
             return Promise.resolve(KEPT);
           }}
         />
@@ -92,20 +93,23 @@ export const NewRecordDialog = ({
   const creating = step === "creating";
   const missing = fields.filter((field) => !isGiven(draft[field.id]));
   const noun = object.labelSingular.toLowerCase();
-  // Never disabled for a missing field: a text editor keeps its value until it's left, which
-  // pressing this button does.
+
   const create = async () => {
     if (missing.length > 0) {
       setStep("missing");
+
       return;
     }
+
     setStep("creating");
+
     try {
       await onCreate(draft);
     } catch {
       setStep("filling");
     }
   };
+
   return (
     <Dialog
       open

@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -9,21 +8,21 @@ import type { Scope } from "@repo/contract/access";
 import { getObject } from "../crm/objects";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { asKey } from "../testing/people";
-import type { TestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   connectSalesSample,
   closeTestPools,
   createTestWorkspace,
   insertTestKey,
-} from "../testing/workspace-fixture";
+} from "../testing/workspace.fixture";
 
-// Writes answer their records as stored, so the write scope reads too.
 describe("record writes through the router, by scope", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let nameId = "";
 
   const clientWithScope = async (scope: Scope) => {
     const { token } = await insertTestKey(fixture, scope, { name: "Importer" });
+
     return asKey(token);
   };
 
@@ -41,6 +40,7 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
 
   test("a write key gets the records back as stored", async () => {
     const client = await clientWithScope("write");
+
     const {
       records: [created],
     } = await client.records.create({
@@ -48,15 +48,19 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
       records: [{ values: { [nameId]: "Readable Co" } }],
       workspace: fixture.slug,
     });
+
     assert.ok(created);
     assert.equal(created.values[nameId], "Readable Co");
+
     const { record } = await client.records.update({
       object: "companies",
       recordId: created.id,
       values: {},
       workspace: fixture.slug,
     });
+
     assert.deepEqual(record, created);
+
     const { records } = await client.records.updateMany({
       object: "companies",
       updates: [
@@ -65,7 +69,7 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
       ],
       workspace: fixture.slug,
     });
-    // A record updated twice answers as it ends up, for each of its updates.
+
     assert.deepEqual(
       records.map((written) => [written.id, written.values[nameId]]),
       [
@@ -73,7 +77,6 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
         [created.id, "Renamed Co"],
       ],
     );
-    // A write still says whether its target exists.
     await assert.rejects(
       client.records.update({
         object: "companies",

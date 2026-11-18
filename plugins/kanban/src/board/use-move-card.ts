@@ -34,6 +34,7 @@ export const columnWith = (
   groupById: string,
 ) => {
   const value = groupValueOf(values, groupById);
+
   return columns.find((loaded) => loaded.column.value === value);
 };
 
@@ -56,6 +57,7 @@ export const useMoveCard = ({
   const { orpc, slug } = useHost();
   const queryClient = useQueryClient();
   const pagesOf = (key: QueryKey) => queryClient.getQueryData<ColumnPages>(key);
+
   const holding = (recordId: string) =>
     columns.find((loaded) => hasCard(pagesOf(loaded.key), recordId));
 
@@ -74,18 +76,20 @@ export const useMoveCard = ({
         const source = holding(recordId);
         const target = columnWith(columns, values, groupBy.id);
         const touched = [source, target].flatMap((loaded) => (loaded ? [loaded.key] : []));
-        // A first load cancelled here would never start again: only a read of what shows goes.
         await Promise.all(
-          touched
-            .filter((key) => pagesOf(key) !== undefined)
-            .map((queryKey) => queryClient.cancelQueries({ queryKey })),
+          touched.flatMap((queryKey) =>
+            pagesOf(queryKey) === undefined ? [] : [queryClient.cancelQueries({ queryKey })],
+          ),
         );
         const from = source ? pagesOf(source.key) : undefined;
         const row = from?.pages.flatMap((page) => page.rows).find((card) => card.id === recordId);
+
         if (!row || !source || !target || source === target) {
           onMoved(recordId, false);
+
           return { undo: null };
         }
+
         const moved = moveCardInPages({
           compare,
           from,
@@ -95,15 +99,18 @@ export const useMoveCard = ({
           },
           to: pagesOf(target.key),
         });
+
         queryClient.setQueryData(source.key, moved.from);
         queryClient.setQueryData(target.key, moved.to);
         onMoved(recordId, hasCard(moved.to, recordId));
+
         return {
           undo: moved.undo && { from: source.key, moved: moved.undo, to: target.key },
         };
       },
       onSuccess: ({ record }, { values }) => {
         const target = columnWith(columns, values, groupBy.id);
+
         if (target) {
           queryClient.setQueryData<ColumnPages>(target.key, (data) => withStoredCard(data, record));
         }
@@ -111,19 +118,14 @@ export const useMoveCard = ({
     }),
   );
 
-  /** Settles once the server has answered, and never rejects. */
   return useCallback(
-    async (recordId: string, column: BoardColumn): Promise<void> => {
-      try {
-        await mutateAsync({
-          object: object.id,
-          recordId,
-          values: { [groupBy.id]: column.value },
-          workspace: slug,
-        });
-      } catch {
-        // A failed move is answered by the host's error toast and onError's undo.
-      }
+    async (recordId: string, column: BoardColumn) => {
+      await mutateAsync({
+        object: object.id,
+        recordId,
+        values: { [groupBy.id]: column.value },
+        workspace: slug,
+      }).catch(() => null);
     },
     [groupBy.id, mutateAsync, object.id, slug],
   );

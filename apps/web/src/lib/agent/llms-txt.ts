@@ -10,7 +10,7 @@ import { agentEndpoints, siteIntroParagraphs, siteSummary, whenToUse } from "./s
  * when-to-use guidance sits in the prose block because the spec reserves H2
  * sections for link lists.
  */
-export const renderLlmsTxt = ({ docs, pages }: SitePages, origin: string): string =>
+export const renderLlmsTxt = ({ docs, pages }: SitePages, origin: string) =>
   withTrailingNewline(
     [
       `# ${siteConfig.name}`,

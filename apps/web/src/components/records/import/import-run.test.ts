@@ -15,44 +15,47 @@ import { MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
 import type { ImportMode, ImportRequest, ImportRow, ImportRun } from "./import-run";
 import { lineOf, rowsSentBy, runImport } from "./import-run";
 
-const rowsOf = (count: number): ImportRow[] =>
-  Array.from({ length: count }, (_, index) => ({ index, values: { name: `Row ${index}` } }));
+const rowsOf = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    index,
+    values: { name: `Row ${index}` },
+  })) satisfies ImportRow[];
 
-/** Two of these are past the bytes one batch carries. */
-const bigRow = (index: number): ImportRow => ({ index, values: { notes: "x".repeat(600_000) } });
+const bigRow = (index: number) => ({ index, values: { notes: "x".repeat(600_000) } });
 
-const requestOf = <M extends ImportMode>(
-  mode: M,
-  rows: readonly ImportRow[],
-): ImportRequest<M> => ({
-  mode,
-  object: "companies",
-  options: { match: ["name"], onConflict: "update" },
-  rows,
-});
+const requestOf = <M extends ImportMode>(mode: M, rows: readonly ImportRow[]) =>
+  ({
+    mode,
+    object: "companies",
+    options: { match: ["name"], onConflict: "update" },
+    rows,
+  }) satisfies ImportRequest<M>;
 
-const checked = (input: ImportRecordsInput, failures: ImportFailure[] = []): ImportResult => ({
-  dryRun: true,
-  failed: failures.length,
-  failures,
-  inserted: input.rows.length - failures.length,
-  skipped: 0,
-  updated: 0,
-});
+const checked = (input: ImportRecordsInput, failures: ImportFailure[] = []) =>
+  ({
+    dryRun: true,
+    failed: failures.length,
+    failures,
+    inserted: input.rows.length - failures.length,
+    skipped: 0,
+    updated: 0,
+  }) satisfies ImportResult;
 
-const written = (input: ImportRecordsInput, activityIds: string[] = []): ImportResult => ({
-  activityIds,
-  dryRun: false,
-  inserted: input.rows.length,
-  skipped: 0,
-  updated: 0,
-});
+const written = (input: ImportRecordsInput, activityIds: string[] = []) =>
+  ({
+    activityIds,
+    dryRun: false,
+    inserted: input.rows.length,
+    skipped: 0,
+    updated: 0,
+  }) satisfies ImportResult;
 
-const failure = (index: number): ImportFailure => ({
-  attributeId: null,
-  index,
-  message: "Name is required.",
-});
+const failure = (index: number) =>
+  ({
+    attributeId: null,
+    index,
+    message: "Name is required.",
+  }) satisfies ImportFailure;
 
 const refused = (data: ImportRefusedData) =>
   new ORPCError("BAD_REQUEST", { data, message: "Name is required. The batch wrote nothing." });
@@ -63,10 +66,6 @@ const lostCommit = () =>
     message: "The change may have been saved. Check before trying again.",
   });
 
-/**
- * The server as `call` sees it: `answer` gives each call's answer by its place. A held server
- * answers a call only when the test lets it, oldest first.
- */
 const fakeServer = (
   answer: (input: ImportRecordsInput, at: number) => ImportResult | Error,
   { held = false } = {},
@@ -77,24 +76,29 @@ const fakeServer = (
   const controller = new AbortController();
   let inFlight = 0;
   let mostInFlight = 0;
+
   const call = async (input: ImportRecordsInput) => {
     const at = inputs.push(input) - 1;
     inFlight += 1;
     mostInFlight = Math.max(mostInFlight, inFlight);
+
     if (held) {
       const gate = Promise.withResolvers<null>();
       waiting.push(() => gate.resolve(null));
       await gate.promise;
     }
+
     inFlight -= 1;
     const result = answer(input, at);
+
     if (result instanceof Error) {
       throw result;
     }
+
     return result;
   };
+
   return {
-    /** Lets the oldest waiting call answer, then lets the run go on. */
     answerNext: async () => {
       waiting.shift()?.();
       await settle();
@@ -180,12 +184,14 @@ describe("runImport", () => {
       ...checked(input, [failure(0)]),
       failed: 2,
     })).run(requestOf("check", rowsOf(3)));
+
     assert.ok(unlisted.phase === "checked");
     assert.equal(unlisted.next, null);
 
     const nonePasses = await fakeServer((input) => checked(input, [failure(0), failure(1)])).run(
       requestOf("check", rowsOf(2)),
     );
+
     assert.ok(nonePasses.phase === "checked");
     assert.equal(nonePasses.next, null);
   });
@@ -242,11 +248,12 @@ describe("runImport", () => {
   });
 
   test("a refused import batch names the file's line, keeps what it wrote, and the rest", async () => {
-    // Rows 1 and 2 were left out after a check, so a batch's places aren't the file's.
     const rows = rowsOf(MAX_IMPORT_ROWS * 2 + 3).filter((row) => row.index > 2 || row.index === 0);
+
     const server = fakeServer((input, at) =>
       at === 1 ? refused({ index: 1 }) : written(input, ["edit-0"]),
     );
+
     const run = await server.run(requestOf("import", rows));
     assert.ok(run.phase === "importFailed");
     assert.equal(run.index, rows[MAX_IMPORT_ROWS + 1]?.index);
@@ -269,9 +276,11 @@ describe("runImport", () => {
   test("a batch whose COMMIT got no answer is left out of what's checked next", async () => {
     const rows = rowsOf(MAX_IMPORT_ROWS * 2 + 1);
     const request = requestOf("import", rows);
+
     const run = await fakeServer((input, at) => (at === 1 ? lostCommit() : written(input))).run(
       request,
     );
+
     assert.ok(run.phase === "importUnconfirmed");
     assert.deepEqual(run.lines, {
       from: lineOf(MAX_IMPORT_ROWS),
@@ -298,6 +307,7 @@ describe("runImport", () => {
     const server = fakeServer((input, at) =>
       at === 1 ? new Error("Table changed.") : checked(input),
     );
+
     const run = await server.run(requestOf("check", rowsOf(MAX_IMPORT_ROWS + 1)));
     assert.deepEqual(run, { message: "Table changed.", phase: "checkFailed" });
   });

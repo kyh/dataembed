@@ -3,13 +3,6 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { getIsSameCell } from "./data-grid-layout";
 import type { CellPosition, CellUpdate, NavigationDirection } from "./data-grid-types";
 
-/**
- * A grid cell's edit session as data: its states, how it ends, what it refuses, and the keys that
- * end an editor. `dataGridCellEditingFeature` holds the session and applies these transitions;
- * the cell variants parse their own input and report it as a draft, so nothing here knows one
- * variant from another.
- */
-
 /** How an edit opened: on the stored value (Enter, F2, a click), or by typing a character. */
 export type EditSeed =
   | { readonly kind: "typed"; readonly char: string }
@@ -51,7 +44,6 @@ export type EditRefusal =
 
 export type EditOutcome =
   | { readonly kind: "cancelled" }
-  /** `written` is null when there was no draft, an unreadable one, or the cell already held it. */
   | { readonly kind: "committed"; readonly written: CellUpdate | null }
   | { readonly kind: "drafted" }
   | { readonly kind: "refused"; readonly reason: EditRefusal }
@@ -80,24 +72,25 @@ type EditKeyEvent = Pick<KeyboardEvent, "ctrlKey" | "isComposing" | "key" | "met
  * Tab / Shift+Tab commit and move to the next / previous cell. Popover editors handle only this
  * key themselves: the rest belong to their inputs and to the popover.
  */
-export const getEditEndForTab = (
-  event: Pick<KeyboardEvent, "isComposing" | "key" | "shiftKey">,
-): EditEnd | null =>
-  event.key === "Tab" && !event.isComposing
+export const getEditEndForTab = (event: Pick<KeyboardEvent, "isComposing" | "key" | "shiftKey">) =>
+  (event.key === "Tab" && !event.isComposing
     ? { kind: "commit", move: event.shiftKey ? "shift+tab" : "tab" }
-    : null;
+    : null) satisfies EditEnd | null;
 
-const getEditEndForEnter = (event: EditKeyEvent, enter: EditorEnter): EditEnd | null => {
+const getEditEndForEnter = (event: EditKeyEvent, enter: EditorEnter) => {
   switch (enter) {
     case "commit": {
       return COMMIT;
     }
+
     case "commit-down": {
       return COMMIT_DOWN;
     }
+
     case "mod-commit": {
       return event.ctrlKey || event.metaKey ? COMMIT : null;
     }
+
     default: {
       return enter satisfies never;
     }
@@ -109,17 +102,20 @@ const getEditEndForEnter = (event: EditKeyEvent, enter: EditorEnter): EditEnd | 
  * editor says. Nothing while an IME composes, whose Enter and Escape belong to the composition.
  * Callers pass `event.nativeEvent`.
  */
-export const getEditEndForKey = (event: EditKeyEvent, enter: EditorEnter): EditEnd | null => {
+export const getEditEndForKey = (event: EditKeyEvent, enter: EditorEnter) => {
   if (event.isComposing) {
     return null;
   }
+
   switch (event.key) {
     case "Escape": {
       return CANCEL;
     }
+
     case "Enter": {
       return getEditEndForEnter(event, enter);
     }
+
     default: {
       return getEditEndForTab(event);
     }
@@ -127,11 +123,10 @@ export const getEditEndForKey = (event: EditKeyEvent, enter: EditorEnter): EditE
 };
 
 /** A Base UI popover's close reason: Escape cancels, any other close commits. */
-export const getEditEndForClose = (reason: string): EditEnd =>
-  reason === "escape-key" ? CANCEL : COMMIT;
+export const getEditEndForClose = (reason: string) => (reason === "escape-key" ? CANCEL : COMMIT);
 
 /** Same kind, and for an edit the same session (seed identity). */
-export const getIsSameCellFocus = (a: CellFocus, b: CellFocus): boolean =>
+export const getIsSameCellFocus = (a: CellFocus, b: CellFocus) =>
   a.kind === "editing" ? b.kind === "editing" && a.seed === b.seed : a.kind === b.kind;
 
 /** Whether a cell can open an editor. For data-grid-features.ts only. */
@@ -155,7 +150,6 @@ export type EditEvent =
 export type EditStep =
   | { readonly kind: "cancel" }
   | { readonly kind: "commit"; readonly move: EditMove | null; readonly write: CellUpdate | null }
-  /** A commit of text that reads as no value: it writes nothing and says `problem`. */
   | { readonly kind: "drop"; readonly move: EditMove | null; readonly problem: string }
   | { readonly kind: "draft"; readonly session: EditSession }
   | { readonly kind: "open"; readonly session: EditSession }
@@ -163,45 +157,53 @@ export type EditStep =
 
 const CANCEL_STEP: EditStep = { kind: "cancel" };
 
-const refuse = (reason: EditRefusal): EditStep => ({ kind: "refuse", reason });
+const refuse = (reason: EditRefusal) => ({ kind: "refuse", reason }) satisfies EditStep;
 
 type SessionTarget =
   | { readonly ok: false; readonly reason: EditRefusal }
   | { readonly ok: true; readonly session: EditSession };
 
-const getSessionTarget = (
-  session: EditSession | null,
-  cell: CellPosition | null,
-): SessionTarget => {
+const getSessionTarget = (session: EditSession | null, cell: CellPosition | null) => {
   if (!session) {
-    return { ok: false, reason: "not-editing" };
+    return { ok: false, reason: "not-editing" } satisfies SessionTarget;
   }
+
   if (cell && !getIsSameCell(session.cell, cell)) {
-    return { ok: false, reason: "other-cell" };
+    return { ok: false, reason: "other-cell" } satisfies SessionTarget;
   }
-  return { ok: true, session };
+
+  return { ok: true, session } satisfies SessionTarget;
 };
 
-const getEndStep = (session: EditSession, end: EditEnd): EditStep => {
+const getEndStep = (session: EditSession, end: EditEnd) => {
   switch (end.kind) {
     case "cancel": {
       return CANCEL_STEP;
     }
+
     case "commit": {
       const { draft } = session;
       const move = end.move ?? null;
+
       if (draft.kind === "unreadable") {
-        return { kind: "drop", move, problem: draft.problem };
+        return { kind: "drop", move, problem: draft.problem } satisfies EditStep;
       }
+
       return {
         kind: "commit",
         move,
         write: draft.kind === "value" ? { ...session.cell, value: draft.value } : null,
-      };
+      } satisfies EditStep;
     }
+
     case "pick": {
-      return { kind: "commit", move: null, write: { ...session.cell, value: end.value } };
+      return {
+        kind: "commit",
+        move: null,
+        write: { ...session.cell, value: end.value },
+      } satisfies EditStep;
     }
+
     default: {
       return end satisfies never;
     }
@@ -213,30 +215,39 @@ const getEndStep = (session: EditSession, end: EditEnd): EditStep => {
  * writes (a pick, else the draft, else nothing). For data-grid-features.ts only, and tested
  * through the feature.
  */
-export const transitionEdit = (session: EditSession | null, event: EditEvent): EditStep => {
+export const transitionEdit = (session: EditSession | null, event: EditEvent) => {
   switch (event.kind) {
     case "start": {
       if (event.access !== "editable") {
         return refuse(event.access);
       }
+
       if (getIsSameCell(session?.cell, event.cell)) {
         return refuse("already-editing");
       }
+
       return {
         kind: "open",
         session: { cell: event.cell, draft: NO_DRAFT, seed: { ...event.seed } },
-      };
+      } satisfies EditStep;
     }
+
     case "draft": {
       const target = getSessionTarget(session, event.cell);
-      return target.ok
-        ? { kind: "draft", session: { ...target.session, draft: event.draft } }
-        : refuse(target.reason);
+
+      return (
+        target.ok
+          ? { kind: "draft", session: { ...target.session, draft: event.draft } }
+          : refuse(target.reason)
+      ) satisfies EditStep;
     }
+
     case "end": {
       const target = getSessionTarget(session, event.cell);
+
       return target.ok ? getEndStep(target.session, event.end) : refuse(target.reason);
     }
+
     default: {
       return event satisfies never;
     }

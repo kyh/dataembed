@@ -1,6 +1,3 @@
-// Services throw `ORPCError`s directly, so in-process callers get the API's code and message.
-// Data-source failures are translated by `toClientError`: in the oRPC middleware, and wherever
-// plugins reach a service directly (`ctx.records`).
 import type { RefusalData } from "@repo/contract/error-data";
 import { ORPCError } from "@orpc/server";
 import postgres from "postgres";
@@ -60,9 +57,11 @@ const warnedUnreadable = new Set<string>();
 /** Once per stored row, and its issue paths only: a stored payload can quote customer values. */
 export const warnUnreadableOnce = (scope: string, id: string, error: z.ZodError) => {
   const key = `${scope} ${id}`;
+
   if (warnedUnreadable.has(key)) {
     return;
   }
+
   warnedUnreadable.add(key);
   console.warn(
     `[${scope}] unreadable ${id}`,
@@ -73,6 +72,7 @@ export const warnUnreadableOnce = (scope: string, id: string, error: z.ZodError)
 export const firstIssueText = (error: z.ZodError) => {
   const [issue] = error.issues;
   const where = issue && issue.path.length > 0 ? `${issue.path.map(String).join(".")}: ` : "";
+
   return `${where}${issue?.message ?? "unexpected value"}`;
 };
 
@@ -80,11 +80,13 @@ export const parseOrBadRequest = <TSchema extends z.ZodType>(
   schema: TSchema,
   value: ConfigValue,
   what: string,
-): z.output<TSchema> => {
+) => {
   const parsed = schema.safeParse(value);
+
   if (!parsed.success) {
     throw badRequest(`Invalid ${what}: ${firstIssueText(parsed.error)}`);
   }
+
   return parsed.data;
 };
 
@@ -160,9 +162,11 @@ export const toClientError = (cause: unknown, attributeOf?: ColumnAttribute) => 
   if (cause instanceof DataSourceError) {
     const attribute = cause.column && attributeOf ? attributeOf(cause.column) : null;
     const message = attribute ? `${attribute.label}: ${cause.message}` : cause.message;
+
     if (cause.code === "schema_mismatch") {
       return tableChanged(message, cause, attribute ?? undefined);
     }
+
     if (cause.code === "commit_lost") {
       return new ORPCError(CODE_BY_DATA_SOURCE_ERROR[cause.code], {
         cause,
@@ -170,17 +174,20 @@ export const toClientError = (cause: unknown, attributeOf?: ColumnAttribute) => 
         message,
       });
     }
+
     return new ORPCError(CODE_BY_DATA_SOURCE_ERROR[cause.code], {
       cause,
       data: attribute ? { attributeId: attribute.id } : undefined,
       message,
     });
   }
+
   if (cause instanceof SecretBoxError) {
     return new ORPCError("PRECONDITION_FAILED", {
       cause,
       message: "The stored password can't be read anymore. Enter it again in the data source.",
     });
   }
+
   return cause;
 };

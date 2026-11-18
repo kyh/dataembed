@@ -34,7 +34,9 @@ const ActionBar = ({ onOpenChange, ...props }: ActionBarProps) => {
         onOpenChange(false);
       }
     };
+
     document.addEventListener("keydown", onKeyDown);
+
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [onOpenChange]);
 
@@ -80,6 +82,7 @@ const ActionBarItem = ({ ...props }: ToolbarPrimitive.Button.Props) => (
 
 const ActionBarClose = () => {
   const { onOpenChange } = React.use(ActionBarContext);
+
   return (
     <ToolbarPrimitive.Button
       data-slot="action-bar-close"

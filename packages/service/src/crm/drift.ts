@@ -1,7 +1,3 @@
-// Drift the metadata already knows is refused here, before any statement, with the reason a
-// statement that finds drift is refused with: table-changed. Only `table-sync` writes `drift` and
-// `dto` projects it; the record service asks here. Never imported by what `table-sync` imports
-// (capabilities, views, metadata, dto), which would close an import cycle.
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import { refusalReasonOf } from "@repo/contract/error-data";
 import { eq } from "@repo/db";
@@ -30,6 +26,7 @@ export const liveColumnOf = (scope: DriftScope, row: AttributeRow) => {
   if (hasLiveColumn(row)) {
     return row.columnName;
   }
+
   throw tableChanged(
     `${row.label} no longer exists in ${tableName(scope.object)}: it can't be filtered, sorted, grouped or written until a sync finds it again.`,
     undefined,
@@ -52,6 +49,7 @@ export const resyncAfterRefusal = async (organizationId: string, causes: readonl
   if (!causes.some(saysTableChanged)) {
     return;
   }
+
   try {
     const sources = await db
       .select({
@@ -63,6 +61,7 @@ export const resyncAfterRefusal = async (organizationId: string, causes: readonl
       })
       .from(dataSource)
       .where(eq(dataSource.organizationId, organizationId));
+
     await Promise.all(sources.map((source) => syncSoon(source, "mismatch")));
   } catch (error) {
     console.error("[drift] the sync a table-changed refusal asks for couldn't be claimed", error);

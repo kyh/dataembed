@@ -51,6 +51,7 @@ const owner = person("Rae", "owner");
 const admin = person("Ada", "admin");
 const member = person("Mo", "member");
 const ownersKey = raesKey("key-1", "Rename script");
+
 const copilot = (session: string) =>
   credentialWorkspace({
     agentSessionId: session,
@@ -63,11 +64,9 @@ const copilot = (session: string) =>
 
 const RENAME = { name: "Renamed" };
 
-const heldRow = async (
-  own: JsonObject = RENAME,
-  procedure = "workspace.rename",
-): Promise<StoredApproval> => {
+const heldRow = async (own: JsonObject = RENAME, procedure = "workspace.rename") => {
   const id = randomUUID();
+
   return {
     agentSessionId: null,
     byAllowance: false,
@@ -90,19 +89,19 @@ const heldRow = async (
     status: "pending",
     summary: "Rename the workspace",
     targets: null,
-  };
+  } satisfies StoredApproval;
 };
 
-/** Approved and answered `{ done: true }`, sealed as a replay seals it. */
-const answeredRow = async (asked: Partial<StoredApproval>): Promise<StoredApproval> => {
+const answeredRow = async (asked: Partial<StoredApproval>) => {
   const row = { ...(await heldRow()), ...asked };
+
   return {
     ...row,
     decidedAt: NOW,
     outcome: "Renamed.",
     result: await sealSecret(JSON.stringify({ done: true }), approvalResultAad(ORG, row.id)),
     status: "approved",
-  };
+  } satisfies StoredApproval;
 };
 
 const decideOf = (approval: Approval) =>
@@ -119,11 +118,13 @@ describe("an approval's state", () => {
     const approved: StoredApproval = { ...held, decidedAt, status: "approved" };
     const answered: StoredApproval = { ...approved, result: "sealed" };
     const running: ApprovalState = { decidedAt, run: { state: "running" }, status: "approved" };
+
     const succeeded: ApprovalState = {
       decidedAt,
       run: { outcome: null, sealed: "sealed", state: "succeeded" },
       status: "approved",
     };
+
     const stored: [string, StoredApproval, Date, ApprovalState][] = [
       ["pending", held, NOW, { status: "pending" }],
       ["pending at its time", held, held.expiresAt, { status: "expired" }],
@@ -150,6 +151,7 @@ describe("an approval's state", () => {
       ],
       ["answered after the deadline", answered, after(RUN_DEADLINE_MS + 1), succeeded],
     ];
+
     for (const [name, row, now, expected] of stored) {
       assert.deepEqual(approvalStateAt(row, now), expected, name);
       const view = await approvalView(owner, row, now, null);
@@ -171,6 +173,7 @@ describe("an approval's state", () => {
       requesterKind: "oauth",
       requesterScope: null,
     };
+
     assert.throws(() => requesterOf(row), /requester_scope/u);
   });
 
@@ -202,10 +205,11 @@ const PEOPLE_ONLY: Expected = {
   reason: `A person decides what agents may do: owners and admins approve or reject held changes and revoke allowances in ${AI_SETTINGS_LOCATION}.`,
 };
 
-const adminsOnly = (verb: "approve" | "reject"): Expected => ({
-  code: "FORBIDDEN",
-  reason: `Only workspace owners and admins can ${verb} changes agents ask for. Ask an owner or admin.`,
-});
+const adminsOnly = (verb: "approve" | "reject") =>
+  ({
+    code: "FORBIDDEN",
+    reason: `Only workspace owners and admins can ${verb} changes agents ask for. Ask an owner or admin.`,
+  }) satisfies Expected;
 
 const shown = (expected: Expected) =>
   "ok" in expected ? expected : { ok: false, reason: expected.reason };
@@ -216,6 +220,7 @@ describe("deciding an approval", () => {
     const other = await heldRow({ name: "Other" });
     const ok: Expected = { ok: true };
     const readBack: Expected = { code: "CONFLICT", reason: READ_BACK };
+
     const verdicts: [string, WorkspaceContext, StoredApproval, Expected, Expected][] = [
       ["an admin", admin, renamed, ok, ok],
       ["a member", member, renamed, adminsOnly("approve"), adminsOnly("reject")],
@@ -282,6 +287,7 @@ describe("deciding an approval", () => {
         ok,
       ],
     ];
+
     for (const [name, reader, row, approve, reject] of verdicts) {
       const verdict = await approvability(reader, row);
       assert.deepEqual(
@@ -299,18 +305,22 @@ describe("deciding an approval", () => {
 
   test("only the credential that asked reads what it answered; everyone reads its outcome", async () => {
     const byKey = await answeredRow({});
+
     const byApp = await answeredRow({
       requesterId: "consent-1",
       requesterKind: "oauth",
       requesterScope: "admin",
     });
+
     const byAgent = await answeredRow({
       agentSessionId: "session-1",
       requesterId: "user-Rae",
       requesterKind: "agent",
     });
+
     const asker = { outcome: "Renamed.", result: { done: true }, state: "succeeded" };
     const anyoneElse = { outcome: "Renamed.", state: "succeeded" };
+
     const readers: [string, WorkspaceContext, StoredApproval, object][] = [
       ["the key that asked", ownersKey, byKey, asker],
       [
@@ -334,6 +344,7 @@ describe("deciding an approval", () => {
       ["another key", raesKey("key-2", "Other"), byKey, anyoneElse],
       ["another session of the same person", copilot("session-2"), byAgent, anyoneElse],
     ];
+
     for (const [name, reader, row, expected] of readers) {
       assert.deepEqual(runOf(await approvalView(reader, row, NOW, null)), expected, name);
     }

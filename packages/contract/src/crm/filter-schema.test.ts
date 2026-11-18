@@ -85,6 +85,7 @@ describe("filterConditionSchema", () => {
         'due isRelativeToToday needs a relative date such as "-7 days"',
       ],
     ];
+
     for (const [condition, message] of refused) {
       const parsed = filterConditionSchema.safeParse(condition);
       assert.ok(!parsed.success, JSON.stringify(condition));
@@ -104,6 +105,7 @@ describe("filterConditionSchema", () => {
       { attributeId: "amount", operator: "gt", value: 10 },
       { attributeId: "won", operator: "eq", value: false },
     ];
+
     for (const condition of taken) {
       assert.ok(filterConditionSchema.safeParse(condition).success, JSON.stringify(condition));
     }
@@ -116,6 +118,7 @@ describe("filterConditionSchema", () => {
       [{ operator: "isBetween", value: ["1", "2", "3"] }, "isBetween takes [from, to]"],
       [{ operator: "eq", value: ["won"] }, "eq takes a single value"],
     ];
+
     for (const [condition, message] of refused) {
       const parsed = filterConditionSchema.safeParse({ attributeId: "stage", ...condition });
       assert.equal(parsed.error?.issues[0]?.message, message, JSON.stringify(condition));
@@ -147,6 +150,7 @@ describe("conditionStatus", () => {
       { operator: "isRelativeToToday", value: "+1 month" },
       { operator: "eq", value: "abc" },
     ];
+
     for (const condition of active) {
       assert.deepEqual(conditionStatus(condition), { kind: "active" }, JSON.stringify(condition));
     }
@@ -163,6 +167,7 @@ describe("conditionStatus", () => {
       [{ operator: "isRelativeToToday", value: "  " }, "relativeDate"],
       [{ operator: "isRelativeToToday", value: "12345 days" }, "relativeDate"],
     ];
+
     for (const [condition, needs] of incomplete) {
       assert.deepEqual(
         conditionStatus(condition),
@@ -214,6 +219,7 @@ describe("activeFilterGroup", () => {
       { attributeId: "due", operator: "isRelativeToToday", value: "12345 days" },
       { attributeId: "due", operator: "isRelativeToToday", value: "-7 days" },
     ];
+
     for (const condition of drafts) {
       assert.equal(
         filterConditionSchema.safeParse(condition).success,

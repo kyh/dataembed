@@ -26,18 +26,19 @@ const deals: ObjectBinding = {
 
 const NOW = new Date("2024-03-09T12:00:00Z");
 
-const query = (overrides: Partial<AggregateQuery> = {}): AggregateQuery => ({
-  filter: null,
-  groupBy: [],
-  limit: 100,
-  measures: [{ fn: "count" }],
-  now: NOW,
-  object: deals,
-  search: null,
-  sort: { by: "group", direction: "asc" },
-  timeZone: "UTC",
-  ...overrides,
-});
+const query = (overrides: Partial<AggregateQuery> = {}) =>
+  ({
+    filter: null,
+    groupBy: [],
+    limit: 100,
+    measures: [{ fn: "count" }],
+    now: NOW,
+    object: deals,
+    search: null,
+    sort: { by: "group", direction: "asc" },
+    timeZone: "UTC",
+    ...overrides,
+  }) satisfies AggregateQuery;
 
 const VALIDATION_ERROR = { code: "validation", name: "DataSourceError" };
 
@@ -89,11 +90,13 @@ describe("readAggregate", () => {
         ],
       }),
     );
+
     const result = readAggregate(compiled, [
       { g0: "true", g1: "2024-03-01", m0: "2", m1: "1500.50", m2: "2024-03-09 10:00:00+00" },
       { g0: null, g1: null, m0: "1", m1: "12345678901234567890.5", m2: null },
       { g0: "false", g1: "2024-04-01", m0: "1", m1: null, m2: null },
     ]);
+
     assert.deepEqual(result, {
       rows: [
         { keys: [true, "2024-03-01"], values: [2, 1500.5, "2024-03-09T10:00:00Z"] },

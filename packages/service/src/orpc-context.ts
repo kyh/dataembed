@@ -1,5 +1,3 @@
-// Callers supply headers rather than this reading them: the fetch handlers and the in-process RSC
-// router client share no request object.
 import type { Scope } from "@repo/contract/access";
 import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
@@ -30,7 +28,6 @@ export type CredentialPrincipal = Extract<
   { kind: "agent" | "api_key" | "oauth" }
 >;
 
-/** Every kind, so a new bearer kind can't compile without deciding whether approvals hold it. */
 const IS_CREDENTIAL: Record<RequestPrincipal["kind"], boolean> = {
   agent: true,
   anonymous: false,
@@ -72,17 +69,23 @@ const NOT_AN_API_KEY = `Authenticate with a dataembed API key: Authorization: Be
 const notForThisApi = (token: string) =>
   `This ${token} is for the MCP server (/api/mcp) only. This API takes a dataembed API key: Authorization: Bearer de_… (create one in ${AI_SETTINGS_LOCATION}).`;
 
-const bearerPrincipal = async (token: string): Promise<RequestPrincipal> => {
+const bearerPrincipal = async (token: string) => {
   if (isOAuthToken(token)) {
-    return { kind: "rejected", message: notForThisApi("OAuth access token") };
+    return {
+      kind: "rejected",
+      message: notForThisApi("OAuth access token"),
+    } satisfies RequestPrincipal;
   }
+
   if (!isApiKeyToken(token)) {
-    return { kind: "rejected", message: NOT_AN_API_KEY };
+    return { kind: "rejected", message: NOT_AN_API_KEY } satisfies RequestPrincipal;
   }
+
   const result = await authenticateApiKey(token);
-  return result.ok
-    ? { key: result.key, kind: "api_key" }
-    : { kind: "rejected", message: result.message };
+
+  return (
+    result.ok ? { key: result.key, kind: "api_key" } : { kind: "rejected", message: result.message }
+  ) satisfies RequestPrincipal;
 };
 
 export const createORPCContext = async (opts: {
@@ -92,9 +95,10 @@ export const createORPCContext = async (opts: {
    * never dedupes with it. `null` means resolved with nobody signed in; only `undefined` looks up.
    */
   session?: Session | null;
-}): Promise<ORPCContext> => {
+}) => {
   const token = bearerToken(opts.headers);
   let principal: RequestPrincipal;
+
   if (token) {
     principal = await bearerPrincipal(token);
   } else {
@@ -102,7 +106,9 @@ export const createORPCContext = async (opts: {
       opts.session === undefined
         ? await getAuth().api.getSession({ headers: opts.headers })
         : opts.session;
+
     principal = session ? { kind: "session", session } : { kind: "anonymous" };
   }
+
   return { headers: opts.headers, principal };
 };

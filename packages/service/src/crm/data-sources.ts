@@ -1,14 +1,8 @@
-// Credentials are sealed apart from the settings and never leave the server (`toDataSource` reports
-// only `secretsSet`, and in `health` whether they can still be read). A new connection always comes
-// with its credentials: stored ones are never sent to a host other than the one they were entered
-// for.
 import { randomUUID } from "node:crypto";
 
 import type {
   AccessMode,
   CreateDataSourceInput,
-  DataSource,
-  DataSourceSync,
   TestConnectionResult,
   UpdateConnectionInput,
   UpdateDataSourceInput,
@@ -36,7 +30,6 @@ import { recordHealth } from "./source-health";
 import { canOpenSecrets, evictSource, openSource, sealSecrets } from "./sources";
 import { syncRecorded } from "./table-sync";
 
-/** One sample per workspace: the partial unique index on `data_source.sample_built_at`. */
 const SAMPLE_INDEX = "data_source_org_sample_idx";
 
 const countsOf = async (organizationId: string, only?: string) => {
@@ -50,7 +43,9 @@ const countsOf = async (organizationId: string, only?: string) => {
       ),
     )
     .groupBy(crmObject.dataSourceId);
+
   const objectCounts = new Map(objects.map((row) => [row.dataSourceId, row.total]));
+
   return (dataSourceId: string) => ({ objects: objectCounts.get(dataSourceId) ?? 0 });
 };
 
@@ -58,8 +53,9 @@ const seesConnection = (workspace: WorkspaceContext) => ({
   connection: hasScope(workspace, "admin"),
 });
 
-const dto = async (row: DataSourceRow, workspace: WorkspaceContext): Promise<DataSource> => {
+const dto = async (row: DataSourceRow, workspace: WorkspaceContext) => {
   const counts = await countsOf(row.organizationId, row.id);
+
   return await toDataSource(row, counts(row.id), seesConnection(workspace));
 };
 
@@ -71,6 +67,7 @@ export const listDataSources = async (workspace: WorkspaceContext) => {
     }),
     countsOf(workspace.organizationId),
   ]);
+
   return {
     dataSources: await Promise.all(
       rows.map((row) => toDataSource(row, counts(row.id), seesConnection(workspace))),
@@ -81,16 +78,19 @@ export const listDataSources = async (workspace: WorkspaceContext) => {
 
 export const getDataSource = async (workspace: WorkspaceContext, ref: string) => {
   const row = await requireDataSourceRef(db, workspace.organizationId, ref);
+
   return { dataSource: await dto(row, workspace) };
 };
 
 const requireConnected = async (workspace: WorkspaceContext, ref: string) => {
   const row = await requireDataSourceRef(db, workspace.organizationId, ref);
+
   if (row.sampleBuiltAt !== null) {
     throw badRequest(
       "The sample database is managed by dataembed: its connection and settings can't be changed.",
     );
   }
+
   return row;
 };
 
@@ -100,12 +100,12 @@ const assertConnects = (result: TestConnectionResult) => {
   }
 };
 
-/** Checked before the connection is tested; a concurrent writer meets the unique `name_key` index. */
 const assertNameFree = async (organizationId: string, name: string, exceptId?: string) => {
   const existing = await db.query.dataSource.findFirst({
     columns: { id: true },
     where: { nameKey: nameKey(name), organizationId },
   });
+
   if (existing && existing.id !== exceptId) {
     throw dataSourceNameTaken(name);
   }
@@ -125,6 +125,7 @@ interface NewSource {
 const insertSource = async (organizationId: string, source: NewSource) => {
   const id = randomUUID();
   const { connection, credentials } = storedPartsOf(source.connection);
+
   const [row] = await db
     .insert(dataSource)
     .values({
@@ -139,13 +140,14 @@ const insertSource = async (organizationId: string, source: NewSource) => {
       secrets: await sealSecrets(credentials, organizationId, id),
     })
     .returning();
+
   if (!row) {
     throw new Error("Inserting the data source returned no row.");
   }
+
   return row;
 };
 
-/** A failed sync leaves the source connected, the failure in its health, so it can be synced again. */
 const browse = async (row: DataSourceRow) => {
   try {
     await syncRecorded(row);
@@ -154,6 +156,7 @@ const browse = async (row: DataSourceRow) => {
       console.error("[data-sources] reading the tables of a new source", error);
     }
   }
+
   return (await db.query.dataSource.findFirst({ where: { id: row.id } })) ?? row;
 };
 
@@ -164,6 +167,7 @@ export const createDataSource = async (
   await assertNameFree(workspace.organizationId, input.name);
   assertConnects(await testConnectionDetails(input));
   const row = await storingName(input.name, () => insertSource(workspace.organizationId, input));
+
   return { dataSource: await dto(await browse(row), workspace) };
 };
 
@@ -179,23 +183,30 @@ const sampleRowOf = (organizationId: string) =>
 export const createSample = async (workspace: WorkspaceContext) => {
   const { organizationId } = workspace;
   const existing = await sampleRowOf(organizationId);
+
   if (existing) {
     return { dataSource: await dto(existing, workspace) };
   }
+
   const [sample] = getPluginRegistry().samples;
+
   if (!sample || !sampleAvailable()) {
     throw new ORPCError("PRECONDITION_FAILED", {
       message: "This server has no sample database.",
     });
   }
+
   const built = await buildSample(organizationId, sample.binding.sql);
+
   const names = await db.query.dataSource.findMany({
     columns: { nameKey: true },
     where: { organizationId },
   });
+
   const taken = new Set(names.map((row) => row.nameKey));
   const { name } = freeName(`${sample.declaration.title} sample`, taken, []);
   let row: DataSourceRow;
+
   try {
     row = await storingName(name, () =>
       insertSource(organizationId, {
@@ -208,11 +219,14 @@ export const createSample = async (workspace: WorkspaceContext) => {
     );
   } catch (error) {
     const raced = violatesIndex(error, SAMPLE_INDEX) ? await sampleRowOf(organizationId) : null;
+
     if (raced) {
       return { dataSource: await dto(raced, workspace) };
     }
+
     throw error;
   }
+
   return { dataSource: await dto(await browse(row), workspace) };
 };
 
@@ -221,14 +235,14 @@ const settingsAfter = async (
   input: UpdateDataSourceInput & Pick<UpdateConnectionInput, "accessMode">,
 ) => {
   const { accessMode, name, schemas } = input;
+
   if (name !== undefined && name !== row.name) {
     await assertNameFree(row.organizationId, name, row.id);
   }
+
   return { accessMode, name, nameKey: name === undefined ? undefined : nameKey(name), schemas };
 };
 
-// A connection saved since `row` was read is CONFLICT too: writing its version would keep alive the
-// pool opened under it, on the settings this save replaces.
 const saveSource = async (
   workspace: WorkspaceContext,
   row: DataSourceRow,
@@ -237,7 +251,6 @@ const saveSource = async (
   const [updated] = await storingName(changes.name ?? row.name, () =>
     db
       .update(dataSource)
-      // The input may name nothing, and drizzle refuses an empty SET.
       .set({ ...changes, updatedAt: sql`now()` })
       .where(
         and(
@@ -248,9 +261,11 @@ const saveSource = async (
       )
       .returning(),
   );
+
   if (!updated) {
     throw conflict(`"${row.name}" changed while this was saving, so nothing was saved. Try again.`);
   }
+
   return updated;
 };
 
@@ -258,6 +273,7 @@ const resyncedAfter = async (before: DataSourceRow, after: DataSourceRow) => {
   if (before.schemas.join("\u0000") === after.schemas.join("\u0000")) {
     return after;
   }
+
   return await browse(after);
 };
 
@@ -267,35 +283,36 @@ export const updateDataSource = async (
 ) => {
   const row = await requireConnected(workspace, input.dataSource);
   const updated = await saveSource(workspace, row, await settingsAfter(row, input));
+
   return { dataSource: await dto(await resyncedAfter(row, updated), workspace) };
 };
 
-// All or nothing. The new connection is tested, with the access it will have, before anything is
-// saved; credentials always come with it, as stored ones never go to another host. It is always
-// synced: another host or user can mean other tables and privileges, and the sync's claim replaces
-// any taken on the old connection, whose outcome the new secret version drops.
 export const updateConnection = async (
   workspace: WorkspaceContext,
   input: UpdateConnectionInput,
 ) => {
   const row = await requireConnected(workspace, input.dataSource);
   const settings = await settingsAfter(row, input);
+
   const checked = await testConnectionDetails({
     accessMode: settings.accessMode ?? row.accessMode,
     connection: input.connection,
     schemas: settings.schemas ?? row.schemas,
   });
+
   assertConnects(checked);
   const { connection, credentials } = storedPartsOf(input.connection);
+
   const updated = await saveSource(workspace, row, {
     ...settings,
     connection,
     secretVersion: row.secretVersion + 1,
     secrets: await sealSecrets(credentials, workspace.organizationId, row.id),
   });
+
   await recordHealth(updated, { kind: "checked", result: checked });
-  // What the old settings opened; the next call opens anew under the new secret version.
   evictSource(row);
+
   return { dataSource: await dto(await browse(updated), workspace) };
 };
 
@@ -303,6 +320,7 @@ export const updateConnection = async (
 export const releaseSource = (row: DataSourceRow) => {
   evictSource(row);
   const builtBy = row.sampleBuiltAt;
+
   if (builtBy !== null) {
     scheduleBackground(
       () => dropSample(row.organizationId, builtBy),
@@ -318,30 +336,27 @@ export const deleteDataSource = async (workspace: WorkspaceContext, ref: string)
     .delete(dataSource)
     .where(and(eq(dataSource.organizationId, workspace.organizationId), eq(dataSource.id, row.id)));
   releaseSource(row);
+
   return { deleted: true };
 };
 
-// Unreadable credentials aren't recorded: the source's health says so until they're entered again.
-export const testDataSource = async (
-  workspace: WorkspaceContext,
-  ref: string,
-): Promise<TestConnectionResult> => {
+export const testDataSource = async (workspace: WorkspaceContext, ref: string) => {
   const row = await requireDataSourceRef(db, workspace.organizationId, ref);
+
   if (!(await canOpenSecrets(row))) {
     return {
       kind: "auth",
       message: "The stored credentials can't be read anymore. Enter them again.",
       ok: false,
-    };
+    } satisfies TestConnectionResult;
   }
+
   const handle = await openSource(row);
   const result = await handle.reader.test(row.schemas);
   await recordHealth(row, { kind: "checked", result });
+
   return result;
 };
 
-export const syncDataSourceRef = async (
-  workspace: WorkspaceContext,
-  ref: string,
-): Promise<DataSourceSync> =>
+export const syncDataSourceRef = async (workspace: WorkspaceContext, ref: string) =>
   await syncRecorded(await requireDataSourceRef(db, workspace.organizationId, ref));

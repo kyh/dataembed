@@ -11,25 +11,23 @@ import { useAppForm } from "@repo/ui/lib/form";
 import { findRecordsActionInput, MAX_LIMIT, MAX_QUERY_CHARS } from "../find-records/input";
 import { manifest } from "../manifest";
 
-// Empty: the plugin's Max results setting applies.
 const limitOf = (text: string) => (text.trim() === "" ? undefined : Number(text));
 
-/** Within the action's own bounds and the plugin's Max results, which caps it anyway. */
 const limitFits = (text: string, max: number) => {
   const limit = limitOf(text);
+
   return (
     findRecordsActionInput.shape.limit.safeParse(limit).success &&
     (limit === undefined || limit <= max)
   );
 };
 
-/** What the form asks for, judged by the action's own input; null while it isn't one. */
 const requestOf = ({ limit, query }: { limit: string; query: string }, max: number) => {
   const request = findRecordsActionInput.safeParse({ limit: limitOf(limit), query });
+
   return request.success && limitFits(limit, max) ? request.data : null;
 };
 
-// zod's own messages are written for API callers, not for a form.
 const limitRule = (max: number) => `Enter a whole number from 1 to ${max}.`;
 
 const maxResultsOf = ({ plugin }: { plugin: PluginDetail }) =>
@@ -37,9 +35,9 @@ const maxResultsOf = ({ plugin }: { plugin: PluginDetail }) =>
     ? (manifest.settings.safeParse(plugin.settings.values).data?.maxResults ?? null)
     : null;
 
-/** The plugin's Max results setting; null until it is read. */
 const useMaxResults = () => {
   const { orpc, slug } = useHost();
+
   return (
     useQuery({
       ...orpc.plugins.get.queryOptions({ input: { pluginId: manifest.id, workspace: slug } }),
@@ -58,13 +56,16 @@ export const FindRecordsForm = ({ object, onCancel, onSubmit, submitting }: Acti
     defaultValues: { limit: "", query: "" },
     onSubmit: ({ value }) => {
       const request = requestOf(value, max);
+
       if (request === null || submitting) {
         return;
       }
+
       const { limit, query } = request;
       onSubmit(limit === undefined ? { query } : { limit, query });
     },
   });
+
   return (
     <form
       className="flex flex-col gap-5"

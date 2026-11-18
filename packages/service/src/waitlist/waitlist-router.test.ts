@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/invite-only-env";
 
 import assert from "node:assert/strict";
@@ -17,10 +16,9 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { violatesCheck } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools } from "../testing/workspace.fixture";
 import { approveAddress, joinWaitlist } from "./waitlist";
 
-/** Client addresses of this file's calls, one per test (their counters are removed after). */
 const ADDRESSES = { join: "198.51.100.21", limited: "198.51.100.22", other: "198.51.100.23" };
 
 const counterOf = (ip: string) => `ip:${ip}|${RATE_LIMITS.waitlistJoin.id}`;
@@ -30,6 +28,7 @@ const visitor = (ip: string) =>
 
 const signedInAs = (userId: string, email: string, emailVerified: boolean) => {
   const session = fakeSession({ userId });
+
   return routerClientFor({
     kind: "session",
     session: { ...session, user: { ...session.user, email, emailVerified } },
@@ -38,6 +37,7 @@ const signedInAs = (userId: string, email: string, emailVerified: boolean) => {
 
 const rowOf = async (email: string) => {
   const [row] = await db.select().from(waitlist).where(eq(waitlist.email, email));
+
   return row;
 };
 
@@ -49,6 +49,7 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
   const newAddress = () => {
     const address = `${randomUUID()}@example.com`;
     addresses.push(address);
+
     return address;
   };
 
@@ -56,6 +57,7 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
 
   const listed = async () => {
     const { entries } = await operator().waitlist.list({});
+
     return entries.filter((entry) => addresses.includes(entry.email));
   };
 
@@ -95,9 +97,11 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
 
   test("joining is limited per client address", async () => {
     const client = visitor(ADDRESSES.limited);
+
     for (let call = 0; call < RATE_LIMITS.waitlistJoin.max; call += 1) {
       await client.waitlist.join({ email: newAddress() });
     }
+
     await assert.rejects(client.waitlist.join({ email: newAddress() }), {
       code: "TOO_MANY_REQUESTS",
       message: RATE_LIMITS.waitlistJoin.message,
@@ -112,6 +116,7 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
     await assert.rejects(anonymous.waitlist.approve({ email }), { code: "UNAUTHORIZED" });
     const someone = signedInAs(randomUUID(), `${randomUUID()}@example.com`, true);
     const unverified = signedInAs(operatorId, operatorEmail.toUpperCase(), false);
+
     for (const { client, message } of [
       { client: someone, message: OPERATOR_REFUSALS.unlisted },
       { client: unverified, message: OPERATOR_REFUSALS.unverified },
@@ -119,6 +124,7 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
       await assert.rejects(client.waitlist.list({}), { code: "FORBIDDEN", message });
       await assert.rejects(client.waitlist.approve({ email }), { code: "FORBIDDEN", message });
     }
+
     assert.equal(await rowOf(email), undefined);
   });
 
@@ -130,9 +136,11 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
     await approveAddress(late, null);
     await db.insert(user).values({ email: late, id: randomUUID(), name: "Signed Up" });
     const entries = await listed();
+
     const summary = entries
       .filter((entry) => [first, second, early, late].includes(entry.email))
       .map((entry) => [entry.email, entry.status, entry.signedUp]);
+
     assert.deepEqual(summary, [
       [first, "pending", false],
       [second, "pending", false],

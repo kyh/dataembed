@@ -1,4 +1,3 @@
-// One list of columns for both targets, so a tool's schema names a column's shape once.
 import { z } from "zod";
 
 import {
@@ -15,6 +14,7 @@ import { asciiSlug } from "../text";
 /** Postgres's `NAMEDATALEN` - 1: it cuts longer names. */
 export const MAX_SQL_NAME_LENGTH = 63;
 const SQL_NAME = /^[a-z_][a-z0-9_]*$/u;
+
 const SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
   "cmax",
   "cmin",
@@ -37,6 +37,7 @@ export const columnNameSchema = sqlNameSchema.refine(
 
 export const toSqlName = (label: string) => {
   const name = asciiSlug(label, "_").slice(0, MAX_SQL_NAME_LENGTH);
+
   return /^[0-9]/u.test(name) ? `_${name}`.slice(0, MAX_SQL_NAME_LENGTH) : name;
 };
 
@@ -51,6 +52,7 @@ export const newColumnSchema = z.object({
   name: columnNameSchema.describe("Column name"),
   type: attributeTypeSchema.describe("Field type (not json)"),
 });
+
 export type NewColumn = z.infer<typeof newColumnSchema>;
 
 const schemaTargetSchema = z.discriminatedUnion("kind", [
@@ -66,6 +68,7 @@ const schemaTargetSchema = z.discriminatedUnion("kind", [
     table: sqlNameSchema.describe("Table name"),
   }),
 ]);
+
 export type SchemaTarget = z.infer<typeof schemaTargetSchema>;
 
 export const MAX_NEW_COLUMNS = 50;
@@ -80,6 +83,7 @@ export const schemaChangeInput = z.object({
     ),
   target: schemaTargetSchema,
 });
+
 export type SchemaChangeInput = z.infer<typeof schemaChangeInput>;
 
 export const schemaPreviewSchema = z.object({
@@ -87,10 +91,12 @@ export const schemaPreviewSchema = z.object({
   /** Run in order, in one transaction. */
   statements: z.array(z.string()),
 });
+
 export type SchemaPreview = z.infer<typeof schemaPreviewSchema>;
 
 export const schemaChangeResultSchema = z.object({
   attributes: z.array(attributeSchema),
   object: crmObjectSchema,
 });
+
 export type SchemaChangeResult = z.infer<typeof schemaChangeResultSchema>;

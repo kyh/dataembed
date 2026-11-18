@@ -16,9 +16,11 @@ import { WaitlistForm } from "@/components/waitlist/waitlist-form";
  */
 export const WaitlistCta = ({ className }: { className?: string }) => {
   const { data: session, isPending } = authClient.useSession();
+
   if (isPending) {
     return <Skeleton className={cn("min-h-9 rounded-lg", className)} />;
   }
+
   return (
     <div className={cn("flex min-h-9", className)}>
       {session ? (

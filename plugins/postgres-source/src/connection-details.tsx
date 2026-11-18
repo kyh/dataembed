@@ -19,13 +19,13 @@ const PasswordState = ({ source }: ConnectionDetailsProps) => {
   if (source.health.state === "credentials_unreadable") {
     return <span className="text-destructive">Can&apos;t be read: enter it again</span>;
   }
+
   return source.secretsSet ? "Set (encrypted)" : "Not set";
 };
 
-// The server shows a connection only to those who may manage credentials, and never the sample's.
-// The password and the CA's certificate are never shown.
 export const ConnectionDetails = ({ source }: ConnectionDetailsProps) => {
   const settings = source.connection;
+
   return settings ? (
     <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-3">
       <Detail label="Host">

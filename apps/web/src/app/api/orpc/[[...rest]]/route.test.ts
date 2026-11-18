@@ -4,11 +4,6 @@ import { NextRequest } from "next/server";
 
 import * as route from "./route";
 
-/**
- * Transport posture lives in handler config typecheck can't see. `SameSite=Lax` covers only the
- * cross-site half, so the origin check alone stops a sibling subdomain's authenticated mutation.
- */
-
 const url = "http://localhost:3000/api/orpc/records/list";
 
 const post = (headers: Record<string, string>) =>
@@ -28,10 +23,9 @@ describe("rpc endpoint", () => {
   });
 
   test("refuses a cross-site POST too, whatever the content type", async () => {
-    // A cross-site form can send multipart with no preflight, so nothing below
-    // the transport would have stopped it either.
     const body = new FormData();
     body.set("json", JSON.stringify({ limit: 50, object: "companies" }));
+
     const response = await route.POST(
       new NextRequest(url, { body, headers: { origin: "https://evil.example" }, method: "POST" }),
     );
@@ -46,7 +40,6 @@ describe("rpc endpoint", () => {
     assert.match(await response.text(), /UNAUTHORIZED/u);
   });
 
-  // A non-browser caller authenticates by header: no ambient cookie to forge a call with.
   test("allows a POST with no Origin at all", async () => {
     const response = await post({});
 
@@ -54,7 +47,6 @@ describe("rpc endpoint", () => {
     assert.match(await response.text(), /UNAUTHORIZED/u);
   });
 
-  // API keys are held to a request limit on /api/v1 and /api/mcp; this route would skip it.
   test("refuses a bearer credential, an API key included, before looking it up", async () => {
     const response = await post({ authorization: "Bearer de_0123456789abcdef" });
 

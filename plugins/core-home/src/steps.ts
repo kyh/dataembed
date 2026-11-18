@@ -1,4 +1,3 @@
-// No copilot step: the page header's side-panel toggle is the copilot's way in.
 import type { ContractPath } from "@repo/contract";
 import type { IconName } from "@repo/contract/icon";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
@@ -21,7 +20,10 @@ export interface SetupFacts {
   ownDatabase: boolean;
 }
 
-export const setupSteps = (slug: string, facts: SetupFacts): Step[] => [
+export const setupSteps: (slug: string, facts: SetupFacts) => Step[] = (
+  slug: string,
+  facts: SetupFacts,
+) => [
   {
     description: "Work on records that live in your own Postgres, right where they are.",
     done: facts.ownDatabase,
@@ -29,7 +31,6 @@ export const setupSteps = (slug: string, facts: SetupFacts): Step[] => [
     icon: "database",
     title: "Connect your database",
   },
-  // Bundled plugins start on, so nothing tells this one is done.
   {
     description: "Turn features on or off for this workspace.",
     href: settingsHref(slug, "plugins"),
@@ -50,10 +51,10 @@ export const setupSteps = (slug: string, facts: SetupFacts): Step[] => [
   },
 ];
 
-export const memberSteps = (
+export const memberSteps: (
   slug: string,
   firstObject?: { labelPlural: string; slug: string },
-): Step[] => [
+) => Step[] = (slug: string, firstObject?: { labelPlural: string; slug: string }) => [
   ...(firstObject === undefined
     ? []
     : [

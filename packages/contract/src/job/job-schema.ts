@@ -4,17 +4,17 @@ import { objectRefSchema } from "../crm/ref-schema";
 
 const JOB_KINDS = ["fill", "import"] as const;
 export const jobKindSchema = z.enum(JOB_KINDS);
+
 export type JobKind = z.infer<typeof jobKindSchema>;
 
 const ENDED_JOB_STATUSES = ["done", "cancelled", "outOfBudget", "failed"] as const;
+
 export type EndedJobStatus = (typeof ENDED_JOB_STATUSES)[number];
 
 const cents = z.number().int().nonnegative();
 
 const jobFields = {
-  /** At list prices. */
   budgetCents: cents,
-  /** At list prices, as last reported. */
   costCents: cents,
   createdAt: z.string(),
   id: z.string(),
@@ -30,12 +30,14 @@ const jobFields = {
 
 export const jobSchema = z.discriminatedUnion("status", [
   z.object({ ...jobFields, canCancel: z.boolean(), status: z.literal("running") }),
-  /** Cancelled: it can't change anything any more, and ends at its next step. */
   z.object({ ...jobFields, status: z.literal("stopping") }),
   z.object({ ...jobFields, endedAt: z.string(), status: z.enum(ENDED_JOB_STATUSES) }),
 ]);
+
 export type Job = z.infer<typeof jobSchema>;
+
 export type JobStatus = Job["status"];
+
 export type ActiveJob = Extract<Job, { status: "running" | "stopping" }>;
 
 export const isJobActive = (job: Job): job is ActiveJob =>

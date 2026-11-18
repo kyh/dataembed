@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { RecordRow } from "@repo/contract/crm/value-schema";
-
 import { withCreatedRows } from "./written-records";
 
-const row = (id: string, name: string): RecordRow => ({
+const row = (id: string, name: string) => ({
   id,
   values: { id, name },
 });
+
 describe("written records", () => {
   test("a row added by hand shows on top; the rows a paste adds follow the last loaded row, below where it started", () => {
     const pages = [[row("1", "Ada"), row("2", "Bob")], [row("3", "Cy")]];

@@ -44,10 +44,10 @@ const MenuNote = ({ children }: { children: ReactNode }) => (
   </div>
 );
 
-/** Mounted only while the menu is open, so the list loads once it is first opened. */
 const WorkspaceItems = ({ onNavigate }: { onNavigate?: () => void }) => {
   const current = useWorkspaceSlug();
   const list = useQuery(orpc.workspace.list.queryOptions({ input: {} }));
+
   if (list.isPending) {
     return (
       <MenuNote>
@@ -56,14 +56,16 @@ const WorkspaceItems = ({ onNavigate }: { onNavigate?: () => void }) => {
       </MenuNote>
     );
   }
-  // A failed refetch keeps showing the list it had; only a list never loaded shows the failure.
+
   if (list.data === undefined) {
     return <MenuNote>Couldn&apos;t load your workspaces.</MenuNote>;
   }
+
   return (
     <>
       {list.data.workspaces.map((workspace) => {
         const isCurrent = workspace.slug === current;
+
         return (
           <DropdownMenuLinkItem
             key={workspace.id}
@@ -106,7 +108,6 @@ export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) 
         <DropdownMenu
           onOpenChange={(open) => {
             if (open) {
-              // Refetched as the menu mounts it (or at once, if it is still mounted).
               void queryClient.invalidateQueries({ queryKey: orpc.workspace.list.key() });
             }
           }}

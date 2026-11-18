@@ -23,7 +23,9 @@ export type Failure =
   | { kind: "stale"; message: string }
   | { kind: "unconfirmed"; message: string }
   | { kind: "transient"; message: string };
+
 export type RetryableFailure = Extract<Failure, { kind: "stale" | "transient" }>;
+
 type FinalFailure = Exclude<Failure, RetryableFailure>;
 
 /** Why a read shows nothing: `retry` only where another try may answer differently. */
@@ -31,7 +33,6 @@ export type ReadFailure =
   | { failure: FinalFailure; kind: "unavailable" }
   | { failure: RetryableFailure; kind: "failed"; retry: () => void };
 
-/** What ORPCError carries; `defined` keeps Node's `{ code: "ECONNREFUSED" }` errors out. */
 const orpcError = z.object({
   code: z.string(),
   defined: z.boolean(),
@@ -49,23 +50,27 @@ const KIND_BY_CODE: ReadonlyMap<string, Failure["kind"]> = new Map([
   ["CONFLICT", "stale"],
 ]);
 
-/** The service's own words for an internal error are for its logs, not a person. */
 const TRANSIENT_MESSAGE = "This couldn't load. Trying again usually fixes it.";
 
 /** Total: whatever was thrown has a kind. */
-export const failureOf = (cause: unknown): Failure => {
+export const failureOf: (cause: unknown) => Failure = (cause: unknown) => {
   const parsed = orpcError.safeParse(cause);
+
   if (!parsed.success || parsed.data.code === "INTERNAL_SERVER_ERROR") {
     return { kind: "transient", message: TRANSIENT_MESSAGE };
   }
+
   const { code, message } = parsed.data;
   const reason = refusalReasonOf(cause);
+
   if (reason === "list-changed" || reason === "table-changed") {
     return { kind: "stale", message };
   }
+
   if (reason === "may-have-saved") {
     return { kind: "unconfirmed", message };
   }
+
   return { kind: KIND_BY_CODE.get(code) ?? "transient", message };
 };
 
@@ -75,6 +80,7 @@ export const isRetryable = (failure: Failure): failure is RetryableFailure => {
     case "transient": {
       return true;
     }
+
     case "missing":
     case "forbidden":
     case "invalid":
@@ -82,6 +88,7 @@ export const isRetryable = (failure: Failure): failure is RetryableFailure => {
     case "unconfirmed": {
       return false;
     }
+
     default: {
       return failure satisfies never;
     }

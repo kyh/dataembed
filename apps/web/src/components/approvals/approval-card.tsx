@@ -28,7 +28,6 @@ const STATUS_BADGE = {
   { label: string; variant: string }
 >;
 
-/** "Allowed" only for a change that ran. */
 const RUN_BADGE = {
   failed: { label: "Failed", variant: "destructive" },
   running: { label: "Running", variant: "default" },
@@ -59,9 +58,11 @@ const Decision = ({ approval }: { approval: Approval }) => {
         </span>
       );
     }
+
     case "expired": {
       return <span>Nobody decided in time</span>;
     }
+
     case "approved": {
       return approval.byAllowance ? (
         <span>Ran at once, always allowed by {byName(approval.decidedByName)}</span>
@@ -69,9 +70,11 @@ const Decision = ({ approval }: { approval: Approval }) => {
         <DecidedBy name={approval.decidedByName} verb="Allowed" when={approval.decidedAt} />
       );
     }
+
     case "rejected": {
       return <DecidedBy name={approval.decidedByName} verb="Denied" when={approval.decidedAt} />;
     }
+
     default: {
       throw approval satisfies never;
     }
@@ -83,9 +86,11 @@ const RunOutcome = ({ run }: { run: ApprovalRun }) => {
     case "failed": {
       return <p className="text-sm text-destructive">It ran and failed: {run.error}</p>;
     }
+
     case "running": {
       return <p className="text-sm text-muted-foreground">It&apos;s running.</p>;
     }
+
     case "unknown": {
       return (
         <p className="text-sm text-muted-foreground">
@@ -93,11 +98,13 @@ const RunOutcome = ({ run }: { run: ApprovalRun }) => {
         </p>
       );
     }
+
     case "succeeded": {
       return run.outcome === null ? null : (
         <p className="text-sm text-muted-foreground">{run.outcome}</p>
       );
     }
+
     default: {
       throw run satisfies never;
     }
@@ -106,6 +113,7 @@ const RunOutcome = ({ run }: { run: ApprovalRun }) => {
 
 const SchemaChangePreview = ({ change }: { change: SchemaChange }) => {
   const preview = useSchemaPreview(change);
+
   return <SchemaPreviewPanel preview={preview} />;
 };
 
@@ -120,17 +128,18 @@ const InputDetails = ({ input, procedure }: { input: JsonValue; procedure: strin
   </details>
 );
 
-/** Only while it can be approved, a SQL preview: it reads the database as it is now. */
 const CallDetails = ({ approval }: { approval: Approval }) => {
   if (approval.input === null) {
     return null;
   }
+
   const change =
     approval.procedure === "schema.change" &&
     approval.status === "pending" &&
     approval.decide.approve.ok
       ? schemaChangeInput.safeParse(approval.input)
       : null;
+
   return (
     <>
       {change?.success ? <SchemaChangePreview change={change.data} /> : null}
@@ -149,14 +158,12 @@ interface Respond {
   responding: Responding;
 }
 
-/** A key's or an app's allowance lasts until it's revoked, shown on its row; a session's, not. */
 const ALWAYS_LASTS = {
   agent: " Always allowed, it stops asking until its thread or job ends.",
   api_key: "",
   oauth: "",
 } as const satisfies Record<ApprovalRequesterKind, string>;
 
-/** Nothing for a reader who decides neither way; otherwise what they may do, or why not. */
 const Actions = ({
   approval,
   onAllowOnce,
@@ -165,12 +172,15 @@ const Actions = ({
   responding,
 }: Respond & { approval: Pending }) => {
   const { approve, reject } = approval.decide;
+
   if (!approve.ok && !reject.ok) {
     return null;
   }
+
   const locked = responding !== null;
   const { kind, label } = approval.requester;
   const tool = agentToolAt(approval.procedure)?.summary ?? approval.procedure;
+
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <span className="mr-auto text-xs text-muted-foreground">
@@ -219,6 +229,7 @@ const Actions = ({
 
 export const ApprovalCard = ({ approval, ...respond }: Respond & { approval: Approval }) => {
   const badge = badgeOf(approval);
+
   return (
     <article className="flex flex-col gap-3 rounded-lg border p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">

@@ -14,10 +14,12 @@ const RecordsGridContext = createContext<RecordsGridContextValue | null>(null);
 
 export const RecordsGridProvider = RecordsGridContext;
 
-export const useRecordsGrid = (): RecordsGridContextValue => {
+export const useRecordsGrid = () => {
   const value = useContext(RecordsGridContext);
+
   if (!value) {
     throw new Error("useRecordsGrid must be used inside a records grid");
   }
+
   return value;
 };

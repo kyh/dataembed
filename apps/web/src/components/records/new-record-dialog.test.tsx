@@ -1,4 +1,4 @@
-import { buttonNamed, click, mount, settled, typeInto } from "@/testing/client-render";
+import { buttonNamed, click, mount, settled, typeInto } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -21,6 +21,7 @@ const mountDialog = async (
   onCreate: (values: Record<string, JsonValue>) => void,
 ) => {
   const host = fakeHost();
+
   const page = await mount(
     <PluginHostContext value={{ ...host, components: { ...host.components, FieldInput } }}>
       <RecordsGridProvider
@@ -39,12 +40,14 @@ const mountDialog = async (
           onClose={() => null}
           onCreate={(values) => {
             onCreate(values);
+
             return Promise.resolve();
           }}
         />
       </RecordsGridProvider>
     </PluginHostContext>,
   );
+
   t.after(page.unmount);
 };
 
@@ -60,6 +63,7 @@ describe("a new record", () => {
         writable: { create: false, update: false },
       }),
     ]);
+
     assert.deepEqual(
       asked.map((attribute) => attribute.slug),
       ["name"],

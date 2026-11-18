@@ -1,4 +1,3 @@
-// Client-safe: the service, the web's edit mode and agents resolve layouts with the same code.
 import { z } from "zod";
 
 import { objectRefSchema } from "../crm/ref-schema";
@@ -14,15 +13,14 @@ export const MAX_LAYOUT_SECTIONS = 100;
 const MAX_LAYOUT_OPS = 50;
 export const MAX_SECTION_OPTIONS_CHARS = 16_000;
 
-/** A rename is a new id. */
 const sectionIdSchema = qualifiedIdSchema.describe("A section id, <pluginId>/<id>");
 
 const layoutItemSchema = z.strictObject({
   hidden: z.boolean().optional(),
-  /** Replaces the section's options whole (its schema fills the rest). */
   options: jsonObjectSchema.optional(),
   slot: slotIdSchema.optional(),
 });
+
 export type LayoutItem = z.infer<typeof layoutItemSchema>;
 
 /** Unset keys dropped, so documents compare equal whatever wrote them. */
@@ -42,8 +40,11 @@ export const layoutDocSchema = z
   .refine((doc) => Object.keys(doc.items).length <= MAX_LAYOUT_SECTIONS, {
     message: `A layout changes at most ${MAX_LAYOUT_SECTIONS} sections`,
   });
+
 export type LayoutDoc = z.infer<typeof layoutDocSchema>;
+
 export const EMPTY_LAYOUT_DOC: LayoutDoc = { items: {}, order: {} };
+
 export const isCustomized = (doc: LayoutDoc) =>
   Object.keys(doc.items).length > 0 || Object.keys(doc.order).length > 0;
 
@@ -52,12 +53,14 @@ const position = {
   before: sectionIdSchema.optional().describe("Place it right before this section"),
   slot: slotIdSchema.optional().describe("Move it to this slot of the page (default: where it is)"),
 };
+
 /** Whether a show or move says where the section goes; a show that doesn't leaves it in place. */
 export const placesSection = (op: { after?: string; before?: string; slot?: SlotId }) =>
   op.slot !== undefined || op.before !== undefined || op.after !== undefined;
 
 const notBoth = (op: { after?: string; before?: string }) =>
   op.after === undefined || op.before === undefined;
+
 const NOT_BOTH_MESSAGE = "Give before or after, not both";
 
 export const layoutOpSchema = z.discriminatedUnion("op", [
@@ -76,41 +79,37 @@ export const layoutOpSchema = z.discriminatedUnion("op", [
     op: z.literal("reset"),
   }),
 ]);
+
 export type LayoutOp = z.infer<typeof layoutOpSchema>;
 
 const surfaceField = layoutSurfaceSchema.describe(
   "shell: the sidebar and the side panel; home: the home page; record: an object's record page (give object)",
 );
+
 const objectField = objectRefSchema
   .optional()
   .describe("The object whose record page it is (surface record only)");
 
-/** The page a layout is for; on the wire it stays flat (`LayoutTarget`), for agents. */
-export type LayoutPage =
-  | { object: string; surface: "record" }
-  | { surface: Exclude<LayoutSurface, "record"> };
 export const LAYOUT_PAGE_MESSAGE = "A record page names its object; the shell and home don't";
 
 /** Null when a record page names no object, or the shell or home names one. */
-export const layoutPageOf = ({
-  object,
-  surface,
-}: {
-  object?: string;
-  surface: LayoutSurface;
-}): LayoutPage | null => {
+export const layoutPageOf = ({ object, surface }: { object?: string; surface: LayoutSurface }) => {
   if (surface === "record") {
     return object === undefined ? null : { object, surface };
   }
+
   return object === undefined ? { surface } : null;
 };
+
 const namesItsPage = (target: { object?: string; surface: LayoutSurface }) =>
   layoutPageOf(target) !== null;
+
 const TARGET_MESSAGE = { message: LAYOUT_PAGE_MESSAGE, path: ["object"] };
 
 export const layoutTargetInput = z
   .object({ object: objectField, surface: surfaceField })
   .refine(namesItsPage, TARGET_MESSAGE);
+
 export type LayoutTarget = z.infer<typeof layoutTargetInput>;
 
 const opsField = z.array(layoutOpSchema).min(1).max(MAX_LAYOUT_OPS).describe("Applied in order");
@@ -118,6 +117,7 @@ const opsField = z.array(layoutOpSchema).min(1).max(MAX_LAYOUT_OPS).describe("Ap
 export const updateLayoutInput = z
   .object({ object: objectField, ops: opsField, surface: surfaceField })
   .refine(namesItsPage, TARGET_MESSAGE);
+
 export type UpdateLayoutInput = z.infer<typeof updateLayoutInput>;
 
 export const saveLayoutForEveryoneInput = z
@@ -138,10 +138,9 @@ export const saveLayoutForEveryoneInput = z
   .refine((input) => input.ops !== undefined || input.promote !== undefined, {
     message: "Give ops, promote, or both",
   });
+
 export type SaveLayoutForEveryoneInput = z.infer<typeof saveLayoutForEveryoneInput>;
 
-// A layer item naming an unknown, off or inapplicable section is kept, not shown; a wrong slot is
-// ignored; invalid options give way to the layer below's.
 const layoutDiagnosticCodeSchema = z.enum([
   "UNKNOWN_SECTION",
   "PLUGIN_OFF",
@@ -149,6 +148,7 @@ const layoutDiagnosticCodeSchema = z.enum([
   "WRONG_SLOT",
   "OPTIONS_INVALID",
 ]);
+
 export type LayoutDiagnosticCode = z.infer<typeof layoutDiagnosticCodeSchema>;
 
 const layoutDiagnosticSchema = z.object({
@@ -157,6 +157,7 @@ const layoutDiagnosticSchema = z.object({
   layer: audienceSchema,
   message: z.string(),
 });
+
 export type LayoutDiagnostic = z.infer<typeof layoutDiagnosticSchema>;
 
 const layoutContributionInfoSchema = z.object({
@@ -178,11 +179,11 @@ const layoutContributionInfoSchema = z.object({
       origin: z.literal("workspace"),
     }),
   ]),
-  /** Last tie-break: BUNDLED_MANIFESTS order, then the workspace's plugins, oldest first. */
   rank: z.number(),
   state: contributionStateSchema,
   title: z.string(),
 });
+
 export type LayoutContributionInfo = z.infer<typeof layoutContributionInfoSchema>;
 
 const resolvedSectionSchema = z.object({
@@ -190,7 +191,6 @@ const resolvedSectionSchema = z.object({
   icon: iconNameSchema,
   id: z.string(),
   options: jsonObjectSchema,
-  /** Agents read it to know whose change they'd override. */
   optionsFrom: layerSourceSchema,
   pluginId: z.string(),
   setBy: layerSourceSchema,
@@ -198,14 +198,15 @@ const resolvedSectionSchema = z.object({
   state: contributionStateSchema,
   title: z.string(),
 });
+
 export type ResolvedSection = z.infer<typeof resolvedSectionSchema>;
 
 const resolvedSlotSchema = z.object({
-  /** An exclusive slot's first shown section; always null for additive slots. */
   occupant: z.string().nullable(),
   sections: z.array(resolvedSectionSchema),
   slot: slotIdSchema,
 });
+
 export type ResolvedSlot = z.infer<typeof resolvedSlotSchema>;
 
 const layoutLayerSchema = z.object({
@@ -222,4 +223,5 @@ export const layoutSchema = z.object({
   slots: z.array(resolvedSlotSchema),
   surface: layoutSurfaceSchema,
 });
+
 export type Layout = z.infer<typeof layoutSchema>;

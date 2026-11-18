@@ -22,21 +22,27 @@ export type ListRead = Pick<
  * A paged list as the grid's status. Failures read as everywhere else (`readStateOf`): a failed
  * refresh keeps the rows, unless they're gone or out of reach; then the caller passes none.
  */
-export const rowsStatusOf = (list: ListRead, total: RecordTotal | null): GridRowsStatus => {
+export const rowsStatusOf = (list: ListRead, total: RecordTotal | null) => {
   const read = readStateOf(list);
+
   switch (read.kind) {
     case "loading": {
-      return { kind: "loading" };
+      return { kind: "loading" } satisfies GridRowsStatus;
     }
+
     case "failed":
     case "unavailable": {
-      return { kind: "failed", read };
+      return { kind: "failed", read } satisfies GridRowsStatus;
     }
+
     case "ready": {
-      return list.isPlaceholderData
-        ? { kind: "replacing", total }
-        : { kind: "ready", more: nextPageOf(list), total };
+      return (
+        list.isPlaceholderData
+          ? { kind: "replacing", total }
+          : { kind: "ready", more: nextPageOf(list), total }
+      ) satisfies GridRowsStatus;
     }
+
     default: {
       return read satisfies never;
     }

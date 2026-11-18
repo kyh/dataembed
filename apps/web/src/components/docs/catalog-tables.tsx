@@ -13,7 +13,6 @@ const Table = defaultMdxComponents.table;
 
 const Cell = ({ cell }: { cell: DocCell }) => (cell.code ? <code>{cell.text}</code> : cell.text);
 
-/** A table from the contract, styled like the docs' Markdown tables. */
 const CatalogTable = ({ table }: { table: DocTable }) => (
   <Table>
     <thead>
@@ -26,6 +25,7 @@ const CatalogTable = ({ table }: { table: DocTable }) => (
     <tbody>
       {table.rows.map((row) => {
         const [first] = row;
+
         return (
           <tr key={first?.text}>
             {row.map((cell, index) => (

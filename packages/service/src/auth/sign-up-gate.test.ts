@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/invite-only-env";
 
 import assert from "node:assert/strict";
@@ -18,8 +17,8 @@ import { env } from "../env";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { newGitHubPerson, signInWithGitHub } from "../testing/github";
 import { removePeople } from "../testing/people";
-import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { approveAddress, joinWaitlist } from "../waitlist/waitlist";
 import { getAuth } from "./auth";
 import { operatorStanding } from "./operators";
@@ -29,8 +28,6 @@ import {
   signUpAllowed,
   signUpGateOf,
 } from "./sign-up-gate";
-
-// This file's environment lists operators, so the deployment's own gate is on.
 
 const run = promisify(execFile);
 
@@ -46,6 +43,7 @@ const bootLog = async (settings: Record<string, string>) => {
     ],
     { cwd: import.meta.dirname, env: { ...process.env, ...settings } },
   );
+
   return stderr;
 };
 
@@ -58,6 +56,7 @@ const accountsOf = async (emails: readonly string[]) => {
     .select({ id: user.id })
     .from(user)
     .where(inArray(user.email, [...emails]));
+
   return rows.map((row) => row.id);
 };
 
@@ -109,6 +108,7 @@ describe("who gets past an invite-only gate", { skip: dbSuiteSkip }, () => {
   const newAddress = () => {
     const address = `${randomUUID()}@example.com`;
     addresses.push(address);
+
     return address;
   };
 
@@ -123,6 +123,7 @@ describe("who gets past an invite-only gate", { skip: dbSuiteSkip }, () => {
       organizationId: fixture.organizationId,
       role: "member",
     });
+
     return address;
   };
 
@@ -160,17 +161,18 @@ describe("who gets past an invite-only gate", { skip: dbSuiteSkip }, () => {
 
   test("better-auth refuses anyone else, with a password or with GitHub, and makes no account", async (t) => {
     const address = newAddress();
+
     const response = await getAuth().api.signUpEmail({
       asResponse: true,
       body: { email: address, name: "Turned Away", password: "password123" },
     });
+
     assert.equal(response.status, 403);
     assert.deepEqual(refusalSchema.parse(await response.json()), {
       code: SIGN_UP_NOT_APPROVED,
       message: SIGN_UP_NOT_APPROVED_MESSAGE,
     });
 
-    // GitHub's refusal lands on the register page, which explains it.
     const github = newGitHubPerson("Turned Away Too", newAddress());
     const back = await signInWithGitHub(t, github, `gho_${randomUUID()}`);
     assert.equal(back.status, 302);
@@ -183,10 +185,12 @@ describe("who gets past an invite-only gate", { skip: dbSuiteSkip }, () => {
   test("an address let in signs up", async () => {
     const address = newAddress();
     await approveAddress(address, null);
+
     const response = await getAuth().api.signUpEmail({
       asResponse: true,
       body: { email: address, name: "Let In", password: "password123" },
     });
+
     assert.equal(response.status, 200);
     const accounts = await accountsOf([address]);
     assert.equal(accounts.length, 1);

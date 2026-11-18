@@ -45,6 +45,7 @@ const BOOLEAN_ITEMS = [
   { label: "True", value: "true" },
   { label: "False", value: "false" },
 ];
+
 const RELATIVE_UNIT_ITEMS = RELATIVE_DATE_UNITS.map((unit) => ({ label: unit, value: unit }));
 
 interface FilterValueProps {
@@ -57,20 +58,20 @@ interface FilterValueProps {
   onValueInput: (value: FilterCondition["value"]) => void;
 }
 
-const getValueList = (value: FilterCondition["value"]): string[] =>
-  Array.isArray(value) ? value : [value];
+const getValueList = (value: FilterCondition["value"]) => (Array.isArray(value) ? value : [value]);
 
-const getRangeValues = (value: FilterCondition["value"]): [string, string] => {
+const getRangeValues = (value: FilterCondition["value"]) => {
   const [start = "", end = ""] = getValueList(value);
-  return [start, end];
+
+  return [start, end] satisfies [string, string];
 };
 
-/** Text and number values, uncontrolled so a render landing mid-typing can't move the caret. */
 const TypedValue = ({ condition, field, inputId, onValueInput }: FilterValueProps) => {
   const type = field.variant === "number" ? "number" : "text";
 
   if (condition.operator === "isBetween") {
     const [min, max] = getRangeValues(condition.value);
+
     return (
       <div className="flex w-full items-center gap-2">
         <Input
@@ -123,7 +124,6 @@ const BooleanValue = ({ condition, field, inputId, onValueChange }: FilterValueP
   />
 );
 
-/** Options for select / multi-select fields: a single option for `is`, several for `is any of`. */
 const OptionsValue = ({ condition, field, inputId, onValueChange }: FilterValueProps) => {
   const [open, setOpen] = React.useState(false);
   const isList = isListOperator(condition.operator);
@@ -135,8 +135,10 @@ const OptionsValue = ({ condition, field, inputId, onValueChange }: FilterValueP
     if (!isList) {
       onValueChange(value);
       setOpen(false);
+
       return;
     }
+
     onValueChange(
       selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value],
     );
@@ -201,13 +203,12 @@ const OptionsValue = ({ condition, field, inputId, onValueChange }: FilterValueP
   );
 };
 
-/** The condition's value for an amount as typed: empty until it is a number. */
 const relativeValue = (amount: string, unit: RelativeDateUnit) => {
   const value = amount.trim() === "" ? Number.NaN : Math.trunc(Number(amount));
+
   return Number.isFinite(value) ? formatRelativeDate(value, unit) : "";
 };
 
-/** `"<n> <unit>"` — negative amounts reach into the past (e.g. "-7 days"). */
 const RelativeDateValue = ({
   condition,
   field,
@@ -257,7 +258,7 @@ const DateValue = ({ condition, field, inputId, onValueChange }: FilterValueProp
   const startDate = parseLocalDate(start) ?? undefined;
   const endDate = parseLocalDate(end) ?? undefined;
   let label = formatDateForDisplay(start);
-  // One open end filters too, from or up to the other: a bare date would read as that day alone.
+
   if (isRange && (start || end)) {
     label = `${label || "…"} – ${end ? formatDateForDisplay(end) : "…"}`;
   }
@@ -315,6 +316,7 @@ const DateValue = ({ condition, field, inputId, onValueChange }: FilterValueProp
 /** The value editor for a condition, by field variant and operator. */
 export const DataGridFilterValue = (props: FilterValueProps) => {
   const { condition, field, inputId } = props;
+
   if (isValuelessOperator(condition.operator)) {
     return (
       <output
@@ -324,14 +326,17 @@ export const DataGridFilterValue = (props: FilterValueProps) => {
       />
     );
   }
+
   switch (field.variant) {
     case "boolean": {
       return <BooleanValue {...props} />;
     }
+
     case "select":
     case "multiSelect": {
       return <OptionsValue {...props} />;
     }
+
     case "date": {
       return condition.operator === "isRelativeToToday" ? (
         <RelativeDateValue {...props} />
@@ -339,10 +344,12 @@ export const DataGridFilterValue = (props: FilterValueProps) => {
         <DateValue {...props} />
       );
     }
+
     case "text":
     case "number": {
       return <TypedValue {...props} />;
     }
+
     default: {
       return null;
     }

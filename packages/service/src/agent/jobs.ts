@@ -1,11 +1,9 @@
-// A job is an unattended agent session a plugin action starts, with that call's scope. Cancelling
-// refuses its tools at once and ends it.
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { roleReaches } from "@repo/contract/access";
 import type { ActivityKind } from "@repo/contract/activity/activity-schema";
 import type { AgentSessionEnding } from "@repo/contract/agent/agent-schema";
-import type { EndedJobStatus, Job, JobKind } from "@repo/contract/job/job-schema";
+import type { EndedJobStatus, Job } from "@repo/contract/job/job-schema";
 import { jobKindSchema } from "@repo/contract/job/job-schema";
 import { displayName } from "@repo/contract/workspace/display-name";
 import { and, countDistinct, desc, eq, inArray, isNull, ne } from "@repo/db";
@@ -46,18 +44,17 @@ const CANCEL_ACCESS = procedureAccess("jobs", "cancel");
 const mayCancel = (workspace: WorkspaceContext, row: AgentSessionRow) =>
   workspace.userId === row.userId || roleReaches(workspace.role, "admin");
 
-/** What the router lets the call's credential do counts too: a read key cancels nothing. */
 const offersCancel = (workspace: WorkspaceContext, row: AgentSessionRow) =>
   mayCancel(workspace, row) && accessRefusal(workspace, CANCEL_ACCESS) === null;
 
-const kindOf = (row: AgentSessionRow): JobKind => jobKindSchema.parse(row.kind);
+const kindOf = (row: AgentSessionRow) => jobKindSchema.parse(row.kind);
 
 interface JobFacts {
   done: number;
   startedBy: string | null;
 }
 
-const toJob = (workspace: WorkspaceContext, row: AgentSessionRow, facts: JobFacts): Job => {
+const toJob = (workspace: WorkspaceContext, row: AgentSessionRow, facts: JobFacts) => {
   const fields = {
     budgetCents: row.budgetCents,
     costCents: Math.max(0, row.costCents),
@@ -69,20 +66,27 @@ const toJob = (workspace: WorkspaceContext, row: AgentSessionRow, facts: JobFact
     startedBy: facts.startedBy,
     title: row.title,
   };
+
   const phase = phaseOf(row);
+
   switch (phase.phase) {
     case "starting":
     case "working": {
-      return phase.cancelling
-        ? { ...fields, status: "stopping" }
-        : { ...fields, canCancel: offersCancel(workspace, row), status: "running" };
+      return (
+        phase.cancelling
+          ? { ...fields, status: "stopping" }
+          : { ...fields, canCancel: offersCancel(workspace, row), status: "running" }
+      ) satisfies Job;
     }
+
     case "finished": {
       return { ...fields, endedAt: phase.endedAt.toISOString(), status: ENDED_AS[phase.ending] };
     }
+
     case "retired": {
       throw notFound(NO_SUCH_JOB);
     }
+
     default: {
       throw phase satisfies never;
     }
@@ -92,6 +96,7 @@ const toJob = (workspace: WorkspaceContext, row: AgentSessionRow, facts: JobFact
 const factsOf = async (rows: readonly AgentSessionRow[]) => {
   const ids = rows.map((row) => row.id);
   const people = [...new Set(rows.flatMap((row) => (row.userId === null ? [] : [row.userId])))];
+
   const [entries, names] = await Promise.all([
     ids.length === 0
       ? []
@@ -107,12 +112,15 @@ const factsOf = async (rows: readonly AgentSessionRow[]) => {
       ? []
       : db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, people)),
   ]);
+
   const done = new Map(entries.map((entry) => [entry.agentSessionId, entry.done]));
   const nameOf = new Map(names.map((person) => [person.id, person.name]));
-  return (row: AgentSessionRow): JobFacts => ({
-    done: done.get(row.id) ?? 0,
-    startedBy: row.userId === null ? null : (nameOf.get(row.userId) ?? null),
-  });
+
+  return (row: AgentSessionRow) =>
+    ({
+      done: done.get(row.id) ?? 0,
+      startedBy: row.userId === null ? null : (nameOf.get(row.userId) ?? null),
+    }) satisfies JobFacts;
 };
 
 const presentJob = async (workspace: WorkspaceContext, row: AgentSessionRow) =>
@@ -130,20 +138,20 @@ const loadJob = async (workspace: WorkspaceContext, jobId: string) => {
     .select()
     .from(agentSession)
     .where(and(jobRows(workspace.organizationId), eq(agentSession.id, jobId)));
+
   if (!row) {
     throw notFound(NO_SUCH_JOB);
   }
+
   return row;
 };
 
-export const listJobs = async (
-  workspace: WorkspaceContext,
-  input: { object?: string },
-): Promise<Job[]> => {
+export const listJobs = async (workspace: WorkspaceContext, input: { object?: string }) => {
   const object =
     input.object === undefined
       ? null
       : await requireObjectRow(db, workspace.organizationId, input.object);
+
   const rows = await db
     .select()
     .from(agentSession)
@@ -155,20 +163,24 @@ export const listJobs = async (
     )
     .orderBy(desc(agentSession.createdAt), desc(agentSession.id))
     .limit(MAX_JOBS_LISTED);
+
   const facts = await factsOf(rows);
+
   return rows.map((row) => toJob(workspace, row, facts(row)));
 };
 
 export const getJob = async (
   workspace: WorkspaceContext,
   input: { job: string; waitSeconds: number },
-): Promise<Job> => {
+) => {
   const deadline = Date.now() + input.waitSeconds * 1000;
   let row = await loadJob(workspace, input.job);
+
   while (isAtWork(row) && Date.now() < deadline) {
     await sleep(Math.min(WAIT_POLL_MS, deadline - Date.now()));
     row = await loadJob(workspace, input.job);
   }
+
   return presentJob(workspace, row);
 };
 
@@ -177,19 +189,24 @@ export const cancelJob = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
   jobId: string,
-): Promise<Job> => {
+) => {
   const row = await loadJob(workspace, jobId);
   const phase = phaseOf(row);
+
   if (phase.phase === "finished" || (phase.phase !== "retired" && phase.cancelling)) {
     return presentJob(workspace, row);
   }
+
   if (!mayCancel(workspace, row)) {
     throw forbidden("Only whoever started a job, or an owner or admin, can cancel it.");
   }
+
   const cancelled = await requestCancel(runtime, row);
+
   if (cancelled === null) {
     throw notFound(NO_SUCH_JOB);
   }
+
   return presentJob(workspace, cancelled);
 };
 
@@ -198,18 +215,23 @@ export const startJob = async (
   runtime: AgentRuntime | null,
   initiator: WorkspaceContext,
   request: JobRequest,
-): Promise<Job> => {
+) => {
   const live = requireRuntime(runtime);
+
   if (initiator.agentSession !== null && initiator.agentSession.kind !== "thread") {
     throw forbidden("A job can't start another job: do the work in this one.");
   }
+
   const { userId } = initiator;
+
   const object =
     request.objectId === undefined
       ? null
       : await requireObjectRow(db, initiator.organizationId, request.objectId);
+
   const total = request.total ?? null;
   const person = await db.query.user.findFirst({ columns: { name: true }, where: { id: userId } });
+
   const { row } = await launchSession(live, initiator, {
     message: request.task,
     principal: { kind: "person", scope: initiator.scope, userId },
@@ -221,13 +243,12 @@ export const startJob = async (
       title: displayName(request.title, MAX_TITLE_CHARS),
     },
   });
+
   return toJob(initiator, row, { done: 0, startedBy: person?.name ?? null });
 };
 
 /** What a plugin action's context starts jobs with: as `initiator`'s person, never the plugin. */
-export const jobStarter = (
-  runtime: AgentRuntime | null,
-  initiator: WorkspaceContext,
-): AgentApi => ({
-  startJob: (request) => startJob(runtime, initiator, request),
-});
+export const jobStarter = (runtime: AgentRuntime | null, initiator: WorkspaceContext) =>
+  ({
+    startJob: (request) => startJob(runtime, initiator, request),
+  }) satisfies AgentApi;

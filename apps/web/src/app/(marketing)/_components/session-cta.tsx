@@ -20,7 +20,6 @@ type SessionCtaProps = {
   className?: string;
 } & SiteButtonStyle;
 
-/** Both labels in one cell, the other one unseen: the button is as wide whichever it says. */
 const Labels = ({ targets, shown }: { targets: readonly CtaTarget[]; shown: CtaTarget | null }) => (
   <span className="grid">
     {targets.map((target) => (
@@ -49,6 +48,7 @@ export const SessionCta = ({
 }: SessionCtaProps) => {
   const { data: session, isPending } = authClient.useSession();
   const targets = [signedIn, signedOut];
+
   if (isPending) {
     return (
       <span
@@ -63,7 +63,9 @@ export const SessionCta = ({
       </span>
     );
   }
+
   const target = session ? signedIn : signedOut;
+
   return (
     <Link
       href={target.href}

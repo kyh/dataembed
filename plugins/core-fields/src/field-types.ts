@@ -1,5 +1,3 @@
-// Field types are a closed set, core's alone: the ids are stored in `attribute.type`, so they never
-// change, and CORE_ATTRIBUTE_TYPES's order is the field picker's.
 import type { AttributeType, FilterVariant } from "@repo/contract/crm/attribute-schema";
 import type { DdlColumnType } from "@repo/contract/crm/field-type-schema";
 import type { IconName } from "@repo/contract/icon";
@@ -51,7 +49,6 @@ export const FIELD_TYPES = {
     filterVariant: "none",
     icon: "braces",
     label: "JSON",
-    // Imported from databases (jsonb columns); nobody adds one by hand.
     offered: false,
     sortable: false,
     storage: { column: "jsonb" },

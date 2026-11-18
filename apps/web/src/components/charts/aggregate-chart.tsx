@@ -43,6 +43,7 @@ export const AggregateResultChart = ({
   kind,
 }: AggregateResultChartProps) => {
   const { format } = useHost().fields;
+
   if (aggregate.kind !== "ready") {
     return (
       <ReadFallback
@@ -51,11 +52,13 @@ export const AggregateResultChart = ({
       />
     );
   }
+
   const {
     attributes,
     input: { groupBy, measures, sort },
     result,
   } = aggregate.data;
+
   const { rows, series, truncated } = aggregateSeries(result, {
     attributes,
     format,
@@ -63,14 +66,17 @@ export const AggregateResultChart = ({
     measures,
     sort,
   });
+
   if (rows.length === 0) {
     return <p className="text-sm text-muted-foreground">{empty ?? "No records to chart"}</p>;
   }
-  // The series are one measure's, so its format fits them all, unless each is another measure.
+
   const [first] = measures;
   const oneMeasure = first !== undefined && (measures.length === 1 || groupBy.length > 1);
+
   const formatValue = (value: number) =>
     oneMeasure ? measureText(first, attributes, value, format) : formatNumberCellValue(value);
+
   return (
     <figure
       aria-label={aggregateTitle({ groupBy, measures }, attributes)}

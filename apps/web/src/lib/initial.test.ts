@@ -14,7 +14,6 @@ test("an emoji is kept whole, not split into a lone surrogate", () => {
 
 test("a letter keeps its accents and is upper-cased", () => {
   assert.equal(initialOf("élan"), "É");
-  // "e" followed by a combining acute accent.
   assert.equal(initialOf("élan"), "É");
   assert.equal(initialOf("ápple"), "Á");
   assert.equal(initialOf("acme"), "A");

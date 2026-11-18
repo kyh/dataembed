@@ -13,7 +13,6 @@ import {
   updateLayoutInput,
 } from "./layout-schema";
 
-/** Whether `schema` takes `input`, as it would come in over the wire. */
 const parses = (schema: z.ZodType, input: JsonObject) => schema.safeParse(input).success;
 
 describe("layout inputs", () => {
@@ -22,12 +21,14 @@ describe("layout inputs", () => {
       [layoutTargetInput, {}],
       [saveLayoutForEveryoneInput, { promote: true }],
     ];
+
     for (const [schema, rest] of targets) {
       assert.equal(parses(schema, { ...rest, object: "companies", surface: "record" }), true);
       assert.equal(parses(schema, { ...rest, surface: "record" }), false);
       assert.equal(parses(schema, { ...rest, surface: "home" }), true);
       assert.equal(parses(schema, { ...rest, object: "companies", surface: "shell" }), false);
     }
+
     const refused = layoutTargetInput.safeParse({ surface: "record" });
     assert.deepEqual(refused.error?.issues[0]?.path, ["object"]);
     assert.equal(
@@ -88,12 +89,14 @@ describe("layout inputs", () => {
       false,
     );
     assert.equal(parses(layoutDocSchema, { items: {}, order: { "nowhere.slot": [] } }), false);
+
     const items = Object.fromEntries(
       Array.from({ length: MAX_LAYOUT_SECTIONS + 1 }, (_, index) => [
         `bulk/s${index}`,
         { hidden: true },
       ]),
     );
+
     assert.equal(parses(layoutDocSchema, { items, order: {} }), false);
   });
 });

@@ -41,10 +41,12 @@ export interface ViewFrame {
 
 export const ViewFrameContext = createContext<ViewFrame | null>(null);
 
-export const useViewFrame = (): ViewFrame => {
+export const useViewFrame = () => {
   const frame = use(ViewFrameContext);
+
   if (!frame) {
     throw new Error("useViewFrame() renders only inside a records page's ObjectView.");
   }
+
   return frame;
 };

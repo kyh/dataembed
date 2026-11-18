@@ -18,28 +18,28 @@ type ButtonState =
   | { reason: string; status: "blocked" }
   | { confirm: boolean; status: "ready"; variables: JsonObject };
 
-/**
- * Never reads the viewer's role: every role may call what a panel may (frame-bridge.test holds
- * the contract to it), so only the spec itself or the page can block the button.
- */
 const buttonStateOf = (
   action: UiNodeOf<"button">["action"],
   context: SpecContext | null,
   workspace: string,
-): ButtonState => {
+) => {
   const problem = actionProblem(action.call, accessAt);
+
   if (problem !== null) {
-    return { reason: problem, status: "blocked" };
+    return { reason: problem, status: "blocked" } satisfies ButtonState;
   }
+
   const input = resolveInput(action.input ?? {}, context);
+
   if (input === null) {
-    return { reason: "It works on a record's page", status: "blocked" };
+    return { reason: "It works on a record's page", status: "blocked" } satisfies ButtonState;
   }
+
   return {
     confirm: accessAt(procedurePathOf(action.call))?.destructive === true,
     status: "ready",
     variables: { ...input, workspace },
-  };
+  } satisfies ButtonState;
 };
 
 /** A `destructive` write asks first, though the activity log can still undo it. */
@@ -47,11 +47,14 @@ export const SpecButton = ({ node }: { node: UiNodeOf<"button"> }) => {
   const { slug } = useHost();
   const state = buttonStateOf(node.action, useSpecContext(), slug);
   const write = useMutation(procedureUtilsAt(procedurePathOf(node.action.call)).mutationOptions());
+
   const press = () => {
     if (state.status !== "ready") {
       return;
     }
+
     const { variables } = state;
+
     if (state.confirm) {
       alertDialog.open(`${node.label}?`, {
         action: {
@@ -67,6 +70,7 @@ export const SpecButton = ({ node }: { node: UiNodeOf<"button"> }) => {
       write.mutate(variables);
     }
   };
+
   return (
     <Button
       variant={node.variant ?? "default"}

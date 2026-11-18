@@ -1,10 +1,9 @@
-import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 import { Activity } from "react";
-import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
@@ -26,10 +25,8 @@ const WORKSPACE = "workspace";
 const BODY: FrameBody = { calls: [], html: "<p>Hi</p>", kind: "frame" };
 const COMPANY: SpecContext = { object: "companies", recordId: "7" };
 const PERSON: SpecContext = { object: "people", recordId: "9" };
-/** What the panel writes into each document it loads, here. */
 const NONCE = "00000000-0000-4000-8000-000000000000";
 
-/** The bridge's answer to a write the viewer didn't allow. */
 const declined = (id: number) => ({
   error: { code: "FORBIDDEN", message: "The viewer declined" },
   id,
@@ -37,16 +34,11 @@ const declined = (id: number) => ({
   type: "result",
 });
 
-/** What the page knows of the viewer: the element focused, and whether they just clicked or typed. */
 interface ViewerOnPage {
   focused: Element | null;
   isActive: boolean;
 }
 
-/**
- * The page's `ViewerOnPage`, as the test sets it. In a browser a click in the frame does both, for
- * a few seconds; a mounted iframe here is detached, so it can't take focus itself.
- */
 const viewerOnPage = (t: TestContext) => {
   const page: ViewerOnPage = { focused: null, isActive: false };
   Object.defineProperty(navigator, "userActivation", {
@@ -68,21 +60,22 @@ const viewerOnPage = (t: TestContext) => {
     Reflect.deleteProperty(navigator, "userActivation");
     Reflect.deleteProperty(document, "activeElement");
   });
+
   return page;
 };
 
-/** The panel on a page. */
 const mountPanel = async (t: TestContext, context: SpecContext | null, body: FrameBody = BODY) => {
   t.mock.method(crypto, "randomUUID", () => NONCE);
   const navigated: string[] = [];
   const queryClient = new QueryClient();
   const host = fakeHost({ navigate: (href) => navigated.push(href), slug: WORKSPACE });
+
   const panel = (
     next: SpecContext | null,
     nextBody: FrameBody = body,
     title = "Pipeline",
     mode: "hidden" | "visible" = "visible",
-  ): ReactNode => (
+  ) => (
     <QueryClientProvider client={queryClient}>
       <PluginHostContext value={host}>
         <Activity mode={mode}>
@@ -91,16 +84,20 @@ const mountPanel = async (t: TestContext, context: SpecContext | null, body: Fra
       </PluginHostContext>
     </QueryClientProvider>
   );
+
   const page = await mount(panel(context));
   t.after(async () => {
     await page.unmount();
     queryClient.clear();
   });
+
   const iframeNow = () => {
     const iframe = page.container.querySelector("iframe");
     assert.ok(iframe);
+
     return iframe;
   };
+
   return {
     container: page.container,
     iframe: iframeNow(),
@@ -108,34 +105,31 @@ const mountPanel = async (t: TestContext, context: SpecContext | null, body: Fra
     navigated,
     rerender: (next: SpecContext | null, nextBody?: FrameBody, title?: string) =>
       page.render(panel(next, nextBody, title)),
-    /** The page as an Activity hides it, as Next does a page navigated away from, or shows it. */
     show: (mode: "hidden" | "visible") => page.render(panel(context, body, "Pipeline", mode)),
   };
 };
 
-/** What the panel tells the frame of `context`, with the theme as the page has it now. */
 const contextMessage = (context: SpecContext) => ({
   context,
   themeTokens: themeTokensOf(getComputedStyle(document.documentElement)),
   type: "context",
 });
 
-/** The frame's end of a bridge: what the host posts it. */
 const frameEnd = (port: MessagePort) => {
   const inbox: JsonValue[] = [];
   port.addEventListener("message", (event: MessageEvent<JsonValue>) => inbox.push(event.data));
   port.start();
+
   return { inbox, port };
 };
 
-/** An iframe's window as the panel knows it: which one it is. Any source of messages stands in. */
 const frameWindow = (t: TestContext) => {
   const { port1, port2 } = new MessageChannel();
   t.after(() => port1.close());
+
   return port2;
 };
 
-/** A document in `source` starting: its bootstrap hands the page its end of a channel. */
 const connectFrom = (t: TestContext, source: MessageEventSource) => {
   const { port1, port2 } = new MessageChannel();
   t.after(() => port1.close());
@@ -146,21 +140,22 @@ const connectFrom = (t: TestContext, source: MessageEventSource) => {
       source,
     }),
   );
+
   return frameEnd(port1);
 };
 
-/** Gives `iframe` a new window, as moving it in the page does. */
 const newWindow = (t: TestContext, iframe: HTMLIFrameElement) => {
   const source = frameWindow(t);
   Object.defineProperty(iframe, "contentWindow", { configurable: true, value: source });
+
   return source;
 };
 
-/** Starts the iframe's document as a browser does: it connects, then loads. */
 const connect = async (t: TestContext, iframe: HTMLIFrameElement) => {
   const source = newWindow(t, iframe);
   const end = connectFrom(t, source);
   await settled(() => iframe.dispatchEvent(new Event("load")));
+
   return { ...end, source };
 };
 
@@ -213,8 +208,7 @@ describe("a frame panel", () => {
     const { inbox, port } = await connect(t, iframe);
     await settledUntil(() => inbox.length > 0);
     inbox.splice(0);
-    // The host handles the frame's messages in order: once the call after it is answered, the
-    // navigate has been acted on, or not.
+
     const goToDeals = async () => {
       port.postMessage({ to: { object: "deals" }, type: "navigate" });
       port.postMessage({ id: 0, path: "records.list", type: "call" });
@@ -274,6 +268,7 @@ describe("a frame panel", () => {
       asked.push(`${String(title)} ${String(description)}`);
       const handle = open(...args);
       handles.push(handle);
+
       return handle;
     });
     const root = await mount(<GlobalAlertDialog />);
@@ -289,6 +284,7 @@ describe("a frame panel", () => {
     inbox.splice(0);
     viewer.focused = iframe;
     viewer.isActive = true;
+
     const update = async (id: number) => {
       const before = asked.length;
       port.postMessage({
@@ -304,9 +300,10 @@ describe("a frame panel", () => {
     assert.deepEqual(asked, [
       "Let Pipeline make this change? Update a record: companies · 7. It may overwrite what's stored; undo it from the activity log.",
     ]);
-    // A modal dialog restyles the document, which the frame hears as a change of theme.
+
     const answers = () =>
       inbox.filter((message) => hostMessageSchema.parse(message).type !== "context");
+
     await settled(() => alertDialog.open("Something else?", { action: { label: "OK" } }));
     await settledUntil(() => answers().length > 0);
     assert.deepEqual(answers(), [declined(1)], "another dialog took its place");
@@ -434,6 +431,7 @@ describe("themeTokensOf", () => {
       getPropertyValue: (name: string) =>
         ({ "--primary": " oklch(0.2 0 0) ", "--radius": "0.5rem" })[name] ?? "",
     };
+
     assert.deepEqual(themeTokensOf(style), { primary: "oklch(0.2 0 0)", radius: "0.5rem" });
   });
 });

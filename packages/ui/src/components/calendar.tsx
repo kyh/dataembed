@@ -8,12 +8,6 @@ import { DayPicker, getDefaultClassNames } from "react-day-picker";
 import { cn } from "cn";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 
-// The registry's base-vega calendar, with three local changes: the month labels use a pinned
-// locale ("default" follows the runtime locale, so the server and client can render different
-// labels and mismatch on hydration), the slot components live outside render, and the month and
-// year dropdowns keep vega's `cn-calendar-dropdown-root` / `cn-calendar-caption-label` styles
-// (border, padding, focus ring), which `shadcn add` leaves out. The <select> itself is
-// transparent, so that ring is the only sign of keyboard focus.
 const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "short" });
 
 const CalendarDayButton = ({

@@ -8,7 +8,6 @@ import { fakeHost } from "@repo/plugin-sdk/testing";
 
 import { CopilotMarkdown } from "./copilot-markdown";
 
-/** The host's in-app link, marked so a test can tell it from a plain one. */
 const AppLink = ({ children, className, href }: LinkProps) => (
   <a data-app-link="" href={href} className={className}>
     {children}
@@ -29,6 +28,7 @@ describe("CopilotMarkdown", () => {
     const html = render(
       "[Acme](/acme-k3x9q0/objects/companies/42) and [docs](https://example.com/docs)",
     );
+
     assert.match(html, /<a data-app-link="" href="\/acme-k3x9q0\/objects\/companies\/42"/u);
     assert.match(html, /<a href="https:\/\/example\.com\/docs" target="_blank" rel="noreferrer"/u);
   });

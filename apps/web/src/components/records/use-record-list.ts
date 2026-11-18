@@ -49,52 +49,54 @@ interface RecordCreate {
 const mapPages = (
   data: ListData | undefined,
   mapPage: (page: RecordPage, index: number) => RecordPage,
-): ListData | undefined => (data ? { ...data, pages: data.pages.map(mapPage) } : data);
+) => (data ? { ...data, pages: data.pages.map(mapPage) } : data);
 
-/** A write as it answered: the toast it shows, and what undoing it takes back. */
 interface Saved {
   activityIds: ActivityIds;
   message: string;
 }
 
-const loggedBy = async (saving: Promise<Saved>): Promise<ActivityIds> => {
+const loggedBy = async (saving: Promise<Saved>) => {
   const { activityIds } = await saving;
+
   return activityIds;
 };
 
-/**
- * Undo and redo of the grid's writes, from the keyboard or a write's toast, one path: each step
- * is a write's activity entries, taken back by `activity.undo`, which refuses a value changed
- * since (CONFLICT, the mutation's own error toast).
- */
 const useUndoSteps = (workspace: string) => {
   // oxlint-disable-next-line react/hook-use-state -- made once for the list's life: nothing sets it
   const [steps] = useState(undoSteps);
   const { mutateAsync } = useMutation(orpc.activity.undo.mutationOptions());
+
   const takeBack = async (activityIds: ActivityIds) => {
     const answer = await mutateAsync({ activityIds: [...activityIds], workspace });
+
     return answer.activityIds;
   };
 
   const take = async (direction: UndoDirection, step?: UndoStep) => {
     const outcome = await steps.take(direction, takeBack, step);
+
     switch (outcome.kind) {
       case "none": {
         toast(`Nothing to ${direction}`);
         break;
       }
+
       case "taken": {
         toast.success(direction === "undo" ? "Undone" : "Redone");
         break;
       }
+
       case "failed": {
         break;
       }
+
       default: {
         outcome satisfies never;
       }
     }
   };
+
   return {
     redo: () => {
       void take("redo");
@@ -104,13 +106,13 @@ const useUndoSteps = (workspace: string) => {
     },
     wrote: async (saving: Promise<Saved>) => {
       const step = steps.wrote(loggedBy(saving));
-      try {
-        const { activityIds, message } = await saving;
-        toastUndo(message, activityIds, () => {
+
+      const saved = await saving.catch(() => null);
+
+      if (saved) {
+        toastUndo(saved.message, saved.activityIds, () => {
           void take("undo", step);
         });
-      } catch {
-        // The mutation cache's error toast says why the write failed.
       }
     },
   };
@@ -123,6 +125,7 @@ const useUndoSteps = (workspace: string) => {
 export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
+
   const options = orpc.records.list.infiniteOptions({
     getNextPageParam: (last: RecordPage) => last.nextCursor ?? undefined,
     initialPageParam: undefined,
@@ -137,6 +140,7 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
       workspace,
     }),
   });
+
   const { queryKey } = options;
   const query = useInfiniteQuery({ ...options, placeholderData: keepPreviousData });
   const meta = { updated: [queryKey] };
@@ -147,13 +151,13 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
   const referenceLabels = useMemo(() => mergeReferenceLabels(pages), [pages]);
   const total = pages[0]?.total ?? null;
   const status = rowsStatusOf(query, total);
-  // A refresh that finds the rows gone or out of reach fails the list: the grid shows why instead.
   const rows = status.kind === "failed" ? NO_ROWS : loadedRows;
 
   const setList = (update: (data: ListData | undefined) => ListData | undefined) =>
     queryClient.setQueryData(queryKey, update);
 
   const writes = optimisticWrites(queryClient, queryKey, listRows);
+
   const save = useMutation(
     orpc.records.updateMany.mutationOptions<WriteInFlight>({
       meta,
@@ -162,36 +166,40 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
       onSuccess: ({ records }, _input, write) => writes.stored(write, records),
     }),
   );
-  const saved = async (updates: RecordUpdate[]): Promise<Saved> => {
+
+  const saved = async (updates: RecordUpdate[]) => {
     const { activityIds, records } = await save.mutateAsync({
       object: params.object,
       updates,
       workspace,
     });
+
     return { activityIds, message: recordsChanged(nouns, records.length, "updated") };
   };
-  // On the undo stack as it's issued, so undo takes it even before it's saved.
+
   const updateMany = (updates: RecordUpdate[]) => {
     void undo.wrote(saved(updates));
   };
 
-  // A create puts its rows `at` the top or the end of the loaded ones in its own `onSuccess`, so
-  // before the cache marks the list stale (rows set after that would make it fresh again).
   const insertAt = (at: NewRowsAt) =>
     orpc.records.create.mutationOptions({
       meta,
       onSuccess: ({ records: added }) => {
         setList((data) => {
           const placed = withCreatedRows(data?.pages.map((page) => page.rows) ?? [], added, at);
+
           return mapPages(data, (page, index) => {
             const next = { ...page, rows: placed[index] ?? page.rows };
+
             return index === 0 ? withTotal(next, added.length) : next;
           });
         });
       },
     });
+
   const insertOnTop = useMutation(insertAt("top"));
   const insertAtEnd = useMutation(insertAt("end"));
+
   const create = ({ at, records }: RecordCreate) =>
     (at === "top" ? insertOnTop : insertAtEnd).mutateAsync({
       object: params.object,
@@ -207,6 +215,7 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
         setList((data) =>
           mapPages(data, (page, index) => {
             const next = { ...page, rows: page.rows.filter((row) => !gone.has(row.id)) };
+
             return index === 0 ? withTotal(next, -deleted) : next;
           }),
         );

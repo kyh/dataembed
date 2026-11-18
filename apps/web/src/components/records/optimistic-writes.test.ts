@@ -10,7 +10,7 @@ import { listRows, optimisticWrites, recordRow } from "./optimistic-writes";
 
 const WORKSPACE = "acme-k3x9q0";
 
-const row = (id: string, values: Record<string, JsonValue>): RecordRow => ({ id, values });
+const row = (id: string, values: Record<string, JsonValue>) => ({ id, values });
 
 const listKey = (search: string) =>
   orpc.records.list.infiniteOptions({
@@ -39,16 +39,20 @@ const showGrid = (pages: RecordRow[][]) => {
   queryClient.setQueryData(gridKey, pagesOf(pages));
   const writes = optimisticWrites(queryClient, gridKey, listRows);
   const shown = () => queryClient.getQueryData(gridKey)?.pages.map((page) => page.rows);
+
   return { shown, writes };
 };
 
 const showRecords = (records: RecordRow[]) => {
   const queryClient = new QueryClient();
+
   for (const record of records) {
     queryClient.setQueryData(recordKey(record.id), { record, referenceLabels: {} });
   }
+
   const open = (recordId: string) => optimisticWrites(queryClient, recordKey(recordId), recordRow);
   const shown = (recordId: string) => queryClient.getQueryData(recordKey(recordId))?.record;
+
   return { open, shown };
 };
 
@@ -79,10 +83,12 @@ describe("a grid's saves", () => {
 
   test("a paste's answer replaces each row it stored but one another save still writes", async () => {
     const { shown, writes } = showGrid([[ada, bob, cy]]);
+
     const paste = await writes.start([
       { recordId: "1", values: { name: "A" } },
       { recordId: "2", values: { name: "B" } },
     ]);
+
     const edit = await writes.start([{ recordId: "2", values: { email: "b@new.example" } }]);
     const storedAda = row("1", { email: "ada@old.example", name: "A (stored)" });
     writes.stored(paste, [storedAda, row("2", { email: "bob@old.example", name: "B (stored)" })]);
@@ -94,10 +100,12 @@ describe("a grid's saves", () => {
   test("a refused save takes back only its fields, where they still show its value", async () => {
     const { shown, writes } = showGrid([[ada, bob]]);
     const first = await writes.start([{ recordId: "1", values: { name: "Ada L" } }]);
+
     const second = await writes.start([
       { recordId: "1", values: { email: "ada@new.example" } },
       { recordId: "2", values: { name: "Bob B" } },
     ]);
+
     await writes.start([{ recordId: "1", values: { name: "Ada Lovelace" } }]);
     writes.refused(first);
     assert.deepEqual(shown(), [
@@ -143,9 +151,11 @@ describe("a read that moved on", () => {
     const queryClient = new QueryClient();
     const searchedKey = listKey("a");
     queryClient.setQueryData(gridKey, pagesOf([[ada, bob]]));
+
     const save = await optimisticWrites(queryClient, gridKey, listRows).start([
       { recordId: "1", values: { name: "Ada L" } },
     ]);
+
     queryClient.setQueryData(searchedKey, pagesOf([[ada]]));
     const stored = row("1", { email: "ada@old.example", name: "Ada L" });
     optimisticWrites(queryClient, searchedKey, listRows).stored(save, [stored]);

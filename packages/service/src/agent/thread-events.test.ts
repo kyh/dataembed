@@ -22,18 +22,23 @@ const at = { index: 1, line: 7, session: 2 };
 
 const shown = (fact: Fact) => {
   const mapped = recordedThreadEvent(fact, at);
+
   if (mapped !== null) {
     assert.ok(threadEventSchema.safeParse(mapped).success, JSON.stringify(mapped));
   }
+
   return mapped;
 };
 
-const requested = (name: string, input: JsonValue, kind: "control" | "tool" = "tool"): Fact => ({
-  data: { callId: "call_1", capability: { kind, name }, input, owner: { turnId: "turn_1" } },
-  type: "call.requested",
-});
+const requested = (name: string, input: JsonValue, kind: "control" | "tool" = "tool") =>
+  ({
+    data: { callId: "call_1", capability: { kind, name }, input, owner: { turnId: "turn_1" } },
+    type: "call.requested",
+  }) satisfies Fact;
 
-const settled = (data: Omit<CallSettledData, "callId">): Fact => ({
+const settled: (data: Omit<CallSettledData, "callId">) => Fact = (
+  data: Omit<CallSettledData, "callId">,
+) => ({
   data: { ...data, callId: "call_1" },
   type: "call.settled",
 });
@@ -47,18 +52,22 @@ describe("a thread's events as the panel sees them", () => {
   test("a recorded event's place is its cursor; anything else is no cursor at all", () => {
     assert.equal(cursorOf(at), "2.7.1");
     assert.deepEqual(parseCursor("2.7.1"), at);
+
     for (const cursor of [null, "", "sevt_1", "2.7", "2.7.1.0", "-1.0.0", "a.b.c"]) {
       assert.equal(parseCursor(cursor), null, String(cursor));
     }
+
     const later = [
       { index: 0, line: 8, session: 2 },
       { index: 2, line: 7, session: 2 },
       { index: 0, line: 0, session: 3 },
     ];
+
     for (const position of later) {
       assert.ok(comparePositions(position, at) > 0, cursorOf(position));
       assert.ok(comparePositions(at, position) < 0, cursorOf(position));
     }
+
     assert.equal(comparePositions(at, { ...at }), 0);
   });
 
@@ -70,6 +79,7 @@ describe("a thread's events as the panel sees them", () => {
         outcome,
       );
     }
+
     for (const outcome of ["handled", "applied", "awaiting-input"] as const) {
       assert.equal(
         shown({ data: { deliveryId: "dlv_2", outcome }, type: "delivery.settled" }),
@@ -150,12 +160,16 @@ describe("a thread's events as the panel sees them", () => {
 
   test("every secret of every dataembed tool stays masked, however deep it sits", () => {
     const secret = "sk-live-do-not-show";
-    const withSecret = (path: string): JsonObject => {
+
+    const withSecret: (path: string) => JsonObject = (path: string) => {
       const [field = "", ...rest] = path.split(".");
+
       return { [field]: rest.length > 0 ? withSecret(rest.join(".")) : secret };
     };
+
     const tools = agentCatalog().filter((tool) => tool.writeOnly.length > 0);
     assert.ok(tools.length > 0);
+
     for (const tool of tools) {
       for (const path of tool.writeOnly) {
         const use = JSON.stringify(shown(requested(tool.name, withSecret(path))));
@@ -167,6 +181,7 @@ describe("a thread's events as the panel sees them", () => {
 
   test("a dataembed call's result is its outcome: done, failed or held, never read out of its words", () => {
     const approvalId = "0b8e9c0a-6a43-4f0e-9d0f-2f6f2c1b7e11";
+
     const held = outcomeOfError(
       toolNameOf(["objects", "delete"]),
       new ORPCError(PENDING_APPROVAL, {
@@ -179,6 +194,7 @@ describe("a thread's events as the panel sees them", () => {
         },
       }),
     );
+
     const result = { id: "2.7.1", kind: "toolResult", toolUseId: "2:call_1" };
     assert.deepEqual(shown(settled({ outcome: "completed", output: held })), {
       ...result,
@@ -193,7 +209,6 @@ describe("a thread's events as the panel sees them", () => {
       shown(settled({ outcome: "completed", output: { kind: "failed", text: "No such object." } })),
       { ...result, outcome: "failed", summary: "No such object." },
     );
-    // A held call's words alone are no approval: an eve tool may print them, or a tool throw them.
     assert.deepEqual(shown(settled({ outcome: "completed", output: held.text })), {
       ...result,
       outcome: "done",
@@ -224,6 +239,7 @@ describe("a thread's events as the panel sees them", () => {
 
   test("a bash call reads as its model read it: a non-zero exit failed", () => {
     const result = { id: "2.7.1", kind: "toolResult", toolUseId: "2:call_1" };
+
     const ran = (exitCode: number, stdout: string, stderr = "") =>
       shown(
         settled({
@@ -231,6 +247,7 @@ describe("a thread's events as the panel sees them", () => {
           output: { exitCode, status: "completed", stderr, stdout, truncated: false },
         }),
       );
+
     assert.deepEqual(ran(0, "3 rows"), { ...result, outcome: "done", summary: "3 rows\n" });
     assert.deepEqual(ran(0, ""), { ...result, outcome: "done", summary: "(no output)" });
     assert.deepEqual(ran(2, "", "No such file"), {
@@ -238,6 +255,7 @@ describe("a thread's events as the panel sees them", () => {
       outcome: "failed",
       summary: "[stderr]\nNo such file\n[exit code: 2]",
     });
+
     const running = {
       message: "Still running as process 42.",
       outputDirectory: "/tmp/bash-42",
@@ -247,6 +265,7 @@ describe("a thread's events as the panel sees them", () => {
       stdout: "Fetching\n",
       truncated: false,
     };
+
     assert.deepEqual(shown(settled({ outcome: "completed", output: running })), {
       ...result,
       outcome: "done",
@@ -264,6 +283,7 @@ describe("a thread's events as the panel sees them", () => {
       { outcome: "interrupted", reason: "turn-cancelled" },
       { outcome: "abandoned" },
     ];
+
     for (const data of stopped) {
       assert.deepEqual(
         shown(settled(data)),
@@ -326,6 +346,7 @@ describe("a thread's events as the panel sees them", () => {
       { data: { deliveryId: "dlv_1" }, type: "delivery.admitted" },
       { data: { outcome: "completed", runId: "run_1" }, type: "model.settled" },
     ];
+
     for (const fact of hidden) {
       assert.equal(shown(fact), null, fact.type);
     }

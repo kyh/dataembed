@@ -42,6 +42,7 @@ export const WorkspacePicker = ({
       workspaces[0]?.slug ??
       "",
   );
+
   const { send, sending } = useOAuthAnswer();
   const choice = workspaces.find((workspace) => workspace.slug === picked);
 

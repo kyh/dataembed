@@ -1,5 +1,3 @@
-// An operator address acts only once verified: sign-up lets it through without proving it's theirs,
-// so whoever signed up with it first must not approve anyone until they do.
 import { env } from "../env";
 
 interface Person {
@@ -12,11 +10,12 @@ export type OperatorStanding = "operator" | "unlisted" | "unverified";
 export const isOperatorAddress = (email: string, operators = env.OPERATOR_EMAILS) =>
   operators.has(email.trim().toLowerCase());
 
-export const operatorStanding = (person: Person): OperatorStanding => {
+export const operatorStanding = (person: Person) => {
   if (!isOperatorAddress(person.email)) {
-    return "unlisted";
+    return "unlisted" satisfies OperatorStanding;
   }
-  return person.emailVerified ? "operator" : "unverified";
+
+  return (person.emailVerified ? "operator" : "unverified") satisfies OperatorStanding;
 };
 
 export const OPERATOR_REFUSALS = {

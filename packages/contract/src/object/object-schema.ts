@@ -6,6 +6,7 @@ import { objectIconSchema } from "../icon";
 import { viewSchema } from "../crm/view-schema";
 
 export const objectCapabilitySchema = z.enum(["insert", "update", "delete"]);
+
 export type ObjectCapability = z.infer<typeof objectCapabilitySchema>;
 
 /**
@@ -27,21 +28,24 @@ export const writeRefusalSchema = z.object({
   message: z.string(),
   reason: z.enum(WRITE_REFUSAL_REASONS),
 });
+
 export type WriteRefusal = z.infer<typeof writeRefusalSchema>;
 
 const writeAccessSchema = z.discriminatedUnion("allowed", [
   z.object({ allowed: z.literal(true) }),
   writeRefusalSchema.extend({ allowed: z.literal(false) }),
 ]);
+
 export type WriteAccess = z.infer<typeof writeAccessSchema>;
 
-/** Key columns in order. Never empty: null is how an object says it has none. */
 const keyColumnsSchema = z.tuple([z.string()], z.string());
+
 export type KeyColumns = z.infer<typeof keyColumnsSchema>;
 
-export const toKeyColumns = (columns: readonly string[]): KeyColumns | null => {
+export const toKeyColumns = (columns: readonly string[]) => {
   const [first, ...rest] = columns;
-  return first === undefined ? null : [first, ...rest];
+
+  return (first === undefined ? null : [first, ...rest]) satisfies KeyColumns | null;
 };
 
 export const isKeyColumn = (object: { primaryKey: readonly string[] | null }, columnName: string) =>
@@ -78,16 +82,19 @@ export const crmObjectSchema = z.object({
     update: writeAccessSchema,
   }),
 });
+
 export type CrmObject = z.infer<typeof crmObjectSchema>;
 
 /** The refusal the object's refused writes share, or null when every write is allowed. */
-export const writeRefusalOf = (access: CrmObject["writeAccess"]): WriteRefusal | null => {
+export const writeRefusalOf = (access: CrmObject["writeAccess"]) => {
   for (const write of objectCapabilitySchema.options) {
     const answer = access[write];
+
     if (!answer.allowed) {
       return { message: answer.message, reason: answer.reason };
     }
   }
+
   return null;
 };
 
@@ -132,6 +139,7 @@ export const deleteRecordsPrompt = (object: RecordNouns, count: number) => ({
 export const listedObjectSchema = crmObjectSchema.extend({
   visibleFieldCount: z.number(),
 });
+
 export type ListedObject = z.infer<typeof listedObjectSchema>;
 
 /** A data source's tables as SQL names them: what a query is completed from. */
@@ -140,6 +148,7 @@ export const sourceTablesSchema = z.object({
   defaultSchema: z.string(),
   tables: z.array(z.object({ columns: z.array(z.string()), name: z.string(), schema: z.string() })),
 });
+
 export type SourceTables = z.infer<typeof sourceTablesSchema>;
 
 export const objectWithSchemaSchema = z.object({
@@ -147,6 +156,7 @@ export const objectWithSchemaSchema = z.object({
   object: crmObjectSchema,
   views: z.array(viewSchema),
 });
+
 export type ObjectWithSchema = z.infer<typeof objectWithSchemaSchema>;
 
 /** Set when made, never changed. */
@@ -179,6 +189,7 @@ export const updateObjectInput = z.object({
   labelSingular: z.string().trim().min(1).max(MAX_LABEL_LENGTH).optional(),
   object: objectRefSchema,
 });
+
 export type UpdateObjectInput = z.infer<typeof updateObjectInput>;
 
 export const setObjectKeyInput = z.object({
@@ -186,12 +197,14 @@ export const setObjectKeyInput = z.object({
   /** Accepted only when the columns are unique together and never NULL in the live table. */
   primaryKey: z.array(z.string().min(1)).min(1).max(8).describe("Key column names, in order"),
 });
+
 export type SetObjectKeyInput = z.infer<typeof setObjectKeyInput>;
 
 export const attributeRefInput = z.object({
   attribute: attributeRefSchema,
   object: objectRefSchema,
 });
+
 export type AttributeRefInput = z.infer<typeof attributeRefInput>;
 
 export const updateAttributeInput = attributeRefInput.extend({
@@ -202,6 +215,7 @@ export const updateAttributeInput = attributeRefInput.extend({
   isHidden: z.boolean().optional().describe("Hidden fields are left out everywhere in the app"),
   label: z.string().trim().min(1).max(MAX_LABEL_LENGTH).optional(),
 });
+
 export type UpdateAttributeInput = z.infer<typeof updateAttributeInput>;
 
 export const reorderAttributesInput = z.object({
@@ -212,6 +226,7 @@ export const reorderAttributesInput = z.object({
     .describe("Every field of the object, in the new order"),
   object: objectRefSchema,
 });
+
 export type ReorderAttributesInput = z.infer<typeof reorderAttributesInput>;
 
 export const reorderObjectsInput = z.object({
@@ -221,4 +236,5 @@ export const reorderObjectsInput = z.object({
     .max(500)
     .describe("Every object of the workspace, each once, in the new order"),
 });
+
 export type ReorderObjectsInput = z.infer<typeof reorderObjectsInput>;

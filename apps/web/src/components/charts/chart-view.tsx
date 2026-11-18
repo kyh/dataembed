@@ -27,6 +27,7 @@ const KIND_LABELS: Record<ChartKind, string> = {
   line: "Line",
   pie: "Pie",
 };
+
 const BUCKET_LABELS: Record<TimeBucket, string> = {
   day: "Day",
   month: "Month",
@@ -37,22 +38,26 @@ const BUCKET_LABELS: Record<TimeBucket, string> = {
 
 const takes = (types: readonly string[], attribute: Attribute) => types.includes(attribute.type);
 
-/** What the pickers offer; a hidden field keeps charting a view that already uses it. */
 const canGroupBy = (attribute: Attribute) =>
   takes(CHART_GROUP_TYPES, attribute) && isGroupable(attribute) && !attribute.isHidden;
+
 const canMeasure = (attribute: Attribute) =>
   takes(CHART_MEASURE_TYPES, attribute) && isMeasurable("sum", attribute) && !attribute.isHidden;
 
-/** The measure the chart reads: counting, until its function has a number field to measure. */
-const measureOf = (options: ChartOptions, attributes: readonly Attribute[]): AggregateMeasure => {
+const measureOf = (options: ChartOptions, attributes: readonly Attribute[]) => {
   const { measure, measureFn } = options;
+
   if (measureFn === "count") {
-    return { fn: "count" };
+    return { fn: "count" } satisfies AggregateMeasure;
   }
+
   const field = attributes.find(
     (attribute) => attribute.id === measure && isMeasurable(measureFn, attribute),
   );
-  return field ? { attributeId: field.id, fn: measureFn } : { fn: "count" };
+
+  return (
+    field ? { attributeId: field.id, fn: measureFn } : { fn: "count" }
+  ) satisfies AggregateMeasure;
 };
 
 interface Choice<T extends string> {
@@ -72,6 +77,7 @@ const Picker = <T extends string>({
   value: T | null;
 }) => {
   const chosen = choices.find((choice) => choice.value === value);
+
   return (
     <ItemSelect
       size="sm"
@@ -98,6 +104,7 @@ const MissingGroupBy = ({
   onPick: (attributeId: string) => void;
 }) => {
   const choices = attributes.filter(canGroupBy);
+
   return (
     <span className="flex flex-wrap items-center gap-2">
       This chart&apos;s group-by field is gone.
@@ -124,6 +131,7 @@ const Chart = ({
   const dated = groupBy.filterVariant === "date";
   const measure = measureOf(options, attributes);
   const measurable = attributes.filter(canMeasure);
+
   return (
     <>
       <Header />
@@ -200,10 +208,12 @@ const Chart = ({
 
 export const ChartView = (props: ChartViewProps) => {
   const { attributes, onOptionsChange, options, Original } = props;
+
   const groupBy =
     options === null
       ? undefined
       : attributes.find((attribute) => attribute.id === options.groupBy && isGroupable(attribute));
+
   if (options === null || groupBy === undefined) {
     return (
       <Original
@@ -216,5 +226,6 @@ export const ChartView = (props: ChartViewProps) => {
       />
     );
   }
+
   return <Chart {...props} groupBy={groupBy} options={options} />;
 };

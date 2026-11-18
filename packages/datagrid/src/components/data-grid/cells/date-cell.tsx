@@ -23,21 +23,13 @@ import { CELL_PADDING } from "./editor-layout";
 import { getPopoverEditEnds } from "./popover-edit-ends";
 
 interface DateEditorProps {
-  /** The stored value's instant (its day, for a calendar date). */
   current: Date | null;
-  /** With time: what the editor would write (null: nothing changed). */
   onDraft: (next: string | null) => void;
-  /** Date only: a day was picked, or the selected one deselected. */
   onPick: (day: Date | undefined) => void;
   onTimeKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   withTime: boolean;
 }
 
-/**
- * The calendar (and, with time, the time input) inside the open editor. It mounts with the
- * popover, so a picked day shows selected for this edit only. With time, picking a day keeps the
- * editor open and moves to the time input, and every change reports the draft.
- */
 const DateEditor = ({ current, onDraft, onPick, onTimeKeyDown, withTime }: DateEditorProps) => {
   const initialTime = current ? formatTimeOfDay(current) : "";
   const [pickedDay, setPickedDay] = React.useState<Date | null>(null);
@@ -51,9 +43,10 @@ const DateEditor = ({ current, onDraft, onPick, onTimeKeyDown, withTime }: DateE
   const onSelect = (date: Date | undefined) => {
     if (!withTime) {
       onPick(date);
+
       return;
     }
-    // Clicking the selected day again (which deselects it) keeps it.
+
     const day = date ?? pickedDay ?? current;
     setPickedDay(day);
     reportDraft(day, time);
@@ -127,13 +120,14 @@ export const DateCell = <TData extends RowData>(props: DataGridCellProps<TData>)
   const { onOpenChange, onTabKeyDown } = getPopoverEditEnds(cell);
 
   const onTimeKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    // Keep the grid's keyboard handling (and the popover's own Escape) out of the input.
     event.stopPropagation();
-    // Shift+Tab goes back to the calendar.
+
     if (event.key === "Tab" && event.shiftKey) {
       return;
     }
+
     const end = getEditEndForKey(event.nativeEvent, "commit");
+
     if (end) {
       event.preventDefault();
       cell.endEdit(end);

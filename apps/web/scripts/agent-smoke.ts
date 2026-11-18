@@ -1,10 +1,3 @@
-/**
- * One real copilot thread, through an approval. Spends real tokens and needs the AI Gateway
- * (docs/operations/development.md, "The agent"), so only its owner runs it, by hand; never CI.
- *
- *   pnpm -F web dev
- *   pnpm agent:smoke
- */
 import assert from "node:assert/strict";
 
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
@@ -20,10 +13,8 @@ const TURN_MS = 300_000;
 
 type EventOf<Kind extends ThreadEvent["kind"]> = Extract<ThreadEvent, { kind: Kind }>;
 
-const ofKind = <Kind extends ThreadEvent["kind"]>(
-  events: readonly ThreadEvent[],
-  kind: Kind,
-): EventOf<Kind>[] => events.filter((event): event is EventOf<Kind> => event.kind === kind);
+const ofKind = <Kind extends ThreadEvent["kind"]>(events: readonly ThreadEvent[], kind: Kind) =>
+  events.filter((event): event is EventOf<Kind> => event.kind === kind);
 
 const step = (title: string) => console.log(`\n▸ ${title}`);
 
@@ -33,6 +24,7 @@ const report = (event: ThreadEvent) => {
       console.log(`  → ${event.name} (${event.runner})`);
       break;
     }
+
     case "toolResult": {
       switch (event.outcome) {
         case "done":
@@ -40,28 +32,35 @@ const report = (event: ThreadEvent) => {
           console.log(`  ← ${event.outcome}: ${event.summary.slice(0, 160)}`);
           break;
         }
+
         case "stopped": {
           console.log("  ← stopped");
           break;
         }
+
         case "held": {
           console.log(`  ⏸ approval ${event.approvalId}`);
           break;
         }
+
         default: {
           throw event satisfies never;
         }
       }
+
       break;
     }
+
     case "message": {
       console.log(`  ${event.role}: ${event.text}`);
       break;
     }
+
     case "error": {
       console.log(`  ! ${event.message}${event.retrying ? " (retrying)" : ""}`);
       break;
     }
+
     default: {
       break;
     }
@@ -69,22 +68,20 @@ const report = (event: ThreadEvent) => {
 };
 
 interface FollowedThread {
-  /** The last recorded event received, which the next turn resumes after. */
   cursor: string | undefined;
   id: string;
   person: Person;
   workspace: string;
 }
 
-/** A turn ends where the agent stops (or the session ends) after it started working. */
 const endsTurn = (turn: readonly ThreadEvent[], event: ThreadEvent) =>
   event.kind === "status" &&
   event.status !== "running" &&
   ofKind(turn, "status").some((status) => status.status === "running");
 
-/** The stream ends every few minutes and reconnects after the cursor, until the turn ends. */
-const followTurn = async (thread: FollowedThread): Promise<ThreadEvent[]> => {
+const followTurn = async (thread: FollowedThread) => {
   const turn: ThreadEvent[] = [];
+
   const events = await api(thread.person).agent.threadEvents(
     { thread: thread.id, workspace: thread.workspace },
     {
@@ -93,45 +90,55 @@ const followTurn = async (thread: FollowedThread): Promise<ThreadEvent[]> => {
       signal: AbortSignal.timeout(TURN_MS),
     },
   );
+
   for await (const event of events) {
     thread.cursor = getEventMeta(event)?.id ?? thread.cursor;
+
     if (event.kind !== "caughtUp") {
       report(event);
       turn.push(event);
+
       if (endsTurn(turn, event)) {
         return turn;
       }
     }
   }
+
   return assert.fail("the thread's events ended before the turn did");
 };
 
 const workspaceName = async (person: Person, workspace: string) => {
   const summary = await api(person).workspace.get({ workspace });
+
   return summary.workspace.name;
 };
 
 const owner = await signUp(origin, `agent-smoke-${run}@dataembed.local`, "Sky Smoke");
 const { slug: workspace } = await firstWorkspace(owner);
 const named = `Smoke ${run}`;
+
 await api(owner).workspace.rename({ name: named, workspace });
 
 try {
   step("Start a thread that reads the workspace over MCP");
+
   const { thread } = await api(owner).agent.start({
     message:
       "What is this workspace called? Look it up with your dataembed tools and answer with its name alone.",
     workspace,
   });
+
   const followed: FollowedThread = { cursor: undefined, id: thread.id, person: owner, workspace };
   const read = await followTurn(followed);
   const calls = ofKind(read, "toolUse").filter((call) => call.runner === "dataembed");
   assert.ok(calls.length > 0, "the agent called a dataembed tool");
+
   const answered = new Set(
     ofKind(read, "toolResult")
       .filter((result) => result.outcome === "done")
       .map((result) => result.toolUseId),
   );
+
   assert.ok(
     calls.some((call) => answered.has(call.id)),
     "a dataembed tool answered",
@@ -161,10 +168,12 @@ try {
   assert.equal(await workspaceName(owner, workspace), named, "nothing changed before approval");
 
   step("Approve it as the owner: the rename runs");
+
   const { approval } = await api(owner).approvals.approve({
     approval: pending.approvalId,
     workspace,
   });
+
   assert.equal(
     approval.run.state,
     "succeeded",

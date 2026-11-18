@@ -1,7 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import type { Session } from "../auth/auth";
-
 export const fakeSession = ({
   activeOrganizationId = null,
   id = randomUUID(),
@@ -12,8 +10,9 @@ export const fakeSession = ({
   id?: string;
   name?: string;
   userId: string;
-}): Session => {
+}) => {
   const now = new Date();
+
   const session = {
     activeOrganizationId,
     createdAt: now,
@@ -25,6 +24,7 @@ export const fakeSession = ({
     userAgent: null,
     userId,
   };
+
   const user = {
     createdAt: now,
     email: `${userId}@example.com`,
@@ -34,5 +34,6 @@ export const fakeSession = ({
     name,
     updatedAt: now,
   };
+
   return { session, user };
 };

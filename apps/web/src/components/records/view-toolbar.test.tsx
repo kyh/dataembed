@@ -1,4 +1,4 @@
-import { buttonNamed, mount, settled, settledUntil } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -74,9 +74,9 @@ const VIEW = { id: "v1", mine: ["rowHeight"], objectId: "o1" };
 
 const nothingToFlush = () => Promise.resolve<ViewSaveOutcome>("saved");
 
-/** The chip as the toolbar wires it to the view's own writes. */
 const WiredChip = ({ flush }: { flush: () => Promise<ViewSaveOutcome> }) => {
   const { mine, pending, reset, saveForEveryone } = useViewCustomization(VIEW, flush);
+
   return (
     <ViewSaveChip
       mine={mine}
@@ -92,12 +92,12 @@ const WiredChip = ({ flush }: { flush: () => Promise<ViewSaveOutcome> }) => {
 
 const mountChip = async (t: TestContext, flush: () => Promise<ViewSaveOutcome>) => {
   const queryClient = createQueryClient();
-  // No garbage-collection timer is left to keep the test process alive.
   queryClient.setDefaultOptions({
     ...queryClient.getDefaultOptions(),
     mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
   });
   queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), ADMIN);
+
   const page = await mount(
     <QueryClientProvider client={queryClient}>
       <WorkspaceSlug value={workspace}>
@@ -107,6 +107,7 @@ const mountChip = async (t: TestContext, flush: () => Promise<ViewSaveOutcome>) 
       </WorkspaceSlug>
     </QueryClientProvider>,
   );
+
   t.after(async () => {
     await page.unmount();
     queryClient.clear();
@@ -114,6 +115,7 @@ const mountChip = async (t: TestContext, flush: () => Promise<ViewSaveOutcome>) 
   const reset = buttonNamed("Reset", page.container);
   const share = buttonNamed("Save for everyone", page.container);
   assert.ok(reset && share, "a Reset and a Save for everyone button");
+
   return { reset, share };
 };
 
@@ -136,6 +138,7 @@ describe("the view's Just me chip", () => {
     const sent: string[] = [];
     t.mock.method(globalThis, "fetch", (url: string) => {
       sent.push(new URL(url).pathname);
+
       return Promise.resolve(Response.json({ json: { activityIds: [] } }));
     });
     const flushed = Promise.withResolvers<ViewSaveOutcome>();

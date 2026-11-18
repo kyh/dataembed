@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
-import type { AllowanceAgent, Approval } from "@repo/contract/approval/approval-schema";
+import type { AllowanceAgent } from "@repo/contract/approval/approval-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession, approvalAllowance, pendingApproval } from "@repo/db/drizzle-schema";
@@ -22,8 +22,8 @@ import { heldAs } from "../testing/approvals";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
-import type { TestWorkspace } from "../testing/workspace-fixture";
-import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
+import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { allow } from "./approval-allowances";
 
 const as = (userId: string, name?: string) =>
@@ -56,6 +56,7 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
     assert.ok(found.ok, name);
     const principal: RequestPrincipal = { key: found.key, kind: "api_key" };
     const agent: AllowanceAgent = { keyId: apiKey.id, kind: "api_key" };
+
     return { agent, principal };
   };
 
@@ -64,26 +65,31 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
 
   const alwaysAllowed = async (pending: Promise<object>) => {
     const held = await heldAs(pending);
+
     const { approval } = await as(adminId, "Ada").approvals.approve({
       always: true,
       approval: held.id,
       workspace: fixture.slug,
     });
+
     return approval;
   };
 
   const allowancesOf = async (agent: AllowanceAgent) => {
     const { allowances } = await as(memberId).approvals.allowances({ workspace: fixture.slug });
+
     return allowances.filter((allowance) => sameAgent(allowance.agent, agent));
   };
 
-  const newestApproved = async (): Promise<Approval> => {
+  const newestApproved = async () => {
     const { approvals } = await as(fixture.userId).approvals.list({
       status: "approved",
       workspace: fixture.slug,
     });
+
     const [newest] = approvals;
     assert.ok(newest, "an approved one");
+
     return newest;
   };
 
@@ -121,10 +127,12 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
       [recorded.byAllowance, recorded.decidedByName, recorded.summary, recorded.run],
       [true, "Ada", "Rename the workspace: Second", { outcome: null, state: "succeeded" }],
     );
+
     const { approval: asked } = await routerClientFor(key.principal).approvals.get({
       approval: recorded.id,
       workspace: fixture.slug,
     });
+
     assert.ok(asked.status === "approved" && asked.run.state === "succeeded");
     assert.deepEqual(asked.run.result, renamed, "only the asker reads its answer");
   });
@@ -146,8 +154,10 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
 
   test("an allowed call that fails tells its agent why, and its approval says so", async () => {
     const key = await keyWith("Confused revoker");
+
     const revoking = (ref: string) =>
       routerClientFor(key.principal).apiKeys.revoke({ key: ref, workspace: fixture.slug });
+
     await alwaysAllowed(revoking("No such key"));
     const message = 'No API key named "Still no such key" in this workspace.';
     await assert.rejects(revoking("Still no such key"), { code: "NOT_FOUND", message });
@@ -216,6 +226,7 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
       scopes: ["read", "write", "admin"],
       userId: fixture.userId,
     });
+
     const app: RequestPrincipal = {
       grant: {
         consentId,
@@ -227,6 +238,7 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
       },
       kind: "oauth",
     };
+
     const appAgent: AllowanceAgent = { appId: consentId, kind: "oauth" };
     await alwaysAllowed(rename(app, "By the app"));
     const byApp = await rename(app, "By the app again");

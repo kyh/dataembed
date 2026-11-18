@@ -1,10 +1,6 @@
-// better-auth trusts a single-valued X-Forwarded-For by default, which a client can send itself
-// (`next start` fills it only when absent), so a rotating client gets a fresh bucket per request.
-
 export const SPOOFABLE_CLIENT_IP_WARNING =
   "auth rate limits trust X-Forwarded-For; set AUTH_TRUSTED_PROXIES or AUTH_CLIENT_IP_HEADER behind a proxy";
 
-/** Vercel's own client-address header first; its X-Forwarded-For is set by the platform too. */
 const VERCEL_IP_HEADERS = ["x-vercel-forwarded-for", "x-forwarded-for"];
 
 interface ClientIpSettings {
@@ -23,23 +19,27 @@ interface ClientIpConfig {
   spoofable: boolean;
 }
 
-export const clientIpConfig = ({
-  header,
-  trustedProxies,
-  vercel,
-}: ClientIpSettings): ClientIpConfig => {
+export const clientIpConfig = ({ header, trustedProxies, vercel }: ClientIpSettings) => {
   if (header || trustedProxies.length > 0) {
     const ipAddress: IpAddressOptions = {};
+
     if (header) {
       ipAddress.ipAddressHeaders = [header];
     }
+
     if (trustedProxies.length > 0) {
       ipAddress.trustedProxies = [...trustedProxies];
     }
-    return { ipAddress, spoofable: false };
+
+    return { ipAddress, spoofable: false } satisfies ClientIpConfig;
   }
+
   if (vercel) {
-    return { ipAddress: { ipAddressHeaders: [...VERCEL_IP_HEADERS] }, spoofable: false };
+    return {
+      ipAddress: { ipAddressHeaders: [...VERCEL_IP_HEADERS] },
+      spoofable: false,
+    } satisfies ClientIpConfig;
   }
-  return { ipAddress: {}, spoofable: true };
+
+  return { ipAddress: {}, spoofable: true } satisfies ClientIpConfig;
 };

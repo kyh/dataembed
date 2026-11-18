@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -41,18 +40,16 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { createRecord } from "../testing/records";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
-import type { TestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   addMember,
   connectSalesSample,
   closeTestPools,
   createTestWorkspace,
   setMemberRole,
-} from "../testing/workspace-fixture";
+} from "../testing/workspace.fixture";
 import { NOT_A_MEMBER_MESSAGE } from "./resolve-workspace";
 
-// Inputs here are invalid on purpose, so an allowed call reaches validation and nothing runs; a
-// refused one is FORBIDDEN before its input is validated.
 type Client = ReturnType<typeof routerClientFor>;
 
 const CASES: {
@@ -80,7 +77,6 @@ const CASES: {
     call: (client, workspace) => client.dataSources.sync({ dataSource: "", workspace }),
     path: ["dataSources", "sync"],
   },
-  // Its input is valid: an allowed caller gets the list.
   {
     call: (client, workspace) => client.workspace.invitations({ workspace }),
     path: ["workspace", "invitations"],
@@ -111,7 +107,6 @@ const CASES: {
     call: (client, workspace) => client.workspace.delete({ confirmName: "", workspace }),
     path: ["workspace", "delete"],
   },
-  // Its input is valid: an allowed caller leaves (the only owner is refused), and rejoins after.
   {
     call: (client, workspace) => client.workspace.leave({ workspace }),
     path: ["workspace", "leave"],
@@ -129,15 +124,18 @@ const CASES: {
 const declared = (path: readonly string[]) => {
   const access = accessAt(path);
   assert.ok(access, `${path.join(".")} declares no access`);
+
   return access;
 };
 
 const policyClass = (path: readonly string[]) => {
   const [namespace = "", name = ""] = path;
   const access = declared(path);
+
   if (access.callers === "anyone") {
     return "anyone";
   }
+
   return access.callers === "people"
     ? [
         "people",
@@ -148,7 +146,6 @@ const policyClass = (path: readonly string[]) => {
 
 interface Principal {
   credential: "connection" | "key" | null;
-  /** People signed in and the copilot hold their role's ceiling. */
   keyScope: Scope | null;
   label: string;
   person: boolean;
@@ -156,37 +153,45 @@ interface Principal {
   role: MemberRole;
 }
 
-const refusal = (principal: Principal, access: Access): string | null => {
+const refusal = (principal: Principal, access: Access) => {
   if (access.callers === "anyone") {
     return null;
   }
+
   if (access.callers === "people") {
     return principal.person ? null : access.reason;
   }
+
   if (access.ownerOnly === true && principal.role !== "owner") {
     return "Only a workspace owner can do this.";
   }
+
   if (!scopeReaches(roleCeiling(principal.role), access.scope)) {
     return "Only workspace owners and admins can do this. Ask an owner or admin.";
   }
+
   if (principal.keyScope !== null && !scopeReaches(principal.keyScope, access.scope)) {
     const hint =
       principal.credential === "connection"
         ? "Reconnect the app and allow it."
         : "Create a key with it.";
+
     return `This ${principal.credential ?? "call"} doesn't have the ${scopeInfo(access.scope).label} scope (${access.scope}). ${hint}`;
   }
+
   return null;
 };
 
 const outcome = async (pending: Promise<object>) => {
   try {
     await pending;
+
     return { code: "ok", message: "" };
   } catch (error) {
     if (error instanceof ORPCError) {
       return { code: error.code, message: error.message };
     }
+
     throw error;
   }
 };
@@ -201,6 +206,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   const join = async (role: MemberRole) => {
     const userId = await addMember(fixture.organizationId, role);
     extraUsers.push(userId);
+
     return userId;
   };
 
@@ -208,6 +214,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     const membership = await db.query.member.findFirst({
       where: { organizationId: fixture.organizationId, userId },
     });
+
     if (!membership) {
       await db.insert(member).values({
         createdAt: new Date(),
@@ -219,73 +226,76 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     }
   };
 
-  const keyOf = (role: MemberRole, scope: Scope): Principal => ({
-    credential: "key",
-    keyScope: scope,
-    label: `${role}'s key with ${scope}`,
-    person: false,
-    principal: {
-      key: {
-        creatorId: people[role],
-        creatorRole: role,
-        id: randomUUID(),
-        name: "Script",
-        organizationId: fixture.organizationId,
-        scope,
+  const keyOf = (role: MemberRole, scope: Scope) =>
+    ({
+      credential: "key",
+      keyScope: scope,
+      label: `${role}'s key with ${scope}`,
+      person: false,
+      principal: {
+        key: {
+          creatorId: people[role],
+          creatorRole: role,
+          id: randomUUID(),
+          name: "Script",
+          organizationId: fixture.organizationId,
+          scope,
+        },
+        kind: "api_key",
       },
-      kind: "api_key",
-    },
-    role,
-  });
+      role,
+    }) satisfies Principal;
 
-  const connectionOf = (role: MemberRole, scope: Scope): Principal => ({
-    credential: "connection",
-    keyScope: scope,
-    label: `${role}'s connected app with ${scope}`,
-    person: false,
-    principal: {
-      grant: {
-        consentId: randomUUID(),
-        name: "Claude via Someone",
+  const connectionOf = (role: MemberRole, scope: Scope) =>
+    ({
+      credential: "connection",
+      keyScope: scope,
+      label: `${role}'s connected app with ${scope}`,
+      person: false,
+      principal: {
+        grant: {
+          consentId: randomUUID(),
+          name: "Claude via Someone",
+          organizationId: fixture.organizationId,
+          role,
+          scope,
+          userId: people[role],
+        },
+        kind: "oauth",
+      },
+      role,
+    }) satisfies Principal;
+
+  const signedIn = (role: MemberRole) =>
+    ({
+      credential: null,
+      keyScope: null,
+      label: `${role} signed in`,
+      person: true,
+      principal: {
+        kind: "session",
+        session: fakeSession({ userId: people[role] }),
+      },
+      role,
+    }) satisfies Principal;
+
+  const copilotOf = (role: MemberRole) =>
+    ({
+      credential: null,
+      keyScope: null,
+      label: `${role}'s copilot`,
+      person: false,
+      principal: {
+        agentSessionId: sessions[role],
+        kind: "agent",
         organizationId: fixture.organizationId,
         role,
-        scope,
+        sessionKind: "thread",
         userId: people[role],
       },
-      kind: "oauth",
-    },
-    role,
-  });
-
-  const signedIn = (role: MemberRole): Principal => ({
-    credential: null,
-    keyScope: null,
-    label: `${role} signed in`,
-    person: true,
-    principal: {
-      kind: "session",
-      session: fakeSession({ userId: people[role] }),
-    },
-    role,
-  });
-
-  const copilotOf = (role: MemberRole): Principal => ({
-    credential: null,
-    keyScope: null,
-    label: `${role}'s copilot`,
-    person: false,
-    principal: {
-      agentSessionId: sessions[role],
-      kind: "agent",
-      organizationId: fixture.organizationId,
       role,
-      sessionKind: "thread",
-      userId: people[role],
-    },
-    role,
-  });
+    }) satisfies Principal;
 
-  /** A tool call, so a request with its own principal. */
   const adminsCopilotSync = (role: MemberRole) =>
     routerClientFor({
       agentSessionId: sessions.admin,
@@ -303,6 +313,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     people.admin = await join("admin");
     people.member = await join("member");
     const roles: readonly MemberRole[] = ["admin", "member", "owner"];
+
     for (const role of roles) {
       sessions[role] = await createAgentSession(fixture.organizationId, people[role]);
     }
@@ -312,9 +323,11 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     if (extraWorkspaces.length > 0) {
       await db.delete(organization).where(inArray(organization.id, extraWorkspaces));
     }
+
     for (const userId of extraUsers) {
       await db.delete(user).where(eq(user.id, userId));
     }
+
     await fixture.remove();
     await closeTestPools();
   });
@@ -330,6 +343,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
 
   test("each principal is allowed or refused, by callers, then role, then scope", async () => {
     const roles: MemberRole[] = ["member", "admin", "owner"];
+
     const principals = roles.flatMap((role) => [
       signedIn(role),
       copilotOf(role),
@@ -340,14 +354,17 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       connectionOf(role, roleCeiling(role)),
       connectionOf(role, "admin"),
     ]);
+
     for (const principal of principals) {
       const client = routerClientFor(principal.principal);
+
       for (const testCase of CASES) {
         const where = `${principal.label} → ${testCase.path.join(".")}`;
         const access = declared(testCase.path);
         const expected = refusal(principal, access);
         const result = await outcome(testCase.call(client, fixture.slug));
         await keepMember(people[principal.role], principal.role);
+
         if (expected === null) {
           const runs = principal.person || !isIrreversible(access) ? "ok" : PENDING_APPROVAL;
           assert.ok([runs, "BAD_REQUEST"].includes(result.code), `${where}: ${result.message}`);
@@ -362,10 +379,12 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     const userId = randomUUID();
     await db.insert(user).values({ email: `${userId}@example.com`, id: userId, name: "Nomad" });
     extraUsers.push(userId);
+
     const nomad: RequestPrincipal = {
       kind: "session",
       session: fakeSession({ name: "Nomad", userId }),
     };
+
     const client = routerClientFor(nomad);
     const { workspaces } = await client.workspace.list({});
     assert.deepEqual(workspaces, []);
@@ -380,6 +399,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     const other = await createTestWorkspace("Elsewhere");
     extraWorkspaces.push(other.organizationId);
     extraUsers.push(other.userId);
+
     for (const principal of [
       keyOf("owner", "read"),
       connectionOf("owner", "read"),
@@ -388,6 +408,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       const client = routerClientFor(principal.principal);
       const { workspace } = await client.workspace.get({ workspace: fixture.slug });
       assert.equal(workspace.id, fixture.organizationId, principal.label);
+
       for (const named of [other.slug, "nowhere-abcdef"]) {
         assert.deepEqual(
           await outcome(client.workspace.get({ workspace: named })),
@@ -414,7 +435,9 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       headers: new Headers(),
       principal: signedIn("owner").principal,
     };
+
     const base = os.$context<ORPCContext>();
+
     for (const undeclared of [
       base.use(requireWorkspace).handler(() => "reached"),
       base.use(requireSession).handler(() => "reached"),
@@ -430,16 +453,17 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   test("a request resolves each workspace it names once, however many procedures it calls", async () => {
     const request = routerClientFor(signedIn("member").principal);
     const workspace = fixture.slug;
+
     const refused = {
       code: "FORBIDDEN",
       message: "Only workspace owners and admins can do this. Ask an owner or admin.",
     };
+
     assert.deepEqual(await outcome(request.workspace.invitations({ workspace })), refused);
     await setMemberRole(fixture.organizationId, people.member, "admin");
+
     try {
-      // The same request (its context, its principal) keeps the workspace it resolved first.
       assert.deepEqual(await outcome(request.workspace.invitations({ workspace })), refused);
-      // Another workspace it names is resolved for itself.
       const other = await createTestWorkspace("Other");
       extraWorkspaces.push(other.organizationId);
       extraUsers.push(other.userId);
@@ -455,7 +479,6 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  // Its token checks the person's role now on every request (`mcp/server.test.ts`).
   test("the copilot acts with the role its session's request was checked with", async () => {
     const asAdmin = await outcome(adminsCopilotSync("admin"));
     assert.equal(asAdmin.code, "BAD_REQUEST");
@@ -467,21 +490,25 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
 
   test("an excluded operation refuses every agent with its reason, before reading input", async () => {
     const agents = [copilotOf("owner"), keyOf("owner", "admin"), connectionOf("owner", "admin")];
-    // Whatever workspace the call names, or none: it isn't resolved for them at all.
+
     const inputs = [
       { malformed: true, workspace: fixture.slug },
       { malformed: true },
       { workspace: "nowhere-abcdef" },
     ];
+
     const excluded = excludedOperations();
     assert.ok(excluded.length > 0);
+
     for (const operation of excluded) {
       const where = operation.path.join(".");
       assert.equal(findAgentTool(toolNameOf(operation.path)), undefined, where);
       const procedure = getRouter(appRouter, operation.path);
       assert.ok(procedure instanceof Procedure, where);
+
       for (const agent of agents) {
         const context: ORPCContext = { headers: new Headers(), principal: agent.principal };
+
         for (const input of inputs) {
           await assert.rejects(
             call(procedure, input, { context }),
@@ -520,6 +547,7 @@ describe("callers without a credential", () => {
     const base = os.$context<ORPCContext>();
     const forAnyone = base.meta(declareAccess({ callers: "anyone", kind: "read" }));
     const open = forAnyone.use(allowAnyone).handler(() => "reached");
+
     const callers: RequestPrincipal[] = [
       { kind: "anonymous" },
       { kind: "session", session: fakeSession({ userId: randomUUID() }) },
@@ -532,14 +560,17 @@ describe("callers without a credential", () => {
         userId: randomUUID(),
       },
     ];
+
     for (const principal of callers) {
       const context: ORPCContext = { headers: new Headers(), principal };
       assert.equal(await call(open, undefined, { context }), "reached", principal.kind);
     }
+
     const revoked: ORPCContext = {
       headers: new Headers(),
       principal: { kind: "rejected", message: "This API key has been revoked." },
     };
+
     await assert.rejects(call(open, undefined, { context: revoked }), {
       code: "UNAUTHORIZED",
       message: "This API key has been revoked.",
@@ -549,11 +580,14 @@ describe("callers without a credential", () => {
   test("a procedure served by the wrong middleware fails closed, naming the right one", async () => {
     const base = os.$context<ORPCContext>();
     const anyone = base.meta(declareAccess({ callers: "anyone", kind: "read" }));
+
     const people = base.meta(
       declareAccess({ callers: "people", kind: "read", reason: "Only in the app." }),
     );
+
     const agents = base.meta(declareAccess({ callers: "agents", kind: "read", scope: "read" }));
     const context: ORPCContext = { headers: new Headers(), principal: { kind: "anonymous" } };
+
     const rows: [() => Promise<string>, string][] = [
       [
         () =>
@@ -595,6 +629,7 @@ describe("callers without a credential", () => {
         "This operation's access fits no middleware, so nobody may call it.",
       ],
     ];
+
     for (const [misserved, message] of rows) {
       await assert.rejects(misserved(), { code: "INTERNAL_SERVER_ERROR", message });
     }
@@ -605,6 +640,7 @@ describe("callers without a credential", () => {
       kind: "rejected",
       message: "This API key has been revoked.",
     });
+
     for (const pending of [
       revoked.records.list({ object: "people", workspace: "" }),
       revoked.workspace.list({}),

@@ -14,7 +14,6 @@ import type { ProcedurePath } from "../procedure-path";
 import { MEMBER_ROLES } from "../workspace/workspace-schema";
 import type {
   FrameCallAccess,
-  FrameMessage,
   FrameNavigateTarget,
   FrameToastTone,
   HostMessage,
@@ -45,6 +44,7 @@ const ACCESS = new Map<string, FrameCallAccess>([
     { callers: "agents", invalidates: ["plugins"], kind: "write", scope: "write" },
   ],
 ]);
+
 const NONCE = "00000000-0000-4000-8000-000000000000";
 
 const fakeAccessAt = (path: readonly string[]) => ACCESS.get(path.join("."));
@@ -58,6 +58,7 @@ describe("frameDocument", () => {
   test("the CSP meta comes first, before the bootstrap and any author markup", () => {
     const html =
       '<head><meta http-equiv="Content-Security-Policy" content="default-src *"></head><p>Hi</p>';
+
     const document = frameDocument(html, NONCE);
     assert.ok(document.startsWith(`<!doctype html><html><head>${CSP_META}<script>`));
     assert.ok(document.indexOf(CSP_META) < document.indexOf(html));
@@ -96,9 +97,11 @@ describe("frame messages", () => {
       { object: "people", recordId: "7", type: "openRecord" },
       { message: "Saved", tone: "success", type: "toast" },
     ];
+
     for (const message of messages) {
       assert.deepEqual(parsedFrame(message).data, message);
     }
+
     assert.deepEqual(parsedFrame({ message: "Saved", type: "toast" }).data, {
       message: "Saved",
       tone: "info",
@@ -116,6 +119,7 @@ describe("frame messages", () => {
       { message: "", type: "toast" },
       { type: "eval" },
     ];
+
     for (const message of refused) {
       assert.equal(parsedFrame(message).success, false, JSON.stringify(message));
     }
@@ -128,9 +132,11 @@ describe("frame messages", () => {
       { error: { code: "FORBIDDEN", message: "No" }, id: 3, ok: false, type: "result" },
       { type: "invalidate" },
     ];
+
     for (const message of messages) {
       assert.deepEqual(parsedHost(message).data, message);
     }
+
     const both = { data: 1, error: { code: "X", message: "" }, id: 0, ok: false, type: "result" };
     assert.equal(parsedHost(both).success, false);
     const dashed = { context: {}, themeTokens: { "--bg": "red" }, type: "context" };
@@ -139,8 +145,10 @@ describe("frame messages", () => {
 
   test("a frame body declares each call once, in at most 256 KB of HTML", () => {
     const body = { calls: ["records.list"], html: "<p>Hi</p>", kind: "frame" };
+
     const parses = (overrides: JsonObject) =>
       frameBodySchema.safeParse({ ...body, ...overrides }).success;
+
     assert.equal(parses({}), true);
     assert.equal(parses({ calls: ["records.list", "records.list"] }), false);
     assert.equal(parses({ calls: ["records_list"] }), false);
@@ -178,6 +186,7 @@ describe("frameCallAllowed", () => {
       ["plugins.runAction", declared, /outside the workspace/u],
       ["plugins.create", declared, /changes plugins/u],
     ];
+
     for (const [name, list, reason] of refused) {
       const verdict = frameCallAllowed(name, list, fakeAccessAt);
       assert.ok(!verdict.allowed && reason.test(verdict.reason), name);
@@ -191,6 +200,7 @@ describe("frameCallAllowed", () => {
       kind: "read",
       path: ["records", "list"],
     });
+
     for (const name of [
       "dataSources.testConnection",
       "plugins.runAction",
@@ -201,6 +211,7 @@ describe("frameCallAllowed", () => {
     ]) {
       assert.equal(panelCallVerdict(name, accessAt).allowed, false, name);
     }
+
     assert.ok(panelCallVerdict("records.update", accessAt).allowed);
   });
 
@@ -208,7 +219,9 @@ describe("frameCallAllowed", () => {
     const panelCallable = agentCatalog().filter(
       (tool) => panelCallVerdict(tool.path.join("."), accessAt).allowed,
     );
+
     assert.ok(panelCallable.length > 0);
+
     for (const { path } of panelCallable) {
       for (const role of MEMBER_ROLES) {
         assert.ok(isContractPath(path) && mayCall(path, role), `${path.join(".")} as ${role}`);
@@ -217,7 +230,6 @@ describe("frameCallAllowed", () => {
   });
 });
 
-/** What the bootstrap posts the page around it. */
 interface Posted {
   message: JsonValue;
   targetOrigin: string;
@@ -229,7 +241,6 @@ interface FrameEvents {
   invalidate: null;
 }
 
-/** What the bootstrap puts on `window.dataembed`. */
 interface FrameApi {
   call: (path: string, input?: JsonValue) => Promise<JsonValue | undefined>;
   readonly context: JsonObject | null;
@@ -250,9 +261,9 @@ interface FakeFrame {
   };
 }
 
-/** A frame's window `innerWidth` wide, and what it posted its parent. */
 const fakeFrame = (innerWidth: number) => {
   const posted: Posted[] = [];
+
   const frame: FakeFrame = {
     innerWidth,
     parent: {
@@ -261,6 +272,7 @@ const fakeFrame = (innerWidth: number) => {
       },
     },
   };
+
   return { frame, posted };
 };
 
@@ -276,13 +288,14 @@ class FakeResizeObserver {
   }
 }
 
-/** Runs the bootstrap in `frame`, as a document with a root `height` tall and the theme tokens it set. */
 const bootstrapIn = (frame: FakeFrame, height: number) => {
   const tokens = new Map<string, string>();
+
   const documentElement = {
     getBoundingClientRect: () => ({ height }),
     style: { setProperty: (name: string, value: string) => tokens.set(name, value) },
   };
+
   const script = /<script>(?<code>[\s\S]*)<\/script>/u.exec(frameDocument("", NONCE))?.groups?.code;
   runInNewContext(script ?? "", {
     MessageChannel,
@@ -291,14 +304,17 @@ const bootstrapIn = (frame: FakeFrame, height: number) => {
     document: { documentElement },
     window: frame,
   });
+
   return tokens;
 };
 
 const hostEnd = (port: MessagePort) => {
   const posted = on(port, "message");
+
   return {
-    next: async (): Promise<FrameMessage> => {
+    next: async () => {
       const { value } = await posted.next();
+
       return frameMessageSchema.parse(value?.[0]);
     },
     post: (message: HostMessage) => port.postMessage(message),
@@ -324,7 +340,6 @@ describe("the bootstrap", () => {
       const host = hostEnd(port1);
 
       try {
-        // Cloned: what the frame's realm made has its own prototypes.
         assert.deepEqual(
           posted.map(({ message, targetOrigin, transfer }) => [
             structuredClone(message),
@@ -361,12 +376,10 @@ describe("the bootstrap", () => {
         const context = { recordId: "7" };
         host.post({ context, themeTokens: { background: "#fff" }, type: "context" });
         host.post({ type: "invalidate" });
-        // A port delivers in order: once this call answers, the messages posted before it were handled.
         const settled = api.call("records.list");
         await host.next();
         host.post({ id: 2, ok: true, type: "result" });
         assert.equal(await settled, undefined);
-        // Spread: a call from the frame's realm hands its arguments in that realm's array.
         assert.deepEqual(
           contexts.mock.calls.map((call) => [...call.arguments]),
           [[context]],
@@ -403,6 +416,7 @@ describe("the bootstrap", () => {
     const port = posted[0]?.transfer[0];
     assert.ok(port);
     const host = hostEnd(port);
+
     try {
       frame.dataembed?.toast("Hi");
       assert.deepEqual(await host.next(), { message: "Hi", tone: "info", type: "toast" });

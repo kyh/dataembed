@@ -1,5 +1,3 @@
-// Each rule runs in the real oxlint, over a fixture written to a folder of its own: what an edit
-// gets is what these see.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -13,14 +11,15 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 
 const PLUGIN = fileURLToPath(new URL("index.ts", import.meta.url));
+
 const OXLINT = path.join(
   path.dirname(createRequire(import.meta.url).resolve("oxlint/package.json")),
   "bin/oxlint",
 );
 
-/** What oxlint reports of `rule` in `source`, one line per report. */
 const reportsOf = async (rule: string, filename: string, source: string) => {
   const folder = await mkdtemp(path.join(tmpdir(), "dataembed-lint-"));
+
   try {
     const config = path.join(folder, ".oxlintrc.json");
     await writeFile(
@@ -32,11 +31,13 @@ const reportsOf = async (rule: string, filename: string, source: string) => {
       }),
     );
     await writeFile(path.join(folder, filename), source);
+
     const { stdout } = await run(
       process.execPath,
       [OXLINT, "--config", config, "--format", "unix", filename],
       { cwd: folder },
     ).catch((error: { stdout?: string }) => ({ stdout: error.stdout ?? "" }));
+
     return stdout.split("\n").filter((line) => line.includes(`dataembed(${rule})`));
   } finally {
     await rm(folder, { force: true, recursive: true });
@@ -59,6 +60,7 @@ describe("dataembed/require-suppression-reason", () => {
         "/* oxlint-enable no-console */",
       ].join("\n"),
     );
+
     assert.deepEqual(found, []);
   });
 
@@ -70,6 +72,7 @@ describe("dataembed/require-suppression-reason", () => {
         'console.log("y"); // oxlint-disable-line no-console --',
       ].join("\n"),
     );
+
     assert.equal(found.length, 2, found.join("\n"));
   });
 });
@@ -103,6 +106,7 @@ describe("dataembed/no-unexplained-effect", () => {
         "};",
       ].join("\n"),
     );
+
     assert.deepEqual(found, []);
   });
 

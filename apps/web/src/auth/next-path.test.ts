@@ -28,6 +28,7 @@ describe("safeNextPath", () => {
       "/a/..//evil.com",
       String.raw`/./\evil.com`,
     ];
+
     for (const payload of payloads) {
       assert.equal(safeNextPath(payload), DEFAULT_NEXT_PATH, payload);
     }

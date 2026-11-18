@@ -49,23 +49,25 @@ export const BoundField = ({
   render: (props: BoundControlProps) => React.ReactNode;
 }) => {
   const { state } = useFieldContext<unknown>();
-  // Not the field's name: two forms on one page may share one.
   const id = useId();
   const descriptionId = `${id}-description`;
   const errorId = `${id}-error`;
   const invalid = showsError(state.meta);
   const showsDescription = description !== undefined && !invalid;
   const hintId = showsDescription ? descriptionId : undefined;
+
   const control = render({
     "aria-describedby": invalid ? errorId : hintId,
     "aria-invalid": invalid,
     id,
   });
+
   const fieldLabel = (
     <FieldLabel htmlFor={id} className={labelClassName}>
       {label}
     </FieldLabel>
   );
+
   const notes = (
     <>
       {showsDescription && <FieldDescription id={descriptionId}>{description}</FieldDescription>}

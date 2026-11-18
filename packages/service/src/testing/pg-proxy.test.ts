@@ -17,8 +17,9 @@ interface Watched {
   settled: boolean;
 }
 
-const watch = (work: Promise<unknown>): Watched => {
+const watch = (work: Promise<unknown>) => {
   const state: Watched = { error: null, settled: false };
+
   const settle = async () => {
     try {
       await work;
@@ -28,7 +29,9 @@ const watch = (work: Promise<unknown>): Watched => {
       state.settled = true;
     }
   };
+
   void settle();
+
   return state;
 };
 
@@ -51,22 +54,26 @@ describe("pg-proxy stall, blackhole and lost replies", { skip }, () => {
       `SELECT pid, state, wait_event FROM pg_stat_activity WHERE application_name = $1`,
       [name],
     );
+
     return row ? { pid: Number(row.pid), state: row.state, waitEvent: row.wait_event } : null;
   };
 
   test("a stalled reply blocks the backend in ClientWrite until tcp_user_timeout ends it, where the server has it", async () => {
     const name = `stall-${randomBytes(4).toString("hex")}`;
+
     const client = postgres(proxy.urlFor(databaseUrl ?? ""), {
       connection: { application_name: name },
       max: 1,
       onnotice: () => null,
     });
+
     try {
       await client.unsafe("SET tcp_user_timeout = 2000");
-      // A server built without TCP_USER_TIMEOUT (macOS) takes the setting and reads it back as 0.
+
       const [setting] = await client.unsafe(
         "SELECT current_setting('tcp_user_timeout') <> '0' AS honored",
       );
+
       const honored = setting?.honored === true;
       let stalledAt = 0;
       proxy.addRule({
@@ -77,19 +84,22 @@ describe("pg-proxy stall, blackhole and lost replies", { skip }, () => {
         },
         once: true,
       });
-      // Far more than the socket buffers hold: the backend blocks writing it.
+
       const reply = watch(
         client.unsafe(`SELECT 'stall me', repeat('x', 1000) FROM generate_series(1, 200000)`),
       );
+
       await until(
         async () => {
           const backend = await backendOf(name);
+
           return backend?.waitEvent === "ClientWrite";
         },
         "the backend blocks writing its reply",
         4000,
       );
       assert.equal(reply.settled, false, "the client is still waiting");
+
       if (honored) {
         await until(
           async () => (await backendOf(name)) === null,
@@ -111,11 +121,13 @@ describe("pg-proxy stall, blackhole and lost replies", { skip }, () => {
 
   test("a black hole passes nothing either way, and tells neither side", async () => {
     const name = `hole-${randomBytes(4).toString("hex")}`;
+
     const client = postgres(proxy.urlFor(databaseUrl ?? ""), {
       connection: { application_name: name },
       max: 1,
       onnotice: () => null,
     });
+
     try {
       await client.unsafe("SELECT 1");
       const backend = await backendOf(name);
@@ -126,7 +138,6 @@ describe("pg-proxy stall, blackhole and lost replies", { skip }, () => {
       assert.equal(query.settled, false, "no reply comes back");
       const waiting = await backendOf(name);
       assert.equal(waiting?.state, "idle", "the statement never reached it");
-      // The server ends the session; the client still isn't told.
       await direct.unsafe("SELECT pg_terminate_backend($1)", [backend.pid]);
       await sleep(500);
       assert.equal(await backendOf(name), null);
@@ -142,6 +153,7 @@ describe("pg-proxy stall, blackhole and lost replies", { skip }, () => {
   test("a lost reply: the statement takes effect before the client is cut", async () => {
     const table = `lost_${randomBytes(4).toString("hex")}`;
     const client = postgres(proxy.urlFor(databaseUrl ?? ""), { max: 1, onnotice: () => null });
+
     try {
       await direct.unsafe(`CREATE TABLE ${table} (id int)`);
       proxy.addRule({ action: { kind: "loseReply" }, match: COMMIT, once: true });

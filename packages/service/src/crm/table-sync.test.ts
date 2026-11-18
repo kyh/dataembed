@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -13,12 +12,12 @@ import { customerConnection, customerDatabaseUrl } from "../testing/customer-dat
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { holdObject, waiterOn } from "../testing/row-locks";
-import type { TestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
-} from "../testing/workspace-fixture";
+} from "../testing/workspace.fixture";
 import {
   createDataSource,
   deleteDataSource,
@@ -33,8 +32,6 @@ import { getRecord, listRecords, updateRecord } from "./records";
 import { applySchemaChange } from "./schema-ops";
 import { attributeOf, createRecord, recordTimeline } from "../testing/records";
 
-// The customer database is TEST_DATASOURCE_URL or, failing that, TEST_POSTGRES_URL; the fixture
-// lives in a throwaway schema.
 const schema = `crm_it_${randomBytes(4).toString("hex")}`;
 const S = `"${schema}"`;
 
@@ -117,6 +114,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       ...connection,
       name: "CRM demo",
     });
+
     dataSourceId = dataSource.id;
     const { password } = connection.connection;
     assert.equal(dataSource.secretsSet, password !== "");
@@ -132,6 +130,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     );
     const stored = await db.query.dataSource.findFirst({ where: { id: dataSourceId } });
     assert.equal("password" in (stored?.connection ?? {}), false);
+
     if (password !== "") {
       assert.match(stored?.secrets ?? "", /^\$ba\$1\$/u);
       assert.equal(stored?.secrets?.includes(password), false);
@@ -146,12 +145,14 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       "audit_log",
       "contacts",
     ]);
+
     const writtenAt = () =>
       db.query.crmObject.findMany({
         columns: { id: true, updatedAt: true },
         orderBy: { id: "asc" },
         where: { dataSourceId },
       });
+
     const synced = await writtenAt();
     assert.deepEqual(await syncDataSourceRef(fixture.workspace, dataSourceId), {
       added: 0,
@@ -210,10 +211,12 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
   test("reads and writes the customer's rows through the record service", async () => {
     const fullName = attributeOf(contacts, "full_name").id;
     const status = attributeOf(contacts, "status").id;
+
     const page = await listRecords(fixture.workspace, {
       object: "contacts",
       sorts: [{ attributeId: fullName, direction: "asc" }],
     });
+
     assert.deepEqual(
       page.rows.map((row) => row.values[fullName]),
       ["Dana Cruz", "Eli Moss", "Fay Lin"],
@@ -236,6 +239,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       },
       object: "accounts",
     });
+
     assert.deepEqual(
       enterprise.rows.map((row) => row.id),
       ["2"],
@@ -248,15 +252,19 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       recordId: dana.id,
       values: { [status]: "churned" },
     });
+
     const [stored] = await customer.unsafe(`SELECT status FROM ${S}.contacts WHERE id = $1`, [
       dana.id,
     ]);
+
     assert.equal(stored?.status, "churned");
+
     const events = await recordTimeline(fixture.workspace, {
       limit: 5,
       object: "contacts",
       recordId: dana.id,
     });
+
     assert.deepEqual(events[0]?.changes, [
       { after: "churned", attributeId: status, before: "active" },
     ]);
@@ -274,15 +282,16 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       object: "accounts",
       values: { [attributeOf(accounts, "name").id]: "Fabrikam" },
     });
+
     const [inserted] = await customer.unsafe(
       `SELECT name, tier::text AS tier FROM ${S}.accounts WHERE id = $1`,
       [Number(record.id)],
     );
+
     assert.deepEqual({ ...inserted }, { name: "Fabrikam", tier: "free" });
   });
 
   test("a read-only source refuses writes", async () => {
-    // The access mode changes with the connection: its credentials are given again.
     await updateConnection(fixture.workspace, {
       accessMode: "read_only",
       connection: connection.connection,
@@ -318,9 +327,11 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
         "Audit log has no key, so its records can be listed but not opened or changed until an owner or admin sets one.",
       ),
     );
+
     const {
       objects: [described],
     } = await describeWorkspace(fixture.workspace, { object: "audit_log" });
+
     assert.equal(described?.keyless, true);
     assert.equal(described !== undefined && "note" in described, false);
   });
@@ -331,10 +342,12 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       setObjectKey(fixture.workspace, { object: auditLog.object.id, primaryKey: ["nope"] }),
       hasCode("BAD_REQUEST", /"nope" is not a column of this object/u),
     );
+
     const { object } = await setObjectKey(fixture.workspace, {
       object: auditLog.object.id,
       primaryKey: ["at", "message"],
     });
+
     assert.deepEqual(object.primaryKey, ["at", "message"]);
     const keyed = await getObject(fixture.workspace, "audit_log");
     assert.deepEqual(
@@ -345,10 +358,12 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     const [first] = page.rows;
     assert.ok(first);
     assert.equal(JSON.parse(first.id).length, 2);
+
     const { record } = await getRecord(fixture.workspace, {
       object: "audit_log",
       recordId: first.id,
     });
+
     assert.deepEqual(record.values, first.values);
   });
 
@@ -371,11 +386,13 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     const page = await listRecords(fixture.workspace, { object: "contacts" });
     const [first] = page.rows;
     assert.ok(first);
+
     const { record } = await updateRecord(fixture.workspace, {
       object: "contacts",
       recordId: first.id,
       values: { [status.id]: "waiting" },
     });
+
     assert.equal(record.values[status.id], "waiting");
   });
 
@@ -406,7 +423,6 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     );
     await syncDataSourceRef(fixture.workspace, dataSourceId);
     const regions = await getObject(fixture.workspace, "regions");
-    // In one sync the old reference is unlinked, then the column is linked to its new target.
     await customer.unsafe(
       `ALTER TABLE ${S}.contacts DROP CONSTRAINT contacts_account_id_fkey;
 ALTER TABLE ${S}.contacts ADD FOREIGN KEY (account_id) REFERENCES ${S}.regions (id);
@@ -418,6 +434,7 @@ ALTER TABLE ${S}.contacts ADD COLUMN region_id int REFERENCES ${S}.regions (id);
       tables: 0,
     });
     const synced = await getObject(fixture.workspace, "contacts");
+
     for (const column of ["account_id", "region_id"]) {
       const reference = attributeOf(synced, column);
       assert.equal(reference.type, "record_reference", column);
@@ -467,6 +484,7 @@ ALTER TABLE ${S}.audit_log ADD COLUMN id serial PRIMARY KEY;`,
 
   test("sync keeps the AI fill prompt a person saved on a reference and an enum select, unwritten", async () => {
     const prompt = { ai: { prompt: "Which plan is {{name}} on?" } };
+
     for (const field of ["plan_code", "tier"]) {
       await updateAttribute(fixture.workspace, {
         attribute: field,
@@ -474,6 +492,7 @@ ALTER TABLE ${S}.audit_log ADD COLUMN id serial PRIMARY KEY;`,
         object: "accounts",
       });
     }
+
     const saved = await promptedFieldsOf(accounts.object.id);
     await syncDataSourceRef(fixture.workspace, dataSourceId);
     assert.deepEqual(
@@ -494,15 +513,17 @@ ALTER TABLE ${S}.audit_log ADD COLUMN id serial PRIMARY KEY;`,
       connection: connection.connection,
       dataSource: dataSourceId,
     });
-    // No name hint: the column's own type is text.
     await applySchemaChange(fixture.workspace, {
       columns: [{ config: {}, name: "brochure", type: "url" }],
       target: { kind: "object", object: "accounts" },
     });
+
     const brochureOf = async () => {
       const synced = await getObject(fixture.workspace, "accounts");
+
       return attributeOf(synced, "brochure");
     };
+
     const added = await brochureOf();
     assert.equal(added.type, "url");
     await customer.unsafe(
@@ -534,8 +555,10 @@ ALTER TABLE ${S}.accounts ADD COLUMN level_code text REFERENCES ${S}.levels (cod
       const firstSyncer = await waiterOn(holder);
       const second = syncDataSourceRef(fixture.workspace, dataSourceId);
       await waiterOn(firstSyncer);
+
       return { earlier: first, later: second };
     });
+
     await Promise.all([earlier, later]);
 
     const levelCode = attributeOf(await getObject(fixture.workspace, "accounts"), "level_code");
@@ -549,21 +572,23 @@ ALTER TABLE ${S}.accounts ADD COLUMN level_code text REFERENCES ${S}.levels (cod
     );
     await syncDataSourceRef(fixture.workspace, dataSourceId);
     const tiers = await getObject(fixture.workspace, "tiers");
-    // The table gains a key of its own (`code`); the designation, queued first, records `name`,
-    // which the sync then keeps.
     await customer.unsafe(`ALTER TABLE ${S}.tiers ADD PRIMARY KEY (code)`);
 
     const { designating, syncing } = await db.transaction(async (tx) => {
       const holder = await holdObject(tx, tiers.object.id);
+
       const designation = setObjectKey(fixture.workspace, {
         object: tiers.object.id,
         primaryKey: ["name"],
       });
+
       const designator = await waiterOn(holder);
       const sync = syncDataSourceRef(fixture.workspace, dataSourceId);
       await waiterOn(designator);
+
       return { designating: designation, syncing: sync };
     });
+
     await Promise.all([designating, syncing]);
 
     const keyed = await getObject(fixture.workspace, "tiers");

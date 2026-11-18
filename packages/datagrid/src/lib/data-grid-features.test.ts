@@ -112,22 +112,17 @@ const EDIT_COLUMNS: ColumnDef<DataGridFeatures, TestRow>[] = [
 ];
 
 interface GridOptions {
-  /** Where `onRowsAdd` puts new rows; omit for a grid without it. */
   addRowsAt?: "end" | "start";
-  /** `onRowsAdd` adds at most this many of the rows asked for. */
   addsAtMost?: number;
   canDeleteRows?: boolean;
   canEditCells?: boolean;
   columns?: ColumnDef<DataGridFeatures, TestRow>[];
-  /** What `onRowsDelete` answers, or throws (default `deleted`). */
   deleteAnswer?: RowsDeleteOutcome | Error;
-  /** `onRowsAdd` waits for `release()`. */
   holdRowsAdd?: boolean;
   maxRowsAdd?: number;
   onRowAdd?: () => Promise<RowAddResult | null> | RowAddResult | null;
   readOnly?: boolean;
   rows?: TestRow[];
-  /** `onRowsAdd` rejects with it. */
   rowsAddFailure?: Error;
 }
 
@@ -137,13 +132,14 @@ interface Gate<T> {
   readonly resolve: (value: T) => void;
 }
 
-/** A promise the test settles when it chooses. */
-const gate = <T>(): Gate<T> => {
+const gate = <T>() => {
   const settlers: { reject: (failure: Error) => void; resolve: (value: T) => void }[] = [];
+
   // oxlint-disable-next-line promise/avoid-new -- a handler the test answers when it chooses
   const promise = new Promise<T>((resolve, reject) => {
     settlers.push({ reject, resolve });
   });
+
   return {
     promise,
     reject: (failure) => {
@@ -156,19 +152,20 @@ const gate = <T>(): Gate<T> => {
         settler.resolve(value);
       }
     },
-  };
+  } satisfies Gate<T>;
 };
 
-/** An in-memory clipboard in place of `navigator.clipboard`. */
 const createClipboard = () => {
   const clipboard = {
     readText: () => Promise.resolve(clipboard.text),
     text: "",
     writeText: (text: string) => {
       clipboard.text = text;
+
       return Promise.resolve();
     },
   };
+
   return clipboard;
 };
 
@@ -180,11 +177,11 @@ const createGrid = (options: GridOptions = {}) => {
   const rowsAdds: number[] = [];
   const clipboard = createClipboard();
   const rowsAddHold = gate<null>();
+
   const table = constructTable({
     clipboard,
     columns: options.columns ?? COLUMNS,
     data: options.rows ?? ROWS,
-    // Vanilla (non-React) reactivity, as `useTable` would install React's.
     features: tableFeatures({
       ...dataGridFeatures,
       coreReactivityFeature: storeReactivityBindings(),
@@ -210,23 +207,30 @@ const createGrid = (options: GridOptions = {}) => {
         : (rowIds) => {
             deletes.push(rowIds);
             const { deleteAnswer = "deleted" } = options;
+
             if (deleteAnswer instanceof Error) {
               throw deleteAnswer;
             }
+
             return deleteAnswer;
           },
     readOnly: options.readOnly,
   });
+
   const { addRowsAt } = options;
+
   if (addRowsAt) {
     const onRowsAdd = async (count: number) => {
       rowsAdds.push(count);
+
       if (options.holdRowsAdd) {
         await rowsAddHold.promise;
       }
+
       if (options.rowsAddFailure) {
         throw options.rowsAddFailure;
       }
+
       const added = Array.from(
         { length: Math.min(count, options.addsAtMost ?? count) },
         (_, i) => ({
@@ -234,27 +238,34 @@ const createGrid = (options: GridOptions = {}) => {
           values: {},
         }),
       );
+
       const { data } = table.options;
       table.setOptions((previous) => ({
         ...previous,
         data: addRowsAt === "start" ? [...added, ...data] : [...data, ...added],
       }));
+
       return added.map((row) => row.id);
     };
+
     table.setOptions((previous) => ({ ...previous, onRowsAdd }));
   }
+
   const release = () => rowsAddHold.resolve(null);
+
   return { clipboard, deletes, focuses, notices, release, rowsAdds, table, writes };
 };
 
 describe("data grid writes", () => {
   it("routes edits through onCellsUpdate keyed by row id, skipping no-ops", () => {
     const { table, writes } = createGrid();
+
     const accepted = table.updateCells([
       { columnId: "name", rowId: "r2", value: "Initech" },
       { columnId: "stage", rowId: "r1", value: "lead" },
       { columnId: "name", rowId: "missing", value: "x" },
     ]);
+
     assert.deepEqual(accepted, [{ columnId: "name", rowId: "r2", value: "Initech" }]);
     assert.deepEqual(writes, [accepted]);
   });
@@ -297,11 +308,11 @@ type TestGrid = ReturnType<typeof createGrid>;
 
 const LAST_ROW_NAME: CellPosition = { columnId: "name", rowId: "r2" };
 
-/** Asks to paste three lines from the last row; the grid then waits on the paste dialog. */
 const askBelowLastRow = async (options: GridOptions = {}) => {
   const grid = createGrid(options);
   grid.table.select({ anchor: LAST_ROW_NAME, type: "range" });
   grid.clipboard.text = "a\nb\nc";
+
   return { ...grid, asked: await grid.table.pasteCells() };
 };
 
@@ -353,14 +364,17 @@ describe("paste overflow", () => {
 
   it("adds rows once on a double Continue, holding the grid's one row add meanwhile", async () => {
     const rowAdds: number[] = [];
+
     const grid = await askBelowLastRow({
       addRowsAt: "end",
       holdRowsAdd: true,
       onRowAdd: () => {
         rowAdds.push(rowAdds.length);
+
         return null;
       },
     });
+
     const first = grid.table.confirmPaste("add-rows");
     assert.deepEqual(await grid.table.confirmPaste("add-rows"), {
       kind: "refused",
@@ -475,12 +489,12 @@ describe("paste overflow", () => {
   });
 });
 
-/** Pastes `text` into a number cell. */
 const pasteInto = async (rowId: string, columnId: string, text: string) => {
   const grid = createGrid({ columns: NUMBER_COLUMNS });
   grid.table.setFocusedCell(rowId, columnId);
   grid.clipboard.text = text;
   await grid.table.pasteCells();
+
   return grid;
 };
 
@@ -500,7 +514,6 @@ describe("paste over a number", () => {
 
 const R1_NAME: CellPosition = { columnId: "name", rowId: "r1" };
 
-/** Cuts `from` (to `to`, for a range), then focuses `at`. */
 const cutThenFocus = async (
   grid: TestGrid,
   from: CellPosition,
@@ -583,6 +596,7 @@ describe("cut and paste", () => {
         { id: "r4", values: { name: null } },
       ],
     });
+
     grid.table.select({ anchor: R1_NAME, focus: LAST_ROW_NAME, type: "range" });
     await grid.table.copySelectedCells();
     grid.table.select({ anchor: { columnId: "name", rowId: "r3" }, type: "range" });
@@ -681,24 +695,24 @@ const createSelectionGrid = (options: Omit<GridOptions, "columns" | "rows"> = {}
 
 type SelectionTable = ReturnType<typeof createSelectionGrid>["table"];
 
-const at = (rowId: string, columnId = "name"): CellPosition => ({ columnId, rowId });
+const at = (rowId: string, columnId = "name") => ({ columnId, rowId });
 
 const checkedRowIds = (table: SelectionTable) => {
   const selection = table.getSelection();
+
   return selection.kind === "rows" ? selection.rowIds : [];
 };
 
 const checkRow = (table: SelectionTable, rowId: string, extend = false) =>
   table.select({ cell: at(rowId, SELECT_COLUMN_ID), extend, type: "toggle-row" });
 
-/** The data cells the selection highlights, as `row:column`. */
 const highlighted = (table: SelectionTable) =>
   table
     .getRowModel()
     .rows.flatMap((row) =>
-      ["name", "stage", "tags"]
-        .filter((columnId) => table.getIsSelected(row.id, columnId))
-        .map((columnId) => `${row.id}:${columnId}`),
+      ["name", "stage", "tags"].flatMap((columnId) =>
+        table.getIsSelected(row.id, columnId) ? [`${row.id}:${columnId}`] : [],
+      ),
     );
 
 const cleared = (writes: CellUpdate[][]) =>
@@ -786,6 +800,7 @@ describe("data grid selection", () => {
         },
       ],
     ];
+
     for (const [name, setUp] of cases) {
       const { table, writes } = createSelectionGrid();
       setUp(table);
@@ -827,6 +842,7 @@ describe("data grid selection", () => {
     const { table } = createSelectionGrid();
     checkRow(table, "r1");
     checkRow(table, "r2");
+
     const withRows = (ids: string[]) =>
       table.setOptions((previous) => ({
         ...previous,
@@ -844,6 +860,7 @@ describe("data grid selection", () => {
     const { table } = createSelectionGrid();
     checkRow(table, "r1");
     checkRow(table, "r2");
+
     const withRows = (ids: string[]) =>
       table.setOptions((previous) => ({
         ...previous,
@@ -967,11 +984,13 @@ type TestTable = ReturnType<typeof createGrid>["table"];
 const cellAt = (table: TestTable, rowId: string, columnId: string) => {
   const cell = table.getCoreRowModel().rowsById[rowId]?.getAllCellsByColumnId()[columnId];
   assert.ok(cell, `no cell ${rowId} ${columnId}`);
+
   return cell;
 };
 
 const getFocus = (table: TestTable) => {
   const focused = table.getFocusedCell();
+
   return focused ? { columnId: focused.column.id, rowId: focused.row.id } : null;
 };
 
@@ -1009,9 +1028,11 @@ describe("edit sessions", () => {
   it("writes nothing for an editor closed untouched, even after the value changed underneath", () => {
     const { table, writes } = createEditGrid();
     cellAt(table, "r1", "name").startEdit();
+
     const agentWrite = ROWS.map((row) =>
       row.id === "r1" ? { ...row, values: { ...row.values, name: "Acme (enriched)" } } : row,
     );
+
     table.setOptions((previous) => ({ ...previous, data: agentWrite }));
     assert.deepEqual(cellAt(table, "r1", "name").endEdit(COMMIT), {
       kind: "committed",
@@ -1088,6 +1109,7 @@ describe("edit sessions", () => {
       { columnId: "custom", reason: "read-only" },
       { columnId: "done", reason: "no-editor" },
     ];
+
     for (const { columnId, options, reason } of cases) {
       const { table } = createEditGrid(options);
       table.setFocusedCell("r2", "stage");
@@ -1187,12 +1209,15 @@ describe("adding a row", () => {
   it("calls onRowAdd once for presses made while it runs, then is ready again", async () => {
     const answer = gate<RowAddResult | null>();
     const calls: number[] = [];
+
     const { focuses, table } = createGrid({
       onRowAdd: () => {
         calls.push(calls.length);
+
         return answer.promise;
       },
     });
+
     const first = table.addRow();
     await table.addRow();
     assert.equal(calls.length, 1);
@@ -1211,6 +1236,7 @@ describe("adding a row", () => {
       [{ rowId: "new1" }, {}, "name"],
       [{ columnId: "stage", rowId: "new1" }, { columnId: "tags" }, "tags"],
     ];
+
     for (const [added, options, columnId] of cases) {
       const { table } = createGrid({ onRowAdd: () => added });
       await table.addRow(options);
@@ -1251,13 +1277,16 @@ describe("adding a row", () => {
   it("keeps focus and is ready again when the handler returns null or throws; the next press calls it again", async () => {
     const answers: (RowAddResult | null | Error)[] = [null, new Error("offline")];
     const calls: number[] = [];
+
     const { focuses, table } = createGrid({
       onRowAdd: () => {
         calls.push(calls.length);
         const answer = answers.shift() ?? null;
+
         return answer instanceof Error ? Promise.reject(answer) : answer;
       },
     });
+
     table.select({ anchor: { columnId: "name", rowId: "r1" }, type: "range" });
     await table.addRow();
     await table.addRow();
@@ -1270,17 +1299,21 @@ describe("adding a row", () => {
   it("is unavailable without onRowAdd or in a read-only grid; addRow calls nothing", async () => {
     assert.deepEqual(createGrid().table.getRowAddStatus(), { kind: "unavailable" });
     const calls: number[] = [];
+
     for (const options of [{ readOnly: true }, { canEditCells: false }]) {
       const { table } = createGrid({
         ...options,
         onRowAdd: () => {
           calls.push(calls.length);
+
           return null;
         },
       });
+
       assert.deepEqual(table.getRowAddStatus(), { kind: "unavailable" });
       await table.addRow();
     }
+
     assert.deepEqual(calls, []);
   });
 });

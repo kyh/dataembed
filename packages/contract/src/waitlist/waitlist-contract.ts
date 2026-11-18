@@ -12,7 +12,6 @@ import {
 
 const OPERATORS_ONLY = `Only the deployment's operators let people in, signed in on the operator page (${OPERATOR_PATH}): it opens sign-up to someone, outside any workspace.`;
 
-/** For the deployment's operators (`OPERATOR_EMAILS`), each signed in with a verified address. */
 const operatorBase = sessionBase.errors({
   FORBIDDEN: { message: "Not an operator, or an operator whose address isn't verified yet" },
 });

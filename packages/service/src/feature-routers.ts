@@ -45,8 +45,10 @@ export const featureRouters = {
 /** Throws when there is none: every path the catalog holds names one. */
 export const procedureAtPath = (router: AnyRouter, path: ProcedurePath) => {
   const procedure = getRouter(router, path);
+
   if (!(procedure instanceof Procedure)) {
     throw new TypeError(`No procedure at ${procedureNameOf(path)}.`);
   }
+
   return procedure;
 };

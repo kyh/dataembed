@@ -1,4 +1,4 @@
-import { mount, settled, settledUntil } from "@/testing/client-render";
+import { mount, settled, settledUntil } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -7,7 +7,6 @@ import { QueryClient, QueryClientProvider, useSuspenseQuery } from "@tanstack/re
 
 import { ContributionBoundary } from "./contribution-boundary";
 
-/** A section that reads with `read`, and says what it shows. */
 const Section = ({
   onShown,
   read,
@@ -19,6 +18,7 @@ const Section = ({
   useEffect(() => {
     onShown(data);
   }, [data, onShown]);
+
   return null;
 };
 
@@ -29,10 +29,13 @@ describe("a section's boundary", () => {
     t.after(() => queryClient.clear());
     let healthy = false;
     let fetches = 0;
+
     const read = () => {
       fetches += 1;
+
       return healthy ? Promise.resolve("loaded") : Promise.reject(new Error("unavailable"));
     };
+
     const shown: string[] = [];
     const retries: (() => void)[] = [];
     await mount(
@@ -42,6 +45,7 @@ describe("a section's boundary", () => {
           title="Recent activity"
           fallback={({ retry }) => {
             retries.push(retry);
+
             return null;
           }}
         >

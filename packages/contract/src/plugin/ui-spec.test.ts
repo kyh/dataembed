@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { JsonObject } from "../crm/value-schema";
 import { accessAt } from "../index";
 import type { FrameCallAccess } from "./frame-bridge";
-import type { UiNode, UiNodeType, UiSpec } from "./ui-spec";
+import type { UiNode, UiNodeType } from "./ui-spec";
 import {
   resolveInput,
   UI_SPEC_LIMITS,
@@ -24,39 +24,48 @@ const ACCESS = new Map<string, FrameCallAccess>([
   ["records.update", { callers: "agents", kind: "write" }],
   ["records.delete", { callers: "agents", irreversible: true, kind: "write" }],
 ]);
+
 const fakeAccessAt = (path: readonly string[]) => ACCESS.get(path.join("."));
 
-const parsed = (spec: JsonObject): UiSpec => uiSpecSchema.parse(spec);
+const parsed = (spec: JsonObject) => uiSpecSchema.parse(spec);
+
 const issuesOf = (spec: JsonObject) => {
   const result = uiSpecSchema.safeParse(spec);
+
   return result.success ? [] : result.error.issues.map((issue) => issue.message);
 };
 
-/** A stack of `nodes`, reading `data`. */
-const specOf = (nodes: JsonObject[], data: JsonObject = {}): JsonObject => ({
-  data,
-  root: { children: nodes, type: "stack" },
-});
+const specOf = (nodes: JsonObject[], data: JsonObject = {}) =>
+  ({
+    data,
+    root: { children: nodes, type: "stack" },
+  }) satisfies JsonObject;
 
 const openDeals = { input: { object: "deals" }, procedure: "records.list" };
-const listOf = (data: string): JsonObject => ({ data, type: "recordList" });
-const chartOf = (data: string): JsonObject => ({ data, type: "chart" });
-const statOf = (data: string): JsonObject => ({ data, label: "Deals", type: "aggregateStat" });
-const buttonOf = (call: string, input?: JsonObject): JsonObject => ({
-  action: input ? { call, input } : { call },
-  label: "Go",
-  type: "button",
-});
+const listOf = (data: string) => ({ data, type: "recordList" }) satisfies JsonObject;
+const chartOf = (data: string) => ({ data, type: "chart" }) satisfies JsonObject;
+
+const statOf = (data: string) =>
+  ({ data, label: "Deals", type: "aggregateStat" }) satisfies JsonObject;
+
+const buttonOf = (call: string, input?: JsonObject) => {
+  const action: JsonObject = input ? { call, input } : { call };
+
+  return { action, label: "Go", type: "button" } satisfies JsonObject;
+};
 
 const diagnosticsOf = (spec: JsonObject) =>
   validateUiSpec(parsed(spec), fakeAccessAt, "record.tabs");
+
 const linkTo = (to: JsonObject) => specOf([{ label: "Out", to, type: "link" }]);
+
 const bound = (procedure: string) =>
   diagnosticsOf(specOf([{ text: { $data: "d" }, type: "text" }], { d: { procedure } }));
+
 const pressed = (call: string) => diagnosticsOf(specOf([buttonOf(call)]));
 const fixture = uiSpecSchema.parse(UI_SPEC_FIXTURE);
 
-const typesIn = (node: UiNode): UiNodeType[] => [
+const typesIn: (node: UiNode) => UiNodeType[] = (node: UiNode) => [
   node.type,
   ...(node.type === "stack" || node.type === "grid" ? node.children.flatMap(typesIn) : []),
 ];
@@ -98,6 +107,7 @@ describe("the spec's shape", () => {
 
   test("a link's only URL is a literal https one", () => {
     assert.deepEqual(issuesOf(linkTo({ href: "https://example.com/a?b=c" })), []);
+
     for (const href of [
       "http://example.com",
       // oxlint-disable-next-line no-script-url -- the URL a link must refuse
@@ -108,6 +118,7 @@ describe("the spec's shape", () => {
     ]) {
       assert.notDeepEqual(issuesOf(linkTo({ href })), [], href);
     }
+
     assert.notDeepEqual(issuesOf(linkTo({ href: { $data: "url" } })), []);
     assert.notDeepEqual(
       issuesOf(linkTo({ object: "deals", recordId: { $context: "recordId" } })),
@@ -128,16 +139,20 @@ describe("the spec's shape", () => {
 
   test("caps nodes, nesting, bindings and size", () => {
     const text = { text: "x", type: "text" };
+
     const many = Array.from({ length: 4 }, () => ({
       children: Array.from({ length: 50 }, () => text),
       type: "stack",
     }));
+
     assert.deepEqual(issuesOf(specOf(many)), [`At most ${UI_SPEC_LIMITS.nodes} nodes`]);
 
     let deep: JsonObject = text;
+
     for (let level = 0; level < UI_SPEC_LIMITS.depth; level += 1) {
       deep = { children: [deep], type: "stack" };
     }
+
     assert.deepEqual(issuesOf({ root: deep }), [
       `root${".children[0]".repeat(UI_SPEC_LIMITS.depth)} is nested deeper than 8 levels`,
     ]);
@@ -145,13 +160,16 @@ describe("the spec's shape", () => {
     const bindings = Object.fromEntries(
       Array.from({ length: UI_SPEC_LIMITS.bindings + 1 }, (_, index) => [`b${index}`, openDeals]),
     );
+
     assert.deepEqual(issuesOf(specOf([text], bindings)), ["At most 20 bindings"]);
 
     const long = { text: "x".repeat(500), type: "text" };
+
     const big = Array.from({ length: 3 }, () => ({
       children: Array.from({ length: 50 }, () => long),
       type: "stack",
     }));
+
     assert.deepEqual(issuesOf(specOf(big)), ["At most 64 KB as JSON"]);
   });
 });
@@ -216,10 +234,12 @@ describe("validateUiSpec", () => {
     assert.deepEqual(diagnosticsOf(specOf([chartOf("openDeals")], { openDeals })), [
       { message: "openDeals must be a records.aggregate binding", path: "root.children[0].data" },
     ]);
+
     const byStage = {
       input: { groupBy: [{ attributeId: "stage" }], object: "deals" },
       procedure: "records.aggregate",
     };
+
     assert.deepEqual(diagnosticsOf(specOf([chartOf("byStage")], { byStage })), []);
     assert.deepEqual(diagnosticsOf(specOf([statOf("byStage")], { byStage })), [
       {
@@ -244,6 +264,7 @@ describe("validateUiSpec", () => {
       values: { owner: { $context: "viewer" }, stage: { $data: "x" }, tier: ["a", { $eval: "b" }] },
       workspace: "other-k3x9q0",
     };
+
     assert.deepEqual(
       diagnosticsOf(specOf([buttonOf("records.update", input)])).map(({ path }) => path),
       [

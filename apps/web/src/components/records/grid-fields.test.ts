@@ -21,6 +21,7 @@ test("groups cell writes into one update per record", () => {
     ],
     byId(attribute("name"), attribute("seen"), attribute("due")),
   );
+
   assert.deepEqual(updates, [
     { recordId: "r1", values: { name: "Acme", seen: "2026-03-04T08:00:00.000Z" } },
     { recordId: "r2", values: { due: "2026-03-05", seen: null } },
@@ -30,6 +31,7 @@ test("groups cell writes into one update per record", () => {
 
 test("writes a JSON field's text as the JSON it holds, and leaves out text that isn't JSON", () => {
   const meta = attribute("meta", { filterVariant: "none", type: "json" });
+
   const { unreadable, updates } = groupCellUpdates(
     [
       { columnId: "meta", rowId: "r1", value: '{"plan":"pro","seats":3}' },
@@ -39,6 +41,7 @@ test("writes a JSON field's text as the JSON it holds, and leaves out text that 
     ],
     byId(meta, attribute("name")),
   );
+
   assert.deepEqual(updates, [
     { recordId: "r1", values: { meta: { plan: "pro", seats: 3 } } },
     { recordId: "r2", values: { meta: null } },
@@ -62,6 +65,7 @@ test("offers the filters and sorts the server takes, as each attribute says", ()
     }),
     attribute("gone", { drift: "missing", filterVariant: null, sortable: false }),
   ]);
+
   assert.deepEqual(
     filterFields.map((field) => [field.id, field.variant]),
     [
@@ -83,6 +87,7 @@ test("offers key fields last, so Add filter and Add sort start on another", () =
     attribute("name"),
     attribute("email"),
   ]);
+
   assert.deepEqual(
     filterFields.map((field) => field.id),
     ["name", "email", "id"],

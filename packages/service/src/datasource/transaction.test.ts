@@ -7,7 +7,6 @@ import { runTransaction } from "./transaction";
 
 const withCode = (code: string, message: string) => Object.assign(new Error(message), { code });
 
-// A server that refuses BEGIN itself, before any statement of the work is sent.
 const refusingBegin = (cause: Error) => ({ begin: () => Promise.reject(cause) });
 
 const attempt = (accessMode: AccessMode, cause: Error) =>

@@ -13,11 +13,12 @@ import { presentView } from "./views";
 const presentObject = async (
   { attributes, object, views }: ObjectWithSchema,
   presentFor: PresentView,
-): Promise<JsonObject> => {
+) => {
   const { organizationId } = presentFor;
   const slugsById = await objectSlugs(organizationId);
   const attributeSlugs = new Map(attributes.map((attribute) => [attribute.id, attribute.slug]));
   const label = attributes.find((attribute) => attribute.id === object.labelAttributeId);
+
   return {
     attributes: attributes.map((attribute) =>
       toJson(describeAttribute(attribute, slugsById, "full")),
@@ -42,7 +43,7 @@ const presentObject = async (
     views: views.map((view) =>
       presentView(view, { links: presentFor, object, slugs: attributeSlugs }),
     ),
-  };
+  } satisfies JsonObject;
 };
 
 export const objectPresenters = {
@@ -56,7 +57,9 @@ export const objectPresenters = {
       call(appRouter.objects.list, input, { context }),
       call(appRouter.dataSources.list, input, { context }),
     ]);
+
     const sourceNames = new Map(dataSources.map((source) => [source.id, source.name]));
+
     const listing: JsonObject = {
       objects: objects.map((object) => {
         const listed: JsonObject = {
@@ -64,26 +67,33 @@ export const objectPresenters = {
           name: object.labelPlural,
           slug: object.slug,
         };
+
         if (object.isHidden) {
           listed.hidden = true;
         }
+
         if (object.missing) {
           listed.missing = true;
         }
+
         if (object.primaryKey === null) {
           listed.keyless = true;
         }
+
         const refusal = writeRefusalOf(object.writeAccess);
+
         if (refusal) {
           listed.writeRefusal = refusal.reason;
         }
+
         return listed;
       }),
     };
-    // Only while one runs, as an object's flags are only when set.
+
     if (syncing) {
       listing.syncing = true;
     }
+
     return listing;
   }),
 } satisfies Presenters;

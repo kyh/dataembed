@@ -8,6 +8,7 @@ export const customerDatabaseUrl = () =>
 /** A Postgres URL as a data source's connection fields. */
 export const endpointOf = (postgresUrl: string) => {
   const url = new URL(postgresUrl);
+
   return {
     database: decodeURIComponent(url.pathname.slice(1)),
     host: url.hostname,
@@ -34,6 +35,7 @@ let admin: postgres.Sql | null = null;
 
 export const customerAdmin = () => {
   admin ??= postgres(customerDatabaseUrl(), { max: 2, onnotice: () => null });
+
   return admin;
 };
 

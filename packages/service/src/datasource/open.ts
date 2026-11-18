@@ -1,11 +1,6 @@
-// Cheap to open per call: pools are shared by `<dataSourceId>:<secretVersion>`, so changed
-// credentials never reuse one.
 import { randomUUID, X509Certificate } from "node:crypto";
 
-import type {
-  AccessMode,
-  TestConnectionResult,
-} from "@repo/contract/data-source/data-source-schema";
+import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type {
   ConnectionInput,
   PostgresConnection,
@@ -28,11 +23,11 @@ import { createPostgresWriter } from "./writer";
 export const MAX_CONNECTIONS = 3;
 
 /** The one read of DATA_SOURCE_ALLOW_PRIVATE_HOSTS: how far a host people entered is trusted. */
-export const enteredHostTrust = (): HostTrust =>
-  env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS ? "private" : "public";
+export const enteredHostTrust = () =>
+  (env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS ? "private" : "public") satisfies HostTrust;
 
 /** A connection failure, or any failed `test`, forgets the pool so the next call starts fresh. */
-export const createExternalSource = (connection: ExternalConnection): SourceHandle => {
+export const createExternalSource = (connection: ExternalConnection) => {
   const operations = operationsOf(
     {
       forget: () => {
@@ -45,29 +40,31 @@ export const createExternalSource = (connection: ExternalConnection): SourceHand
       statementTimeoutMs: connection.statementTimeoutMs,
     },
   );
+
   return {
     applySchema: (statements) => runSchemaStatements(operations, statements),
     reader: createPostgresReader(operations),
     sql: (text, sqlOptions) =>
       withSideConnection(connection, (side) => runReadOnlySql(side, text, sqlOptions)),
     writer: createPostgresWriter(operations),
-  };
+  } satisfies SourceHandle;
 };
 
 const PEM_BLOCK = /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/gu;
 
-/** A certificate that doesn't parse would fail every TLS handshake with a less helpful error. */
 const assertReadableCa = (ca: string | null) => {
   if (ca === null) {
     return;
   }
+
   const blocks = ca.match(PEM_BLOCK) ?? [];
+
   try {
     if (blocks.length === 0) {
       throw new Error("No certificate.");
     }
+
     for (const block of blocks) {
-      // The constructor parses the certificate; nothing else is needed of it here.
       void new X509Certificate(block);
     }
   } catch (error) {
@@ -83,7 +80,7 @@ export const externalConnectionOf = (
   settings: PostgresConnection,
   password: string,
   rest: Pick<ExternalConnection, "accessMode" | "cacheKey" | "maxConnections" | "trust">,
-): ExternalConnection => ({
+) => ({
   ...settings,
   ...rest,
   password: () => password,
@@ -94,9 +91,10 @@ export const testConnectionDetails = async (input: {
   accessMode: AccessMode;
   connection: ConnectionInput;
   schemas: readonly string[];
-}): Promise<TestConnectionResult> => {
+}) => {
   assertReadableCa(input.connection.ca);
   const cacheKey = `unsaved:${randomUUID()}`;
+
   const source = createExternalSource(
     externalConnectionOf(input.connection, input.connection.password, {
       accessMode: input.accessMode,
@@ -105,6 +103,7 @@ export const testConnectionDetails = async (input: {
       trust: enteredHostTrust(),
     }),
   );
+
   try {
     return await source.reader.test(input.schemas);
   } finally {

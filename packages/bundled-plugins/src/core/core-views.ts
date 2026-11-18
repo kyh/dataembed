@@ -1,5 +1,3 @@
-// Only a manifest: apps/web binds it, since the table is every view type's `Original` and a chart
-// is drawn with the host's `AggregateChart`.
 import { attributeRef } from "@repo/contract/crm/attribute-ref";
 import { aggregateFunctionSchema, timeBucketSchema } from "@repo/contract/record/aggregate-schema";
 import { chartKindSchema } from "@repo/contract/record/aggregate-series";
@@ -24,7 +22,6 @@ export const CHART_GROUP_TYPES = [
 
 export const CHART_MEASURE_TYPES = ["number", "currency", "rating"] as const;
 
-// Counting is a `measureFn`, not a missing `measure`: a view's saved options only take keys it sets.
 export const chartOptions = z.object({
   bucket: timeBucketSchema
     .default("month")
@@ -40,6 +37,7 @@ export const chartOptions = z.object({
     .default("count")
     .describe("count the records, or the sum, avg, min or max of measure"),
 });
+
 export type ChartOptions = z.output<typeof chartOptions>;
 
 export const manifest = definePluginManifest({

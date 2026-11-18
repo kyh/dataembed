@@ -31,7 +31,6 @@ import { orpc } from "@/orpc/client";
 
 import { appRegistry } from "./registry";
 
-/** A link that closes the mobile sidebar sheet when it navigates from inside it. */
 const Link = ({ children, className, href }: LinkProps) => (
   <NextLink href={href} className={className} onNavigate={use(SidebarNavigate)}>
     {children}
@@ -44,10 +43,9 @@ const NavLink = ({ children, href, matchPrefix }: NavLinkProps) => (
   </SidebarNavLink>
 );
 
-// A keyless table's record ids are display-only; the hover cue a call site gives its link would
-// promise a click that goes nowhere.
 const RecordLink = ({ children, className, object, recordId }: RecordLinkProps) => {
   const workspace = useWorkspaceSlug();
+
   return object.primaryKey === null ? (
     <span className={cn(className, "hover:no-underline")}>{children}</span>
   ) : (
@@ -68,9 +66,9 @@ const COMPONENTS: HostComponents = {
   TimeAgo,
 };
 
-/** A field type's label, icon and line behaviour, from its binding; null for a type this build lacks. */
 const fieldTypeOf = (type: string) => {
   const fieldType = appRegistry.fieldType(type);
+
   return fieldType
     ? {
         icon: fieldType.declaration.icon,
@@ -89,6 +87,7 @@ export const PluginHostProvider = ({ children }: { children: ReactNode }) => {
   const slug = useWorkspaceSlug();
   const router = useRouter();
   const queryClient = useQueryClient();
+
   const host = useMemo<PluginHost>(
     () => ({
       applyAgentCalls: (calls) =>
@@ -108,5 +107,6 @@ export const PluginHostProvider = ({ children }: { children: ReactNode }) => {
     }),
     [queryClient, router, slug],
   );
+
   return <PluginHostContext value={host}>{children}</PluginHostContext>;
 };

@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import type { AppliedOps, ApplyLayoutOpsInput } from "./apply-layout-ops";
 import { applyLayoutOps } from "./apply-layout-ops";
-import type { LayoutDoc, LayoutOp } from "./layout-schema";
+import type { LayoutOp } from "./layout-schema";
 import { EMPTY_LAYOUT_DOC, MAX_LAYOUT_SECTIONS, MAX_SECTION_OPTIONS_CHARS } from "./layout-schema";
 import {
   ACTIVITY,
@@ -29,13 +29,15 @@ const apply = (ops: LayoutOp[], overrides: Partial<ApplyLayoutOpsInput> = {}) =>
     ...overrides,
   });
 
-const applied = (result: AppliedOps): LayoutDoc => {
+const applied = (result: AppliedOps) => {
   assert.ok(result.ok, result.ok ? "" : result.message);
+
   return result.doc;
 };
 
 const refused = (result: AppliedOps) => {
   assert.ok(!result.ok);
+
   return result.message;
 };
 
@@ -69,6 +71,7 @@ describe("applyLayoutOps", () => {
         layers: { everyone: doc({ order: { "record.tabs": [ACTIVITY] } }), me: doc() },
       }),
     );
+
     assert.deepEqual(moved, {
       items: { [ACTIVITY]: { slot: "record.aside" } },
       order: { "record.aside": [FIELDS, ACTIVITY, RELATED] },
@@ -90,6 +93,7 @@ describe("applyLayoutOps", () => {
       items: { [FIELDS]: { options: { attributes: ["a1"] } }, [RELATED]: { hidden: true } },
       order: { "record.aside": [RELATED, FIELDS], "record.tabs": [RELATED] },
     });
+
     const layers = { everyone, me: doc() };
     assert.deepEqual(applied(apply([{ op: "reset" }], { layers })), EMPTY_LAYOUT_DOC);
     assert.deepEqual(applied(apply([{ id: RELATED, op: "reset" }], { layers })), {
@@ -100,7 +104,6 @@ describe("applyLayoutOps", () => {
       items: { [ACTIVITY]: { hidden: true } },
       order: {},
     });
-    // An entry no plugin declares any more can be reset away.
     const orphan = doc({ items: { "gone/panel": { hidden: true } } });
     assert.deepEqual(
       applied(
@@ -112,9 +115,11 @@ describe("applyLayoutOps", () => {
 
   test("the me layer reads where everyone's put the sections", () => {
     const everyone = doc({ order: { "record.aside": [RELATED, FIELDS] } });
+
     const mine = applied(
       apply([{ id: RELATED, op: "move" }], { audience: "me", layers: { everyone, me: doc() } }),
     );
+
     assert.deepEqual(mine.order, { "record.aside": [FIELDS, RELATED] });
   });
 
@@ -125,18 +130,21 @@ describe("applyLayoutOps", () => {
         { after: ACTIVITY, id: FIELDS, op: "move" },
       ]),
     );
+
     assert.match(outside, /^ops\[1\] \(move\): Activity isn't in Record sidebar/u);
     const unknown = refused(apply([{ id: "core-record/activty", op: "move" }]));
     assert.equal(
       unknown,
       `ops[0] (move): "core-record/activty" isn't a section of the record page. Its sections: ${FIELDS}, ${RELATED}, ${ACTIVITY}, ${NOTES}.`,
     );
+
     const exclusive = refused(
       apply([{ id: DOCK, op: "move", slot: "shell.sidebar" }], {
         contributions: SHELL_SECTIONS,
         surface: "shell",
       }),
     );
+
     assert.match(exclusive, /holds one section/u);
     const empty = refused(apply([{ id: FIELDS, op: "hide" }], { contributions: [] }));
     assert.match(empty, /isn't a section of the record page\. Its sections: none\.$/u);
@@ -154,6 +162,7 @@ describe("applyLayoutOps", () => {
       invalid,
       /^ops\[0\] \(configure\): The options of Fields don't fit: attributes is a list/u,
     );
+
     const large = refused(
       apply([
         {
@@ -163,18 +172,22 @@ describe("applyLayoutOps", () => {
         },
       ]),
     );
+
     assert.match(large, /over 16,000 characters/u);
   });
 
   test("a workspace plugin's section takes no options, but moves and hides like any", () => {
     const chart = "ws-pipeline/chart";
+
     const contributions = [
       ...RECORD_SECTIONS,
       section(chart, { order: 30, rank: 20, slot: "record.aside", title: "Pipeline" }),
     ];
+
     const configure = refused(
       apply([{ id: chart, op: "configure", options: {} }], { contributions }),
     );
+
     assert.match(configure, /^ops\[0\] \(configure\): Pipeline is a workspace plugin's/u);
     assert.deepEqual(
       applied(
@@ -194,15 +207,18 @@ describe("applyLayoutOps", () => {
     const many = Array.from({ length: MAX_LAYOUT_SECTIONS + 1 }, (_, index) =>
       section(`bulk/s${index}`, { order: index, slot: "record.aside", title: `S${index}` }),
     );
+
     const full = doc({
       items: Object.fromEntries(many.slice(1).map(({ id }) => [id, { hidden: true }])),
     });
+
     const over = refused(
       apply([{ id: "bulk/s0", op: "hide" }], {
         contributions: many,
         layers: { everyone: full, me: doc() },
       }),
     );
+
     assert.match(over, /at most 100 sections/u);
   });
 

@@ -12,5 +12,6 @@ import { getAuth } from "@repo/service/auth/auth";
  */
 export const getSession = cache(async () => {
   const requestHeaders = await headers();
+
   return getAuth().api.getSession({ headers: requestHeaders });
 });

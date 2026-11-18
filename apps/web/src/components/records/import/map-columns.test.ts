@@ -13,6 +13,7 @@ const email = attribute("a-email", { columnName: "email_address", label: "Email"
 const name = attribute("a-name", { columnName: "full_name", label: "Full name", slug: "name" });
 const tags = attribute("a-tags", { isArray: true, label: "Tags", sourceType: "_text" });
 const extra = attribute("a-extra", { label: "Extra", sourceType: "jsonb" });
+
 const created = attribute("a-created", {
   label: "Created",
   writable: { create: false, update: false },
@@ -55,6 +56,7 @@ describe("mapping a CSV's columns", () => {
       ["a-email", "a-name", null],
       [email, name],
     );
+
     assert.deepEqual(rows, [
       { "a-email": "ann@example.com", "a-name": "Ann" },
       { "a-name": "Bob" },

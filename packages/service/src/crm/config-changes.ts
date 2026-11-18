@@ -14,14 +14,16 @@ export const changedFields = <T extends object>(
   before: T,
   after: T,
   keys: readonly (keyof T)[],
-): FieldChanges<T> | null => {
+) => {
   const changes: FieldChanges<T> = { after: {}, before: {} };
+
   for (const key of keys) {
     if (!isDeepStrictEqual(before[key], after[key])) {
       changes.before[key] = before[key];
       changes.after[key] = after[key];
     }
   }
+
   return isEmpty(changes) ? null : changes;
 };
 
@@ -39,18 +41,22 @@ export const undoneFields = <T extends object>(
   changes: FieldChanges<T>,
   keys: readonly (keyof T)[],
   subject: string,
-): FieldChanges<T> => {
+) => {
   const undone: FieldChanges<T> = { after: {}, before: {} };
+
   for (const key of keys) {
     const before = changes.before[key];
     const after = changes.after[key];
+
     if (before !== undefined && after !== undefined && isDeepStrictEqual(now[key], after)) {
       undone.after[key] = before;
       undone.before[key] = now[key];
     }
   }
+
   if (isEmpty(undone)) {
     throw changedAgainSince(subject);
   }
+
   return undone;
 };

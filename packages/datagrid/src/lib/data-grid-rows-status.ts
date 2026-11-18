@@ -1,26 +1,16 @@
 import type { ReadFailure } from "@repo/contract/failure";
 import type { RecordTotal } from "@repo/contract/record/record-schema";
 
-/**
- * The grid's rows as a load status: the only load input of `DataGrid` and `DataGridRowCount`, so
- * a grid can't page past its last row, hide a failure, or offer a retry that can't help.
- */
-
 /** Pages past the loaded rows. */
 export type MoreRows =
   | { kind: "none" }
-  /** The grid calls `load` itself as the viewport nears the last loaded row. */
   | { kind: "available"; load: () => void }
   | { kind: "loading" }
-  /** Never retried on scroll: only by its Try again. */
   | { kind: "failed"; read: ReadFailure };
 
 export type GridRowsStatus =
-  /** No answer yet; pass no rows. */
   | { kind: "loading" }
-  /** The first page failed; pass no rows. */
   | { kind: "failed"; read: ReadFailure }
-  /** The rows shown answer the previous query while a changed one loads: they never page. */
   | { kind: "replacing"; total: RecordTotal | null }
   | { kind: "ready"; more: MoreRows; total: RecordTotal | null };
 
@@ -52,23 +42,29 @@ export const endReached = (
   status: GridRowsStatus,
   latch: EndLatch,
   { lastRenderedIndex, rows }: { lastRenderedIndex: number; rows: readonly unknown[] },
-): EndReached => {
+) => {
   if (status.kind !== "ready") {
     return { latch, load: null };
   }
+
   const { more } = status;
+
   switch (more.kind) {
     case "none": {
       return { latch, load: null };
     }
+
     case "loading":
     case "failed": {
       return { latch: null, load: null };
     }
+
     case "available": {
       const isNearEnd = lastRenderedIndex >= rows.length - 1 - END_REACHED_THRESHOLD;
+
       return isNearEnd && latch !== rows ? { latch: rows, load: more.load } : { latch, load: null };
     }
+
     default: {
       return more satisfies never;
     }

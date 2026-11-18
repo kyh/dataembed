@@ -9,10 +9,9 @@ export const metadata: Metadata = {
   title: "Create a workspace",
 };
 
-// The form needs no session, so it renders in the static shell; only the gate waits for the
-// request, beside it, and renders nothing.
 const Gate = async () => {
   await requireUser({ next: NEW_WORKSPACE_PATH });
+
   return null;
 };
 

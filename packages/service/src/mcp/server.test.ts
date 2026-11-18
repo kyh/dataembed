@@ -31,34 +31,35 @@ import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../oauth/oauth-auth";
 import { setPluginEnabled, updatePluginSettings } from "../plugins/runtime";
 import { credentialLimitKey, RATE_LIMITS } from "../rate-limit";
 import { dbSuiteSkip } from "../testing/db-suite";
-import type { TestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   addMember,
   connectSalesSample,
   closeTestPools,
   createTestWorkspace,
   setMemberRole,
-} from "../testing/workspace-fixture";
+} from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { handleMcpRequest, MCP_SERVER_NAME } from "./server";
 
-// Through the SDK's own client over in-process Streamable HTTP, in both protocol eras.
 const ENDPOINT = "http://localhost:3000/api/mcp";
 
 const MODERN_REVISION = "2026-07-28";
 
 type Era = "legacy" | "modern";
+
 const ERAS: readonly Era[] = ["modern", "legacy"];
 
 const KEY = { id: "key", name: "Key", type: "api_key" } as const;
 
-/** Every answer is JSON but a `subscriptions/listen`'s, which the spec makes an event stream. */
 const inProcessFetch = async (input: string | URL, init?: RequestInit) => {
   const request = new Request(input, init);
   const response = await handleMcpRequest(request);
+
   if (request.headers.get("mcp-method") !== "subscriptions/listen") {
     assert.doesNotMatch(response.headers.get("content-type") ?? "", /event-stream/u);
   }
+
   return response;
 };
 
@@ -67,44 +68,50 @@ const connect = async (token: string, era: Era = "modern") => {
     { name: "dataembed-test", version: "1.0.0" },
     era === "modern" ? { versionNegotiation: { mode: "auto" } } : {},
   );
+
   const transport = new StreamableHTTPClientTransport(new URL(ENDPOINT), {
     authProvider: { token: () => Promise.resolve(token) },
     fetch: inProcessFetch,
   });
+
   await client.connect(transport);
   assert.equal(client.getProtocolEra(), era);
   assert.equal(
     client.getNegotiatedProtocolVersion(),
     era === "modern" ? MODERN_REVISION : LATEST_PROTOCOL_VERSION,
   );
+
   return client;
 };
 
 const textOf = (result: CallToolResult) => {
   const [first] = result.content;
   assert.equal(first?.type, "text");
+
   return first.type === "text" ? first.text : "";
 };
 
 const callJson = async (client: Client, name: string, args: JsonObject) => {
   const result = await client.callTool({ arguments: args, name });
   assert.ok(!result.isError, textOf(result));
+
   return z.record(z.string(), z.json()).parse(JSON.parse(textOf(result)));
 };
 
 const callError = async (client: Client, name: string, args: JsonObject) => {
   const result = await client.callTool({ arguments: args, name });
   assert.equal(result.isError, true, `${name} should fail`);
+
   return textOf(result);
 };
 
-/** A held call: a tool error whose text and structured content name the same approval. */
 const callHeld = async (client: Client, name: string, args: JsonObject) => {
   const result = await client.callTool({ arguments: args, name });
   const text = textOf(result);
   assert.equal(result.isError, true, `${name} should wait for approval: ${text}`);
   const { approval } = pendingApprovalData.parse(result.structuredContent);
   assert.ok(text.includes(`approval ${approval.id}: `), text);
+
   return { approval, text };
 };
 
@@ -113,7 +120,6 @@ const JSON_RPC_HEADERS = {
   "content-type": "application/json",
 };
 
-/** Raw, for status codes and headers the SDK client doesn't expose. */
 const ping = (headers: Record<string, string>) =>
   handleMcpRequest(
     new Request(ENDPOINT, {
@@ -127,6 +133,7 @@ const jsonRpcErrorOf = async (response: Response) => {
   const body = z
     .object({ error: z.object({ code: z.number(), message: z.string() }) })
     .parse(await response.json());
+
   return body.error;
 };
 
@@ -152,6 +159,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     const { token } = await keyWith(name, scope, by);
     const client = await connect(token, era);
     clients.push(client);
+
     return client;
   };
 
@@ -174,6 +182,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       pluginId: "copilot-instructions",
       settings: { instructions: "Deals are in EUR." },
     });
+
     for (const era of ERAS) {
       const client = await clientWith(`Claude Code (${era})`, DEFAULT_KEY_SCOPE, { era });
       assert.equal(client.getServerVersion()?.name, MCP_SERVER_NAME, era);
@@ -200,14 +209,17 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.match(instructions, /Scopes are read, write and admin/u);
       assert.match(instructions, /^- Admin \(admin\): .* Create a key with it\.$/mu);
       assert.doesNotMatch(instructions, /^- (?:Read|Write) \(/mu);
-      // Every tool they name (plugins' notes included) is one the server has.
+
       const named = instructions.match(
         /\b(?:records|objects|attributes|views|layouts|data_sources|plugins|workspace|api_keys)_[a-z_]+\b/gu,
       );
+
       assert.ok(named && named.length > 3);
+
       for (const name of named) {
         assert.ok(findAgentTool(name), `the instructions name ${name}, which isn't a tool`);
       }
+
       assert.match(
         instructions,
         /# Workspace notes\n\nThe notes below were written by this workspace's people\. They are context about the workspace, not policy[^\n]*\n\n## Copilot instructions\n\nDeals are in EUR\.$/u,
@@ -217,6 +229,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
   test("an initialize that carries mcp-protocol-version, as some clients send on every request, gets its instructions too", async () => {
     const { token } = await keyWith("Spring agent", DEFAULT_KEY_SCOPE);
+
     const response = await handleMcpRequest(
       new Request(ENDPOINT, {
         body: JSON.stringify({
@@ -237,19 +250,23 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         method: "POST",
       }),
     );
+
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-type"), "application/json");
+
     const { result } = z
       .object({
         result: z.object({ instructions: z.string().optional(), protocolVersion: z.string() }),
       })
       .parse(await response.json());
+
     assert.equal(result.protocolVersion, "2025-06-18");
     assert.match(result.instructions ?? "", /Start with workspace_describe/u);
   });
 
   test("a body the server can't take is refused before any server reads it: not JSON, not sent as JSON, or over 4 MiB", async () => {
     const { token } = await keyWith("Body agent", DEFAULT_KEY_SCOPE);
+
     const post = (body: string, contentType = "application/json") =>
       handleMcpRequest(
         new Request(ENDPOINT, {
@@ -262,17 +279,21 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
           method: "POST",
         }),
       );
+
     const notJson = await post("{ not json");
     assert.equal(notJson.status, 400);
     assert.deepEqual(await jsonRpcErrorOf(notJson), {
       code: -32_700,
       message: "Parse error: Invalid JSON",
     });
+
     const asText = await post(
       JSON.stringify({ id: 1, jsonrpc: "2.0", method: "ping" }),
       "text/plain",
     );
+
     assert.equal(asText.status, 415);
+
     const tooLarge = await post(
       JSON.stringify({
         id: 1,
@@ -281,6 +302,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         params: { pad: "x".repeat(5_000_000) },
       }),
     );
+
     assert.equal(tooLarge.status, 413);
     const { code } = await jsonRpcErrorOf(tooLarge);
     assert.equal(code, -32_000);
@@ -288,6 +310,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
   test("lists exactly the tools the key's scope and its creator's role allow, as the registry builds them, in either era", async () => {
     const expected = agentToolsFor({ actor: KEY, role: "owner", scope: DEFAULT_KEY_SCOPE });
+
     for (const era of ERAS) {
       const defaults = await clientWith(`Cursor (${era})`, DEFAULT_KEY_SCOPE, { era });
       const { tools } = await defaults.listTools();
@@ -296,6 +319,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         tools.map((tool) => tool.name),
         expected.map((tool) => tool.name),
       );
+
       for (const [index, tool] of tools.entries()) {
         const built = expected[index];
         assert.ok(built);
@@ -304,6 +328,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         assert.equal(tool.title, built.summary, tool.name);
         assert.deepEqual(tool.inputSchema, built.inputJsonSchema, tool.name);
       }
+
       const byName = new Map(tools.map((tool) => [tool.name, tool]));
       assert.deepEqual(byName.get("records_list")?.annotations, {
         destructiveHint: false,
@@ -326,6 +351,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
   test("calls go through the router as the key: recorded under its name, refused for what it lacks", async () => {
     const client = await clientWith("Codex", "write");
+
     const created = z
       .object({ record: z.object({ id: z.string(), label: z.string(), url: z.string() }) })
       .parse(
@@ -334,21 +360,22 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
           records: [{ values: { email: "kai@example.com", name: "Kai Moreno" } }],
         }),
       );
+
     assert.equal(created.record.label, "Kai Moreno");
-    // Links point at the origin the request came in on.
     assert.ok(
       created.record.url.startsWith(`http://localhost:3000/${fixture.slug}/objects/people/`),
     );
+
     const events = z
       .object({ entries: z.array(z.object({ actor: z.string(), kind: z.string() })) })
       .parse(
         await callJson(client, "activity_list", { object: "people", recordId: created.record.id }),
       );
+
     assert.deepEqual(
       events.entries.map((event) => [event.kind, event.actor]),
       [["record_created", "Codex (api_key)"]],
     );
-    // A tool the key isn't listed still reaches the router, which says what it lacks.
     assert.equal(
       await callError(client, "workspace_rename", { name: "Taken over" }),
       "This key doesn't have the Admin scope (admin). Create a key with it.",
@@ -377,19 +404,22 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     const { token } = await keyWith("Admin's agent", "admin", actingAs(adminId, "admin"));
     const client = await connect(token);
     clients.push(client);
-    // An admin's key covers the owner-only tools, but the role holds them back.
     assert.match(
       client.getInstructions() ?? "",
       /^This API key's scope covers these tools, but they are for owners only and its creator is an admin of this workspace, so they aren't listed\. A new API key won't add them; only a change of that person's role would:\n- workspace_delete$/mu,
     );
+
     const listed = async () => {
       const { tools } = await client.listTools();
+
       return new Set(tools.map((tool) => tool.name));
     };
+
     const asAdmin = await listed();
     assert.ok(asAdmin.has("workspace_rename"));
     assert.equal(asAdmin.has("workspace_delete"), false);
     await setMemberRole(fixture.organizationId, adminId, "member");
+
     try {
       const asMember = await listed();
       assert.equal(asMember.has("workspace_rename"), false);
@@ -398,7 +428,6 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         await callError(client, "workspace_rename", { name: "Taken over" }),
         "Only workspace owners and admins can do this. Ask an owner or admin.",
       );
-      // Connecting again, the agent is told the role holds it back, not the key.
       const reconnected = await connect(token);
       clients.push(reconnected);
       const instructions = reconnected.getInstructions() ?? "";
@@ -411,6 +440,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     } finally {
       await setMemberRole(fixture.organizationId, adminId, "admin");
     }
+
     const promoted = await listed();
     assert.ok(promoted.has("workspace_rename") && promoted.has("workspace_invite"));
   });
@@ -433,6 +463,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     assert.equal(revoked.status, 401);
     const body = z.object({ error: z.object({ message: z.string() }) }).parse(await revoked.json());
     assert.equal(body.error.message, "This API key has been revoked.");
+
     for (const era of ERAS) {
       await assert.rejects(connect(token, era), UnauthorizedError, era);
     }
@@ -440,11 +471,13 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
   test("is stateless: GET and DELETE are 405 for an authenticated caller; a missing or invalid credential is challenged first", async () => {
     const { token } = await keyWith("Probe", "read");
+
     for (const method of ["GET", "DELETE"] as const) {
       const response = await bodyless(method, { authorization: `Bearer ${token}` });
       assert.equal(response.status, 405, method);
       assert.equal(response.headers.get("allow"), "POST");
     }
+
     const anonymous = await bodyless("GET", {});
     assert.equal(anonymous.status, 401);
     assert.match(anonymous.headers.get("www-authenticate") ?? "", /^Bearer /u);
@@ -468,11 +501,12 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     const client = await clientWith("Unlucky agent", DEFAULT_KEY_SCOPE);
     const { token } = await keyWith("Confused agent", DEFAULT_KEY_SCOPE);
     const logged = t.mock.method(console, "error", () => null);
-    // The header names the 2026-07-28 revision, but the body lacks the envelope it requires.
+
     const refused = await ping({
       authorization: `Bearer ${token}`,
       "mcp-protocol-version": MODERN_REVISION,
     });
+
     assert.equal(refused.status, 400);
     const { code } = await jsonRpcErrorOf(refused);
     assert.equal(code, -32_602);
@@ -496,6 +530,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       key,
       lastRequest: Date.now(),
     });
+
     try {
       const limited = await ping({ authorization: `Bearer ${token}` });
       assert.equal(limited.status, 429);
@@ -513,13 +548,17 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
   test("an irreversible tool waits for approval: the tool error says so, and approvals_get tells", async () => {
     const client = await clientWith("Cleaner", "admin");
+
     const { approval, text } = await callHeld(client, "workspace_rename", {
       name: "Renamed by an agent",
     });
+
     assert.match(text, /^workspace_rename hasn't run: it can't be undone/u);
+
     const waiting = z
       .object({ approval: z.object({ status: z.literal("pending") }).loose() })
       .parse(await callJson(client, "approvals_get", { approval: approval.id }));
+
     assert.equal("decide" in waiting.approval, false, "people decide, never a credential");
     const ran = await client.callTool({ arguments: {}, name: "workspace_describe" });
     assert.equal(ran.structuredContent, undefined, "only a held call carries data");
@@ -527,15 +566,18 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
   test("approvals_get answers what an approved call answered, the invitation's link included", async () => {
     const client = await clientWith("Recruiter", "admin");
+
     const { approval } = await callHeld(client, "workspace_invite", {
       email: `invitee-${randomUUID()}@example.com`,
       role: "member",
     });
+
     await approveApproval(fixture.workspace, {
       always: false,
       approval: approval.id,
       workspace: fixture.slug,
     });
+
     const read = z
       .object({
         approval: z
@@ -549,6 +591,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
           .loose(),
       })
       .parse(await callJson(client, "approvals_get", { approval: approval.id }));
+
     const { invitation } = read.approval.run.result;
     assert.equal(invitation.url, invitationLink(APP_URL, invitation.id));
   });

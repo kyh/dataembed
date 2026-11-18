@@ -14,12 +14,12 @@ export const ERROR_STATUS_MAP = {
 const STATUS_BY_CODE = new Map<string, number>(Object.entries(ERROR_STATUS_MAP));
 
 /** As a handler picks it: a code outside the map is oRPC's default; anything else, our fault. */
-export const errorStatusOf = (cause: unknown): number =>
+export const errorStatusOf = (cause: unknown) =>
   cause instanceof ORPCError ? (STATUS_BY_CODE.get(cause.code) ?? DEFAULT_ERROR_STATUS) : 500;
 
 /**
  * A route's own refusal, in oRPC's error body so callers parse one shape whether a route or a
  * procedure refused: only a code the map has, so a misspelt one doesn't compile.
  */
-export const orpcErrorResponse = (code: keyof typeof ERROR_STATUS_MAP, message: string): Response =>
+export const orpcErrorResponse = (code: keyof typeof ERROR_STATUS_MAP, message: string) =>
   Response.json({ code, defined: false, message }, { status: ERROR_STATUS_MAP[code] });

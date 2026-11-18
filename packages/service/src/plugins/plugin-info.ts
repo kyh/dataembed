@@ -1,6 +1,5 @@
 import type {
   BundledPluginInfo,
-  PluginActionInfo,
   PluginContributionInfo,
 } from "@repo/contract/plugin/plugin-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
@@ -11,11 +10,10 @@ import { inputJsonSchema } from "./json-schema";
 import { effectiveSettings } from "./plugin-settings";
 import type { LoadedPlugin, PluginRegistry, RegisteredAction } from "./registry";
 
-export const toActionInfo = (action: RegisteredAction): PluginActionInfo => ({
+export const toActionInfo = (action: RegisteredAction) => ({
   description: action.description,
   icon: action.icon,
   id: action.id,
-  // A type JSON Schema can't express shows as `{}` rather than failing the listing.
   input: inputJsonSchema(action.input, { unrepresentable: "any" }),
   pluginId: action.pluginId,
   requires: [...action.requires],
@@ -23,52 +21,59 @@ export const toActionInfo = (action: RegisteredAction): PluginActionInfo => ({
   title: action.title,
 });
 
-const contributionsOf = (
-  plugin: LoadedPlugin,
-  registry: PluginRegistry,
-): PluginContributionInfo[] => {
+const contributionsOf = (plugin: LoadedPlugin, registry: PluginRegistry) => {
   const { manifest } = plugin;
+
   const own = <T extends { pluginId: string }>(entries: Iterable<T>) =>
     [...entries].filter((entry) => entry.pluginId === manifest.id);
+
   return [
-    ...(manifest.contributes.connectionForms ?? []).map((form): PluginContributionInfo => ({
-      description: form.description,
-      icon: form.icon,
-      id: contributionId(manifest, "connectionForms", form.id),
-      kind: "connectionForms",
-      title: form.title,
-    })),
-    ...own(registry.panels.values()).map(
-      ({ declaration, id, optionsSchema }): PluginContributionInfo => ({
-        attributeTypes: [...(declaration.when?.attributeTypes ?? [])],
-        default: declaration.default ?? null,
-        description: declaration.description ?? null,
-        icon: declaration.icon,
-        id,
-        kind: "panels",
-        options: optionsSchema,
-        slot: declaration.slot,
-        title: declaration.title,
-      }),
+    ...(manifest.contributes.connectionForms ?? []).map(
+      (form) =>
+        ({
+          description: form.description,
+          icon: form.icon,
+          id: contributionId(manifest, "connectionForms", form.id),
+          kind: "connectionForms",
+          title: form.title,
+        }) satisfies PluginContributionInfo,
     ),
-    ...(manifest.contributes.samples ?? []).map((sample): PluginContributionInfo => ({
-      description: sample.description,
-      icon: sample.icon,
-      id: contributionId(manifest, "samples", sample.id),
-      kind: "samples",
-      tables: [...sample.tables],
-      title: sample.title,
-    })),
+    ...own(registry.panels.values()).map(
+      ({ declaration, id, optionsSchema }) =>
+        ({
+          attributeTypes: [...(declaration.when?.attributeTypes ?? [])],
+          default: declaration.default ?? null,
+          description: declaration.description ?? null,
+          icon: declaration.icon,
+          id,
+          kind: "panels",
+          options: optionsSchema,
+          slot: declaration.slot,
+          title: declaration.title,
+        }) satisfies PluginContributionInfo,
+    ),
+    ...(manifest.contributes.samples ?? []).map(
+      (sample) =>
+        ({
+          description: sample.description,
+          icon: sample.icon,
+          id: contributionId(manifest, "samples", sample.id),
+          kind: "samples",
+          tables: [...sample.tables],
+          title: sample.title,
+        }) satisfies PluginContributionInfo,
+    ),
     ...own(registry.viewTypes.values()).map(
-      ({ declaration, id, optionsSchema }): PluginContributionInfo => ({
-        attributeTypes: [...(declaration.when?.attributeTypes ?? [])],
-        description: declaration.description,
-        icon: declaration.icon,
-        id,
-        kind: "viewTypes",
-        options: optionsSchema,
-        title: declaration.title,
-      }),
+      ({ declaration, id, optionsSchema }) =>
+        ({
+          attributeTypes: [...(declaration.when?.attributeTypes ?? [])],
+          description: declaration.description,
+          icon: declaration.icon,
+          id,
+          kind: "viewTypes",
+          options: optionsSchema,
+          title: declaration.title,
+        }) satisfies PluginContributionInfo,
     ),
   ];
 };
@@ -79,12 +84,9 @@ export interface PluginInfoSource {
   registry: PluginRegistry;
 }
 
-export const toPluginInfo = ({
-  installation,
-  plugin,
-  registry,
-}: PluginInfoSource): BundledPluginInfo => {
+export const toPluginInfo = ({ installation, plugin, registry }: PluginInfoSource) => {
   const { manifest } = plugin;
+
   return {
     actions: [...plugin.actions.values()].map(toActionInfo),
     category: manifest.category,
@@ -100,5 +102,5 @@ export const toPluginInfo = ({
     },
     status: pluginStatusOf(manifest, installation.enabled),
     tier: manifest.tier,
-  };
+  } satisfies BundledPluginInfo;
 };

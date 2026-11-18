@@ -1,4 +1,4 @@
-import { buttonNamed, settled, settledUntil, typeInto } from "@/testing/client-render";
+import { buttonNamed, settled, settledUntil, typeInto } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -13,11 +13,10 @@ import type { FilterField } from "@repo/datagrid/lib/filter-utils";
 
 const FIELDS: FilterField[] = [{ id: "name", label: "Name", variant: "text" }];
 
-/** Longer than the menu waits for typing to pause. */
 const PAST_PAUSE_MS = 400;
 
 const fresh: FilterCondition = { attributeId: "name", operator: "iLike", value: "" };
-const typed = (value: string): FilterCondition => ({ ...fresh, value });
+const typed = (value: string) => ({ ...fresh, value });
 
 const Controlled = ({
   initial,
@@ -27,6 +26,7 @@ const Controlled = ({
   onChange: (value: FilterGroup) => void;
 }) => {
   const [value, setValue] = useState(initial);
+
   return (
     <DataGridFilterMenu
       fields={FIELDS}
@@ -39,19 +39,20 @@ const Controlled = ({
   );
 };
 
-/** The menu over one fresh text row, in the document (its popup portals there); every onChange. */
 const openMenu = async (t: TestContext) => {
   const changes: FilterGroup[] = [];
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   let mounted = true;
+
   const unmount = async () => {
     if (mounted) {
       mounted = false;
       await settled(() => root.unmount());
     }
   };
+
   t.after(async () => {
     await unmount();
     container.remove();
@@ -68,12 +69,14 @@ const openMenu = async (t: TestContext) => {
   assert.ok(trigger instanceof HTMLButtonElement, "the Filter button");
   const toggle = () => settled(() => trigger.click());
   await toggle();
+
   return { changes, toggle, trigger, unmount };
 };
 
 const valueInput = () => {
   const input = document.querySelector('input[aria-label="Name filter value"]');
   assert.ok(input instanceof HTMLInputElement, "the row's value input");
+
   return input;
 };
 
@@ -131,9 +134,11 @@ describe("the filter menu", () => {
     const operator = document.querySelector('[aria-label="Name operator"]');
     assert.ok(operator instanceof HTMLElement, "the operator picker");
     await settled(() => operator.click());
+
     const is = [...document.querySelectorAll('[role="option"]')].find(
       (option) => option.textContent === "is",
     );
+
     assert.ok(is instanceof HTMLElement, "the is option");
     await settled(() => is.click());
     assert.deepEqual(changes.at(-1)?.conditions, [{ ...typed("acme"), operator: "eq" }]);

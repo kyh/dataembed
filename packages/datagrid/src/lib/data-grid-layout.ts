@@ -21,20 +21,17 @@ export const CELL_CONTENT_CLAMP: Record<RowHeight, string> = {
   tall: "**:data-[slot=data-grid-cell-content]:line-clamp-3",
 };
 
-export const getCellKey = (rowId: string, columnId: string): string =>
+export const getCellKey = (rowId: string, columnId: string) =>
   `${rowId}${CELL_KEY_SEPARATOR}${columnId}`;
 
 /** Whether two positions name the same cell; two missing positions count as the same. */
 export const getIsSameCell = (
   a: CellPosition | null | undefined,
   b: CellPosition | null | undefined,
-): boolean => a === b || Boolean(a && b && a.rowId === b.rowId && a.columnId === b.columnId);
+) => a === b || Boolean(a && b && a.rowId === b.rowId && a.columnId === b.columnId);
 
 /** The selection range from `anchor` to `focus`; a single cell when `focus` is omitted. */
-export const getCellRange = (
-  anchor: CellPosition,
-  focus: CellPosition = anchor,
-): CellSelectionRange => ({
+export const getCellRange = (anchor: CellPosition, focus: CellPosition = anchor) => ({
   anchorColumnId: anchor.columnId,
   anchorRowId: anchor.rowId,
   focusColumnId: focus.columnId,
@@ -42,37 +39,38 @@ export const getCellRange = (
 });
 
 /** A string that changes only when the row's selected column spans change (memo key). */
-export const getRowCellSelectionKey = (bounds: CellSelectionBounds[], rowIndex: number): string => {
+export const getRowCellSelectionKey = (bounds: CellSelectionBounds[], rowIndex: number) => {
   let key = "";
+
   for (const bound of bounds) {
     if (rowIndex >= bound.minRowIndex && rowIndex <= bound.maxRowIndex) {
       key += `${bound.minColumnIndex}:${bound.maxColumnIndex},`;
     }
   }
+
   return key;
 };
 
 /** The focused cell is the anchor of the most recent selection range. */
-export const getFocusedCellPosition = (
-  ranges: readonly CellSelectionRange[],
-): CellPosition | null => {
+export const getFocusedCellPosition = (ranges: readonly CellSelectionRange[]) => {
   const range = ranges.at(-1);
+
   return range ? { columnId: range.anchorColumnId, rowId: range.anchorRowId } : null;
 };
 
 /** The moving end of the most recent selection range. */
-export const getSelectionEdgePosition = (
-  ranges: readonly CellSelectionRange[],
-): CellPosition | null => {
+export const getSelectionEdgePosition = (ranges: readonly CellSelectionRange[]) => {
   const range = ranges.at(-1);
+
   return range ? { columnId: range.focusColumnId, rowId: range.focusRowId } : null;
 };
 
-export const swapItems = <TItem>(items: TItem[], first: TItem, second: TItem): TItem[] =>
+export const swapItems = <TItem>(items: TItem[], first: TItem, second: TItem) =>
   items.map((item) => {
     if (item === first) {
       return second;
     }
+
     return item === second ? first : item;
   });
 
@@ -93,8 +91,9 @@ export const getTabTargetCell = ({
   isBackward,
   rowCount,
   rowIndex,
-}: TabTargetParams): { columnId: string; rowIndex: number } | null => {
+}: TabTargetParams) => {
   const columnIndex = columnIds.indexOf(columnId);
+
   if (columnIndex === -1 || !columnIds.some(getIsColumnTabbable)) {
     return null;
   }
@@ -105,6 +104,7 @@ export const getTabTargetCell = ({
 
   for (;;) {
     nextColumnIndex += step;
+
     if (nextColumnIndex >= columnIds.length) {
       nextColumnIndex = 0;
       nextRowIndex += 1;
@@ -112,10 +112,13 @@ export const getTabTargetCell = ({
       nextColumnIndex = columnIds.length - 1;
       nextRowIndex -= 1;
     }
+
     if (nextRowIndex < 0 || nextRowIndex >= rowCount) {
       return null;
     }
+
     const nextColumnId = columnIds[nextColumnIndex];
+
     if (nextColumnId !== undefined && getIsColumnTabbable(nextColumnId)) {
       return { columnId: nextColumnId, rowIndex: nextRowIndex };
     }
@@ -130,12 +133,13 @@ type WindowedColumnEntry<TItem> =
  * Lays out a header/row's cells for column virtualization: start-pinned columns, the visible
  * window of center columns with spacers standing in for the rest, then end-pinned columns.
  */
-export const getWindowedColumns = <TItem>(
-  items: TItem[],
-  columnWindow: ColumnWindow | null,
-): WindowedColumnEntry<TItem>[] => {
+export const getWindowedColumns = <TItem>(items: TItem[], columnWindow: ColumnWindow | null) => {
   if (!columnWindow) {
-    return items.map((item, colIndex) => ({ colIndex, item, type: "column" }));
+    return items.map((item, colIndex) => ({
+      colIndex,
+      item,
+      type: "column",
+    })) satisfies WindowedColumnEntry<TItem>[];
   }
 
   const { startCount, centerCount, centerStart, centerEnd } = columnWindow;
@@ -143,6 +147,7 @@ export const getWindowedColumns = <TItem>(
 
   for (let colIndex = 0; colIndex < startCount; colIndex += 1) {
     const item = items[colIndex];
+
     if (item !== undefined) {
       entries.push({ colIndex, item, type: "column" });
     }
@@ -150,12 +155,15 @@ export const getWindowedColumns = <TItem>(
 
   let offset = centerStart;
   let spacerCount = 0;
+
   for (const windowItem of columnWindow.items) {
     const colIndex = startCount + windowItem.index;
     const item = items[colIndex];
+
     if (item === undefined) {
       continue;
     }
+
     if (windowItem.start > offset) {
       spacerCount += 1;
       entries.push({
@@ -164,15 +172,18 @@ export const getWindowedColumns = <TItem>(
         type: "spacer",
       });
     }
+
     entries.push({ colIndex, item, type: "column" });
     offset = windowItem.end;
   }
+
   if (centerEnd > offset) {
     entries.push({ key: "spacer-end", size: centerEnd - offset, type: "spacer" });
   }
 
   for (let colIndex = startCount + centerCount; colIndex < items.length; colIndex += 1) {
     const item = items[colIndex];
+
     if (item !== undefined) {
       entries.push({ colIndex, item, type: "column" });
     }
@@ -194,15 +205,18 @@ export const getRowWindowIndexes = ({
   pinned: number;
   start: number;
   total: number;
-}): number[] => {
+}) => {
   let first = start;
+
   if (pinned !== -1 && pinned === start - 1) {
     first = pinned;
   } else if (pinned === start + total) {
     first = start + 1;
   }
+
   const indexes = Array.from({ length: total }, (_, offset) => first + offset);
   const isApart = pinned !== -1 && (pinned < first || pinned >= first + total);
+
   return isApart ? [...indexes, pinned].toSorted((a, b) => a - b) : indexes;
 };
 
@@ -210,12 +224,14 @@ export const getRowWindowIndexes = ({
  * The row rendered apart from the contiguous window (`getRowWindowIndexes`' pinned row, scrolled
  * away), or -1: the one past a gap at either end.
  */
-export const getRowApartIndex = (rows: readonly { index: number }[]): number => {
+export const getRowApartIndex = (rows: readonly { index: number }[]) => {
   const [first, second] = rows;
   const [beforeLast, last] = rows.slice(-2);
+
   if (first && second && second.index - first.index > 1) {
     return first.index;
   }
+
   return beforeLast && last && last.index - beforeLast.index > 1 ? last.index : -1;
 };
 
@@ -228,13 +244,15 @@ export type RowKey = number | "displaced";
  * key wherever the grid scrolls, so the editor in it never remounts; the window row that would
  * share that key takes `"displaced"`.
  */
-export const getRowKeys = (rows: readonly { index: number }[]): RowKey[] => {
+export const getRowKeys = (rows: readonly { index: number }[]) => {
   const apart = getRowApartIndex(rows);
   const poolSize = rows.length - (apart === -1 ? 0 : 1);
+
   return rows.map(({ index }) => {
     const key = index % poolSize;
+
     return apart !== -1 && index !== apart && key === apart % poolSize ? "displaced" : key;
-  });
+  }) satisfies RowKey[];
 };
 
 /** The column virtualizer's window as a key, so rows re-render only when it really changes. */
@@ -244,10 +262,12 @@ export const getColumnWindowKey = ({
   centerStart,
   items,
   startCount,
-}: ColumnWindow): string => {
+}: ColumnWindow) => {
   let key = `${startCount}|${centerCount}|${centerStart}|${centerEnd}|`;
+
   for (const item of items) {
     key += `${item.index}:${item.start}:${item.end},`;
   }
+
   return key;
 };

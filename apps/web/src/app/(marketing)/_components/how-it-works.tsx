@@ -9,7 +9,6 @@ import { Grid } from "./grid";
 import { MockCard } from "./mock-card";
 import { Wrapper } from "./wrapper";
 
-// Without the sample, as production runs: true on every server, so it is also the shell's.
 const CONNECT_DETAIL = "Your Postgres over verified TLS, every table at once.";
 
 const STEPS = [

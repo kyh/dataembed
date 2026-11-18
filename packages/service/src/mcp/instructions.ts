@@ -1,7 +1,3 @@
-// What any agent is told of dataembed's tools, generated per credential: the guide (how to use them,
-// what only a person does and why, what the credential's scope or its person's role leaves out),
-// then the workspace's notes, framed as context, not policy. An MCP client gets it as its
-// instructions and the copilot at the end of its session's context (`agent/eve-agent.ts`): one text.
 import { excludedOperations } from "@repo/contract/agent-catalog";
 import type { ScopeInfo } from "@repo/contract/access";
 import { SCOPE_INFOS, scopeInfo } from "@repo/contract/access";
@@ -33,6 +29,7 @@ export const TOOL_GUIDE = [
 
 const excludedSection = () => {
   const byReason = Map.groupBy(excludedOperations(), ({ access }) => access.reason);
+
   return [
     "Agents can't do these; a person does them in the app:",
     ...[...byReason].map(
@@ -55,7 +52,6 @@ const CREDENTIALS: Record<GuideReader["actor"]["type"], { credential: string; pe
 
 const credentialOf = ({ actor }: GuideReader) => CREDENTIALS[actor.type];
 
-/** An agent session can't be given more, so its line says nothing of how. */
 const lackedScope = (reader: GuideReader, scope: ScopeInfo) =>
   [`- ${described(scope)}`, missingScopeHint(reader, scope.id)]
     .filter((part) => part !== "")
@@ -63,29 +59,36 @@ const lackedScope = (reader: GuideReader, scope: ScopeInfo) =>
 
 const lackedSection = (reader: GuideReader) => {
   const above = SCOPE_INFOS.filter((scope) => !hasScope(reader, scope.id));
+
   if (above.length === 0) {
     return null;
   }
+
   const held = scopeInfo(reader.scope);
+
   return [
     `This ${credentialOf(reader).credential} acts with the ${held.label} scope (${held.id}), so the tools that need more aren't listed:`,
     ...above.map((scope) => lackedScope(reader, scope)),
   ].join("\n");
 };
 
-/** Held back by the role, not the credential: a new credential wouldn't list them either. */
 const ownerOnlySection = (reader: GuideReader) => {
   const { role } = reader;
+
   if (role === "owner") {
     return null;
   }
+
   const held = AGENT_TOOLS.filter(
     ({ access }) => access.ownerOnly === true && hasScope(reader, access.scope),
   );
+
   if (held.length === 0) {
     return null;
   }
+
   const { credential, person } = credentialOf(reader);
+
   return [
     `This ${credential}'s scope covers these tools, but they are for owners only and ${person} is ${roleInSentence(role)} of this workspace, so they aren't listed. A new ${credential} won't add them; only a change of that person's role would:`,
     ...held.map(({ name }) => `- ${name}`),
@@ -100,5 +103,6 @@ export const toolGuide = (reader: GuideReader) =>
 
 export const agentInstructions = async (workspace: CredentialWorkspace) => {
   const notes = await workspaceNotes(workspace);
+
   return notes === null ? toolGuide(workspace) : `${toolGuide(workspace)}\n\n${notes}`;
 };

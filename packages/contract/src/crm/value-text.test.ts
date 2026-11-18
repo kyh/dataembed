@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { JsonObject, JsonValue } from "./value-schema";
+import type { JsonValue } from "./value-schema";
 import {
   canonicalJson,
   isDecimalText,
@@ -17,8 +17,7 @@ import {
   webLink,
 } from "./value-text";
 
-/** An object with its keys in the order given: the linter sorts an object literal's. */
-const inOrder = (...entries: [string, JsonValue][]): JsonObject => Object.fromEntries(entries);
+const inOrder = (...entries: [string, JsonValue][]) => Object.fromEntries(entries);
 
 describe("date and time validation", () => {
   test("isIsoTimestamp accepts ISO forms and the Postgres text form", () => {
@@ -32,6 +31,7 @@ describe("date and time validation", () => {
     ]) {
       assert.equal(isIsoTimestamp(text), true, text);
     }
+
     for (const text of [
       "2024-03-09T24:01",
       "2024-03-09T10:60",
@@ -56,6 +56,7 @@ describe("isDecimalText", () => {
     for (const text of ["42", "-1.5", "+.5", "1.", "6.02e23", "1E-3", "9".repeat(101)]) {
       assert.equal(isDecimalText(text), true, text);
     }
+
     for (const text of ["", "-", "1,000", "0x10", "NaN", "Infinity", "1e", " 1"]) {
       assert.equal(isDecimalText(text), false, text);
     }
@@ -65,9 +66,11 @@ describe("isDecimalText", () => {
 describe("parseDecimal", () => {
   test("reads the value a text writes, however it's written", () => {
     const value = { digits: "15", negative: false, point: 1 };
+
     for (const text of ["1.5", "1.50", "+1.5", "01.5", "15e-1", "0.15e1", "1.5e0", ".15E+1"]) {
       assert.deepEqual(parseDecimal(text), value, text);
     }
+
     assert.deepEqual(parseDecimal("-1500"), { digits: "15", negative: true, point: 4 });
     assert.deepEqual(parseDecimal("0.0015"), { digits: "15", negative: false, point: -2 });
     assert.deepEqual(parseDecimal("1.5e-7"), { digits: "15", negative: false, point: -6 });
@@ -217,6 +220,7 @@ describe("webLink", () => {
     ]) {
       assert.deepEqual(webLink(text), { kind: "blocked" }, text);
     }
+
     for (const text of [
       "  ",
       "not a url",

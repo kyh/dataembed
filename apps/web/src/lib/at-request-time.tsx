@@ -4,6 +4,7 @@ import { connection } from "next/server";
 
 const Rendered = async ({ render }: { render: () => ReactNode }) => {
   await connection();
+
   return render();
 };
 

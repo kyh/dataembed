@@ -11,9 +11,11 @@ import {
 /** A stored role that lists several reads as its strongest. */
 export const MEMBER_ROLES = ["owner", "admin", "member"] as const;
 export const memberRoleSchema = z.enum(MEMBER_ROLES);
+
 export type MemberRole = z.infer<typeof memberRoleSchema>;
 
 const invitedRoleSchema = memberRoleSchema.exclude(["owner"]);
+
 export type InvitedRole = z.infer<typeof invitedRoleSchema>;
 
 export const roleInSentence = (role: MemberRole) => (role === "member" ? "a member" : `an ${role}`);
@@ -25,6 +27,7 @@ export const workspaceSchema = z.object({
   role: memberRoleSchema,
   slug: z.string(),
 });
+
 export type Workspace = z.infer<typeof workspaceSchema>;
 
 export const workspaceSummarySchema = z.object({
@@ -36,13 +39,13 @@ export const workspaceSummarySchema = z.object({
   ownDataSourceCount: z.number(),
   workspace: workspaceSchema,
 });
+
 export type WorkspaceSummary = z.infer<typeof workspaceSummarySchema>;
 
 export const workspaceListSchema = z.object({
   /** Sorted by name. */
   workspaces: z.array(workspaceSchema),
 });
-export type WorkspaceList = z.infer<typeof workspaceListSchema>;
 
 const refusedSchema = z.object({ allowed: z.literal(false), reason: z.string() });
 
@@ -50,12 +53,12 @@ const permitSchema = z.discriminatedUnion("allowed", [
   z.object({ allowed: z.literal(true) }),
   refusedSchema,
 ]);
+
 export type Permit = z.infer<typeof permitSchema>;
 
 const roleChangeSchema = z.discriminatedUnion("allowed", [
   z.object({
     allowed: z.literal(true),
-    /** Strongest first, theirs included: the picker's options. */
     roles: z.array(memberRoleSchema),
   }),
   refusedSchema,
@@ -74,6 +77,7 @@ export const workspaceMemberSchema = z.object({
   role: memberRoleSchema,
   userId: z.string(),
 });
+
 export type WorkspaceMember = z.infer<typeof workspaceMemberSchema>;
 
 export const workspaceMembersSchema = z.object({
@@ -82,6 +86,7 @@ export const workspaceMembersSchema = z.object({
   members: z.array(workspaceMemberSchema),
   viewerRole: memberRoleSchema,
 });
+
 export type WorkspaceMembers = z.infer<typeof workspaceMembersSchema>;
 
 /**
@@ -91,26 +96,25 @@ export type WorkspaceMembers = z.infer<typeof workspaceMembersSchema>;
  */
 export const INVITATION_STATUSES = ["open", "expired", "accepted", "declined", "revoked"] as const;
 const invitationStatusSchema = z.enum(INVITATION_STATUSES);
+
 export type InvitationStatus = z.infer<typeof invitationStatusSchema>;
 
 const invitationSchema = z.object({
   createdAt: z.string(),
   email: z.string(),
   expiresAt: z.string(),
-  /** Its link is `/invite/<id>`, so only owners and admins, with the admin scope, read it. */
   id: z.string(),
   inviterName: z.string(),
   role: invitedRoleSchema,
 });
 
-/** Whoever opens `url` joins with its role. */
 const openInvitationSchema = invitationSchema.extend({ url: z.string() });
 
-/** An expired one's link is dead, so it has none: inviting the address again sends a new one. */
 const pendingInvitationSchema = z.discriminatedUnion("status", [
   openInvitationSchema.extend({ status: z.literal("open") }),
   invitationSchema.extend({ status: z.literal("expired") }),
 ]);
+
 export type PendingInvitation = z.infer<typeof pendingInvitationSchema>;
 
 /** Just sent, so open: it carries no status. */
@@ -118,12 +122,14 @@ export const sentInvitationSchema = z.object({
   emailDelivery: emailDeliverySchema,
   invitation: openInvitationSchema,
 });
+
 export type SentInvitation = z.infer<typeof sentInvitationSchema>;
 
 export const pendingInvitationsSchema = z.object({
   /** Newest first. */
   invitations: z.array(pendingInvitationSchema),
 });
+
 export type PendingInvitations = z.infer<typeof pendingInvitationsSchema>;
 
 /**
@@ -144,6 +150,7 @@ export const invitationDetailsSchema = z.object({
   workspaceName: z.string(),
   workspaceSlug: z.string().nullable(),
 });
+
 export type InvitationDetails = z.infer<typeof invitationDetailsSchema>;
 
 export const invitationIdInput = z.object({ id: z.string().trim().min(1).max(200) });
@@ -159,7 +166,6 @@ export const emailSchema = z
   .check(z.email())
   .describe("An email address (compared case-insensitively)");
 
-/** As typed: a name is stored on one line, so it may be typed longer than it is kept. */
 const TYPED_NAME_MAX_LENGTH = 200;
 
 const WORKSPACE_NAME_REFUSALS: Record<WorkspaceNameProblem, string> = {
@@ -167,13 +173,13 @@ const WORKSPACE_NAME_REFUSALS: Record<WorkspaceNameProblem, string> = {
   "too-long": `A workspace name takes at most ${WORKSPACE_NAME_MAX_LENGTH} characters`,
 };
 
-/** The whole rule: it parses to the name as stored, so nothing after it checks or reshapes one. */
 const workspaceNameSchema = z
   .string()
   .max(TYPED_NAME_MAX_LENGTH)
   .transform(collapseDisplayText)
   .superRefine((name, ctx) => {
     const problem = workspaceNameProblem(name);
+
     if (problem !== null) {
       ctx.addIssue({ code: "custom", message: WORKSPACE_NAME_REFUSALS[problem] });
     }
@@ -198,6 +204,7 @@ export const inviteInput = z.object({
   email: emailSchema.describe("The address to invite"),
   role: invitedRoleSchema.describe("The role they join with: admin or member (never owner)"),
 });
+
 export type InviteInput = z.infer<typeof inviteInput>;
 
 export const memberEmailInput = z.object({ email: emailSchema });
@@ -206,4 +213,5 @@ export const updateMemberRoleInput = z.object({
   email: emailSchema.describe("The member's address"),
   role: memberRoleSchema.describe("Their new role"),
 });
+
 export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleInput>;

@@ -36,6 +36,7 @@ export const TextareaField = ({
   ...textareaProps
 }: TextareaFieldProps) => {
   const field = useFieldContext<string>();
+
   return (
     <BoundField
       label={label}
@@ -54,6 +55,7 @@ export const TextareaField = ({
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
             }
+
             onKeyDown?.(event);
           }}
           className={textareaClassName}

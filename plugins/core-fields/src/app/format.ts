@@ -1,5 +1,3 @@
-// The same text on the server render and the first client render (en-US, dates pinned to UTC)
-// keeps hydration stable. Once hydrated (`viewer`), it follows the viewer's locale and zone.
 import {
   formatDateForDisplay,
   formatNumberCellValue,
@@ -18,10 +16,11 @@ import type { FieldTypeAppBinding } from "@repo/plugin-sdk/contributions/field-t
 
 export type FormatValue = NonNullable<FieldTypeAppBinding["format"]>;
 
-export const currencyFormatOf = (attribute: Attribute): Intl.NumberFormatOptions => ({
-  currency: attribute.config.currency ?? DEFAULT_CURRENCY,
-  style: "currency",
-});
+export const currencyFormatOf = (attribute: Attribute) =>
+  ({
+    currency: attribute.config.currency ?? DEFAULT_CURRENCY,
+    style: "currency",
+  }) satisfies Intl.NumberFormatOptions;
 
 const numberText = (
   value: JsonValue,
@@ -29,6 +28,7 @@ const numberText = (
   options?: Intl.NumberFormatOptions,
 ) => {
   const number = getNumberCellValue(value);
+
   return number === null
     ? valueText(value)
     : formatNumberCellValue(number, options, viewer ? undefined : "en-US");
@@ -41,14 +41,11 @@ export const formatCurrency: FormatValue = (attribute, value, context) =>
 
 export const formatCheckbox: FormatValue = (_attribute, value) => (value === true ? "Yes" : "No");
 
-/**
- * A date or timestamp as `format` writes it. A connected Postgres also returns what no `Date`
- * reads or none reads right (`infinity`, BC values, years past 9999): those show as they are.
- */
 const datedText = (value: JsonValue, format: (text: string) => string) => {
   if (!isText(value)) {
     return valueText(value);
   }
+
   return parseLocalDate(value) === null ? value : format(value);
 };
 

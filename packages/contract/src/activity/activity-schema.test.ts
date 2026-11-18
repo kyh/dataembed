@@ -10,7 +10,6 @@ const VIEW = {
   position: 0,
 };
 
-/** What the prune leaves of each kind it clears, as its SQL writes it. */
 const PRUNED = [
   {
     changes: [{ after: null, attributeId: "name" }],
@@ -62,6 +61,7 @@ describe("a stored activity body", () => {
       changes: [{ after: "Globex", attributeId: "name", before: "Acme" }],
       kind: "record_updated",
     });
+
     assert.deepEqual(kept, {
       changes: [{ after: "Globex", attributeId: "name", before: "Acme" }],
       kind: "record_updated",
@@ -90,6 +90,7 @@ describe("a stored activity body", () => {
       viewName: null,
       ...PRUNED[3],
     };
+
     assert.equal(
       activityEntrySchema.safeParse({
         ...entry,

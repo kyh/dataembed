@@ -28,7 +28,6 @@ import { ThreadConversation } from "./thread-conversation";
 import { ThreadList } from "./thread-list";
 import type { SentMessage } from "./thread-state";
 
-/** Where the thread last open in `workspace` is remembered: each has its own threads. */
 const threadKeyOf = (workspace: string) => `dataembed:copilot-thread:${workspace}`;
 
 const HeaderButton = ({
@@ -66,12 +65,12 @@ const HeaderButton = ({
   </Tooltip>
 );
 
-/** The welcome says in full why the copilot isn't available. */
-const startStatus = (unavailable: string | null, pending: boolean): ComposerStatus => {
+const startStatus = (unavailable: string | null, pending: boolean) => {
   if (unavailable !== null) {
-    return { kind: "off", reason: "The copilot isn't available here." };
+    return { kind: "off", reason: "The copilot isn't available here." } satisfies ComposerStatus;
   }
-  return pending ? { kind: "sending" } : { kind: "ready" };
+
+  return (pending ? { kind: "sending" } : { kind: "ready" }) satisfies ComposerStatus;
 };
 
 const NewThread = ({
@@ -84,7 +83,7 @@ const NewThread = ({
   unavailable: string | null;
 }) => {
   const { orpc, slug } = useHost();
-  // A failure shows in the thread, with a retry.
+
   const starting = useMutation(
     orpc.agent.start.mutationOptions({
       meta: { errorToast: false },
@@ -96,9 +95,11 @@ const NewThread = ({
         }),
     }),
   );
+
   const start = (message: string, context: JsonObject) => {
     starting.mutate({ context, message, workspace: slug });
   };
+
   const sent = starting.isPending || starting.isError ? starting.variables : null;
 
   return (
@@ -133,27 +134,26 @@ const NewThread = ({
 export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
   const { orpc, slug } = useHost();
   const [view, setView] = useState<"chat" | "history">("chat");
-  // Null on the server, the stored id once hydrating: both render the threads loading, since no
-  // snapshot carries `agent.list`. Prefetching it would make the docked panel mismatch.
   const [activeId, setActiveId] = useState<string | null>(() => readStored(threadKeyOf(slug)));
+
   const [started, setStarted] = useState<{
     first: SentMessage | null;
     thread: AgentThread;
   } | null>(null);
+
   const composer = useRef<HTMLTextAreaElement>(null);
-  // The host's side-panel shortcut, which closes the copilot docked there.
   const closeHint = useHotkeyLabel("Mod+J");
+
   const threads = readStateOf(
     useQuery(orpc.agent.list.queryOptions({ input: { workspace: slug } })),
   );
 
   const listed = threads.kind === "ready" ? threads.data.threads : [];
-  // A thread just started shows before the list refetches with it, and with its first message
-  // before its history brings it: until the person sends in it again, since from then its history
-  // says what became of that message, and a conversation opened anew would bring it back.
   const startedActive = started?.thread.id === activeId ? started : null;
+
   const firstAnswered = (threadId: string) =>
     setStarted((before) => (before?.thread.id === threadId ? { ...before, first: null } : before));
+
   const active = listed.find((thread) => thread.id === activeId) ?? startedActive?.thread ?? null;
 
   const openThread = (threadId: string | null) => {
@@ -175,6 +175,7 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
         />
       );
     }
+
     if (threads.kind !== "ready") {
       return (
         <ReadFallback
@@ -184,6 +185,7 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
         />
       );
     }
+
     return (
       <NewThread
         key={activeId}
@@ -197,8 +199,6 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
     );
   };
 
-  // Back from the list, typing goes to the chat again: a hidden composer keeps no focus, and the
-  // chat stays mounted, so its autoFocus doesn't run.
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus: back from the list of threads, the composer can take it only once the render that unhides it has committed
   useEffect(() => {
     if (view === "chat") {
@@ -206,8 +206,6 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
     }
   }, [view]);
 
-  // The list only hides the chat: unmounting it would drop its stream, scroll and a reply on its
-  // way, and read the whole history again on return.
   return (
     <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
       <header className="flex h-12 shrink-0 items-center gap-1 border-b px-2">

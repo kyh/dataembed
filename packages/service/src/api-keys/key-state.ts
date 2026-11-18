@@ -1,7 +1,3 @@
-// What a key can do now. Its status is derived on every read, never stored: it depends on the clock
-// and on its creator's standing through the membership it was made with. A rejoin makes a new
-// member.id, so a key from before stays dead. A key is the plugin's `apikey` row with ours
-// (`api_key_issuer`): one without ours is no key of ours.
 import type { Scope } from "@repo/contract/access";
 import type { ApiKey } from "@repo/contract/ai/ai-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
@@ -28,7 +24,6 @@ export type KeyLookup =
   | { by: "id"; id: string; organizationId: string }
   | { by: "workspace"; organizationId: string };
 
-/** The plugin's columns a key's state and entry read: never its hash. */
 const keyColumns = {
   createdAt: apikey.createdAt,
   expiresAt: apikey.expiresAt,
@@ -46,9 +41,11 @@ const whereOf = (lookup: KeyLookup) => {
         eq(apiKeyIssuer.keyId, lookup.id),
       );
     }
+
     case "workspace": {
       return eq(apiKeyIssuer.organizationId, lookup.organizationId);
     }
+
     default: {
       throw lookup satisfies never;
     }
@@ -83,56 +80,86 @@ export interface StatedKey {
 }
 
 /** First match wins: revoked, expired, its creator gone. */
-export const keyStateOf = ({ creator, issuer, key }: KeyRow, now: Date): KeyState => {
+export const keyStateOf = ({ creator, issuer, key }: KeyRow, now: Date) => {
   if (issuer.revokedAt !== null) {
-    return { refusal: REVOKED_REFUSAL, revokedAt: issuer.revokedAt, status: "revoked" };
+    return {
+      refusal: REVOKED_REFUSAL,
+      revokedAt: issuer.revokedAt,
+      status: "revoked",
+    } satisfies KeyState;
   }
+
   if (key.expiresAt !== null && key.expiresAt <= now) {
-    return { expiresAt: key.expiresAt, refusal: EXPIRED_REFUSAL, status: "expired" };
+    return {
+      expiresAt: key.expiresAt,
+      refusal: EXPIRED_REFUSAL,
+      status: "expired",
+    } satisfies KeyState;
   }
+
   const standing = grantorStanding("api_key", creator);
+
   switch (standing.kind) {
     case "left": {
-      return { reason: "creator_left", refusal: standing.message, status: "dead" };
+      return {
+        reason: "creator_left",
+        refusal: standing.message,
+        status: "dead",
+      } satisfies KeyState;
     }
+
     case "member": {
       return {
         acting: { creatorId: standing.userId, creatorRole: standing.role, scope: issuer.scope },
         status: "active",
-      };
+      } satisfies KeyState;
     }
+
     default: {
       throw standing satisfies never;
     }
   }
 };
 
-const toApiKey = ({ creator, issuer, key }: KeyRow, state: KeyState): ApiKey => {
+const toApiKey = ({ creator, issuer, key }: KeyRow, state: KeyState) => {
   const fields = {
     createdAt: key.createdAt.toISOString(),
     createdByName: creator.name,
     id: issuer.keyId,
     issuedByName: issuer.issuedByName,
     lastUsedAt: key.lastRequest?.toISOString() ?? null,
-    // Every key is made with a name (`createApiKey`); the plugin's column allows none.
     name: key.name ?? "",
     prefix: `${key.start ?? API_KEY_PREFIX}…`,
     scope: issuer.scope,
   };
+
   const expiresAt = key.expiresAt?.toISOString() ?? null;
+
   switch (state.status) {
     case "active": {
-      return { ...fields, expiresAt, status: "active" };
+      return { ...fields, expiresAt, status: "active" } satisfies ApiKey;
     }
+
     case "dead": {
-      return { ...fields, reason: state.reason, status: "dead" };
+      return { ...fields, reason: state.reason, status: "dead" } satisfies ApiKey;
     }
+
     case "expired": {
-      return { ...fields, expiresAt: state.expiresAt.toISOString(), status: "expired" };
+      return {
+        ...fields,
+        expiresAt: state.expiresAt.toISOString(),
+        status: "expired",
+      } satisfies ApiKey;
     }
+
     case "revoked": {
-      return { ...fields, revokedAt: state.revokedAt.toISOString(), status: "revoked" };
+      return {
+        ...fields,
+        revokedAt: state.revokedAt.toISOString(),
+        status: "revoked",
+      } satisfies ApiKey;
     }
+
     default: {
       throw state satisfies never;
     }
@@ -140,10 +167,12 @@ const toApiKey = ({ creator, issuer, key }: KeyRow, state: KeyState): ApiKey => 
 };
 
 /** Newest first; a miss is none. */
-export const readKeys = async (lookup: KeyLookup, now: Date): Promise<StatedKey[]> => {
+export const readKeys = async (lookup: KeyLookup, now: Date) => {
   const rows = await selectKeys(lookup);
+
   return rows.map((row) => {
     const state = keyStateOf(row, now);
+
     return { apiKey: toApiKey(row, state), row, state };
   });
 };

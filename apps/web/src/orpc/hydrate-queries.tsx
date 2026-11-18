@@ -16,23 +16,27 @@ import type { DehydratedState, QueryClient } from "@tanstack/react-query";
 export const adoptPrefetched = (queryClient: QueryClient, state: DehydratedState) => {
   const cache = queryClient.getQueryCache();
   const inFlight: DehydratedState["queries"] = [];
+
   for (const dehydrated of state.queries) {
     const existing = cache.get(dehydrated.queryHash);
+
     if (existing?.state.status === "error" && existing.getObserversCount() === 0) {
       cache.remove(existing);
       continue;
     }
+
     if (existing?.state.status !== "pending") {
       continue;
     }
+
     if (existing.state.fetchStatus === "idle" && existing.getObserversCount() === 0) {
       cache.remove(existing);
     } else {
       inFlight.push(dehydrated);
     }
   }
+
   if (inFlight.length > 0) {
-    // Sets the data only when the prefetch has already resolved; otherwise a no-op.
     hydrate(queryClient, { mutations: [], queries: inFlight });
   }
 };
@@ -45,5 +49,6 @@ export const HydrateQueries = ({
   state: DehydratedState;
 }) => {
   adoptPrefetched(useQueryClient(), state);
+
   return <HydrationBoundary state={state}>{children}</HydrationBoundary>;
 };

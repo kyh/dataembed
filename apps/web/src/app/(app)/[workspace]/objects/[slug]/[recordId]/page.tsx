@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { valueText } from "@repo/contract/crm/value-text";
@@ -8,20 +7,21 @@ import { RecordViewSkeleton } from "@/components/record/record-view";
 import { titleFromRead } from "@/lib/page-metadata";
 import { fetchQuery, orpc } from "@/orpc/server";
 
-// The label as plain text, as the server labels a reference: the page's formatters (an option's
-// label, a date in the viewer's zone) are the field types' client bindings.
 export const generateMetadata = async ({
   params,
-}: PageProps<"/[workspace]/objects/[slug]/[recordId]">): Promise<Metadata> => {
+}: PageProps<"/[workspace]/objects/[slug]/[recordId]">) => {
   const { recordId, slug, workspace } = await params;
+
   return titleFromRead(
     async () => {
       const schema = await fetchQuery(
         orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
       );
+
       const { record } = await fetchQuery(
         orpc.records.get.queryOptions({ input: { object: schema.object.id, recordId, workspace } }),
       );
+
       return { record, schema };
     },
     ({ record, schema }) =>

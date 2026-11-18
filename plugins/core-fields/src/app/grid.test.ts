@@ -10,9 +10,9 @@ import { jsonCodec } from "./grid";
 const field = (type: keyof typeof CORE_FIELD_BINDINGS, config: Attribute["config"] = {}) =>
   makeAttribute({ config, slug: "field", type });
 
-/** The grid's built-in cell of a core field; null for one that renders its own cell. */
 const cellOf = (type: keyof typeof CORE_FIELD_BINDINGS, config: Attribute["config"] = {}) => {
   const { grid } = CORE_FIELD_BINDINGS[type];
+
   return "builtin" in grid ? grid.builtin(field(type, config)) : null;
 };
 

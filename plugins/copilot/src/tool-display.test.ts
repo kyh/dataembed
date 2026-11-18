@@ -18,35 +18,35 @@ import type { ApprovalValue } from "./tool-display";
 const shownAs = (text: string) => ({ kind: "text", text });
 const shownNone = (text: string) => ({ kind: "none", text });
 
-/** The rows of a call that writes no record; a tool the catalog doesn't know by default. */
 const rowsOf = (input: JsonObject, toolName = "some_tool") => {
   const [group] = approvalGroups(toolName, input);
   assert.ok(group, "the input has rows");
+
   return group.fields;
 };
 
-/** Labels and values, as a person reads them, of a value with fields. */
 const shownFields = (value: ApprovalValue | undefined) => {
   assert.equal(value?.kind, "fields");
+
   return value.fields.map((field) => [field.label, field.value]);
 };
 
-/** The rows of each group, as label and value, under each group's heading. */
 const groupsOf = (toolName: string, input: JsonObject) =>
   approvalGroups(toolName, input).map((group) => [
     group.heading,
     group.fields.map((field) => [field.label, field.value]),
   ]);
 
-/** Every text a value shows, however deep. */
-const shownTexts = (value: ApprovalValue): string[] => {
+const shownTexts: (value: ApprovalValue) => string[] = (value: ApprovalValue) => {
   switch (value.kind) {
     case "fields": {
       return value.fields.flatMap((field) => [field.label, ...shownTexts(field.value)]);
     }
+
     case "list": {
       return value.items.flatMap(shownTexts);
     }
+
     default: {
       return [value.text];
     }
@@ -84,7 +84,6 @@ describe("describeToolCall", () => {
       describeToolCall("plugins_set_enabled", { enabled: false, pluginId: "ai-enrich" }).approval,
       "Enable or disable a plugin: ai-enrich · off",
     );
-    // Keys, apps and views are named as the person sees them, not by an id.
     assert.equal(
       describeToolCall("api_keys_revoke", { key: "Zapier sync" }).approval,
       "Revoke an API key: Zapier sync",
@@ -114,16 +113,19 @@ describe("describeToolCall", () => {
       "target",
       "views",
     ]);
+
     for (const tool of agentCatalog()) {
       if (tool.access.kind !== "write") {
         continue;
       }
+
       const fields = Object.keys(ownInputOf(procedureAt(tool.path)).shape);
+
       if (fields.length === 0) {
-        // workspace_leave acts on the caller alone, data_sources_create_sample on the workspace.
         assert.ok(["data_sources_create_sample", "workspace_leave"].includes(tool.name), tool.name);
         continue;
       }
+
       assert.ok(
         fields.some((field) => told.has(field)),
         `${tool.name} (${fields.join(", ")}) has no subject the card can show`,
@@ -150,6 +152,7 @@ describe("approvalGroups", () => {
       ["view", "All companies"],
       ["name", "Every company"],
     ]);
+
     assert.deepEqual(approvalGroups("views_update", input), [
       {
         fields: [
@@ -278,11 +281,13 @@ describe("approvalGroups", () => {
       nested: { userId: 1, user_id: 2 },
       people: [{ api_key: "a" }],
     };
+
     const [, values] = groupsOf("records_update", {
       object: "deals",
       recordId: "7",
       values: { meta },
     });
+
     assert.deepEqual(values, [
       null,
       [
@@ -326,10 +331,12 @@ describe("approvalGroups", () => {
 
   test("any tool's free-form JSON keeps its keys and nulls; the fields around it read as words", () => {
     const data = { gone: null, max_results: 5 };
+
     const asWritten = [
       ["gone", shownNone("(null)")],
       ["max_results", shownAs("5")],
     ];
+
     for (const [toolName, field, label] of [
       ["plugins_run_action", "input", "Input"],
       ["plugins_update_settings", "settings", "Settings"],
@@ -343,12 +350,14 @@ describe("approvalGroups", () => {
       );
       assert.deepEqual(shownFields(rows[1]?.value), asWritten, toolName);
     }
+
     const [config] = rowsOf(
       {
         config: { options: [{ color_name: "red" }] },
       },
       "attributes_update",
     );
+
     assert.deepEqual(shownFields(config?.value), [
       [
         "Options",
@@ -369,11 +378,13 @@ describe("approvalGroups", () => {
     assert.deepEqual(rowsOf({ description: null }, "views_update"), [
       { key: "description", label: "Description", value: shownNone("(clear)") },
     ]);
+
     const [, values] = groupsOf("records_update", {
       object: "deals",
       recordId: "7",
       values: { meta: { gone: null, list: [null, "kept"] }, stage: null },
     });
+
     assert.deepEqual(values, [
       null,
       [
@@ -465,11 +476,13 @@ describe("approvalGroups", () => {
     for (const tool of agentCatalog()) {
       const fields = Object.keys(ownInputOf(procedureAt(tool.path)).shape);
       const input = Object.fromEntries(fields.map((field) => [field, `sent as ${field}`]));
+
       const shown = new Set(
         approvalGroups(tool.name, input).flatMap((group) =>
           shownTexts({ fields: group.fields, kind: "fields" }),
         ),
       );
+
       for (const field of fields) {
         assert.ok(shown.has(`sent as ${field}`), `${tool.name}: ${field}`);
       }
@@ -492,6 +505,7 @@ describe("heldOutcome", () => {
     summary: "Rename the workspace",
     targets: null,
   };
+
   const decided = { decidedAt: "2026-11-09T10:05:00Z", decidedByName: "Ada" };
   const allowed = { ...decided, byAllowance: false };
   const waiting = `It can't be undone, so it waits for an owner or admin to allow it in ${AI_SETTINGS_LOCATION}.`;
@@ -580,6 +594,7 @@ describe("heldOutcome", () => {
         { note: "Nobody allowed it in time: it didn't run.", status: "denied" },
       ],
     ];
+
     for (const [approval, expected] of cases) {
       assert.deepEqual(heldOutcome(approval), expected, JSON.stringify(approval));
     }

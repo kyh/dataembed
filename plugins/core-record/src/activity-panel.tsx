@@ -60,19 +60,17 @@ const ChangeValue = ({
   const { fields } = useHost();
   const hydrated = useIsHydrated();
   const text = attribute ? fields.format(attribute, value, { viewer: hydrated }) : valueText(value);
+
   return text === "" ? <span className="italic">empty</span> : text;
 };
 
 const NOTE_CLASS = "whitespace-pre-wrap wrap-break-word";
 
-/**
- * Where a written value came from, under its change: the model, why (the reasoning, then the
- * evidence for it) and the pages used. Long text starts as a couple of lines.
- */
 const ChangeProvenance = ({ provenance }: { provenance: ShownProvenance }) => {
   const [expanded, setExpanded] = useState(false);
   const { evidence, long, model, reasoning, sources } = provenance;
   const noteClass = long && !expanded ? `${NOTE_CLASS} line-clamp-2` : NOTE_CLASS;
+
   return (
     <div className="flex flex-col items-start gap-1 border-l pl-2 text-muted-foreground">
       {model === null ? null : (
@@ -98,7 +96,6 @@ const ChangeProvenance = ({ provenance }: { provenance: ShownProvenance }) => {
       {sources.length === 0 ? null : (
         <ul aria-label="Sources" className="flex max-w-full flex-wrap gap-x-2 gap-y-0.5">
           {sources.map(({ href, label }, index) => (
-            // By place: the list is as stored, and two sources may share an address.
             <li key={index} className="max-w-60 truncate">
               {href === null ? (
                 label
@@ -121,7 +118,6 @@ const ChangeProvenance = ({ provenance }: { provenance: ShownProvenance }) => {
   );
 };
 
-// `before` equal to `after` is a value the field already held, logged for its provenance.
 const ChangeLine = ({
   attribute,
   change,
@@ -130,6 +126,7 @@ const ChangeLine = ({
   change: RecordChange;
 }) => {
   const provenance = change.provenance ? provenanceShown(change.provenance) : null;
+
   return (
     <li className="flex flex-col gap-1 text-xs">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -158,27 +155,32 @@ const ChangeLine = ({
   );
 };
 
-/** A record's timeline lists record entries only. */
-const summaryOf = (entry: ActivityEntry, object: CrmObject): string => {
+const summaryOf = (entry: ActivityEntry, object: CrmObject) => {
   const noun = object.labelSingular.toLowerCase();
+
   switch (entry.kind) {
     case "record_created": {
       return `created this ${noun}`;
     }
+
     case "record_deleted": {
       return `deleted this ${noun}`;
     }
+
     case "comment": {
       return "left a note";
     }
+
     case "record_updated": {
       if (entry.revertsId !== null) {
         return "undid an edit";
       }
+
       return entry.changes.length === 1
         ? "updated a field"
         : `updated ${entry.changes.length} fields`;
     }
+
     case "attribute_updated":
     case "layer_updated":
     case "object_updated":
@@ -190,6 +192,7 @@ const summaryOf = (entry: ActivityEntry, object: CrmObject): string => {
     case "view_updated": {
       return `changed this ${noun}`;
     }
+
     default: {
       return entry satisfies never;
     }
@@ -207,12 +210,14 @@ const UpdateLines = ({
     const labels = entry.changes.map(
       ({ attributeId }) => attributesById.get(attributeId)?.label ?? "A removed field",
     );
+
     return (
       <p className="mt-1.5 text-xs text-muted-foreground">
         {`${labels.join(", ")}: values cleared after ${ACTIVITY_VALUES_KEPT_DAYS} days`}
       </p>
     );
   }
+
   return (
     <ul className="mt-1.5 flex flex-col gap-1">
       {entry.changes.map((change) => (
@@ -236,6 +241,7 @@ const EntryItem = ({
   object: CrmObject;
 }) => {
   const KindIcon = isRecordKind(entry.kind) ? KIND_ICONS[entry.kind] : PencilIcon;
+
   return (
     <li className="relative flex gap-3 pb-5 last:pb-0">
       <span className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full border bg-background text-muted-foreground [&_svg]:size-3">
@@ -265,6 +271,7 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
   const { orpc, slug } = useHost();
   const comment = useMutation(orpc.activity.comment.mutationOptions());
   const postHint = useHotkeyLabel("Mod+Enter");
+
   const form = useAppForm({
     defaultValues: { message: "" },
     onSubmit: ({ formApi, value }) => {
@@ -275,11 +282,13 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
     },
     validators: { onSubmit: commentInput.pick({ message: true }) },
   });
+
   return (
     <form
       className="flex flex-col gap-2 rounded-lg border p-2"
       onSubmit={(event) => {
         event.preventDefault();
+
         if (!comment.isPending) {
           void form.handleSubmit();
         }
@@ -313,13 +322,16 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
 
 const LoadMore = ({ list }: { list: PagedRead }) => {
   const more = nextPageOf(list);
+
   switch (more.kind) {
     case "none": {
       return null;
     }
+
     case "failed": {
       return <ReadFallback read={more.read} />;
     }
+
     case "loading":
     case "available": {
       return (
@@ -333,6 +345,7 @@ const LoadMore = ({ list }: { list: PagedRead }) => {
         </Button>
       );
     }
+
     default: {
       return more satisfies never;
     }
@@ -341,7 +354,6 @@ const LoadMore = ({ list }: { list: PagedRead }) => {
 
 const PAGE_SIZE = 50;
 
-/** Newest first, a page at a time: Load more reads the next older page. */
 const Timeline = ({
   attributesById,
   object,
@@ -352,6 +364,7 @@ const Timeline = ({
   recordId: string;
 }) => {
   const { orpc, slug } = useHost();
+
   const query = useInfiniteQuery(
     orpc.activity.list.infiniteOptions({
       getNextPageParam: (last: ActivityPage) => last.nextCursor ?? undefined,
@@ -365,7 +378,9 @@ const Timeline = ({
       }),
     }),
   );
+
   const events = readStateOf(query);
+
   if (events.kind !== "ready") {
     return (
       <ReadFallback
@@ -379,10 +394,13 @@ const Timeline = ({
       />
     );
   }
+
   const entries = events.data.pages.flatMap((page) => page.entries);
+
   if (entries.length === 0) {
     return <p className="text-sm text-muted-foreground">No activity yet.</p>;
   }
+
   return (
     <div className="flex flex-col items-start gap-3">
       <ol className="relative w-full before:absolute before:top-3 before:bottom-3 before:left-3 before:w-px before:bg-border">

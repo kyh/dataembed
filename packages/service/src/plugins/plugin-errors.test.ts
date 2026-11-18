@@ -10,6 +10,7 @@ import { DATABASE_ERROR_MESSAGE, pluginFailureMessage, toPluginClientError } fro
 const postgresError = (message: string) => {
   const error = new Error(message);
   error.name = "PostgresError";
+
   return error;
 };
 
@@ -46,10 +47,12 @@ describe("plugin failure messages", () => {
 
   test("a plugin's refusal is the caller's to fix: a 400 in its words, not logged", (t) => {
     const logged = t.mock.method(console, "error", () => null);
+
     const client = toPluginClientError(
       new ActionRefusalError("Write a prompt: Industry has none saved.\n  at x"),
       "AI enrich",
     );
+
     assert.equal(client.code, "BAD_REQUEST");
     assert.equal(client.message, "Write a prompt: Industry has none saved.");
     assert.equal(logged.mock.callCount(), 0);

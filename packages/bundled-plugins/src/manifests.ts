@@ -27,6 +27,7 @@ export const BUNDLED_MANIFESTS = [
 ] as const;
 
 type BundledManifest = (typeof BUNDLED_MANIFESTS)[number];
+
 export type BundledId = BundledManifest["id"];
 
 /** Bound in apps/web: the table is the host's own grid and every view type's `Original`. */

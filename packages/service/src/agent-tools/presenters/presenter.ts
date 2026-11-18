@@ -1,12 +1,9 @@
-// Presenters turn a procedure's DTO into compact JSON for a model, one file per namespace. Without
-// one a result passes through whole: reads are bounded by the read limit, writes by their input.
 import type { WorkspaceInput } from "@repo/contract/base";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
 
 import type { ORPCContext } from "../../orpc-context";
 import type { RecordLinks } from "../compact";
-import type { ObjectIndex } from "../object-index";
 import { openObjectIndex } from "../object-index";
 
 export interface PresentView extends RecordLinks {
@@ -38,50 +35,58 @@ export type CheckedInput<TInput extends z.ZodObject> = z.output<TInput> & Worksp
 export const checked = <TInput extends z.ZodObject>(
   input: TInput,
   answer: (input: CheckedInput<TInput>, call: PresenterCall) => Promise<string>,
-): Presenter => ({
-  input,
-  present: async (args, presenterCall) => {
-    const parsed = input.safeParse(args);
-    return parsed.success
-      ? {
-          ok: true,
-          text: await answer(
-            { ...parsed.data, workspace: presenterCall.view.workspace },
-            presenterCall,
-          ),
-        }
-      : { issues: parsed.error.issues, ok: false };
-  },
-});
+) =>
+  ({
+    input,
+    present: async (args, presenterCall) => {
+      const parsed = input.safeParse(args);
+
+      return parsed.success
+        ? {
+            ok: true,
+            text: await answer(
+              { ...parsed.data, workspace: presenterCall.view.workspace },
+              presenterCall,
+            ),
+          }
+        : { issues: parsed.error.issues, ok: false };
+    },
+  }) satisfies Presenter;
 
 export const presenter = <TInput extends z.ZodObject>(
   input: TInput,
   present: (input: CheckedInput<TInput>, call: PresenterCall) => Promise<JsonValue>,
-): Presenter =>
+) =>
   checked(input, async (parsed, presenterCall) =>
     JSON.stringify(await present(parsed, presenterCall)),
   );
 
 /** What `JSON.parse` returns is JSON already, so it isn't checked again. */
-export const toJson = <TValue>(value: TValue): JsonValue =>
-  JSON.parse(JSON.stringify(value) ?? "null");
+export const toJson = <TValue>(value: TValue) => {
+  const json: JsonValue = JSON.parse(JSON.stringify(value) ?? "null");
+
+  return json;
+};
 
 /** The index is used only once the call answered, so a refused call reports its own error. */
 export const answerWithIndex = async <TResult>(
   answer: Promise<TResult>,
   { organizationId }: PresentView,
   object: string,
-): Promise<{ index: ObjectIndex; result: TResult }> => {
+) => {
   const [result, read] = await Promise.allSettled([
     answer,
     openObjectIndex(organizationId, object),
   ]);
+
   if (result.status === "rejected") {
     throw result.reason;
   }
+
   if (read.status === "rejected") {
     throw read.reason;
   }
+
   return { index: read.value, result: result.value };
 };
 

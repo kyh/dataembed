@@ -1,8 +1,3 @@
-/**
- * An MCP client signs in as Claude or Cursor does: registration, workspace picker, consent, PKCE.
- * Three sign-ins: a 2025-era Bearer client (write), a 2026-07-28 client (read: writes refused), and
- * a DPoP-bound one (RFC 9449, admin) whose grant mints a key. Revoking the grant ends both.
- */
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 
@@ -29,14 +24,12 @@ import type { Person } from "./people";
 import { api, browserFetch } from "./people";
 import { keyTokenOf, workspaceOf } from "./shapes";
 
-/** Where the app's callback would be: the browser's visit there is caught, never served. */
 const REDIRECT_URI = "http://127.0.0.1:53682/callback";
 const APP_NAME = "Dataembed e2e app";
 
 interface OAuthClientState {
   authorizationUrl: URL | null;
   client: StoredOAuthClientInformation | undefined;
-  /** Where it found the authorization server, kept across the browser's round trip. */
   discovery: OAuthDiscoveryState | undefined;
   dpop: DpopSession | undefined;
   tokens: StoredOAuthTokens | undefined;
@@ -52,6 +45,7 @@ const memoryOAuthClient = () => {
     tokens: undefined,
     verifier: "",
   };
+
   const provider: OAuthClientProvider = {
     clientInformation: () => state.client,
     clientMetadata: {
@@ -82,18 +76,22 @@ const memoryOAuthClient = () => {
     },
     tokens: () => state.tokens,
   };
+
   return {
     accessToken: () => {
       assert.ok(state.tokens, "the app has no token");
+
       return state.tokens.access_token;
     },
     authorizationUrl: () => state.authorizationUrl,
     clientId: () => {
       assert.ok(state.client, "the app isn't registered");
+
       return state.client.client_id;
     },
     dpopKey: () => {
       assert.ok(state.dpop, "the app holds no DPoP key");
+
       return state.dpop;
     },
     forgetTokens: () => {
@@ -109,7 +107,6 @@ const memoryOAuthClient = () => {
 
 type MemoryOAuthClient = ReturnType<typeof memoryOAuthClient>;
 
-/** Consent must start at write; `pick` is the scope chosen before Allow. */
 const authorizeInBrowser = async (
   browser: Browser,
   owner: Person,
@@ -117,6 +114,7 @@ const authorizeInBrowser = async (
   { pick, workspaceName }: { pick: Scope; workspaceName: string },
 ) => {
   const context = await browserFor(browser, owner);
+
   try {
     const page = await context.newPage();
     await page.route(`${REDIRECT_URI}**`, (route) =>
@@ -128,8 +126,10 @@ const authorizeInBrowser = async (
     await page.getByRole("button", { name: "Continue" }).click();
     await page.waitForURL(/\/oauth\/consent/u);
     await page.getByRole("button", { name: "Allow" }).waitFor();
+
     const radioOf = (scope: Scope) =>
       page.getByRole("radio", { exact: true, name: `${scopeInfo(scope).label} ${scope}` });
+
     for (const scope of SCOPES) {
       assert.equal(
         await radioOf(scope).isChecked(),
@@ -137,16 +137,20 @@ const authorizeInBrowser = async (
         `${scope} ${scope === "write" ? "is" : "isn't"} picked to start on the consent page`,
       );
     }
+
     if (pick !== "write") {
       await radioOf(pick).click();
     }
+
     const [callback] = await Promise.all([
       page.waitForRequest(`${REDIRECT_URI}**`),
       page.getByRole("button", { name: "Allow" }).click(),
     ]);
+
     const { searchParams } = new URL(callback.url());
     const code = searchParams.get("code");
     assert.ok(code, "the callback carries a code");
+
     return { code, iss: searchParams.get("iss") ?? undefined };
   } finally {
     await context.close();
@@ -158,8 +162,9 @@ const signIn = async (
   app: MemoryOAuthClient,
   sign: (url: URL) => Promise<{ code: string; iss: string | undefined }>,
   era: Era,
-): Promise<Agent> => {
+) => {
   const { provider } = app;
+
   try {
     return await connectAgent(origin, "OAuth app", { provider }, era);
   } catch (error) {
@@ -167,16 +172,20 @@ const signIn = async (
       throw error;
     }
   }
+
   const authorizationUrl = app.authorizationUrl();
   assert.ok(authorizationUrl, "the client was sent to authorize");
   const { code, iss } = await sign(authorizationUrl);
+
   const result = await auth(provider, {
     authorizationCode: code,
     fetchFn: e2eFetch,
     iss,
     serverUrl: new URL(`${origin}/api/mcp`),
   });
+
   assert.equal(result, "AUTHORIZED");
+
   return connectAgent(origin, "OAuth app", { provider }, era);
 };
 
@@ -188,11 +197,12 @@ const toolSet = (scope: Scope) =>
 const appsOf = z.object({
   apps: z.array(z.object({ appName: z.string(), id: z.string(), scope: z.string().nullable() })),
 });
+
 const redirectOf = z.object({ url: z.string() });
 
-/** Hand-made: the page never offers a member admin. The `/oauth2/consent` guard refuses it. */
 const memberConsentIsRefused = async (member: Person, clientId: string, workspace: string) => {
   const verifier = randomBytes(32).toString("base64url");
+
   const params = new URLSearchParams({
     client_id: clientId,
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
@@ -203,14 +213,17 @@ const memberConsentIsRefused = async (member: Person, clientId: string, workspac
     scope: "read write admin",
     state: "e2e",
   });
+
   params.set(WORKSPACE_PARAM, workspace);
   const json = { accept: "application/json", "content-type": "application/json" };
+
   const authorize = await browserFetch(member, `/api/auth/oauth2/authorize?${params}`, {
     headers: json,
   });
+
   const { url } = redirectOf.parse(await authorize.json());
-  // The request names the workspace: no picker, though the member has two.
   assert.match(url, /^\/oauth\/consent/u, "the member reaches the consent page");
+
   const consent = await browserFetch(member, "/api/auth/oauth2/consent", {
     body: JSON.stringify({
       accept: true,
@@ -220,6 +233,7 @@ const memberConsentIsRefused = async (member: Person, clientId: string, workspac
     headers: json,
     method: "POST",
   });
+
   const answer = await consent.text();
   assert.ok(
     consent.status >= 400 && consent.status < 500,
@@ -247,12 +261,11 @@ export const runOAuthLeg = async ({
   second,
   workspace,
 }: OAuthLeg) => {
-  // The owner used the other workspace last (the picker preselects it): the grant still goes
-  // where they pick.
   await api(owner).workspace.get({ workspace: second.slug });
   const approver = { person: owner, workspace: workspace.slug };
 
   const client = memoryOAuthClient();
+
   const sign = (pick: Scope) => (url: URL) =>
     authorizeInBrowser(browser, owner, url, { pick, workspaceName: workspace.name });
 
@@ -293,12 +306,14 @@ export const runOAuthLeg = async ({
     "with a fresh proof of its key, it works",
   );
   assert.deepEqual(await app.toolNames(), toolSet("admin"), "every tool an owner's admin reaches");
+
   const minted = keyTokenOf.parse(
     await callApproved(approver, app, "api_keys_create", {
       name: "Minted by the e2e app",
       scope: "read",
     }),
   );
+
   const child = await connectAgent(origin, "key minted by the app", { bearer: minted.token });
   await callOk(child, "records_list", { limit: 1, object: "companies" });
   await child.close();
@@ -306,11 +321,13 @@ export const runOAuthLeg = async ({
 
   console.log("  a member can't allow admin; the provider's consent API is gone");
   await memberConsentIsRefused(member, client.clientId(), workspace.slug);
+
   const updateConsent = await browserFetch(owner, "/api/auth/oauth2/update-consent", {
     body: JSON.stringify({ id: "any", update: { scopes: ["admin"] } }),
     headers: { "content-type": "application/json" },
     method: "POST",
   });
+
   assert.equal(updateConsent.status, 404, "/oauth2/update-consent is disabled");
 
   console.log("  the owner's key lists and disconnects the app");

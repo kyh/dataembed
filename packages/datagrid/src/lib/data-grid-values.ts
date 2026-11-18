@@ -16,13 +16,7 @@ import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-
 
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/u;
 const TIME_OF_DAY_PATTERN = /^(?<hours>\d{2}):(?<minutes>\d{2})(?::\d{2}(?:\.\d+)?)?$/u;
-/** What a field can't hold bare: a tab or a line break would end it, a leading quote would open one. */
 const NEEDS_QUOTES_PATTERN = /^"|[\t\n\r]/u;
-/**
- * A field that opens with a quote, at the text's start or after a tab or line break. `quoted` when
- * the quote that closes it ends the field (a tab, a line break or the text's end follows): any
- * other is a cell's own text, up to the next tab or line break.
- */
 const QUOTE_LED_FIELD_PATTERN = /(?<=^|[\t\n])"(?:(?<quoted>(?:[^"]|"")*"(?=[\t\n]|$))|[^\t\n]*)/gu;
 
 const TRUTHY_BOOLEANS = new Set(["true", "1", "yes", "checked"]);
@@ -36,53 +30,58 @@ const isNumberValue = (value: CellValue): value is number => typeof value === "n
 
 const isBooleanValue = (value: CellValue): value is boolean => typeof value === "boolean";
 
-export const toJsonValue = (value: CellValue): JsonValue => value ?? null;
+export const toJsonValue = (value: CellValue) => value ?? null;
 
-export const getTextCellValue = (value: CellValue): string => {
+export const getTextCellValue = (value: CellValue) => {
   if (value === null || value === undefined) {
     return "";
   }
+
   if (isTextValue(value)) {
     return value;
   }
+
   if (isNumberValue(value) || isBooleanValue(value)) {
     return String(value);
   }
+
   return JSON.stringify(value);
 };
 
 /** A number cell's value: a number, or the decimal text of one a double would change. */
 export type NumberCellValue = number | `${number}`;
 
-export const getNumberCellValue = (value: CellValue): NumberCellValue | null => {
+export const getNumberCellValue = (value: CellValue) => {
   if (isNumberValue(value)) {
     return Number.isFinite(value) ? value : null;
   }
+
   const text = isTextValue(value) ? value.trim() : "";
+
   if (!isDecimalText(text)) {
     return null;
   }
+
   const parsed = Number(text);
+
   return isSameDecimal(text, String(parsed)) ? parsed : text;
 };
 
 /** Whether `next` leaves a cell as it is: in a number cell, a number however it reads back. */
-export const getIsSameCellValue = (
-  current: CellValue,
-  next: CellValue,
-  variant?: CellVariant,
-): boolean => {
+export const getIsSameCellValue = (current: CellValue, next: CellValue, variant?: CellVariant) => {
   if (sameJson(toJsonValue(current), toJsonValue(next))) {
     return true;
   }
+
   if (variant !== "number") {
     return false;
   }
+
   const [a, b] = [getNumberCellValue(current), getNumberCellValue(next)];
+
   return a !== null && b !== null && isSameDecimal(String(a), String(b));
 };
 
-/** Steps this close to a whole number count as whole (`0.3 / 0.1` is `2.9999999999999996`). */
 const STEP_TOLERANCE = 1e-9;
 
 /**
@@ -94,40 +93,49 @@ const STEP_TOLERANCE = 1e-9;
 export const parseNumberCellText = (
   text: string,
   { max, min, step }: { max?: number; min?: number; step?: number } = {},
-): NumberCellValue | null => {
+) => {
   const value = getNumberCellValue(text);
+
   if (value === null || (max === undefined && min === undefined && step === undefined)) {
     return value;
   }
+
   if (!isNumberValue(value)) {
     return null;
   }
+
   if ((min !== undefined && value < min) || (max !== undefined && value > max)) {
     return null;
   }
+
   if (step !== undefined && step > 0) {
     const steps = (value - (min ?? 0)) / step;
+
     if (Math.abs(steps - Math.round(steps)) > STEP_TOLERANCE) {
       return null;
     }
   }
+
   return value;
 };
 
-export const getBooleanCellValue = (value: CellValue): boolean => {
+export const getBooleanCellValue = (value: CellValue) => {
   if (isBooleanValue(value)) {
     return value;
   }
+
   if (isTextValue(value)) {
     return TRUTHY_BOOLEANS.has(value.toLowerCase());
   }
+
   return value === 1;
 };
 
-export const getOptionCellValue = (value: CellValue): string | null => {
+export const getOptionCellValue = (value: CellValue) => {
   if (isTextValue(value)) {
     return value === "" ? null : value;
   }
+
   return isNumberValue(value) ? String(value) : null;
 };
 
@@ -140,36 +148,40 @@ const optionIndexes = new WeakMap<
  * A select column's options by value. Built once per options array (column-level and stable in
  * `columnDef.meta`), so every cell of the column shares it.
  */
-export const getOptionIndex = (
-  options: readonly CellSelectOption[],
-): ReadonlyMap<string, CellSelectOption> => {
+export const getOptionIndex = (options: readonly CellSelectOption[]) => {
   const cached = optionIndexes.get(options);
+
   if (cached) {
     return cached;
   }
+
   const index = new Map(options.map((option) => [option.value, option]));
   optionIndexes.set(options, index);
+
   return index;
 };
 
-export const getOptionsCellValue = (value: CellValue): string[] =>
+export const getOptionsCellValue = (value: CellValue) =>
   isJsonArray(value)
     ? value.flatMap((item) => {
         if (isTextValue(item)) {
           return [item];
         }
+
         return isNumberValue(item) ? [String(item)] : [];
       })
     : [];
 
-export const getEmptyCellValue = (variant?: CellVariant): JsonValue => {
+export const getEmptyCellValue = (variant?: CellVariant) => {
   switch (variant) {
     case "checkbox": {
-      return false;
+      return false satisfies JsonValue;
     }
+
     case "multi-select": {
-      return [];
+      return [] satisfies JsonValue;
     }
+
     case "date":
     case "long-text":
     case "number":
@@ -179,29 +191,29 @@ export const getEmptyCellValue = (variant?: CellVariant): JsonValue => {
     case undefined: {
       return null;
     }
+
     default: {
       return variant satisfies never;
     }
   }
 };
 
-/** How far a percent moves a number's point. */
 const PERCENT_POINT = 2;
 
-/** Formatters by locale and options: building one costs far more than formatting with it. */
 const numberFormats = new Map<string, Intl.NumberFormat>();
 
 const numberFormat = (locale: string | undefined, options: Intl.NumberFormatOptions) => {
   const key = JSON.stringify([locale, options]);
   let format = numberFormats.get(key);
+
   if (!format) {
     format = new Intl.NumberFormat(locale, options);
     numberFormats.set(key, format);
   }
+
   return format;
 };
 
-/** `digits` as `options` group them, in the locale's numerals: at any length, through `BigInt`. */
 const writtenDigits = (
   digits: string,
   locale: string | undefined,
@@ -225,36 +237,42 @@ export const formatNumberCellValue = (
   value: NumberCellValue | null,
   formatOptions: Intl.NumberFormatOptions = {},
   locale?: string,
-): string => {
+) => {
   if (value === null) {
     return "";
   }
+
   const text = String(value);
   const decimal = parseDecimal(text);
+
   if (decimal === null) {
     return text;
   }
+
   const { minimumFractionDigits = 0, style } = numberFormat(
     locale,
     formatOptions,
   ).resolvedOptions();
+
   const percent = style === "percent";
   const { digits, negative } = decimal;
   const point = decimal.point + (percent ? PERCENT_POINT : 0);
   const split = Math.max(point, 0);
   const whole = digits.slice(0, split).padEnd(point, "0");
+
   const fraction = `${"0".repeat(split - point)}${digits.slice(split)}`.padEnd(
     minimumFractionDigits,
     "0",
   );
+
   const plain: Intl.NumberFormatOptions = { ...formatOptions, style: "decimal" };
-  // A locale can group money unlike plain numbers (de-AT), and a percent scales what it's given.
   const wholeDigits = writtenDigits(whole, locale, percent ? plain : formatOptions);
-  // The leading 1 carries the fraction's leading zeros through `BigInt`.
+
   const [, ...fractionDigits] = writtenDigits(`1${fraction}`, locale, {
     ...plain,
     useGrouping: false,
   });
+
   return numberFormat(locale, {
     ...formatOptions,
     maximumFractionDigits: 1,
@@ -266,12 +284,15 @@ export const formatNumberCellValue = (
         case "integer": {
           return wholeDigits;
         }
+
         case "fraction": {
           return fractionDigits.join("");
         }
+
         case "decimal": {
           return fraction === "" ? "" : part.value;
         }
+
         default: {
           return part.value;
         }
@@ -281,10 +302,11 @@ export const formatNumberCellValue = (
 };
 
 /** A local calendar day as `YYYY-MM-DD`, the year in 4 digits as `parseLocalDate` reads it. */
-export const formatDateToString = (date: Date): string => {
+export const formatDateToString = (date: Date) => {
   const year = String(date.getFullYear()).padStart(4, "0");
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
+
   return `${year}-${month}-${day}`;
 };
 
@@ -292,32 +314,35 @@ export const formatDateToString = (date: Date): string => {
  * Reads a cell value as a local calendar date. `YYYY-MM-DD` is taken literally (no time zone
  * shift); ISO timestamps are converted to the viewer's local date.
  */
-export const parseLocalDate = (value: CellValue): Date | null => {
+export const parseLocalDate = (value: CellValue) => {
   if (!isTextValue(value) || value === "") {
     return null;
   }
+
   if (isCalendarDate(value)) {
     const [year = 0, month = 1, day = 1] = value.split("-").map(Number);
-    // Not `new Date(year, …)`: it reads years 0–99 as 19xx.
     const date = new Date(0);
     date.setFullYear(year, month - 1, day);
     date.setHours(0, 0, 0, 0);
+
     return date;
   }
+
   if (!ISO_TIMESTAMP_PATTERN.test(value)) {
     return null;
   }
+
   const date = new Date(value);
+
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
-/** Numeric dates with a 4-digit year in the viewer's locale: "10/25/2026" in en-US. */
 const DATE_FORMAT: Intl.DateTimeFormatOptions = {
   day: "numeric",
   month: "numeric",
   year: "numeric",
 };
-/** `DATE_FORMAT` plus the time of day: "10/25/2026, 8:44 AM" in en-US. */
+
 const DATE_TIME_FORMAT: Intl.DateTimeFormatOptions = {
   day: "numeric",
   hour: "numeric",
@@ -325,8 +350,7 @@ const DATE_TIME_FORMAT: Intl.DateTimeFormatOptions = {
   month: "numeric",
   year: "numeric",
 };
-// Built on first use, so a server render never resolves a viewer locale, then kept: an options
-// object passed to toLocaleString builds a new formatter on every call, and every date cell calls.
+
 let dateFormat: Intl.DateTimeFormat | undefined;
 let dateTimeFormat: Intl.DateTimeFormat | undefined;
 
@@ -335,24 +359,28 @@ let dateTimeFormat: Intl.DateTimeFormat | undefined;
  * ISO instant shows the viewer's local date and time; a bare `YYYY-MM-DD` (which has no time)
  * shows just the date either way. Years always have 4 digits.
  */
-export const formatDateForDisplay = (
-  value: CellValue,
-  options?: { withTime?: boolean },
-): string => {
+export const formatDateForDisplay = (value: CellValue, options?: { withTime?: boolean }) => {
   const date = parseLocalDate(value);
+
   if (!date) {
     return isTextValue(value) ? value : "";
   }
+
   const isDay = isTextValue(value) && isCalendarDate(value);
+
   if (options?.withTime && !isDay) {
     dateTimeFormat ??= new Intl.DateTimeFormat(undefined, DATE_TIME_FORMAT);
+
     return dateTimeFormat.format(date);
   }
+
   dateFormat ??= new Intl.DateTimeFormat(undefined, DATE_FORMAT);
+
   return dateFormat.format(date);
 };
 
 const PINNED_DATE_FORMAT = new Intl.DateTimeFormat("en-US", { timeZone: "UTC" });
+
 const PINNED_DATE_TIME_FORMAT = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
   timeStyle: "short",
@@ -365,23 +393,26 @@ const PINNED_DATE_TIME_FORMAT = new Intl.DateTimeFormat("en-US", {
  * expiry, or what the server shows until the viewer's local date replaces it); record values use
  * `formatDateForDisplay`.
  */
-export const formatPinnedDate = (value: Date | string | number): string =>
+export const formatPinnedDate = (value: Date | string | number) =>
   PINNED_DATE_FORMAT.format(new Date(value));
 
 /** A date and time pinned like `formatPinnedDate`, naming its zone: "Oct 25, 2026, 3:04 PM UTC". */
-export const formatPinnedDateTime = (value: Date | string | number): string =>
+export const formatPinnedDateTime = (value: Date | string | number) =>
   `${PINNED_DATE_TIME_FORMAT.format(new Date(value))} UTC`;
 
 /** A date's local time of day as a time input's value (`HH:mm`). */
-export const formatTimeOfDay = (date: Date): string =>
+export const formatTimeOfDay = (date: Date) =>
   `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 
-const parseTimeOfDay = (time: string): { hours: number; minutes: number } | null => {
+const parseTimeOfDay = (time: string) => {
   const parts = TIME_OF_DAY_PATTERN.exec(time)?.groups;
+
   if (!parts) {
     return null;
   }
+
   const [hours, minutes] = [Number(parts.hours), Number(parts.minutes)];
+
   return hours < 24 && minutes < 60 ? { hours, minutes } : null;
 };
 
@@ -405,15 +436,17 @@ export const getTimestampDraft = ({
   initialTime: string;
   now: Date;
   time: string;
-}): string | null => {
+}) => {
   const target = day ?? (time === initialTime ? null : (current ?? now));
+
   if (!target) {
     return null;
   }
+
   const typed = parseTimeOfDay(time);
   const keepsTime = current !== null && (typed === null || time === formatTimeOfDay(current));
-  // Not `new Date(year, …)`: it reads years 0–99 as 19xx.
   const next = new Date(target);
+
   if (keepsTime) {
     next.setHours(
       current.getHours(),
@@ -424,15 +457,17 @@ export const getTimestampDraft = ({
   } else {
     next.setHours(typed?.hours ?? 0, typed?.minutes ?? 0, 0, 0);
   }
+
   return next.getTime() === current?.getTime() ? null : next.toISOString();
 };
 
 /** Cell text for the clipboard. Multi-select values copy as JSON so they paste back intact. */
-export const serializeCellValue = (value: CellValue, variant: CellVariant | undefined): string => {
+export const serializeCellValue = (value: CellValue, variant: CellVariant | undefined) => {
   switch (variant) {
     case "multi-select": {
       return isJsonArray(value) && value.length > 0 ? JSON.stringify(value) : "";
     }
+
     case "checkbox":
     case "date":
     case "long-text":
@@ -443,6 +478,7 @@ export const serializeCellValue = (value: CellValue, variant: CellVariant | unde
     case undefined: {
       return getTextCellValue(value);
     }
+
     default: {
       return variant satisfies never;
     }
@@ -459,10 +495,11 @@ const quoteTsvField = (field: string) => `"${field.replaceAll('"', '""')}"`;
  * ending before it would read as the end of the text. `parseTsv` reads the fields back, a CRLF
  * inside one as LF.
  */
-export const formatTsv = (rows: string[][]): string =>
+export const formatTsv = (rows: string[][]) =>
   rows
     .map((row, index) => {
       const blankLastRow = index > 0 && index === rows.length - 1 && row.length === 1;
+
       return row
         .map((field) =>
           NEEDS_QUOTES_PATTERN.test(field) || (blankLastRow && field === "")
@@ -473,8 +510,9 @@ export const formatTsv = (rows: string[][]): string =>
     })
     .join("\n");
 
-const matchSelectOption = (text: string, options: CellSelectOption[]): string | undefined => {
+const matchSelectOption = (text: string, options: CellSelectOption[]) => {
   const lower = text.toLowerCase();
+
   return options.find(
     (option) =>
       option.value === text ||
@@ -483,81 +521,91 @@ const matchSelectOption = (text: string, options: CellSelectOption[]): string | 
   )?.value;
 };
 
-const parseMultiSelectText = (text: string): string[] => {
+const parseMultiSelectText = (text: string) => {
   const parsed = text.startsWith("[") ? jsonFromText(text) : undefined;
+
   if (isJsonArray(parsed)) {
     return getOptionsCellValue(parsed);
   }
+
   return text === "" ? [] : text.split(",").map((item) => item.trim());
 };
 
-/** Text pasted into a text cell, with values copied from typed cells made readable. */
-const parseTextValue = (text: string): string => {
+const parseTextValue = (text: string) => {
   const parsed = text.startsWith("[") ? jsonFromText(text) : undefined;
+
   if (isJsonArray(parsed) && parsed.every(isTextValue)) {
     return parsed.join(", ");
   }
+
   return text;
 };
 
 type PastedValue = { value: JsonValue } | null;
 
-const parsePastedNumber = (
-  text: string,
-  cellOpts: Extract<CellOpts, { variant: "number" }>,
-): PastedValue => {
+const parsePastedNumber = (text: string, cellOpts: Extract<CellOpts, { variant: "number" }>) => {
   if (text === "") {
     return { value: null };
   }
+
   const parsed = parseNumberCellText(text, cellOpts);
+
   return parsed === null ? null : { value: parsed };
 };
 
-const parsePastedBoolean = (text: string): PastedValue => {
+const parsePastedBoolean = (text: string) => {
   if (text === "") {
-    return { value: false };
+    return { value: false } satisfies PastedValue;
   }
+
   const lower = text.toLowerCase();
+
   return VALID_BOOLEANS.has(lower) ? { value: TRUTHY_BOOLEANS.has(lower) } : null;
 };
 
-/**
- * A pasted date. Calendar dates write `YYYY-MM-DD`; with `withTime` the value is a full ISO
- * instant, and a bare `YYYY-MM-DD` means local midnight that day.
- */
-const parsePastedDate = (text: string, withTime: boolean | undefined): PastedValue => {
+const parsePastedDate = (text: string, withTime: boolean | undefined) => {
   if (text === "") {
     return { value: null };
   }
+
   const date = parseLocalDate(text) ?? new Date(text);
+
   if (Number.isNaN(date.getTime())) {
     return null;
   }
+
   return { value: withTime ? date.toISOString() : formatDateToString(date) };
 };
 
-const parsePastedOption = (text: string, options: CellSelectOption[]): PastedValue => {
+const parsePastedOption = (text: string, options: CellSelectOption[]) => {
   if (text === "") {
     return { value: null };
   }
+
   const matched = matchSelectOption(text, options);
+
   return matched === undefined ? null : { value: matched };
 };
 
-const parsePastedOptions = (text: string, options: CellSelectOption[]): PastedValue => {
+const parsePastedOptions = (text: string, options: CellSelectOption[]) => {
   const values = parseMultiSelectText(text);
+
   const matched = values.flatMap((item) => {
     const option = matchSelectOption(item, options);
+
     return option === undefined ? [] : [option];
   });
+
   return values.length > 0 && matched.length === 0 ? null : { value: matched };
 };
 
-const parsePastedUrl = (text: string): PastedValue => {
+const parsePastedUrl = (text: string) => {
   if (text === "") {
     return { value: null };
   }
+
   const trimmed = text.trim();
+
   return isUrlOrDomain(trimmed) && webLink(trimmed)?.kind === "link" ? { value: text } : null;
 };
 
@@ -565,47 +613,51 @@ const parsePastedUrl = (text: string): PastedValue => {
  * Parses clipboard text for a core cell variant. Returns `null` when the text is not a valid
  * value for the cell (the paste skips it), otherwise the value to write.
  */
-export const parsePastedCellValue = (text: string, cellOpts?: CellOpts): PastedValue => {
+export const parsePastedCellValue = (text: string, cellOpts?: CellOpts) => {
   switch (cellOpts?.variant) {
     case "number": {
       return parsePastedNumber(text, cellOpts);
     }
+
     case "checkbox": {
       return parsePastedBoolean(text);
     }
+
     case "date": {
       return parsePastedDate(text, cellOpts.withTime);
     }
+
     case "select": {
       return parsePastedOption(text, cellOpts.options);
     }
+
     case "multi-select": {
       return parsePastedOptions(text, cellOpts.options);
     }
+
     case "url": {
       return parsePastedUrl(text);
     }
+
     case "long-text":
     case "short-text":
     case undefined: {
       return { value: text === "" ? null : parseTextValue(text) };
     }
+
     default: {
       return cellOpts satisfies never;
     }
   }
 };
 
-const countTabs = (line: string): number => line.split("\t").length - 1;
+const countTabs = (line: string) => line.split("\t").length - 1;
 
-/**
- * Quotes each quote-led field that is a cell's own text, so every field that opens with a quote
- * is a quoted one. `quoted` says whether the text had a quoted field to begin with.
- */
 const quoteLedFieldsQuoted = (text: string) => {
   let quoted = false;
   let read = 0;
   let result = "";
+
   for (const match of text.matchAll(QUOTE_LED_FIELD_PATTERN)) {
     const [field] = match;
     const isQuoted = match.groups?.quoted !== undefined;
@@ -613,6 +665,7 @@ const quoteLedFieldsQuoted = (text: string) => {
     result += text.slice(read, match.index) + (isQuoted ? field : quoteTsvField(field));
     read = match.index + field.length;
   }
+
   return { quoted, text: result + text.slice(read) };
 };
 
@@ -623,17 +676,17 @@ const quoteLedFieldsQuoted = (text: string) => {
  * re-joined when a line has fewer tabs than the widest row, and lines that never add up to a full
  * row are dropped. Text with no tab at all is one column, each line a cell, a blank one too.
  */
-export const parseTsv = (clipboardText: string): string[][] => {
+export const parseTsv = (clipboardText: string) => {
   if (clipboardText === "") {
-    return [];
+    return [] satisfies string[][];
   }
-  // A row ends in LF or CRLF, and a clipboard may hand back either for the other. The text's
-  // last line ending ends its last row: it opens no blank one.
+
   const text = clipboardText.replaceAll("\r\n", "\n").replace(/\n$/u, "");
   const fields = quoteLedFieldsQuoted(text);
+
   if (fields.quoted) {
-    // The line ending is given: papaparse would guess it by pairing quotes, a cell's own included.
     const parsed = Papa.parse<string[]>(fields.text, { delimiter: "\t", newline: "\n" });
+
     if (parsed.errors.length === 0) {
       return parsed.data;
     }
@@ -641,6 +694,7 @@ export const parseTsv = (clipboardText: string): string[][] => {
 
   const lines = text.split("\n");
   const expectedTabCount = Math.max(0, ...lines.map(countTabs));
+
   if (expectedTabCount === 0) {
     return lines.map((line) => [line]);
   }
@@ -651,14 +705,17 @@ export const parseTsv = (clipboardText: string): string[][] => {
 
   for (const line of lines) {
     const tabCount = countTabs(line);
+
     if (tabCount === expectedTabCount) {
       buffer = "";
       bufferTabCount = 0;
       rows.push(line.split("\t"));
       continue;
     }
+
     buffer = buffer ? `${buffer}\n${line}` : line;
     bufferTabCount += tabCount;
+
     if (bufferTabCount === expectedTabCount) {
       rows.push(buffer.split("\t"));
       buffer = "";

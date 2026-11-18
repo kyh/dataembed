@@ -16,8 +16,9 @@ interface SectionSpec {
   title: string;
 }
 
-export const section = (id: string, spec: SectionSpec): LayoutContributionInfo => {
+export const section = (id: string, spec: SectionSpec) => {
   const [pluginId = ""] = id.split("/");
+
   return {
     default: { order: spec.order ?? UNPLACED_ORDER, placed: spec.order !== null, slot: spec.slot },
     description: null,
@@ -30,7 +31,7 @@ export const section = (id: string, spec: SectionSpec): LayoutContributionInfo =
     rank: spec.rank ?? 2,
     state: spec.state ?? "available",
     title: spec.title,
-  };
+  } satisfies LayoutContributionInfo;
 };
 
 export const FIELDS = "core-record/fields";
@@ -64,7 +65,9 @@ export const parseOptions: OptionsParser = (id, options) => {
   if (id !== FIELDS) {
     return { ok: true, options: {} };
   }
+
   const parsed = fieldsOptions.safeParse(options ?? {});
+
   return parsed.success
     ? { ok: true, options: parsed.data }
     : { message: "attributes is a list of field ids", ok: false };
@@ -73,7 +76,7 @@ export const parseOptions: OptionsParser = (id, options) => {
 /** For tests of placement only: options pass through unchecked. */
 export const keepOptions: OptionsParser = (_id, options) => ({ ok: true, options: options ?? {} });
 
-export const doc = (partial: Partial<LayoutDoc> = {}): LayoutDoc => ({
+export const doc = (partial: Partial<LayoutDoc> = {}) => ({
   items: partial.items ?? {},
   order: partial.order ?? {},
 });

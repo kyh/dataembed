@@ -38,11 +38,13 @@ const RemoveButton = ({
   workspaceName: string;
 }) => {
   const workspace = useWorkspaceSlug();
+
   const remove = useMutation(
     orpc.workspace.removeMember.mutationOptions({
       onSettled: (_answer, error) => focusHeadingOnRefusal(headingRef, error),
     }),
   );
+
   const confirmRemove = () =>
     alertDialog.open(`Remove ${member.name} from ${workspaceName}?`, {
       action: {
@@ -55,9 +57,9 @@ const RemoveButton = ({
       },
       description:
         "They lose access at once, and API keys they made and apps they connected stop working. Records they changed keep their changes. You can invite them again later.",
-      // Their row goes once removed, and so does this button if the viewer may no longer remove.
       finalFocus: headingRef,
     });
+
   return (
     <Button
       type="button"
@@ -84,9 +86,11 @@ const MemberRole = ({
   if (member.changeRole.allowed) {
     return <RoleSelect headingRef={headingRef} member={member} roles={member.changeRole.roles} />;
   }
+
   if (!manages) {
     return ROLE_LABELS[member.role];
   }
+
   return (
     <span className="inline-flex items-center gap-1">
       {ROLE_LABELS[member.role]}
@@ -112,7 +116,6 @@ const MemberRow = ({
   workspaceName,
 }: {
   headingRef: HeadingRef;
-  /** The viewer is an owner or admin: rows get actions, and a role they can't change says why. */
   manages: boolean;
   member: WorkspaceMember;
   workspaceName: string;
@@ -147,6 +150,7 @@ const MEMBER_COLUMNS = [
   { label: "Role" },
   { label: "Joined" },
 ];
+
 const ACTIONS_COLUMN = { label: "Actions", srOnly: true };
 
 const MembersTable = ({
@@ -159,6 +163,7 @@ const MembersTable = ({
   workspaceName: string;
 }) => {
   const manages = mayCall(["workspace", "invite"], team.viewerRole);
+
   return (
     <SettingsTable columns={manages ? [...MEMBER_COLUMNS, ACTIONS_COLUMN] : MEMBER_COLUMNS}>
       {team.members.map((member) => (
@@ -180,12 +185,15 @@ const MembersTable = ({
  */
 export const MembersView = () => {
   const slug = useWorkspaceSlug();
+
   const { workspace } = useSuspenseQuery(
     orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
   ).data;
+
   const team = useSuspenseQuery(
     orpc.workspace.members.queryOptions({ input: { workspace: slug } }),
   ).data;
+
   const [inviting, setInviting] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const manages = mayCall(["workspace", "invite"], team.viewerRole);

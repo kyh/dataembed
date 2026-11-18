@@ -14,9 +14,11 @@ import type { PluginNeedingSetup } from "./plugins-needing-setup";
 /** "Not ready" for the plugins `pluginsNeedingSetup` picked, with why, and where to fix each. */
 export const PluginSetupNotice = ({ plugins }: { plugins: PluginNeedingSetup[] }) => {
   const workspace = useWorkspaceSlug();
+
   if (plugins.length === 0) {
     return null;
   }
+
   return (
     <Popover>
       <PopoverTrigger

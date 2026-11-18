@@ -31,15 +31,16 @@ const DRIFTED = "00000000-0000-4000-8000-000000000006";
 const PRIORITY = "00000000-0000-4000-8000-000000000007";
 const META = "00000000-0000-4000-8000-000000000008";
 
-const column = (id: string, type: string, extra: Partial<ViewAttribute> = {}): ViewAttribute => ({
-  config: {},
-  drift: "ok",
-  id,
-  label: id,
-  slug: id,
-  type,
-  ...extra,
-});
+const column = (id: string, type: string, extra: Partial<ViewAttribute> = {}) =>
+  ({
+    config: {},
+    drift: "ok",
+    id,
+    label: id,
+    slug: id,
+    type,
+    ...extra,
+  }) satisfies ViewAttribute;
 
 const attributes: ViewAttribute[] = [
   column(NAME, "text"),
@@ -58,14 +59,15 @@ const attributes: ViewAttribute[] = [
   column(META, "json"),
 ];
 
-/** Plugin types filter as text. */
 const VARIANTS = new Map<string, FilterVariant>([
   ["number", "number"],
   ["select", "select"],
   ["text", "text"],
 ]);
-const variantOf = (attribute: ViewAttribute): FilterVariant =>
-  VARIANTS.get(attribute.type) ?? "text";
+
+const variantOf = (attribute: ViewAttribute) =>
+  (VARIANTS.get(attribute.type) ?? "text") satisfies FilterVariant;
+
 const isSortable = (attribute: ViewAttribute) => attribute.type !== "json";
 
 const BOARD: ViewTypeSpec = {
@@ -76,12 +78,13 @@ const BOARD: ViewTypeSpec = {
     }),
   ),
 };
+
 const viewTypeOf = (type: string) => (type === "kanban/board" ? BOARD : undefined);
 
 const sanitize = (config: ViewConfig, kept: readonly ViewAttribute[] = attributes) =>
   sanitizeViewConfig(config, kept, { filterVariantOf: variantOf, isSortable, viewTypeOf });
 
-const config = (parts: Partial<ViewConfig>): ViewConfig => ({ ...emptyViewConfig(), ...parts });
+const config = (parts: Partial<ViewConfig>) => ({ ...emptyViewConfig(), ...parts });
 
 describe("sanitizeViewConfig", () => {
   it("drops every reference to a deleted attribute: its column, conditions and sorts", () => {
@@ -105,6 +108,7 @@ describe("sanitizeViewConfig", () => {
         ],
       }),
     );
+
     assert.deepEqual(sanitized, {
       columns: [{ attributeId: NAME, hidden: false }],
       filter: {
@@ -122,23 +126,19 @@ describe("sanitizeViewConfig", () => {
       config({
         filter: {
           conditions: [
-            // A text operator on what is now a number.
             { attributeId: SCORE, operator: "iLike", value: "x" },
-            // A number filter whose value isn't one.
             { attributeId: SCORE, operator: "gt", value: "lots" },
             { attributeId: SCORE, operator: "gt", value: "10" },
-            // "lost" was removed from the options; the list keeps the rest.
             { attributeId: STAGE, operator: "inArray", value: ["won", "lost"] },
             { attributeId: STAGE, operator: "eq", value: "lost" },
-            // A column the source table no longer has.
             { attributeId: DRIFTED, operator: "iLike", value: "x" },
-            // A plugin type filters as its variant.
             { attributeId: NOTE, operator: "iLike", value: "x" },
           ],
           join: "and",
         },
       }),
     );
+
     assert.deepEqual(filter.conditions, [
       { attributeId: SCORE, operator: "gt", value: "10" },
       { attributeId: STAGE, operator: "inArray", value: ["won"] },
@@ -151,6 +151,7 @@ describe("sanitizeViewConfig", () => {
       { attributeId: SCORE, operator: "gt" as const, value: "" },
       { attributeId: STAGE, operator: "inArray" as const, value: [] },
     ];
+
     assert.deepEqual(
       sanitize(config({ filter: { conditions: unfinished, join: "and" } })).filter.conditions,
       unfinished,
@@ -167,6 +168,7 @@ describe("sanitizeViewConfig", () => {
         ],
       }),
     );
+
     assert.deepEqual(sorts, [{ attributeId: SCORE, direction: "desc" }]);
   });
 
@@ -182,6 +184,7 @@ describe("sanitizeViewConfig", () => {
         viewTypeOf,
       },
     );
+
     assert.deepEqual(filter.conditions, []);
   });
 
@@ -189,10 +192,10 @@ describe("sanitizeViewConfig", () => {
     const stored = config({
       options: { "kanban/board": { groupBy: STAGE, hideEmptyGroups: true, shown: [NAME, GONE] } },
     });
+
     assert.deepEqual(sanitize(stored).options, {
       "kanban/board": { groupBy: STAGE, hideEmptyGroups: true, shown: [NAME] },
     });
-    // Stage deleted: the board has no group-by field left; the rest of its options stay.
     const withoutStage = attributes.filter((attribute) => attribute.id !== STAGE);
     assert.deepEqual(sanitize(stored, withoutStage).options, {
       "kanban/board": { hideEmptyGroups: true, shown: [NAME] },
@@ -214,13 +217,13 @@ describe("sanitizeViewConfig", () => {
       options: { "kanban/board": { groupBy: STAGE, shown: [NAME] } },
       sorts: [{ attributeId: SCORE, direction: "desc" }],
     });
+
     const kept = sanitize(stored);
     assert.equal(kept.columns, stored.columns);
     assert.equal(kept.filter, stored.filter);
     assert.equal(kept.options, stored.options);
     assert.equal(kept.sorts, stored.sorts);
 
-    // A condition cut down to its live options is a new filter, though no condition dropped.
     const trimmed = sanitize(
       config({
         ...stored,
@@ -230,6 +233,7 @@ describe("sanitizeViewConfig", () => {
         },
       }),
     );
+
     assert.deepEqual(trimmed.filter.conditions, stored.filter.conditions);
     assert.equal(trimmed.columns, stored.columns);
   });
@@ -316,7 +320,7 @@ describe("changes for one person and for everyone", () => {
 describe("hasLiveColumn", () => {
   it("takes live columns, not a column gone from its table", () => {
     assert.deepEqual(
-      attributes.filter(hasLiveColumn).map((attribute) => attribute.id),
+      attributes.flatMap((attribute) => (hasLiveColumn(attribute) ? [attribute.id] : [])),
       [NAME, STAGE, SCORE, NOTE, PRIORITY, META],
     );
   });

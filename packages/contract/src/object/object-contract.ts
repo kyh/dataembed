@@ -82,7 +82,6 @@ export const objectContract = {
       access({
         callers: "agents",
         idempotent: true,
-        // A key ends the no_key refusal of every write (`writeAccess`), which hides its actions.
         invalidates: [...SCHEMA_READS, "plugins.listActions"],
         irreversible: true,
         kind: "write",
@@ -119,7 +118,6 @@ export const objectContract = {
       access({
         callers: "agents",
         idempotent: true,
-        // The activity names records by their object's label.
         invalidates: [...SCHEMA_READS, "activity"],
         kind: "write",
         scope: "write",
@@ -141,9 +139,6 @@ export const attributeContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
-        // Not record lists: an open grid may filter or sort by the field until the schema read
-        // again drops it from the grid's query, and its list, read before that, would be refused.
-        // Their rows only keep a value no column shows.
         invalidates: ["objects", "records.get", "records.related", "layouts"],
         irreversible: true,
         kind: "write",

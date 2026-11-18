@@ -22,11 +22,11 @@ import {
 const texts = (rows: { text: string }[][], column: number) =>
   rows.map((row) => row[column]?.text ?? "");
 
-/** A placeholder as the docs' processed Markdown carries it (fumadocs' `mdxAsPlaceholder`). */
 const placeholder = (name: string, attributes: Record<string, string> = {}) =>
   `\0${JSON.stringify({ attributes, children: "", name })}\0`;
 
 const DOCS = new URL("../../../content/docs/", import.meta.url);
+
 const docsPages = readdirSync(DOCS)
   .filter((file) => file.endsWith(".mdx"))
   .map((file) => ({ file, source: readFileSync(new URL(file, DOCS), "utf-8") }));
@@ -34,16 +34,18 @@ const docsPages = readdirSync(DOCS)
 const COMPONENT = /<(?<name>[A-Z]\w*)\b(?<attributes>[^>]*?)\/>/gu;
 const ATTRIBUTE = /(?<key>\w+)="(?<value>[^"]*)"/gu;
 
-/** Every catalog component a docs page uses, with its attributes. */
 const usages = docsPages.flatMap(({ file, source }) =>
   [...source.matchAll(COMPONENT)].flatMap((match) => {
     const name = CATALOG_COMPONENTS.find((known) => known === match.groups?.name);
+
     if (!name) {
       return [];
     }
+
     const attributes = [...(match.groups?.attributes ?? "").matchAll(ATTRIBUTE)].map(
       (pair) => [pair.groups?.key ?? "", pair.groups?.value ?? ""] as const,
     );
+
     return [{ attributes: Object.fromEntries(attributes), file, name }];
   }),
 );
@@ -52,11 +54,13 @@ describe("docs tables from the contract", () => {
   test("the scope table lists every scope once, lowest first, with who grants each", () => {
     const { rows } = scopeTable();
     assert.deepEqual(texts(rows, 0), [...SCOPES]);
+
     for (const scope of SCOPE_INFOS) {
       const row = rows.find((cells) => cells[0]?.text === scope.id);
       assert.equal(row?.[1]?.text, scope.label);
       assert.equal(row?.[2]?.text, scope.description);
     }
+
     assert.deepEqual(texts(rows, 3), ["Any member", "Any member", "Owners and admins"]);
   });
 
@@ -70,11 +74,13 @@ describe("docs tables from the contract", () => {
       order.toSorted((a, b) => a - b),
       "by scope",
     );
+
     for (const tool of tools) {
       const row = table.rows.find((cells) => cells[0]?.text === tool.name);
       assert.equal(row?.[1]?.text, tool.summary);
       assert.equal(row?.[2]?.text, tool.access.scope);
     }
+
     const who = (name: string) => table.rows.find((cells) => cells[0]?.text === name)?.[3]?.text;
     assert.equal(who("records_list"), "Any member");
     assert.equal(who("data_sources_delete"), "Owners and admins");
@@ -104,12 +110,14 @@ describe("docs tables from the contract", () => {
   test("the slot table has every slot once, in catalog order, with what it shows", () => {
     const { rows } = slotsTable();
     assert.deepEqual(texts(rows, 0), [...SLOT_IDS]);
+
     for (const slot of SLOT_IDS) {
       const row = rows.find((cells) => cells[0]?.text === slot);
       assert.equal(row?.[1]?.text, SLOTS[slot].surface);
       assert.equal(row?.[2]?.text, SLOTS[slot].title);
       assert.equal(row?.[3]?.text, SLOTS[slot].description);
     }
+
     const shows = (slot: string) => rows.find((cells) => cells[0]?.text === slot)?.[4]?.text;
     assert.equal(shows("shell.aside"), "Its first shown section");
     assert.equal(shows("record.tabs"), "Every shown section");
@@ -119,11 +127,13 @@ describe("docs tables from the contract", () => {
     const { rows } = uiSpecTable();
     const types = uiNodeSchema.options.map((node) => node.shape.type.value);
     assert.deepEqual(texts(rows, 0), types);
+
     for (const node of uiNodeSchema.options) {
       const row = rows.find((cells) => cells[0]?.text === node.shape.type.value);
       assert.ok(node.description, `${node.shape.type.value} describes itself`);
       assert.equal(row?.[1]?.text, node.description);
     }
+
     const props = (type: string) => rows.find((cells) => cells[0]?.text === type)?.[2]?.text;
     assert.equal(props("stack"), "children, direction?, gap?");
     assert.equal(props("button"), "action, label, variant?");
@@ -135,6 +145,7 @@ describe("docs tables from the contract", () => {
       columns: ["Name", "Note"],
       rows: [[{ code: true, text: "a_tool" }, { text: "one | two\nthree" }]],
     });
+
     assert.equal(
       markdown,
       ["| Name | Note |", "| --- | --- |", "| `a_tool` | one \\| two three |"].join("\n"),
@@ -153,6 +164,7 @@ describe("docs tables from the contract", () => {
         "Outro.",
       ].join("\n\n"),
     );
+
     assert.ok(!markdown.includes("\0"), "no placeholder is left");
     assert.ok(markdown.startsWith("Intro.\n\n| Scope | Shown as | Allows | Granted by |"));
     assert.match(markdown, /\| `admin` \| Admin \| .* \| Owners and admins \|$/mu);
@@ -180,10 +192,12 @@ describe("docs tables from the contract", () => {
       [...new Set(usages.map((usage) => usage.name))].toSorted(),
       [...CATALOG_COMPONENTS].toSorted(),
     );
+
     for (const { attributes, file, name } of usages) {
       const markdown = await renderCatalogPlaceholders(placeholder(name, attributes));
       assert.match(markdown, /^\| /u, `${file}: <${name} ${JSON.stringify(attributes)} />`);
     }
+
     const agents = usages.filter((usage) => usage.file === "agents.mdx");
     assert.deepEqual(
       agents.map((usage) => [usage.name, usage.attributes]),

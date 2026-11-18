@@ -1,4 +1,3 @@
-/** Open pages taking what changes elsewhere: a view and a board. */
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
@@ -19,9 +18,7 @@ const GLOBEX = "Globex pilot";
 const INITECH = "Initech expansion";
 const FOLLOWED: ReadonlySet<string> = new Set([ACME, GLOBEX, INITECH]);
 
-/** Past the 30 s a read stays fresh (`query-client.ts`). */
 const STALE_MS = 31_000;
-/** What a page's save gets to land. */
 const LANDS_MS = 3000;
 
 const boardOptionsOf = z.object({
@@ -38,6 +35,7 @@ const dealsView = async (person: Person, slug: string, type: string) => {
   const deals = await readDeals(person, slug);
   const view = deals.views.find((candidate) => candidate.type === type);
   assert.ok(view, `the sample made a ${type} view of deals`);
+
   return { deals, view };
 };
 
@@ -45,10 +43,10 @@ const storedConfig = async (person: Person, slug: string, id: string) => {
   const { views } = await readDeals(person, slug);
   const view = views.find((candidate) => candidate.id === id);
   assert.ok(view, "the view is still there");
+
   return view.config;
 };
 
-/** A change from outside the page: the copilot's, an agent's, a teammate's. */
 const changeView = (
   person: Person,
   slug: string,
@@ -63,15 +61,16 @@ const savesOf = (page: Page) => {
       saves.push(wireOf.parse(request.postDataJSON()).json);
     }
   });
+
   return saves;
 };
 
-/** The person comes back to the window: what went stale is read again. */
 const windowRefocused = (page: Page) =>
   page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 
 const rowNames = async (page: Page) => {
   const rows = await page.getByRole("row").allInnerTexts();
+
   return rows.flatMap((row) => row.split("\n").find((part) => FOLLOWED.has(part)) ?? []).toSorted();
 };
 
@@ -88,13 +87,18 @@ export const openViewTakesChanges: Check = {
     const { deals, view } = await dealsView(person, slug, "table");
     const name = deals.attributes.find((attribute) => attribute.slug === "name");
     assert.ok(name, "deals have a name");
-    const filterFor = (value: string): FilterGroup => ({
-      conditions: [{ attributeId: name.id, operator: "iLike", value }],
-      join: "and",
-    });
+
+    const filterFor = (value: string) =>
+      ({
+        conditions: [{ attributeId: name.id, operator: "iLike", value }],
+        join: "and",
+      }) satisfies FilterGroup;
+
     const outside = (value: string) =>
       changeView(person, slug, view.id, { config: { filter: filterFor(value) } });
+
     const stored = () => storedConfig(person, slug, view.id);
+
     const saveOf = (rowHeight: string) => ({
       config: { rowHeight },
       object: view.objectId,

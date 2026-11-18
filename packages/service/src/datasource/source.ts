@@ -1,5 +1,3 @@
-// A reader only ever sees column names from our metadata, never user-typed identifiers, and still
-// re-checks each against the binding.
 import type { FilterJoin, FilterOperator, SortDirection } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type {
@@ -54,7 +52,7 @@ export interface SourceFilter {
   join: FilterJoin;
 }
 
-export interface SourceSort {
+interface SourceSort {
   column: string;
   direction: SortDirection;
 }
@@ -93,12 +91,12 @@ export interface AggregateQuery extends CountQuery {
 }
 
 /** A sum a number can't hold exactly stays text, as does a date's least or most. */
-export interface AggregateRow {
+interface AggregateRow {
   keys: AggregateKey[];
   values: AggregateValue[];
 }
 
-export interface AggregateResult {
+interface AggregateResult {
   rows: AggregateRow[];
   truncated: boolean;
 }
@@ -108,7 +106,7 @@ export interface SourceRow {
   values: Record<string, JsonValue>;
 }
 
-export interface KeyCheck {
+interface KeyCheck {
   duplicates: number;
   nulls: number;
 }

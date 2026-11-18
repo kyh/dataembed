@@ -15,7 +15,8 @@ interface LeavingMutation {
  * loads instead of offering a second press. A failure gives it back, and so does Back when the
  * browser restores the page from its back/forward cache, the success still on it.
  */
-export const useLeaving = (mutation: LeavingMutation): boolean => {
+export const useLeaving = (mutation: LeavingMutation) => {
   usePageRestored(mutation.reset);
+
   return mutation.isPending || mutation.isSuccess;
 };

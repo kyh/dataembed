@@ -7,6 +7,7 @@ import { NavLink, useHost, useMayCall } from "@repo/plugin-sdk/app";
 
 export const QueryLink = () => {
   const { slug } = useHost();
+
   return useMayCall(["sql", "query"]) ? (
     <NavLink href={sqlHref(slug)}>
       <SquareTerminalIcon />

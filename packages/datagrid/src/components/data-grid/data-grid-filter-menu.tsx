@@ -30,7 +30,6 @@ import { FieldPicker, getIsRemoveKey, MenuRow } from "./data-grid-menu-parts";
 
 const JOIN_ITEMS = filterJoinSchema.options.map((join) => ({ label: join, value: join }));
 const GRID_COLUMNS = "grid-cols-[4.5rem_9rem_10rem_minmax(11rem,1fr)_2rem_2rem]";
-/** Typing reaches `onChange` once it pauses this long, so each keystroke isn't a query. */
 const TYPING_PAUSE_MS = 300;
 
 interface KeyedCondition {
@@ -46,14 +45,15 @@ interface JoinCellProps {
   onJoinChange: (join: FilterJoin) => void;
 }
 
-/** "Where" for the first condition, the and/or picker for the second, plain text after. */
 const JoinCell = ({ index, join, onJoinChange }: JoinCellProps) => {
   if (index === 0) {
     return <span className="text-sm text-muted-foreground">Where</span>;
   }
+
   if (index > 1) {
     return <span className="text-sm text-muted-foreground">{join}</span>;
   }
+
   return (
     <ItemSelect
       size="sm"
@@ -189,10 +189,12 @@ export const DataGridFilterMenu = ({ fields, onChange, value }: DataGridFilterMe
   const filter = useBufferedValue(value, onChange, TYPING_PAUSE_MS);
   const { conditions, join } = filter.value;
   const listKeys = useListKeys(conditions.length);
+
   const items = conditions.map((condition, index) => ({
     condition,
     key: listKeys.keys[index] ?? String(index),
   }));
+
   const activeCount = activeFilterGroup(filter.value).conditions.length;
 
   useHotkey(
@@ -204,13 +206,14 @@ export const DataGridFilterMenu = ({ fields, onChange, value }: DataGridFilterMe
     { ignoreInputs: true },
   );
 
-  const withConditions = (next: FilterCondition[]): FilterGroup => ({ conditions: next, join });
+  const withConditions = (next: FilterCondition[]) => ({ conditions: next, join });
 
   const withCondition = (index: number, condition: FilterCondition) =>
     withConditions(conditions.map((item, itemIndex) => (itemIndex === index ? condition : item)));
 
   const onAdd = () => {
     const [field] = fields;
+
     if (field && conditions.length < MAX_FILTER_CONDITIONS) {
       filter.commit(withConditions([...conditions, getDefaultFilterCondition(field)]));
     }

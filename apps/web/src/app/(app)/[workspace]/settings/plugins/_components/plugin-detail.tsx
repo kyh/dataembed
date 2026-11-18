@@ -42,6 +42,7 @@ const PluginContributions = ({ plugin }: { plugin: BundledPluginInfo }) => {
   if (plugin.actions.length === 0 && plugin.contributions.length === 0) {
     return null;
   }
+
   return (
     <SettingsPanel
       title="What it adds"
@@ -75,10 +76,10 @@ const PluginContributions = ({ plugin }: { plugin: BundledPluginInfo }) => {
   );
 };
 
-/** Keyed by the values, so the form starts afresh once the page has the saved ones. */
 const PluginSettings = ({ plugin, readOnly }: { plugin: BundledPluginInfo; readOnly: boolean }) => {
   const workspace = useWorkspaceSlug();
   const update = useUpdatePluginSettings();
+
   return (
     <JsonSchemaForm
       key={JSON.stringify(plugin.settings.values)}
@@ -110,7 +111,6 @@ const PluginHeaderControl = ({
     </label>
   );
 
-/** A plugin that's off needs nothing yet: its readiness shows once it's turned on. */
 const BundledPluginPage = ({ plugin }: { plugin: BundledPluginInfo }) => {
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
   const mayChangeSettings = useMayCall(["plugins", "updateSettings"]);
@@ -165,9 +165,11 @@ const PluginPage = ({
   pluginId: string;
 }) => {
   const workspace = useWorkspaceSlug();
+
   const { plugin } = useSuspenseQuery(
     orpc.plugins.get.queryOptions({ input: { pluginId, workspace } }),
   ).data;
+
   return plugin.origin === "bundled" ? (
     <BundledPluginPage plugin={plugin} />
   ) : (
@@ -185,6 +187,7 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
   const queryClient = useQueryClient();
   const offerUndo = useUndo();
   const [gone, setGone] = useState<PluginGone["kind"] | null>(null);
+
   if (gone !== null) {
     return (
       <ErrorState
@@ -195,24 +198,29 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
       />
     );
   }
+
   const onGone = (next: PluginGone) => {
     setGone(next.kind);
     queryClient.removeQueries({
       queryKey: orpc.plugins.get.key({ input: { pluginId, workspace } }),
     });
+
     switch (next.kind) {
       case "removed": {
         offerUndo(`${next.name} removed`, next.activityIds, () => setGone(null));
         break;
       }
+
       case "deleted": {
         toast.success(`${next.name} deleted`);
         break;
       }
+
       default: {
         next satisfies never;
       }
     }
   };
+
   return <PluginPage onGone={onGone} pluginId={pluginId} />;
 };

@@ -1,4 +1,3 @@
-// A person's membership of a workspace, looked up by person.
 import { db } from "@repo/db/drizzle-client";
 
 export const membershipIdOf = async (organizationId: string, userId: string) => {
@@ -6,5 +5,6 @@ export const membershipIdOf = async (organizationId: string, userId: string) => 
     columns: { id: true },
     where: { organizationId, userId },
   });
+
   return membership?.id ?? null;
 };

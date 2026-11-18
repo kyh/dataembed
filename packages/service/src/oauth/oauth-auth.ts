@@ -1,5 +1,3 @@
-// A token acts with its grantor's role now and the highest of its scopes the grant still holds, so
-// narrowing or revoking a grant reaches live tokens at once.
 import { createHash } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
@@ -49,16 +47,18 @@ export const appIdentity = (client: {
   clientDiscoveryId: string | null;
   clientId: string;
   name: string | null;
-}): AppIdentity => {
+}) => {
   const verifiedDomain =
     client.clientDiscoveryId === CIMD_DISCOVERY && URL.canParse(client.clientId)
       ? new URL(client.clientId).host
       : null;
+
   const claimed = displayName(client.name ?? "", APP_NAME_MAX_LENGTH);
+
   return {
     name: hasVisibleText(claimed) ? claimed : (verifiedDomain ?? "Unnamed app"),
     verifiedDomain,
-  };
+  } satisfies AppIdentity;
 };
 
 export const grantActorName = (app: AppIdentity, personName: string) =>
@@ -75,14 +75,12 @@ export interface OAuthPrincipal {
 
 type OAuthAuthResult =
   | {
-      /** RFC 9449 `cnf.jkt`; null for a bearer token. */
       dpopKey: string | null;
       grant: OAuthPrincipal;
       ok: true;
     }
   | { message: string; ok: false };
 
-/** `consent` is null when a token's grant is gone (revoked). */
 const grantColumns = {
   clientDisabled: oauthClient.disabled,
   clientDiscoveryId: oauthClient.clientDiscoveryId,
@@ -128,6 +126,7 @@ const findToken = async (stored: string) => {
     .leftJoin(user, eq(user.id, oauthConsent.userId))
     .where(eq(oauthAccessToken.token, stored))
     .limit(1);
+
   return row;
 };
 
@@ -137,25 +136,31 @@ type GrantStanding =
   | { grant: Omit<OAuthPrincipal, "scope">; ok: true; scopes: readonly string[] }
   | { message: string; ok: false };
 
-const refuse = (message: string): GrantStanding => ({ message, ok: false });
+const refuse = (message: string) => ({ message, ok: false }) satisfies GrantStanding;
 
-const standingOf = (row: GrantRow | undefined): GrantStanding => {
+const standingOf = (row: GrantRow | undefined) => {
   const consent = row?.consent;
+
   if (!row || !consent?.organizationId || !consent.userId) {
     return refuse("This app's connection was revoked. Connect it again.");
   }
+
   if (row.clientDisabled === true) {
     return refuse("This app has been disabled.");
   }
+
   const grantor = grantorStanding("oauth", row.grantor);
+
   if (grantor.kind !== "member") {
     return refuse(grantor.message);
   }
+
   const app = appIdentity({
     clientDiscoveryId: row.clientDiscoveryId,
     clientId: row.clientId,
     name: row.clientName,
   });
+
   return {
     grant: {
       consentId: consent.id,
@@ -166,39 +171,54 @@ const standingOf = (row: GrantRow | undefined): GrantStanding => {
     },
     ok: true,
     scopes: consent.scopes,
-  };
+  } satisfies GrantStanding;
 };
 
 /** Never throws for a bad token; the result says why it failed. */
-export const authenticateOAuthToken = async (token: string): Promise<OAuthAuthResult> => {
+export const authenticateOAuthToken = async (token: string) => {
   const found = await findToken(hashOAuthToken(token.slice(OAUTH_TOKEN_PREFIX.length)));
+
   if (!found) {
-    return { message: "Invalid access token.", ok: false };
+    return { message: "Invalid access token.", ok: false } satisfies OAuthAuthResult;
   }
+
   const now = new Date();
   const presented = found.token;
+
   if (presented.revoked !== null || !presented.expiresAt || presented.expiresAt <= now) {
-    return { message: "This access token has expired or was revoked.", ok: false };
+    return {
+      message: "This access token has expired or was revoked.",
+      ok: false,
+    } satisfies OAuthAuthResult;
   }
+
   if (!presented.resources?.includes(MCP_RESOURCE)) {
-    return { message: "This access token isn't for this MCP server.", ok: false };
+    return {
+      message: "This access token isn't for this MCP server.",
+      ok: false,
+    } satisfies OAuthAuthResult;
   }
+
   const standing = standingOf(found);
+
   if (!standing.ok) {
     return standing;
   }
+
   const scope = highestScope(presented.scopes.filter((asked) => standing.scopes.includes(asked)));
+
   if (scope === null) {
     return {
       message: "This app's connection has no scope it can act with. Connect it again.",
       ok: false,
-    };
+    } satisfies OAuthAuthResult;
   }
+
   return {
     dpopKey: getConfirmationJkt(presented.confirmation) ?? null,
     grant: { ...standing.grant, scope },
     ok: true,
-  };
+  } satisfies OAuthAuthResult;
 };
 
 const findGrant = async (consentId: string) => {
@@ -210,6 +230,7 @@ const findGrant = async (consentId: string) => {
     .leftJoin(user, eq(user.id, oauthConsent.userId))
     .where(eq(oauthConsent.id, consentId))
     .limit(1);
+
   return row;
 };
 
@@ -221,14 +242,22 @@ export const oauthPrincipalByConsent = async (
   consentId: string,
   organizationId: string,
   asked: Scope,
-): Promise<{ grant: OAuthPrincipal; ok: true } | { message: string; ok: false }> => {
+) => {
   const standing = standingOf(await findGrant(consentId));
+
   if (!standing.ok) {
     return standing;
   }
+
   const scope = highestScope(standing.scopes);
+
   if (standing.grant.organizationId !== organizationId || scope === null) {
-    return { message: "This app's connection was revoked. Connect it again.", ok: false };
+    return { message: "This app's connection was revoked. Connect it again.", ok: false } satisfies
+      | { grant: OAuthPrincipal; ok: true }
+      | { message: string; ok: false };
   }
-  return { grant: { ...standing.grant, scope: lowerScope(scope, asked) }, ok: true };
+
+  return { grant: { ...standing.grant, scope: lowerScope(scope, asked) }, ok: true } satisfies
+    | { grant: OAuthPrincipal; ok: true }
+    | { message: string; ok: false };
 };

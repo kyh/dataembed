@@ -25,27 +25,33 @@ const NOTES: Record<JobStatus, string | null> = {
   stopping: "It is stopping: it can't change anything any more, and ends at its next step.",
 };
 
-export const presentJob = (job: Job): JsonObject => {
+export const presentJob = (job: Job) => {
   const note = NOTES[job.status];
   const json = toJson(job);
-  return note === null ? { job: json } : { job: json, note };
+  const presented: JsonObject = note === null ? { job: json } : { job: json, note };
+
+  return presented;
 };
 
 export const jobPresenters = {
   "jobs.cancel": presenter(jobRefInput, async (input, { context }) => {
     const { job } = await call(appRouter.jobs.cancel, input, { context });
+
     return presentJob(job);
   }),
   "jobs.get": presenter(getJobInput, async (input, { context }) => {
     const { job } = await call(appRouter.jobs.get, input, { context });
+
     return presentJob(job);
   }),
   "jobs.list": presenter(listJobsInput, async (input, { context }) => {
     const { jobs } = await call(appRouter.jobs.list, input, { context });
     const presented: JsonObject = { jobs: toJson(jobs) };
+
     if (jobs.some(isJobActive)) {
       presented.note = WAIT_HINT;
     }
+
     return presented;
   }),
 } satisfies Presenters;

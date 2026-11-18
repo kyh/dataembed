@@ -17,13 +17,14 @@ import { recordPresenters } from "./records";
 import { sqlPresenters } from "./sql";
 import { viewPresenters } from "./views";
 
-const passThrough = (path: ProcedurePath): Presenter => {
+const passThrough = (path: ProcedurePath) => {
   const procedure = procedureAtPath(appRouter, path);
+
   return checked(
     ownInputOf(procedureAt(path)),
     async (input, { context }) =>
       JSON.stringify(await call(procedure, input, { context })) ?? "null",
-  );
+  ) satisfies Presenter;
 };
 
 const PRESENTERS: ReadonlyMap<string, Presenter> = new Map(
@@ -42,5 +43,5 @@ const PRESENTERS: ReadonlyMap<string, Presenter> = new Map(
 
 export const hasOwnPresenter = (path: ProcedurePath) => PRESENTERS.has(procedureNameOf(path));
 
-export const presenterOf = (path: ProcedurePath): Presenter =>
+export const presenterOf = (path: ProcedurePath) =>
   PRESENTERS.get(procedureNameOf(path)) ?? passThrough(path);

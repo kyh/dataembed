@@ -1,21 +1,15 @@
-// Every message is safe to show the workspace's people: raw driver errors (query text, parameters,
-// network details) stay in `cause` for server logs.
 import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source-schema";
 
 export type DataSourceErrorCode =
-  /** A deadlock or serialization failure: the transaction rolled back whole, so it can run again. */
   | "busy"
-  /** A write whose COMMIT got no answer: it may have been saved (`lostCommitError`). */
   | "commit_lost"
   | "conflict"
   | "connection"
   | "constraint"
-  /** Or it matched more than one row and was rolled back. */
   | "not_found"
   | "permission"
   | "query"
   | "read_only"
-  /** A table, column or type our metadata names no longer exists: the object needs a sync. */
   | "schema_mismatch"
   | "stale"
   | "timeout"

@@ -34,15 +34,15 @@ export const SelectCell = <TData extends RowData>(props: DataGridCellProps<TData
     cell.endEdit(next === null ? COMMIT : { kind: "pick", value: next });
   };
 
-  // The select's keys (its Tab too) reach the wrapper through React's portal bubbling.
   const { onOpenChange, onTabKeyDown } = getPopoverEditEnds(cell);
 
   const onFinalFocus = React.useCallback(() => {
     const wrapper = wrapperRef.current;
-    // Keyboard navigation already moved focus elsewhere in the grid; don't pull it back.
+
     if (wrapper?.closest('[role="grid"]')?.contains(document.activeElement)) {
       return false;
     }
+
     return wrapper;
   }, []);
 

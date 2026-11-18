@@ -11,7 +11,7 @@ import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { Fact } from "eve/events";
 
 import { dbSuiteSkip } from "../testing/db-suite";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools } from "../testing/workspace.fixture";
 import { verifyEveToken } from "./eve-token";
 import type { AgentCaller, AgentPlatformFailure, AgentStreamEvent } from "./platform";
 import { AgentPlatformError, agentPlatformClientError, deploymentAgentPlatform } from "./platform";
@@ -33,7 +33,6 @@ const caller: AgentCaller = {
 
 const receipt = (sessionId: string) => Response.json({ deliveryId: "dlv_1", ok: true, sessionId });
 
-/** Answers eve's routes with `answer`, keeping what each request sent. */
 const stubEve = (t: TestContext, answer: (request: SentRequest) => Response) => {
   const requests: SentRequest[] = [];
   t.mock.method(
@@ -43,6 +42,7 @@ const stubEve = (t: TestContext, answer: (request: SentRequest) => Response) => 
       const sent = new Request(input, init);
       const raw = await sent.text();
       const url = new URL(sent.url);
+
       const request: SentRequest = {
         body: raw === "" ? null : jsonObjectSchema.parse(JSON.parse(raw)),
         headers: sent.headers,
@@ -50,10 +50,13 @@ const stubEve = (t: TestContext, answer: (request: SentRequest) => Response) => 
         path: url.pathname,
         query: Object.fromEntries(url.searchParams),
       };
+
       requests.push(request);
+
       return answer(request);
     },
   );
+
   return requests;
 };
 
@@ -61,16 +64,12 @@ const subjectOf = async ({ headers }: SentRequest) => {
   const token = headers.get("authorization")?.replace(/^Bearer /u, "") ?? "";
   const verified = await verifyEveToken(token);
   assert.ok(verified.ok, "the request carried no valid token");
+
   return verified.subject;
 };
 
-/** One line of a session's stream, as eve stores it: the facts of one transition. */
 const lineOf = (...facts: Fact[]) => ({ at: "2026-01-01T00:00:00.000Z", facts });
 
-/**
- * One response of eve's stream route: its lines, then how it ended. A lease ends every response
- * after a minute while the session lives; only an ended session's says so.
- */
 const streamResponse = (lines: readonly object[], ending: "stream.ended" | "stream.lease-ended") =>
   new Response(
     [{ $eve: "heartbeat" }, ...lines, { $eve: ending }]
@@ -90,9 +89,11 @@ const settled: Fact = { data: { outcome: "completed", turnId: "turn_1" }, type: 
 
 const read = async (events: AsyncIterable<AgentStreamEvent>) => {
   const seen: string[] = [];
+
   for await (const event of events) {
     seen.push(`${event.meta.position.line}.${event.meta.position.index} ${event.type}`);
   }
+
   return seen;
 };
 
@@ -101,8 +102,10 @@ const failureOf = async (work: Promise<unknown>) => {
     await work;
   } catch (error) {
     assert.ok(error instanceof AgentPlatformError, String(error));
+
     return { failure: error.failure, message: error.message };
   }
+
   assert.fail("the call didn't fail");
 };
 
@@ -157,6 +160,7 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
       ],
     );
     assert.deepEqual(requests[0]?.body, { clientContext: pageContext, message: "And next month?" });
+
     for (const request of requests) {
       assert.deepEqual(await subjectOf(request), { ...caller, eveSessionId: "sess_1" });
     }
@@ -173,12 +177,14 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
       [Response.json({ error: "Down" }, { status: 503 }), "unavailable"],
       [new Response("<html>Bad gateway</html>", { status: 502 }), "unavailable"],
     ];
+
     for (const [response, failure] of cases) {
       stubEve(t, () => response.clone());
       const failed = await failureOf(platform.send(caller, "sess_1", { text: "Hi" }));
       assert.equal(failed.failure, failure, `${response.status}`);
       t.mock.restoreAll();
     }
+
     stubEve(t, () => {
       throw new TypeError("fetch failed");
     });
@@ -209,11 +215,13 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
     assert.equal(await platform.end(caller, "sess_1"), "gone");
     t.mock.restoreAll();
     stubEve(t, () => Response.json({ error: "Not yours." }, { status: 403 }));
+
     const reading = (async () => {
       for await (const _event of platform.stream(caller, "sess_1")) {
         assert.fail("a refused stream yielded an event");
       }
     })();
+
     assert.deepEqual(await failureOf(reading), { failure: "refused", message: "Not yours." });
   });
 
@@ -223,6 +231,7 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
         ? streamResponse([lineOf(started)], "stream.lease-ended")
         : streamResponse([lineOf(settled)], "stream.ended"),
     );
+
     assert.deepEqual(await read(platform.stream(caller, "sess_1")), [
       "0.0 session.started",
       "1.0 turn.settled",
@@ -234,6 +243,7 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
         ["/eve/v1/session/sess_1/stream", { startIndex: "1" }],
       ],
     );
+
     for (const request of requests) {
       assert.deepEqual(await subjectOf(request), { ...caller, eveSessionId: "sess_1" });
     }
@@ -245,13 +255,16 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
         ? Response.json({ error: "Session stream unavailable." }, { status: 503 })
         : streamResponse([lineOf(started)], "stream.ended"),
     );
+
     assert.deepEqual(await read(platform.stream(caller, "sess_1")), ["0.0 session.started"]);
     assert.equal(faltering.length, 2);
     t.mock.restoreAll();
+
     const gone = [
       Response.json({ error: "Session not found." }, { status: 404 }),
       Response.json({ code: "session_not_active" }, { status: 409 }),
     ];
+
     for (const response of gone) {
       const requests = stubEve(t, () => response.clone());
       const failed = await failureOf(read(platform.stream(caller, "sess_1")));
@@ -263,6 +276,7 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
 
   test("a preview's protection is bypassed with its secret, when the deployment has one", async (t) => {
     process.env.VERCEL_AUTOMATION_BYPASS_SECRET = "bypass-secret";
+
     try {
       const requests = stubEve(t, () => receipt("sess_1"));
       await platform.cancel(caller, "sess_1");
@@ -304,5 +318,6 @@ test("the platform is the only module that imports eve's client", () => {
     .filter((path) => !path.endsWith(".test.ts"))
     .filter((path) => /["']eve\/client["']/u.test(readFileSync(path, "utf-8")))
     .map((path) => path.slice(new URL(REPO).pathname.length));
+
   assert.deepEqual(importers, ["packages/service/src/agent/platform.ts"]);
 });

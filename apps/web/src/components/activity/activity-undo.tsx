@@ -16,6 +16,7 @@ import { orpc } from "@/orpc/client";
 export const ActivityUndo = ({ className, entry }: ActivityUndoProps) => {
   const workspace = useWorkspaceSlug();
   const undo = useMutation(orpc.activity.undo.mutationOptions());
+
   switch (entry.undo.state) {
     case "undoable": {
       return (
@@ -31,6 +32,7 @@ export const ActivityUndo = ({ className, entry }: ActivityUndoProps) => {
         </Button>
       );
     }
+
     case "undone": {
       return (
         <span className={cn("text-xs text-muted-foreground", className)}>
@@ -38,9 +40,11 @@ export const ActivityUndo = ({ className, entry }: ActivityUndoProps) => {
         </span>
       );
     }
+
     case "refused": {
       return null;
     }
+
     default: {
       return entry.undo satisfies never;
     }

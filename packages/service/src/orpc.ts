@@ -1,5 +1,5 @@
 import { contract } from "@repo/contract";
-import type { Access, AgentAccess, PeopleAccess, PublicAccess } from "@repo/contract/access";
+import type { AgentAccess, PeopleAccess, PublicAccess } from "@repo/contract/access";
 import { getAccess } from "@repo/contract/access";
 import { actsInWorkspace, workspaceInput } from "@repo/contract/base";
 import type { AnyProcedure } from "@orpc/server";
@@ -19,11 +19,6 @@ import type { WorkspaceContext } from "./workspace/workspace-context";
 
 const base = builder.$context<ORPCContext>();
 
-/**
- * A raw unique violation (two requests claiming one name) becomes a retryable CONFLICT, and our
- * database unavailable SERVICE_UNAVAILABLE, an outage. A source's or the agent platform's failure
- * is mapped by its own module. An `ORPCError` passes through: its message is more precise.
- */
 const databaseFailuresAsClientErrors = base.middleware(async ({ next }) => {
   try {
     return await next();
@@ -31,35 +26,39 @@ const databaseFailuresAsClientErrors = base.middleware(async ({ next }) => {
     if (error instanceof ORPCError) {
       throw error;
     }
+
     if (error instanceof DataSourceError) {
       throw toClientError(error);
     }
+
     if (error instanceof AgentPlatformError) {
       throw agentPlatformClientError(error);
     }
+
     if (isDatabaseUnavailable(error)) {
       console.error("[orpc] database unavailable", error);
       throw databaseUnavailable(error);
     }
+
     if (isUniqueViolation(error)) {
       throw nameTaken("That name is already taken. Try again.", error);
     }
+
     throw error;
   }
 });
 
-// `.use` on the implementer runs before input validation; on a procedure, after it. Feature routers
-// are plain objects: `.router()` would re-apply implementer middleware.
 export const os = implement(contract).$context<ORPCContext>().use(databaseFailuresAsClientErrors);
 
-/** A procedure without one is refused: access fails closed. */
-const accessOf = (procedure: AnyProcedure): Access => {
+const accessOf = (procedure: AnyProcedure) => {
   const declared = getAccess(procedure);
+
   if (!declared) {
     throw new ORPCError("INTERNAL_SERVER_ERROR", {
       message: "This operation declares no access, so nobody may call it.",
     });
   }
+
   return declared;
 };
 
@@ -68,30 +67,31 @@ type Serving =
   | { access: PeopleAccess; by: "requireSession" }
   | { access: AgentAccess | PeopleAccess; by: "requireWorkspace" };
 
-/**
- * The one middleware that serves a procedure: none for a public one in a workspace, or one for
- * agents outside any.
- */
-const servingOf = (procedure: AnyProcedure): Serving | null => {
+const servingOf = (procedure: AnyProcedure) => {
   const access = accessOf(procedure);
   const inWorkspace = actsInWorkspace(procedure);
+
   switch (access.callers) {
     case "anyone": {
-      return inWorkspace ? null : { access, by: "allowAnyone" };
+      return (inWorkspace ? null : { access, by: "allowAnyone" }) satisfies Serving | null;
     }
+
     case "people": {
-      return inWorkspace ? { access, by: "requireWorkspace" } : { access, by: "requireSession" };
+      return (
+        inWorkspace ? { access, by: "requireWorkspace" } : { access, by: "requireSession" }
+      ) satisfies Serving | null;
     }
+
     case "agents": {
-      return inWorkspace ? { access, by: "requireWorkspace" } : null;
+      return (inWorkspace ? { access, by: "requireWorkspace" } : null) satisfies Serving | null;
     }
+
     default: {
       throw access satisfies never;
     }
   }
 };
 
-/** Served by the wrong middleware, a procedure fails closed. */
 const misserved = (serving: Serving | null) =>
   new ORPCError("INTERNAL_SERVER_ERROR", {
     message:
@@ -106,50 +106,64 @@ const misserved = (serving: Serving | null) =>
  */
 export const allowAnyone = base.middleware(({ context, next, procedure }) => {
   const serving = servingOf(procedure);
+
   if (serving?.by !== "allowAnyone") {
     throw misserved(serving);
   }
+
   const { principal } = context;
+
   if (principal.kind === "rejected") {
     throw unauthenticated(principal);
   }
+
   return next();
 });
 
 /** On the implementer, so it runs before input validation. */
 export const requireSession = base.middleware(({ context, next, procedure }) => {
   const serving = servingOf(procedure);
+
   if (serving?.by !== "requireSession") {
     throw misserved(serving);
   }
+
   const { principal } = context;
+
   if (principal.kind === "session") {
     return next({ context: { session: principal.session } });
   }
+
   if (isCredential(principal)) {
     throw new ORPCError("FORBIDDEN", { message: serving.access.reason });
   }
+
   throw unauthenticated(principal);
 });
 
-/** A context keeps its principal object for the request, so a render resolves membership once. */
 const resolvedWorkspaces = new WeakMap<RequestPrincipal, Map<string, Promise<WorkspaceContext>>>();
 
 const workspaceOf = (context: ORPCContext, requested: string | null) => {
   const { principal } = context;
+
   if (requested === null) {
     return resolveWorkspace(principal, requested);
   }
+
   let known = resolvedWorkspaces.get(principal);
+
   if (known === undefined) {
     known = new Map();
     resolvedWorkspaces.set(principal, known);
   }
+
   let workspace = known.get(requested);
+
   if (workspace === undefined) {
     workspace = resolveWorkspace(principal, requested);
     known.set(requested, workspace);
   }
+
   return workspace;
 };
 
@@ -160,16 +174,21 @@ const workspaceOf = (context: ORPCContext, requested: string | null) => {
  */
 export const requireWorkspace = base.middleware(async ({ context, next, procedure }, input) => {
   const serving = servingOf(procedure);
+
   if (serving?.by !== "requireWorkspace") {
     throw misserved(serving);
   }
+
   const declared = serving.access;
+
   if (declared.callers === "people" && isCredential(context.principal)) {
     throw new ORPCError("FORBIDDEN", { message: declared.reason });
   }
+
   const requested = workspaceInput.safeParse(input).data?.workspace ?? null;
   const workspace = await workspaceOf(context, requested);
   assertProcedureAccess(workspace, declared);
+
   return holdForApproval({ access: declared, context, input, workspace }, async () => {
     try {
       return await next({ context: { workspace } });

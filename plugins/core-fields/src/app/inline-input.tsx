@@ -1,14 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import type {
-  ChangeEvent,
-  ComponentType,
-  FocusEvent,
-  KeyboardEvent,
-  MouseEvent,
-  ReactNode,
-} from "react";
+import type { ChangeEvent, FocusEvent, KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { cn } from "cn";
 import { Button } from "@repo/ui/components/button";
@@ -31,7 +24,6 @@ export const EDITOR_SURFACE =
 
 type TextElement = HTMLInputElement | HTMLTextAreaElement;
 
-// The field keeps its focus: a blur would save the draft the button is about to drop.
 const keepFocus = (event: MouseEvent) => event.preventDefault();
 
 const NoticeButton = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
@@ -53,6 +45,7 @@ const EditNotice = ({
     case "none": {
       return null;
     }
+
     case "invalid": {
       return (
         <div id={id} className="flex flex-wrap items-center gap-x-2 px-2">
@@ -61,6 +54,7 @@ const EditNotice = ({
         </div>
       );
     }
+
     case "changed": {
       return (
         <div id={id} className="flex flex-wrap items-center gap-x-2 px-2">
@@ -71,6 +65,7 @@ const EditNotice = ({
         </div>
       );
     }
+
     default: {
       return notice satisfies never;
     }
@@ -93,38 +88,44 @@ const InlineInput = ({
 
   const element = () => inputRef.current ?? areaRef.current;
   const dispatch = (action: EditAction) => setSession((current) => step(current, action, field));
-  // A part-typed date reads as "": over an empty field no state changes to redraw it.
+
   const clearPartTyped = () => {
     const node = element();
+
     if (node?.validity.badInput) {
       node.value = "";
     }
   };
+
   const save = async (saving: Saving) => {
     const result = await onCommit(saving.value);
     dispatch({ kind: "settled", result, save: saving });
   };
+
   const running = session.kind === "focused" ? session.awaiting : session;
-  // Decided from this render's session, so one leave makes at most one write: a refocused field
-  // hands back the save already running.
+
   const leave = (badInput: boolean) => {
     const next = step(session, { badInput, kind: "leave" }, field);
     setSession(next);
+
     if (next.kind === "saving" && next !== running) {
       void save(next);
     }
   };
+
   const discard = () => {
     dispatch({ badInput: element()?.validity.badInput ?? false, kind: "discard" });
     clearPartTyped();
     element()?.focus();
   };
+
   const onKeyDown = (event: KeyboardEvent<TextElement>) => {
     const { badInput } = event.currentTarget.validity;
+
     if (event.key === "Escape") {
       const next = step(session, { badInput, kind: "discard" }, field);
+
       if (next.kind === "focused") {
-        // Dropping a draft stays in the field: a sheet around it mustn't step back too.
         event.stopPropagation();
         clearPartTyped();
         setSession(next);
@@ -136,7 +137,7 @@ const InlineInput = ({
       (input.element === "input" || event.metaKey || event.ctrlKey)
     ) {
       event.preventDefault();
-      // Text that can't save keeps the focus to be fixed; otherwise the blur leaves and saves.
+
       if (step(session, { badInput, kind: "leave" }, field).kind === "invalid") {
         leave(badInput);
       } else {
@@ -161,14 +162,15 @@ const InlineInput = ({
     placeholder: "Empty",
     value: text,
   };
-  // Focus moving to the notice's button is still in the edit: leaving there would decide (and
-  // save) before the button could offer its choice.
+
   const onBlur = (event: FocusEvent<HTMLDivElement>) => {
     const to = event.relatedTarget;
+
     if (!(to instanceof Node && event.currentTarget.contains(to))) {
       leave(element()?.validity.badInput ?? false);
     }
   };
+
   return (
     <div className="flex min-w-0 flex-col gap-1" onBlur={onBlur}>
       {input.element === "textarea" ? (
@@ -192,10 +194,12 @@ const InlineInput = ({
 };
 
 /** A record field's editor for a type edited as text: it saves when the person leaves it. */
-export const inlineEditor = (kind: InputKind): ComponentType<FieldEditorProps> => {
+export const inlineEditor = (kind: InputKind) => {
   const input = inputOf(kind);
+
   const InlineEditor = (props: FieldEditorProps) => (
     <InlineInput {...props} input={input} kind={kind} />
   );
+
   return InlineEditor;
 };

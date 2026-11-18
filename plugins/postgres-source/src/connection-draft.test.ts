@@ -8,15 +8,16 @@ import type { ConnectionDraft } from "./connection-draft";
 import { draftOfSource, EMPTY_CONNECTION, savePlan, testPlan } from "./connection-draft";
 import { summarize } from "./summarize";
 
-const draft = (patch: Partial<ConnectionDraft>): ConnectionDraft => ({
-  ...EMPTY_CONNECTION,
-  database: "crm",
-  host: "db.example.com",
-  name: "Production",
-  password: "secret",
-  username: "reader",
-  ...patch,
-});
+const draft = (patch: Partial<ConnectionDraft>) =>
+  ({
+    ...EMPTY_CONNECTION,
+    database: "crm",
+    host: "db.example.com",
+    name: "Production",
+    password: "secret",
+    username: "reader",
+    ...patch,
+  }) satisfies ConnectionDraft;
 
 const CA = "-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUQ==\n-----END CERTIFICATE-----";
 
@@ -44,12 +45,11 @@ const STORED: DataSource = {
   secretsSet: true,
 };
 
-const edited = (patch: Partial<ConnectionDraft>, source: DataSource = STORED): ConnectionDraft => ({
+const edited = (patch: Partial<ConnectionDraft>, source: DataSource = STORED) => ({
   ...draftOfSource(source),
   ...patch,
 });
 
-/** One change per endpoint setting: a new contract setting fails to compile until it is here. */
 const MOVES = {
   ca: { ca: `${CA}\n${CA}` },
   database: { database: "crm_two" },
@@ -66,10 +66,9 @@ const UNREADABLE = "The saved password can't be read anymore: enter it again.";
 const needs = (message: string) => ({ kind: "needsPassword", message });
 
 const HIDDEN: DataSource = { ...STORED, connection: null };
-/** What a viewer who sees no connection would type to match it. */
 const STORED_DETAILS = draftOfSource(STORED);
 const UNREADABLE_SOURCE: DataSource = { ...STORED, health: { state: "credentials_unreadable" } };
-/** As an agent may save it: the contract keeps a CA under encryption Off. */
+
 const OFF_WITH_CA: DataSource = {
   ...STORED,
   connection: { ...STORED_CONNECTION, sslMode: "disable" },
@@ -77,11 +76,13 @@ const OFF_WITH_CA: DataSource = {
 
 const planned = (patch: Partial<ConnectionDraft>, source: DataSource = STORED) => {
   const value = edited(patch, source);
+
   return { save: savePlan(value, source), test: testPlan(value, source) };
 };
 
 const caOf = (patch: Partial<ConnectionDraft>) => {
   const plan = testPlan(draft(patch), null);
+
   return plan.kind === "testConnection" ? plan.input.connection.ca : plan;
 };
 
@@ -181,6 +182,7 @@ describe("a stored connection", () => {
       port: "05432",
       schemas: "public,sales",
     });
+
     assert.deepEqual(tested, { input: { dataSource: "ds_1" }, kind: "test" });
     assert.deepEqual(save, {
       input: { dataSource: "ds_1", name: "Production", schemas: ["public", "sales"] },
@@ -224,6 +226,7 @@ describe("a stored connection", () => {
         "new secret",
       );
       assert.equal(save.kind, "updateConnection");
+
       if (save.kind === "updateConnection") {
         assert.deepEqual(Object.keys(save.input).toSorted(), [
           "accessMode",

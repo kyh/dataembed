@@ -27,19 +27,20 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { attributeId, createRecord } from "../testing/records";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
-import type { TestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   addMember,
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
-} from "../testing/workspace-fixture";
+} from "../testing/workspace.fixture";
 import { hashApprovalInput, toolDeclaring } from "./approval-requests";
 
 describe("the approvals gate's lookups", () => {
   test("each irreversible agent tool is found by the access its router procedure declares, and can be replayed", () => {
     const irreversible = agentCatalog().filter((tool) => isIrreversible(tool.access));
     assert.ok(irreversible.length > 0);
+
     for (const tool of irreversible) {
       const where = tool.path.join(".");
       const procedure = getRouter(appRouter, tool.path);
@@ -67,6 +68,7 @@ describe("the approvals gate's lookups", () => {
       ],
       ["a", 1],
     ]);
+
     assert.equal(
       hashApprovalInput({ a: 1, b: { c: [1, { d: 2, e: 3 }] } }),
       hashApprovalInput(reordered),
@@ -76,10 +78,11 @@ describe("the approvals gate's lookups", () => {
   });
 });
 
-const sessionOf = (userId: string, name?: string): RequestPrincipal => ({
-  kind: "session",
-  session: fakeSession({ name, userId }),
-});
+const sessionOf = (userId: string, name?: string) =>
+  ({
+    kind: "session",
+    session: fakeSession({ name, userId }),
+  }) satisfies RequestPrincipal;
 
 const as = (userId: string, name?: string) => routerClientFor(sessionOf(userId, name));
 
@@ -89,13 +92,13 @@ const decideOf = (approval: Approval) =>
 const runOf = (approval: Approval) =>
   approval.status === "approved" ? approval.run : assert.fail(`${approval.status}, not approved`);
 
-/** The reason a verdict shown on a card gives: what the call refuses with. */
 const refusedWith = (verdict: { ok: true } | { ok: false; reason: string }) =>
   verdict.ok ? assert.fail("offered, not refused") : verdict.reason;
 
 const storedRow = async (id: string) => {
   const row = await db.query.pendingApproval.findFirst({ where: { id } });
   assert.ok(row, `approval ${id}`);
+
   return row;
 };
 
@@ -109,29 +112,33 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     const found = await authenticateApiKey(token);
     assert.ok(found.ok, name);
     const principal: RequestPrincipal = { key: found.key, kind: "api_key" };
+
     return { id: apiKey.id, principal };
   };
 
   const heldRename = async (keyName: string, name: string) => {
     const key = await ownersKey(keyName);
+
     const approval = await heldAs(
       routerClientFor(key.principal).workspace.rename({ name, workspace: fixture.slug }),
     );
+
     return { approval, key };
   };
 
   const workspaceName = async () => {
     const { workspace } = await as(fixture.userId).workspace.get({ workspace: fixture.slug });
+
     return workspace.name;
   };
 
-  /** A held rename whose row is then set as only a transition (or none) would set it. */
   const heldAndStored = async (
     name: string,
     fields: Partial<typeof pendingApproval.$inferInsert>,
   ) => {
     const { approval } = await heldRename(`${name} script`, name);
     await db.update(pendingApproval).set(fields).where(eq(pendingApproval.id, approval.id));
+
     return approval.id;
   };
 
@@ -153,9 +160,11 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       name: "Rae's renamed",
       workspace: fixture.slug,
     });
+
     assert.equal(renamed.workspace.name, "Rae's renamed");
     const { principal: key } = await ownersKey("Rename script");
     const copilot = await agentPrincipal(fixture.organizationId, fixture.userId, "owner");
+
     const askers: { kind: ApprovalRequesterKind; label: string; principal: RequestPrincipal }[] = [
       { kind: "api_key", label: "Rename script", principal: key },
       {
@@ -175,11 +184,14 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       },
       { kind: "agent", label: "Copilot via Rae", principal: copilot },
     ];
+
     for (const { kind, label, principal } of askers) {
       const name = `Renamed by ${kind}`;
+
       const held = await heldAs(
         routerClientFor(principal).workspace.rename({ name, workspace: fixture.slug }),
       );
+
       assert.match(held.summary, /^Rename the workspace/u, kind);
       const row = await storedRow(held.id);
       assert.deepEqual(
@@ -195,8 +207,8 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
         "an app's scope as it asked",
       );
     }
+
     assert.equal(await workspaceName(), "Rae's renamed", "nothing an agent asked for ran");
-    // A name the contract refuses is answered at once: nobody is asked to approve what can't run.
     await assert.rejects(
       routerClientFor(key).workspace.rename({ name: "a".repeat(61), workspace: fixture.slug }),
       { code: "BAD_REQUEST" },
@@ -206,12 +218,14 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
   test("an approval shows people a call's secrets masked, and stores none in the clear", async () => {
     const { principal } = await ownersKey("Secrets script");
     const secret = `pw-test-${randomUUID()}`;
+
     const connection = {
       database: "crm",
       host: "db.example.com",
       password: secret,
       username: "crm",
     };
+
     const held = await heldAs(
       routerClientFor(principal).dataSources.create({
         connection,
@@ -219,13 +233,16 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
         workspace: fixture.slug,
       }),
     );
+
     assert.doesNotMatch(held.summary, new RegExp(secret, "u"));
     const row = await storedRow(held.id);
     assert.doesNotMatch(JSON.stringify(row), new RegExp(secret, "u"));
+
     const { approval } = await as(fixture.userId).approvals.get({
       approval: held.id,
       workspace: fixture.slug,
     });
+
     assert.deepEqual(approval.input, {
       connection: { ...connection, password: WRITE_ONLY_MASK },
       name: "Secrets",
@@ -244,10 +261,12 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
         { kind: "api_key", label: "Approved script" },
       ],
     );
+
     const asMember = await as(memberId).approvals.get({
       approval: approval.id,
       workspace: fixture.slug,
     });
+
     await assert.rejects(
       as(memberId).approvals.approve({ approval: approval.id, workspace: fixture.slug }),
       {
@@ -269,16 +288,19 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       approval: approval.id,
       workspace: fixture.slug,
     });
+
     assert.deepEqual(
       [approved.approval.status, approved.approval.decidedByName, approved.approval.run],
       ["approved", "Ada", { outcome: null, state: "succeeded" }],
       "the approver doesn't read the answer",
     );
     assert.equal(await workspaceName(), "Approved name");
+
     const asked = await routerClientFor(key.principal).approvals.get({
       approval: approval.id,
       workspace: fixture.slug,
     });
+
     assert.deepEqual(runOf(asked.approval), {
       outcome: null,
       result: {
@@ -299,24 +321,29 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
 
   test("an owner-only change waits for an owner; a rejected one never runs", async () => {
     const { principal } = await ownersKey("Doomsday script");
+
     const held = await heldAs(
       routerClientFor(principal).workspace.delete({
         confirmName: await workspaceName(),
         workspace: fixture.slug,
       }),
     );
+
     const { approval } = await as(adminId).approvals.get({
       approval: held.id,
       workspace: fixture.slug,
     });
+
     await assert.rejects(
       as(adminId).approvals.approve({ approval: held.id, workspace: fixture.slug }),
       { code: "FORBIDDEN", message: refusedWith(decideOf(approval).approve) },
     );
+
     const rejected = await as(adminId, "Ada").approvals.reject({
       approval: held.id,
       workspace: fixture.slug,
     });
+
     assert.deepEqual(
       [rejected.approval.status, rejected.approval.decidedByName],
       ["rejected", "Ada"],
@@ -334,11 +361,13 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     const otherRow = await storedRow(other.approval.id);
     const procedure = getRouter(appRouter, ["workspace", "rename"]);
     assert.ok(procedure instanceof Procedure);
+
     const context: ORPCContext = {
       approval: { id: approval.id, inputHash: otherRow.inputHash, procedure: "workspace.rename" },
       headers: new Headers(),
       principal: other.key.principal,
     };
+
     await assert.rejects(
       call(procedure, { name: "Not what was approved", workspace: fixture.slug }, { context }),
       { code: "FORBIDDEN", message: "An approval runs only the change it approved." },
@@ -348,10 +377,12 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
   test("an approval the one that asked can no longer act on is refused; a change that fails says why", async () => {
     const revoked = await heldRename("Revoked script", "Never applied");
     await revokeApiKey(fixture.workspace, revoked.key.id);
+
     const { approval: shown } = await as(fixture.userId).approvals.get({
       approval: revoked.approval.id,
       workspace: fixture.slug,
     });
+
     assert.deepEqual(decideOf(shown).approve, {
       ok: false,
       reason: "Revoked script can't make this change: This API key has been revoked.",
@@ -368,28 +399,34 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     );
 
     const { principal } = await ownersKey("Confused script");
+
     const ran = await approvedRun(
       as(fixture.userId),
       fixture.slug,
       routerClientFor(principal).apiKeys.revoke({ key: "No such key", workspace: fixture.slug }),
     );
+
     assert.equal(failureOf(ran), 'No API key named "No such key" in this workspace.');
   });
 
   test("a held record delete names its records, and its run says what it came to", async () => {
     await connectSalesSample(fixture.organizationId);
     const companies = await getObject(fixture.workspace, "companies");
+
     const { record } = await createRecord(fixture.workspace, {
       object: "companies",
       values: { [attributeId(companies, "name")]: "Acme" },
     });
+
     const { principal } = await ownersKey("Cleanup script");
+
     const deleting = (recordIds: string[]) =>
       routerClientFor(principal).records.delete({
         object: "companies",
         recordIds,
         workspace: fixture.slug,
       });
+
     const nobody = randomUUID();
     const held = await heldAs(deleting([record.id, nobody]));
     const { approvals } = await as(memberId).approvals.list({ workspace: fixture.slug });
@@ -404,6 +441,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       approval: held.id,
       workspace: fixture.slug,
     });
+
     assert.deepEqual(runOf(ran), { outcome: "Deleted 1 record.", state: "succeeded" });
     const onNothing = await approvedRun(as(fixture.userId), fixture.slug, deleting([record.id]));
     assert.equal(onNothing.targets, `not found: ${record.id}`);
@@ -417,6 +455,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     const now = Date.now();
     const decided = new Date(now);
     const fresh = await heldRename("Fresh script", "Fresh");
+
     const ids = {
       answered: await heldAndStored("Answered", {
         decidedAt: decided,
@@ -437,13 +476,17 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
         status: "approved",
       }),
     };
+
     const client = as(fixture.userId);
     const { approvals } = await client.approvals.list({ workspace: fixture.slug });
+
     const readAs = (id: string) => {
       const found = approvals.find((one) => one.id === id);
       assert.ok(found, id);
+
       return found.status === "approved" ? `approved:${found.run.state}` : found.status;
     };
+
     assert.deepEqual(
       Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, readAs(id)])),
       {
@@ -461,6 +504,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       approvals.slice(firstDecided).every((one) => one.status !== "pending"),
       "the ones waiting lead the list, however old",
     );
+
     for (const status of APPROVAL_STATUSES) {
       const filtered = await client.approvals.list({ status, workspace: fixture.slug });
       assert.deepEqual(
@@ -474,6 +518,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       code: "CONFLICT",
       message: "This approval expired: ask the agent to make the change again.",
     };
+
     await assert.rejects(
       client.approvals.approve({ approval: ids.lapsed, workspace: fixture.slug }),
       expired,
@@ -503,6 +548,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       ["pending_approval_requester_check", { requesterScope: "admin" }],
       ["pending_approval_requester_check", { agentSessionId: randomUUID() }],
     ];
+
     for (const [constraint, fields] of refused) {
       await assert.rejects(heldAndStored("Refused", fields), violatesCheck(constraint), constraint);
     }
@@ -510,20 +556,24 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
 
   test("two people deciding at once: one wins, the other hears what won", async () => {
     const { approval } = await heldRename("Raced script", "Raced name");
+
     const decisions = await Promise.allSettled([
       as(fixture.userId).approvals.approve({ approval: approval.id, workspace: fixture.slug }),
       as(adminId).approvals.reject({ approval: approval.id, workspace: fixture.slug }),
     ]);
+
     const won = decisions.filter((decision) => decision.status === "fulfilled");
     const lost = decisions.filter((decision) => decision.status === "rejected");
     assert.equal(won.length, 1);
     assert.equal(lost.length, 1);
     const [winner] = won;
     const [loser] = lost;
+
     const message =
       winner?.value.approval.status === "approved"
         ? "This change was already approved."
         : "This change was rejected.";
+
     assert.ok(
       loser?.reason instanceof ORPCError &&
         loser.reason.code === "CONFLICT" &&

@@ -1,7 +1,3 @@
-// Every access refusal's words. Role goes before scope, so a member hears the real blocker ("ask an
-// owner or admin"), not a scope they could never grant. Two boundaries apply it: the router to
-// every call, and the plugin APIs to plugin code, which reaches the services in-process. Services
-// check only what depends on the input (`assertAdmin`).
 import { accessAt } from "@repo/contract";
 import type { Access, RoleRefusal, Scope } from "@repo/contract/access";
 import { roleCeiling, roleRefusal, scopeInfo, scopeReaches } from "@repo/contract/access";
@@ -31,7 +27,6 @@ const ROLE_REFUSALS: Record<RoleRefusal, string> = {
   owners: "Only a workspace owner can do this.",
 };
 
-/** Only a key or a connected app can be given more, so only they hear how. */
 const SCOPE_HOLDERS: Record<ProcedureCaller["actor"]["type"], { remedy: string; subject: string }> =
   {
     agent: {
@@ -55,31 +50,37 @@ export const missingScopeHint = (caller: Pick<ProcedureCaller, "actor" | "role">
 export const scopeRefusal = (caller: Pick<ProcedureCaller, "actor" | "role">, scope: Scope) => {
   const lacks = `doesn't have the ${scopeInfo(scope).label} scope (${scope}).`;
   const { remedy, subject } = SCOPE_HOLDERS[caller.actor.type];
+
   return remedy === ""
     ? `${subject} ${lacks}`
     : `${subject} ${lacks} ${missingScopeHint(caller, scope)}`;
 };
 
 /** Plugin code acts for nobody (no role): it may do what any member may, with its scope. */
-export const accessRefusal = (caller: ProcedureCaller, access: Access): string | null => {
+export const accessRefusal = (caller: ProcedureCaller, access: Access) => {
   if (access.callers === "anyone") {
     return null;
   }
+
   if (access.callers === "people") {
     return caller.actor.type === "user" ? null : access.reason;
   }
+
   const role = roleRefusal(access, caller.role);
+
   if (role !== null) {
     return ROLE_REFUSALS[role];
   }
+
   return hasScope(caller, access.scope) ? null : scopeRefusal(caller, access.scope);
 };
 
 /** Why `workspace` can't `action` as an admin, or null. */
-export const adminRefusal = (workspace: WorkspaceContext, action: string): string | null => {
+export const adminRefusal = (workspace: WorkspaceContext, action: string) => {
   if (!scopeReaches(roleCeiling(workspace.role), "admin")) {
     return `Only workspace owners and admins can ${action}. Ask an owner or admin.`;
   }
+
   return hasScope(workspace, "admin") ? null : scopeRefusal(workspace, "admin");
 };
 
@@ -97,10 +98,12 @@ export const assertAdmin = (workspace: WorkspaceContext, action: string) =>
   throwRefusal(adminRefusal(workspace, action));
 
 /** Throws when there is none, so a wrong path fails where it is resolved (at module load). */
-export const procedureAccess = (...path: ProcedurePath): Access => {
+export const procedureAccess = (...path: ProcedurePath) => {
   const declared = accessAt(path);
+
   if (!declared) {
     throw new Error(`No procedure at ${procedureNameOf(path)} declares an access.`);
   }
+
   return declared;
 };

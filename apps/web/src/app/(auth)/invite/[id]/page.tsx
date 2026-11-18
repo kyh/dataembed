@@ -18,12 +18,9 @@ export const metadata: Metadata = {
   title: "Invitation",
 };
 
-/**
- * Signed out: no workspace details, just the ways in that come back here. Navigation is a link
- * styled as a button (not a button rendering a link), so assistive tech announces a link.
- */
 const SignedOut = ({ id }: { id: string }) => {
   const back = invitationPath(id);
+
   return (
     <InvitationPanel
       title="You've been invited to a Dataembed workspace"
@@ -55,19 +52,20 @@ const Missing = () => (
   </InvitationPanel>
 );
 
-// Not a protected path: a signed-out visitor sees how to get in. The invitation is read for the
-// signed-in person whichever workspace they are in, so the page renders no workspace state.
 const Invitation = async ({ params }: Pick<PageProps<"/invite/[id]">, "params">) => {
   const { id } = await params;
   const session = await getSession();
+
   if (!session?.user) {
     return <SignedOut id={id} />;
   }
-  // Its read only refuses an unknown or malformed id.
+
   const invitation = await fetchRead(orpc.workspace.invitation.queryOptions({ input: { id } }));
+
   if (invitation.kind === "unavailable") {
     return <Missing />;
   }
+
   return (
     <HydrateClient>
       <InvitationView email={session.user.email} id={id} />

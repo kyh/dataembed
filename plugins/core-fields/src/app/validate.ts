@@ -1,4 +1,3 @@
-// The server's checks, run before saving so the form says what is wrong first.
 import { attributeConfigPatchSchema } from "@repo/contract/crm/attribute-schema";
 import type { FieldTypeAppBinding } from "@repo/plugin-sdk/contributions/field-type-app";
 
@@ -9,6 +8,7 @@ type ValidateConfig = NonNullable<FieldTypeAppBinding["validateConfig"]>;
 /** The contract's check of the config's parts (all but the reference, which isn't a patch part). */
 export const validatePartsConfig: ValidateConfig = (config) => {
   const parsed = attributeConfigPatchSchema.safeParse(config);
+
   return parsed.success ? null : (parsed.error.issues[0]?.message ?? "Check the field's settings.");
 };
 

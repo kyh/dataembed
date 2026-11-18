@@ -14,13 +14,12 @@ interface Row {
   id: string;
 }
 
-const column = (id: string, size: number): ColumnDef<DataGridFeatures, Row> => ({
+const column: (id: string, size: number) => ColumnDef<DataGridFeatures, Row> = (id, size) => ({
   accessorKey: "id",
   id,
   size,
 });
 
-/** Name in the middle, then two columns pinned to the end: owner before stage. */
 const createTable = () =>
   constructTable({
     columns: [column("name", 200), column("owner", 120), column("stage", 100)],

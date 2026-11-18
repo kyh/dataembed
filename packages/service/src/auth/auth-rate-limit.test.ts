@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/trusted-proxy-env";
 
 import assert from "node:assert/strict";
@@ -12,23 +11,19 @@ import { oauthClient, rateLimit, user } from "@repo/db/drizzle-schema-auth";
 import { parseEnv } from "../env";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { cookieOf, removePeople } from "../testing/people";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools } from "../testing/workspace.fixture";
 import { APP_URL } from "./app-url";
 import { getAuth } from "./auth";
 import { clientIpConfig } from "./client-ip";
 
-// A directly exposed `next start` has no trustworthy header: Next fills X-Forwarded-For only when a
-// client sent none, so a single value is still the client's claim (the last test shows it).
-
 const origin = APP_URL;
 
-/** Addresses used in this run, for clean-up (the counters persist across runs). */
 const used = new Set<string>();
 
-/** A client address no earlier request used (from 198.18.0.0/15, the benchmarking range). */
 const freshIp = () => {
   const ip = `198.${18 + randomInt(2)}.${randomInt(256)}.${randomInt(1, 255)}`;
   used.add(ip);
+
   return ip;
 };
 
@@ -40,12 +35,15 @@ interface AuthRequest {
 
 const send = async (path: string, request: AuthRequest) => {
   const headers = new Headers({ origin, "x-forwarded-for": request.forwardedFor });
+
   if (request.cookie) {
     headers.set("cookie", request.cookie);
   }
+
   if (request.body) {
     headers.set("content-type", "application/json");
   }
+
   return await getAuth().handler(
     new Request(`${origin}/api/auth${path}`, {
       body: request.body ? JSON.stringify(request.body) : undefined,
@@ -57,10 +55,12 @@ const send = async (path: string, request: AuthRequest) => {
 
 const statuses = async (count: number, path: string, request: AuthRequest) => {
   const seen: number[] = [];
+
   for (let index = 0; index < count; index += 1) {
     const response = await send(path, request);
     seen.push(response.status);
   }
+
   return seen;
 };
 
@@ -69,6 +69,7 @@ const counted = async (ip: string, path: string) => {
     .select()
     .from(rateLimit)
     .where(eq(rateLimit.key, `${ip}|${path}`));
+
   return rows.length > 0;
 };
 
@@ -77,11 +78,14 @@ const emails: string[] = [];
 const signUp = async () => {
   const email = `${randomUUID()}@example.com`;
   emails.push(email);
+
   const response = await send("/sign-up/email", {
     body: { email, name: "Rate Limited", password: "password123" },
     forwardedFor: freshIp(),
   });
+
   assert.equal(response.status, 200);
+
   return { cookie: cookieOf(response).get("cookie") ?? "", email };
 };
 
@@ -89,11 +93,13 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
   after(async () => {
     const users = await db.select({ id: user.id }).from(user).where(inArray(user.email, emails));
     await removePeople(users.map((row) => row.id));
+
     if (used.size > 0) {
       await db
         .delete(rateLimit)
         .where(or(...[...used].map((ip) => like(rateLimit.key, `${ip}|%`))));
     }
+
     await closeTestPools();
   });
 
@@ -110,25 +116,30 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
 
   test("the 11th wrong password from one address within a minute is refused", async () => {
     const { email } = await signUp();
+
     const seen = await statuses(11, "/sign-in/email", {
       body: { email, password: "wrong-password" },
       forwardedFor: freshIp(),
     });
+
     assert.deepEqual(seen, [...Array.from({ length: 10 }, () => 401), 429]);
   });
 
   test("the 6th wrong password check from one address within a minute is refused", async () => {
     const { cookie } = await signUp();
+
     const seen = await statuses(6, "/verify-password", {
       body: { password: "wrong-password" },
       cookie,
       forwardedFor: freshIp(),
     });
+
     assert.deepEqual(seen, [...Array.from({ length: 5 }, () => 400), 429]);
   });
 
   test("an address registers at most 10 OAuth clients an hour, and asks for tokens 60 times a minute", async () => {
     const ip = freshIp();
+
     const register = () =>
       getAuth().handler(
         new Request(`${origin}/api/auth/oauth2/register`, {
@@ -141,16 +152,20 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
           method: "POST",
         }),
       );
+
     const registered: number[] = [];
+
     for (let attempt = 0; attempt < 11; attempt += 1) {
       const response = await register();
       registered.push(response.status);
     }
+
     assert.deepEqual(registered.slice(10), [429]);
     assert.ok(registered.slice(0, 10).every((status) => status < 300));
     await db.delete(oauthClient).where(eq(oauthClient.name, "Rate limited client"));
 
     const tokenIp = freshIp();
+
     const token = () =>
       getAuth().handler(
         new Request(`${origin}/api/auth/oauth2/token`, {
@@ -162,38 +177,39 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
           method: "POST",
         }),
       );
+
     const exchanged: number[] = [];
+
     for (let attempt = 0; attempt < 61; attempt += 1) {
       const response = await token();
       exchanged.push(response.status);
     }
+
     assert.ok(exchanged.slice(0, 60).every((status) => status !== 429));
     assert.equal(exchanged[60], 429);
   });
 
   test("behind a trusted proxy, the counter is the address the proxy saw", async () => {
     const { cookie, email } = await signUp();
-    // The proxy's own hop is skipped: the client is keyed, not the proxy.
     const client = freshIp();
     await send("/list-sessions", { cookie, forwardedFor: `${client}, 10.0.0.5` });
     assert.equal(await counted(client, "/list-sessions"), true);
     assert.equal(await counted("10.0.0.5", "/list-sessions"), false);
 
-    // A client rotating the X-Forwarded-For it sends still lands in one bucket: the proxy appends
-    // the address it saw, and that is what counts.
     const seen: number[] = [];
     const real = freshIp();
+
     for (let attempt = 0; attempt < 11; attempt += 1) {
       const response = await send("/sign-in/email", {
         body: { email, password: "wrong-password" },
         forwardedFor: `${freshIp()}, ${real}, 10.0.0.5`,
       });
+
       seen.push(response.status);
     }
+
     assert.deepEqual(seen, [...Array.from({ length: 10 }, () => 401), 429]);
 
-    // With no proxy hop, a single X-Forwarded-For is still taken at its word: it varies with
-    // whatever the client sends (why a directly exposed server needs a proxy in front).
     const claimed = freshIp();
     await send("/list-sessions", { cookie, forwardedFor: claimed });
     assert.equal(await counted(claimed, "/list-sessions"), true);

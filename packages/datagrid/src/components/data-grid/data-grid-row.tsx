@@ -35,20 +35,20 @@ interface DataGridRowContextValue {
 
 export const DataGridRowContext = React.createContext<DataGridRowContextValue | null>(null);
 
-const useDataGridRowContext = (): DataGridRowContextValue => {
+const useDataGridRowContext = () => {
   const context = React.use(DataGridRowContext);
+
   if (!context) {
     throw new Error("`DataGridRow` must be rendered within `DataGrid`");
   }
+
   return context;
 };
 
 interface RowState<TData extends RowData> {
   cellSelectionKey: string;
-  /** The same set for the life of a cut, so a pending cut re-renders only its rows. */
   cutColumnIds: ReadonlySet<string> | undefined;
   editingColumnId: string | null;
-  /** The session's seed: stable for the session, so drafts typed into it re-render nothing. */
   editSeed: EditSeed | null;
   focusedColumnId: string | null;
   isRowSelected: boolean;
@@ -56,13 +56,12 @@ interface RowState<TData extends RowData> {
   visibleCells: Cell<DataGridFeatures, TData>[];
 }
 
-/** Everything a row renders from table state, so rows re-render only when their slice changes. */
 const selectRowState = <TData extends RowData>(
   table: Table<DataGridFeatures, TData>,
   state: TableState<DataGridFeatures>,
   row: Row<DataGridFeatures, TData>,
   rowIndex: number,
-): RowState<TData> => {
+) => {
   const rowId = row.id;
   const { focus, kind } = table.getSelection();
   const currentRow = table.getRowModel().rows[rowIndex];
@@ -78,25 +77,24 @@ const selectRowState = <TData extends RowData>(
     isRowSelected: table.getIsSelected(rowId),
     rowHeight: state.rowHeight,
     visibleCells: (currentRow?.id === rowId ? currentRow : row).getVisibleCells(),
-  };
+  } satisfies RowState<TData>;
 };
 
 type DataGridDataCellProps<TData extends RowData> = DataGridCellProps<TData> & {
   isScrolling: boolean;
 };
 
-/** Renders the cheap preview while scrolling, the real cell otherwise (and always when active). */
 const DataGridDataCell = <TData extends RowData>({
   isScrolling,
   ...props
 }: DataGridDataCellProps<TData>) => {
   const rowId = props.cell.row.id;
-  // The row the real cell last rendered for: a cell recycled to another row while scrolling
-  // shows the preview until scrolling stops.
   const [realRowId, setRealRowId] = React.useState(isScrolling ? null : rowId);
+
   if (!isScrolling && realRowId !== rowId) {
     setRealRowId(rowId);
   }
+
   const isPreview = realRowId !== rowId;
 
   if (isPreview && props.focus.kind === "none" && !getHasCustomCell(props.cell.column)) {
@@ -110,6 +108,7 @@ const DataGridDataCell = <TData extends RowData>({
       />
     );
   }
+
   return <DataGridCell key={rowId} {...props} />;
 };
 
@@ -146,8 +145,7 @@ const DataGridUtilityCellImpl = <TData extends RowData>({
   );
 };
 
-// SAFETY: React.memo erases the generic parameter; the memoized component renders exactly
-// DataGridUtilityCellImpl, so restoring its generic signature is sound.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- React.memo erases the generic parameter; the memoized component renders exactly the inner one, so its generic signature is sound
 const DataGridUtilityCell = React.memo(DataGridUtilityCellImpl) as typeof DataGridUtilityCellImpl;
 
 interface DataGridRowContentProps<TData extends RowData> {
@@ -165,6 +163,7 @@ const DataGridRowContent = <TData extends RowData>({
 }: DataGridRowContentProps<TData>) => {
   const { adjustLayout, columnLayouts, readOnlyColumnIds } = useDataGridRowContext();
   const rowIndex = virtualItem.index;
+
   const {
     cellSelectionKey,
     cutColumnIds,
@@ -175,10 +174,12 @@ const DataGridRowContent = <TData extends RowData>({
     rowHeight,
     visibleCells,
   } = rowState;
-  const getFocus = (columnId: string): CellFocus => {
+
+  const getFocus = (columnId: string) => {
     if (editSeed && editingColumnId === columnId) {
-      return { kind: "editing", seed: editSeed };
+      return { kind: "editing", seed: editSeed } satisfies CellFocus;
     }
+
     return focusedColumnId === columnId ? FOCUSED : NO_FOCUS;
   };
 
@@ -203,6 +204,7 @@ const DataGridRowContent = <TData extends RowData>({
         if (entry.type === "spacer") {
           return <ColumnSpacer key={entry.key} size={entry.size} />;
         }
+
         const { colIndex, item: cell } = entry;
         const columnId = cell.column.id;
         const isFocused = focusedColumnId === columnId;
@@ -253,7 +255,6 @@ const DataGridRowContent = <TData extends RowData>({
 interface DataGridRowProps<TData extends RowData> {
   columnWindow: ColumnWindow | null;
   isScrolling: boolean;
-  /** Changes when the leaf columns change, so memoized rows re-render with new columns. */
   leafColumns: Column<DataGridFeatures, TData>[];
   row: Row<DataGridFeatures, TData>;
   virtualItem: VirtualItem;
@@ -267,6 +268,7 @@ const DataGridRowImpl = <TData extends RowData>({
 }: DataGridRowProps<TData>) => {
   const { table } = row;
   const rowIndex = virtualItem.index;
+
   return (
     <Subscribe
       source={table.store}
@@ -296,6 +298,5 @@ const getIsSameRow = <TData extends RowData>(
   previous.columnWindow === next.columnWindow &&
   previous.isScrolling === next.isScrolling;
 
-// SAFETY: React.memo erases the generic parameter; the memoized component renders exactly
-// DataGridRowImpl, so restoring its generic signature is sound.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- React.memo erases the generic parameter; the memoized component renders exactly the inner one, so its generic signature is sound
 export const DataGridRow = React.memo(DataGridRowImpl, getIsSameRow) as typeof DataGridRowImpl;

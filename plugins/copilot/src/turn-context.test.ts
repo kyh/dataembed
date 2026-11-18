@@ -11,19 +11,23 @@ import {
   toTurnContext,
 } from "./turn-context";
 
-const companiesPage = (selectedRecordIds: readonly string[]): PageContext => ({
-  objectSlug: "companies",
-  page: "object",
-  selectedRecordIds,
-  viewId: "view-1",
-});
+const companiesPage = (selectedRecordIds: readonly string[]) =>
+  ({
+    objectSlug: "companies",
+    page: "object",
+    selectedRecordIds,
+    viewId: "view-1",
+  }) satisfies PageContext;
+
 const DEAL_PAGE: PageContext = {
   objectSlug: "deals",
   page: "record",
   recordId: "42",
   sections: ["core-record/fields", "core-record/related", "core-record/activity"],
 };
-const homePage = (sections: readonly string[]): PageContext => ({ page: "home", sections });
+
+const homePage = (sections: readonly string[]) =>
+  ({ page: "home", sections }) satisfies PageContext;
 
 describe("toTurnContext", () => {
   test("sends only the path where no page publishes", () => {

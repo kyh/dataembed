@@ -1,4 +1,3 @@
-/** Customizing pages: the record page, home and the sidebar, for oneself and for everyone. */
 import assert from "node:assert/strict";
 
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
@@ -47,12 +46,12 @@ export const doneCustomizing = async (page: Page) => {
 
 const tabNames = async (page: Page) => {
   const tabs = await page.getByRole("main").getByRole("tab").allInnerTexts();
+
   return tabs.map((tab) => tab.trim());
 };
 
 const aside = (page: Page) => page.getByRole("main").locator("aside");
 
-/** The company page's related records, in the aside: a group per object that links to it. */
 const relatedInAside = (page: Page) =>
   aside(page).getByRole("heading", { exact: true, level: 3, name: "Deals" });
 
@@ -110,9 +109,7 @@ export const recordPage: Check = {
         "Drag Activity",
       ]);
     });
-    // Not straight after the drag: dnd-kit swallows clicks, an Enter's too, just after a drop.
     await sectionAction(page, "Activity", "Hide");
-    // A drag stays in its slot: the menu is what moves a section to another.
     const relatedMenu = page.getByRole("button", { exact: true, name: "Related records options" });
     await relatedMenu.focus();
     await page.keyboard.press("Enter");
@@ -177,6 +174,7 @@ const assertHomeSections = async (page: Page, sections: string[]) => {
 export const homeObjects = async (page: Page) => {
   const region = page.getByRole("main").getByRole("region", { name: "Objects" });
   const links = await region.getByRole("link").allInnerTexts();
+
   return links.map((link) => link.split("\n")[0]);
 };
 
@@ -262,8 +260,10 @@ export const editModeAcrossPages: Check = {
     const customizeSidebar = page.getByRole("button", { exact: true, name: "Customize sidebar" });
     const homeToolbar = page.getByRole("toolbar", { name: "Customize home page" });
     const sidebarToolbar = page.getByRole("toolbar", { name: "Customize sidebar" });
+
     const reset = (toolbar: typeof homeToolbar) =>
       toolbar.getByRole("button", { exact: true, name: "Reset" });
+
     const leaveHome = async () => {
       await nav(page).getByRole("link", { name: "Companies" }).click();
       await page.waitForURL(new RegExp(`/${slug}/objects/companies`, "u"));

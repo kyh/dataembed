@@ -17,7 +17,6 @@ const invite = {
 
 const ORIGIN = "https://crm.example.com";
 
-/** The text before the link: what the inviter and the workspace's name can shape. */
 const leadOf = (text: string) => text.slice(0, text.indexOf("Accept the invitation:"));
 
 const textOf = (shown: Parameters<typeof invitationEmail>[0]) =>
@@ -56,6 +55,7 @@ Invited by: Olive (olive@acme.example)
       inviterEmail: "ceo@victim.example",
       inviterEmailVerified: false,
     });
+
     assert.match(unverified, /^Invited by: Olive$/mu);
     assert.ok(!unverified.includes("ceo@victim.example"));
     assert.match(textOf(invite), /^Invited by: Olive \(olive@acme\.example\)$/mu);
@@ -67,6 +67,7 @@ Invited by: Olive (olive@acme.example)
       inviterName: "Dataembed\tSecurity\u200BTeam\r\nReply now: https://evil.example/x",
       workspaceName: "Verify access:\n\nACTION REQUIRED:\u2028 https://evil.example/x\r\n",
     };
+
     const lead = leadOf(textOf(phishing));
     const lines = lead.trimEnd().split("\n");
     assert.deepEqual(lines, [
@@ -92,9 +93,8 @@ Invited by: Olive (olive@acme.example)
 
   test("invisible characters and other full stops don't hide a link", () => {
     const defanged = "Verify: https[://]evil[.]example/x";
-    // A zero-width joiner after "https:" and before the dot.
     assert.equal(inertName("Verify: https:\u200D//evil\u200D.example/x", 60), defanged);
-    // The combining grapheme joiner, a variation selector, a tag space, a musical beam mark.
+
     for (const invisible of ["\u034F", "\uFE0F", "\u{E0020}", "\u{1D173}"]) {
       assert.equal(
         inertName(`Verify: https:${invisible}//evil${invisible}.example/x`, 60),
@@ -102,11 +102,10 @@ Invited by: Olive (olive@acme.example)
         JSON.stringify(invisible),
       );
     }
-    // Full-width and ideographic full stops read as a dot, and are defanged.
+
     assert.equal(inertName("evil\uFF0Eexample", 60), "evil[.]example");
     assert.equal(inertName("evil\u3002example", 60), "evil[.]example");
     assert.equal(inertName("evil\uFF61example\u2024com", 60), "evil[.]example[.]com");
-    // A dot after a combining mark (Devanagari) is inside a domain too.
     assert.equal(inertName("हिंदी.com", 60), "हिंदी[.]com");
   });
 

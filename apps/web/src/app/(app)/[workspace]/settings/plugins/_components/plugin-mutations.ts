@@ -8,7 +8,6 @@ import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-/** Pending until the page shows the new state, so the switch never flips back in between. */
 const useSetPluginEnabled = () =>
   useMutation(
     orpc.plugins.setEnabled.mutationOptions({
@@ -34,6 +33,7 @@ export const useUpdatePluginSettings = () =>
 
 export const useSaveWorkspacePluginForEveryone = () => {
   const offerUndo = useUndo();
+
   return useMutation(
     orpc.plugins.saveForEveryone.mutationOptions({
       onSuccess: ({ activityIds, plugin }) => {
@@ -54,15 +54,16 @@ export interface PluginToggle {
   shown: ShownStatus;
 }
 
-export const usePluginToggle = (plugin: BundledPluginInfo): PluginToggle => {
+export const usePluginToggle = (plugin: BundledPluginInfo) => {
   const workspace = useWorkspaceSlug();
   const mutation = useSetPluginEnabled();
   const requested = mutation.isPending ? mutation.variables : undefined;
+
   return {
     setEnabled: (enabled) => mutation.mutate({ enabled, pluginId: plugin.id, workspace }),
     shown:
       requested === undefined
         ? plugin.status
         : { state: "switching", to: requested.enabled ? "on" : "off" },
-  };
+  } satisfies PluginToggle;
 };

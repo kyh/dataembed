@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -12,7 +11,7 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { customerConnection } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools } from "../testing/workspace.fixture";
 import { updateAttribute } from "./attributes";
 import { createDataSource, getDataSource, updateDataSource } from "./data-sources";
 import { getObject, listObjects, updateObject } from "./objects";
@@ -22,7 +21,6 @@ CREATE TABLE ${S}.people (id int PRIMARY KEY, name text, notes text, "NOTES" tex
 CREATE TABLE ${S}.deals (id int PRIMARY KEY, title text);
 `;
 
-/** Joins characters, and is seen by nobody (escaped: a formatter keeps it out of the source). */
 const ZERO_WIDTH_JOINER = String.fromCodePoint(0x20_0d);
 
 const conflictSaying = (text: string) => (error: Error) =>
@@ -35,7 +33,6 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
 
   before(async () => {
-    // A connected source whose tables are browsed after the Sales sample's People and Deals.
     fixture = await createConnectedFixture(FIXTURE, { sales: true });
   });
 
@@ -51,6 +48,7 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     for (const same of ["NOTES", "notes", " Notes ", `Notes${ZERO_WIDTH_JOINER}`, "Ｎｏｔｅｓ"]) {
       assert.equal(nameKey(same), nameKey("Notes"), JSON.stringify(same));
     }
+
     assert.equal(nameKey("STRASSE"), nameKey("Straße"));
     assert.notEqual(nameKey("Notes"), nameKey("Note"));
   });
@@ -87,8 +85,10 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     const people = await getObject(fixture.owner.workspace, "people");
     const jobTitle = people.attributes.find((attribute) => attribute.slug === "job_title");
     assert.ok(jobTitle);
+
     const rename = (label: string, object = "people", attribute = jobTitle.id) =>
       updateAttribute(fixture.owner.workspace, { attribute, label, object });
+
     for (const label of ["name", "NAME", " Name ", "Ｎａｍｅ"]) {
       await assert.rejects(
         rename(label),
@@ -96,20 +96,19 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
         label,
       );
     }
+
     const { attribute } = await rename("  Nick\tname  ");
     assert.equal(attribute.label, "Nick name", "stored on one line");
     await assert.rejects(
       rename("EMAIL"),
       conflictSaying('People already has a field called "EMAIL"'),
     );
-    // Its own name, in another case, is a rename, not a conflict.
     const renamed = await rename("NICK NAME");
     assert.equal(renamed.attribute.label, "NICK NAME");
     await assert.rejects(
       rename(ZERO_WIDTH_JOINER),
       (error: Error) => "code" in error && error.code === "BAD_REQUEST",
     );
-    // The same label on another object is fine.
     const deals = await getObject(fixture.owner.workspace, "deals");
     const amount = deals.attributes.find((field) => field.slug === "amount");
     assert.ok(amount);
@@ -118,9 +117,11 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
 
   test("two renames to one label at once make one; the others are a CONFLICT", async () => {
     const deals = await getObject(fixture.owner.workspace, "deals");
+
     const fields = ["stage", "close_date", "company"].map((slug) =>
       deals.attributes.find((attribute) => attribute.slug === slug),
     );
+
     const outcomes = await Promise.allSettled(
       ["Region", "REGION", "region"].map((label, index) =>
         updateAttribute(fixture.owner.workspace, {
@@ -130,7 +131,9 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
         }),
       ),
     );
+
     assert.equal(outcomes.filter((outcome) => outcome.status === "fulfilled").length, 1);
+
     for (const outcome of outcomes) {
       if (outcome.status === "rejected") {
         assert.ok(
@@ -146,10 +149,12 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
       updateObject(fixture.owner.workspace, { labelPlural: "DEALS", object: companies.object.id }),
       conflictSaying('This workspace already has an object called "DEALS"'),
     );
+
     const renamed = await updateObject(fixture.owner.workspace, {
       labelPlural: "COMPANIES",
       object: companies.object.id,
     });
+
     assert.equal(renamed.object.labelPlural, "COMPANIES");
   });
 
@@ -161,19 +166,24 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
       createDataSource(workspace, { ...customerConnection(fixture.schema), name: taken }),
       conflictSaying(`A data source named "${taken}" already exists`),
     );
+
     const { dataSource: second } = await createDataSource(workspace, {
       ...customerConnection(fixture.schema),
       name: "Warehouse",
     });
+
     await assert.rejects(
       updateDataSource(workspace, { dataSource: second.id, name: "SALES" }),
       conflictSaying('A data source named "SALES" already exists'),
     );
+
     const renamed = await updateDataSource(workspace, {
       dataSource: second.id,
       name: "WAREHOUSE",
     });
+
     assert.equal(renamed.dataSource.name, "WAREHOUSE");
+
     for (const ref of [
       "warehouse",
       " Warehouse ",
@@ -183,6 +193,7 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
       const found = await getDataSource(workspace, ref);
       assert.equal(found.dataSource.id, second.id, ref);
     }
+
     const fixtureSource = await getDataSource(workspace, fixtureName.toLowerCase());
     assert.equal(fixtureSource.dataSource.id, fixture.dataSourceId);
   });

@@ -7,12 +7,6 @@ import { getCellKey, getIsSameCell, getSelectionEdgePosition } from "../lib/data
 import type { CellPosition } from "../lib/data-grid-types";
 import type { DataGridController } from "./data-grid-controller";
 
-/**
- * Pointer handling for the grid body: click to focus, click again (or double-click) to edit,
- * Ctrl/Cmd-click to toggle cells, Shift-click and drag to select ranges (auto-scrolling near
- * the edges), right-click for the context menu, and clicks outside to blur.
- */
-
 const AUTO_SCROLL_EDGE_ZONE = 50;
 const AUTO_SCROLL_SPEED_RAMP_ZONE = AUTO_SCROLL_EDGE_ZONE * 3;
 const AUTO_SCROLL_MIN_SPEED = 8;
@@ -24,22 +18,25 @@ type GridTable<TData extends RowData> = Table<DataGridFeatures, TData>;
 
 const preventDefault = (event: Event) => event.preventDefault();
 
-/** The data cell an event happened in, unless it is the cell being edited. */
 const getEventCell = <TData extends RowData>(
   controller: DataGridController<TData>,
   event: React.SyntheticEvent,
-): CellPosition | null => {
+) => {
   const container = controller.dataGridRef.current;
   const { target } = event;
+
   if (!container || !(target instanceof Element) || !container.contains(target)) {
     return null;
   }
+
   const cellElement = target.closest<HTMLElement>(CELL_SELECTOR);
+
   if (!cellElement) {
     return null;
   }
 
   let { columnId, rowId } = cellElement.dataset;
+
   if (cellElement.dataset.slot === "data-grid-cell-preview") {
     const rowIndex = cellElement.closest<HTMLElement>('[data-slot="data-grid-row"]')?.dataset.index;
     rowId =
@@ -48,10 +45,13 @@ const getEventCell = <TData extends RowData>(
         : controller.getTable().getRowModel().rows[Number(rowIndex)]?.id;
     columnId = cellElement.parentElement?.dataset.columnId;
   }
+
   if (!rowId || !columnId) {
     return null;
   }
+
   const cell = { columnId, rowId };
+
   return getIsSameCell(controller.getTable().getEditSession()?.cell, cell) ? null : cell;
 };
 
@@ -63,7 +63,7 @@ const startEditAt = <TData extends RowData>(table: GridTable<TData>, position: C
 const getPressedCell = <TData extends RowData>(
   controller: DataGridController<TData>,
   event: React.MouseEvent<HTMLElement>,
-): CellPosition | null => (getIsEventOnScrollbar(event) ? null : getEventCell(controller, event));
+) => (getIsEventOnScrollbar(event) ? null : getEventCell(controller, event));
 
 const onCellClick = <TData extends RowData>(
   controller: DataGridController<TData>,
@@ -73,17 +73,21 @@ const onCellClick = <TData extends RowData>(
   if (event.button === 2) {
     return;
   }
+
   const table = controller.getTable();
   const before = table.getSelection();
 
   if (event.ctrlKey || event.metaKey) {
     table.select({ cell, type: "toggle-cell" });
     controller.focusCellElement(cell);
+
     return;
   }
+
   if (event.shiftKey && before.focus) {
     table.select({ to: cell, type: "extend" });
     controller.focusCellElement(before.focus, false);
+
     return;
   }
 
@@ -101,12 +105,15 @@ const onCellMouseEnter = <TData extends RowData>(
 ) => {
   const table = controller.getTable();
   const dragStartCell = table.getCellDragAnchor();
+
   if (!dragStartCell) {
     return;
   }
+
   if (!getIsSameCell(table.getSelection().focus, dragStartCell)) {
     controller.focusCellElement(dragStartCell, false);
   }
+
   table.select({ anchor: dragStartCell, focus: cell, type: "range" });
 };
 
@@ -125,13 +132,14 @@ const onCellContextMenu = <TData extends RowData>(
 /** Delegated event handlers for the grid body (one set for all cells). */
 export const useDataGridBodyHandlers = <TData extends RowData>(
   controller: DataGridController<TData>,
-): React.ComponentProps<"div"> => {
+) => {
   const hoveredCellKeyRef = React.useRef<string | null>(null);
 
   return React.useMemo(
     () => ({
       onClick: (event) => {
         const cell = getPressedCell(controller, event);
+
         if (cell) {
           event.preventDefault();
           onCellClick(controller, cell, event);
@@ -139,12 +147,14 @@ export const useDataGridBodyHandlers = <TData extends RowData>(
       },
       onContextMenu: (event) => {
         const cell = getEventCell(controller, event);
+
         if (cell) {
           onCellContextMenu(controller, cell, event);
         }
       },
       onDoubleClick: (event) => {
         const cell = getPressedCell(controller, event);
+
         if (cell && !event.defaultPrevented) {
           event.preventDefault();
           startEditAt(controller.getTable(), cell);
@@ -152,10 +162,13 @@ export const useDataGridBodyHandlers = <TData extends RowData>(
       },
       onMouseDown: (event) => {
         const cell = getPressedCell(controller, event);
+
         if (!cell || event.button === 2) {
           return;
         }
+
         event.preventDefault();
+
         if (!event.ctrlKey && !event.metaKey && !event.shiftKey) {
           controller.getTable().startCellDrag(cell);
         }
@@ -166,17 +179,20 @@ export const useDataGridBodyHandlers = <TData extends RowData>(
       onMouseOver: (event) => {
         const cell = getEventCell(controller, event);
         const cellKey = cell ? getCellKey(cell.rowId, cell.columnId) : null;
+
         if (cellKey === hoveredCellKeyRef.current) {
           return;
         }
+
         hoveredCellKeyRef.current = cellKey;
+
         if (cell) {
           onCellMouseEnter(controller, cell);
         }
       },
     }),
     [controller],
-  );
+  ) satisfies React.ComponentProps<"div">;
 };
 
 interface AutoScrollLayout {
@@ -187,25 +203,26 @@ interface AutoScrollLayout {
   startPinnedWidth: number;
 }
 
-const getAutoScrollSpeed = (distance: number): number => {
+const getAutoScrollSpeed = (distance: number) => {
   const ramp = Math.min(distance / AUTO_SCROLL_SPEED_RAMP_ZONE, 1);
+
   return Math.round(AUTO_SCROLL_MIN_SPEED + (AUTO_SCROLL_MAX_SPEED - AUTO_SCROLL_MIN_SPEED) * ramp);
 };
 
-const getEdgeDelta = (position: number, start: number, end: number): number => {
+const getEdgeDelta = (position: number, start: number, end: number) => {
   if (position < start) {
     return -getAutoScrollSpeed(start - position);
   }
+
   return position > end ? getAutoScrollSpeed(position - end) : 0;
 };
 
-/** The column under the pointer while drag-selecting, accounting for pinned regions. */
 const getColumnIdAtPointer = <TData extends RowData>(
   table: GridTable<TData>,
   container: HTMLElement,
   layout: AutoScrollLayout,
   pointerX: number,
-): string | undefined => {
+) => {
   const { rect } = layout;
   const relativeX = Math.max(0, Math.min(pointerX, rect.right) - rect.left);
   const leftZone = layout.startPinnedWidth;
@@ -216,21 +233,26 @@ const getColumnIdAtPointer = <TData extends RowData>(
     offset: number,
   ) => {
     let edge = 0;
+
     for (const column of columns) {
       edge += column.getSize();
+
       if (offset < edge) {
         return column.id;
       }
     }
+
     return columns.at(-1)?.id;
   };
 
   if (relativeX < leftZone) {
     return pickColumn(table.getStartVisibleLeafColumns(), relativeX);
   }
+
   if (relativeX > rect.width - rightZone) {
     return pickColumn(table.getEndVisibleLeafColumns(), relativeX - (rect.width - rightZone));
   }
+
   return pickColumn(
     table.getCenterVisibleLeafColumns(),
     container.scrollLeft + (relativeX - leftZone),
@@ -244,7 +266,7 @@ const getColumnIdAtPointer = <TData extends RowData>(
  */
 export const useDataGridDragSelection = <TData extends RowData>(
   controller: DataGridController<TData>,
-): void => {
+) => {
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- a subscription to the table's drag anchor and, while a drag selects, the document's mouse listeners, a ResizeObserver on the grid and the animation frame that scrolls it
   React.useEffect(() => {
     const table = controller.getTable();
@@ -256,9 +278,11 @@ export const useDataGridDragSelection = <TData extends RowData>(
 
     const measure = () => {
       const container = controller.dataGridRef.current;
+
       if (!container) {
         return;
       }
+
       layout = {
         endPinnedWidth: table.getEndTotalSize(),
         footerHeight: controller.footerRef.current?.getBoundingClientRect().height ?? 0,
@@ -276,20 +300,25 @@ export const useDataGridDragSelection = <TData extends RowData>(
     ) => {
       const now = performance.now();
       const anchor = table.atoms.cellDragAnchor.get();
+
       if (!anchor || now - lastSelectionTime < AUTO_SCROLL_SELECTION_THROTTLE_MS) {
         return;
       }
+
       const { rows } = table.getRowModel();
       const top = current.rect.top + current.headerHeight;
       const bottom = current.rect.bottom - current.footerHeight;
       const offsetY = container.scrollTop + (Math.max(top, Math.min(y, bottom)) - top);
+
       const rowIndex = Math.max(
         0,
         Math.min(Math.floor(offsetY / table.getRowSize()), rows.length - 1),
       );
+
       const rowId = rows[rowIndex]?.id;
       const edge = getSelectionEdgePosition(table.atoms.cellSelection.get());
       const columnId = getColumnIdAtPointer(table, container, current, x) ?? edge?.columnId;
+
       if (rowId && columnId && !getIsSameCell(edge, { columnId, rowId })) {
         table.select({ anchor, focus: { columnId, rowId }, type: "range" });
         lastSelectionTime = now;
@@ -299,29 +328,36 @@ export const useDataGridDragSelection = <TData extends RowData>(
     const tick = () => {
       const container = controller.dataGridRef.current;
       frame = requestAnimationFrame(tick);
+
       if (!container || !pointer || !layout) {
         return;
       }
+
       const { rect } = layout;
+
       const deltaY = getEdgeDelta(
         pointer.y,
         rect.top + layout.headerHeight,
         rect.bottom - layout.footerHeight,
       );
+
       const deltaX = getEdgeDelta(
         pointer.x,
         rect.left + layout.startPinnedWidth,
         rect.right - layout.endPinnedWidth,
       );
+
       if (deltaX === 0 && deltaY === 0) {
         return;
       }
+
       container.scrollTop += deltaY;
       container.scrollLeft += deltaX;
       extendSelectionToPointer(container, layout, pointer.x, pointer.y);
     };
 
     let listeners: AbortController | null = null;
+
     const stop = () => {
       cancelAnimationFrame(frame);
       frame = 0;
@@ -333,11 +369,14 @@ export const useDataGridDragSelection = <TData extends RowData>(
       listeners = null;
       document.body.style.userSelect = "";
     };
+
     const start = () => {
       const container = controller.dataGridRef.current;
+
       if (frame !== 0 || !container) {
         return;
       }
+
       lastSelectionTime = 0;
       measure();
       resizeObserver = new ResizeObserver(measure);
@@ -368,6 +407,7 @@ export const useDataGridDragSelection = <TData extends RowData>(
     if (table.atoms.cellDragAnchor.get()) {
       start();
     }
+
     const subscription = table.atoms.cellDragAnchor.subscribe(() => {
       if (table.atoms.cellDragAnchor.get()) {
         start();
@@ -375,6 +415,7 @@ export const useDataGridDragSelection = <TData extends RowData>(
         stop();
       }
     });
+
     return () => {
       stop();
       subscription.unsubscribe();
@@ -388,13 +429,13 @@ export const useDataGridDragSelection = <TData extends RowData>(
  */
 export const useDataGridOutsideClick = <TData extends RowData>(
   controller: DataGridController<TData>,
-): void => {
+) => {
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the document's mousedown listener
   React.useEffect(() => {
     const onMouseDown = (event: MouseEvent) => {
       const container = controller.dataGridRef.current;
       const { target } = event;
-      // Idle (no focused cell, so no range or edit either): there is nothing to blur.
+
       if (
         !controller.getTable().getSelection().focus ||
         event.button === 2 ||
@@ -404,15 +445,20 @@ export const useDataGridOutsideClick = <TData extends RowData>(
       ) {
         return;
       }
+
       const isInsidePopover = document
         .elementsFromPoint(event.clientX, event.clientY)
         .some((element) => getIsInPopover(element));
+
       if (isInsidePopover) {
         return;
       }
+
       controller.blurCell();
     };
+
     document.addEventListener("mousedown", onMouseDown);
+
     return () => document.removeEventListener("mousedown", onMouseDown);
   }, [controller]);
 };

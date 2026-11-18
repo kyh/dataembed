@@ -14,6 +14,7 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/objects">) => {
   await requireMember(workspace, settingsHref(workspace, "objects"));
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
   prefetch(orpc.dataSources.list.queryOptions({ input: { workspace } }));
+
   return (
     <HydrateClient>
       <ObjectList />

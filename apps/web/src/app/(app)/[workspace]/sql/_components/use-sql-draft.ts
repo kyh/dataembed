@@ -16,9 +16,11 @@ export const useSqlDraft = (workspace: string) => {
   const key = draftKey(workspace);
   const hydrated = useIsHydrated();
   const [typed, setTyped] = useState<string | null>(null);
+
   const setSql = (text: string) => {
     setTyped(text);
     writeStored(key, text);
   };
+
   return { setSql, sql: typed ?? (hydrated ? readStored(key) : null) ?? "" };
 };

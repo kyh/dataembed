@@ -3,8 +3,6 @@ import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
 export const boardOptions = z.object({
-  // Required (never defaulted): view-type options may require fields, which NewViewDialog and
-  // agents supply.
   groupBy: attributeRef({ types: ["select"] }).describe(
     "The select field whose options are the board's columns",
   ),
@@ -15,6 +13,7 @@ export const boardOptions = z.object({
     .describe("Columns to hide, by option value; null hides the No <field> column"),
   hideEmptyGroups: z.boolean().default(false).describe("Hide columns with no cards"),
 });
+
 export type BoardOptions = z.output<typeof boardOptions>;
 
 export const manifest = definePluginManifest({

@@ -46,7 +46,6 @@ export const activityContract = {
       access({
         callers: "agents",
         destructive: true,
-        // It writes an undoable write's `before` back, so it refetches what any of them does.
         invalidates: ["activity", "layouts", "objects", "plugins", "records"],
         kind: "write",
         scope: "write",

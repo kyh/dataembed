@@ -38,8 +38,6 @@ describe("REST endpoint", () => {
     await assertJsonError(await post("/workspace/get", "{}"), 401, "UNAUTHORIZED");
   });
 
-  // Authentication runs before input validation, so a well-formed body from an anonymous caller
-  // is a 401; a body that isn't JSON at all is refused before any procedure runs.
   test("answers a malformed body with a JSON 400", async () => {
     await assertJsonError(await post("/records/list", "{not json"), 400, "BAD_REQUEST");
   });

@@ -1,6 +1,3 @@
-// `after(fn)` calls `fn` only once the response has closed, so work that must start with the request
-// starts at once (`startBackground`) and `after()` gets a callback awaiting it: then what it later
-// schedules with `after()` is still kept alive (`after(promise)` wouldn't do that).
 import { after } from "next/server";
 
 const guarded = (task: () => Promise<void>, label: string) => async () => {
@@ -11,21 +8,25 @@ const guarded = (task: () => Promise<void>, label: string) => async () => {
   }
 };
 
-export const scheduleBackground = (task: () => Promise<void>, label: string) => {
-  const run = guarded(task, label);
+const scheduledAfterResponse = (run: () => Promise<void>) => {
   try {
     after(run);
+
+    return true;
   } catch {
-    // Outside a request scope `after` throws before scheduling anything: run it detached.
+    return false;
+  }
+};
+
+export const scheduleBackground = (task: () => Promise<void>, label: string) => {
+  const run = guarded(task, label);
+
+  if (!scheduledAfterResponse(run)) {
     void run();
   }
 };
 
 export const startBackground = (task: () => Promise<void>, label: string) => {
   const running = guarded(task, label)();
-  try {
-    after(() => running);
-  } catch {
-    // Outside a request scope it simply runs detached.
-  }
+  scheduledAfterResponse(() => running);
 };

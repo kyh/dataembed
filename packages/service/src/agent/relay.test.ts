@@ -21,8 +21,8 @@ import { replyLines } from "../testing/fake-agent-platform";
 import type { SignedUpPerson } from "../testing/people";
 import { removePeople, signUp } from "../testing/people";
 import { routerClientFor } from "../testing/router-client";
-import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { resolveWorkspace } from "../workspace/resolve-workspace";
 import type { AgentPlatform } from "./platform";
 import { followThread, relayThread } from "./relay";
@@ -32,22 +32,23 @@ import { archiveThreadEvents } from "./thread-archive";
 
 interface Streamed {
   event: ThreadStreamEvent;
-  /** The cursor a reconnect sends back. */
   id: string | undefined;
 }
 
-/** Reads until `done` says so, then ends the stream as a browser leaving does. */
 const readUntil = async (
   stream: AsyncIterable<ThreadStreamEvent>,
   done: (read: readonly Streamed[]) => boolean,
 ) => {
   const read: Streamed[] = [];
+
   for await (const event of stream) {
     read.push({ event, id: getEventMeta(event)?.id });
+
     if (done(read)) {
       break;
     }
   }
+
   return read;
 };
 
@@ -60,6 +61,7 @@ const textsOf = (read: readonly Streamed[]) =>
 
 const principalOf = async (person: { headers: Headers } | null) => {
   const { principal } = await createORPCContext({ headers: person?.headers ?? new Headers() });
+
   return principal;
 };
 
@@ -74,6 +76,7 @@ describe("the relay", { skip: dbSuiteSkip }, () => {
 
   const started = async (message = "Hi") => {
     const { thread } = await startThread(runtime, fixture.workspace, { message });
+
     return thread.id;
   };
 
@@ -95,10 +98,12 @@ describe("the relay", { skip: dbSuiteSkip }, () => {
 
   test("history first, then caught up, then what happens live, each recorded event once, under its cursor", async () => {
     const thread = await started();
+
     const reading = readUntil(
       relayThread(fake, thread),
       (read) => read.filter(({ event }) => event.kind === "status").length === 4,
     );
+
     await nextTurn();
     const row = await db.query.agentSession.findFirst({ where: { id: thread } });
     const eveSessionId = row?.eveSessionId ?? "";
@@ -107,6 +112,7 @@ describe("the relay", { skip: dbSuiteSkip }, () => {
         data: { delta: "You", kind: "text", partId: `part_${turnId}` },
         type: "content.delta",
       });
+
       return replyLines(`You said: ${message.text}`, turnId);
     });
     await say(thread, "More");
@@ -117,6 +123,7 @@ describe("the relay", { skip: dbSuiteSkip }, () => {
       read.slice(ready + 1).map(({ event }) => event.kind),
       ["status", "message", "textStart", "textDelta", "message", "status"],
     );
+
     for (const { event, id } of read.filter((streamed) => !isCaughtUp(streamed))) {
       const recorded = event.kind !== "textStart" && event.kind !== "textDelta";
       assert.equal(id !== undefined, recorded, event.kind);
@@ -128,27 +135,35 @@ describe("the relay", { skip: dbSuiteSkip }, () => {
     const thread = await started();
     await say(thread, "Two");
     const all = await readUntil(relayThread(fake, thread), caughtUp);
+
     const firstAnswer = all.find(
       ({ event }) => event.kind === "message" && event.text === "You said: Hi",
     );
+
     assert.ok(firstAnswer?.id);
+
     const resumed = await readUntil(
       relayThread(fake, thread, { lastEventId: firstAnswer.id }),
       caughtUp,
     );
+
     assert.deepEqual(textsOf(resumed), ["Two", "You said: Two"]);
+
     const unknown = await readUntil(
       relayThread(fake, thread, { lastEventId: "sevt_from_before" }),
       caughtUp,
     );
+
     assert.deepEqual(textsOf(unknown), ["Hi", "You said: Hi", "Two", "You said: Two"]);
   });
 
   test("it follows the thread into its next eve session", async () => {
     const thread = await started();
+
     const reading = readUntil(relayThread(fake, thread, { pollMs: 10 }), (read) =>
       textsOf(read).includes("You said: Later"),
     );
+
     await nextTurn();
     const row = await db.query.agentSession.findFirst({ where: { id: thread } });
     await fake.expire(row?.eveSessionId ?? "");
@@ -161,21 +176,26 @@ describe("the relay", { skip: dbSuiteSkip }, () => {
   test("it ends once its signal aborts, or once the thread is gone", async () => {
     const thread = await started();
     const leaving = new AbortController();
+
     const left = await readUntil(relayThread(fake, thread, { signal: leaving.signal }), (read) => {
       if (caughtUp(read)) {
         leaving.abort();
       }
+
       return false;
     });
+
     assert.ok(caughtUp(left));
 
     const reading = readUntil(relayThread(fake, thread), () => false);
     await nextTurn();
+
     const [row] = await db
       .update(agentSession)
       .set({ deletedAt: new Date() })
       .where(eq(agentSession.id, thread))
       .returning();
+
     assert.ok(row?.eveSessionId);
     await fake.end(fake.session(row.eveSessionId).caller, row.eveSessionId);
     assert.ok(caughtUp(await reading));
@@ -192,9 +212,7 @@ describe("following a thread", { skip: dbSuiteSkip }, () => {
   const follow = async (on: AgentPlatform | null, thread = threadId) =>
     followThread(
       on && {
-        background: () => {
-          // The relay starts no work that outlives its response.
-        },
+        background: () => {},
         platform: on,
       },
       await resolveWorkspace(await principalOf(ida), ida.slug),

@@ -35,17 +35,10 @@ interface MultiSelectEditorProps<TData extends RowData> {
   cell: Cell<DataGridFeatures, TData>;
   label: string;
   options: CellSelectOption[];
-  /** The open session's seed; null while the popup fades out after its session ended. */
   seed: EditSeed | null;
   storedValues: string[];
 }
 
-/**
- * The tag list and search of the open editor. Each session starts from the stored tags (or its
- * draft, when the cell remounts mid-edit) and an empty search, including one that opens while
- * the last session's popup is still fading out and so reuses this instance. Every change reports
- * the draft.
- */
 const MultiSelectEditor = <TData extends RowData>({
   cell,
   label,
@@ -55,16 +48,20 @@ const MultiSelectEditor = <TData extends RowData>({
 }: MultiSelectEditorProps<TData>) => {
   const sessionValues = () => {
     const draft = cell.getEditSession()?.draft;
+
     return draft?.kind === "value" ? getOptionsCellValue(draft.value) : storedValues;
   };
+
   const [seededFor, setSeededFor] = React.useState(seed);
   const [values, setValues] = React.useState(sessionValues);
   const [search, setSearch] = React.useState("");
+
   if (seed !== null && seed !== seededFor) {
     setSeededFor(seed);
     setValues(sessionValues());
     setSearch("");
   }
+
   const optionByValue = getOptionIndex(options);
 
   const draftValues = (next: string[]) => {
@@ -80,14 +77,16 @@ const MultiSelectEditor = <TData extends RowData>({
   };
 
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    // Before the list takes the key: Enter alone toggles its highlighted option.
     const end = getEditEndForKey(event.nativeEvent, "mod-commit");
+
     if (end) {
       event.preventDefault();
       event.stopPropagation();
       cell.endEdit(end);
+
       return;
     }
+
     if (event.key === "Backspace" && search === "" && values.length > 0) {
       event.preventDefault();
       draftValues(values.slice(0, -1));
@@ -100,6 +99,7 @@ const MultiSelectEditor = <TData extends RowData>({
         {values.map((value) => {
           const option = optionByValue.get(value);
           const optionLabel = option?.label ?? value;
+
           return (
             <SelectOptionBadge key={value} color={option?.color} className="gap-1">
               {optionLabel}

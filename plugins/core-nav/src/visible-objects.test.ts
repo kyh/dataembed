@@ -33,6 +33,7 @@ describe("sidebar objects", () => {
       { ...listed("payroll"), isHidden: true },
       { ...listed("legacy"), missing: true },
     ];
+
     assert.deepEqual(slugs(visibleObjects(objects, [])), ["companies"]);
   });
 

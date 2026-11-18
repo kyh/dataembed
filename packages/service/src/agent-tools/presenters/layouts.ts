@@ -16,29 +16,36 @@ import { openObjectIndex } from "../object-index";
 import type { Presenters, PresentView } from "./presenter";
 import { presenter, toJson } from "./presenter";
 
-export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>): JsonObject => {
+export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>) => {
   const slugOf = (id: string) => slugs.get(id);
+
   const contributions = new Map(
     layout.contributions.map((contribution) => [contribution.id, contribution]),
   );
-  const presentSection = (section: ResolvedSection): JsonObject => {
+
+  const presentSection = (section: ResolvedSection) => {
     const schema = contributions.get(section.id)?.optionsSchema ?? null;
     const fields = schema === null ? new Map() : attributeRefFieldsOfJsonSchema(schema);
+
     const presented: JsonObject = {
       id: section.id,
       options: presentAttributeRefs(section.options, fields, slugOf),
       optionsFrom: section.optionsFrom,
       title: section.title,
     };
+
     if (section.hiddenBy !== null) {
       presented.hidden = true;
       presented.hiddenBy = section.hiddenBy;
     }
+
     if (section.state !== "available") {
       presented.state = section.state;
     }
+
     return presented;
   };
+
   return {
     customized: {
       everyone: layout.layers.everyone.customized,
@@ -59,21 +66,20 @@ export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>
   };
 };
 
-const presentLayoutOf = async (
-  { layout }: { layout: Layout },
-  { organizationId }: PresentView,
-): Promise<JsonObject> => {
+const presentLayoutOf = async ({ layout }: { layout: Layout }, { organizationId }: PresentView) => {
   if (layout.object === null) {
     return presentLayout(layout, new Map());
   }
+
   const index = await openObjectIndex(organizationId, layout.object.id);
+
   return presentLayout(layout, index.slugs);
 };
 
 const presentLayoutWrite = async (
   answer: { activityIds: string[]; layout: Layout },
   presentFor: PresentView,
-): Promise<JsonObject> => ({
+) => ({
   ...(await presentLayoutOf(answer, presentFor)),
   activityIds: answer.activityIds,
 });

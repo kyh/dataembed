@@ -9,7 +9,6 @@ import { recordTitle } from "./record-title";
 const NAME = makeAttribute({ label: "Name", slug: "name" });
 const DEALS = makeObject({ labelPlural: "Deals", labelSingular: "Deal" });
 
-/** A formatter like the app's: the value as text, nothing for an empty one. */
 const format = (_attribute: Attribute, value: JsonValue | undefined) => String(value ?? "").trim();
 
 describe("recordTitle", () => {

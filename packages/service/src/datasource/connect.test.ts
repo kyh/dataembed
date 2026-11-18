@@ -24,6 +24,7 @@ const withEnvironment = async (
 ) => {
   const previous = process.env[name];
   process.env[name] = value;
+
   try {
     await work();
   } finally {
@@ -172,6 +173,7 @@ describe("resolveHost", () => {
       lookup: lookupTo(["8.8.8.8", "2001:4860:4860::8888"]),
       trust: "public",
     });
+
     assert.deepEqual(resolved, {
       address: "8.8.8.8",
       addresses: ["8.8.8.8", "2001:4860:4860::8888"],
@@ -204,6 +206,7 @@ describe("resolveHost", () => {
         lookup: lookupTo(["127.0.0.1"]),
         trust,
       });
+
       assert.equal(resolved.address, "127.0.0.1", trust);
     }
   });
@@ -224,6 +227,7 @@ describe("resolveHost", () => {
         await assert.rejects(refusedAsPrivate(), hasMessage(/private or reserved/u));
         await assert.rejects(refusedAsPrivate(), (thrown: Error) => {
           assert.doesNotMatch(thrown.message, /DATA_SOURCE_ALLOW_PRIVATE_HOSTS/u);
+
           return true;
         });
       });
@@ -244,6 +248,7 @@ describe("resolveHost", () => {
             assert.equal(connectionKindOf(thrown), "blocked_host");
             assert.match(thrown.message, /database Dataembed itself runs on/u);
             assert.doesNotMatch(thrown.message, /private or reserved/u);
+
             return true;
           },
         );
@@ -352,6 +357,7 @@ describe("tlsOptionsFor", () => {
     for (const trust of ["public", "private", "deployment"] as const) {
       assert.equal(tlsOptionsFor("disable", named, null, trust, false), false, trust);
     }
+
     for (const trust of ["public", "private"] as const) {
       assert.throws(
         () => tlsOptionsFor("disable", named, null, trust, true),
@@ -359,6 +365,7 @@ describe("tlsOptionsFor", () => {
         trust,
       );
     }
+
     assert.equal(tlsOptionsFor("disable", named, null, "deployment", true), false);
   });
 });
@@ -374,6 +381,7 @@ describe("connectionFailureOf", () => {
       ["DEPTH_ZERO_SELF_SIGNED_CERT", "tls"],
       ["ERR_TLS_CERT_ALTNAME_INVALID", "tls"],
     ] as const;
+
     for (const [code, kind] of cases) {
       assert.equal(connectionFailureOf(withCode(code)), kind, code);
     }
@@ -384,6 +392,7 @@ describe("connectionFailureOf", () => {
       new Error("Client network socket disconnected before secure TLS connection was established"),
       { code: "ECONNRESET" },
     );
+
     assert.equal(connectionFailureOf(handshake), "tls");
     assert.equal(connectionFailureOf(withCode("ECONNRESET")), "unreachable");
   });

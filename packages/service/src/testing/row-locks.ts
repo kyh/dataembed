@@ -1,5 +1,3 @@
-// A test holds a row in its own transaction, then starts writers that queue behind it in a known
-// order: each waits on the one before (`waiterOn`), so a lock-order bug deadlocks every time.
 import assert from "node:assert/strict";
 
 import { eq, sql } from "@repo/db";
@@ -15,6 +13,7 @@ const backendsOf = z.array(z.object({ pid: z.number() }));
 export const backendOf = async (tx: DbExecutor) => {
   const [holder] = backendsOf.parse(await tx.execute(sql`SELECT pg_backend_pid() AS pid`));
   assert.ok(holder, "the transaction has a backend");
+
   return holder.pid;
 };
 
@@ -24,6 +23,7 @@ export const holdObject = async (tx: DbExecutor, objectId: string) => {
     .from(crmObject)
     .where(eq(crmObject.id, objectId))
     .for("no key update");
+
   return backendOf(tx);
 };
 
@@ -37,9 +37,11 @@ const waitersOn = async (pid: number) =>
 export const waiterOn = async (pid: number) => {
   await until(async () => {
     const waiters = await waitersOn(pid);
+
     return waiters.length > 0;
   }, "a transaction waits for the row");
   const [waiter] = await waitersOn(pid);
   assert.ok(waiter, "it waits until the row is let go");
+
   return waiter.pid;
 };

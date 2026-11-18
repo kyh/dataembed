@@ -22,8 +22,9 @@ import {
   SqlError,
 } from "./sql-console";
 
-const connection = (): ExternalConnection => {
+const connection = () => {
   const { password, ...endpoint } = customerEndpoint();
+
   return {
     ...endpoint,
     accessMode: "read_write",
@@ -34,7 +35,7 @@ const connection = (): ExternalConnection => {
     sslMode: "disable",
     statementTimeoutMs: 5000,
     trust: "private",
-  };
+  } satisfies ExternalConnection;
 };
 
 describe("the console against a real database", { skip: dbSuiteSkip }, () => {
@@ -52,17 +53,20 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
     } catch (error) {
       return error;
     }
+
     assert.fail(`${text} ran`);
   };
 
   const refusal = async (text: string) => {
     const error = await failure(text);
     assert.ok(error instanceof SqlError, String(error));
+
     return { code: error.code, message: error.message, position: error.position };
   };
 
   const countOf = async (table: string) => {
     const [row] = await customer.unsafe(`SELECT count(*)::int AS n FROM ${S}.${table}`);
+
     return row?.n;
   };
 
@@ -86,6 +90,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
     const result = await raw(
       `SELECT id, name, amount, at, tags, doc, ok, NULL::text AS nothing, 1 AS id FROM ${S}.t WHERE id = 2`,
     );
+
     assert.deepEqual(result.columns, [
       { name: "id", type: "integer" },
       { name: "name", type: "text" },
@@ -119,10 +124,12 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
     assert.equal(capped.rows.length, 10);
     assert.deepEqual(capped.rows.at(-1), ["10"]);
     assert.equal(capped.truncated, true);
+
     const exact = await raw(`SELECT id FROM ${S}.t WHERE id <= 10`, {
       rowCap: 10,
       timeoutMs: 5000,
     });
+
     assert.equal(exact.rows.length, 10);
     assert.equal(exact.truncated, false);
   });
@@ -135,11 +142,12 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
 
   test("rows past the character budget are never read", async () => {
     const fit = MAX_SQL_RESULT_CHARS / MAX_SQL_CELL_CHARS;
-    // A row past the batch that crossed the budget would sleep past the timeout.
+
     const result = await raw(
       `SELECT repeat('x', ${MAX_SQL_CELL_CHARS}) AS wide, pg_sleep(CASE WHEN g > ${fit + SQL_BATCH_ROWS} THEN 30 ELSE 0 END) AS slow FROM generate_series(1, ${MAX_SQL_ROWS}) AS g`,
       { rowCap: MAX_SQL_ROWS, timeoutMs: 5000 },
     );
+
     assert.deepEqual(result.columns, [
       { name: "wide", type: "text" },
       { name: "slow", type: "void" },
@@ -154,10 +162,12 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
       message: "Run one statement at a time.",
       position: null,
     });
+
     for (const text of [`COMMIT; DELETE FROM ${S}.t`, "SELECT ';'; -- and\n SELECT 2"]) {
       const refused = await refusal(text);
       assert.equal(refused.code, "42601", text);
     }
+
     assert.equal(await countOf("t"), 120);
   });
 
@@ -167,6 +177,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
       message: "Only queries that read run here: cannot execute DELETE in a read-only transaction.",
       position: null,
     });
+
     for (const text of [
       `WITH d AS (DELETE FROM ${S}.t RETURNING *) SELECT count(*) FROM d`,
       `SELECT nextval('${S}.seq')`,
@@ -177,6 +188,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
       assert.equal(refused.code, "25006", text);
       assert.match(refused.message, /^Only queries that read run here: /u, text);
     }
+
     assert.equal(await countOf("t"), 120);
     const [sequence] = await customer.unsafe(`SELECT last_value::int, is_called FROM ${S}.seq`);
     assert.equal(sequence?.is_called, false);
@@ -205,7 +217,6 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
   test("a session advisory lock goes with the connection", async () => {
     const key = Number.parseInt(randomBytes(3).toString("hex"), 16);
     await raw(`SELECT pg_advisory_lock(${key})`);
-    // A second run waits for it at most the lock timeout: it gets it once the first is gone.
     const taken = await raw(`SELECT 'taken' FROM (SELECT pg_advisory_lock(${key})) AS lock`);
     assert.deepEqual(taken.rows, [["taken"]]);
   });

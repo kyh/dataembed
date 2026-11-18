@@ -1,4 +1,4 @@
-import { mount, settled } from "@/testing/client-render";
+import { mount, settled } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -10,29 +10,31 @@ import { NO_PAGE, PageContextValue, usePageContext } from "@repo/plugin-sdk/app"
 
 import { PageContextProvider, useSetPageContext } from "./page-context";
 
-/** What a plugin reading the SDK's page context sees. */
 const Probe = () => <output>{JSON.stringify(usePageContext())}</output>;
 
 const Page = ({ context }: { context: PageContext }) => {
   useSetPageContext(context);
+
   return null;
 };
 
-const companies = (selectedRecordIds: string[]): PageContext => ({
-  objectSlug: "companies",
-  page: "object",
-  selectedRecordIds,
-  viewId: "view-1",
-});
+const companies = (selectedRecordIds: string[]) =>
+  ({
+    objectSlug: "companies",
+    page: "object",
+    selectedRecordIds,
+    viewId: "view-1",
+  }) satisfies PageContext;
+
 const DEAL: PageContext = {
   objectSlug: "deals",
   page: "record",
   recordId: "42",
   sections: ["core-record/fields"],
 };
+
 const HOME: PageContext = { page: "home", sections: ["core-home/objects"] };
 
-/** Exactly `expected`, key for key: nothing left over from another page. */
 const assertShows = (container: HTMLElement, expected: PageContext, message?: string) => {
   assert.equal(container.querySelector("output")?.textContent, JSON.stringify(expected), message);
 };
@@ -67,6 +69,7 @@ describe("page context", () => {
         <Probe />
       </PageContextProvider>,
     );
+
     await render(
       <PageContextProvider>
         <Page key="object" context={companies(["1"])} />
@@ -92,6 +95,7 @@ describe("page context", () => {
           {peek ? <Page key="peek" context={DEAL} /> : null}
         </>,
       );
+
     const { container, render } = await mount(pages(["1"], false));
     await render(pages(["1"], true));
     assertShows(container, DEAL);
@@ -103,6 +107,7 @@ describe("page context", () => {
 
   test("equal content rebuilt as a new object doesn't re-render readers", async () => {
     let renders = 0;
+
     const page = () => (
       <PageContextProvider>
         <Page key="object" context={companies(["1"])} />
@@ -116,11 +121,11 @@ describe("page context", () => {
         </Profiler>
       </PageContextProvider>
     );
+
     const { render } = await mount(page());
     const before = renders;
     await render(page());
     await settled();
-    // The parent's render alone: a republish would add one.
     assert.equal(renders - before, 1);
   });
 
@@ -132,6 +137,7 @@ describe("page context", () => {
         </PageContextProvider>
       </PageContextValue>,
     );
+
     assertShows(container, NO_PAGE);
   });
 
@@ -142,6 +148,7 @@ describe("page context", () => {
         <Probe />
       </>,
     );
+
     assertShows(container, NO_PAGE);
   });
 });

@@ -6,19 +6,17 @@ import { allowAnyone, os, requireSession } from "../orpc";
 import { RATE_LIMITS, takeClientRateLimit } from "../rate-limit";
 import { approveForOperator, joinWaitlist, listWaitlist } from "./waitlist";
 
-/**
- * Requests whose address can't be trusted (a deployment behind a proxy it wasn't told about)
- * share one counter: the limit holds for them together rather than not at all.
- */
 const UNKNOWN_ADDRESS = "unknown";
 
 const forAnyone = os.waitlist.use(allowAnyone);
 
 const forOperators = os.waitlist.use(requireSession).use(({ context, next }) => {
   const standing = operatorStanding(context.session.user);
+
   if (standing !== "operator") {
     throw new ORPCError("FORBIDDEN", { message: OPERATOR_REFUSALS[standing] });
   }
+
   return next();
 });
 
@@ -32,6 +30,7 @@ export const waitlistRouter = {
       clientAddressOf(context.headers) ?? UNKNOWN_ADDRESS,
     );
     await joinWaitlist(input.email);
+
     return { joined: true };
   }),
   list: forOperators.list.handler(() => listWaitlist()),

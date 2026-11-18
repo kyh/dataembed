@@ -28,8 +28,9 @@ import { previewLayout, titleIn } from "./layout-preview";
 import type { MoveFocus } from "@repo/ui/lib/move-focus";
 import { createMoveFocus } from "@repo/ui/lib/move-focus";
 
-export const useSurfaceLayout = (target: LayoutTarget): Layout => {
+export const useSurfaceLayout = (target: LayoutTarget) => {
   const workspace = useWorkspaceSlug();
+
   return useSuspenseQuery(orpc.layouts.get.queryOptions({ input: { ...target, workspace } })).data
     .layout;
 };
@@ -61,11 +62,13 @@ export interface LayoutEditor {
 
 const LayoutEditorContext = createContext<LayoutEditor | null>(null);
 
-export const useLayoutEditorContext = (): LayoutEditor => {
+export const useLayoutEditorContext = () => {
   const editor = use(LayoutEditorContext);
+
   if (!editor) {
     throw new Error("Layout controls render only inside a LayoutEditorProvider.");
   }
+
   return editor;
 };
 
@@ -77,31 +80,39 @@ export const LayoutEditorProvider = ({
   editor: LayoutEditor;
 }) => <LayoutEditorContext value={editor}>{children}</LayoutEditorContext>;
 
-const announcementOf = (op: LayoutOp, layout: Layout): string => {
+const announcementOf = (op: LayoutOp, layout: Layout) => {
   if (op.op === "reset") {
     return op.id === undefined ? "Layout reset" : `${titleIn(layout)(op.id)} reset`;
   }
+
   const title = titleIn(layout)(op.id);
+
   switch (op.op) {
     case "configure": {
       return `${title} configured`;
     }
+
     case "hide": {
       return `${title} hidden`;
     }
+
     case "move":
     case "show": {
       const slot = layout.slots.find((candidate) =>
         candidate.sections.some((section) => section.id === op.id),
       );
+
       const index = slot?.sections.findIndex((section) => section.id === op.id) ?? -1;
+
       if (op.op === "show" && !placesSection(op)) {
         return `${title} shown`;
       }
+
       return slot && index !== -1
         ? `${title} moved to position ${index + 1} of ${slot.sections.length} in ${SLOTS[slot.slot].title}`
         : `${title} moved`;
     }
+
     default: {
       return op satisfies never;
     }
@@ -118,18 +129,14 @@ const isOf = (target: LayoutTarget, input: LayoutTarget) =>
  * back through the changes made here, newest first; an undo's own entries never join them. Edit
  * mode, one layout at a time, is `edit-mode.ts`.
  */
-export const useLayoutEditor = (
-  target: LayoutTarget,
-  parseOptions: OptionsParser,
-): LayoutEditor => {
+export const useLayoutEditor = (target: LayoutTarget, parseOptions: OptionsParser) => {
   const stored = useSurfaceLayout(target);
   const workspace = useWorkspaceSlug();
   const mayShare = useMayCall(["layouts", "saveForEveryone"]);
   const offerUndo = useUndo();
   const scope = { id: `layout:${target.surface}:${target.object ?? ""}` };
   const [undoable, setUndoable] = useState<readonly (readonly string[])[]>([]);
-  // Here, not per call: TanStack runs a call's own onSuccess only for the latest one, and changes
-  // queue up in one scope.
+
   const change = useMutation(
     orpc.layouts.update.mutationOptions({
       onSuccess: ({ activityIds }) => {
@@ -140,13 +147,16 @@ export const useLayoutEditor = (
       scope,
     }),
   );
+
   const undo = useMutation(orpc.activity.undo.mutationOptions({ scope }));
   const latest = undoable.at(-1);
   const forEveryone = useMutation(orpc.layouts.saveForEveryone.mutationOptions({ scope }));
+
   const onTheirWay = useMutationState({
     filters: { mutationKey: orpc.layouts.update.mutationKey(), status: "pending" },
     select: (mutation) => updateLayoutInput.safeParse(mutation.state.variables),
   }).flatMap((input) => (input.success && isOf(target, input.data) ? input.data.ops : []));
+
   const { mode, send } = useEditMode();
   const [announcement, setAnnouncement] = useState("");
 
@@ -163,11 +173,14 @@ export const useLayoutEditor = (
   const dispatch = (action: LayoutEditorAction) => {
     if (action.type !== "op") {
       send(action.type);
+
       return;
     }
+
     if (!send("write").ok) {
       return;
     }
+
     change.mutate({ ...target, ops: [action.op], workspace });
     const next = previewLayout(layout, [action.op], parseOptions);
     setAnnouncement(announcementOf(action.op, next.ok ? next.layout : layout));
@@ -189,6 +202,7 @@ export const useLayoutEditor = (
       resetForEveryone: (sectionId?: string) => {
         const op: LayoutOp =
           sectionId === undefined ? { op: "reset" } : { id: sectionId, op: "reset" };
+
         forEveryone.mutate(
           { ...target, ops: [op], workspace },
           { onSuccess: ({ activityIds }) => offerUndo(announcementOf(op, layout), activityIds) },
@@ -217,19 +231,21 @@ const pageNameOf = (layout: Layout) => {
     case "home": {
       return "home page";
     }
+
     case "record": {
       return `${layout.object?.labelPlural ?? "the"} record page`;
     }
+
     case "shell": {
       return "sidebar";
     }
+
     default: {
       return layout.surface satisfies never;
     }
   }
 };
 
-/** Not while a dialog, sheet or menu has the key, nor the side panel: it isn't being customized. */
 const useEscapeToLeave = (owned: boolean, leave: () => void) => {
   const onEscape = useEffectEvent(leave);
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the window's keydown listener, while this layout holds edit mode
@@ -237,8 +253,10 @@ const useEscapeToLeave = (owned: boolean, leave: () => void) => {
     if (!owned) {
       return;
     }
+
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null;
+
       if (
         event.key === "Escape" &&
         !event.defaultPrevented &&
@@ -249,16 +267,20 @@ const useEscapeToLeave = (owned: boolean, leave: () => void) => {
         onEscape();
       }
     };
+
     window.addEventListener("keydown", onKeyDown);
+
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [owned]);
 };
 
 const ResetForEveryoneItem = () => {
   const { layout, resetForEveryone } = useLayoutEditorContext();
+
   if (!resetForEveryone) {
     return null;
   }
+
   return (
     <DropdownMenuItem
       disabled={!layout.layers.everyone.customized}
@@ -282,6 +304,7 @@ const ResetForEveryoneItem = () => {
 
 const ResetMenu = () => {
   const { layout, resetMine } = useLayoutEditorContext();
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="sm" />}>
@@ -300,6 +323,7 @@ const ResetMenu = () => {
 
 const UndoButton = () => {
   const { undoLast, undoing } = useLayoutEditorContext();
+
   return (
     <Button variant="ghost" size="sm" disabled={!undoLast} loading={undoing} onClick={undoLast}>
       <Undo2Icon />
@@ -310,9 +334,11 @@ const UndoButton = () => {
 
 const SaveForEveryoneButton = () => {
   const { layout, saveForEveryone, sharing } = useLayoutEditorContext();
+
   if (!saveForEveryone) {
     return null;
   }
+
   return (
     <Button
       variant="outline"
@@ -337,10 +363,13 @@ export const LayoutEditorToolbar = () => {
   const { announcement, dispatch, layout, mode, previewError } = useLayoutEditorContext();
   const leave = () => dispatch({ type: "stop" });
   useEscapeToLeave(ownsEditMode(mode), leave);
+
   if (mode.kind === "viewing") {
     return null;
   }
+
   const editable = mode.kind === "editing";
+
   return (
     <div
       role="toolbar"

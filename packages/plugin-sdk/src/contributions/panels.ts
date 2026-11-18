@@ -64,6 +64,7 @@ export type PanelAppBinding<S extends SlotId, O extends JsonObject> = ComponentB
 };
 
 export type HostPanelProps = { [S in SlotId]: PanelProps<S> }[SlotId];
+
 export type HostPanelOptionsFormProps = {
   [S in SlotId]: PanelOptionsFormProps<S, JsonObject>;
 }[SlotId];

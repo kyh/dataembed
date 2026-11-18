@@ -5,7 +5,7 @@ import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import type { PageSearchParams } from "@/auth/next-path";
 import { firstSearchParam } from "@/auth/next-path";
 
-export type Via = "email" | "github";
+type Via = "email" | "github";
 
 /** One sign-in or sign-up, from the press to the page leaving, and the notice it left. */
 export type SignInAttempt =
@@ -14,7 +14,6 @@ export type SignInAttempt =
   | { kind: "submitting"; via: "github" }
   | { kind: "redirecting"; via: Via; by: "page" | "auth-client" }
   | { kind: "failed"; message: string }
-  /** `email` is null back from GitHub, whose address the page never saw. */
   | { kind: "notApproved"; email: string | null };
 
 /** What a page can open on: nothing is in flight before the person presses anything. */
@@ -32,20 +31,13 @@ export type SignInEvent =
   | { type: "start"; via: "email"; email: string }
   | { type: "start"; via: "github" }
   | { type: "answered"; answer: AuthAnswer }
-  /** The call rejected: no HTTP answer came back. */
   | { type: "unreachable" }
-  /** The page came back from the back/forward cache (`pageshow` with `persisted`). */
   | { type: "restored" };
 
 type Submitting = Extract<SignInAttempt, { kind: "submitting" }>;
 
-/** What a code looks like: better-auth's (`state_mismatch`) and ours (`SIGN_UP_NOT_APPROVED`). */
 const CODE_PATTERN = /^\w{1,64}$/u;
 
-/**
- * A sign-in that continues an app's OAuth authorization, and GitHub's, hand off to better-auth's
- * client, which navigates itself.
- */
 const handedOffSchema = z.object({ redirect: z.literal(true), url: z.string() });
 
 const UNREACHABLE_MESSAGE = "Couldn't reach Dataembed. Check your connection and try again.";
@@ -58,62 +50,79 @@ const GITHUB_NOT_STARTED_MESSAGE = "GitHub sign-in didn't start. Try again.";
  * so only a code's shape passes, and the page says what happened in its own words, never with
  * text from the URL.
  */
-export const attemptOnLoad = (searchParams: PageSearchParams): SettledAttempt => {
+export const attemptOnLoad = (searchParams: PageSearchParams) => {
   const code = firstSearchParam(searchParams.error);
+
   if (code === undefined || !CODE_PATTERN.test(code)) {
-    return { kind: "idle" };
+    return { kind: "idle" } satisfies SettledAttempt;
   }
-  return code === SIGN_UP_NOT_APPROVED
-    ? { email: null, kind: "notApproved" }
-    : { kind: "failed", message: `That sign-in didn't finish (${code}). Try again.` };
+
+  return (
+    code === SIGN_UP_NOT_APPROVED
+      ? { email: null, kind: "notApproved" }
+      : { kind: "failed", message: `That sign-in didn't finish (${code}). Try again.` }
+  ) satisfies SettledAttempt;
 };
 
 /** The way an attempt is in flight by, from the press until the page leaves, else null. */
-export const inFlight = (attempt: SignInAttempt): Via | null =>
+export const inFlight = (attempt: SignInAttempt) =>
   attempt.kind === "submitting" || attempt.kind === "redirecting" ? attempt.via : null;
 
-const startOf = (event: Extract<SignInEvent, { type: "start" }>): Submitting =>
-  event.via === "email"
+const startOf = (event: Extract<SignInEvent, { type: "start" }>) =>
+  (event.via === "email"
     ? { email: event.email, kind: "submitting", via: "email" }
-    : { kind: "submitting", via: "github" };
+    : { kind: "submitting", via: "github" }) satisfies Submitting;
 
-const answeredOf = (attempt: Submitting, answer: AuthAnswer): SignInAttempt => {
+const answeredOf = (attempt: Submitting, answer: AuthAnswer) => {
   if (answer.error !== null) {
-    return answer.error.code === SIGN_UP_NOT_APPROVED
-      ? { email: attempt.via === "email" ? attempt.email : null, kind: "notApproved" }
-      : {
-          kind: "failed",
-          message:
-            answer.error.message ?? `That didn't go through (${answer.error.status}). Try again.`,
-        };
+    return (
+      answer.error.code === SIGN_UP_NOT_APPROVED
+        ? { email: attempt.via === "email" ? attempt.email : null, kind: "notApproved" }
+        : {
+            kind: "failed",
+            message:
+              answer.error.message ?? `That didn't go through (${answer.error.status}). Try again.`,
+          }
+    ) satisfies SignInAttempt;
   }
+
   const handedOff = handedOffSchema.safeParse(answer.data).success;
+
   if (attempt.via === "github" && !handedOff) {
-    return { kind: "failed", message: GITHUB_NOT_STARTED_MESSAGE };
+    return { kind: "failed", message: GITHUB_NOT_STARTED_MESSAGE } satisfies SignInAttempt;
   }
-  return { by: handedOff ? "auth-client" : "page", kind: "redirecting", via: attempt.via };
+
+  return {
+    by: handedOff ? "auth-client" : "page",
+    kind: "redirecting",
+    via: attempt.via,
+  } satisfies SignInAttempt;
 };
 
 /**
  * The attempt `event` moves `attempt` to, or null when it may not: a start while one is in
  * flight, an answer to nothing, a restore of a page with nothing in flight.
  */
-export const nextAttempt = (attempt: SignInAttempt, event: SignInEvent): SignInAttempt | null => {
+export const nextAttempt = (attempt: SignInAttempt, event: SignInEvent) => {
   switch (event.type) {
     case "start": {
       return inFlight(attempt) === null ? startOf(event) : null;
     }
+
     case "answered": {
       return attempt.kind === "submitting" ? answeredOf(attempt, event.answer) : null;
     }
+
     case "unreachable": {
-      return attempt.kind === "submitting"
-        ? { kind: "failed", message: UNREACHABLE_MESSAGE }
-        : null;
+      return (
+        attempt.kind === "submitting" ? { kind: "failed", message: UNREACHABLE_MESSAGE } : null
+      ) satisfies SignInAttempt | null;
     }
+
     case "restored": {
-      return inFlight(attempt) === null ? null : { kind: "idle" };
+      return (inFlight(attempt) === null ? null : { kind: "idle" }) satisfies SignInAttempt | null;
     }
+
     default: {
       return event satisfies never;
     }

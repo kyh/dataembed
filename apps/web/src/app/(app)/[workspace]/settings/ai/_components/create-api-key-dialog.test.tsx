@@ -7,7 +7,7 @@ import {
   settled,
   settledUntil,
   typeInto,
-} from "@/testing/client-render";
+} from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -56,14 +56,17 @@ describe("CreateApiKeyDialog", () => {
     const sent: string[] = [];
     t.mock.method(globalThis, "fetch", (url: string) => {
       sent.push(url);
+
       return url.endsWith("/apiKeys/create")
         ? created.promise
         : Promise.resolve(Response.json({ json: SUMMARY }));
     });
     const openChanges: boolean[] = [];
+
     const client = new QueryClient({
       defaultOptions: { mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false } },
     });
+
     const page = await mount(
       <QueryClientProvider client={client}>
         <WorkspaceSlug value={WORKSPACE}>
@@ -79,6 +82,7 @@ describe("CreateApiKeyDialog", () => {
         </WorkspaceSlug>
       </QueryClientProvider>,
     );
+
     t.after(async () => {
       await page.unmount();
       client.clear();

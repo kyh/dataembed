@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const LAYOUT_SURFACES = ["shell", "home", "record"] as const;
 export const layoutSurfaceSchema = z.enum(LAYOUT_SURFACES);
+
 export type LayoutSurface = z.infer<typeof layoutSurfaceSchema>;
 
 interface SlotSpec {
@@ -49,6 +50,7 @@ export const SLOTS = {
     title: "Sidebar",
   },
 } as const satisfies Record<string, SlotSpec>;
+
 export type SlotId = keyof typeof SLOTS;
 
 /** In catalog order, since the object's keys are sorted; the test holds it to them. */
@@ -59,12 +61,14 @@ export const SLOT_IDS = [
   "record.aside",
   "record.tabs",
 ] as const satisfies readonly SlotId[];
+
 export const slotIdSchema = z.enum(SLOT_IDS);
+
 export type RecordSlotId = {
   [Slot in SlotId]: (typeof SLOTS)[Slot]["surface"] extends "record" ? Slot : never;
 }[SlotId];
 
-export const slotsOf = (surface: LayoutSurface): readonly SlotId[] =>
+export const slotsOf = (surface: LayoutSurface) =>
   SLOT_IDS.filter((slot) => SLOTS[slot].surface === surface);
 
 /** A record page's slots: only their panels see a record, so only they take a `when`. */
@@ -75,4 +79,4 @@ export const recordSlotIdSchema = slotIdSchema.extract(SLOT_IDS.filter(isRecordS
 
 export const WHEN_NEEDS_RECORD_SLOT = `Only a record page's panels (${recordSlotIdSchema.options.join(", ")}) take a when`;
 
-export const isAdditiveSlot = (slot: SlotId): boolean => SLOTS[slot].cardinality === "additive";
+export const isAdditiveSlot = (slot: SlotId) => SLOTS[slot].cardinality === "additive";

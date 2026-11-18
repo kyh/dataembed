@@ -37,7 +37,6 @@ export interface SeriesChartProps {
   stacked?: boolean;
 }
 
-/** The theme has five chart colors: more series or slices take them in turn. */
 const colorOf = (index: number) => `var(--chart-${(index % 5) + 1})`;
 
 const dataKeyOf = (index: number) => `s${index}`;
@@ -60,10 +59,12 @@ export const SeriesChart = ({
   const config: ChartConfig = Object.fromEntries(
     series.map((entry, index) => [dataKeyOf(index), { color: colorOf(index), label: entry.label }]),
   );
+
   const data = rows.map((row) => ({
     ...Object.fromEntries(row.values.map((value, at) => [dataKeyOf(at), value])),
     label: row.label,
   }));
+
   if (kind === "pie") {
     return (
       <ChartContainer config={config} className={className}>
@@ -79,6 +80,7 @@ export const SeriesChart = ({
       </ChartContainer>
     );
   }
+
   const decorations = (
     <>
       <CartesianGrid vertical={false} />
@@ -88,7 +90,9 @@ export const SeriesChart = ({
       {series.length > 1 ? <ChartLegend content={<ChartLegendContent />} /> : null}
     </>
   );
+
   const stackId = stacked ? "stack" : undefined;
+
   switch (kind) {
     case "bar": {
       return (
@@ -108,6 +112,7 @@ export const SeriesChart = ({
         </ChartContainer>
       );
     }
+
     case "line": {
       return (
         <ChartContainer config={config} className={className}>
@@ -127,6 +132,7 @@ export const SeriesChart = ({
         </ChartContainer>
       );
     }
+
     case "area": {
       return (
         <ChartContainer config={config} className={className}>
@@ -147,6 +153,7 @@ export const SeriesChart = ({
         </ChartContainer>
       );
     }
+
     default: {
       return kind satisfies never;
     }

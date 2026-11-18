@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -11,13 +10,11 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { until } from "../testing/timing";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools } from "../testing/workspace.fixture";
 import { updateAttribute } from "./attributes";
 import { syncDataSourceRef } from "./data-sources";
 import { getObject, updateObject } from "./objects";
 
-// Each racing write is held open by a trigger on our database, so the sync meets its row in the
-// unique index, waits, and loses the race.
 const HOLD_S = 1.5;
 
 const heldWrite = (table: "attribute" | "object") =>
@@ -26,6 +23,7 @@ const heldWrite = (table: "attribute" | "object") =>
       "SELECT 1 FROM pg_stat_activity WHERE wait_event = 'PgSleep' AND query ILIKE $1",
       [`update "${table}"%`],
     );
+
     return sleeping.length > 0;
   }, `an update of ${table} is held in its trigger`);
 
@@ -52,6 +50,7 @@ describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () =>
     await fixture.customer.unsafe(
       `CREATE TABLE ${fixture.S}.gadgets (id int PRIMARY KEY, name text)`,
     );
+
     const [renamed, synced] = await withAppTrigger(
       "object",
       fixture.owner.organizationId,
@@ -59,10 +58,12 @@ describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () =>
       async () => {
         const renaming = updateObject(ws, { labelPlural: "Gadgets", object: things.object.id });
         await heldWrite("object");
+
         return await Promise.all([renaming, syncDataSourceRef(ws, fixture.dataSourceId)]);
       },
       { on: "UPDATE", timing: "AFTER", when: "NEW.label_plural = 'Gadgets'" },
     );
+
     assert.equal(renamed.object.labelPlural, "Gadgets");
     assert.deepEqual(synced, { added: 0, missing: 0, tables: 1 });
     const gadgets = await getObject(ws, "gadgets");
@@ -75,6 +76,7 @@ describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () =>
     const name = things.attributes.find((attribute) => attribute.columnName === "name");
     assert.ok(name);
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.things ADD COLUMN notes text`);
+
     const [, synced] = await withAppTrigger(
       "attribute",
       fixture.owner.organizationId,
@@ -85,11 +87,14 @@ describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () =>
           label: "Notes",
           object: things.object.id,
         });
+
         await heldWrite("attribute");
+
         return await Promise.all([renaming, syncDataSourceRef(ws, fixture.dataSourceId)]);
       },
       { on: "UPDATE", timing: "AFTER", when: "NEW.label = 'Notes'" },
     );
+
     assert.deepEqual(synced, { added: 1, missing: 0, tables: 0 });
     const { attributes } = await getObject(ws, "things");
     assert.deepEqual(

@@ -1,4 +1,3 @@
-// People as their browsers talk to the app: a cookie jar each, oRPC calls as the pages make them.
 import assert from "node:assert/strict";
 
 import { createORPCClient, ORPCError } from "@orpc/client";
@@ -25,6 +24,7 @@ const keepCookies = (person: Person, response: Response) => {
     const separator = pair.indexOf("=");
     const name = pair.slice(0, separator).trim();
     const value = pair.slice(separator + 1).trim();
+
     if (value === "" || /max-age=0/iu.test(line)) {
       person.cookies.delete(name);
     } else {
@@ -37,40 +37,50 @@ const keepCookies = (person: Person, response: Response) => {
 export const browserFetch = async (person: Person, path: string, init: RequestInit = {}) => {
   const headers = new Headers(init.headers);
   headers.set("origin", person.origin);
+
   if (person.cookies.size > 0) {
     headers.set("cookie", cookieHeader(person));
   }
+
   const response = await e2eFetch(`${person.origin}${path}`, {
     ...init,
     headers,
     redirect: "manual",
   });
+
   keepCookies(person, response);
+
   return response;
 };
 
 const PASSWORD = "password123";
 
 /** From the run's own address (`e2eFetch`): sign-ups are limited to 5 a minute per address. */
-export const signUp = async (origin: string, email: string, name: string): Promise<Person> => {
+export const signUp = async (origin: string, email: string, name: string) => {
   const person: Person = { cookies: new Map(), email, name, origin };
+
   const response = await browserFetch(person, "/api/auth/sign-up/email", {
     body: JSON.stringify({ email, name, password: PASSWORD }),
     headers: { "content-type": "application/json" },
     method: "POST",
   });
+
   assert.equal(response.status, 200, `sign-up of ${email}: ${await response.text()}`);
+
   return person;
 };
 
-export const signIn = async (origin: string, email: string, name: string): Promise<Person> => {
+export const signIn = async (origin: string, email: string, name: string) => {
   const person: Person = { cookies: new Map(), email, name, origin };
+
   const response = await browserFetch(person, "/api/auth/sign-in/email", {
     body: JSON.stringify({ email, password: PASSWORD }),
     headers: { "content-type": "application/json" },
     method: "POST",
   });
+
   assert.equal(response.status, 200, `sign-in of ${email}: ${await response.text()}`);
+
   return person;
 };
 
@@ -78,8 +88,8 @@ export const signIn = async (origin: string, email: string, name: string): Promi
  * The person's browser's oRPC client: typed by the contract. A refusal is thrown as `ORPCError`,
  * its message saying who called what and what the server answered.
  */
-export const api = (person: Person): ContractClient =>
-  createORPCClient(
+export const api = (person: Person) =>
+  createORPCClient<ContractClient>(
     new RPCLink<RetryLinkPluginContext>({
       fetch: (path, init) => browserFetch(person, path, init),
       interceptors: [
@@ -90,6 +100,7 @@ export const api = (person: Person): ContractClient =>
             if (!(error instanceof ORPCError)) {
               throw error;
             }
+
             const data = error.data === undefined ? "" : ` ${JSON.stringify(error.data)}`;
             throw new ORPCError(error.code, {
               cause: error,
@@ -109,7 +120,9 @@ export const firstWorkspace = async (person: Person) => {
   const {
     workspaces: [first],
   } = await api(person).workspace.list({});
+
   assert.ok(first, `sign-up made ${person.email}'s workspace`);
+
   return first;
 };
 
@@ -125,6 +138,7 @@ export const join = async (
     role,
     workspace,
   });
+
   await api(person).workspace.acceptInvitation({ id: invitation.id });
 };
 

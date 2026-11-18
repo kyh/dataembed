@@ -1,4 +1,3 @@
-/** Records beyond the grid: a CSV import, the record peek, and chart views. */
 import assert from "node:assert/strict";
 
 import type { Locator, Page } from "playwright";
@@ -23,7 +22,6 @@ const NEWCO = "Runtime Imports Inc";
 
 const importWire = z.object({ json: z.object({ match: z.unknown().optional() }) });
 
-/** The CSV the import reads: one company it adds, one it finds by name and updates. */
 const IMPORTED = `name,domain\n${NEWCO},runtime-imports.example\nGlobex,globex-imported.example\n`;
 
 export const csvImport: Check = {
@@ -35,12 +33,16 @@ export const csvImport: Check = {
     const { attributes } = await client.objects.get({ object: "companies", workspace: slug });
     const domain = attributes.find((attribute) => attribute.slug === "domain");
     assert.ok(domain, "companies have a domain");
+
     const companiesNamed = async (search: string) => {
       const { rows } = await client.records.list({ object: "companies", search, workspace: slug });
+
       return rows;
     };
+
     const globexDomain = async () => {
       const named = await companiesNamed("Globex");
+
       return named.find((row) => row.id === GLOBEX_ID)?.values[domain.id];
     };
 
@@ -53,9 +55,11 @@ export const csvImport: Check = {
       name: "companies.csv",
     });
     await shown(dialog.getByText("2 rows from companies.csv", { exact: false }));
+
     const matchByKey = dialog
       .getByRole("combobox", { name: "Find existing records by" })
       .filter({ hasText: /^Key/u });
+
     const nameColumn = dialog.getByRole("combobox", { name: "Field for name" });
     await matchByKey.click();
     await page.getByRole("option", { exact: true, name: "Name" }).click();
@@ -65,9 +69,11 @@ export const csvImport: Check = {
     await nameColumn.click();
     await page.getByRole("option", { exact: true, name: "Don't import" }).click();
     await shown(matchByKey);
+
     const checking = page.waitForRequest((request) =>
       request.url().endsWith("/api/orpc/records/import"),
     );
+
     await dialog.getByRole("button", { exact: true, name: "Check 2 rows" }).click();
     const checked = await checking;
     const { match } = importWire.parse(checked.postDataJSON()).json;
@@ -75,7 +81,6 @@ export const csvImport: Check = {
     await shown(dialog.getByText(/^This import /u));
     await nameColumn.click();
     await page.getByRole("option", { exact: true, name: "Name" }).click();
-    // Its column unmapped, the pick fell back to the key for good: it's picked again.
     await matchByKey.click();
     await page.getByRole("option", { exact: true, name: "Name" }).click();
 
@@ -127,7 +132,6 @@ export const peekRoute: Check = {
         writes.push(request.url());
       }
     });
-    // A record peeked before stays in the page, hidden, until Back or Forward shows it again.
     const name = peek.getByLabel("Name", { exact: true }).filter({ visible: true });
     await name.focus();
     await page.keyboard.type("x");
@@ -161,13 +165,11 @@ export const peekRoute: Check = {
 
 const figure = (page: Page) => page.getByRole("main").getByRole("figure");
 
-/** What the chart's x axis labels, as far as it draws them. */
 const xTicks = (chart: Locator) =>
   chart
     .locator(".recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value")
     .allTextContents();
 
-/** Picks `choice` in the chart's `picker`, and waits for the view to save it. */
 const pick = async (page: Page, picker: string, choice: string) => {
   await Promise.all([
     page.waitForResponse(
@@ -222,6 +224,7 @@ export const chartViews: Check = {
 
     await pick(page, "Chart", "Bar");
     await pick(page, "Group by", "Close date");
+
     const ticksMatch = (pattern: RegExp) =>
       eventually(async () => {
         const ticks = await xTicks(chart);
@@ -231,6 +234,7 @@ export const chartViews: Check = {
           `${pattern}: ${ticks.join(", ")}`,
         );
       });
+
     await shown(page.getByRole("combobox", { exact: true, name: "By" }).getByText("By: Month"));
     await ticksMatch(/^[A-Z][a-z]{2} \d{4}$/u);
     await pick(page, "By", "Quarter");
