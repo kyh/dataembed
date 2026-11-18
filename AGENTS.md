@@ -27,7 +27,7 @@ quietly undo, with its reason. Changing one is the owner's call: say so before y
 
 ## Words
 
-Prose, comments and UI copy use the product's words ([glossary](docs/internals/glossary.md)): a
+Prose, TSDoc and UI copy use the product's words ([glossary](docs/internals/glossary.md)): a
 **data source** is a connected Postgres; an **object** is a table as we show it, a **field** a
 column, a **record** a row; an **agent** acts over MCP, the **copilot** is the panel, a **thread**
 one conversation, a **job** AI work that runs on its own, an **approval** a held irreversible
@@ -132,7 +132,9 @@ Most changes need no internal doc change: agents read the code.
   the source doesn't show. Before adding a paragraph, ask what someone would get wrong without it.
   If reading the code answers it, leave it out. Don't enumerate fields, narrate control flow or keep
   file catalogs.
-- A local reason the code can't show is a short comment beside it.
+- The code carries no prose comments (`landmines-style/no-comments`). A reason the code can't show
+  goes in the commit or PR; a suppression's reason is its directive's `-- reason`; a dangerous,
+  recurring footgun gets one single-line `// WARNING: …`. TSDoc stays only on exported API.
 - When a documented rule changes, rewrite or delete its text; don't append the new account under
   the old.
 - `docs/operations/` is how to run and operate; `apps/web/content/docs` is for users, in the
@@ -192,12 +194,21 @@ Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`,
 - **Effects are for keeping something outside React in step**: a listener, a timer, focus, a
   connection. Compute during render, act in handlers and mutation callbacks, key a component to
   reset it, read server state with a query. Lint reports every effect
-  (`dataembed/no-unexplained-effect`); one that stays says what it keeps in step.
-- **Lint is a clean gate.** Every rule is an error, and so is a disable directive that suppresses
-  nothing. Fix the code rather than the config; a suppression says why
-  (`// oxlint-disable-next-line rule -- reason`). The repo's own rules live in `packages/lint`.
-- **Types.** No `any`, no non-null `!`, no `as` casts (a justified `// SAFETY:` comment is the
-  exception). Inferred over annotated. Kebab-case filenames.
+  (`dataembed/no-unexplained-effect`); one that stays says what it keeps in step, as its disable
+  directive's reason.
+- **Lint is a clean gate.** ultracite's core, react, next and anti-slop presets plus its
+  landmines preset (`@interfere/landmines`: no comments, no written return types, no test doubles,
+  sleeps, retries or raised timeouts, tests beside their subject named `.test.ts` /
+  `.fixture.ts` / `.test-utils.ts`, explicit package `exports`). Every rule is an error, and so is
+  a disable directive that suppresses nothing. Fix the code rather than the config; a suppression
+  says why (`// oxlint-disable-next-line rule -- reason`). The config's few exceptions are listed
+  in [decisions.md](docs/internals/decisions.md). The repo's own rules live in `packages/lint`.
+- **Types.** No `any`, no non-null `!`, no `as` casts: parse at the boundary or narrow with a
+  guard (`as const` is fine). A cast that can't go (a generic erased by `React.memo`, the plugin
+  SDK's one erasure) is flagged by `typescript/consistent-type-assertions` and carries its proof as
+  the directive's reason. Inferred over annotated: never write a function's return type; pin a
+  contract with `satisfies`, a typed variable or a generic argument (`.map<T>`, `new Map<K, V>`).
+  Kebab-case filenames.
 - **No code debt.** No shims, compatibility layers, upgrade steps, backfills or dead code: delete
   what a change replaces. knip fails the gate on an export, file or dependency nothing uses.
 - **Use the library.** Before writing a parser, a poller, a store, a debounce, a shortcut, a focus
@@ -228,8 +239,8 @@ Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`,
 - **Dates and numbers.** Record values use `formatDateForDisplay` and `formatNumberCellValue`
   (`@repo/datagrid/lib/data-grid-values`); text that mustn't depend on the viewer uses
   `formatPinnedDate`. A record total shows only through `countLabel`.
-- **Comments** say what the code can't: a constraint, an outside quirk, an invariant. Not what
-  the next line does, and not the history of a fix.
+- **No comments.** Names and types say what the code does; a constraint or outside quirk the code
+  can't show goes in the commit message, or in `docs/internals/` when it spans modules.
 
 If a rule here fights the task in front of you, say so and get the owner's answer before breaking
 it.

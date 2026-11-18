@@ -442,7 +442,7 @@ one per workspace, kept after the workspace connects its own; nothing rebuilds i
   `cargo fmt --check` and `cargo test`.
 - Suites needing Postgres skip without `TEST_POSTGRES_URL` (`testing/db-suite.ts`); connected
   sources use `TEST_DATASOURCE_URL`, sample suites `SAMPLE_DATABASE_URL`. Fixtures are in
-  `testing/`: a throwaway workspace with the Sales tables (`testing/workspace-fixture.ts`), the
+  `testing/`: a throwaway workspace with the Sales tables (`testing/workspace.fixture.ts`), the
   router as a principal (`testing/router-client.ts`), the fake platform.
 - Contract tests pin access meta, invalidation targets, procedure names and outputs
   (`@repo/contract/access.test.ts`, `@repo/contract/index.test.ts`).

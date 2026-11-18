@@ -86,3 +86,23 @@ the owner: say so before you do.
   safe place to try DDL), kept after a workspace connects its own, never rebuilt; local for now.
 - **Small by choice**: a hand-rolled UI spec renderer (no `@json-render`), charts as a core-views
   view type (no new package), client-side export capped at 50,000 rows.
+- **Lint is ultracite's presets plus landmines, every rule an error**, so an agent's shortcut
+  (a mock, a sleep, a narrated diff, a written return type) fails the gate rather than review.
+  The config's exceptions, each for a reason a directive can't carry:
+  - `anti-slop/require-safety-comment-for-type-assertion` is off: it demands a `// SAFETY:`
+    comment that `no-comments` forbids. Casts are flagged instead by
+    `typescript/consistent-type-assertions` (`never`), whose disable directive carries the proof.
+  - `no-await-in-loop` is off: sequential awaits in loops are deliberate (rate-limited source
+    reads, ordered writes).
+  - `unicorn/filename-case` is off in `apps/web/agent/tools/**`: eve names a tool after its file
+    and replaces a built-in only through its own slot (`read_file.ts`), and a directive can't reach
+    a rule about a path.
+  - `plugins/**` may not import the app, another plugin or Next (`boundaries.test.ts` holds what
+    lint can't: exports, dependencies, versions).
+  - `no-fixed-sleep` and `no-flake-masking` allow exact counts in six test files: tests proving
+    that nothing arrives within a window (the frame bridge, the filter menu's debounce), that a
+    real Postgres times out (`pg-proxy`, the driver patch), and two hang guards, which in
+    `node:test` lower a timeout from none rather than raise it.
+- **Packages export named entrypoints and folder namespaces, never `./*` to `src`**: a new
+  top-level module of `contract`, `service` or `db` adds its line to `exports`, so what a package
+  offers is a choice, not every file it happens to hold.
