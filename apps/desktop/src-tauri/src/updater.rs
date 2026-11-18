@@ -1,7 +1,8 @@
 //! The update flow, behind four commands and one event the shell owns. The web app is deployed
 //! apart from the installed shell, so it speaks this contract rather than the updater plugin's
 //! own API, and holds no plugin permission. The shell checks once as it launches and again when
-//! the person asks; the download and the restart each wait for a click.
+//! the person asks; the download and the restart each wait for a click. The state is only what the
+//! page shows: a check that finds nothing leaves nothing to show, and a failed one changes nothing.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -18,8 +19,6 @@ const UPDATE_STATE_EVENT: &str = "update-state";
 pub enum UpdateState {
     #[default]
     Idle,
-    Checking,
-    NotAvailable,
     Available {
         version: String,
     },
@@ -67,7 +66,7 @@ impl Updates {
     }
 }
 
-fn announce<R: Runtime>(app: &AppHandle<R>, state: &UpdateState) {
+pub fn announce<R: Runtime>(app: &AppHandle<R>, state: &UpdateState) {
     if let Err(error) = app.emit(UPDATE_STATE_EVENT, state) {
         eprintln!("[desktop] could not send the update state: {error}");
     }
@@ -96,37 +95,44 @@ fn percent(received: u64, total: u64) -> u8 {
     u8::try_from(received.saturating_mul(100) / total).map_or(100, |value| value.min(100))
 }
 
-pub async fn check<R: Runtime>(app: &AppHandle<R>) -> UpdateState {
+/// A download under way or done: a check would only replace it.
+fn holds_update(state: &UpdateState) -> bool {
+    matches!(
+        state,
+        UpdateState::Downloading { .. } | UpdateState::Downloaded { .. }
+    )
+}
+
+/// Asks the feed, answering whoever asked: `Idle` when there is nothing new. Checks may overlap,
+/// since each settles the state alone, and a failed one changes nothing: its caller decides
+/// whether to say so.
+pub async fn check<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<UpdateState, tauri_plugin_updater::Error> {
     let updates = app.state::<Updates>();
     {
-        // tested and claimed under one lock, so a second check never starts beside the first
+        let session = updates.lock();
+        if !updates.enabled || holds_update(&session.state) {
+            return Ok(session.state.clone());
+        }
+    }
+    let found = app.updater()?.check().await?;
+    let state = {
         let mut session = updates.lock();
-        let busy = matches!(
-            session.state,
-            UpdateState::Checking
-                | UpdateState::Downloading { .. }
-                | UpdateState::Downloaded { .. }
-        );
-        if !updates.enabled || busy {
-            return session.state.clone();
+        // the person may have started a download while this check was out
+        if holds_update(&session.state) {
+            return Ok(session.state.clone());
         }
-        session.state = UpdateState::Checking;
-    }
-    announce(app, &UpdateState::Checking);
-
-    let found = match app.updater() {
-        Ok(feed) => feed.check().await,
-        Err(error) => Err(error),
+        session.state = found
+            .as_ref()
+            .map_or(UpdateState::Idle, |update| UpdateState::Available {
+                version: update.version.clone(),
+            });
+        session.found = found;
+        session.state.clone()
     };
-    match found {
-        Ok(Some(update)) => {
-            let version = update.version.clone();
-            updates.lock().found = Some(update);
-            publish(app, UpdateState::Available { version })
-        }
-        Ok(None) => publish(app, UpdateState::NotAvailable),
-        Err(error) => failed(app, &error),
-    }
+    announce(app, &state);
+    Ok(state)
 }
 
 pub async fn download<R: Runtime>(app: &AppHandle<R>) -> UpdateState {
@@ -204,8 +210,8 @@ pub fn install<R: Runtime>(app: AppHandle<R>) -> UpdateState {
     state
 }
 
-/// What the last check found, or where the update is now, without asking the feed: a page reads it
-/// as it loads, however often that is.
+/// What there is to show, without asking the feed: a page reads it as it loads, however often that
+/// is.
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
@@ -215,9 +221,13 @@ pub fn update_state(updates: State<'_, Updates>) -> UpdateState {
     updates.lock().state.clone()
 }
 
+/// The page's Try again: a failure it asked about stays shown, as the download's does.
 #[tauri::command]
 pub async fn check_for_updates(app: AppHandle) -> UpdateState {
-    check(&app).await
+    match check(&app).await {
+        Ok(state) => state,
+        Err(error) => failed(&app, &error),
+    }
 }
 
 #[tauri::command]
@@ -243,18 +253,10 @@ mod tests {
     fn serializes_the_shape_the_web_app_parses() {
         assert_eq!(wire(&UpdateState::Idle), json!({ "status": "idle" }));
         assert_eq!(
-            wire(&UpdateState::Checking),
-            json!({ "status": "checking" })
-        );
-        assert_eq!(
             wire(&UpdateState::Downloaded {
                 version: "1.2.3".into()
             }),
             json!({ "status": "downloaded", "version": "1.2.3" })
-        );
-        assert_eq!(
-            wire(&UpdateState::NotAvailable),
-            json!({ "status": "not-available" })
         );
         assert_eq!(
             wire(&UpdateState::Available {

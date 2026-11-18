@@ -1,10 +1,11 @@
-//! Tauri's default macOS menu, plus Settings… (⌘,) and, once the updater is configured, Check for
-//! Updates…: each a `menu-action` event the web app answers.
+//! Tauri's default macOS menu, plus Settings… (⌘,), which the web app routes as a `menu-action`
+//! event, and Check for Updates… once the updater is configured.
 
 use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
-use crate::updater::Updates;
+use crate::updater::{self, UpdateState, Updates};
 use crate::window::{self, MAIN};
 
 /// The event the web app listens for (`apps/web/src/lib/desktop-bridge.ts`).
@@ -42,12 +43,48 @@ fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 }
 
 pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: &MenuEvent) {
-    // the page runs both: it answers a check even when there's nothing new, which only the one who
-    // asked wants to hear
-    if let action @ (OPEN_SETTINGS | CHECK_FOR_UPDATES) = event.id().as_ref()
-        && window::show_main(app)
-        && let Err(error) = app.emit_to(MAIN, MENU_ACTION_EVENT, action)
-    {
-        eprintln!("[desktop] could not send {action} to the window: {error}");
+    match event.id().as_ref() {
+        OPEN_SETTINGS => {
+            if window::show_main(app)
+                && let Err(error) = app.emit_to(MAIN, MENU_ACTION_EVENT, OPEN_SETTINGS)
+            {
+                eprintln!("[desktop] could not send {OPEN_SETTINGS} to the window: {error}");
+            }
+        }
+        CHECK_FOR_UPDATES => {
+            tauri::async_runtime::spawn(check_for_updates(app.clone()));
+        }
+        _ => {}
+    }
+}
+
+/// Answered in an alert, which needs no page of ours: the window may be on GitHub's sign-in, or
+/// blank while offline. An update found or in hand shows in the page instead, as at launch.
+async fn check_for_updates<R: Runtime>(app: AppHandle<R>) {
+    let (title, message, kind) = match updater::check(&app).await {
+        Ok(UpdateState::Idle) => {
+            let package = app.package_info();
+            let newest = format!(
+                "{} {} is the newest version.",
+                package.name, package.version
+            );
+            ("You're up to date", newest, MessageDialogKind::Info)
+        }
+        Ok(state) => {
+            // the person may have closed what the page showed of it
+            updater::announce(&app, &state);
+            return;
+        }
+        Err(error) => (
+            "Couldn't check for updates",
+            error.to_string(),
+            MessageDialogKind::Error,
+        ),
+    };
+    let alert = app.dialog().message(message).title(title).kind(kind);
+    // a sheet on the window, brought forward so it isn't left on a minimized one
+    match app.get_webview_window(MAIN) {
+        Some(window) if window::show_main(&app) => alert.parent(&window).show(|_| {}),
+        _ => alert.show(|_| {}),
     }
 }

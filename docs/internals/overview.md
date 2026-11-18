@@ -407,19 +407,20 @@ release. Paths here are in `apps/desktop/src-tauri`.
 - **The bridge.** The web app reaches the shell only through `apps/web/src/lib/desktop-bridge.ts`,
   inert outside it: the commands `update_state`, `check_for_updates`, `download_update` and
   `install_update`, and the events `update-state` and `menu-action` (Settings…, ⌘, sends
-  `open-settings`, which opens the workspace's settings from inside one; Check for Updates… sends
-  `check-for-updates`). The bridge parses every frame with zod against `UpdateState`
-  (`src/updater.rs`). `capabilities/web-app.json` grants exactly those, and only to the app URL, so
-  a sign-in provider's page gets no IPC; every command is named in `build.rs`, and
-  `removeUnusedCommands` drops the rest from the binary. Installed copies lag the deployed web app:
-  its side must keep working with every shell still in use, and renaming a command or an event
-  breaks them.
+  `open-settings`, which opens the workspace's settings from inside one). The bridge parses every
+  frame with zod against `UpdateState` (`src/updater.rs`). `capabilities/web-app.json` grants
+  exactly those, and only to the app URL, so a sign-in provider's page gets no IPC; every command is
+  named in `build.rs`, and `removeUnusedCommands` drops the rest from the binary. Installed copies
+  lag the deployed web app: its side must keep working with every shell still in use, and renaming a
+  command or an event breaks them.
 - **Updates.** Off under `tauri dev` and until `plugins.updater` in `tauri.conf.json` holds the
   public key (`src/lib.rs`). The shell checks once as it launches; a page reads what it found
-  (`update_state`) as it loads, so a reload never asks the feed. Check for Updates… has the page
-  check, since only it says when there's nothing new. The download and the restart each wait for a
-  click, and the updater installs only a newer version signed with the updater key. The feed,
-  `/desktop/latest.json`, is built from `apps/web/src/lib/desktop-release.json` (parsed in
+  (`update_state`) as it loads, so a reload never asks the feed. The state is only what a page
+  shows, and a failed check changes nothing, so the launch's failure (offline, say) shows nowhere.
+  Check for Updates… answers in a native alert, since the window may hold no page of ours (GitHub's
+  sign-in, or blank offline); an update it finds shows in the page. The download and the restart
+  each wait for a click, and the updater installs only a newer version signed with the updater key.
+  The feed, `/desktop/latest.json`, is built from `apps/web/src/lib/desktop-release.json` (parsed in
   `desktop-release.ts`, `null` before the first release): a 204 without a release, else Tauri's
   static JSON naming the one universal archive for both Mac architectures. `/download/mac` redirects
   to the DMG, or is a 404. The owner publishes a release

@@ -13,6 +13,7 @@ pub fn run() {
     let updates = context.config().plugins.0.contains_key("updater") && !tauri::is_dev();
 
     let mut builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         // only Rust opens links (window.rs): the plugin's own script would catch a `_blank`
         // click and ask for a command the page is not granted, so the link would do nothing
         .plugin(
@@ -39,7 +40,10 @@ pub fn run() {
             if updates {
                 let app = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    updater::check(&app).await;
+                    // nobody asked, so a failure (offline, say) is nobody's to read
+                    if let Err(error) = updater::check(&app).await {
+                        eprintln!("[desktop] the launch check for updates failed: {error}");
+                    }
                 });
             }
             Ok(())

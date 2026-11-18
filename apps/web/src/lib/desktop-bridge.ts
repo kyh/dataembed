@@ -10,7 +10,7 @@ import { z } from "zod";
 
 /** Parses what `UpdateState` in apps/desktop/src-tauri/src/updater.rs serializes; keep the two in step. */
 const updateStateSchema = z.discriminatedUnion("status", [
-  z.object({ status: z.enum(["idle", "checking", "not-available"]) }),
+  z.object({ status: z.literal("idle") }),
   z.object({ status: z.literal("available"), version: z.string() }),
   z.object({ downloadPercent: z.number(), status: z.literal("downloading") }),
   z.object({ status: z.literal("downloaded"), version: z.string() }),
@@ -20,14 +20,14 @@ const updateStateSchema = z.discriminatedUnion("status", [
 export type DesktopUpdateState = z.infer<typeof updateStateSchema>;
 
 /** What the app menu sends (apps/desktop/src-tauri/src/menu.rs). */
-const menuActionSchema = z.enum(["open-settings", "check-for-updates"]);
+const menuActionSchema = z.enum(["open-settings"]);
 
 type DesktopMenuAction = z.infer<typeof menuActionSchema>;
 
 export interface DesktopBridge {
   onMenuAction: (listener: (action: DesktopMenuAction) => void) => () => void;
   checkForUpdates: () => Promise<DesktopUpdateState>;
-  /** What the app's last check found, without asking its feed again. */
+  /** What there is to show, without asking the app's feed again. */
   updateState: () => Promise<DesktopUpdateState>;
   downloadUpdate: () => Promise<DesktopUpdateState>;
   installUpdate: () => Promise<DesktopUpdateState>;
