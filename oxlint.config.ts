@@ -1,17 +1,12 @@
 import { defineConfig } from "oxlint";
 import antiSlop from "ultracite/oxlint/anti-slop";
 import core from "ultracite/oxlint/core";
+import landmines from "ultracite/oxlint/landmines";
 import next from "ultracite/oxlint/next";
 import react from "ultracite/oxlint/react";
 
 const nextPackages = ["apps/web/**", "packages/service/**"];
 
-/**
- * The plugin boundary: a plugin reaches the app only through the SDK (PluginContext on the
- * server, the host API in the browser), and imports no other plugin. `boundaries.test.ts` in
- * `@repo/bundled-plugins` adds what a lint can't see (package.json exports, dependencies and
- * versions); a raw `.call` doesn't compile, since the host's oRPC utils have none.
- */
 const pluginBoundary = {
   files: ["plugins/**"],
   rules: {
@@ -58,22 +53,15 @@ const pluginBoundary = {
   },
 };
 
-/**
- * eve names a tool after its file, and a built-in tool is replaced only through its own slot
- * (`agent/tools/read_file.ts`), so those names are snake_case. A disable directive can't reach a
- * rule about the file's path.
- */
 const eveToolSlots = {
   files: ["apps/web/agent/tools/**"],
   rules: { "unicorn/filename-case": "off" },
 };
 
 export default defineConfig({
-  extends: [core, react, antiSlop],
+  extends: [core, react, antiSlop, landmines],
   ignorePatterns: [...(core.ignorePatterns ?? []), ".claude", ".codex"],
-  // The repo's own rules (`packages/lint`).
-  jsPlugins: ["./packages/lint/src/index.ts"],
-  // A clean gate: a disable directive that suppresses nothing fails it, and so would a warning.
+  jsPlugins: [...landmines.jsPlugins, "./packages/lint/src/index.ts"],
   options: { denyWarnings: true, reportUnusedDisableDirectives: "error" },
   overrides: [
     pluginBoundary,
@@ -83,7 +71,28 @@ export default defineConfig({
   rules: {
     "dataembed/no-unexplained-effect": "error",
     "dataembed/require-suppression-reason": "error",
-    // Sequential awaits in loops are deliberate here (rate-limited source reads, ordered writes).
+    "anti-slop/require-safety-comment-for-type-assertion": "off",
+    "landmines-testing/no-fixed-sleep": [
+      "error",
+      {
+        allow: {
+          "apps/web/src/components/records/filter-menu.test.tsx": 1,
+          "apps/web/src/plugins/frame/frame-bridge-host.test.ts": 13,
+          "packages/service/src/datasource/driver-patch.test.ts": 1,
+          "packages/service/src/testing/pg-proxy.test.ts": 3,
+        },
+      },
+    ],
+    "landmines-testing/no-flake-masking": [
+      "error",
+      {
+        allow: {
+          "packages/contract/src/plugin/frame-bridge.test.ts": 1,
+          "packages/service/src/mcp/server.test.ts": 1,
+        },
+      },
+    ],
     "no-await-in-loop": "off",
+    "typescript/consistent-type-assertions": ["error", { assertionStyle: "never" }],
   },
 });
