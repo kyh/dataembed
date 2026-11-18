@@ -17,6 +17,12 @@
       "dependsOn": ["^topo"],
       "outputs": [".cache/tsbuildinfo.json"]
     },
+    "format": {
+      "outputs": []
+    },
+    "format:fix": {
+      "cache": false
+    },
     "test": {
       "cache": false,
       "passThroughEnv": ["TEST_POSTGRES_URL", "TEST_DATASOURCE_URL"]
@@ -50,6 +56,9 @@
     "SAMPLE_DATABASE_CA"
   ],
   "globalPassThroughEnv": [
+    "CARGO_HOME",
+    "CARGO_TARGET_DIR",
+    "RUSTUP_HOME",
     "NODE_ENV",
     "CI",
     "VERCEL",

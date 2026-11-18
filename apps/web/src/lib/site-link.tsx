@@ -14,6 +14,12 @@ const rendersOutsideRouter = (href: string): boolean => {
   return lastSegment.includes(".");
 };
 
+/**
+ * Any href with a scheme (`https:`, `mailto:`). In a new tab: the Mac app's window refuses to
+ * navigate off our origin in place, and hands only a new-window request to the system.
+ */
+const OFF_SITE = /^[a-z][a-z\d+.-]*:/iu;
+
 /** A link to any href: through the router when it can take it, else a plain `<a>` (off-site ones in a new tab). */
 export const SiteLink = ({
   href,
@@ -35,7 +41,7 @@ export const SiteLink = ({
     <a
       href={href}
       className={className}
-      {...(href.startsWith("http") ? { rel: "noreferrer", target: "_blank" } : {})}
+      {...(OFF_SITE.test(href) ? { rel: "noreferrer", target: "_blank" } : {})}
     >
       {children}
     </a>

@@ -2,7 +2,8 @@
  * `pnpm ci:local`: CI's three jobs (`.github/workflows/ci.yml`, which this follows step for step),
  * run on this machine as CI runs them: at once, each in its own worktree of HEAD with no .env, on
  * its own throwaway databases on the local Postgres (`pnpm db:start`) and its own port, counting up
- * from `CI_LOCAL_PORT` (default 3100).
+ * from `CI_LOCAL_PORT` (default 3100). Cargo builds into a target dir per job that outlives the
+ * worktrees, under apps/desktop's own, as CI's Rust cache keeps compiled crates between runs.
  *
  *   pnpm ci:local [--only=ci,runtime,runtime-dev] [--keep]
  *
@@ -52,6 +53,7 @@ const worktrees: string[] = [];
 
 /** What GitHub gives each job: a checkout, a Postgres and a machine (here, a port) of its own. */
 interface Runner {
+  cargoTarget: string;
   job: Job;
   log: string;
   origin: string;
@@ -63,6 +65,8 @@ interface Runner {
 const runnerFor = (job: Job): Runner => {
   const port = String(basePort + JOBS.indexOf(job));
   return {
+    // One per job: cargo locks a target dir for the length of a build.
+    cargoTarget: path.join(ROOT_DIR, "apps/desktop/src-tauri/target/ci-local", job),
     job,
     log: path.join(artifacts, `${job}.log`),
     origin: `http://localhost:${port}`,
@@ -122,7 +126,8 @@ const spawnIn = (runner: Runner, args: string[], env: Record<string, string>) =>
   const child = spawn("pnpm", args, {
     cwd: runner.worktree,
     detached: true,
-    env: { ...process.env, ...env },
+    // turbo.json passes CARGO_TARGET_DIR through to apps/desktop's tasks.
+    env: { ...process.env, ...env, CARGO_TARGET_DIR: runner.cargoTarget },
     stdio: ["ignore", fd, fd],
   });
   fs.closeSync(fd);
@@ -214,6 +219,14 @@ const ciJob = async (runner: Runner) => {
     SAMPLE_DATABASE_URL: samples,
     TEST_POSTGRES_URL: database,
   };
+  // Of CI's other desktop steps, WebKitGTK is Linux's (macOS ships its own webview), and the
+  // runner's target dir stands in for the Rust cache.
+  await step(
+    runner,
+    "Desktop Rust toolchain",
+    ["-F", "@repo/desktop", "exec", "rustup", "toolchain", "install"],
+    env,
+  );
   await step(runner, "Typecheck", ["typecheck"], env);
   await step(runner, "Lint", ["lint"], env);
   await step(runner, "Format", ["format"], env);
@@ -256,7 +269,7 @@ const runtimeJob = async (runner: Runner) => {
   };
   await installChromium(runner);
   await step(runner, "Push schema", ["db:push"], env);
-  await step(runner, "Build", ["build"], env);
+  await step(runner, "Build", ["build", "--filter=@repo/web"], env);
   await step(runner, "Build the agent", ["-F", "@repo/web", "build:agent"], env);
   serve(runner, ["-F", "@repo/web", "start"], env);
   await waitFor(runner, "/auth/login");

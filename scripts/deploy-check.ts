@@ -7,17 +7,23 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { z } from "zod";
 
+import { desktopRelease } from "../apps/web/src/lib/desktop-release";
 import { siteConfig } from "../apps/web/src/lib/site-config";
 
 const WAIT_MS = 20 * 60 * 1000;
 
-/** What each answers when it's up: the cron refuses a request without its secret. */
+/**
+ * What each answers when it's up: the cron refuses a request without its secret, and the Mac app's
+ * feed and download, which every shipped app calls, have nothing to give before its first release.
+ */
 const PROBES = [
   { path: "/", status: 200 },
   { path: "/docs", status: 200 },
   { path: "/auth/login", status: 200 },
   { path: "/eve/v1/health", status: 200 },
   { path: "/api/cron/agent", status: 401 },
+  { path: "/desktop/latest.json", status: desktopRelease === null ? 204 : 200 },
+  { path: "/download/mac", status: desktopRelease === null ? 404 : 307 },
 ];
 
 const statusesSchema = z.array(

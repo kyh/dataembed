@@ -1,0 +1,23 @@
+{
+  "name": "@repo/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Dataembed Mac app",
+  "author": "kyh",
+  "type": "module",
+  "scripts": {
+    "build": "tauri build --no-bundle",
+    "clean": "git clean -xdf .turbo src-tauri/target src-tauri/gen node_modules",
+    "dev": "dotenv -e ../../.env.local -e ../../.env -- sh -c 'tauri dev --config \"{\\\"build\\\":{\\\"devUrl\\\":\\\"http://localhost:${PORT:-3000}\\\"}}\"'",
+    "format": "cargo fmt --manifest-path src-tauri/Cargo.toml --check",
+    "format:fix": "cargo fmt --manifest-path src-tauri/Cargo.toml",
+    "package": "tauri build",
+    "tauri": "tauri",
+    "test": "cargo test --locked --manifest-path src-tauri/Cargo.toml",
+    "typecheck": "cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.3",
+    "dotenv-cli": "catalog:"
+  }
+}

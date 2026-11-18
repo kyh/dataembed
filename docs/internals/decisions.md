@@ -10,7 +10,8 @@ the owner: say so before you do.
 - **Every table is browsable on connect.** Dataembed is a client for the database as it is; hiding
   a table only declutters, since access control belongs to the source's role.
 - **Values live only in source columns.** Our database holds config and the activity log, never a
-  copy of a row: the customer's Postgres is the one truth, with nothing to sync or drift.
+  copy of a row, and the Mac app keeps none on the device: the customer's Postgres is the one
+  truth, with nothing to sync or drift, and a lost laptop holds no offline copy to wipe.
 - **Activity is best effort, after COMMIT.** Our database can't join the source's transaction, and
   a write the source committed must never report failure; config writes log in their own.
 - **Undo writes `before` back, guarded by `after`**, and never undoes record creates or deletes,
@@ -54,7 +55,23 @@ the owner: say so before you do.
   organization id from input, so a row can't point across workspaces. The four `set null` links
   are single-column (overview.md, Our database) and are written only from resolved rows.
 - **Hosted on Vercel only** (`apps/web` is the project root, crons in `vercel.json`): one
-  deployment target to keep working.
+  deployment target to keep working. The Mac app's releases too: its DMGs and update archives sit
+  on a public Vercel Blob store at `desktop/<version>/<file>`, never overwritten (the feed carries
+  each archive's signature, which new bytes would fail), and `apps/web` serves the feed and the
+  download link.
+- **The Mac app is a shell, not a client**: one window on the deployed web app, with no screens of
+  its own. One view layer: a deploy reaches every installed copy at once, and no second frontend
+  drifts from the first.
+- **The Mac app acts as the person's session**: it signs in like a browser, the better-auth
+  cookie in its own WebKit store. To the server it is a tab, so it needs no credential kind, scope
+  or approval rule of its own.
+- **The URLs a shipped Mac app calls never change**: the origin `https://www.dataembed.com`, the
+  page it opens on `/workspaces`, the feed `/desktop/latest.json` and the download `/download/mac`. A build calls them for as long as
+  it is installed, and a copy that loses its feed never updates again.
+- **Publishing a Mac release is the owner's alone** (`pnpm desktop:release --publish`, then the
+  push of `apps/web/src/lib/desktop-release.json`). That push offers the version to every installed
+  copy, and the updater installs only a newer one, so a bad release can't be taken back, only
+  followed by a higher version.
 - **Invite-only.** Unset `OPERATOR_EMAILS` fails closed on Vercel and open locally, and an
   operator acts only once verified, so a deployment never opens by accident.
 - **Data-source access is `read_only` < `read_write` (default) < `schema_write`**: schema changes

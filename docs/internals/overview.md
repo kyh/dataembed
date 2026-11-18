@@ -24,6 +24,7 @@ choices a change could quietly undo; module headers hold the detail. A bare path
 apps/web/                  Next.js 16 (cacheComponents): the app, docs, marketing, and route
                            handlers for oRPC, OpenAPI, MCP and crons; `agent/` is the eve
                            agent, served at `/eve/v1`
+apps/desktop/              the Mac app: a Tauri 2 shell in Rust around the deployed web app
 packages/contract/         the oRPC contract: zod inputs and outputs, access meta, the agent
                            catalog, CRM schemas, layers, layouts, slots, UI specs
 packages/service/          implements it: routers, auth, OAuth, data sources, the record
@@ -384,6 +385,43 @@ in the browser and sends batches, each checked then imported as checked
 (`components/charts`); schema changes preview their SQL (`components/schema`). Forms use the kit
 in `packages/ui/src/lib/form.ts`.
 
+## The Mac app
+
+`apps/desktop` is a Tauri 2 shell around the deployed web app: one window on `frontendDist`
+(`https://www.dataembed.com`), or on `devUrl` under `pnpm dev:desktop`, and no screens of its own.
+A web deploy reaches every installed copy at its next page load; the shell changes only with a
+release. Paths here are in `apps/desktop/src-tauri`.
+
+- **The window** (`src/window.rs`, `src/navigation.rs`). It opens on `/workspaces`. Our origin,
+  GitHub's (sign-in) and the apex that only redirects to www load in it, compared by origin, never
+  by prefix; anything else is refused in place. WebKit asks about a frame's navigations too, without
+  saying whose, so opening a refused one in the browser would let a plugin's frame send the person
+  anywhere unasked: only a new-window request (`target="_blank"`, `window.open`) for a web page or
+  `mailto:` reaches the system, and an off-site link must open in a new tab (`SiteLink` does). An
+  origin the web app embeds must be allowed there. No page gets a second window, the camera or the
+  microphone. The floor is macOS 13.3, the first whose WebKit is Safari 16.4, the web app's build
+  target; the updater doesn't check it, so raising it later strands older Macs on their version.
+- **The session.** The app signs in like a browser: the better-auth cookie and the site's storage
+  sit in its own WebKit store, apart from any browser's. To the server it is a session like any tab,
+  on `/api/orpc` with the cookie.
+- **The bridge.** The web app reaches the shell only through `apps/web/src/lib/desktop-bridge.ts`,
+  inert outside it: the commands `check_for_updates`, `download_update` and `install_update`, and
+  the events `update-state` and `menu-action` (Settings…, ⌘, sends `open-settings`, which opens
+  the workspace's settings from inside one). The bridge parses every frame with zod against
+  `UpdateState` (`src/updater.rs`). `capabilities/web-app.json` grants exactly those, and only to
+  the app URL, so a sign-in provider's page gets no IPC; every command is named in `build.rs`, and
+  `removeUnusedCommands` drops the rest from the binary. Installed copies lag the deployed web app:
+  its side must keep working with every shell still in use, and renaming a command or an event
+  breaks them.
+- **Updates.** Off under `tauri dev` and until `plugins.updater` in `tauri.conf.json` holds the
+  public key (`src/lib.rs`). The web app's update toast asks the shell to check when the page loads;
+  the download and the restart each wait for a click, and the updater installs only a newer version
+  signed with the updater key. The feed, `/desktop/latest.json`, is built from
+  `apps/web/src/lib/desktop-release.json` (parsed in `desktop-release.ts`, `null` before the first
+  release): a 204 without a release, else Tauri's static JSON naming the one universal archive for
+  both Mac architectures. `/download/mac` redirects to the DMG, or is a 404. The owner publishes a
+  release ([desktop-release.md](../operations/desktop-release.md)).
+
 ## The sample
 
 A sample server is a Postgres the deployment runs (`SAMPLE_DATABASE_URL`, local for now; unset,
@@ -396,7 +434,8 @@ one per workspace, kept after the workspace connects its own; nothing rebuilds i
 ## Tests and checks
 
 - `pnpm verify`: typecheck, lint (every rule an error), format, knip (nothing exported, listed
-  or kept that nothing uses), and `node:test` in every package.
+  or kept that nothing uses), and `node:test` in every package; in `apps/desktop`, clippy,
+  `cargo fmt --check` and `cargo test`.
 - Suites needing Postgres skip without `TEST_POSTGRES_URL` (`testing/db-suite.ts`); connected
   sources use `TEST_DATASOURCE_URL`, sample suites `SAMPLE_DATABASE_URL`. Fixtures are in
   `testing/`: a throwaway workspace with the Sales tables (`testing/workspace-fixture.ts`), the

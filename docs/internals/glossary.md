@@ -68,3 +68,10 @@ _Avoid_: built-in plugin, required plugin
 **Workspace plugin**:
 A plugin made inside a workspace, by a person or an agent, with no server code of its own.
 _Avoid_: custom plugin, user plugin
+
+### Apps
+
+**Mac app**:
+Dataembed in a window of its own on a Mac: the web app in a native shell, signed in as the
+person, with no records kept on the Mac.
+_Avoid_: desktop client, native app, desktop app (in prose)

@@ -58,6 +58,20 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      # Tauri compiles the Mac app against WebKitGTK on Linux; macOS ships its own webview.
+      - name: Desktop system libraries
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev
+
+      # The version apps/desktop/rust-toolchain.toml pins.
+      - name: Desktop Rust toolchain
+        working-directory: apps/desktop
+        run: rustup toolchain install
+
+      - name: Desktop Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
       - name: Typecheck
         run: pnpm typecheck
 
@@ -132,8 +146,9 @@ jobs:
       - name: Create the sample database
         run: psql "$POSTGRES_URL" -c 'CREATE DATABASE samples'
 
+      # Only the web app: the Mac app builds in `ci`, and this job sets up no Rust or WebKitGTK.
       - name: Build
-        run: pnpm build
+        run: pnpm build --filter=@repo/web
 
       # `next start` runs the agent beside the app, from eve's own build.
       - name: Build the agent

@@ -4,12 +4,12 @@ heading: "Privacy Policy"
 description: "What Dataembed collects, why, and where your data goes."
 schemaType: WebPage
 dateline:
-  text: "Effective as of November 8, 2026."
+  text: "Effective as of November 17, 2026."
 ---
 
 **California Notice at Collection/State Privacy Rights Notice**: See the [State privacy rights notice](#state-privacy-rights-notice) section below for important information about your rights under applicable state privacy laws.
 
-Kaiyu Hsu ("**Dataembed**," "**we**," "**us**" or "**our**") provides Dataembed, a customer relationship management (CRM) service whose records live in a database you connect, with AI features and an API for your own agents. This Privacy Policy describes how Dataembed processes personal information that we collect through our digital or online properties or services that link to this Privacy Policy (including, as applicable, our website at dataembed.com and the JSON and MCP APIs it serves) and the other activities described in this Privacy Policy (collectively, the "**Service**").
+Kaiyu Hsu ("**Dataembed**," "**we**," "**us**" or "**our**") provides Dataembed, a customer relationship management (CRM) service whose records live in a database you connect, with AI features and an API for your own agents. This Privacy Policy describes how Dataembed processes personal information that we collect through our digital or online properties or services that link to this Privacy Policy (including, as applicable, our website at dataembed.com, the JSON and MCP APIs it serves and our Mac app) and the other activities described in this Privacy Policy (collectively, the "**Service**").
 
 **Notice to European users**: Please see the [Notice to European users](#notice-to-european-users) section below for additional information for individuals located in the European Economic Area or United Kingdom (which we refer to as "**Europe**", and "**European**" should be understood accordingly).
 
@@ -50,7 +50,7 @@ Kaiyu Hsu ("**Dataembed**," "**we**," "**us**" or "**our**") provides Dataembed,
 
 **Automatic data collection.** We and our service providers may automatically log information about you, your computer or mobile device, and your interaction over time with the Service, our communications and other online services, such as:
 
-- **Device data**, such as your IP address and the user agent your browser sends, which identifies your browser type and version and your operating system. Each sign-in session records the IP address and user agent it was created from and the rate limiter on our sign-in service records the IP address of each request your browser makes to it, except the automatic check of whether you are signed in. Joining the waitlist records the request's IP address in a counter that limits how often one address can join.
+- **Device data**, such as your IP address and the user agent your browser sends, which identifies your browser type and version and your operating system. Each sign-in session records the IP address and user agent it was created from and the rate limiter on our sign-in service records the IP address of each request your browser makes to it, except the automatic check of whether you are signed in. Joining the waitlist records the request's IP address in a counter that limits how often one address can join. When our Mac app checks for a new version of itself, which it does each time it loads a page from dataembed.com in full (as it opens, and as you sign in or out) and when you choose Check for Updates…, its request to dataembed.com carries your IP address and a user agent that names the updater software the app uses and its version, and nothing else about your device. Downloading the Mac app or an update to it fetches the file from Vercel, which receives your IP address.
 
 For more information concerning our automatic collection of data, please see the [Tracking & Other Technologies](#tracking--other-technologies) section below.
 
@@ -60,8 +60,8 @@ For more information concerning our automatic collection of data, please see the
 
 **Cookies and other technologies.** Some of our automatic data collection is facilitated by cookies and other technologies. The Service uses the following, by category:
 
-- **Essential.** These are necessary to allow the technical operation of the Service (e.g., they keep you signed in). The Service's pages set two first-party cookies, both served by us: a session cookie that keeps you signed in, which expires after seven days unless your use of the Service renews it and is deleted when you sign out; and, only while you sign in with GitHub, a cookie that expires after five minutes and protects that sign-in from forgery. You can block or delete them in your browser settings, but you will then be unable to sign in.
-- **Functionality / performance.** These enhance the functionality of the Service. Your browser keeps a few things in browser web storage (local storage): whether you use the light or dark theme, whether the side panel is open, which copilot conversation it shows in each workspace, and the query you are writing in each workspace's SQL console. This storage is first-party and stays in your browser until you clear it in your browser settings, which resets those preferences and discards those drafts.
+- **Essential.** These are necessary to allow the technical operation of the Service (e.g., they keep you signed in). The Service's pages set two first-party cookies, both served by us: a session cookie that keeps you signed in, which expires after seven days unless your use of the Service renews it and is deleted when you sign out; and, only while you sign in with GitHub, a cookie that expires after five minutes and protects that sign-in from forgery. You can block or delete them in your browser settings, but you will then be unable to sign in. Our Mac app keeps these cookies in its own WebKit storage on your Mac, apart from your browsers'.
+- **Functionality / performance.** These enhance the functionality of the Service. Your browser keeps a few things in browser web storage (local storage): whether you use the light or dark theme, whether the side panel is open, which copilot conversation it shows in each workspace, and the query you are writing in each workspace's SQL console. This storage is first-party and stays in your browser until you clear it in your browser settings, which resets those preferences and discards those drafts. Our Mac app keeps this storage in its own WebKit storage on your Mac.
 - **Analytics.** The Service does not use analytics cookies or any other analytics technology.
 
 The Service shows no ads. We do not use advertising or social media cookies, and nothing on the Service tracks you across other websites.
@@ -112,7 +112,7 @@ Specifically:
 - A change an agent or app asks for that cannot be undone waits up to 24 hours for a person's approval. Its request (what was asked, encrypted, with a summary of it, who asked, who decided and, encrypted, the result) is kept until the workspace is deleted.
 - A sign-in session expires after seven days unless your use of the Service renews it. Signing out deletes that session's record, including the IP address and user agent stored with it; the record of a session that expires without a sign-out is kept until your account is closed.
 - The rate limiters keep the IP address of each request to our sign-in service, and of each request to join the waitlist, in a counter. A counter is kept for at least five minutes and is deleted when a later request to the sign-in service clears old counters, which has no fixed deadline.
-- What your browser keeps in local storage stays there until you clear it.
+- What your browser keeps in local storage stays there until you clear it. What our Mac app keeps stays on your Mac until the app's data is removed from it.
 - A password-reset link expires one hour after it is sent.
 - An invitation to a workspace expires after seven days. Its record, with the invitee's email address, is kept whatever became of it, until the workspace or the inviter's account is deleted.
 - The email address you leave on the waitlist, with when you joined and whether and when you were let in, is kept until you ask us to remove it, including after you create an account.
@@ -124,7 +124,7 @@ We may share your personal information with the following parties (or as otherwi
 
 **Service providers.** Third parties that provide services on our behalf or help us operate the Service or our business (such as hosting, information technology, AI providers and email delivery). They include:
 
-- **Vercel**, which hosts the Service, runs its agent sessions and the sandbox each one writes files in, and routes the agent's requests to the AI model your workspace uses through its AI Gateway;
+- **Vercel**, which hosts the Service and the Mac app's downloads and updates, runs its agent sessions and the sandbox each one writes files in, and routes the agent's requests to the AI model your workspace uses through its AI Gateway;
 - a hosted Postgres database provider, which stores your account and everything the Service keeps for your workspace, such as its configuration, its activity log and the records of its jobs and approval requests;
 - the provider of the AI model your workspace uses: **Anthropic** for its Claude models unless an owner or admin chooses another provider's, such as **OpenAI** or **Google**. Its model answers the copilot and does the jobs you start, such as AI fill and web-search imports, from your messages, prompts and descriptions, the page you are on, your workspace's instructions for the agent and the results of the agent's tools, which can include records it reads and member, activity and connection details; and its web search runs the agent's searches; and
 - **Resend**, which sends password-reset emails, workspace invitations, the email that lets you in from the waitlist and the link that verifies an email address. For a password reset it receives your email address and the reset link; for an invitation it receives the invitee's email address, the inviter's name, the inviter's email address once verified, the workspace's name, the role offered and the invitation link; for the waitlist it receives your email address and a link to sign up; and for a verification it receives your email address and that link.
@@ -149,7 +149,7 @@ In this section, we describe the rights and choices available to all users. User
 
 **Access or update your information.** If you have registered for an account with us through the Service, you may review your account's email address and your workspace by logging into the account, and you can change your password through "Forgot password?" on the sign-in page. To review or update other account information, email us at [kai@kyh.io](mailto:kai@kyh.io).
 
-**Cookies and other technologies.** Most browsers let you remove or reject cookies. To do this, follow the instructions in your browser settings. Many browsers accept cookies by default until you change your settings. Please note that if you set your browser to disable cookies, the Service may not work properly: you will not be able to sign in. You can also clear your browser's local storage, which resets your theme and side panel preferences and discards your SQL console drafts.
+**Cookies and other technologies.** Most browsers let you remove or reject cookies. To do this, follow the instructions in your browser settings. Many browsers accept cookies by default until you change your settings. Please note that if you set your browser to disable cookies, the Service may not work properly: you will not be able to sign in. You can also clear your browser's local storage, which resets your theme and side panel preferences and discards your SQL console drafts. Our Mac app has no such settings: signing out of it deletes its session cookie.
 
 **Do Not Track.** Some Internet browsers may be configured to send "Do Not Track" signals to the online services that you visit. We currently do not respond to "Do Not Track" signals because the Service does not track you across other websites.
 

@@ -1,7 +1,8 @@
 /**
  * `pnpm bootstrap`: a fresh clone to a running local setup. Writes .env when there is none,
- * starts local Supabase (which writes POSTGRES_URL into .env.local), pushes the schema and
- * seeds the dev user. Safe to re-run: each step leaves what is already there.
+ * starts local Supabase (which writes POSTGRES_URL into .env.local), pushes the schema, seeds the
+ * dev user and installs the Mac app's Rust toolchain. Safe to re-run: each step leaves what is
+ * already there.
  */
 import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -88,6 +89,34 @@ const runSeed = () => {
   console.log("  ✓ Seeded the dev user and their workspace");
 };
 
+// Not fatal: the web app runs without Rust; only `pnpm verify` and `pnpm build` need it.
+const installRust = () => {
+  console.log("\nRust (the Mac app, which `pnpm verify` and `pnpm build` compile)...");
+  if (!commandExists("rustup")) {
+    console.log(
+      `  ${DIM}○ rustup not found${RESET} (apps/desktop/rust-toolchain.toml pins the toolchain, ` +
+        "and only rustup reads it)",
+    );
+    console.log("    Install: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh");
+    return;
+  }
+  try {
+    exec("pnpm -F @repo/desktop exec rustup toolchain install");
+  } catch {
+    console.log(
+      `  ${DIM}✗ The pinned toolchain didn't install.${RESET} Run \`rustup toolchain install\` ` +
+        "in apps/desktop before `pnpm verify`.",
+    );
+    return;
+  }
+  console.log("  ✓ The pinned Rust toolchain is installed");
+  if (process.platform === "linux") {
+    console.log(
+      "    On Linux the build also needs WebKitGTK: apt-get install libwebkit2gtk-4.1-dev",
+    );
+  }
+};
+
 const checkAgentTooling = () => {
   console.log("\nAgent tooling...");
   if (commandExists("agent-browser")) {
@@ -108,10 +137,12 @@ const main = () => {
   startPostgres();
   pushSchema();
   runSeed();
+  installRust();
   checkAgentTooling();
 
   console.log(`\n  ${GREEN}Setup complete!${RESET}\n`);
   console.log(`  Start:  ${CYAN}pnpm dev:web${RESET}   (→ http://localhost:3000)`);
+  console.log(`  Mac:    ${CYAN}pnpm dev:desktop${RESET} (the web app in the Mac app)`);
   console.log(`  Verify: ${CYAN}pnpm verify${RESET}    (typecheck · lint · format · knip · test)`);
   console.log(
     `  Login:  ${CYAN}dev@dataembed.local${RESET} / ${CYAN}password123${RESET}  (seeded)`,

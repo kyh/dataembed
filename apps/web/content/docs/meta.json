@@ -9,6 +9,7 @@
     "customize",
     "plugins",
     "agents",
-    "api"
+    "api",
+    "desktop-app"
   ]
 }

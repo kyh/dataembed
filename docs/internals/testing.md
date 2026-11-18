@@ -19,15 +19,24 @@ pnpm verify           # typecheck · lint · format · knip · test
   `pnpm exec turbo run test --continue`.
 - **Route types.** `apps/web`'s typecheck runs `next typegen` first. A bare `tsc` there caches
   `PageProps` errors in `apps/web/.cache/tsbuildinfo.json` that outlive typegen: delete the file.
+- **Rust.** In `apps/desktop`, `typecheck` is clippy (pedantic, `-D warnings`), `format` is
+  `cargo fmt --check` and `test` is `cargo test`; `pnpm build` runs `tauri build --no-bundle`, a
+  compile with nothing signed or bundled. They run on the toolchain `rust-toolchain.toml` pins
+  (rustup installs it on first use, or `rustup toolchain install` there, as CI does) and need
+  WebKitGTK on Linux (`libwebkit2gtk-4.1-dev`).
 - **CI** (`.github/workflows/ci.yml`) adds a frozen-lockfile install, a schema push that a second
   must leave unchanged (`pnpm -F db push:check`) and `pnpm build`, which type-checks
   `apps/web/scripts/**`. `pnpm ci:local` runs its three jobs here, step for step
   (`scripts/ci-local.ts`, kept in step with the workflow) and at once, as CI does: each in a fresh
   worktree of HEAD with no `.env`, on throwaway databases on the local Postgres and a port of its
-  own, counting up from `CI_LOCAL_PORT` (default 3100).
+  own, counting up from `CI_LOCAL_PORT` (default 3100). Its gate job compiles the Rust too, so it
+  needs the same toolchain.
 
 Runtime: `apps/web` is the only runtime surface; drive it with Playwright's Chromium or
-`agent-browser`. Don't stop at typecheck: open the flow and look at it.
+`agent-browser`. Don't stop at typecheck: open the flow and look at it. The Mac app's window can't
+be driven headless. What it shows is the web app, covered here; the shell's own logic (which
+navigations stay in the window, the update state's wire shape) is unit-tested beside it in Rust,
+and `pnpm dev:desktop` opens it for a person to look at.
 
 **The runtime suite.** `apps/web/scripts/runtime-checks.ts` runs 28 Playwright checks: plugins and
 workspace plugins, the command menu, views, layers and boards, layouts, fields, CSV import, the

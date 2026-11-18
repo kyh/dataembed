@@ -168,8 +168,8 @@ describe("prose pages' Markdown", () => {
 });
 
 describe("legal pages", () => {
-  test("carry the November 8, 2026 revision", () => {
-    assert.deepEqual(privacy.data.dateline, { text: "Effective as of November 8, 2026." });
+  test("carry their latest revisions: privacy November 17, terms November 8", () => {
+    assert.deepEqual(privacy.data.dateline, { text: "Effective as of November 17, 2026." });
     assert.deepEqual(terms.data.dateline, {
       label: "Version 4.0 Last revised:",
       text: "November 8, 2026",
@@ -262,7 +262,7 @@ describe("privacy policy", () => {
 
   test("renders its heading, summary, date and sections as Markdown", () => {
     const body = privacy.markdown;
-    assert.match(body, /^# Privacy Policy\n\n> [^\n]+\n\nEffective as of November 8, 2026\.\n/u);
+    assert.match(body, /^# Privacy Policy\n\n> [^\n]+\n\nEffective as of November 17, 2026\.\n/u);
     assert.ok(body.includes("\n## Notice to European users\n\n### General\n"));
   });
 });

@@ -39,6 +39,7 @@
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-store": "catalog:",
     "@tanstack/react-table": "catalog:",
+    "@tauri-apps/api": "^2.12.5",
     "@uiw/react-codemirror": "catalog:",
     "ai": "catalog:",
     "better-auth": "catalog:",

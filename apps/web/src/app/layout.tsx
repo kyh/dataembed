@@ -4,6 +4,8 @@ import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import { Toaster } from "@repo/ui/components/sonner";
 import { TooltipProvider } from "@repo/ui/components/tooltip";
 
+import { DesktopMenuListener } from "@/components/app/desktop-menu-listener";
+import { DesktopUpdates } from "@/components/app/desktop-updates";
 import { ThemeProvider } from "@/components/app/theme-provider";
 import { siteConfig } from "@/lib/site-config";
 import { ORPCReactProvider } from "@/orpc/react";
@@ -61,6 +63,8 @@ const RootLayout = (props: LayoutProps<"/">) => (
           <ORPCReactProvider>{props.children}</ORPCReactProvider>
           <Toaster />
           <GlobalAlertDialog />
+          <DesktopMenuListener />
+          <DesktopUpdates />
         </TooltipProvider>
       </ThemeProvider>
     </body>
