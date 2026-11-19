@@ -89,5 +89,3 @@ patchedDependencies:
   postgres@3.4.9: patches/postgres@3.4.9.patch
 
 minimumReleaseAgeExclude:
-  - "@interfere/landmines@0.1.0"
-  - "ultracite@8.3.0"
