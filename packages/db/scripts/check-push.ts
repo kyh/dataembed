@@ -1,8 +1,6 @@
 import { spawnSync } from "node:child_process";
 
-import { z } from "zod";
-
-const reportSchema = z.looseObject({ status: z.string() });
+import { reportOf } from "./push-plan.ts";
 
 const run = spawnSync("drizzle-kit", ["push", "--explain", "--output", "json"], {
   encoding: "utf-8",
@@ -10,25 +8,7 @@ const run = spawnSync("drizzle-kit", ["push", "--explain", "--output", "json"], 
 });
 
 const output = (run.stdout ?? "").trim();
-
-const report = (() => {
-  const line = output
-    .split("\n")
-    .map((text) => text.trim())
-    .findLast((text) => text.startsWith("{"));
-
-  if (line === undefined) {
-    return null;
-  }
-
-  try {
-    const parsed = reportSchema.safeParse(JSON.parse(line));
-
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-})();
+const report = reportOf(output);
 
 if (run.status === 0 && report?.status === "no_changes") {
   process.stdout.write("Schema push is idempotent: a second push changes nothing.\n");

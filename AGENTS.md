@@ -105,6 +105,10 @@ calling work done, walk this list and say which entries applied.
 - **Before a push to main**, commit and run `pnpm ci:local`: CI's three jobs on this machine, at
   once, each in a worktree of HEAD on throwaway databases. A push to main deploys; `pnpm deploy:check` waits for
   it and asks production whether it answers.
+- **A schema change reaches production before its code does**: code that reads a new column fails
+  until the column exists. `pnpm db:push-prod --dry-run` lists what production lacks, and
+  `pnpm db:push-prod` pushes it when every statement only adds. A drop, a rename, a changed column
+  or a NOT NULL column with no default it refuses: those are the owner's `pnpm db:push-remote`.
 - **Never call a real model.** Tests use the fake platform; `next dev` with
   `AGENT_MOCK_MODEL=true` runs eve's mock. `pnpm agent:smoke` is the owner's.
 - **Never** `pnpm db:push-remote` (it targets production), never run `pnpm desktop:release`
