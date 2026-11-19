@@ -8,6 +8,7 @@
       "Bash(pnpm lint:*)",
       "Bash(pnpm dev:web:*)",
       "Bash(pnpm db:push)",
+      "Bash(pnpm db:push-prod:*)",
       "Bash(pnpm db:studio)",
       "Bash(agent-browser:*)"
     ],

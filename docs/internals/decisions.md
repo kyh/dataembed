@@ -54,6 +54,10 @@ the owner: say so before you do.
 - **Tenancy by composite foreign keys**: `(organization_id, id)` between workspace tables, and no
   organization id from input, so a row can't point across workspaces. The four `set null` links
   are single-column (overview.md, Our database) and are written only from resolved rows.
+- **Production's schema takes only additions without the owner** (`pnpm db:push-prod`,
+  `packages/db/scripts/push-plan.ts`): drizzle-kit pushes one statement at a time in no
+  transaction, and nothing undoes a drop, a rename or a changed column, so those wait for the
+  owner's `pnpm db:push-remote`, read from the dry run first.
 - **Hosted on Vercel only** (`apps/web` is the project root, crons in `vercel.json`): one
   deployment target to keep working. The Mac app's releases too: its DMGs and update archives sit
   on a public Vercel Blob store at `desktop/<version>/<file>`, never overwritten (the feed carries

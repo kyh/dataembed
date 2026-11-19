@@ -17,8 +17,10 @@
     "status": "supabase status",
     "push": "pnpm with-env drizzle-kit push",
     "push:check": "pnpm with-env node scripts/check-push.ts",
+    "push:prod": "dotenv -e ../../.env.production.local -- node scripts/push-additive.ts",
     "push:remote": "dotenv -e ../../.env.production.local -- drizzle-kit push",
     "studio": "pnpm with-env drizzle-kit studio",
+    "test": "node --test 'scripts/*.test.ts'",
     "with-env": "dotenv -e ../../.env.local -e ../../.env --"
   },
   "dependencies": {
