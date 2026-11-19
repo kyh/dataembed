@@ -13,17 +13,21 @@ let timer: ReturnType<typeof setInterval> | null = null;
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
+
   if (!timer) {
     now = Date.now();
     timer = setInterval(() => {
       now = Date.now();
+
       for (const notify of listeners) {
         notify();
       }
     }, TICK_MS);
   }
+
   return () => {
     listeners.delete(listener);
+
     if (listeners.size === 0 && timer) {
       clearInterval(timer);
       timer = null;
@@ -31,7 +35,6 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-/** A shared clock ticking every 30 s; null during SSR and hydration, so both render alike. */
 const useNow = () =>
   useSyncExternalStore(
     subscribe,
@@ -39,7 +42,6 @@ const useNow = () =>
     () => null,
   );
 
-/** The viewer's local date and time, as the grid and record fields show them. */
 const localDateTime = (value: Date | string | number) =>
   formatDateForDisplay(new Date(value).toISOString(), { withTime: true });
 
@@ -50,14 +52,17 @@ const localDateTime = (value: Date | string | number) =>
  */
 export const TimeAgo = ({ className, value }: { className?: string; value: string }) => {
   const current = useNow();
+
   if (current === null) {
     const pinned = formatPinnedDateTime(value);
+
     return (
       <time dateTime={value} title={pinned} className={className}>
         {pinned}
       </time>
     );
   }
+
   return (
     <time dateTime={value} title={localDateTime(value)} className={className}>
       {formatRelative(value, current, localDateTime)}

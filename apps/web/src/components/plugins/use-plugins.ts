@@ -14,21 +14,25 @@ import { orpc } from "@/orpc/client";
 /** Until it's read, everything plugin-driven hides instead of failing the page. */
 export const usePluginCatalog = () => {
   const workspace = useWorkspaceSlug();
+
   const list = useQuery({
     ...orpc.plugins.list.queryOptions({ input: { workspace } }),
     staleTime: 60_000,
   });
+
   return useMemo(() => ({ plugins: list.data?.plugins.filter(isBundled) ?? [] }), [list.data]);
 };
 
 export const useObjectActions = (objectId: string) => {
   const workspace = useWorkspaceSlug();
+
   const query = useQuery(
     orpc.plugins.listActions.queryOptions({
       input: { object: objectId, workspace },
       staleTime: 60_000,
     }),
   );
+
   return useMemo(() => query.data?.actions ?? [], [query.data]);
 };
 

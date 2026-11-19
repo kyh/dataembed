@@ -13,11 +13,7 @@ const target: Operations["target"] = {
   pool: () => Promise.reject(new Error("These operations have no pool.")),
 };
 
-// The suite's database is a primary, and no hot standby can be built beside it, so this one
-// answers by hand as a real one did (PostgreSQL 16): it refuses `BEGIN READ WRITE` (0A000, "cannot
-// set transaction read-write mode during recovery"), runs READ ONLY transactions, and says it is
-// in recovery.
-const replica = (accessMode: AccessMode): Operations => {
+const replica = (accessMode: AccessMode) => {
   const scope: TransactionScope = {
     execute: () => Promise.resolve(0),
     query: ({ text }) =>
@@ -27,25 +23,28 @@ const replica = (accessMode: AccessMode): Operations => {
           : [{ in_recovery: "true", overprivileged: "false", version: "160015" }],
       ),
   };
+
   return {
     options: { accessMode, statementTimeoutMs: 5000 },
     read: (work) => work(scope),
     run: (work) => (accessMode === "read_only" ? work(scope) : Promise.reject(replicaError())),
     target,
-  };
+  } satisfies Operations;
 };
 
-const failing = (cause: unknown): Operations => ({
-  options: { accessMode: "read_write", statementTimeoutMs: 5000 },
-  read: () => Promise.reject(cause),
-  run: () => Promise.reject(cause),
-  target,
-});
+const failing = (cause: unknown) =>
+  ({
+    options: { accessMode: "read_write", statementTimeoutMs: 5000 },
+    read: () => Promise.reject(cause),
+    run: () => Promise.reject(cause),
+    target,
+  }) satisfies Operations;
 
 const warningsOnReplica = async (accessMode: AccessMode) => {
   const result = await createPostgresReader(replica(accessMode)).test(["public"]);
   assert.ok(result.ok, JSON.stringify(result));
   assert.equal(result.server, "PostgreSQL 16.15");
+
   return result.warnings.map((warning) => warning.code);
 };
 
@@ -63,6 +62,7 @@ describe("test()", () => {
       [timeoutError(), "timeout", "The database took too long to respond."],
       [queryError(), "unknown", "Couldn't connect to the database."],
     ];
+
     for (const [cause, kind, message] of cases) {
       const result = await createPostgresReader(failing(cause)).test();
       assert.deepEqual(result, { kind, message, ok: false });

@@ -1,12 +1,9 @@
-// pg_catalog, not information_schema: faster, and it exposes reltuples, identity and generated
-// columns and type categories. Every read returns its rows as one JSON text parsed with zod, so no
-// driver type parser is involved. Requires PostgreSQL 12+.
 import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 import type { IntrospectedTable } from "@repo/contract/data-source/data-source-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { z } from "zod";
 
-import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "./source";
+import type { IntrospectedColumnDetail } from "./source";
 import { queryError, validationError } from "./errors";
 import { rowEstimatesSql } from "./compile";
 import type { TransactionScope } from "./transaction";
@@ -18,13 +15,13 @@ const MAX_RELATIONS = 2000;
 const MAX_COLUMNS = 500;
 const MAX_SCHEMAS = 20;
 const MAX_DOMAIN_DEPTH = 10;
+
 const SYSTEM_SCHEMAS: ReadonlySet<string> = new Set([
   "information_schema",
   "pg_catalog",
   "pg_toast",
 ]);
 
-/** `pg_relation_is_updatable` bits: 1 << CMD_UPDATE, CMD_INSERT, CMD_DELETE. */
 const UPDATABLE_UPDATE = 4;
 const UPDATABLE_INSERT = 8;
 const UPDATABLE_DELETE = 16;
@@ -113,19 +110,23 @@ const parseRows = <T>(text: string | null | undefined, schema: z.ZodType<T>) => 
   if (text === undefined || text === null) {
     throw queryError("Introspection returned no result.");
   }
+
   const parsed = z.array(schema).safeParse(JSON.parse(text));
+
   if (!parsed.success) {
     throw queryError("Introspection returned an unexpected shape.", parsed.error);
   }
+
   return parsed.data;
 };
 
 const fetchRows = async <T>(scope: TransactionScope, query: SqlQuery, schema: z.ZodType<T>) => {
   const [row] = await scope.query(query);
+
   return parseRows(row?.rows, schema);
 };
 
-const relationsQuery = (schemas: readonly string[]): SqlQuery => ({
+const relationsQuery = (schemas: readonly string[]) => ({
   params: [arrayLiteral(schemas), String(MAX_RELATIONS)],
   text: jsonRows(`
     SELECT c.oid::int8 AS oid, n.nspname::text AS schema, c.relname::text AS name,
@@ -143,7 +144,6 @@ const relationsQuery = (schemas: readonly string[]): SqlQuery => ({
     LIMIT $2::text::int8`),
 });
 
-// The per-relation reads below take the relations' oids as `$1`, and are sent as one statement.
 const COLUMNS_SQL = `
     SELECT * FROM (
       SELECT a.attrelid::int8 AS relid, a.attnum::int AS position, a.attname::text AS name,
@@ -209,17 +209,17 @@ const CHECKS_SQL = `
       AND con.conrelid = ANY($1::text::oid[])
     ORDER BY con.conname`;
 
-/** Under `prepare: false` each statement costs two round trips, so these share one. */
-const relationDetailsQuery = (relids: readonly number[]): SqlQuery => ({
-  params: [oidList(relids), String(MAX_COLUMNS)],
-  text: `SELECT ${jsonArray(COLUMNS_SQL)} AS "columns",
+const relationDetailsQuery = (relids: readonly number[]) =>
+  ({
+    params: [oidList(relids), String(MAX_COLUMNS)],
+    text: `SELECT ${jsonArray(COLUMNS_SQL)} AS "columns",
     ${jsonArray(KEYS_SQL)} AS "keys",
     ${jsonArray(FOREIGN_KEYS_SQL)} AS "foreign_keys",
     ${jsonArray(CHECKS_SQL)} AS "checks",
     ${jsonArray(rowEstimatesSql("SELECT unnest($1::text::oid[])"))} AS "estimates"`,
-});
+  }) satisfies SqlQuery;
 
-const typesQuery = (oids: readonly number[]): SqlQuery => ({
+const typesQuery = (oids: readonly number[]) => ({
   params: [oidList(oids)],
   text: jsonRows(`
     SELECT t.oid::int8 AS oid, t.typname::text AS name, n.nspname::text AS schema,
@@ -230,7 +230,7 @@ const typesQuery = (oids: readonly number[]): SqlQuery => ({
     WHERE t.oid = ANY($1::text::oid[])`),
 });
 
-const enumsQuery = (oids: readonly number[]): SqlQuery => ({
+const enumsQuery = (oids: readonly number[]) => ({
   params: [oidList(oids)],
   text: jsonRows(`
     SELECT e.enumtypid::int8 AS type_oid,
@@ -243,11 +243,14 @@ const enumsQuery = (oids: readonly number[]): SqlQuery => ({
 const fetchTypeClosure = async (scope: TransactionScope, oids: readonly number[]) => {
   const types = new Map<number, TypeRow>();
   let pending = [...new Set(oids)];
+
   for (let round = 0; round < MAX_DOMAIN_DEPTH && pending.length > 0; round += 1) {
     const rows = await fetchRows(scope, typesQuery(pending), typeSchema);
+
     for (const row of rows) {
       types.set(row.oid, row);
     }
+
     pending = [
       ...new Set(
         rows
@@ -259,14 +262,17 @@ const fetchTypeClosure = async (scope: TransactionScope, oids: readonly number[]
       ),
     ];
   }
+
   return types;
 };
 
 const baseTypeOf = (types: ReadonlyMap<number, TypeRow>, oid: number) => {
   let current = types.get(oid);
+
   for (let depth = 0; current?.typtype === "d" && depth < MAX_DOMAIN_DEPTH; depth += 1) {
     current = types.get(current.base_oid);
   }
+
   return current;
 };
 
@@ -274,9 +280,11 @@ const sourceTypeNameOf = (type: TypeRow) => {
   if (type.typtype === "e") {
     return qualifiedName(type.schema, type.name);
   }
+
   if (type.schema === "pg_catalog" || type.name === "citext") {
     return type.name;
   }
+
   return `${type.schema}.${type.name}`;
 };
 
@@ -286,16 +294,20 @@ interface ResolvedType {
   sourceType: string;
 }
 
-const resolveType = (types: ReadonlyMap<number, TypeRow>, oid: number): ResolvedType => {
+const resolveType = (types: ReadonlyMap<number, TypeRow>, oid: number) => {
   const base = baseTypeOf(types, oid);
+
   if (!base) {
-    return { enumOid: null, isArray: false, sourceType: `oid.${oid}` };
+    return { enumOid: null, isArray: false, sourceType: `oid.${oid}` } satisfies ResolvedType;
   }
+
   const isArray = base.category === "A" && base.element_oid !== 0;
   const element = isArray ? baseTypeOf(types, base.element_oid) : base;
+
   if (!element) {
-    return { enumOid: null, isArray, sourceType: `oid.${base.element_oid}` };
+    return { enumOid: null, isArray, sourceType: `oid.${base.element_oid}` } satisfies ResolvedType;
   }
+
   return {
     enumOid: element.typtype === "e" ? element.oid : null,
     isArray,
@@ -308,14 +320,17 @@ const CHECK_SEPARATOR = /^[\s,]*$/u;
 
 const closingBracketOf = (text: string, from: number) => {
   let quoted = false;
+
   for (let index = from; index < text.length; index += 1) {
     const char = text[index];
+
     if (char === "'") {
       quoted = !quoted;
     } else if (char === "]" && !quoted) {
       return index;
     }
   }
+
   return -1;
 };
 
@@ -328,16 +343,22 @@ export const parseCheckInValues = (definition: string) => {
   ) {
     return null;
   }
+
   const start = definition.indexOf("ARRAY[");
   const end = closingBracketOf(definition, start + "ARRAY[".length);
+
   if (start === -1 || end === -1) {
     return null;
   }
+
   const inner = definition.slice(start + "ARRAY[".length, end);
+
   const values = [...inner.matchAll(CHECK_LITERAL)].map((match) =>
     (match.groups?.text ?? "").replaceAll("''", "'"),
   );
+
   const rest = inner.replaceAll(CHECK_LITERAL, "");
+
   return values.length > 0 && CHECK_SEPARATOR.test(rest) ? values : null;
 };
 
@@ -347,14 +368,17 @@ type KeyRow = z.infer<typeof keySchema>;
 
 const chooseKey = (keys: readonly KeyRow[]) => {
   const primary = keys.find((key) => key.is_primary);
+
   if (primary) {
     return toKeyColumns(primary.columns);
   }
+
   const [best] = keys
     .filter((key) => key.all_not_null && key.columns.length > 0)
     .toSorted(
       (a, b) => a.columns.length - b.columns.length || a.index_name.localeCompare(b.index_name),
     );
+
   return best ? toKeyColumns(best.columns) : null;
 };
 
@@ -362,9 +386,11 @@ const validSchemas = (schemas: readonly string[]) => {
   const unique = [...new Set(schemas.map((schema) => schema.trim()))].filter(
     (schema) => schema.length > 0 && !SYSTEM_SCHEMAS.has(schema),
   );
+
   if (unique.length > MAX_SCHEMAS || unique.some((schema) => schema.length > 63)) {
     throw validationError(`Pick at most ${MAX_SCHEMAS} schemas with valid names.`);
   }
+
   return unique;
 };
 
@@ -379,19 +405,27 @@ interface ColumnContext {
   types: ReadonlyMap<number, TypeRow>;
 }
 
-const introspectedTypeOf = (
+const introspectedTypeOf: (
   column: z.infer<typeof columnSchema>,
   resolved: ResolvedType,
   context: ColumnContext,
   checkValues: string[] | null,
-): AttributeType => {
+) => AttributeType = (
+  column: z.infer<typeof columnSchema>,
+  resolved: ResolvedType,
+  context: ColumnContext,
+  checkValues: string[] | null,
+) => {
   const { kind } = pgTypeInfo(resolved.sourceType);
+
   if (context.references.get(column.name)?.single) {
     return "record_reference";
   }
+
   if (checkValues && !resolved.isArray) {
     return "select";
   }
+
   return attributeTypeOf({
     isArray: resolved.isArray,
     kind,
@@ -400,15 +434,15 @@ const introspectedTypeOf = (
   });
 };
 
-const columnDetail = (
-  column: z.infer<typeof columnSchema>,
-  context: ColumnContext,
-): IntrospectedColumnDetail => {
+const columnDetail = (column: z.infer<typeof columnSchema>, context: ColumnContext) => {
   const resolved = resolveType(context.types, column.type_oid);
   const { kind } = pgTypeInfo(resolved.sourceType);
+
   const checkValues =
     kind === "text" && !resolved.isArray ? (context.checks.get(column.name) ?? null) : null;
+
   const isGenerated = column.generated !== "" || column.identity === "a";
+
   return {
     attributeType: introspectedTypeOf(column, resolved, context, checkValues),
     comment: column.comment,
@@ -437,6 +471,7 @@ const referencesOf = (foreignKeys: readonly z.infer<typeof foreignKeySchema>[]) 
     string,
     { reference: IntrospectedColumnDetail["references"]; single: boolean }
   >();
+
   for (const foreignKey of foreignKeys) {
     for (const [index, column] of foreignKey.columns.entries()) {
       if (!references.has(column)) {
@@ -451,58 +486,69 @@ const referencesOf = (foreignKeys: readonly z.infer<typeof foreignKeySchema>[]) 
       }
     }
   }
+
   return references;
 };
 
 const checksOf = (checks: readonly z.infer<typeof checkSchema>[]) => {
   const values = new Map<string, string[]>();
+
   for (const check of checks) {
     const parsed = parseCheckInValues(check.definition);
+
     if (parsed && !values.has(check.column_name)) {
       values.set(check.column_name, parsed);
     }
   }
+
   return values;
 };
 
-export const introspectSchemas = async (
-  scope: TransactionScope,
-  schemas: readonly string[],
-): Promise<IntrospectedTableDetail[]> => {
+export const introspectSchemas = async (scope: TransactionScope, schemas: readonly string[]) => {
   const names = validSchemas(schemas);
+
   if (names.length === 0) {
     return [];
   }
+
   const relations = await fetchRows(scope, relationsQuery(names), relationSchema);
   const relids = relations.map((relation) => relation.oid);
+
   if (relids.length === 0) {
     return [];
   }
+
   const [details] = await scope.query(relationDetailsQuery(relids));
   const columns = parseRows(details?.columns, columnSchema);
   const keys = Map.groupBy(parseRows(details?.keys, keySchema), (row) => row.relid);
+
   const foreignKeys = Map.groupBy(
     parseRows(details?.foreign_keys, foreignKeySchema),
     (row) => row.relid,
   );
+
   const checks = Map.groupBy(parseRows(details?.checks, checkSchema), (row) => row.relid);
+
   const estimates = new Map(
     parseRows(details?.estimates, rowEstimateSchema).map((row) => [row.relid, row.rows]),
   );
+
   const types = await fetchTypeClosure(
     scope,
     columns.map((column) => column.type_oid),
   );
-  const enumOids = [...types.values()]
-    .filter((type) => type.typtype === "e")
-    .map((type) => type.oid);
+
+  const enumOids = [...types.values()].flatMap((type) => (type.typtype === "e" ? [type.oid] : []));
+
   const enums =
     enumOids.length === 0 ? [] : await fetchRows(scope, enumsQuery(enumOids), enumSchema);
+
   const columnsByRelation = Map.groupBy(columns, (row) => row.relid);
   const enumLabels = new Map(enums.map((row) => [row.type_oid, row.labels]));
 
   return relations.map((relation) => {
     const key = chooseKey(keys.get(relation.oid) ?? []);
+
     const context: ColumnContext = {
       checks: checksOf(checks.get(relation.oid) ?? []),
       enumLabels,
@@ -510,7 +556,9 @@ export const introspectSchemas = async (
       relationUpdatable: hasBit(relation.updatable, UPDATABLE_UPDATE),
       types,
     };
+
     const estimate = estimates.get(relation.oid) ?? -1;
+
     return {
       approxRows: estimate < 0 ? null : Math.round(estimate),
       columns: (columnsByRelation.get(relation.oid) ?? []).map((column) =>

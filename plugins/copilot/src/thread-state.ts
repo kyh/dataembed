@@ -6,21 +6,12 @@ import type {
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 
-// The copilot panel's one view machine: the relay's events, its connection and the person's own
-// sends fold into one state, and `threadPhase` alone decides what that state means for the panel
-// (which of lost, opening and the turn wins). Folding an event again changes nothing, since
-// a reconnect may resend some, and the agent's message replaces the text its deltas built. A reply
-// streams only from a start seen on this connection: a reconnect replays no delta, so a reply begun
-// before it would show from its middle, and waits for its message instead.
-
 /** Where a call stands. All but running are final: no later event moves them. */
 type ToolCallStep =
   | { kind: "running" }
   | { kind: "done"; result: string }
   | { kind: "failed"; result: string }
-  /** Its turn stopped before it finished, or the model was asked again: neither done nor failed. */
   | { kind: "stopped" }
-  /** Didn't run: it can't be undone, so it waits for an owner or admin. */
   | { approvalId: string; kind: "held" };
 
 export interface ToolCall {
@@ -59,12 +50,7 @@ type Stream = "opening" | "live" | "reconnecting" | "lost";
  * whose answer was lost has no id to match: its message shows beside the failed send.)
  */
 export type Outgoing =
-  /** On its way; `context` is the page it was written on, kept for sending it again. */
   | { context: JsonObject; key: string; kind: "sending"; text: string }
-  /**
-   * Taken as message `messageId`: it leaves once the stream shows that message, or fails once the
-   * stream says the agent never read it.
-   */
   | { context: JsonObject; key: string; kind: "accepted"; messageId: string; text: string }
   | { context: JsonObject; key: string; kind: "failed"; message: string; text: string };
 
@@ -92,7 +78,6 @@ export const EMPTY_THREAD: ThreadState = {
   turn: { kind: "unknown" },
 };
 
-/** What `agent.sendMessage` takes of a message, as its input schema types it. */
 interface SentInput {
   context?: unknown;
   message: string;
@@ -116,6 +101,7 @@ export const sendLifecycle = (dispatch: (action: ThreadAction) => void) => ({
     const key = `send-${sends}`;
     const page = jsonObjectSchema.safeParse(context).data ?? {};
     dispatch({ context: page, key, kind: "send", text: message });
+
     return key;
   },
   onSuccess: ({ messageId }: { messageId: string }, _sent: SentInput, key: string) => {
@@ -131,24 +117,25 @@ export interface SentMessage {
 }
 
 /** A thread opened right after its start shows that message until its history brings it. */
-export const threadStartedWith = (first: SentMessage | null): ThreadState =>
+export const threadStartedWith: (first: SentMessage | null) => ThreadState = (
+  first: SentMessage | null,
+) =>
   first === null
     ? EMPTY_THREAD
-    : { ...EMPTY_THREAD, outbox: [{ ...first, key: first.messageId, kind: "accepted" }] };
+    : {
+        ...EMPTY_THREAD,
+        outbox: [{ ...first, key: first.messageId, kind: "accepted" }],
+      };
 
 export type ThreadAction =
   | ThreadEvent
-  /** The history is replayed: what follows happens live. */
   | { kind: "caughtUp" }
   | { kind: "streamError"; retrying: boolean }
   | { kind: "reopen" }
   | { context: JsonObject; key: string; kind: "send"; text: string }
-  /** The server took it as message `messageId`. */
   | { key: string; kind: "sent"; messageId: string }
   | { key: string; kind: "sendFailed"; message: string }
-  /** A failed message leaves the outbox: it is sent anew, under another key. */
   | { key: string; kind: "discard" }
-  /** The person wrote another message: the failed ones would stay under all that follows. */
   | { kind: "giveUpFailed" };
 
 export type ThreadPhase =
@@ -165,22 +152,29 @@ const replaced = (
   update: (item: ThreadItem) => ThreadItem,
 ) => items.map((item) => (item.id === id ? update(item) : item));
 
-const withCall = (
+const withCall: (
   state: ThreadState,
   toolUseId: string,
   update: (call: ToolCall) => ToolCall,
-): ThreadState => ({
+) => ThreadState = (
+  state: ThreadState,
+  toolUseId: string,
+  update: (call: ToolCall) => ToolCall,
+) => ({
   ...state,
   items: replaced(state.items, toolUseId, (item) =>
     item.kind === "tool" ? { ...item, call: update(item.call) } : item,
   ),
 });
 
-/** A message already shown, streaming or settled, isn't started again. */
-const withStart = (state: ThreadState, messageId: string): ThreadState => {
+const withStart: (state: ThreadState, messageId: string) => ThreadState = (
+  state: ThreadState,
+  messageId: string,
+) => {
   if (state.items.some((item) => item.id === messageId)) {
     return state;
   }
+
   const message: ThreadItem = {
     id: messageId,
     kind: "message",
@@ -188,52 +182,59 @@ const withStart = (state: ThreadState, messageId: string): ThreadState => {
     streaming: "",
     text: "",
   };
+
   return { ...state, items: [...state.items, message] };
 };
 
-const withDelta = (
+const withDelta: (
+  state: ThreadState,
+  arg1: Extract<ThreadEvent, { kind: "textDelta" }>,
+) => ThreadState = (
   state: ThreadState,
   { messageId, text }: Extract<ThreadEvent, { kind: "textDelta" }>,
-): ThreadState => {
+) => {
   const current = state.items.find((item) => item.id === messageId);
+
   if (current?.kind !== "message" || current.streaming === null) {
     return state;
   }
+
   const streaming = `${current.streaming}${text}`;
+
   return {
     ...state,
     items: replaced(state.items, messageId, () => ({ ...current, streaming, text: streaming })),
   };
 };
 
-const stepAfter = (
+const stepAfter: (
   step: ToolCallStep,
   result: Extract<ThreadEvent, { kind: "toolResult" }>,
-): ToolCallStep => {
+) => ToolCallStep = (step: ToolCallStep, result: Extract<ThreadEvent, { kind: "toolResult" }>) => {
   if (step.kind !== "running") {
     return step;
   }
+
   switch (result.outcome) {
     case "done":
     case "failed": {
       return { kind: result.outcome, result: result.summary };
     }
+
     case "stopped": {
       return { kind: "stopped" };
     }
+
     case "held": {
       return { approvalId: result.approvalId, kind: "held" };
     }
+
     default: {
       throw result satisfies never;
     }
   }
 };
 
-/**
- * A reply still streaming when the stream drops or the turn stops waits, blank, for its message.
- * The stub takes no later start or delta, so it never shows the reply from its middle.
- */
 const settled = (items: readonly ThreadItem[]) =>
   items.map((item) =>
     item.kind === "message" && item.streaming !== null
@@ -241,13 +242,10 @@ const settled = (items: readonly ThreadItem[]) =>
       : item,
   );
 
-/**
- * The stream dropped: the replies it was streaming wait for their messages, and so do the ones
- * whose text is still held. A reconnect replays no delta, so held text would fold as a reply cut
- * short. The recorded events held with it stay: a reconnect resends none of them, and folding one
- * a reopened stream replays changes nothing.
- */
-const afterDrop = (state: ThreadState, stream: Stream): ThreadState => ({
+const afterDrop: (state: ThreadState, stream: Stream) => ThreadState = (
+  state: ThreadState,
+  stream: Stream,
+) => ({
   ...state,
   held: state.held.filter((event) => event.kind !== "textStart" && event.kind !== "textDelta"),
   items: settled(state.items),
@@ -256,8 +254,10 @@ const afterDrop = (state: ThreadState, stream: Stream): ThreadState => ({
 
 const UNREAD = "The copilot stopped before it read this.";
 
-/** The message is the person's to send again; one already shown, or not this panel's, is left. */
-const withUnread = (state: ThreadState, messageId: string): ThreadState => ({
+const withUnread: (state: ThreadState, messageId: string) => ThreadState = (
+  state: ThreadState,
+  messageId: string,
+) => ({
   ...state,
   outbox: state.outbox.map((outgoing) =>
     outgoing.kind === "accepted" && outgoing.messageId === messageId
@@ -266,14 +266,15 @@ const withUnread = (state: ThreadState, messageId: string): ThreadState => ({
   ),
 });
 
-const withStatus = (
+const withStatus: (
   state: ThreadState,
   event: Extract<ThreadEvent, { kind: "status" }>,
-): ThreadState => {
+) => ThreadState = (state: ThreadState, event: Extract<ThreadEvent, { kind: "status" }>) => {
   switch (event.status) {
     case "running": {
       return { ...state, error: null, turn: { kind: "running" } };
     }
+
     case "idle": {
       return {
         ...state,
@@ -281,16 +282,17 @@ const withStatus = (
         turn: { kind: "idle", stopReason: event.stopReason },
       };
     }
+
     default: {
       throw event satisfies never;
     }
   }
 };
 
-const withMessage = (
+const withMessage: (
   state: ThreadState,
   event: Extract<ThreadEvent, { kind: "message" }>,
-): ThreadState => {
+) => ThreadState = (state: ThreadState, event: Extract<ThreadEvent, { kind: "message" }>) => {
   const message: ThreadItem = {
     id: event.id,
     kind: "message",
@@ -298,7 +300,9 @@ const withMessage = (
     streaming: null,
     text: event.text,
   };
+
   const shown = state.items.some((item) => item.id === event.id);
+
   return {
     ...state,
     items: shown ? replaced(state.items, event.id, () => message) : [...state.items, message],
@@ -308,13 +312,14 @@ const withMessage = (
   };
 };
 
-const withToolUse = (
+const withToolUse: (
   state: ThreadState,
   event: Extract<ThreadEvent, { kind: "toolUse" }>,
-): ThreadState => {
+) => ThreadState = (state: ThreadState, event: Extract<ThreadEvent, { kind: "toolUse" }>) => {
   if (state.items.some((item) => item.id === event.id)) {
     return state;
   }
+
   const call: ToolCall = {
     id: event.id,
     input: event.input,
@@ -322,55 +327,70 @@ const withToolUse = (
     runner: event.runner,
     step: { kind: "running" },
   };
-  return { ...state, items: [...state.items, { call, id: event.id, kind: "tool" }] };
+
+  return {
+    ...state,
+    items: [...state.items, { call, id: event.id, kind: "tool" }],
+  };
 };
 
-const withEvent = (state: ThreadState, event: ThreadEvent): ThreadState => {
+const withEvent: (state: ThreadState, event: ThreadEvent) => ThreadState = (
+  state: ThreadState,
+  event: ThreadEvent,
+) => {
   switch (event.kind) {
     case "message": {
       return withMessage(state, event);
     }
+
     case "messageUnread": {
       return withUnread(state, event.messageId);
     }
+
     case "textStart": {
       return withStart(state, event.messageId);
     }
+
     case "textDelta": {
       return withDelta(state, event);
     }
+
     case "toolUse": {
       return withToolUse(state, event);
     }
+
     case "toolResult": {
       return withCall(state, event.toolUseId, (call) => ({
         ...call,
         step: stepAfter(call.step, event),
       }));
     }
+
     case "status": {
       return withStatus(state, event);
     }
+
     case "error": {
       return event.retrying ? state : { ...state, error: event.message };
     }
+
     default: {
       throw event satisfies never;
     }
   }
 };
 
-/** The person's message an event is about: one the stream shows, or one the agent never read. */
 const personMessageOf = (event: ThreadEvent) => {
   if (event.kind === "messageUnread") {
     return event.messageId;
   }
+
   return event.kind === "message" && event.role === "person" ? event.id : null;
 };
 
-/** Whether only a send's answer can tell if `event` is about that send's message. */
 const mayBeOnItsWay = ({ items, outbox }: ThreadState, event: ThreadEvent) => {
   const messageId = personMessageOf(event);
+
   return (
     messageId !== null &&
     outbox.some((outgoing) => outgoing.kind === "sending") &&
@@ -379,26 +399,31 @@ const mayBeOnItsWay = ({ items, outbox }: ThreadState, event: ThreadEvent) => {
   );
 };
 
-/** Events keep their order, so one behind a held message waits too. */
-const withStreamed = (state: ThreadState, event: ThreadEvent): ThreadState =>
+const withStreamed: (state: ThreadState, event: ThreadEvent) => ThreadState = (
+  state: ThreadState,
+  event: ThreadEvent,
+) =>
   state.held.length > 0 || mayBeOnItsWay(state, event)
     ? { ...state, held: [...state.held, event] }
     : withEvent(state, event);
 
-/** What waited folds, up to the next message another send still on its way may be. */
-const released = (state: ThreadState): ThreadState => {
+const released: (state: ThreadState) => ThreadState = (state: ThreadState) => {
   const [next, ...rest] = state.held;
+
   return next === undefined || mayBeOnItsWay(state, next)
     ? state
     : released({ ...withEvent(state, next), held: rest });
 };
 
-/** Its send answered or failed: the outbox says so, and what waited on the answer goes on. */
-const withAnswer = (
+const withAnswer: (
   state: ThreadState,
   key: string,
   answered: (sending: Extract<Outgoing, { kind: "sending" }>) => Outgoing,
-): ThreadState =>
+) => ThreadState = (
+  state: ThreadState,
+  key: string,
+  answered: (sending: Extract<Outgoing, { kind: "sending" }>) => Outgoing,
+) =>
   released({
     ...state,
     outbox: state.outbox.map((outgoing) =>
@@ -406,37 +431,64 @@ const withAnswer = (
     ),
   });
 
-export const threadReducer = (state: ThreadState, action: ThreadAction): ThreadState => {
+export const threadReducer: (state: ThreadState, action: ThreadAction) => ThreadState = (
+  state: ThreadState,
+  action: ThreadAction,
+) => {
   switch (action.kind) {
     case "caughtUp": {
       return { ...state, stream: "live" };
     }
+
     case "streamError": {
       const retrying = state.stream === "opening" ? "opening" : "reconnecting";
+
       return afterDrop(state, action.retrying ? retrying : "lost");
     }
+
     case "reopen": {
       return afterDrop(state, "opening");
     }
+
     case "send": {
       const { context, key, text } = action;
-      return { ...state, outbox: [...state.outbox, { context, key, kind: "sending", text }] };
+
+      return {
+        ...state,
+        outbox: [...state.outbox, { context, key, kind: "sending", text }],
+      };
     }
+
     case "giveUpFailed": {
       return { ...state, outbox: state.outbox.filter((outgoing) => outgoing.kind !== "failed") };
     }
+
     case "sent": {
       const { key, messageId } = action;
-      return withAnswer(state, key, (sending) => ({ ...sending, kind: "accepted", messageId }));
+
+      return withAnswer(state, key, (sending) => ({
+        ...sending,
+        kind: "accepted",
+        messageId,
+      }));
     }
+
     case "sendFailed": {
       const { key, message } = action;
-      return withAnswer(state, key, (sending) => ({ ...sending, kind: "failed", message }));
+
+      return withAnswer(state, key, (sending) => ({
+        ...sending,
+        kind: "failed",
+        message,
+      }));
     }
+
     case "discard": {
       const outbox = state.outbox.filter((outgoing) => outgoing.key !== action.key);
+
       return released({ ...state, outbox });
     }
+
     default: {
       return withStreamed(state, action);
     }
@@ -454,42 +506,55 @@ export const hasText = (item: Extract<ThreadItem, { kind: "message" }>) =>
 
 const showingWhileWorking = ({ items, stream }: ThreadState) => {
   const last = items.at(-1);
+
   if (last?.kind === "message" && last.streaming !== null && hasText(last)) {
     return "reply";
   }
+
   return stream === "reconnecting" ? "reconnecting" : "thinking";
 };
 
 /** A lost or opening stream wins, then the turn. */
-export const threadPhase = (state: ThreadState): ThreadPhase => {
+export const threadPhase: (state: ThreadState) => ThreadPhase = (state: ThreadState) => {
   const { error, stream, turn } = state;
+
   if (stream === "lost" || stream === "opening") {
     return { kind: stream };
   }
+
   switch (turn.kind) {
     case "unknown": {
       return { kind: "ready" };
     }
+
     case "running": {
       return { kind: "working", showing: showingWhileWorking(state) };
     }
+
     case "idle": {
       switch (turn.stopReason) {
         case "budgetReached": {
           return { kind: "outOfBudget" };
         }
+
         case "endTurn": {
           return error === null ? { kind: "ready" } : { kind: "failed", message: error };
         }
+
         case "retriesExhausted":
         case "other": {
-          return { kind: "failed", message: error ?? STOPPED[turn.stopReason] };
+          return {
+            kind: "failed",
+            message: error ?? STOPPED[turn.stopReason],
+          };
         }
+
         default: {
           throw turn.stopReason satisfies never;
         }
       }
     }
+
     default: {
       throw turn satisfies never;
     }

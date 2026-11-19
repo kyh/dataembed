@@ -19,7 +19,6 @@ export const schemaContract = {
       }),
       access({
         callers: "agents",
-        // Its sync can change any object's refusals (`writeAccess`), which decide its actions.
         invalidates: [
           "activity",
           "dataSources",

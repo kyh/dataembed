@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -16,7 +15,7 @@ import { hasCode, mayHaveSaved } from "../testing/errors";
 import type { PgProxy } from "../testing/pg-proxy";
 import { COMMIT, startPgProxy, targetOf } from "../testing/pg-proxy";
 import { timed } from "../testing/timing";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools } from "../testing/workspace.fixture";
 import { getObject, setObjectKey } from "./objects";
 import { deleteRecords, updateRecord } from "./records";
 import { createRecord } from "../testing/records";
@@ -58,39 +57,53 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
   const objectOf = (slug: string) => {
     const object = objects.get(slug);
     assert.ok(object, slug);
+
     return object;
   };
+
   const write = () => fixture.owner.workspace;
+
   const valuesOf = (slug: string, values: Record<string, string | number>) => {
     const object = objectOf(slug);
     const keyed: Record<string, string | number> = {};
+
     for (const [column, value] of Object.entries(values)) {
       keyed[object.columns.get(column) ?? column] = value;
     }
+
     return keyed;
   };
+
   const rowsOf = (slug: string, id: string | number) =>
     fixture.customer.unsafe(`SELECT * FROM ${fixture.S}.${slug} WHERE id::text = $1`, [String(id)]);
+
   const nameOf = async (slug: string, id: string | number) => {
     const [row] = await rowsOf(slug, id);
+
     return row?.name;
   };
+
   const countOf = async (slug: string, id: string | number) => {
     const rows = await rowsOf(slug, id);
+
     return rows.length;
   };
+
   const namedCount = async (slug: string, name: string) => {
     const rows = await fixture.customer.unsafe(
       `SELECT id FROM ${fixture.S}.${slug} WHERE name = $1`,
       [name],
     );
+
     return rows.length;
   };
+
   const activityCount = async (slug: string) => {
     const rows = await db
       .select({ id: activity.id })
       .from(activity)
       .where(eq(activity.objectId, objectOf(slug).id));
+
     return rows.length;
   };
 
@@ -109,11 +122,14 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
       via: { host: "127.0.0.1", port: proxy.port },
     });
     const source = fixture.owner.workspace;
+
     for (const slug of TABLES) {
       const { object } = await getObject(source, slug);
+
       if (DESIGNATED.has(slug)) {
         await setObjectKey(source, { object: object.id, primaryKey: ["id"] });
       }
+
       const loaded = await getObject(source, slug);
       objects.set(slug, {
         columns: new Map(
@@ -154,8 +170,10 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
       values: valuesOf("people", { name: "Four" }),
     });
     assert.ok(opened.length > 0, "the update's transaction");
+
     for (const statement of opened) {
       assert.doesNotMatch(statement, /\$\d/u, "no parameters");
+
       for (const setting of [
         "set_config('statement_timeout', '15000', true)",
         "set_config('lock_timeout', '5000', true)",
@@ -205,12 +223,14 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
       match: COMMIT,
       once: true,
     });
+
     const lost = await timed(
       createRecord(write(), {
         object: "people",
         values: valuesOf("people", { id: 700, name: "Never" }),
       }),
     );
+
     assert.equal(codeOf(lost), "BAD_GATEWAY", String(lost.error));
     assert.equal(await countOf("people", 700), 0);
     assert.equal(await activityCount("people"), events);
@@ -220,6 +240,7 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
     await fixture.customer.unsafe(
       `ALTER TABLE ${fixture.S}.loose ADD CONSTRAINT loose_name_key UNIQUE (name) DEFERRABLE INITIALLY DEFERRED`,
     );
+
     try {
       const events = await activityCount("loose");
       await assert.rejects(
@@ -246,9 +267,8 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
         hasCode("CONFLICT")(error) && error.message === "A loose with id 1 already exists.",
     );
     assert.equal(await countOf("loose", 1), 1);
-    // A row another writer added under the same id: the record's edits and deletes say why
-    // they're refused, and change nothing.
     await fixture.customer.unsafe(`INSERT INTO ${fixture.S}.loose VALUES (7, 'other writer')`);
+
     const edit = await timed(
       updateRecord(write(), {
         object: "loose",
@@ -256,6 +276,7 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
         values: valuesOf("loose", { name: "edited" }),
       }),
     );
+
     assert.equal(codeOf(edit), "BAD_REQUEST", String(edit.error));
     assert.match(String(edit.error?.message), /this object's key isn't unique/u);
     const removal = await timed(deleteRecords(write(), { object: "loose", recordIds: ["7"] }));
@@ -266,7 +287,6 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
   });
 
   test("an id over 2048 bytes is refused by update and delete before the source is called", async () => {
-    // A text key: the id is a valid key value, refused only for its length.
     const long = "é".repeat(1025);
     await fixture.customer.unsafe(`INSERT INTO ${fixture.S}.upsert_base VALUES ($1, 'long')`, [
       long,

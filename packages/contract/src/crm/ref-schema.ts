@@ -1,5 +1,3 @@
-// Agents and scripts hold slugs, the app holds ids: every input that names an object or a field
-// takes either, and the service resolves it in the caller's workspace.
 import { z } from "zod";
 
 export const objectRefSchema = z.string().trim().min(1).max(100).describe("Object slug or id");

@@ -24,10 +24,6 @@ import {
 
 const SIDEBAR_MENU = "People do it from the sidebar's workspace menu.";
 
-/**
- * Every team change invalidates these: one refused because the viewer's standing changed meanwhile
- * has the page read them again, so it stops offering what they can't do.
- */
 const TEAM_READS = [
   "workspace.get",
   "workspace.members",
@@ -243,7 +239,6 @@ export const workspaceContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
-        // Their API keys and their apps' grants are revoked with them.
         invalidates: [...TEAM_READS, "apiKeys", "connectedApps"],
         irreversible: true,
         kind: "write",

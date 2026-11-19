@@ -7,6 +7,7 @@ const sql = os.sql.use(requireWorkspace);
 export const sqlRouter = {
   query: sql.query.handler(async ({ context, input }) => {
     await takeRateLimit(RATE_LIMITS.sqlQuery, context.workspace.userId);
+
     return await runSqlQuery(context.workspace, input);
   }),
 };

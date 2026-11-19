@@ -25,6 +25,7 @@ const Grid = ({ rows, status }: { rows: Row[]; status: GridRowsStatus }) => {
     data: rows,
     getRowId: (row) => row.id,
   });
+
   return <DataGrid {...grid} emptyState="No people yet." status={status} />;
 };
 
@@ -36,6 +37,7 @@ const OFFLINE: ReadFailure = {
   kind: "failed",
   retry: () => {},
 };
+
 const GONE: ReadFailure = {
   failure: { kind: "missing", message: "Not found" },
   kind: "unavailable",
@@ -92,6 +94,7 @@ describe("the grid's load status", () => {
       more: { kind: "failed", read: OFFLINE },
       total: null,
     });
+
     assert.ok(slot(failed, "data-grid-more-failed"));
     assert.match(failed, /Couldn&#x27;t load more rows: This couldn&#x27;t load\./u);
     assert.match(failed, /Try again/u);
@@ -102,6 +105,7 @@ describe("the grid's load status", () => {
       more: { kind: "available", load: () => {} },
       total: null,
     });
+
     assert.ok(!slot(available, "data-grid-loading-more"));
     assert.ok(!slot(available, "data-grid-more-failed"));
   });

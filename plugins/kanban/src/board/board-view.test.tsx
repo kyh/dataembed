@@ -34,19 +34,20 @@ const makeSelect = (overrides: Partial<Attribute> = {}) =>
 
 const NAME = makeAttribute({ slug: "name" });
 
-const columnKey = (value: string | null): QueryKey => ["records", "list", value];
+const columnKey = (value: string | null) => ["records", "list", value] satisfies QueryKey;
 
-const columnPages = (rows: RecordRow[]): ColumnPages => ({
-  pageParams: [undefined],
-  pages: [
-    {
-      nextCursor: null,
-      referenceLabels: {},
-      rows,
-      total: { count: rows.length, kind: "exact" },
-    },
-  ],
-});
+const columnPages = (rows: RecordRow[]) =>
+  ({
+    pageParams: [undefined],
+    pages: [
+      {
+        nextCursor: null,
+        referenceLabels: {},
+        rows,
+        total: { count: rows.length, kind: "exact" },
+      },
+    ],
+  }) satisfies ColumnPages;
 
 interface ColumnInput {
   group: { value: string | null };
@@ -135,6 +136,7 @@ describe("a board's group-by field", () => {
       [NAME, makeSelect({ id: "phase", label: "Phase", slug: "phase" })],
       onStage,
     );
+
     assert.match(html, /data-table/u);
     assert.match(html, new RegExp(GONE, "u"));
     assert.doesNotMatch(html, /Add a select field/u);
@@ -152,11 +154,11 @@ describe("a board's group-by field", () => {
       [NAME, makeSelect({ id: "phase", isHidden: true, label: "Phase", slug: "phase" })],
       onStage,
     );
+
     assert.match(html, /Add a select field to group by/u);
   });
 });
 
-/** A client with Lead's card, and Proposal and No Stage known to be empty. */
 const seeded = () => {
   const queryClient = new QueryClient();
   queryClient.setQueryData(
@@ -165,12 +167,13 @@ const seeded = () => {
   );
   queryClient.setQueryData(columnKey("proposal"), columnPages([]));
   queryClient.setQueryData(columnKey(null), columnPages([]));
+
   return queryClient;
 };
 
-/** The columns a render reads whatever the viewport: their `enabled` is on from the start. */
 const readAtOnce = (queryClient: QueryClient) => {
   const defaulted = mock.method(queryClient, "defaultQueryOptions");
+
   return () =>
     defaulted.mock.calls.flatMap(({ arguments: [options] }) =>
       options.enabled === true ? [options.queryKey?.at(-1)] : [],
@@ -180,10 +183,12 @@ const readAtOnce = (queryClient: QueryClient) => {
 describe("a column whose read is refused", () => {
   test("says why and lists none of the cards the cache still holds", () => {
     const queryClient = seeded();
+
     const forbidden = Object.assign(new Error("No access to Lead"), {
       code: "FORBIDDEN",
       defined: true,
     });
+
     queryClient
       .getQueryCache()
       .find({ queryKey: columnKey("lead") })
@@ -199,11 +204,13 @@ describe("a column hidden for being empty", () => {
   test("is still read: nothing else would see a card land in it", () => {
     const queryClient = seeded();
     const read = readAtOnce(queryClient);
+
     const html = render(
       queryClient,
       [NAME, makeSelect()],
       boardOptions.parse({ groupBy: "stage", hideEmptyGroups: true }),
     );
+
     assert.match(html, /aria-label="Lead, 1 card"/u);
     assert.doesNotMatch(html, /aria-label="Proposal, /u);
     assert.deepEqual(new Set(read()), new Set(["proposal", null]));

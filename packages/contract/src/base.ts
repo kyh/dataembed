@@ -1,5 +1,3 @@
-// A plain `throw new ORPCError` with a declared code is reported as defined, so implementations
-// need no `errors` helper.
 import type { AnySchema } from "@orpc/contract";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
@@ -7,6 +5,7 @@ import { z } from "zod";
 import { workspaceSlugSchema } from "./workspace/workspace-paths";
 
 export const workspaceInput = z.object({ workspace: workspaceSlugSchema });
+
 export type WorkspaceInput = z.infer<typeof workspaceInput>;
 
 /** Declares `callers: "anyone"` and is limited per client address (`allowAnyone`). */

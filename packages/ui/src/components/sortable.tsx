@@ -58,6 +58,7 @@ const MODIFIERS: Record<Orientation, Modifiers> = {
   horizontal: [restrictToHorizontalAxis, restrictToParentElement],
   vertical: [restrictToVerticalAxis, restrictToParentElement],
 };
+
 const STRATEGIES = {
   horizontal: horizontalListSortingStrategy,
   vertical: verticalListSortingStrategy,
@@ -74,11 +75,13 @@ interface SortableRootContextValue {
 
 const SortableRootContext = React.createContext<SortableRootContextValue | null>(null);
 
-const useSortableRootContext = (consumerName: string): SortableRootContextValue => {
+const useSortableRootContext = (consumerName: string) => {
   const context = React.use(SortableRootContext);
+
   if (!context) {
     throw new Error(`\`${consumerName}\` must be used within \`Sortable\``);
   }
+
   return context;
 };
 
@@ -99,11 +102,13 @@ const Sortable = <TItem,>({
   value,
 }: SortableProps<TItem>) => {
   const id = React.useId();
+
   const sensors = useSensors(
     useSensor(MouseSensor),
     useSensor(TouchSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+
   const itemIds = React.useMemo(() => value.map(getItemValue), [value, getItemValue]);
 
   const onDragEnd = React.useCallback(
@@ -111,8 +116,10 @@ const Sortable = <TItem,>({
       if (!over || active.id === over.id) {
         return;
       }
+
       const from = itemIds.indexOf(String(active.id));
       const to = itemIds.indexOf(String(over.id));
+
       if (from !== -1 && to !== -1) {
         onValueChange(arrayMove(value, from, to), { from, to });
       }
@@ -139,12 +146,14 @@ const Sortable = <TItem,>({
 
 const SortableContent = ({ render, ...props }: useRender.ComponentProps<"div">) => {
   const { itemIds, orientation } = useSortableRootContext("SortableContent");
+
   const element = useRender({
     defaultTagName: "div",
     props,
     render,
     state: { slot: "sortable-content" },
   });
+
   return (
     <SortableContext items={itemIds} strategy={STRATEGIES[orientation]}>
       {element}
@@ -205,6 +214,7 @@ const SortableItemHandle = ({
   ...props
 }: useRender.ComponentProps<"button">) => {
   const itemContext = React.use(SortableItemContext);
+
   if (!itemContext) {
     throw new Error("`SortableItemHandle` must be used within `SortableItem`");
   }
@@ -251,5 +261,7 @@ const SortableOverlay = ({ children }: { children: React.ReactNode }) => {
 };
 
 export { arrayMove } from "@dnd-kit/sortable";
+
 export { Sortable, SortableContent, SortableItem, SortableItemHandle, SortableOverlay };
+
 export type { SortableMove };

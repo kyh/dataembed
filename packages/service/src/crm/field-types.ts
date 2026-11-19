@@ -32,14 +32,15 @@ export interface RegisteredFieldType {
   value: (config: AttributeConfig) => z.ZodType<JsonValue>;
 }
 
-const noConfig = attributeConfigSchema.transform((): AttributeConfig => ({}));
+const noConfig = attributeConfigSchema.transform(() => ({}));
 
 const anyValue = () => jsonValueSchema;
 
-const FIELD_TYPE_OF = new Map(
-  CORE_ATTRIBUTE_TYPES.map((type): [string, RegisteredFieldType] => {
+const FIELD_TYPE_OF = new Map<string, RegisteredFieldType>(
+  CORE_ATTRIBUTE_TYPES.map((type) => {
     const declaration: FieldTypeDeclaration = FIELD_TYPES[type];
     const binding: FieldTypeServerBinding = SERVER_BINDINGS[type];
+
     return [
       type,
       {
@@ -63,15 +64,14 @@ const FIELD_TYPE_OF = new Map(
 export const registeredFieldType = (type: string) => FIELD_TYPE_OF.get(type) ?? null;
 
 /** Its AI fill prompt (`ai`) is every type's, so no type's rules drop it. */
-export const parseAttributeConfig = (
-  definition: RegisteredFieldType,
-  config: ConfigValue,
-): AttributeConfig => {
+export const parseAttributeConfig = (definition: RegisteredFieldType, config: ConfigValue) => {
   const parsed = parseOrBadRequest(attributeConfigSchema, config, "config");
   const normalized = definition.config.safeParse(parsed);
+
   if (!normalized.success) {
     throw badRequest(firstIssueText(normalized.error));
   }
+
   return parsed.ai ? { ...normalized.data, ai: parsed.ai } : normalized.data;
 };
 
@@ -87,26 +87,32 @@ export const parseFieldValue = (
   definition: RegisteredFieldType,
   target: ValueTarget,
   value: JsonValue,
-): JsonValue => {
+) => {
   const cleared = value === null || (value === "" && !definition.blankIsValue);
+
   if (cleared) {
     if (!target.isNullable) {
       throw badValue(target, `${target.label} is required.`);
     }
+
     return null;
   }
+
   const parsed = definition.value(target.config).safeParse(value);
+
   if (!parsed.success) {
     throw badValue(target, valueRefusalText(target.label, parsed.error.issues[0]?.message));
   }
-  // Checked for every type, so a value our database can't store fails here, before anything is
-  // written, instead of half-way through.
+
   const problem = findUnstorableText(parsed.data);
+
   if (problem === "nul") {
     throw badValue(target, valueRefusalText(target.label, "text can't contain a NUL character."));
   }
+
   if (problem === "malformed") {
     throw badValue(target, valueRefusalText(target.label, "text contains an invalid character."));
   }
+
   return parsed.data;
 };

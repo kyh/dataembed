@@ -56,6 +56,7 @@ const AttributeChecklistField = ({ attributes, disabled, field }: AttributeField
   const chosen = bound.state.value;
   const invalid = showsError(bound.state.meta);
   const eligible = eligibleAttributes(field.types, attributes);
+
   return (
     <FieldSet data-invalid={invalid}>
       <FieldLegend variant="label">{field.label}</FieldLegend>
@@ -95,6 +96,7 @@ const AttributeSelectField = ({ attributes, disabled, field }: AttributeFieldPro
   const bound = useFieldContext<string | null>();
   const eligible = eligibleAttributes(field.types, attributes);
   const selected = eligible.find((attribute) => attribute.id === bound.state.value) ?? null;
+
   return (
     <BoundField
       label={field.label}
@@ -135,6 +137,7 @@ interface SchemaFieldInputProps {
 export const SchemaFieldInput = ({ attributes, disabled, field }: SchemaFieldInputProps) => {
   const description = field.description ?? undefined;
   const placeholder = field.placeholder ?? undefined;
+
   switch (field.kind) {
     case "attribute": {
       return field.many ? (
@@ -143,9 +146,11 @@ export const SchemaFieldInput = ({ attributes, disabled, field }: SchemaFieldInp
         <AttributeSelectField attributes={attributes} disabled={disabled} field={field} />
       );
     }
+
     case "boolean": {
       return <CheckboxField label={field.label} description={description} disabled={disabled} />;
     }
+
     case "enum": {
       return (
         <SelectField
@@ -160,6 +165,7 @@ export const SchemaFieldInput = ({ attributes, disabled, field }: SchemaFieldInp
         />
       );
     }
+
     case "number": {
       return (
         <NumberField
@@ -175,6 +181,7 @@ export const SchemaFieldInput = ({ attributes, disabled, field }: SchemaFieldInp
         />
       );
     }
+
     case "text": {
       const props = {
         description,
@@ -183,12 +190,14 @@ export const SchemaFieldInput = ({ attributes, disabled, field }: SchemaFieldInp
         maxLength: field.maxLength ?? undefined,
         placeholder,
       };
+
       return field.multiline ? (
         <TextareaField {...props} textareaClassName="min-h-24" />
       ) : (
         <TextField {...props} />
       );
     }
+
     default: {
       return field satisfies never;
     }
@@ -228,15 +237,18 @@ export const JsonSchemaForm = ({
   const { fields, unsupported } = useMemo(() => parseObjectSchema(schema), [schema]);
   const validator = useMemo(() => zodOfJsonSchema(schema), [schema]);
   const initial = useMemo(() => initialValuesOf(fields, stored), [fields, stored]);
-  // What the stored values would submit as they are: a blank that stays blank isn't a change.
+
   const unchanged = useMemo(
     () => submittableValues(fields, initial, blank),
     [blank, fields, initial],
   );
+
   const changesOf = (values: FormValues) => {
     const submitted = submittableValues(fields, values, blank);
+
     return stored === undefined ? submitted : changedEntries(submitted, unchanged);
   };
+
   const isDirty = (values: FormValues) =>
     stored === undefined || Object.keys(changesOf(values)).length > 0;
 
@@ -251,10 +263,12 @@ export const JsonSchemaForm = ({
     validators: {
       onDynamic: ({ value }) => {
         const problems = fieldProblems(validator, fields, value);
+
         return Object.keys(problems).length > 0 ? { fields: problems } : undefined;
       },
     },
   });
+
   const dirty = useStore(form.store, (state) => isDirty(state.values));
   const refused = useStore(form.store, (state) => state.submissionAttempts > 0 && !state.canSubmit);
 

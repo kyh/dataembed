@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { pluginSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
@@ -10,8 +9,9 @@ import { PluginDetail } from "../_components/plugin-detail";
 
 export const generateMetadata = async ({
   params,
-}: PageProps<"/[workspace]/settings/plugins/[pluginId]">): Promise<Metadata> => {
+}: PageProps<"/[workspace]/settings/plugins/[pluginId]">) => {
   const { pluginId, workspace } = await params;
+
   return titleFromRead(
     () => fetchQuery(orpc.plugins.get.queryOptions({ input: { pluginId, workspace } })),
     ({ plugin }) => `${plugin.name} plugin`,
@@ -23,6 +23,7 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/plugins/[plugin
   const { pluginId, workspace } = await params;
   await requireMember(workspace, pluginSettingsHref(workspace, pluginId));
   const plugin = await fetchRead(orpc.plugins.get.queryOptions({ input: { pluginId, workspace } }));
+
   if (plugin.kind === "unavailable") {
     return (
       <FailureState
@@ -32,6 +33,7 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/plugins/[plugin
       />
     );
   }
+
   return (
     <HydrateClient>
       <PluginDetail pluginId={pluginId} />

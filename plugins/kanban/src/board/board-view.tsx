@@ -60,7 +60,6 @@ type BoardViewProps = ViewTypeProps<typeof boardOptions>;
 
 const NO_CARDS: readonly RecordRow[] = [];
 
-/** A column's dot per option color (whole class names, so Tailwind sees them). */
 const DOT_CLASS_NAMES: Record<SelectOptionColor, string> = {
   amber: "bg-amber-500",
   blue: "bg-blue-500",
@@ -76,7 +75,6 @@ const DOT_CLASS_NAMES: Record<SelectOptionColor, string> = {
 
 const isSelect = (attribute: Attribute) => attribute.filterVariant === "select";
 
-/** What the picker offers; a hidden select keeps grouping a board that already uses it. */
 const canGroupBy = (attribute: Attribute) => isSelect(attribute) && !attribute.isHidden;
 
 const cardId = (card: RecordRow) => card.id;
@@ -93,7 +91,9 @@ const GroupBySelect = ({
   const choices = attributes
     .filter(canGroupBy)
     .map((attribute) => ({ label: attribute.label, value: attribute.id }));
+
   const chosen = attributes.find((attribute) => attribute.id === value);
+
   return (
     <ItemSelect
       size="sm"
@@ -126,21 +126,23 @@ const MissingGroupBy = ({
   </span>
 );
 
-/** What the column's list is called: its known total, or why it has none yet. */
 const listLabelOf = (label: string, phase: ColumnPhase, shown: number) => {
   switch (phase.kind) {
     case "loading": {
       return `${label}, loading`;
     }
+
     case "failed":
     case "unavailable": {
       return `${label}, not loaded`;
     }
+
     case "loaded": {
       return phase.total
         ? `${label}, ${countLabel(phase.total)} ${pluralNoun(phase.total.count, "card")}`
         : `${label}, ${pluralize(shown, "card")} shown`;
     }
+
     default: {
       return phase satisfies never;
     }
@@ -186,11 +188,11 @@ const Column = ({
   const ref = useRef<HTMLDivElement>(null);
   const near = useNearScroller(ref, scroller);
   const phase = useBoardColumn(orpc, params, column, near);
-  // A refusal (gone, or out of reach) outranks the cards the cache still holds.
   const listed = phase.kind === "unavailable" ? NO_CARDS : cards;
   const count = phase.kind === "loaded" && phase.total ? countLabel(phase.total) : null;
   const more = phase.kind === "loaded" ? phase.more : null;
   let footer: ReactNode = null;
+
   if (newCard && adding) {
     footer = (
       <NewCard
@@ -214,6 +216,7 @@ const Column = ({
       </Button>
     );
   }
+
   return (
     <KanbanColumn
       ref={ref}
@@ -282,13 +285,10 @@ const Column = ({
   );
 };
 
-/**
- * A column hidden for being empty, still read: a write refetches only what is observed, so
- * without this its total stays 0, and a card moved in shows nowhere.
- */
 const HiddenEmptyColumn = ({ column, params }: Pick<ColumnProps, "column" | "params">) => {
   const { orpc } = useHost();
   useBoardColumn(orpc, params, column, true);
+
   return null;
 };
 
@@ -308,16 +308,21 @@ const Board = ({
   const host = useHost();
   const hideEmptyId = useId();
   const scroller = useRef<HTMLDivElement>(null);
+
   const label = useMemo(
     () => attributes.find((attribute) => attribute.id === object.labelAttributeId) ?? null,
     [attributes, object.labelAttributeId],
   );
+
   const labelId = label?.id ?? null;
+
   const fields = useMemo(
     () => cardFieldsOf(config, attributes, groupBy.id, labelId),
     [config, attributes, groupBy.id, labelId],
   );
+
   const { hiddenGroups } = options;
+
   const { capped, columns } = useMemo(
     () => boardColumnsOf(groupBy, { hiddenGroups }),
     [groupBy, hiddenGroups],
@@ -331,11 +336,14 @@ const Board = ({
       ...query.sorts.map((sort) => sort.attributeId),
     ]),
   ];
+
   const idsKey = attributeIds.join(",");
+
   const params = useMemo<ColumnListParams>(
     () => ({ attributeIds: idsKey.split(","), groupBy, object, query, workspace: host.slug }),
     [groupBy, host.slug, idsKey, object, query],
   );
+
   const loaded = useMemo<LoadedColumn[]>(
     () =>
       columns.map((column) => ({
@@ -344,12 +352,16 @@ const Board = ({
       })),
     [columns, params, host.orpc],
   );
+
   const keys = useMemo(() => loaded.map((column) => column.key), [loaded]);
   const data = useColumnsData(keys);
+
   const totalOf = (column: BoardColumn) => {
     const index = loaded.findIndex((candidate) => candidate.column.value === column.value);
+
     return data[index]?.pages[0]?.total?.count ?? null;
   };
+
   const shown = shownColumns(columns, options, totalOf);
 
   const cached = useMemo(
@@ -359,6 +371,7 @@ const Board = ({
       ),
     [loaded, data],
   );
+
   const [announcement, setAnnouncement] = useState("");
   const [addingTo, setAddingTo] = useState<string | null>(null);
   // oxlint-disable-next-line react/hook-use-state -- made once for the board's life: nothing sets it
@@ -368,17 +381,21 @@ const Board = ({
     (card: RecordRow) => recordTitle(object, attributes, card.values, host.fields.format),
     [object, attributes, host.fields.format],
   );
+
   const labels = useMemo(
     () => mergeReferenceLabels(data.flatMap((pages) => pages?.pages ?? [])),
     [data],
   );
+
   const references = useReferenceLabels(labels);
+
   const context = useMemo<FieldValueContext>(
     () => ({ ...references, object, objects }),
     [object, objects, references],
   );
 
   const sortsLoaded = query.sorts.length > 0;
+
   const move = useMoveCard({
     columns: loaded,
     compare: sortsLoaded ? compareRows(query.sorts) : null,
@@ -386,12 +403,14 @@ const Board = ({
     object,
     onMoved: moveFocus.moved,
   });
+
   const addCard = useAddCard({ columns: loaded, groupBy, object });
 
   const byKey = useMemo(
     () => new Map(loaded.map((column) => [columnKeyOf(column.column), column.column])),
     [loaded],
   );
+
   const cardWithId = useCallback(
     (recordId: string) =>
       Object.values(cached)
@@ -399,13 +418,16 @@ const Board = ({
         .find((card) => card.id === recordId),
     [cached],
   );
+
   const titleById = useCallback(
     (recordId: string) => {
       const card = cardWithId(recordId);
+
       return card ? titleOf(card) : "Card";
     },
     [cardWithId, titleOf],
   );
+
   const columnLabelOf = useCallback((key: string) => byKey.get(key)?.label ?? "a column", [byKey]);
 
   const moveTo = useCallback(
@@ -520,6 +542,7 @@ const Board = ({
         getItemValue={cardId}
         onCardMove={({ card, to }) => {
           const column = byKey.get(to);
+
           return column ? move(card, column) : undefined;
         }}
         cardLabel={titleById}
@@ -531,6 +554,7 @@ const Board = ({
               <KanbanBoard className="h-full w-max min-w-full gap-3">
                 {shown.map((column) => {
                   const key = columnKeyOf(column);
+
                   return (
                     <Column
                       key={key}
@@ -576,10 +600,12 @@ const Board = ({
 
 export const BoardView = (props: BoardViewProps) => {
   const { attributes, onOptionsChange, options, Original } = props;
+
   const groupBy =
     options === null
       ? undefined
       : attributes.find((attribute) => attribute.id === options.groupBy && isSelect(attribute));
+
   if (options === null || !groupBy) {
     return (
       <Original
@@ -592,5 +618,6 @@ export const BoardView = (props: BoardViewProps) => {
       />
     );
   }
+
   return <Board {...props} groupBy={groupBy} options={options} />;
 };

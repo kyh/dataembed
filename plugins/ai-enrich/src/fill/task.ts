@@ -15,30 +15,37 @@ export interface FillRequest {
   scope: FillScope;
 }
 
-export const fillTotal = (scope: FillScope): RecordTotal =>
-  scope.kind === "records" ? { count: scope.recordIds.length, kind: "exact" } : scope.total;
+export const fillTotal = (scope: FillScope) =>
+  (scope.kind === "records"
+    ? { count: scope.recordIds.length, kind: "exact" }
+    : scope.total) satisfies RecordTotal;
 
 const recordsLine = ({ attribute, object, scope }: FillRequest) => {
   const plural = object.labelPlural.toLowerCase();
+
   switch (scope.kind) {
     case "empty": {
       return `Every one of the ${plural} whose ${attribute.label} is empty (${countLabel(scope.total)}): page through records_list on "${object.slug}" filtered on "${attribute.slug}" with the isEmpty operator.`;
     }
+
     case "all": {
       return `Every one of the ${plural} (${countLabel(scope.total)}), replacing what ${attribute.label} holds now: page through records_list on "${object.slug}".`;
     }
+
     case "records": {
       return `These ${scope.recordIds.length} ${plural}, by id:\n${scope.recordIds.join("\n")}`;
     }
+
     default: {
       throw scope satisfies never;
     }
   }
 };
 
-export const fillTask = (request: FillRequest): string => {
+export const fillTask = (request: FillRequest) => {
   const { attribute, object, prompt } = request;
   const singular = object.labelSingular.toLowerCase();
+
   return [
     `Fill the field ${attribute.label} ("${attribute.slug}", a ${attribute.type} field) of ${object.labelPlural.toLowerCase()} ("${object.slug}").`,
     `What to write in it, in the words of the person who asked:\n<prompt>\n${prompt}\n</prompt>`,

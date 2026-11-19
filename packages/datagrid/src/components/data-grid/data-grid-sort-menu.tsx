@@ -90,6 +90,7 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
 
   const onAdd = () => {
     const [field] = unsortedFields;
+
     if (field && value.length < MAX_SORTS) {
       onChange([...value, { attributeId: field.id, direction: "asc" }]);
     }

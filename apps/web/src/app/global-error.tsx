@@ -12,10 +12,6 @@ interface GlobalErrorProps {
   retry: () => void;
 }
 
-// Catches errors thrown by the root layout itself, so it replaces the layout entirely and renders
-// its own document: <html>, <body>, its title and the stylesheet (Next hands it none of the
-// layout's). Otherwise dependency-free, since the providers, fonts and WebGL the site usually
-// brings may be exactly what failed: the site's palette (`.site`) on a plain panel.
 const GlobalError = ({ error, retry }: GlobalErrorProps) => {
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the browser's console: the error this page caught is logged once, where a render would log it every time
   useEffect(() => {

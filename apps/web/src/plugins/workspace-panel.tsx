@@ -15,11 +15,9 @@ import { FramePanel } from "./frame/frame-panel";
 import { salvageSpec } from "./ui-spec/salvage-spec";
 import { SpecPanel } from "./ui-spec/spec-panel";
 
-/** What a spec or frame knows of the page: the record a record page shows; nothing elsewhere. */
-const specContextOf = (context: SlotContexts[PageSlot]): SpecContext | null =>
+const specContextOf = (context: SlotContexts[PageSlot]) =>
   "recordId" in context ? { object: context.object.slug, recordId: context.recordId } : null;
 
-/** Parsed once per stored spec, not per render: read again unchanged, it is the same value. */
 const SpecSection = ({
   context,
   spec: stored,
@@ -30,6 +28,7 @@ const SpecSection = ({
   title: string;
 }) => {
   const spec = useMemo(() => salvageSpec(stored), [stored]);
+
   return spec === null ? (
     <UnknownContribution title={title} />
   ) : (
@@ -54,18 +53,23 @@ export const WorkspacePanel = ({
   title: string;
 }) => {
   const workspace = useWorkspaceSlug();
+
   const { plugin } = useSuspenseQuery(
     orpc.plugins.get.queryOptions({ input: { pluginId, workspace } }),
   ).data;
+
   const panel =
     plugin.origin === "workspace"
       ? plugin.panels.find((candidate) => `${plugin.id}/${candidate.id}` === sectionId)
       : undefined;
+
   if (panel === undefined) {
     return <RemovedContribution title={title} />;
   }
+
   if (panel.body.kind === "frame") {
     return <FramePanel body={panel.body} context={specContextOf(context)} title={title} />;
   }
+
   return <SpecSection context={specContextOf(context)} spec={panel.body.spec} title={title} />;
 };

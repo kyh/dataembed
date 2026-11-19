@@ -32,6 +32,7 @@ describe("contribution ids", () => {
       assert.equal(qualifiedIdSchema.safeParse(id).success, false, id);
       assert.equal(typeIdSchema.safeParse(id).success, false, id);
     }
+
     assert.equal(localIdSchema.safeParse("Board").success, false);
     assert.equal(pluginIdSchema.safeParse("web_search").success, false);
     assert.equal(pluginIdSchema.safeParse("web-search").success, true);
@@ -41,9 +42,11 @@ describe("contribution ids", () => {
     assert.equal(workspacePluginIdSchema.safeParse("ws-pipeline").success, true);
     assert.equal(workspacePluginIdSchema.safeParse(`ws-${"a".repeat(57)}`).success, true);
     assert.equal(workspacePluginIdSchema.safeParse(`ws-${"a".repeat(58)}`).success, false);
+
     for (const id of ["pipeline", "ws-", "ws-Pipeline", "ws-1st", "ws_pipeline"]) {
       assert.equal(workspacePluginIdSchema.safeParse(id).success, false, id);
     }
+
     assert.equal(pluginIdSchema.safeParse("ws-pipeline").success, false);
     assert.equal(pluginIdSchema.safeParse("wsx").success, true);
     assert.equal(qualifiedIdSchema.safeParse("ws-pipeline/chart").success, true);

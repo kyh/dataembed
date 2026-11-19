@@ -9,7 +9,6 @@ import { config, proxy } from "@/proxy";
 
 import { isProtectedPath } from "./protected-routes";
 
-/** Where the proxy sends a visitor with no session cookie. */
 const redirectOf = (path: string) =>
   proxy(new NextRequest(`http://localhost${path}`)).headers.get("location");
 
@@ -30,7 +29,6 @@ describe("protected routes", () => {
     assert.equal(isProtectedPath("/auth/login"), false);
     assert.equal(isProtectedPath("/invite/abc"), false);
     assert.equal(isProtectedPath("/workspacesx"), false);
-    // Not a slug's shape: no workspace has it.
     assert.equal(isProtectedPath("/acme"), false);
     assert.equal(isProtectedPath("/Acme-K3X9Q0"), false);
   });
@@ -39,9 +37,11 @@ describe("protected routes", () => {
     const literals = new Set(
       config.matcher.flatMap((entry) => {
         const literal = z.string().safeParse(entry);
+
         return literal.success ? [literal.data] : [];
       }),
     );
+
     const workspace = `/:workspace(${WORKSPACE_SLUG_SOURCE})/:path*`;
     assert.ok(literals.has(workspace), `matcher misses ${workspace}`);
   });
@@ -56,7 +56,7 @@ describe("protected routes", () => {
     ]) {
       assert.equal(unstable_doesMiddlewareMatch({ config, url }), true, url);
     }
-    // Public pages invoke it only for an `Accept` naming markdown.
+
     for (const url of ["/", "/docs/getting-started", "/auth/login", "/workspacesx", "/acme"]) {
       assert.equal(unstable_doesMiddlewareMatch({ config, url }), false, url);
     }
@@ -64,9 +64,11 @@ describe("protected routes", () => {
 
   it("negotiates markdown for pages, never for the files with one representation", () => {
     const headers = { accept: "text/markdown" };
+
     for (const url of ["/", "/docs/getting-started", "/about"]) {
       assert.equal(unstable_doesMiddlewareMatch({ config, headers, url }), true, url);
     }
+
     for (const url of [
       "/favicon.ico",
       "/icon.svg",

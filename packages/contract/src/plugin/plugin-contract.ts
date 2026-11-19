@@ -23,7 +23,6 @@ import {
   writtenPluginSchema,
 } from "./workspace-plugin-schema";
 
-/** A workspace plugin's sections come and go from layouts with it, and each write is logged. */
 const WORKSPACE_PLUGIN_READS = ["plugins", "layouts", "activity"] as const;
 
 const changedPlugin = z.object({ plugin: bundledPluginInfoSchema });
@@ -179,7 +178,6 @@ export const pluginContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
-        // Its sections come and go from layouts, views of its types follow it, and home counts it.
         invalidates: ["plugins", "layouts", "objects.get", "workspace.get"],
         kind: "write",
         scope: "admin",

@@ -15,24 +15,21 @@ export const metadata: Metadata = {
   title: "Choose a workspace",
 };
 
-/**
- * Where an app's OAuth sign-in stops when its request names none of the person's workspaces and
- * they have several (signed out, they sign in first and come back): they pick the one the app
- * connects to, each a link that starts the authorization again naming it. The consent page sends a
- * pick it can no longer resolve here too. The signed query is the authorization's; without a valid
- * one there is nothing to continue.
- */
 const Picker = async ({ searchParams }: Pick<PageProps<"/oauth/workspace">, "searchParams">) => {
   const query = oauthQueryOf(await searchParams);
   const request = query === null ? null : await readAuthorizationRequest(query);
+
   if (query === null || request === null) {
     return <StartAgain />;
   }
+
   const session = await requireUser({ oauthQuery: query });
+
   const [{ workspaces }, lastUsed] = await Promise.all([
     fetchQuery(orpc.workspace.list.queryOptions({ input: {} })),
     landingWorkspace(session),
   ]);
+
   return (
     <WorkspacePicker
       app={request.app}

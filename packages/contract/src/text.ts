@@ -14,13 +14,17 @@ export const cutText = (text: string, max: number) => {
   if (text.length <= max) {
     return text.trimEnd();
   }
+
   let kept = "";
+
   for (const { segment } of graphemes.segment(text)) {
     if (kept.length + segment.length > max) {
       break;
     }
+
     kept += segment;
   }
+
   return kept.trimEnd();
 };
 
@@ -30,6 +34,7 @@ export const truncate = (text: string, max: number) =>
 
 export const firstLine = (text: string, max: number) => {
   const [line = ""] = text.trim().split("\n");
+
   return truncate(line, max);
 };
 
@@ -45,7 +50,7 @@ export const singularNoun = (noun: string) => nouns.singular(noun);
 const countFormatter = new Intl.NumberFormat("en-US");
 
 /** Pinned to en-US so the server and the browser render the same text. */
-export const formatCount = (count: number): string => countFormatter.format(count);
+export const formatCount = (count: number) => countFormatter.format(count);
 
 export const pluralize = (count: number, noun: string) =>
   `${formatCount(count)} ${pluralNoun(count, noun)}`;
@@ -67,23 +72,16 @@ export const humanize = (name: string) => {
     .replaceAll(/[\s_/-]+/gu, " ")
     .trim()
     .toLowerCase();
+
   return words === "" ? name : `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 };
 
-/**
- * Words `humanize` would spell as a name: "apiKey" reads "API key", "recordIds" "Record IDs". Word
- * ends by Unicode, as `\b` sees one at any non-ASCII letter: "Idée" holds no "ID".
- */
 const INITIALISMS = /(?<![\p{L}\p{M}\p{N}])(?:api|ca|id|ssl|url)(?=s?(?![\p{L}\p{M}\p{N}]))/giu;
 
 /** A property key as a form or an approval card labels it. */
 export const fieldLabel = (key: string) =>
   humanize(key).replaceAll(INITIALISMS, (word) => word.toUpperCase());
 
-/**
- * Every ASCII symbol separates words. slugify would otherwise spell "&" as English "and", join
- * English contractions ("Ada's" → "adas") and strip "^" and "`" as accents.
- */
 const SEPARATING_SYMBOLS: [string, string][] = ["&", "'", "^", "`"].map((symbol) => [symbol, " "]);
 
 /**

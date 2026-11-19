@@ -8,7 +8,7 @@ const ROWS = Array.from({ length: 40 }, (_, index) => index);
 const LAST = ROWS.length - 1;
 const NEAR_END = LAST - END_REACHED_THRESHOLD;
 const load = () => {};
-const ready = (more: MoreRows): GridRowsStatus => ({ kind: "ready", more, total: null });
+const ready = (more: MoreRows) => ({ kind: "ready", more, total: null }) satisfies GridRowsStatus;
 const AVAILABLE = ready({ kind: "available", load });
 
 describe("the end-of-rows latch", () => {
@@ -37,6 +37,7 @@ describe("the end-of-rows latch", () => {
       lastRenderedIndex: LAST,
       rows: ROWS,
     });
+
     assert.deepEqual(loading, { latch: null, load: null });
     assert.equal(
       endReached(AVAILABLE, loading.latch, { lastRenderedIndex: LAST, rows: ROWS }).load,
@@ -49,6 +50,7 @@ describe("the end-of-rows latch", () => {
       kind: "failed",
       read: { failure: { kind: "transient", message: "offline" }, kind: "failed", retry: load },
     });
+
     assert.deepEqual(endReached(failed, ROWS, { lastRenderedIndex: LAST, rows: ROWS }), {
       latch: null,
       load: null,
@@ -65,6 +67,7 @@ describe("the end-of-rows latch", () => {
         read: { failure: { kind: "missing", message: "gone" }, kind: "unavailable" },
       },
     ];
+
     for (const status of statuses) {
       assert.deepEqual(endReached(status, null, { lastRenderedIndex: LAST, rows: ROWS }), {
         latch: null,

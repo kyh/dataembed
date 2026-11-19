@@ -39,6 +39,7 @@ export const SelectEditor = ({ attribute, onCommit, value }: FieldEditorProps) =
   const options = attribute.config.options ?? [];
   const current = valueText(value);
   const option = options.find((candidate) => candidate.value === current);
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -70,14 +71,12 @@ export const SelectEditor = ({ attribute, onCommit, value }: FieldEditorProps) =
   );
 };
 
-// Toggles build on a local draft while the menu is open and save once when it closes, so quick
-// clicks never race each other's saves. Saved values since removed from the list show, to untick.
 export const MultiSelectEditor = ({ attribute, onCommit, value }: FieldEditorProps) => {
   const options = attribute.config.options ?? [];
   const saved = getOptionsCellValue(value);
-  // The open menu's selection; null while closed, so the saved value shows (and follows saves).
   const [draft, setDraft] = useState<string[] | null>(null);
   const selected = draft ?? saved;
+
   const items = [
     ...options,
     ...unlistedValues(options, saved).map((item) => ({
@@ -90,20 +89,27 @@ export const MultiSelectEditor = ({ attribute, onCommit, value }: FieldEditorPro
   const onOpenChange = (open: boolean) => {
     if (open) {
       setDraft(saved);
+
       return;
     }
+
     const next = draft === null ? undefined : draftToCommit(attribute.config, draft, saved);
+
     if (next !== undefined) {
       onCommit(next);
     }
+
     setDraft(null);
   };
+
   const toggle = (optionValue: string, checked: boolean) =>
     setDraft((previous) => {
       const base = previous ?? saved;
       const without = base.filter((candidate) => candidate !== optionValue);
+
       return checked ? [...without, optionValue] : without;
     });
+
   return (
     <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger
@@ -114,6 +120,7 @@ export const MultiSelectEditor = ({ attribute, onCommit, value }: FieldEditorPro
         ) : (
           selected.map((item) => {
             const option = options.find((candidate) => candidate.value === item);
+
             return (
               <SelectOptionBadge key={item} color={option?.color}>
                 {option?.label ?? item}

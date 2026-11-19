@@ -3,7 +3,6 @@
 import { useEffect, useRef } from "react";
 import { useReducedMotion } from "motion/react";
 
-/** Four RGB stops, dark to light: warm stone. */
 const STONE = [
   [0.22, 0.21, 0.2],
   [0.58, 0.53, 0.48],
@@ -89,10 +88,12 @@ const FRAGMENT = `
 
 const compile = (gl: WebGLRenderingContext, type: number, source: string) => {
   const shader = gl.createShader(type);
+
   if (shader) {
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
   }
+
   return shader;
 };
 
@@ -100,32 +101,36 @@ const linkProgram = (gl: WebGLRenderingContext) => {
   const program = gl.createProgram();
   const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
   const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
+
   if (!program || !vertex || !fragment) {
     return null;
   }
+
   gl.attachShader(program, vertex);
   gl.attachShader(program, fragment);
   gl.linkProgram(program);
+
   return gl.getProgramParameter(program, gl.LINK_STATUS) === true ? program : null;
 };
 
-type Uniforms = Record<"resolution" | "seed" | "time", WebGLUniformLocation | null>;
-
-/** Links the program into `gl` and binds the triangle that covers the viewport. */
-const prepare = (gl: WebGLRenderingContext): Uniforms | null => {
+const prepare = (gl: WebGLRenderingContext) => {
   const program = linkProgram(gl);
+
   if (!program) {
     return null;
   }
+
   gl.useProgram(program);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const position = gl.getAttribLocation(program, "position");
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+
   for (const [index, stop] of STONE.entries()) {
     gl.uniform3fv(gl.getUniformLocation(program, `c${index}`), stop);
   }
+
   return {
     resolution: gl.getUniformLocation(program, "resolution"),
     seed: gl.getUniformLocation(program, "seed"),
@@ -145,23 +150,16 @@ interface Painter {
   add: (panel: Panel) => () => void;
 }
 
-/**
- * Each frame's copy into a panel is a read back from the GPU in some browsers (Firefox), and the
- * drift moves a few pixels a second: about 30 frames a second looks the same as 120.
- */
 const FRAME_MS = 30;
 
-/**
- * One WebGL context paints every panel, each frame copied into the panel's own 2D canvas: a page
- * gets only so many contexts (8 on some phones) and past that the browser drops the oldest,
- * blanking its panel. The context is released with the last panel, through `onEmpty`.
- */
-const createPainter = (onEmpty: () => void): Painter | null => {
+const createPainter = (onEmpty: () => void) => {
   const source = document.createElement("canvas");
   const gl = source.getContext("webgl", { antialias: false });
+
   if (!gl) {
     return null;
   }
+
   let uniforms = prepare(gl);
   const panels = new Map<Element, Panel>();
   let frame = 0;
@@ -169,38 +167,46 @@ const createPainter = (onEmpty: () => void): Painter | null => {
 
   const draw = (panel: Panel, ms: number) => {
     const { width, height } = panel.canvas;
+
     if (!uniforms || width === 0 || height === 0) {
       return;
     }
+
     if (source.width < width || source.height < height) {
       source.width = Math.max(source.width, width);
       source.height = Math.max(source.height, height);
     }
+
     gl.viewport(0, 0, width, height);
     gl.uniform2f(uniforms.resolution, width, height);
     gl.uniform1f(uniforms.seed, panel.seed);
     gl.uniform1f(uniforms.time, 20 + ms / 1000);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    // The viewport is the buffer's bottom-left corner: in image rows, its last `height`.
     panel.context.drawImage(source, 0, source.height - height, width, height, 0, 0, width, height);
   };
+
   const animating = () => [...panels.values()].some((panel) => panel.visible && panel.animate);
+
   const loop = (ms: number) => {
     if (ms - drawnAt >= FRAME_MS) {
       drawnAt = ms;
+
       for (const panel of panels.values()) {
         if (panel.visible && panel.animate) {
           draw(panel, ms);
         }
       }
     }
+
     frame = animating() ? requestAnimationFrame(loop) : 0;
   };
 
   const resizeObserver = new ResizeObserver((entries) => {
     const ratio = Math.min(window.devicePixelRatio, 1.5);
+
     for (const { target } of entries) {
       const panel = panels.get(target);
+
       if (panel) {
         panel.canvas.width = Math.round(panel.canvas.clientWidth * ratio);
         panel.canvas.height = Math.round(panel.canvas.clientHeight * ratio);
@@ -208,23 +214,28 @@ const createPainter = (onEmpty: () => void): Painter | null => {
       }
     }
   });
+
   const intersectionObserver = new IntersectionObserver((entries) => {
     for (const { target, isIntersecting } of entries) {
       const panel = panels.get(target);
+
       if (panel) {
         panel.visible = isIntersecting;
       }
     }
+
     if (frame === 0 && animating()) {
       frame = requestAnimationFrame(loop);
     }
   });
+
   source.addEventListener("webglcontextlost", (event) => {
     event.preventDefault();
     uniforms = null;
   });
   source.addEventListener("webglcontextrestored", () => {
     uniforms = prepare(gl);
+
     for (const panel of panels.values()) {
       draw(panel, performance.now());
     }
@@ -235,13 +246,16 @@ const createPainter = (onEmpty: () => void): Painter | null => {
       panels.set(panel.canvas, panel);
       resizeObserver.observe(panel.canvas);
       intersectionObserver.observe(panel.canvas);
+
       return () => {
         panels.delete(panel.canvas);
         resizeObserver.unobserve(panel.canvas);
         intersectionObserver.unobserve(panel.canvas);
+
         if (panels.size > 0) {
           return;
         }
+
         cancelAnimationFrame(frame);
         resizeObserver.disconnect();
         intersectionObserver.disconnect();
@@ -249,20 +263,17 @@ const createPainter = (onEmpty: () => void): Painter | null => {
         onEmpty();
       };
     },
-  };
+  } satisfies Painter | null;
 };
 
 let painter: Painter | null = null;
 
-/**
- * Paints `canvas` until the returned cleanup runs: redrawn on resize, and every frame while on
- * screen when `animate`. Nothing without WebGL, leaving the canvas clear.
- */
 const paint = (canvas: HTMLCanvasElement, seed: number, animate: boolean) => {
   const context = canvas.getContext("2d");
   painter ??= createPainter(() => {
     painter = null;
   });
+
   return context && painter
     ? painter.add({ animate, canvas, context, seed, visible: false })
     : undefined;
@@ -279,6 +290,7 @@ export const PaintShader = ({ seed, className }: { seed: number; className?: str
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the canvas, which the shared WebGL painter draws from mount until the cleanup, anew for another seed or motion preference
   useEffect(() => {
     const canvas = canvasRef.current;
+
     return canvas ? paint(canvas, seed, !reducedMotion) : undefined;
   }, [seed, reducedMotion]);
 

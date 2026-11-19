@@ -18,6 +18,7 @@ const iconOf = (attribute: Attribute) =>
 /** Key fields come last, so Add filter and Add sort start on a field people read, not an id. */
 export const gridFieldsOf = (attributes: readonly Attribute[]) => {
   const keysLast = attributes.toSorted((a, b) => Number(a.isPrimaryKey) - Number(b.isPrimaryKey));
+
   const filterFields: FilterField[] = keysLast.flatMap((attribute) =>
     attribute.filterVariant === null
       ? []
@@ -31,9 +32,13 @@ export const gridFieldsOf = (attributes: readonly Attribute[]) => {
           },
         ],
   );
-  const sortFields: SortField[] = keysLast
-    .filter((attribute) => attribute.sortable)
-    .map((attribute) => ({ icon: iconOf(attribute), id: attribute.id, label: attribute.label }));
+
+  const sortFields: SortField[] = keysLast.flatMap((attribute) =>
+    attribute.sortable
+      ? [{ icon: iconOf(attribute), id: attribute.id, label: attribute.label }]
+      : [],
+  );
+
   return { filterFields, sortFields };
 };
 
@@ -56,19 +61,24 @@ export const groupCellUpdates = (
 ) => {
   const grouped = new Map<string, RecordUpdate>();
   const unreadable = new Map<string, UnreadableCell>();
+
   for (const update of updates) {
     const attribute = attributesById.get(update.columnId);
     const codec = attribute ? appRegistry.fieldType(attribute.type)?.binding.grid.codec : undefined;
     const value = codec ? codec.fromCell(update.value) : update.value;
+
     if (value === undefined) {
       if (attribute && codec) {
         unreadable.set(attribute.id, { attribute, expected: codec.expected });
       }
+
       continue;
     }
+
     const entry = grouped.get(update.rowId) ?? { recordId: update.rowId, values: {} };
     entry.values[update.columnId] = value;
     grouped.set(update.rowId, entry);
   }
+
   return { unreadable: [...unreadable.values()], updates: [...grouped.values()] };
 };

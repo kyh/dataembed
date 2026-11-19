@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import { ThemeProvider as NextThemesProvider } from "next-themes";
 
-/** Saved choices live under this key: changing it sends everyone back to System. */
 const STORAGE_KEY = "dataembed-theme";
 
 /**

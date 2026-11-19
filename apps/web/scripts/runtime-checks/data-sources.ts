@@ -33,7 +33,6 @@ const fillConnection = async (dialog: Locator) => {
   await dialog.getByLabel("Schemas", { exact: true }).fill(SCRATCH_SCHEMA);
 };
 
-/** Editing the source: a name needs no password, a host does. */
 const editConnection = async (page: Page) => {
   const edit = page.getByRole("button", { exact: true, name: "Edit" });
   await edit.click();
@@ -57,17 +56,13 @@ const editConnection = async (page: Page) => {
   await gone(again);
 };
 
-/** Each table became an object as it connected; its fields say where each is stored. */
 const syncedTable = async (page: Page, slug: string) => {
   await page.goto(objectSettingsHref(slug, "accounts"));
   await settled(page);
   await shown(page.getByText("id · int4"));
 };
 
-/** A new workspace's home sends its owner to connect data; the sample's first table opens. */
 const connectTheSample = async (page: Page, slug: string) => {
-  // The redirect can come once the home has streamed, as a load of its own: settled again, so the
-  // click lands on a hydrated button.
   await page.waitForURL(new RegExp(`${settingsHref(slug, "data-sources")}$`, "u"));
   await settled(page);
   await shown(page.getByRole("heading", { exact: true, name: "Data sources" }));
@@ -110,7 +105,6 @@ const hideATable = async (run: Run, viewer: Person, page: Page, slug: string) =>
 export const dataSources: Check = {
   id: 12,
   run: async (run) => {
-    // The member makes this one: by now the owner has made the 10 samples an hour allows.
     const admin = run.member;
     const viewer = run.owner;
     const { workspace } = await api(admin).workspace.create({ name: "Sources" });
@@ -150,10 +144,13 @@ export const dataSources: Check = {
 
     await fillConnection(dialog);
     await dialog.getByRole("button", { exact: true, name: "Test connection" }).click();
+
     if (run.mode === "production") {
       await shown(dialog.getByText(TLS_REFUSED));
+
       return;
     }
+
     await shown(dialog.getByText(/^PostgreSQL 1\d\.\d/u));
 
     await createScratchDatabase();
@@ -174,9 +171,11 @@ export const dataSources: Check = {
     const member = await open(run, viewer, source);
     await shown(member.page.getByRole("heading", { name: `${SOURCE} two` }));
     await shown(member.page.getByText("Only workspace admins can edit"));
+
     for (const label of ["Password", "Encryption", "Host", "User"]) {
       await absent(detail(member.page, label));
     }
+
     await absent(member.page.getByRole("button", { exact: true, name: "Edit" }));
   },
   title: "Data sources",

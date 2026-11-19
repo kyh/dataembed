@@ -6,9 +6,10 @@ export interface ImportRequest {
   query: string;
 }
 
-export const importTask = ({ limit, object, query }: ImportRequest): string => {
+export const importTask = ({ limit, object, query }: ImportRequest) => {
   const plural = object.labelPlural.toLowerCase();
   const singular = object.labelSingular.toLowerCase();
+
   return [
     `Find ${plural} on the web, and add each one you find as a new ${singular} ("${object.slug}").`,
     `What to find, in the words of the person who asked:\n<query>\n${query}\n</query>`,

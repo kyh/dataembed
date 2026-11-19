@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -22,15 +21,15 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor, sessionClientFor } from "../testing/router-client";
-import type { TestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   closeTestPools,
   createTestWorkspace,
   testKeyPrincipal,
-} from "../testing/workspace-fixture";
+} from "../testing/workspace.fixture";
 
-// The boundary itself is `datasource/sql-console.test.ts`'s.
 const ROWS = 300;
+
 const FIXTURE = (S: string) => `
   CREATE TABLE ${S}.deals (id int PRIMARY KEY, name text, notes text);
   INSERT INTO ${S}.deals SELECT g, 'Deal ' || g, repeat('x', 400) FROM generate_series(1, ${ROWS}) g;
@@ -43,8 +42,10 @@ const sqlRefusal = async (call: Promise<unknown>) => {
     assert.ok(error instanceof ORPCError, String(error));
     assert.equal(error.code, "SQL_ERROR", error.message);
     assert.equal(error.defined, true);
+
     return { data: error.data, message: error.message };
   }
+
   return assert.fail("the query ran");
 };
 
@@ -64,6 +65,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
   const asTool = (args: JsonObject) => {
     const tool = findAgentTool("sql_query");
     assert.ok(tool);
+
     return callAgentTool(
       keyWith("read"),
       tool,
@@ -96,6 +98,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
       sql: `SELECT count(*) AS n, max(name) AS last FROM ${fixture.S}.deals`,
       workspace: fixture.owner.slug,
     });
+
     assert.deepEqual(result.columns, [
       { name: "n", type: "bigint" },
       { name: "last", type: "text" },
@@ -111,6 +114,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
       sql: `SELECT id FROM ${fixture.S}.deals ORDER BY id`,
       workspace: fixture.owner.slug,
     });
+
     assert.equal(result.rows.length, 10);
     assert.equal(result.truncated, true);
   });
@@ -118,17 +122,21 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
   test("what the database refuses is SQL_ERROR, with its SQLSTATE, line and column", async () => {
     const client = sessionClientFor(colleague.userId);
     const input = { dataSource: fixture.dataSourceId, workspace: fixture.owner.slug };
+
     const unknown = await sqlRefusal(
       client.sql.query({ ...input, sql: `SELECT nope FROM ${fixture.S}.deals` }),
     );
+
     assert.deepEqual(unknown.data, { code: "42703", position: 8 });
     assert.match(unknown.message, /nope.*SQLSTATE 42703, at line 1, column 8/u);
     const unfinished = await sqlRefusal(client.sql.query({ ...input, sql: "SELECT 1 +" }));
     assert.deepEqual(unfinished.data, { code: "42601", position: 11 });
     assert.match(unfinished.message, /SQLSTATE 42601, at line 1, column 11/u);
+
     const write = await sqlRefusal(
       client.sql.query({ ...input, sql: `DELETE FROM ${fixture.S}.deals` }),
     );
+
     assert.deepEqual(write.data, { code: "25006", position: null });
     assert.match(write.message, /^Only queries that read run here: .*\(SQLSTATE 25006\)$/u);
     const typo = await sqlRefusal(client.sql.query({ ...input, sql: "SELEC 1" }));
@@ -136,18 +144,23 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
       typo.message,
       /^syntax error at or near "SELEC" \(SQLSTATE 42601, at line 1, column 1\)$/u,
     );
+
     const atEnd = await sqlRefusal(
       client.sql.query({ ...input, sql: `SELECT id FROM ${fixture.S}.deals\nWHERE` }),
     );
+
     assert.match(atEnd.message, /SQLSTATE 42601, at line 2, column 6\)$/u);
+
     const [row] = await fixture.customer.unsafe(
       `SELECT count(*)::int AS n FROM ${fixture.S}.deals`,
     );
+
     assert.equal(row?.n, ROWS);
   });
 
   test("a data source of another workspace isn't found", async () => {
     const elsewhere = await createTestWorkspace("Elsewhere");
+
     try {
       await assert.rejects(
         sessionClientFor(elsewhere.userId).sql.query({
@@ -167,6 +180,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
       limit: 1000,
       sql: `SELECT id, notes FROM ${fixture.S}.deals ORDER BY id`,
     });
+
     assert.ok(outcome.kind === "ran", outcome.text);
     assert.ok(outcome.text.length <= MAX_READ_RESULT_CHARS);
     const presented = presentedSchema.parse(JSON.parse(outcome.text));
@@ -184,6 +198,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
       key,
       lastRequest: Date.now(),
     });
+
     try {
       await assert.rejects(
         sessionClientFor(fixture.owner.userId).sql.query({

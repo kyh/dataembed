@@ -72,7 +72,6 @@ import {
 } from "lucide-react";
 import { createElement } from "react";
 
-/** Every shipped icon: the compiler checks this against ICON_NAMES both ways (missing or extra keys). */
 const ICONS = {
   activity: ActivityIcon,
   "align-left": AlignLeftIcon,
@@ -143,7 +142,7 @@ const ICONS = {
   wrench: WrenchIcon,
   zap: ZapIcon,
 } satisfies Record<IconName, LucideIcon>;
-/** By own name only: a stored "constructor" is an unknown name, not Object's. */
+
 const LOOKUP = new Map<string, LucideIcon>(Object.entries(ICONS));
 
 /**
@@ -151,7 +150,7 @@ const LOOKUP = new Map<string, LucideIcon>(Object.entries(ICONS));
  * a box. One stable component per name, so the datagrid's column and filter `icon` props (a
  * component type, `SvgIcon`) never remount.
  */
-export const iconComponent = (name: string | null | undefined): LucideIcon =>
+export const iconComponent = (name: string | null | undefined) =>
   (name ? LOOKUP.get(name) : undefined) ?? BoxIcon;
 
 /** Renders an icon by name, on the server and the client alike; `aria-hidden` unless labelled. */

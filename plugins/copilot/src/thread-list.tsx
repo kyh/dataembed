@@ -19,6 +19,7 @@ interface ThreadListProps {
 
 export const ThreadList = ({ activeId, onDeleted, onOpen, threads: read }: ThreadListProps) => {
   const { orpc, slug } = useHost();
+
   const remove = useMutation(
     orpc.agent.delete.mutationOptions({
       onSuccess: ({ thread }) => {
@@ -55,7 +56,9 @@ export const ThreadList = ({ activeId, onDeleted, onOpen, threads: read }: Threa
       />
     );
   }
+
   const { threads } = read.data;
+
   if (threads.length === 0) {
     return (
       <div className="flex flex-col items-center gap-2 p-8 text-center text-sm text-muted-foreground">
@@ -64,6 +67,7 @@ export const ThreadList = ({ activeId, onDeleted, onOpen, threads: read }: Threa
       </div>
     );
   }
+
   return (
     <ul aria-label="Threads" className="flex flex-col gap-px p-2">
       {threads.map((thread) => (

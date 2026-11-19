@@ -17,34 +17,39 @@ export interface CsvTable {
 
 const rowSchema = z.array(z.string());
 
-/** Spreadsheets save UTF-8 with a byte order mark, which would join the first header's name. */
 const BOM = String.fromCodePoint(0xfe_ff);
 
-export const parseCsv = (text: string): CsvTable => {
+export const parseCsv = (text: string) => {
   const parsed = Papa.parse<unknown>(text.startsWith(BOM) ? text.slice(BOM.length) : text, {
     skipEmptyLines: "greedy",
   });
-  // A file of one column has no delimiter to detect, which isn't wrong.
+
   const problem = parsed.errors.find((error) => error.code !== "UndetectableDelimiter");
+
   if (problem) {
     throw new Error(
       problem.row === undefined ? problem.message : `Row ${problem.row + 1}: ${problem.message}`,
     );
   }
+
   const count = parsed.data.length - 1;
+
   if (count > MAX_IMPORT_FILE_ROWS) {
     throw new Error(
       `The file has ${formatCount(count)} rows: import at most ${formatCount(MAX_IMPORT_FILE_ROWS)} at once.`,
     );
   }
+
   const [header, ...rows] = parsed.data.map((row) => rowSchema.parse(row));
+
   if (!header || rows.length === 0) {
     throw new Error("The file has no rows under its header row.");
   }
+
   return {
     headers: header.map((name, index) => name.trim() || `Column ${index + 1}`),
     rows: rows.map((row) => header.map((_, index) => row[index] ?? "")),
   };
 };
 
-export const readCsvFile = async (file: File): Promise<CsvTable> => parseCsv(await file.text());
+export const readCsvFile = async (file: File) => parseCsv(await file.text());

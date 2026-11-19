@@ -16,6 +16,7 @@ const CERTIFICATE = pem("MIIBszCCAVmgAwIBAgIUQ2E5\nZm9vYmFyYmF6cXV4+/0=");
 
 const messagesOf = (input: Readonly<Record<string, string>>) => {
   const parsed = postgresConnection.safeParse({ ...base, ...input });
+
   return parsed.success ? [] : parsed.error.issues.map((issue) => issue.message);
 };
 
@@ -40,6 +41,7 @@ describe("postgresConnection", () => {
     assert.equal(postgresConnection.parse({ ...base, ca: ` ${CERTIFICATE}\n` }).ca, CERTIFICATE);
     const chain = `${CERTIFICATE}\n\n${pem("QUJDRA==")}`;
     assert.equal(postgresConnection.parse({ ...base, ca: chain }).ca, chain);
+
     for (const ca of [
       "not a certificate",
       pem("not base64!"),
@@ -48,6 +50,7 @@ describe("postgresConnection", () => {
     ]) {
       assert.match(messagesOf({ ca }).join(","), /PEM certificates/u, ca);
     }
+
     assert.notDeepEqual(messagesOf({ ca: pem("A".repeat(262_144)) }), []);
   });
 
@@ -70,7 +73,6 @@ describe("postgresConnection", () => {
   });
 
   test("every connection as data_source.connection has stored it still parses", () => {
-    // Oldest first: the settings schema only ever widens, so add a row when it changes.
     const stored = [
       {
         ca: null,
@@ -97,6 +99,7 @@ describe("postgresConnection", () => {
         username: "postgres",
       },
     ];
+
     for (const row of stored) {
       assert.deepEqual(connectionOfStored(row), row);
     }
@@ -106,6 +109,7 @@ describe("postgresConnection", () => {
     const { connection, credentials } = storedPartsOf(
       connectionInput.parse({ ...base, password: "secret" }),
     );
+
     assert.deepEqual(connection, { ...base, ca: null, port: 5432, sslMode: "verify-full" });
     assert.deepEqual(credentials, { password: "secret" });
   });

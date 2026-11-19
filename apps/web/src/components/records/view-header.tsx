@@ -24,39 +24,49 @@ interface FixLink {
   label: string;
 }
 
-/** Shown when the object takes no write at all: why, and the one way back the viewer may take. */
 const ReadOnlyBadge = ({ object }: { object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
   const mayChangeAccess = useMayCall(["dataSources", "updateConnection"]);
   const maySync = useMayCall(["dataSources", "sync"]);
   const refusal = writeRefusalOf(object.writeAccess);
+
   if (
     refusal === null ||
     objectCapabilitySchema.options.some((write) => object.writeAccess[write].allowed)
   ) {
     return null;
   }
+
   const sourceSettings = dataSourceSettingsHref(workspace, object.dataSourceId);
-  const fixOf = ({ reason }: WriteRefusal): FixLink | null => {
+
+  const fixOf = ({ reason }: WriteRefusal) => {
     switch (reason) {
       case "source_read_only": {
-        return mayChangeAccess ? { href: sourceSettings, label: "Change access" } : null;
+        return (
+          mayChangeAccess ? { href: sourceSettings, label: "Change access" } : null
+        ) satisfies FixLink | null;
       }
+
       case "not_permitted":
       case "table_missing": {
-        return maySync ? { href: sourceSettings, label: "Data source settings" } : null;
+        return (
+          maySync ? { href: sourceSettings, label: "Data source settings" } : null
+        ) satisfies FixLink | null;
       }
-      // The header's Set key offers it whenever the object is keyless, whatever else refuses.
+
       case "no_key":
       case "relation_read_only": {
         return null;
       }
+
       default: {
         return reason satisfies never;
       }
     }
   };
+
   const fix = fixOf(refusal);
+
   return (
     <Popover>
       <PopoverTrigger className="flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-normal text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
@@ -75,10 +85,10 @@ const ReadOnlyBadge = ({ object }: { object: CrmObject }) => {
   );
 };
 
-/** A key opens a keyless object's records even where nothing may write them, so it is offered apart. */
 const SetKeyLink = ({ object }: { object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
   const maySetKey = useMayCall(["objects", "setKey"]);
+
   return object.primaryKey === null && maySetKey ? (
     <Link
       href={objectSettingsHref(workspace, object.slug)}

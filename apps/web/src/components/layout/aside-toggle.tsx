@@ -16,13 +16,6 @@ import type { Aside } from "./aside-provider";
 import { useAside } from "./aside-provider";
 import { asideOccupantOf } from "./shell-aside";
 
-/**
- * It sits outside the shell layout's hydration scope, so it reads the layout without suspending: on
- * the server and until hydrated it is a disabled button with a fixed icon (the server and the first
- * client render match), inert so a click before its handler exists is never lost; once the layout
- * is known its tooltip names the occupant and the shortcut as the device spells it, and with no
- * occupant it renders nothing. Pressed as the panel shows, which the server knows from the cookie.
- */
 const AsideToggleButton = ({
   aside: { isDesktop, open: docked, openMobile, toggle },
 }: {
@@ -32,13 +25,18 @@ const AsideToggleButton = ({
   const open = isDesktop ? docked : openMobile;
   const hydrated = useIsHydrated();
   const hint = useHotkeyLabel(SHORTCUTS.sidePanel);
+
   const layout = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }))
     .data?.layout;
+
   const occupant = hydrated && layout ? asideOccupantOf(layout) : undefined;
+
   if (occupant === null) {
     return null;
   }
+
   const label = occupant ? `${open ? "Close" : "Open"} ${occupant.title}` : "Side panel";
+
   return (
     <Tooltip>
       <TooltipTrigger
@@ -69,5 +67,6 @@ const AsideToggleButton = ({
  */
 export const AsideToggle = () => {
   const aside = useAside();
+
   return aside ? <AsideToggleButton aside={aside} /> : null;
 };

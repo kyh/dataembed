@@ -25,32 +25,28 @@ import { hasOwnPresenter } from "./presenters/index";
 import { AGENT_TOOLS, agentToolsFor, findAgentTool, listedTool } from "./registry";
 import type { AgentTool } from "./registry";
 
-// The parity gate: every contract procedure is an agent tool, the same over MCP and in the
-// copilot, or excluded with a reason (a public one is neither).
-
 type WalkedProcedure = Parameters<Parameters<typeof walkProcedureContractsSync>[1]>[0];
 
 const procedures: { path: string[]; procedure: WalkedProcedure }[] = [];
+
 walkProcedureContractsSync(contract, (procedure, path) => {
   procedures.push({ path, procedure });
 });
 
 const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/u;
 
-/** chars / 3.5: the estimate the token budgets below are set in. */
 const textTokens = (text: string) => Math.round(text.length / 3.5);
 
-/** Of the tools/list JSON. */
 const tokensOf = (tools: readonly AgentTool[]) => textTokens(JSON.stringify(tools.map(listedTool)));
 
-const schemaJson = (tool: AgentTool): JsonValue => jsonValueSchema.parse(tool.inputJsonSchema);
+const schemaJson = (tool: AgentTool) => jsonValueSchema.parse(tool.inputJsonSchema);
 
 const propertiesOf = (schema: JsonValue | undefined) =>
   Object.entries(
     jsonObjectSchema.safeParse(jsonObjectSchema.safeParse(schema).data?.properties).data ?? {},
   );
 
-const fieldNames = (schema: JsonValue | undefined): string[] =>
+const fieldNames: (schema: JsonValue | undefined) => string[] = (schema: JsonValue | undefined) =>
   schema === undefined
     ? []
     : [
@@ -58,14 +54,18 @@ const fieldNames = (schema: JsonValue | undefined): string[] =>
         ...fieldNames(jsonObjectSchema.safeParse(schema).data?.items),
       ];
 
-const unionOptionsOf = (schema: JsonValue | undefined): JsonValue[] => {
+const unionOptionsOf = (schema: JsonValue | undefined) => {
   const object = jsonObjectSchema.safeParse(schema).data;
+
   return [object?.oneOf, object?.anyOf].flatMap((options) =>
     Array.isArray(options) ? options : [],
   );
 };
 
-const writeOnlyPaths = (schema: JsonValue | undefined, prefix = ""): string[] => [
+const writeOnlyPaths: (schema: JsonValue | undefined, prefix?: string) => string[] = (
+  schema: JsonValue | undefined,
+  prefix = "",
+) => [
   ...new Set([
     ...unionOptionsOf(schema).flatMap((option) => writeOnlyPaths(option, prefix)),
     ...propertiesOf(schema).flatMap(([name, inner]) =>
@@ -76,18 +76,20 @@ const writeOnlyPaths = (schema: JsonValue | undefined, prefix = ""): string[] =>
   ]),
 ];
 
-// Text naming a retired namespace's tool fails too, which the live procedures alone can't catch.
 const RETIRED_NAMESPACES = ["agent", "ai", "runs"];
+
 const NAMESPACES = [
   ...new Set([
     ...procedures.map(({ path }) => toolNameOf([path[0] ?? "", "x"]).slice(0, -2)),
     ...RETIRED_NAMESPACES,
   ]),
 ];
-/** Values that read like a tool name but aren't one: a data source's access mode. */
+
 const NOT_TOOLS: ReadonlySet<string> = new Set(ACCESS_MODES);
+
 const mentionedTools = (text: string) => {
   const pattern = new RegExp(`\\b(?:${NAMESPACES.join("|")})_[a-z_]+\\b`, "gu");
+
   return [...new Set(text.match(pattern))].filter((word) => !NOT_TOOLS.has(word));
 };
 
@@ -96,17 +98,20 @@ const repoFile = (path: string) => new URL(`../../../../${path}`, import.meta.ur
 const toolNamed = (name: string) => {
   const tool = findAgentTool(name);
   assert.ok(tool, name);
+
   return tool;
 };
 
 const writesOrReachesOut = (name: string) => {
   const { kind, openWorld } = toolNamed(name).access;
+
   return kind === "write" || openWorld === true;
 };
 
 const limitOf = (name: string) => {
   const [, limit] =
     propertiesOf(schemaJson(toolNamed(name))).find(([field]) => field === "limit") ?? [];
+
   return z.object({ default: z.number(), maximum: z.number() }).parse(limit);
 };
 
@@ -116,7 +121,6 @@ const caller = (role: MemberRole, scope: Scope) => ({
   scope,
 });
 
-/** The copilot's own instructions: eve gives them to every session, before its context. */
 const COPILOT_INSTRUCTIONS = readFileSync(repoFile("apps/web/agent/instructions.md"), "utf-8");
 
 const toolNames = (role: MemberRole, scope: Scope) =>
@@ -127,10 +131,12 @@ describe("the agent surface", () => {
     const tools = new Set(agentCatalog().map((tool) => tool.path.join(".")));
     const excluded = new Set(excludedOperations().map((operation) => operation.path.join(".")));
     let open = 0;
+
     for (const { path, procedure } of procedures) {
       const where = path.join(".");
       const access = getAccess(procedure);
       assert.ok(access, `${where} declares no access`);
+
       if (access.callers === "people") {
         assert.ok(excluded.has(where), `${where} is people-only but not excluded`);
         assert.equal(tools.has(where), false, where);
@@ -142,6 +148,7 @@ describe("the agent surface", () => {
         open += 1;
       }
     }
+
     assert.equal(tools.size + excluded.size + open, procedures.length);
   });
 
@@ -154,6 +161,7 @@ describe("the agent surface", () => {
 
   test("the excluded set covers what would let an agent widen its own access", () => {
     const excluded = new Set(excludedOperations().map((operation) => operation.path.join(".")));
+
     for (const path of [
       "workspace.create",
       "workspace.acceptInvitation",
@@ -163,10 +171,8 @@ describe("the agent surface", () => {
       "waitlist.approve",
       "approvals.approve",
       "approvals.reject",
-      // What agents may do without asking is a person's to see and change.
       "approvals.allowances",
       "approvals.revokeAllowance",
-      // An agent starting or steering copilot threads would act, and spend, beyond its own session.
       "agent.delete",
       "agent.get",
       "agent.interrupt",
@@ -177,8 +183,10 @@ describe("the agent surface", () => {
     ]) {
       assert.ok(excluded.has(path), path);
     }
+
     assert.equal(excluded.size, 19);
     assert.equal(AGENT_TOOLS.length, 77);
+
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
     }
@@ -187,6 +195,7 @@ describe("the agent surface", () => {
   test("names are unique and valid; every tool has an agent description and an access line", () => {
     const names = AGENT_TOOLS.map((tool) => tool.name);
     assert.equal(new Set(names).size, names.length);
+
     for (const tool of AGENT_TOOLS) {
       assert.match(tool.name, TOOL_NAME);
       assert.equal(tool.name, toolNameOf(tool.path));
@@ -194,6 +203,7 @@ describe("the agent surface", () => {
       assert.ok(tool.summary.trim().length > 0, tool.name);
       assert.ok(tool.modelDescription.startsWith(tool.description), tool.name);
     }
+
     assert.equal(toolNameOf(["records", "updateMany"]), "records_update_many");
     assert.equal(toolNameOf(["dataSources", "createSample"]), "data_sources_create_sample");
   });
@@ -211,8 +221,10 @@ describe("the agent surface", () => {
       const input = ownInputOf(procedure);
       assert.ok(input instanceof z.ZodObject, path.join("."));
     }
+
     for (const tool of AGENT_TOOLS) {
       assert.equal(tool.inputJsonSchema.type, "object", tool.name);
+
       for (const field of fieldNames(schemaJson(tool))) {
         assert.ok(
           !/^(?:organization|workspace)(?:Id)?$/iu.test(field),
@@ -277,6 +289,7 @@ describe("the agent surface", () => {
         Object.keys(procedureInput).toSorted(),
         tool.name,
       );
+
       for (const [field, schema] of Object.entries(procedureInput)) {
         if (field !== "limit") {
           assert.equal(tool.input.shape[field], schema, `${tool.name}: ${field}`);
@@ -287,17 +300,15 @@ describe("the agent surface", () => {
 
   test("agent page sizes are narrower than the API's", () => {
     assert.deepEqual(limitOf("records_list"), { default: 20, maximum: 50 });
-    // The app's timeline reads 100 at once; so may an agent.
     assert.deepEqual(limitOf("activity_list"), { default: 20, maximum: 100 });
-    // A query's rows are cut to fit as they're presented, so its limit is the API's own.
     assert.deepEqual(limitOf("sql_query"), { default: 50, maximum: 1000 });
-    // A chart's groups, each a few numbers: the API's own.
     assert.deepEqual(limitOf("records_aggregate"), { default: 100, maximum: 500 });
   });
 
   test("every tool name the instructions and docs mention exists", () => {
     const names = new Set(AGENT_TOOLS.map((tool) => tool.name));
     const docsDir = repoFile("apps/web/content/docs/");
+
     const texts = [
       ["TOOL_GUIDE", TOOL_GUIDE],
       ...readdirSync(docsDir)
@@ -305,11 +316,13 @@ describe("the agent surface", () => {
         .map((file) => [file, readFileSync(new URL(file, docsDir), "utf-8")]),
       ...AGENT_TOOLS.map((tool) => [tool.name, tool.modelDescription]),
     ];
+
     for (const [where, text] of texts) {
       for (const mentioned of mentionedTools(text ?? "")) {
         assert.ok(names.has(mentioned), `${where} mentions ${mentioned}, which isn't a tool`);
       }
     }
+
     assert.ok(mentionedTools(TOOL_GUIDE).includes("workspace_describe"));
   });
 
@@ -323,28 +336,27 @@ describe("the agent surface", () => {
   });
 
   test("the guide and the copilot's own instructions stay within their token budgets", () => {
-    // Every MCP client and every copilot session reads the guide: an owner's is the shortest, and
-    // one for a credential that lacks scopes also describes each.
     const everything = textTokens(toolGuide(caller("owner", "admin")));
     assert.ok(everything <= 1900, `an owner's guide: ${everything} tokens`);
+
     const longest = Math.max(
       ...MEMBER_ROLES.flatMap((role) =>
         SCOPES.map((scope) => textTokens(toolGuide(caller(role, scope)))),
       ),
     );
+
     assert.ok(longest <= 2200, `the longest guide: ${longest} tokens`);
     const own = textTokens(COPILOT_INSTRUCTIONS);
     assert.ok(own <= 1150, `the copilot's own instructions: ${own} tokens`);
   });
 
   test("tool lists stay within their token budgets", () => {
-    // The spec catalog (about 4,000 tokens) is in no tool's input: plugins_create and
-    // plugins_update take the manifest as plain JSON, and plugins_manifest_schema reads its schema.
     const everything = agentToolsFor(caller("owner", "admin"));
     assert.ok(tokensOf(everything) <= 27_500, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
     assert.equal(defaults.length, 46);
     assert.ok(tokensOf(defaults) <= 16_000, `default key: ${tokensOf(defaults)} tokens`);
+
     for (const tool of everything) {
       assert.doesNotMatch(
         JSON.stringify(tool.inputJsonSchema),
@@ -358,6 +370,7 @@ describe("the agent surface", () => {
     const presented = AGENT_TOOLS.filter(
       ({ access, path }) => isIrreversible(access) && hasOwnPresenter(path),
     );
+
     assert.deepEqual(
       presented.map(({ name }) => name),
       [],
@@ -378,7 +391,6 @@ describe("the agent surface", () => {
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
     assert.equal(member.size, 46);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
-    // A member's key holding admin lists no more than their ceiling, write, reaches.
     assert.deepEqual(member, toolNames("member", "write"));
     const read = toolNames("owner", "read");
     assert.ok(read.has("records_list") && !read.has("records_update"));

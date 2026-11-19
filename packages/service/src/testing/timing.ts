@@ -1,16 +1,12 @@
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 
-export interface Timed<T> {
-  error: Error | null;
-  ms: number;
-  value: T | null;
-}
-
-export const timed = async <T>(work: Promise<T>): Promise<Timed<T>> => {
+export const timed = async <T>(work: Promise<T>) => {
   const started = Date.now();
+
   try {
     const value = await work;
+
     return { error: null, ms: Date.now() - started, value };
   } catch (error) {
     return {
@@ -28,11 +24,14 @@ export const until = async (
   intervalMs = 20,
 ) => {
   const deadline = Date.now() + timeoutMs;
+
   while (Date.now() < deadline) {
     if (await check()) {
       return;
     }
+
     await sleep(intervalMs);
   }
+
   assert.fail(`never: ${what}`);
 };

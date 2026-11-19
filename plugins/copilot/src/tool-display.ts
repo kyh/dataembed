@@ -27,10 +27,12 @@ export type ToolIcon = "read" | "add" | "change" | "outside" | "tool";
  */
 export type ToolStatus = "pending" | "running" | "done" | "error" | "denied" | "stopped";
 
-export const describeToolCall = (toolName: string, input: JsonObject): ToolDisplay => {
+export const describeToolCall = (toolName: string, input: JsonObject) => {
   const tool = agentToolNamed(toolName);
+
   if (!tool) {
     const name = humanize(toolName) || "Tool";
+
     return {
       approval: `Allow ${name}?`,
       denied: `Didn't run ${name}`,
@@ -39,11 +41,13 @@ export const describeToolCall = (toolName: string, input: JsonObject): ToolDispl
       icon: "tool",
       running: `Running ${name}`,
       stopped: `Stopped ${name}`,
-    };
+    } satisfies ToolDisplay;
   }
+
   const title = callTitle(tool, input);
   const { destructive, kind, openWorld } = tool.access;
   let icon: ToolIcon = "add";
+
   if (kind === "read") {
     icon = "read";
   } else if (openWorld) {
@@ -51,6 +55,7 @@ export const describeToolCall = (toolName: string, input: JsonObject): ToolDispl
   } else if (destructive) {
     icon = "change";
   }
+
   return {
     approval: title,
     denied: `Not done: ${title}`,
@@ -59,7 +64,7 @@ export const describeToolCall = (toolName: string, input: JsonObject): ToolDispl
     icon,
     running: `${title}…`,
     stopped: `Stopped: ${title}`,
-  };
+  } satisfies ToolDisplay;
 };
 
 interface ProposedRecord {
@@ -69,26 +74,32 @@ interface ProposedRecord {
 }
 
 const valuesOf = z.object({ values: jsonObjectSchema });
+
 const proposedInput = z.union([
   z.object({ records: z.array(valuesOf).min(1) }),
   z.object({ updates: z.array(valuesOf.extend({ recordId: z.string() })).min(1) }),
   valuesOf,
 ]);
 
-const proposedRecords = (input: JsonObject): ProposedRecord[] | null => {
+const proposedRecords = (input: JsonObject) => {
   const parsed = proposedInput.safeParse(input);
+
   if (!parsed.success) {
     return null;
   }
+
   const { data } = parsed;
+
   if ("values" in data) {
     return [{ heading: null, values: data.values }];
   }
+
   const records = "records" in data ? data.records : data.updates;
+
   return records.map((record, index) => ({
     ...record,
     heading: records.length === 1 ? null : `Record ${index + 1} of ${records.length}`,
-  }));
+  })) satisfies ProposedRecord[] | null;
 };
 
 export type ApprovalValue =
@@ -103,19 +114,15 @@ interface ApprovalField {
   value: ApprovalValue;
 }
 
-interface ApprovalGroup {
-  fields: readonly ApprovalField[];
-  heading: string | null;
-}
-
-/** Keys that would read alike keep their spelling, or nothing tells them apart. */
 const labelled = (
   fields: readonly (readonly [key: string, value: JsonValue])[],
   read: (key: string, value: JsonValue) => ApprovalValue,
-): ApprovalField[] => {
+) => {
   const labels = fields.map(([key]) => fieldLabel(key));
+
   return fields.map(([key, value]) => {
     const label = fieldLabel(key);
+
     return {
       key,
       label: labels.indexOf(label) === labels.lastIndexOf(label) ? label : key,
@@ -127,26 +134,29 @@ const labelled = (
 const CLEAR: ApprovalValue = { kind: "none", text: "(clear)" };
 const NONE: ApprovalValue = { kind: "none", text: "(none)" };
 
-/**
- * `path` null is inside free-form JSON (`freeForm` names where that starts): its keys are data,
- * spelled as written, and its null is stored, where a field's null clears it.
- */
-const approvalValue = (
+const approvalValue: (
   value: JsonValue,
   path: string | null,
-  freeForm: readonly string[] = [],
-): ApprovalValue => {
+  freeForm?: readonly string[],
+) => ApprovalValue = (value: JsonValue, path: string | null, freeForm: readonly string[] = []) => {
   if (value === null) {
-    return path === null ? { kind: "none", text: "(null)" } : CLEAR;
+    return (path === null ? { kind: "none", text: "(null)" } : CLEAR) satisfies ApprovalValue;
   }
+
   if (isText(value)) {
-    return value.trim() === "" ? { kind: "none", text: "(blank)" } : { kind: "text", text: value };
+    return (
+      value.trim() === "" ? { kind: "none", text: "(blank)" } : { kind: "text", text: value }
+    ) satisfies ApprovalValue;
   }
+
   if (Array.isArray(value)) {
-    return value.length === 0
-      ? NONE
-      : { items: value.map((item) => approvalValue(item, path, freeForm)), kind: "list" };
+    return (
+      value.length === 0
+        ? NONE
+        : { items: value.map((item) => approvalValue(item, path, freeForm)), kind: "list" }
+    ) satisfies ApprovalValue;
   }
+
   if (isJsonObject(value)) {
     const fields =
       path === null || freeForm.includes(path)
@@ -158,40 +168,47 @@ const approvalValue = (
         : labelled(Object.entries(value), (key, inner) =>
             approvalValue(inner, path === "" ? key : `${path}.${key}`, freeForm),
           );
-    return fields.length === 0 ? NONE : { fields, kind: "fields" };
+
+    return (fields.length === 0 ? NONE : { fields, kind: "fields" }) satisfies ApprovalValue;
   }
+
   if (value === true || value === false) {
-    return { kind: "text", text: value ? "Yes" : "No" };
+    return { kind: "text", text: value ? "Yes" : "No" } satisfies ApprovalValue;
   }
-  return { kind: "text", text: String(value) };
+
+  return { kind: "text", text: String(value) } satisfies ApprovalValue;
 };
 
-const fieldsOf = (input: JsonObject, freeForm: readonly string[]): readonly ApprovalField[] => {
+const fieldsOf = (input: JsonObject, freeForm: readonly string[]) => {
   const value = approvalValue(input, "", freeForm);
+
   return value.kind === "fields" ? value.fields : [];
 };
 
-/** A record's fields: each entry is one, so a null clears it; its value can be any JSON. */
-const recordFields = ({ recordId, values }: ProposedRecord): readonly ApprovalField[] => {
+const recordFields = ({ recordId, values }: ProposedRecord) => {
   const attributes = Object.entries(values);
+
   const fields = labelled(
     recordId === undefined ? attributes : [["recordId", recordId], ...attributes],
     (_key, value) => (value === null ? CLEAR : approvalValue(value, null)),
   );
-  return attributes.length > 0
-    ? fields
-    : [...fields, { key: "values", label: "Values", value: NONE }];
+
+  return (
+    attributes.length > 0 ? fields : [...fields, { key: "values", label: "Values", value: NONE }]
+  ) satisfies readonly ApprovalField[];
 };
 
 const RECORD_FIELDS: ReadonlySet<string> = new Set(["records", "updates", "values"]);
 
 /** Every value whole, since the person approves exactly these. */
-export const approvalGroups = (toolName: string, input: JsonObject): ApprovalGroup[] => {
+export const approvalGroups = (toolName: string, input: JsonObject) => {
   const freeForm = agentToolNamed(toolName)?.freeForm ?? [];
   const records = proposedRecords(input);
+
   const around = records
     ? Object.fromEntries(Object.entries(input).filter(([key]) => !RECORD_FIELDS.has(key)))
     : input;
+
   return [
     { fields: fieldsOf(around, freeForm), heading: null },
     ...(records ?? []).map((record) => ({
@@ -209,24 +226,38 @@ interface HeldOutcome {
 const byName = ({ decidedByName }: { decidedByName: string | null }) =>
   decidedByName ? ` by ${decidedByName}` : "";
 
-const approvedOutcome = (approval: Extract<Approval, { status: "approved" }>): HeldOutcome => {
+const approvedOutcome = (approval: Extract<Approval, { status: "approved" }>) => {
   const { run } = approval;
+
   switch (run.state) {
     case "succeeded": {
-      return { note: `Allowed${byName(approval)}: ${run.outcome ?? "it ran."}`, status: "done" };
+      return {
+        note: `Allowed${byName(approval)}: ${run.outcome ?? "it ran."}`,
+        status: "done",
+      } satisfies HeldOutcome;
     }
+
     case "running": {
-      return { note: `Allowed${byName(approval)}: it's running.`, status: "running" };
+      return {
+        note: `Allowed${byName(approval)}: it's running.`,
+        status: "running",
+      } satisfies HeldOutcome;
     }
+
     case "failed": {
-      return { note: `Allowed, but the change failed: ${run.error}`, status: "error" };
+      return {
+        note: `Allowed, but the change failed: ${run.error}`,
+        status: "error",
+      } satisfies HeldOutcome;
     }
+
     case "unknown": {
       return {
         note: `Allowed${byName(approval)}, but it stopped before saying whether it ran.`,
         status: "pending",
-      };
+      } satisfies HeldOutcome;
     }
+
     default: {
       throw run satisfies never;
     }
@@ -234,27 +265,38 @@ const approvedOutcome = (approval: Extract<Approval, { status: "approved" }>): H
 };
 
 /** What became of a held call: its row's status and the line under it. */
-export const heldOutcome = (approval: Approval): HeldOutcome => {
+export const heldOutcome = (approval: Approval) => {
   switch (approval.status) {
     case "pending": {
       const { approve, reject } = approval.decide;
+
       return {
         note:
           !approve.ok && reject.ok
             ? approve.reason
             : `It can't be undone, so it waits for an owner or admin to allow it in ${AI_SETTINGS_LOCATION}.`,
         status: "pending",
-      };
+      } satisfies HeldOutcome;
     }
+
     case "approved": {
       return approvedOutcome(approval);
     }
+
     case "rejected": {
-      return { note: `Denied${byName(approval)}: it won't run.`, status: "denied" };
+      return {
+        note: `Denied${byName(approval)}: it won't run.`,
+        status: "denied",
+      } satisfies HeldOutcome;
     }
+
     case "expired": {
-      return { note: "Nobody allowed it in time: it didn't run.", status: "denied" };
+      return {
+        note: "Nobody allowed it in time: it didn't run.",
+        status: "denied",
+      } satisfies HeldOutcome;
     }
+
     default: {
       throw approval satisfies never;
     }
@@ -264,5 +306,6 @@ export const heldOutcome = (approval: Approval): HeldOutcome => {
 /** What Always allow on a held call's card means: this thread stops asking for that tool. */
 export const alwaysAllowNote = (toolName: string) => {
   const title = agentToolNamed(toolName)?.summary ?? (humanize(toolName) || "this tool");
+
   return `Always allow “${title}” in this thread: it won't ask again.`;
 };

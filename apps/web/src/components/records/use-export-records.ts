@@ -14,7 +14,6 @@ import { orpc } from "@/orpc/client";
 
 import type { ObjectViewQuery } from "./use-record-list";
 
-/** The largest page `records.list` answers. */
 const EXPORT_PAGE_SIZE = 200;
 
 interface ReadOptions {
@@ -25,10 +24,10 @@ interface ReadOptions {
   workspace: string;
 }
 
-/** Through the client, not the query cache, which would keep every page. */
 const readRows = async ({ attributes, onPage, query, signal, workspace }: ReadOptions) => {
   const rows: JsonValue[][] = [];
   let cursor: string | undefined;
+
   do {
     const page = await orpc.records.list.call(
       {
@@ -44,12 +43,15 @@ const readRows = async ({ attributes, onPage, query, signal, workspace }: ReadOp
       },
       { signal },
     );
+
     for (const row of page.rows) {
       rows.push(attributes.map((attribute) => row.values[attribute.id] ?? null));
     }
+
     cursor = page.nextCursor ?? undefined;
     onPage(rows.length);
   } while (cursor !== undefined && rows.length < MAX_EXPORT_ROWS);
+
   return { more: cursor !== undefined, rows };
 };
 
@@ -57,7 +59,6 @@ const readRows = async ({ attributes, onPage, query, signal, workspace }: ReadOp
 export const useExportRecords = (query: ObjectViewQuery, name: string) => {
   const workspace = useWorkspaceSlug();
   const [progress, setProgress] = useState<number | null>(null);
-  // Set before the first await: the synchronous guard against a second start.
   const running = useRef<AbortController | null>(null);
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the export under way (its AbortController): leaving the page stops its reads, which only a cleanup sees
   useEffect(() => () => running.current?.abort(), []);
@@ -68,10 +69,12 @@ export const useExportRecords = (query: ObjectViewQuery, name: string) => {
     if (running.current) {
       return;
     }
+
     const controller = new AbortController();
     running.current = controller;
     setProgress(0);
     let read: Awaited<ReturnType<typeof readRows>>;
+
     try {
       read = await readRows({
         attributes,
@@ -83,11 +86,14 @@ export const useExportRecords = (query: ObjectViewQuery, name: string) => {
     } catch (error) {
       running.current = null;
       setProgress(null);
+
       if (!controller.signal.aborted) {
         showError(error instanceof Error ? error : "The export failed.");
       }
+
       return;
     }
+
     running.current = null;
     setProgress(null);
     downloadTable(
@@ -95,6 +101,7 @@ export const useExportRecords = (query: ObjectViewQuery, name: string) => {
       format,
       name,
     );
+
     if (read.more) {
       toast.warning(`Exported the first ${formatCount(MAX_EXPORT_ROWS)} rows`, {
         description: "Filter the view to export the rest.",

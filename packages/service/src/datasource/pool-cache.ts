@@ -1,6 +1,3 @@
-// Every option is set explicitly: postgres.js otherwise falls back to `PG*` environment variables
-// (our own database's). An evicted pool drains: `end()` lets reserved transactions run to their own
-// deadline. Date types parse as raw strings, never JS `Date`s in the server's zone.
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import { LRUCache } from "lru-cache";
@@ -54,9 +51,7 @@ const CLOSE_TIMEOUT_S = 2;
 const RESOLVE_TTL_MS = 5 * 60_000;
 const APPLICATION_NAME = "dataembed";
 
-const ignore = () => {
-  // Intentionally empty.
-};
+const ignore = () => null;
 
 const reconnectBackoff = (attempt: number) =>
   (0.5 + Math.random() / 2) * Math.min(3 ** attempt / 100, 20);
@@ -65,6 +60,7 @@ const requireText = (value: string, label: string) => {
   if (value.trim().length === 0) {
     throw validationError(`${label} is required.`);
   }
+
   return value;
 };
 
@@ -74,17 +70,16 @@ const createExternalSql = (
   connection: ExternalConnection,
   target: ResolvedHost,
   sizing: PoolSizing = "pool",
-): DataSourceSql => {
+) => {
   assertBetween(connection.port, 1, 65_535, "Port");
   const side = sizing === "side";
+
   const options: postgres.Options<RawDateTimeTypes> = {
     backoff: reconnectBackoff,
     connect_timeout: side ? SIDE_CONNECT_TIMEOUT_S : CONNECT_TIMEOUT_S,
     connection: { application_name: APPLICATION_NAME },
     database: requireText(connection.database, "Database"),
     debug: false,
-    // The data-source layer selects and binds every value as text, so the driver never needs the
-    // server's array types: skip the catalog query on each new connection.
     fetch_types: false,
     idle_timeout: IDLE_TIMEOUT_S,
     keep_alive: KEEP_ALIVE_S,
@@ -93,7 +88,7 @@ const createExternalSql = (
       : Math.min(Math.max(1, Math.trunc(connection.maxConnections)), MAX_POOL_CONNECTIONS),
     max_lifetime: MAX_LIFETIME_S,
     onnotice: ignore,
-    // A function, so an empty password never falls back to PGPASSWORD.
+    // WARNING: `pass` stays a function, so an empty password never falls back to PGPASSWORD.
     pass: connection.password,
     prepare: false,
     publications: "alltables",
@@ -101,8 +96,7 @@ const createExternalSql = (
     types: rawDateTimeTypes,
     user: requireText(connection.username, "User"),
   };
-  // Host/port arrays: postgres.js takes them (its `Options` type narrows to scalars), and only they
-  // survive an IPv6 literal. `sslnegotiation`/`max_pipeline` are named to stop the PG* fallbacks.
+
   return postgres(
     Object.assign(options, {
       host: [target.address],
@@ -113,7 +107,6 @@ const createExternalSql = (
   );
 };
 
-/** Their own deadline, so the eviction cuts none off. */
 const drainSecondsOf = (connection: ExternalConnection) =>
   Math.ceil((connection.statementTimeoutMs + DEADLINE_GRACE_MS) / 1000);
 
@@ -124,15 +117,10 @@ interface PoolEntry {
 }
 
 const endEntry = async (entry: PoolEntry, timeout: number) => {
-  try {
-    const { sql } = await entry.ready;
-    await sql.end({ timeout });
-  } catch {
-    // The pool never opened (or already failed): nothing to close.
-  }
+  const ready = await entry.ready.catch(() => null);
+  await ready?.sql.end({ timeout }).catch(() => null);
 };
 
-// Only an eviction ends a pool here: whoever deletes one ends it, with a timeout of their own.
 const pools = new LRUCache<string, PoolEntry>({
   dispose: (entry, _cacheKey, reason) => {
     if (reason === "evict") {
@@ -146,6 +134,7 @@ const removeEntry = (cacheKey: string, entry: PoolEntry, timeout = entry.drainS)
   if (pools.peek(cacheKey) === entry) {
     pools.delete(cacheKey);
   }
+
   return endEntry(entry, timeout);
 };
 
@@ -154,6 +143,7 @@ const resolveTarget = (connection: ExternalConnection) =>
 
 const openPool = async (connection: ExternalConnection) => {
   const target = await resolveTarget(connection);
+
   return { sql: createExternalSql(connection, target), target };
 };
 
@@ -173,28 +163,28 @@ const openEntry = (connection: ExternalConnection) => {
     drainS: drainSecondsOf(connection),
     ready: openPool(connection),
   };
+
   pools.set(connection.cacheKey, entry);
   void forgetOnFailure(connection.cacheKey, entry);
+
   return entry;
 };
 
-/**
- * A pool is pinned to the address it opened on, so no call waits on looking its host up again:
- * that runs behind the call. A host that moved, or now resolves to a blocked address, loses its
- * pool, and the next call opens one; a failed lookup only logs.
- */
 const revalidate = async (connection: ExternalConnection, entry: PoolEntry) => {
   entry.checkedAt = Date.now();
   let moved: boolean;
+
   try {
     const [{ target }, fresh] = await Promise.all([entry.ready, resolveTarget(connection)]);
     moved = !fresh.addresses.includes(target.address);
   } catch (error) {
     moved = connectionKindOf(error) === "blocked_host";
+
     if (!moved) {
       console.warn(`[data-sources] couldn't check ${connection.host}'s address again`, error);
     }
   }
+
   if (moved) {
     await removeEntry(connection.cacheKey, entry);
   }
@@ -202,15 +192,19 @@ const revalidate = async (connection: ExternalConnection, entry: PoolEntry) => {
 
 export const getExternalPool = async (connection: ExternalConnection) => {
   const cached = pools.get(connection.cacheKey);
+
   if (cached && Date.now() - cached.checkedAt > RESOLVE_TTL_MS) {
     void revalidate(connection, cached);
   }
+
   const { sql } = await (cached ?? openEntry(connection)).ready;
+
   return sql;
 };
 
 export const evictExternalPool = async (cacheKey: string) => {
   const entry = pools.peek(cacheKey);
+
   if (entry) {
     await removeEntry(cacheKey, entry);
   }
@@ -224,14 +218,15 @@ export const closeExternalPools = async () => {
 
 const sideAddressOf = async (connection: ExternalConnection) => {
   const entry = pools.peek(connection.cacheKey);
+
   if (entry) {
-    try {
-      const { target } = await entry.ready;
-      return target;
-    } catch {
-      // The pool never opened: resolve the host below.
+    const ready = await entry.ready.catch(() => null);
+
+    if (ready) {
+      return ready.target;
     }
   }
+
   return await resolveTarget(connection);
 };
 
@@ -241,6 +236,7 @@ export const withSideConnection = async <T>(
   work: (sql: DataSourceSql) => Promise<T>,
 ) => {
   const sql = createExternalSql(connection, await sideAddressOf(connection), "side");
+
   try {
     return await work(sql);
   } finally {

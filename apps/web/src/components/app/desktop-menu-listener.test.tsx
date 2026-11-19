@@ -1,4 +1,4 @@
-import { mount, settled } from "@/testing/client-render";
+import { mount, settled } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -20,10 +20,12 @@ const choose = (action: string | number) =>
 
 describe("the Mac app's menu", () => {
   test("Settings… opens the settings of the workspace on screen, and nothing outside one", async (t) => {
-    // Tauri's own fake stands in for the app, carrying its events.
+    // oxlint-disable-next-line landmines-testing/no-test-doubles -- the Mac app's IPC exists only inside its native shell; Tauri's own mocks stand in for it here
     mockIPC(nowhere, { shouldMockEvents: true });
+    // oxlint-disable-next-line landmines-testing/no-test-doubles -- isTauri is set by the native shell, which a test page has none of
     Object.assign(globalThis, { isTauri: true });
     const pushed: string[] = [];
+
     const router: AppRouterInstance = {
       back: nowhere,
       bfcacheId: "test",
@@ -35,14 +37,17 @@ describe("the Mac app's menu", () => {
       refresh: nowhere,
       replace: nowhere,
     };
+
     const listener = await mount(
       <AppRouterContext value={router}>
         <DesktopMenuListener />
       </AppRouterContext>,
     );
+
     t.after(async () => {
       await listener.unmount();
       clearMocks();
+      // oxlint-disable-next-line landmines-testing/no-test-doubles -- undoes the stand-in for the native shell's isTauri flag
       Reflect.deleteProperty(globalThis, "isTauri");
       at("/");
     });
@@ -55,6 +60,7 @@ describe("the Mac app's menu", () => {
       at(path);
       await choose("open-settings");
     }
+
     at("/acme-k3x9q0");
     await choose("check-for-updates");
     await choose(7);

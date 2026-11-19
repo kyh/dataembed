@@ -1,4 +1,4 @@
-import { buttonNamed, mount, settled, settledUntil } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, mock, test } from "node:test";
@@ -8,23 +8,19 @@ import { toast } from "@repo/ui/components/sonner";
 
 import { createQueryClient } from "@/orpc/query-client";
 
-/** Each test sets how the server answers. */
 let respond: () => Promise<Response> = () => Promise.reject(new Error("No answer set"));
-// better-auth's client keeps the `fetch` there was when it was made: one stub, set before the form
-// loads, serves every test.
+
 mock.method(globalThis, "fetch", () => respond());
+
 const { ConsentForm } = await import("./consent-form");
 
 const spins = (button: HTMLButtonElement) => button.querySelector('[data-slot="spinner"]') !== null;
 
-/** Disabled outright, or (while it spins) still focusable but saying so. */
 const isDisabled = (button: HTMLButtonElement) =>
   button.disabled || button.getAttribute("aria-disabled") === "true";
 
-/** The browser shows the page: `persisted` when Back restores it from the back/forward cache. */
 const pageShow = (persisted: boolean) =>
   settled(() => {
-    // happy-dom's PageTransitionEvent is a plain Event, which drops `persisted`.
     const event = new Event("pageshow");
     Object.defineProperty(event, "persisted", { value: persisted });
     window.dispatchEvent(event);
@@ -36,6 +32,7 @@ const mountForm = async (t: TestContext) => {
     ...client.getDefaultOptions(),
     mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
   });
+
   const page = await mount(
     <QueryClientProvider client={client}>
       <ConsentForm
@@ -47,6 +44,7 @@ const mountForm = async (t: TestContext) => {
       />
     </QueryClientProvider>,
   );
+
   t.after(async () => {
     await page.unmount();
     client.clear();
@@ -54,6 +52,7 @@ const mountForm = async (t: TestContext) => {
   const allow = buttonNamed("Allow", page.container);
   const deny = buttonNamed("Deny", page.container);
   assert.ok(allow && deny, "an Allow and a Deny button");
+
   return { allow, client, deny };
 };
 
@@ -63,11 +62,14 @@ describe("ConsentForm", () => {
     respond = () => {
       const { promise, resolve } = Promise.withResolvers<Response>();
       answers.push(resolve);
+
       return promise;
     };
+
     const toasts: string[] = [];
     t.mock.method(toast, "error", (message: string) => {
       toasts.push(message);
+
       return message;
     });
     const { allow, deny } = await mountForm(t);

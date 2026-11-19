@@ -11,7 +11,6 @@ export interface ContributionWhen {
   objects?: readonly string[];
 }
 
-// Annotated, not inferred: a bundled manifest's `const` declarations are readonly arrays.
 export const contributionWhenSchema: z.ZodType<ContributionWhen, ContributionWhen> = z
   .strictObject({
     attributeTypes: z
@@ -44,27 +43,32 @@ export interface WhenFacts {
 export const whenFactsOf = (
   object: { slug: string } | null,
   attributes: readonly { type: string }[],
-): WhenFacts => ({
-  attributeTypes: new Set(attributes.map((attribute) => attribute.type)),
-  objectSlug: object?.slug ?? null,
-});
+) =>
+  ({
+    attributeTypes: new Set(attributes.map((attribute) => attribute.type)),
+    objectSlug: object?.slug ?? null,
+  }) satisfies WhenFacts;
 
-export const whenHolds = (when: ContributionWhen | undefined, facts: WhenFacts): boolean =>
+export const whenHolds = (when: ContributionWhen | undefined, facts: WhenFacts) =>
   (when?.attributeTypes === undefined ||
     when.attributeTypes.some((type) => facts.attributeTypes.has(type))) &&
   (when?.objects === undefined ||
     (facts.objectSlug !== null && when.objects.includes(facts.objectSlug)));
 
 export const contributionStateSchema = z.enum(["available", "plugin_off", "not_applicable"]);
+
 export type ContributionState = z.infer<typeof contributionStateSchema>;
 
 /** A plugin that is off wins over `when`. */
 export const contributionStateOf = (
   contribution: { on: boolean; when: ContributionWhen | undefined },
   facts: WhenFacts,
-): ContributionState => {
+) => {
   if (!contribution.on) {
-    return "plugin_off";
+    return "plugin_off" satisfies ContributionState;
   }
-  return whenHolds(contribution.when, facts) ? "available" : "not_applicable";
+
+  return (
+    whenHolds(contribution.when, facts) ? "available" : "not_applicable"
+  ) satisfies ContributionState;
 };

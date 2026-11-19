@@ -1,4 +1,4 @@
-import { buttonNamed, click, mount, settledUntil } from "@/testing/client-render";
+import { buttonNamed, click, mount, settledUntil } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -15,12 +15,14 @@ import { orpc } from "@/orpc/client";
 import { appRegistry } from "./registry";
 
 const COMPANIES = makeObject({ id: "5b0e8d0c-6f0e-4c58-9f52-3d3c3a1f7a01" });
+
 const PEOPLE = makeObject({
   id: "5b0e8d0c-6f0e-4c58-9f52-3d3c3a1f7a02",
   labelPlural: "People",
   labelSingular: "Person",
   slug: "people",
 });
+
 const COMPANY = makeAttribute({
   config: {
     reference: { columns: ["company_id"], targetColumns: ["id"], targetObjectId: COMPANIES.id },
@@ -33,7 +35,6 @@ const COMPANY = makeAttribute({
 
 const FAILED = /This couldn't load\. Trying again usually fixes it\./u;
 
-/** Answers every call the app's client makes with `json`, as the server would with `status`. */
 const serverAnswering = (t: TestContext, json: JsonValue, status = 200) => {
   t.mock.method(globalThis, "fetch", () => Promise.resolve(Response.json({ json }, { status })));
 };
@@ -41,10 +42,10 @@ const serverAnswering = (t: TestContext, json: JsonValue, status = 200) => {
 const serverFailing = (t: TestContext) =>
   serverAnswering(t, { code: "INTERNAL_SERVER_ERROR", defined: false, message: "It broke" }, 500);
 
-/** The reference field type's UI as the app binds it, reading through the app's client. */
 const mountField = async (t: TestContext, ui: ReactNode) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const host = fakeHost();
+
   const page = await mount(
     <QueryClientProvider client={queryClient}>
       <PluginHostContext
@@ -54,32 +55,31 @@ const mountField = async (t: TestContext, ui: ReactNode) => {
       </PluginHostContext>
     </QueryClientProvider>,
   );
+
   t.after(async () => {
     await page.unmount();
     queryClient.clear();
   });
+
   return page.container;
 };
 
-/** What the page says, its popups (which portal into the body) included. */
 const shownIn = (container: Element) =>
   `${container.textContent ?? ""}${document.body.textContent ?? ""}`;
 
-/** What an editor did: each commit's arguments, and each label it remembered. */
 interface Heard {
   committed: JsonValue[][];
   remembered: string[][];
 }
 
-/** The record a search found, in the picker's list (which portals into the body). */
 const foundRecord = (label: string) =>
   [...document.body.querySelectorAll("[cmdk-item]")].find((item) => item.textContent === label);
 
-/** The editor of a person's company, Acme (record 7) linked, with its picker open. */
 const openPicker = async (t: TestContext) => {
   const Editor = appRegistry.fieldType("record_reference")?.binding.Editor;
   assert.ok(Editor);
   const heard: Heard = { committed: [], remembered: [] };
+
   const container = await mountField(
     t,
     <Editor
@@ -92,13 +92,16 @@ const openPicker = async (t: TestContext) => {
       }}
       onCommit={(...committed) => {
         heard.committed.push(committed);
+
         return Promise.resolve({ kind: "saved" });
       }}
       recordId="1"
       value="7"
     />,
   );
+
   await click(buttonNamed("Change", container));
+
   return { container, heard };
 };
 
@@ -132,6 +135,7 @@ describe("a reference's settings", () => {
     serverFailing(t);
     const ConfigForm = appRegistry.fieldType("record_reference")?.binding.ConfigForm;
     assert.ok(ConfigForm);
+
     const container = await mountField(
       t,
       <ConfigForm
@@ -143,6 +147,7 @@ describe("a reference's settings", () => {
         value={{}}
       />,
     );
+
     await settledUntil(() => FAILED.test(shownIn(container)));
     assert.ok(buttonNamed("Try again", container));
   });

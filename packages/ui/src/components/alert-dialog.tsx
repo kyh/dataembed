@@ -93,22 +93,16 @@ export interface AlertHandle {
   readonly close: () => void;
 }
 
-/** What one `open` call asks: a new object per call, so it names that dialog. */
 type AlertPrompt = AlertOptions & { title: React.ReactNode };
 
 interface Shown {
   readonly prompt: AlertPrompt;
-  /** Its action has begun: only the action's end settles it now. */
   readonly running: boolean;
   readonly settle: (outcome: AlertOutcome) => void;
 }
 
 const handle = AlertDialogPrimitive.createHandle<Shown>();
 
-/**
- * The dialog shown, or null. The handle can't say which call it shows, and ignores calls until its
- * root mounts; the root shows this then.
- */
 let current: Shown | null = null;
 
 const show = (shown: Shown) => {
@@ -116,29 +110,29 @@ const show = (shown: Shown) => {
   handle.openWithPayload(shown);
 };
 
-/** Hides `prompt` if it is the one shown, settling it `dismissed` if its action hasn't begun. */
 const hide = (prompt: AlertPrompt) => {
   if (current?.prompt !== prompt) {
     return;
   }
+
   if (!current.running) {
     current.settle("dismissed");
   }
+
   current = null;
+
   if (handle.isOpen) {
     handle.close();
   }
 };
 
-const getActionOutcome = async (
-  onClick: () => void | Promise<void>,
-): Promise<"confirmed" | "failed"> => {
+const getActionOutcome = async (onClick: () => void | Promise<void>) => {
   try {
     await onClick();
-    return "confirmed";
+
+    return "confirmed" satisfies "confirmed" | "failed";
   } catch {
-    // The action reports its own failure (its mutation's onError); the dialog just closes.
-    return "failed";
+    return "failed" satisfies "confirmed" | "failed";
   }
 };
 
@@ -146,15 +140,17 @@ const confirm = async (prompt: AlertPrompt) => {
   if (current?.prompt !== prompt || current.running) {
     return;
   }
+
   const { settle } = current;
   const { onClick } = prompt.action;
+
   if (onClick) {
     show({ prompt, running: true, settle });
     settle(await getActionOutcome(onClick));
   } else {
     settle("confirmed");
   }
-  // Settled already, so hiding dismisses nothing; one opened over it stays.
+
   hide(prompt);
 };
 
@@ -165,34 +161,37 @@ const confirm = async (prompt: AlertPrompt) => {
  */
 export const alertDialog = {
   /** Shows the dialog at once, in place of any shown one; an asking one is `dismissed`. */
-  open: (title: React.ReactNode, options: AlertOptions): AlertHandle => {
+  open: (title: React.ReactNode, options: AlertOptions) => {
     const prompt: AlertPrompt = { ...options, title };
-    // A running dialog's outcome stays its action's.
+
     if (current?.running === false) {
       current.settle("dismissed");
     }
+
     // oxlint-disable-next-line promise/avoid-new -- settled by whichever choice or call ends the dialog
     const outcome = new Promise<AlertOutcome>((resolve) => {
       show({ prompt, running: false, settle: resolve });
     });
+
     return { close: () => hide(prompt), outcome };
   },
 };
 
-/** Escape cancels only while asking: a running action's dialog stays. */
 const onOpenChange = (open: boolean, details: AlertDialogPrimitive.Root.ChangeEventDetails) => {
   if (open || !current) {
     return;
   }
+
   if (current.running) {
     details.cancel();
+
     return;
   }
+
   current.settle("dismissed");
   current = null;
 };
 
-/** Once its dialog is gone it stays for the exit animation, and its buttons do nothing. */
 const AlertBody = ({ prompt, running }: Shown) => (
   <>
     <AlertDialogHeader>

@@ -30,19 +30,13 @@ import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
 
 import { buildCommandGroups } from "./command-items";
-import type { CommandRun, ObjectRecords } from "./command-items";
+import type { CommandRun } from "./command-items";
 import { useWorkspaceSlug } from "./workspace-provider";
 
-/** The record search lists this many of each object's best matches. */
 const RECORDS_PER_OBJECT = 5;
 
 interface CommandMenuState {
   open: boolean;
-  /**
-   * How many times it has opened. Each opening starts a fresh body (blank text, first item
-   * selected), even one that comes while the last closing is still animating and the popup
-   * hasn't unmounted.
-   */
   opening: number;
 }
 
@@ -50,17 +44,22 @@ type CommandMenuAction = "close" | "open" | "toggle";
 
 const CLOSED: CommandMenuState = { open: false, opening: 0 };
 
-const afterAction = (state: CommandMenuState, action: CommandMenuAction): CommandMenuState => {
+const afterAction = (state: CommandMenuState, action: CommandMenuAction) => {
   switch (action) {
     case "open": {
-      return state.open ? state : { open: true, opening: state.opening + 1 };
+      return (
+        state.open ? state : { open: true, opening: state.opening + 1 }
+      ) satisfies CommandMenuState;
     }
+
     case "close": {
-      return state.open ? { ...state, open: false } : state;
+      return (state.open ? { ...state, open: false } : state) satisfies CommandMenuState;
     }
+
     case "toggle": {
       return afterAction(state, state.open ? "close" : "open");
     }
+
     default: {
       return action satisfies never;
     }
@@ -73,9 +72,11 @@ const CommandMenuContext = createContext<CommandMenuControl | null>(null);
 
 const useCommandMenuControl = () => {
   const control = use(CommandMenuContext);
+
   if (!control) {
     throw new Error("The command menu renders only inside CommandMenuProvider.");
   }
+
   return control;
 };
 
@@ -83,15 +84,16 @@ export const CommandMenuProvider = ({ children }: { children: ReactNode }) => {
   const [state, dispatch] = useReducer(afterAction, CLOSED);
   useHotkey(SHORTCUTS.commandMenu, () => dispatch("toggle"));
   const control = useMemo(() => ({ ...state, dispatch }), [state]);
+
   return <CommandMenuContext value={control}>{children}</CommandMenuContext>;
 };
 
-export const useOpenCommandMenu = (): (() => void) => {
+export const useOpenCommandMenu = () => {
   const { dispatch } = useCommandMenuControl();
+
   return useCallback(() => dispatch("open"), [dispatch]);
 };
 
-/** Mounted afresh at each opening, so reads happen then and the typed text starts blank. */
 const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   const slug = useWorkspaceSlug();
   const [query, setQuery] = useState("");
@@ -100,13 +102,13 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   const mayRunActions = useMayCallOnceKnown(["plugins", "runAction"]);
   const mayQuery = useMayCallOnceKnown(["sql", "query"]);
   const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } }));
+
   const actions = useQuery(
     orpc.plugins.listActions.queryOptions({ enabled: mayRunActions, input: { workspace: slug } }),
   );
 
-  // Like the sidebar, the menu leaves out tables an admin hid and tables gone from their database.
   const listed = (objects.data?.objects ?? []).filter(isListed);
-  // With no object named, the search picks the listed objects with record pages itself.
+
   const search = useQuery(
     orpc.records.search.queryOptions({
       enabled: searched !== "",
@@ -114,14 +116,15 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
       placeholderData: keepPreviousData,
     }),
   );
-  // The server already leaves out an object whose search failed; a failed call leaves out them all.
+
   const found = search.data && !search.isError ? search.data.results : [];
-  const results = listed.flatMap((object): ObjectRecords[] => {
+
+  const results = listed.flatMap((object) => {
     const records = found.filter((record) => record.object === object.slug);
+
     return records.length > 0 ? [{ object, records }] : [];
   });
-  // The records shown don't answer the typed text yet; a search pending 400 ms is slow, and only
-  // then shows the loading row (each keystroke restarts the wait).
+
   const searching = text !== "" && (searched !== text || search.isFetching);
   const pending = searching ? text : null;
   const [pendingAWhile] = useDebouncedValue(pending, { wait: 400 });
@@ -138,11 +141,10 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
     slug,
   });
 
-  // Whenever the first item changes (the text changed, records came in above), it is the one
-  // selected, so Enter picks what heads the list; moving the selection otherwise stays put.
   const first = groups[0]?.items[0]?.id ?? "";
   const [selected, setSelected] = useState(first);
   const [shownFirst, setShownFirst] = useState(first);
+
   if (first !== shownFirst) {
     setShownFirst(first);
     setSelected(first);
@@ -201,6 +203,7 @@ export const CommandMenu = () => {
 
   const pick = (run: CommandRun) => {
     dispatch("close");
+
     if (run.kind === "navigate") {
       router.push(run.href);
     } else {

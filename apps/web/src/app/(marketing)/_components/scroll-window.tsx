@@ -34,18 +34,24 @@ export const ScrollWindow = ({
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- a ResizeObserver on the tile and the wide-screen media query's listener: the clip follows the height and corner radius the browser laid the tile out with
   useEffect(() => {
     const tile = tileRef.current;
+
     if (!tile || reducedMotion) {
       height.set(0);
+
       return;
     }
+
     const wide = window.matchMedia("(min-width: 64rem)");
+
     const measure = () => {
       height.set(wide.matches ? tile.offsetHeight : 0);
       radius.set(getComputedStyle(tile).borderTopLeftRadius);
     };
+
     const observer = new ResizeObserver(measure);
     observer.observe(tile);
     wide.addEventListener("change", measure);
+
     return () => {
       observer.disconnect();
       wide.removeEventListener("change", measure);

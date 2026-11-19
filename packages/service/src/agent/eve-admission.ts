@@ -1,7 +1,3 @@
-// eve doesn't check who owns a session, so its channel admits a request only with the app's token
-// for that very session (`eve-token.ts`), and a request that acts only while the session and its
-// person still may (`agentSessionPrincipal`). Stopping one (cancel, end) needs only the token: a
-// removed member's session and a deleted thread's must still retire.
 import { z } from "zod";
 
 import { agentSessionPrincipal } from "./session-principal";
@@ -13,7 +9,6 @@ const ISSUER = "dataembed";
 const CREATE_ROUTE = /^\/eve\/v1\/session\/?$/u;
 const SESSION_ROUTE = /^\/eve\/v1\/session\/(?<sessionId>[^/]+)(?<action>\/[a-z]+)?\/?$/u;
 
-/** What follows a session's id, by method; every other route (info, clear) is refused. */
 const SESSION_ACTIONS: ReadonlyMap<string, { kind: "act" | "stop"; method: string }> = new Map([
   ["", { kind: "act", method: "POST" }],
   ["/stream", { kind: "act", method: "GET" }],
@@ -27,19 +22,22 @@ type EveRoute =
   | { eveSessionId: string; kind: "act" | "stop" }
   | { kind: "refused" };
 
-const routeOf = (method: string, pathname: string): EveRoute => {
+const routeOf = (method: string, pathname: string) => {
   if (method === "POST" && CREATE_ROUTE.test(pathname)) {
-    return { kind: "create" };
+    return { kind: "create" } satisfies EveRoute;
   }
+
   const groups = SESSION_ROUTE.exec(pathname)?.groups;
   const action = SESSION_ACTIONS.get(groups?.action ?? "");
+
   if (!groups?.sessionId || action?.method !== method) {
-    return { kind: "refused" };
+    return { kind: "refused" } satisfies EveRoute;
   }
+
   try {
     return { eveSessionId: decodeURIComponent(groups.sessionId), kind: action.kind };
   } catch {
-    return { kind: "refused" };
+    return { kind: "refused" } satisfies EveRoute;
   }
 };
 
@@ -76,13 +74,13 @@ export type EveAdmission =
   | { ok: true; principal: EvePrincipal }
   | { message: string; ok: false; status: 401 | 403 };
 
-const refuse = (status: 401 | 403, message: string): EveAdmission => ({
-  message,
-  ok: false,
-  status,
-});
+const refuse = (status: 401 | 403, message: string) =>
+  ({
+    message,
+    ok: false,
+    status,
+  }) satisfies EveAdmission;
 
-/** Why the token can't open this route, or null when it can. */
 const routeRefusal = (
   route: EveRoute,
   token: Pick<EveTokenSubject, "agentSessionId" | "eveSessionId" | "eveSessionNumber">,
@@ -92,53 +90,65 @@ const routeRefusal = (
     case "refused": {
       return "Agent tokens open only their own session's messages, stream, cancel and end.";
     }
+
     case "create": {
       if (token.eveSessionId !== null) {
         return "This token is for a session that exists; it can't start one.";
       }
+
       return operationId === eveOperationId(token.agentSessionId, token.eveSessionNumber)
         ? null
         : "A new session must name the token's agent session and number as its operationId.";
     }
+
     case "act":
     case "stop": {
       if (token.eveSessionId === null) {
         return "This token can only start a session.";
       }
+
       return token.eveSessionId === route.eveSessionId
         ? null
         : "This token is for a different session.";
     }
+
     default: {
       throw route satisfies never;
     }
   }
 };
 
-export const admitEveRequest = async (request: EveRequest): Promise<EveAdmission> => {
+export const admitEveRequest = async (request: EveRequest) => {
   if (request.token === null) {
     return refuse(401, "An agent token is required.");
   }
+
   const verified = await verifyEveToken(request.token);
+
   if (!verified.ok) {
     return refuse(401, verified.message);
   }
+
   const { subject } = verified;
   const route = routeOf(request.method, request.pathname);
   const refusal = routeRefusal(route, subject, request.operationId);
+
   if (refusal !== null) {
     return refuse(403, refusal);
   }
+
   if (route.kind !== "stop") {
     const acting = await agentSessionPrincipal(
       subject.agentSessionId,
       subject.organizationId,
       subject.userId,
     );
+
     if (!acting.ok) {
       return refuse(403, acting.message);
     }
   }
+
   return {
     ok: true,
     principal: {
@@ -153,7 +163,7 @@ export const admitEveRequest = async (request: EveRequest): Promise<EveAdmission
       principalType: "user",
       subject: subject.userId,
     },
-  };
+  } satisfies EveAdmission;
 };
 
 /**
@@ -166,5 +176,6 @@ export const eveCallerOf = (
   if (!auth) {
     throw new Error("This eve session has no caller: the channel admits none without a token.");
   }
+
   return { ...callerAttributesSchema.parse(auth.attributes), userId: auth.principalId };
 };

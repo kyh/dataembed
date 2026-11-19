@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { dataSourceSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
@@ -9,8 +8,9 @@ import { fetchQuery, fetchRead, HydrateClient, orpc, prefetch } from "@/orpc/ser
 
 export const generateMetadata = async ({
   params,
-}: PageProps<"/[workspace]/settings/data-sources/[id]">): Promise<Metadata> => {
+}: PageProps<"/[workspace]/settings/data-sources/[id]">) => {
   const { id, workspace } = await params;
+
   return titleFromRead(
     () => fetchQuery(orpc.dataSources.get.queryOptions({ input: { dataSource: id, workspace } })),
     ({ dataSource }) => dataSource.name,
@@ -22,9 +22,11 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/data-sources/[i
   const { id, workspace } = await params;
   await requireMember(workspace, dataSourceSettingsHref(workspace, id));
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
+
   const source = await fetchRead(
     orpc.dataSources.get.queryOptions({ input: { dataSource: id, workspace } }),
   );
+
   if (source.kind === "unavailable") {
     return (
       <FailureState
@@ -34,6 +36,7 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/data-sources/[i
       />
     );
   }
+
   return (
     <HydrateClient>
       <DataSourceDetail id={id} />

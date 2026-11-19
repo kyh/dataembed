@@ -19,6 +19,7 @@ export const sqlQueryInput = dataSourceRefInput.extend({
     .max(100_000)
     .describe("One statement that reads: SELECT, WITH, VALUES, TABLE, EXPLAIN or SHOW"),
 });
+
 export type SqlQueryInput = z.infer<typeof sqlQueryInput>;
 
 const sqlColumnSchema = z.object({ name: z.string(), type: z.string() });
@@ -31,6 +32,7 @@ export const sqlResultSchema = z.object({
   /** Or values were cut to fit: one holds at most 10,000 characters, a result about 2 million. */
   truncated: z.boolean(),
 });
+
 export type SqlResult = z.infer<typeof sqlResultSchema>;
 
 /** `position` counts characters from 1, when the server says. */

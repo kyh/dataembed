@@ -31,7 +31,6 @@ const writtenRecords = z.object({
   records: z.array(recordRowSchema),
 });
 
-/** Updates overwrite what is stored and repeat harmlessly; `activity.undo` undoes them. */
 const changes: AgentAccess = {
   callers: "agents",
   destructive: true,

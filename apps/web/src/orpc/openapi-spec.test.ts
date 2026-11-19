@@ -10,7 +10,6 @@ import { siteConfig } from "@/lib/site-config";
 
 import { generateOpenAPISpec } from "./openapi-spec";
 
-/** The fields a body must have, wherever its merged input schemas put them. */
 const bodySchema = z.object({
   allOf: z.array(z.object({ required: z.array(z.string()).optional() })).optional(),
   required: z.array(z.string()).optional(),
@@ -64,8 +63,8 @@ const specSchema = z.object({
 });
 
 describe("OpenAPI spec", async () => {
-  // Parsing is the assertion that every operation carries an id and a summary.
   const spec = specSchema.parse(await generateOpenAPISpec());
+
   const operations = Object.entries(spec.paths).flatMap(([path, item]) =>
     Object.values(item).map((operation) => ({ operation, path })),
   );
@@ -78,11 +77,11 @@ describe("OpenAPI spec", async () => {
       spec.servers.map((server) => server.url),
       ["/api/v1"],
     );
-    // Links out of the document are absolute URIs (OpenAPI's `format: uri`).
     assert.equal(spec.externalDocs.url, `${siteConfig.url}/docs/api`);
     assert.equal(spec.info.contact.url, `${siteConfig.url}/contact`);
     assert.ok(URL.canParse(spec.externalDocs.url));
     assert.ok(URL.canParse(spec.info.contact.url));
+
     for (const path of ["/records/list", "/records/create", "/objects/get", "/plugins/runAction"]) {
       assert.ok(
         operations.some((operation) => operation.path === path),
@@ -94,10 +93,12 @@ describe("OpenAPI spec", async () => {
   test("a body names the workspace exactly when its procedure acts in one", () => {
     for (const { operation, path } of operations) {
       const body = operation.requestBody?.content["application/json"].schema;
+
       const required = [
         ...(body?.required ?? []),
         ...(body?.allOf ?? []).flatMap((part) => part.required ?? []),
       ];
+
       const [, namespace = "", procedure = ""] = path.split("/");
       assert.equal(
         required.includes("workspace"),
@@ -136,7 +137,6 @@ describe("OpenAPI spec", async () => {
       },
       { in: "cookie", name: "__Secure-better-auth.session_token", type: "apiKey" },
     );
-    // Plain-http local development drops the `__Secure-` prefix.
     assert.match(
       spec.components.securitySchemes.sessionCookie?.description ?? "",
       /plain-http local development uses `better-auth\.session_token`/u,
@@ -173,6 +173,7 @@ describe("OpenAPI spec", async () => {
       scope: "admin",
     });
     const bearer = spec.components.securitySchemes.apiKey?.description ?? "";
+
     for (const scope of SCOPES) {
       assert.ok(bearer.includes(`\`${scope}\``), scope);
     }
@@ -180,6 +181,7 @@ describe("OpenAPI spec", async () => {
 
   test("only the operations for people signed in need the cookie", () => {
     const security = { agents: undefined, anyone: [], people: [{ sessionCookie: [] }] };
+
     for (const { operation, path } of operations) {
       assert.deepEqual(operation.security, security[operation["x-dataembed-access"].callers], path);
     }

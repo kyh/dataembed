@@ -17,7 +17,6 @@ const boxOf = (dataEncryptionKey: string) =>
 
 const part = (bytes: number) => randomBytes(bytes).toString("base64url");
 
-/** The AES-256-GCM layout sealed before better-auth's: `v1.<kid>.<iv>.<tag>.<ct>`. */
 const oldEnvelope = ["v1", part(6), part(12), part(16), part(24)].join(".");
 
 describe("secret box", () => {
@@ -57,6 +56,7 @@ describe("secret box", () => {
       data: "a bare token",
       key: { currentVersion: 1, keys: new Map([[1, explicitKey]]) },
     });
+
     for (const envelope of [oldEnvelope, "", "$ba$1$zz", "$ba$x$00", "deadbeef", notOurs]) {
       await assert.rejects(box.open(envelope, aad), SecretBoxError, envelope);
     }
@@ -94,6 +94,7 @@ describe("secret box", () => {
       () => createSecretBox({ authSecret: undefined, dataEncryptionKey: undefined }),
       SecretBoxError,
     );
+
     for (const malformed of [
       "too-short",
       randomBytes(16).toString("base64"),

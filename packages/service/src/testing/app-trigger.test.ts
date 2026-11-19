@@ -7,18 +7,17 @@ import { after, describe, test } from "node:test";
 import { db } from "@repo/db/drizzle-client";
 import { alterSharedTable, withAppTrigger } from "./app-trigger";
 import { dbSuiteSkip } from "./db-suite";
-import { closeTestPools } from "./workspace-fixture";
+import { closeTestPools } from "./workspace.fixture";
 
 const functionsMarked = async (marker: string) => {
   const [row] = await db.$client.unsafe(
     "SELECT count(*)::int AS count FROM pg_proc WHERE prosrc LIKE $1",
     [`%${marker}%`],
   );
+
   return Number(row?.count);
 };
 
-// Other suites rely on these: a trigger left behind would hold up or refuse every later write of
-// its workspace.
 describe("the app-trigger harness", { skip: dbSuiteSkip }, () => {
   after(async () => {
     await closeTestPools();
@@ -27,8 +26,8 @@ describe("the app-trigger harness", { skip: dbSuiteSkip }, () => {
   test("a DDL picked to break a deadlock runs again", async () => {
     const attempts = `public.test_attempts_${randomBytes(4).toString("hex")}`;
     await db.$client.unsafe(`CREATE SEQUENCE ${attempts}`);
+
     try {
-      // The first attempt loses a deadlock; a sequence keeps counting across rolled-back attempts.
       await alterSharedTable(
         `DO $$ BEGIN IF nextval('${attempts}') = 1 THEN RAISE EXCEPTION 'lost a deadlock' USING ERRCODE = '40P01'; END IF; END $$`,
       );
@@ -49,6 +48,7 @@ describe("the app-trigger harness", { skip: dbSuiteSkip }, () => {
         `PERFORM '${marker}';`,
         () => {
           ran = true;
+
           return Promise.resolve();
         },
         { when: "NEW.no_such_column = 1" },

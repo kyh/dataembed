@@ -11,7 +11,6 @@ import {
   workspaceNameProblem,
 } from "@repo/contract/workspace/display-name";
 
-// Joiners, variation selectors and tag characters stay: a script or an emoji needs them.
 describe("collapseDisplayText", () => {
   test("keeps the joiners scripts and emoji sequences are spelled with", () => {
     for (const name of [
@@ -19,7 +18,6 @@ describe("collapseDisplayText", () => {
       "ශ්\u200Dරී ලංකා",
       "👩\u200D💻 Dev",
       "🏳\uFE0F\u200D🌈",
-      // The flag of England: a black flag and tag characters.
       "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
     ]) {
       assert.equal(collapseDisplayText(name), name);
@@ -72,7 +70,6 @@ describe("hasVisibleText", () => {
       "\u3164",
       "\uFFA0",
       "\u2800",
-      // A combining mark with nothing to sit on.
       " \u0301",
     ]) {
       assert.equal(hasVisibleText(name), false, JSON.stringify(name));
@@ -109,15 +106,11 @@ describe("confirmsWorkspaceName", () => {
       confirmsWorkspaceName("\u{1F469}\u200D\u{1F4BB} Team", "\u{1F469}\u200D\u{1F4BB} Team"),
       true,
     );
-    // Spacing a page collapses needn't be typed, in either text.
     assert.equal(confirmsWorkspaceName(" Second  Space ", "Second Space"), true);
     assert.equal(confirmsWorkspaceName("Second Space", "Second\tSpace"), true);
-    // Letters that render blank (a Hangul filler, the braille blank) can't be typed back either.
     assert.equal(confirmsWorkspaceName("Acme", "Acme\u3164"), true);
     assert.equal(confirmsWorkspaceName("Acme", "Ac\u2800me"), true);
-    // Combining marks still count: they show on the letter they sit on.
     assert.equal(confirmsWorkspaceName("Cafe", "Café"), false);
-    // A name typed back in another Unicode form matches.
     assert.equal(confirmsWorkspaceName("Cafe\u0301", "Café"), true);
   });
 
@@ -134,7 +127,6 @@ describe("workspaceNameProblem", () => {
     assert.equal(workspaceNameProblem(collapseDisplayText(" \t ")), "empty");
     assert.equal(workspaceNameProblem("a".repeat(WORKSPACE_NAME_MAX_LENGTH)), null);
     assert.equal(workspaceNameProblem("a".repeat(WORKSPACE_NAME_MAX_LENGTH + 1)), "too-long");
-    // Whitespace that collapses doesn't count against the limit.
     const padded = `${"a".repeat(30)}${" ".repeat(20)}${"b".repeat(29)}`;
     assert.equal(workspaceNameProblem(collapseDisplayText(padded)), null);
   });
@@ -143,6 +135,7 @@ describe("workspaceNameProblem", () => {
     for (const name of ["\u200D", "\u{E0041}\u{E0042}", "\uFE0F", "\u3164"]) {
       assert.equal(workspaceNameProblem(collapseDisplayText(name)), "empty", JSON.stringify(name));
     }
+
     assert.equal(workspaceNameProblem(collapseDisplayText("Acme\u200D")), null);
   });
 });

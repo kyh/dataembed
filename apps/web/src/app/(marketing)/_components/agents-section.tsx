@@ -11,10 +11,6 @@ import { Grid } from "./grid";
 import { MEMBER_TOOLS } from "./member-tools";
 import { Wrapper } from "./wrapper";
 
-/**
- * Not from the Host header, which anyone can set on this public page: a cache in front would hand
- * their host to the next visitor. `APP_URL` is what the MCP server calls itself.
- */
 const McpCommand = () => (
   <AtRequestTime fallback={<code>{claudeCodeSignInCommand("https://<your-dataembed>")}</code>}>
     {() => <code>{claudeCodeSignInCommand(APP_URL)}</code>}

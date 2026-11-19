@@ -7,7 +7,6 @@ import { editModeOf, editModeStep, ownsEditMode } from "./edit-mode";
 const VIEWING: EditMode = { blocked: null, kind: "viewing" };
 const EDITING: EditMode = { kind: "editing" };
 
-/** Every legal set of facts, with the edit mode it is. */
 const MODES: readonly [EditFacts, EditMode][] = [
   [{ holder: "none", on: false, wide: true }, VIEWING],
   [
@@ -45,10 +44,10 @@ const MODES: readonly [EditFacts, EditMode][] = [
 const HOLDING: EditFacts = { holder: "me", on: true, wide: true };
 const WAITING: EditFacts = { holder: "other", on: true, wide: true };
 
-/** The facts after `event`, which must be allowed. */
 const after = (facts: EditFacts, event: EditEvent) => {
   const step = editModeStep(facts, event);
   assert.ok(step.ok, `${event} from ${JSON.stringify(facts)}`);
+
   return step.next;
 };
 
@@ -79,6 +78,7 @@ describe("a layout's edit mode", () => {
     for (const [facts] of MODES) {
       assert.equal(after(facts, "stop").on, false);
     }
+
     assert.deepEqual(editModeOf(after(HOLDING, "stop")), VIEWING);
     const stopped = after(WAITING, "stop");
     assert.equal(stopped.holder, "other");

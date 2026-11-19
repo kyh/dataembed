@@ -59,14 +59,13 @@ const FacetedItem = ({
       className,
     )}
     onMouseDown={(event) => {
-      // iOS Safari can emit a mousedown without a pointerdown.
       event.preventDefault();
       onMouseDown?.(event);
     }}
     onPointerDownCapture={(event) => {
-      // Keeps focus in the search input instead of moving it to the item.
       event.preventDefault();
       onPointerDownCapture?.(event);
+
       if (event.pointerType !== "touch") {
         event.currentTarget
           .closest("[cmdk-root]")
@@ -136,10 +135,12 @@ export {
   FacetedItemIndicator,
   FacetedTrigger,
 };
+
 export {
   CommandEmpty as FacetedEmpty,
   CommandGroup as FacetedGroup,
   CommandInput as FacetedInput,
   CommandList as FacetedList,
 } from "@repo/ui/components/command";
+
 export { Popover as Faceted } from "@repo/ui/components/popover";

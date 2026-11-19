@@ -17,6 +17,7 @@ const TAB_CLASS_NAME =
 /** The settings sections as tabs. */
 export const SettingsNav = () => {
   const workspace = useWorkspaceSlug();
+
   return (
     <nav aria-label="Settings" className="flex gap-5 overflow-x-auto border-b px-4 md:px-8">
       {SETTINGS_SECTIONS.map((section) => (
@@ -109,6 +110,7 @@ export const SettingsPanel = ({
   title: string;
 }) => {
   const titleId = useId();
+
   return (
     <section
       aria-labelledby={titleId}

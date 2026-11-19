@@ -51,11 +51,11 @@ const THEMES = [
 export const UserMenu = ({ email, name }: UserMenuProps) => {
   const signOut = useMutation({
     mutationFn: () => authClient.signOut({ fetchOptions: { throw: true } }),
-    // A page load, not a client navigation: the caches hold the account's data.
     onSuccess: () => {
       window.location.assign("/");
     },
   });
+
   const signingOut = useLeaving(signOut);
   const { setTheme, theme } = useTheme();
   const workspace = useWorkspaceSlug();

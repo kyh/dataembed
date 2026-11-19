@@ -7,7 +7,6 @@ import { z } from "zod";
 import { inputJsonSchema } from "./json-schema";
 import { applySettingsUpdate, effectiveSettings } from "./plugin-settings";
 
-// Plugins rely on this and don't re-check their settings.
 const manifest = definePluginManifest({
   category: "data",
   description: "Declares a few settings.",
@@ -47,6 +46,7 @@ describe("effectiveSettings", () => {
         String(limit),
       );
     }
+
     assert.deepEqual(
       effectiveSettings(manifest, { mode: "warp", note: "too long", removed: true }),
       { limit: 25, mode: "fast" },

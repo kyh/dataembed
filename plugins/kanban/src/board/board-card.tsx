@@ -34,13 +34,10 @@ interface BoardCardProps {
   fields: readonly Attribute[];
   movable: boolean;
   moveFocus: BoardMoveFocus;
-  /** Stable while the board's data holds, so a drag or an announcement re-renders no card. */
   onMove: (recordId: string, column: BoardColumn) => void;
   title: string;
 }
 
-// The whole card drags by a button underneath its content, which takes the keyboard: Space picks
-// it up, the arrows move it, Space drops it.
 const BoardCardBody = ({
   card,
   columns,
@@ -62,6 +59,7 @@ const BoardCardBody = ({
   useEffect(() => {
     moveFocus.cardMounted(card.id, menu.current);
   }, [card.id, moveFocus]);
+
   return (
     <KanbanItem
       render={<li />}

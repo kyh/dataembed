@@ -3,7 +3,6 @@ import { z } from "zod";
 import type { FilterVariant } from "./attribute-schema";
 import { attributeRefSchema } from "./ref-schema";
 
-/** tablecn's data-table operators plus startsWith/endsWith. */
 const FILTER_OPERATORS = [
   "iLike",
   "notILike",
@@ -24,6 +23,7 @@ const FILTER_OPERATORS = [
 ] as const;
 
 export const filterOperatorSchema = z.enum(FILTER_OPERATORS);
+
 export type FilterOperator = z.infer<typeof filterOperatorSchema>;
 
 /** The first is the default. */
@@ -57,7 +57,7 @@ export const REFERENCE_OPERATORS: readonly FilterOperator[] = [
   "isNotEmpty",
 ];
 
-export const operatorsFor = (type: string, variant: FilterVariant): readonly FilterOperator[] =>
+export const operatorsFor = (type: string, variant: FilterVariant) =>
   type === "record_reference" ? REFERENCE_OPERATORS : OPERATORS_BY_VARIANT[variant];
 
 export const FILTER_OPERATOR_LABELS: Record<FilterOperator, string> = {
@@ -80,19 +80,19 @@ export const FILTER_OPERATOR_LABELS: Record<FilterOperator, string> = {
 };
 
 export const RELATIVE_DATE_UNITS = ["days", "weeks", "months"] as const;
+
 export type RelativeDateUnit = (typeof RELATIVE_DATE_UNITS)[number];
 
 const RELATIVE_DATE_PATTERN = /^(?<amount>[+-]?\d{1,4})\s+(?<unit>day|week|month)s?$/u;
 
-export const parseRelativeDate = (
-  text: string,
-): { amount: number; unit: RelativeDateUnit } | null => {
+export const parseRelativeDate = (text: string) => {
   const groups = RELATIVE_DATE_PATTERN.exec(text.trim())?.groups;
   const unit = RELATIVE_DATE_UNITS.find((candidate) => candidate === `${groups?.unit ?? ""}s`);
+
   return groups && unit ? { amount: Number(groups.amount), unit } : null;
 };
 
-export const formatRelativeDate = (amount: number, unit: RelativeDateUnit): string =>
+export const formatRelativeDate = (amount: number, unit: RelativeDateUnit) =>
   `${Math.trunc(amount)} ${unit}`;
 
 /** Must match the compiler: `relativeCondition` in the service's `compile-filter.ts`. */
@@ -102,6 +102,7 @@ export const RELATIVE_DATE_HELP =
 const scalarText = z.union([z.string().max(1000), z.number(), z.boolean()]).transform(String);
 
 const filterValueSchema = z.union([scalarText, z.array(scalarText).max(100)]);
+
 type FilterValue = z.infer<typeof filterValueSchema>;
 
 const LIST_OPERATORS: ReadonlySet<FilterOperator> = new Set(["inArray", "notInArray"]);
@@ -112,6 +113,7 @@ export const isValuelessOperator = (operator: FilterOperator) => VALUELESS_OPERA
 export const isListOperator = (operator: FilterOperator) => LIST_OPERATORS.has(operator);
 
 export type ConditionNeed = "range" | "relativeDate" | "value";
+
 export type ConditionStatus = { kind: "active" } | { kind: "incomplete"; needs: ConditionNeed };
 
 /** Follows the word "needs"; the grid's hint and the schema's refusal share it. */
@@ -123,7 +125,8 @@ export const CONDITION_NEEDS: Record<ConditionNeed, string> = {
 
 const ACTIVE: ConditionStatus = { kind: "active" };
 
-const incomplete = (needs: ConditionNeed): ConditionStatus => ({ kind: "incomplete", needs });
+const incomplete = (needs: ConditionNeed) =>
+  ({ kind: "incomplete", needs }) satisfies ConditionStatus;
 
 /**
  * Where a row of the grid's draft stands: a person picks the field and the operator before the
@@ -137,17 +140,21 @@ export const conditionStatus = ({
 }: {
   operator: FilterOperator;
   value: FilterValue;
-}): ConditionStatus => {
+}) => {
   if (isValuelessOperator(operator)) {
     return ACTIVE;
   }
+
   const values = Array.isArray(value) ? value : [value];
+
   if (operator === "isBetween") {
     return values.some((end) => end.trim() !== "") ? ACTIVE : incomplete("range");
   }
+
   if (operator === "isRelativeToToday") {
     return parseRelativeDate(values[0] ?? "") === null ? incomplete("relativeDate") : ACTIVE;
   }
+
   return values.some((item) => item !== "") ? ACTIVE : incomplete("value");
 };
 
@@ -157,21 +164,25 @@ interface ParsedCondition {
   value: FilterValue;
 }
 
-/** Why a condition is refused, or null: one missing its value first, then one of the wrong shape. */
-const conditionProblem = ({ attributeId, operator, value }: ParsedCondition): string | null => {
+const conditionProblem = ({ attributeId, operator, value }: ParsedCondition) => {
   const status = conditionStatus({ operator, value });
+
   if (status.kind === "incomplete") {
     return `${attributeId} ${operator} needs ${CONDITION_NEEDS[status.needs]}`;
   }
+
   if (isValuelessOperator(operator)) {
     return null;
   }
+
   if (operator === "isBetween") {
     return Array.isArray(value) && value.length === 2 ? null : "isBetween takes [from, to]";
   }
+
   if (isListOperator(operator)) {
     return Array.isArray(value) ? null : `${operator} takes a non-empty list`;
   }
+
   return Array.isArray(value) ? `${operator} takes a single value` : null;
 };
 
@@ -191,13 +202,16 @@ export const filterConditionSchema = z
   })
   .superRefine((condition, ctx) => {
     const problem = conditionProblem(condition);
+
     if (problem !== null) {
       ctx.addIssue({ code: "custom", message: problem, path: ["value"] });
     }
   });
+
 export type FilterCondition = z.infer<typeof filterConditionSchema>;
 
 export const filterJoinSchema = z.enum(["and", "or"]);
+
 export type FilterJoin = z.infer<typeof filterJoinSchema>;
 
 export const MAX_FILTER_CONDITIONS = 50;
@@ -212,21 +226,24 @@ export const filterGroupOf = (attributeId: z.ZodString) =>
   });
 
 export const filterGroupSchema = filterGroupOf(attributeRefSchema);
+
 export type FilterGroup = z.infer<typeof filterGroupSchema>;
 
 /** A draft minus its incomplete conditions: what a query sends and a view stores. */
-export const activeFilterGroup = (group: FilterGroup): FilterGroup => ({
+export const activeFilterGroup = (group: FilterGroup) => ({
   conditions: group.conditions.filter((condition) => conditionStatus(condition).kind === "active"),
   join: group.join,
 });
 
 export const sortDirectionSchema = z.enum(["asc", "desc"]);
+
 export type SortDirection = z.infer<typeof sortDirectionSchema>;
 
 const sortItemSchema = z.object({
   attributeId: attributeRefSchema,
   direction: sortDirectionSchema.default("asc"),
 });
+
 export type SortItem = z.infer<typeof sortItemSchema>;
 
 export const MAX_SORTS = 5;

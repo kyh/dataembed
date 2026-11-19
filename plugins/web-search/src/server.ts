@@ -12,6 +12,7 @@ export default definePluginServer(manifest, {
       execute: async ({ ctx, input, target: { object } }) => {
         const { maxResults } = ctx.settings;
         const limit = Math.min(input.limit ?? maxResults, maxResults);
+
         const job = await ctx.agent.startJob({
           kind: "import",
           objectId: object.id,
@@ -19,6 +20,7 @@ export default definePluginServer(manifest, {
           title: `Find ${object.labelPlural.toLowerCase()}: ${input.query}`,
           total: limit,
         });
+
         return {
           job,
           kind: "job",

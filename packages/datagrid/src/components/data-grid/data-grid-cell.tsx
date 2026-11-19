@@ -47,14 +47,16 @@ const DataGridCellImpl = <TData extends RowData>(props: DataGridCellProps<TData>
   if (getHasCustomCell(props.cell.column)) {
     return <CustomCell {...props} />;
   }
+
   const { Cell } = CELL_KINDS[props.cell.column.columnDef.meta?.cell?.variant ?? "short-text"];
+
   return <Cell {...props} />;
 };
 
 const getIsSameCell = <TData extends RowData>(
   previous: DataGridCellProps<TData>,
   next: DataGridCellProps<TData>,
-): boolean => {
+) => {
   if (
     previous.columnIndex !== next.columnIndex ||
     !getIsSameCellFocus(previous.focus, next.focus) ||
@@ -68,14 +70,13 @@ const getIsSameCell = <TData extends RowData>(
   ) {
     return false;
   }
-  // Custom cells may read anything on the row (e.g. another field's value), so compare the row.
+
   if (getHasCustomCell(next.cell.column)) {
     return previous.cell.row.original === next.cell.row.original;
   }
+
   return previous.cell.getValue<CellValue>() === next.cell.getValue<CellValue>();
 };
 
-/** One data cell: a core variant editor, or the column's custom renderer. */
-// SAFETY: React.memo erases the generic parameter; the memoized component renders exactly
-// DataGridCellImpl, so restoring its generic signature is sound.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- React.memo erases the generic parameter; the memoized component renders exactly the inner one, so its generic signature is sound
 export const DataGridCell = React.memo(DataGridCellImpl, getIsSameCell) as typeof DataGridCellImpl;

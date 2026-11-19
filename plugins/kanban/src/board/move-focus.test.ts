@@ -5,6 +5,7 @@ import { createBoardMoveFocus } from "./move-focus";
 
 const menu = () => {
   const focused: string[] = [];
+
   return {
     focus: () => {
       focused.push("focused");

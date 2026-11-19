@@ -34,13 +34,17 @@ export const ConsentForm = ({
   workspace,
 }: ConsentFormProps) => {
   const ceiling = roleCeiling(workspace.role);
+
   const offered = SCOPE_INFOS.filter(
     (info) => requested.includes(info.id) && scopeReaches(ceiling, info.id),
   );
+
   const asksAboveRole = requested.some((scope) => !scopeReaches(ceiling, scope));
+
   const [scope, setScope] = useState<Scope | null>(
     offered.findLast((info) => info.id !== "admin")?.id ?? offered[0]?.id ?? null,
   );
+
   const { send, sending } = useOAuthAnswer();
 
   const allow = (allowed: Scope) => {

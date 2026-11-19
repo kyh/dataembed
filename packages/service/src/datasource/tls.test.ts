@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -22,8 +21,9 @@ describe("TLS to a connected database", { skip: dbSuiteSkip }, () => {
 
   after(() => server.close());
 
-  const connectionTo = (settings: Partial<ConnectionInput>): ConnectionInput => {
+  const connectionTo = (settings: Partial<ConnectionInput>) => {
     const endpoint = customerEndpoint();
+
     return {
       ...endpoint,
       ca: TEST_CA,
@@ -31,7 +31,7 @@ describe("TLS to a connected database", { skip: dbSuiteSkip }, () => {
       port: server.port,
       sslMode: "verify-full",
       ...settings,
-    };
+    } satisfies ConnectionInput;
   };
 
   const tested = (settings: Partial<ConnectionInput>) =>

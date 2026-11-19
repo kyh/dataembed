@@ -23,6 +23,7 @@ import { SelectOptionsEditor } from "./select-options-editor";
 
 export const CurrencyConfig = ({ disabled, onChange, value }: FieldConfigFormProps) => {
   const id = useId();
+
   return (
     <Field>
       <FieldLabel htmlFor={id}>Currency</FieldLabel>
@@ -43,6 +44,7 @@ export const CurrencyConfig = ({ disabled, onChange, value }: FieldConfigFormPro
 
 export const RatingConfig = ({ disabled, onChange, value }: FieldConfigFormProps) => {
   const id = useId();
+
   return (
     <Field>
       <FieldLabel htmlFor={id}>Highest rating</FieldLabel>
@@ -80,14 +82,18 @@ export const ReferenceTargetConfig = ({
 }: FieldConfigFormProps) => {
   const id = useId();
   const { orpc, slug } = useHost();
+
   const objects = readStateOf(
     useQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } })),
   );
+
   const targets = objects.kind === "ready" ? objects.data.objects : [];
   const targetId = value.reference?.targetObject ?? null;
+
   const current = targets.find(
     (candidate) => candidate.id === targetId || candidate.slug === targetId,
   );
+
   return (
     <Field>
       <FieldLabel htmlFor={id}>Links to</FieldLabel>

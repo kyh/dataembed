@@ -1,8 +1,3 @@
-/**
- * Vercel Cron, daily (`vercel.json`): clears the values activity entries logged more than
- * `ACTIVITY_VALUES_KEPT_DAYS` ago, so customer data stays in its own database. Refused (401) to
- * any caller without the cron's bearer.
- */
 import { clearOldActivityValues } from "@repo/service/crm/activity";
 import { serveCron } from "@repo/service/cron";
 

@@ -2,14 +2,13 @@ import { slugSchema } from "@repo/contract/object/object-schema";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
-// By slug: slugs never change, so people and agents write the same value, and a deleted object's
-// entry is harmless.
 export const objectsOptions = z.object({
   hidden: z.array(slugSchema).max(500).default([]).meta({
     description: "Object slugs left out of the sidebar",
     title: "Hidden objects",
   }),
 });
+
 export type ObjectsOptions = z.output<typeof objectsOptions>;
 
 export const manifest = definePluginManifest({

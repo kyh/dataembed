@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -26,8 +25,8 @@ import { env } from "../env";
 import { sampleSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { until } from "../testing/timing";
-import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { buildSample, dropSample, sampleName, sampleServerOf } from "./sample-database";
 import { buildSampleStatements, dropSampleStatements } from "./sample-sql";
 
@@ -84,10 +83,10 @@ describe("a sample's statements", () => {
 const dropped = async (admin: postgres.Sql, name: string) => {
   const [left] = await admin`SELECT to_regnamespace(${name})::text AS schema,
     (SELECT count(*)::int FROM pg_roles WHERE rolname = ${name}) AS roles`;
+
   return left?.schema === null && left.roles === 0;
 };
 
-/** Its icons and order, its Pipeline view and its stage options: crm-starter's presets. */
 const assertPresets = async (workspace: TestWorkspace["workspace"]) => {
   const { objects } = await listObjects(workspace);
   assert.deepEqual(
@@ -128,6 +127,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
 
   test("createSample gives a workspace its own Sales sample, with its presets, once", async () => {
     const owner = await createTestWorkspace();
+
     try {
       const { dataSource } = await createSample(owner.workspace);
       assert.equal(dataSource.health.state, "ok", JSON.stringify(dataSource.health));
@@ -143,11 +143,13 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
         [20, 40, 30],
         "home's cards have a row estimate to show",
       );
+
       const pages = await Promise.all(
         ["companies", "people", "deals"].map((object) =>
           listRecords(owner.workspace, { limit: 1, object }),
         ),
       );
+
       assert.deepEqual(
         pages.map((page) => page.total?.count),
         [20, 40, 30],
@@ -162,7 +164,6 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       assert.equal(again.dataSource.id, dataSource.id);
       const listed = await listDataSources(owner.workspace);
       assert.deepEqual(listed.sample, { available: true });
-      // Its connection is dataembed's: not even an owner is given it.
       const inList = listed.dataSources.find((source) => source.id === dataSource.id);
       const got = await getDataSource(owner.workspace, dataSource.id);
       assert.deepEqual(
@@ -177,9 +178,9 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
 
   test("a sample whose tables weren't read is set up by the first sync that reads them, once", async () => {
     const owner = await createTestWorkspace();
+
     try {
       const { dataSource } = await createSample(owner.workspace);
-      // What a failed first read leaves: the source, with no objects.
       await db.delete(crmObject).where(eq(crmObject.dataSourceId, dataSource.id));
       await Promise.all([
         syncDataSourceRef(owner.workspace, dataSource.id),
@@ -199,6 +200,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
     const own = await buildSample(mine, sql);
     await buildSample(theirs, sql);
     const session = loginAs(own.connection.username, own.password);
+
     try {
       const [schemas] = await session`SELECT current_schemas(false) AS names`;
       assert.deepEqual(schemas?.names, [own.schema]);
@@ -224,6 +226,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
     const owner = await createTestWorkspace();
     const name = sampleName(owner.organizationId);
     const admin = loginAs(server.admin.username, server.admin.password);
+
     try {
       const { dataSource } = await createSample(owner.workspace);
       const refused = hasCode("BAD_REQUEST", /managed by dataembed/u);
@@ -259,6 +262,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
   test("deleting the workspace drops its sample's schema and role", async () => {
     const owner = await createTestWorkspace("Sampled");
     const admin = loginAs(server.admin.username, server.admin.password);
+
     try {
       await createSample(owner.workspace);
       await deleteWorkspace(owner.workspace, "Sampled's workspace");
@@ -277,6 +281,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
     const organizationId = randomUUID();
     const name = sampleName(organizationId);
     const admin = loginAs(server.admin.username, server.admin.password);
+
     try {
       const deletedAt = new Date(Date.now() - 1000);
       await buildSample(organizationId, "CREATE TABLE notes (id int PRIMARY KEY)");

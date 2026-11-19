@@ -25,7 +25,9 @@ describe("attributeSchema", () => {
       label: index === 0 ? " " : `Country ${index}`,
       value: "x".repeat(index === 1 ? 300 : 2),
     }));
+
     assert.equal(attributeConfigSchema.safeParse({ options }).success, false);
+
     const attribute = attributeSchema.parse(
       makeAttribute({
         config: { options },
@@ -34,6 +36,7 @@ describe("attributeSchema", () => {
         type: "select",
       }),
     );
+
     assert.deepEqual(attribute.config.options, options);
   });
 });
@@ -46,8 +49,10 @@ describe("attributeDeleteProblem", () => {
       { drift: "ok", expected: /key column/u, isPrimaryKey: true },
       { drift: "missing", expected: /key column/u, isPrimaryKey: true },
     ] as const;
+
     for (const { drift, expected, isPrimaryKey } of cases) {
       const problem = attributeDeleteProblem({ drift, isPrimaryKey, label: "Nickname" });
+
       if (expected === null) {
         assert.equal(problem, null);
       } else {

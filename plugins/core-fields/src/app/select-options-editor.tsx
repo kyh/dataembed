@@ -22,7 +22,6 @@ const Swatch = ({ color }: { color: SelectOptionColor }) => (
   <SelectOptionBadge color={color} className="size-4 rounded-full p-0" aria-hidden />
 );
 
-/** A row being edited: an existing option keeps its `stored` value; a new one (null) stores its label. */
 interface DraftOption {
   color: SelectOptionColor;
   key: string;
@@ -30,12 +29,16 @@ interface DraftOption {
   stored: string | null;
 }
 
-const draftsOf = (options: readonly SelectOption[]): DraftOption[] =>
-  options.map(({ color, label, value }) => ({ color, key: value, label, stored: value }));
+const draftsOf: (options: readonly SelectOption[]) => DraftOption[] = (
+  options: readonly SelectOption[],
+) => options.map(({ color, label, value }) => ({ color, key: value, label, stored: value }));
 
-const optionsOf = (drafts: readonly DraftOption[]): SelectOption[] =>
+const optionsOf: (drafts: readonly DraftOption[]) => SelectOption[] = (
+  drafts: readonly DraftOption[],
+) =>
   drafts.flatMap(({ color, label, stored }) => {
     const name = label.trim();
+
     return name === "" ? [] : [{ color, label: name, value: stored ?? name }];
   });
 
@@ -92,6 +95,7 @@ export const SelectOptionsEditor = ({
                 value={draft.color}
                 onValueChange={(color) => {
                   const parsed = selectOptionColorSchema.safeParse(color);
+
                   if (parsed.success) {
                     patch(draft.key, { color: parsed.data });
                   }

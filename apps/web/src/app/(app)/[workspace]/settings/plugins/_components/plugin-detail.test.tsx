@@ -1,4 +1,4 @@
-import { buttonNamed, click, mount, settledUntil } from "@/testing/client-render";
+import { buttonNamed, click, mount, settledUntil } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -38,18 +38,20 @@ const MEMBER: WorkspaceSummary = {
   workspace: { id: "w1", name: "Acme", role: "member", slug: workspace },
 };
 
-/** The server's answer to each procedure the page calls, by its path. */
 const answerTo = (path: string) => {
   switch (path) {
     case "activity/undo": {
       return { activityIds: ["e2"] };
     }
+
     case "plugins/get": {
       return { plugin: MINE };
     }
+
     case "plugins/reset": {
       return { activityIds: ["e1"], kind: "removed" };
     }
+
     default: {
       return {};
     }
@@ -62,11 +64,11 @@ describe("a workspace plugin's page", () => {
     t.mock.method(globalThis, "fetch", (url: string) => {
       const path = url.split("/api/orpc/")[1] ?? "";
       called.push(path);
+
       return Promise.resolve(Response.json({ json: answerTo(path) }));
     });
     const queryClient = createQueryClient();
     const defaults = queryClient.getDefaultOptions();
-    // No garbage-collection timer outlives the test, the dropped read's included.
     queryClient.setDefaultOptions({
       ...defaults,
       mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
@@ -78,6 +80,7 @@ describe("a workspace plugin's page", () => {
       { plugin: MINE },
     );
     const toaster = await mount(<Toaster />);
+
     const page = await mount(
       <QueryClientProvider client={queryClient}>
         <WorkspaceSlug value={workspace}>
@@ -89,6 +92,7 @@ describe("a workspace plugin's page", () => {
         </WorkspaceSlug>
       </QueryClientProvider>,
     );
+
     t.after(async () => {
       await page.unmount();
       await toaster.unmount();

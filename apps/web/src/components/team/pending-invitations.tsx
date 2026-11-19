@@ -19,9 +19,9 @@ import { orpc } from "@/orpc/client";
 import { LocalDate } from "./local-date";
 import { INVITATION_EMAIL_NOTES, ROLE_LABELS } from "./team-labels";
 
-/** What Resend did: an open invitation is renewed with its link, an expired one replaced. */
 const toastResent = ({ email, status }: PendingInvitation, emailDelivery: EmailDelivery) => {
   const renewed = status === "open";
+
   if (emailDelivery === "sent") {
     toast.success(
       renewed ? `Invitation to ${email} sent again` : `New invitation sent to ${email}`,
@@ -31,8 +31,10 @@ const toastResent = ({ email, status }: PendingInvitation, emailDelivery: EmailD
           : "The new link works for 7 days.",
       },
     );
+
     return;
   }
+
   toast.warning(
     renewed ? `Invitation to ${email} renewed for 7 days` : `New invitation to ${email} made`,
     { description: INVITATION_EMAIL_NOTES[emailDelivery] },
@@ -41,10 +43,10 @@ const toastResent = ({ email, status }: PendingInvitation, emailDelivery: EmailD
 
 const InvitationRow = ({ invitation }: { invitation: PendingInvitation }) => {
   const workspace = useWorkspaceSlug();
-  // Inviting the address again renews an open invitation, or replaces an expired one, for 7 days.
   const resend = useMutation(orpc.workspace.invite.mutationOptions());
   const revoke = useMutation(orpc.workspace.revokeInvitation.mutationOptions());
   const busy = resend.isPending || revoke.isPending;
+
   return (
     <tr className="border-b last:border-0">
       <td className="py-3 pr-3 align-middle">
@@ -119,6 +121,7 @@ const InvitationsBody = ({ invitations }: { invitations: PendingInvitation[] }) 
   if (invitations.length === 0) {
     return <EmptyNote icon={MailIcon}>No invitations waiting for an answer.</EmptyNote>;
   }
+
   return (
     <SettingsTable columns={INVITATION_COLUMNS}>
       {invitations.map((invitation) => (
@@ -137,9 +140,11 @@ const InvitationsBody = ({ invitations }: { invitations: PendingInvitation[] }) 
  */
 export const PendingInvitations = () => {
   const workspace = useWorkspaceSlug();
+
   const invitations = readStateOf(
     useQuery(orpc.workspace.invitations.queryOptions({ input: { workspace } })),
   );
+
   return (
     <section aria-labelledby="pending-invitations" className="flex flex-col gap-3">
       <h3 id="pending-invitations" className="font-medium">

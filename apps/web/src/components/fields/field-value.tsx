@@ -30,6 +30,7 @@ export const FieldValueView = ({
   const hydrated = useIsHydrated();
   const fieldType = appRegistry.fieldType(attribute.type);
   const Cell = fieldType?.binding.Cell;
+
   if (Cell) {
     return createElement(Cell, {
       attribute,
@@ -39,10 +40,13 @@ export const FieldValueView = ({
       value: value ?? null,
     });
   }
+
   const text = formatFieldValue(attribute, value, { viewer: hydrated });
+
   if (text === "") {
     return empty;
   }
+
   return (
     <span className={compact ? "block truncate" : "break-words whitespace-pre-wrap"}>{text}</span>
   );

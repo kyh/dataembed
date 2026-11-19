@@ -12,9 +12,6 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
-// Hand-maintained: @better-auth/cli emits no RLS, indexes or rate_limit, so keep them. Without RLS,
-// PostgREST's anon key could read sessions, OAuth tokens and password hashes.
-
 export const user = pgTable.withRLS("user", {
   createdAt: timestamp("created_at")
     .$defaultFn(() => new Date())
@@ -113,7 +110,6 @@ export const member = pgTable.withRLS(
   },
   (table) => [
     index("member_userId_idx").on(table.userId),
-    // better-auth's invitation acceptance isn't atomic; `layer_member_fk` also references this.
     uniqueIndex("member_org_user_uidx").on(table.organizationId, table.userId),
   ],
 );
@@ -141,7 +137,7 @@ export const invitation = pgTable.withRLS(
     index("invitation_organizationId_idx").on(table.organizationId),
     index("invitation_email_idx").on(table.email),
     index("invitation_inviterId_idx").on(table.inviterId),
-    // Push never alters an existing check, so a changed list needs a new name.
+    // WARNING: push never alters an existing check: a changed check needs a new name.
     check(
       "invitation_status_check",
       sql`${table.status} in ('pending', 'accepted', 'rejected', 'canceled')`,
@@ -156,9 +152,6 @@ export const rateLimit = pgTable.withRLS("rate_limit", {
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
 
-// Mirrors @better-auth/api-key's `getAuthTables` (the service's auth-tables test checks it): a key
-// belongs to a workspace (`reference_id`), and goes with it. `api_key_issuer` holds what the plugin
-// can't, through composite keys on `(reference_id, id)`: keep that index.
 export const apikey = pgTable.withRLS(
   "apikey",
   {
@@ -194,10 +187,6 @@ export const apikey = pgTable.withRLS(
     index("apikey_config_id_idx").on(table.configId),
   ],
 );
-
-// Mirrors @better-auth/oauth-provider's `getAuthTables` (the service's auth-tables test checks it),
-// plus `reference_id` cascades so a deleted workspace takes its grants and tokens, and the
-// `(reference_id, id)` index `approval_allowance` references a grant by: keep that index.
 
 export const oauthClient = pgTable.withRLS(
   "oauth_client",

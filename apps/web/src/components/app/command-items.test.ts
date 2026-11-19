@@ -16,6 +16,7 @@ const companies = {
   labelSingular: "Company",
   slug: "companies",
 };
+
 const deals = {
   icon: "handshake",
   id: "22222222-2222-4222-8222-222222222222",
@@ -35,19 +36,21 @@ const webSearch: PluginActionInfo = {
   title: "Web search",
 };
 
-const sources = (overrides: Partial<CommandSources> = {}): CommandSources => ({
-  actions: [webSearch],
-  mayQuery: true,
-  mayRunActions: true,
-  objects: [companies, deals],
-  query: "",
-  results: [],
-  settings: SETTINGS_SECTIONS,
-  slug: SLUG,
-  ...overrides,
-});
+const sources = (overrides: Partial<CommandSources> = {}) =>
+  ({
+    actions: [webSearch],
+    mayQuery: true,
+    mayRunActions: true,
+    objects: [companies, deals],
+    query: "",
+    results: [],
+    settings: SETTINGS_SECTIONS,
+    slug: SLUG,
+    ...overrides,
+  }) satisfies CommandSources;
 
 const headings = (groups: CommandMenuGroup[]) => groups.map((group) => group.heading);
+
 const labels = (groups: CommandMenuGroup[], heading: CommandMenuGroup["heading"]) =>
   groups.find((group) => group.heading === heading)?.items.map((item) => item.label) ?? [];
 
@@ -58,6 +61,7 @@ test("the groups come in order: Records, Go to, Actions", () => {
       results: [{ object: companies, records: [{ id: "c1", label: "Acme Corp" }] }],
     }),
   );
+
   assert.deepEqual(headings(groups), ["Records", "Go to", "Actions"]);
 
   const blank = buildCommandGroups(sources());
@@ -83,6 +87,7 @@ test("records show only for a non-blank query, an object's at a time", () => {
       ],
     },
   ];
+
   assert.deepEqual(headings(buildCommandGroups(sources({ query: "", results }))), [
     "Go to",
     "Actions",
@@ -145,13 +150,17 @@ test("every href carries the workspace's slug", () => {
       results: [{ object: companies, records: [{ id: '{"a":1}', label: "Composite" }] }],
     }),
   );
+
   const hrefs = groups.flatMap((group) =>
     group.items.flatMap((item) => (item.run.kind === "navigate" ? [item.run.href] : [])),
   );
+
   assert.ok(hrefs.length > 0);
+
   for (const href of hrefs) {
     assert.ok(href.startsWith(`/${SLUG}`), href);
   }
+
   assert.ok(hrefs.includes(`/${SLUG}/objects/companies/${encodeURIComponent('{"a":1}')}`));
 
   const blank = buildCommandGroups(sources());

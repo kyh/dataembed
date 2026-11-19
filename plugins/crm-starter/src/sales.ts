@@ -1,9 +1,7 @@
-// Ids are fixed, so every build has the same records, sorting Acme, Globex and Initech (with
-// their people and deals) first.
-import type { SelectOption, SelectOptionColor } from "@repo/contract/crm/attribute-schema";
+import type { SelectOptionColor } from "@repo/contract/crm/attribute-schema";
 import type { SampleServerBinding } from "@repo/plugin-sdk/contributions/samples";
 
-const option = (value: string, label: string, color: SelectOptionColor): SelectOption => ({
+const option = (value: string, label: string, color: SelectOptionColor) => ({
   color,
   label,
   value,

@@ -1,5 +1,3 @@
-// Record entries are written after the change commits (best effort): one may be missing, never
-// a change.
 import { z } from "zod";
 
 import { storedAttributeConfigSchema } from "../crm/attribute-schema";
@@ -13,7 +11,9 @@ export const RECORD_ACTIVITY_KINDS = [
   "record_deleted",
   "comment",
 ] as const;
+
 const recordActivityKindSchema = z.enum(RECORD_ACTIVITY_KINDS);
+
 export type RecordActivityKind = z.infer<typeof recordActivityKindSchema>;
 
 export const ACTIVITY_KINDS = [
@@ -28,7 +28,9 @@ export const ACTIVITY_KINDS = [
   "attribute_updated",
   "object_updated",
 ] as const;
+
 const activityKindSchema = z.enum(ACTIVITY_KINDS);
+
 export type ActivityKind = z.infer<typeof activityKindSchema>;
 
 const createdValueSchema = z.object({ after: jsonValueSchema, attributeId: z.string() });
@@ -39,12 +41,12 @@ const recordChangeSchema = z.object({
   before: jsonValueSchema,
   provenance: provenanceSchema.optional(),
 });
+
 export type RecordChange = z.infer<typeof recordChangeSchema>;
 
 /** Then values are cleared, layer settings too: a filter can quote a customer's values. */
 export const ACTIVITY_VALUES_KEPT_DAYS = 90;
 
-/** A cleared entry keeps what it changed (fields, a layer's target, a view), not the values. */
 const clearable = <
   Kept extends Record<string, z.ZodType>,
   Cleared extends Record<string, z.ZodType>,
@@ -59,7 +61,6 @@ const clearable = <
 
 const clearedChangeSchema = z.object({ attributeId: z.string() });
 
-/** A delete keeps no copy of the row. */
 const recordActivityBodySchema = z.discriminatedUnion("kind", [
   clearable(
     { changes: z.array(createdValueSchema), kind: z.literal("record_created") },
@@ -77,6 +78,7 @@ const viewFieldsSchema = z.object({
   name: z.string().optional(),
   position: z.number().int().optional(),
 });
+
 export type ViewFields = z.infer<typeof viewFieldsSchema>;
 
 const attributeFieldsSchema = z.object({
@@ -86,9 +88,9 @@ const attributeFieldsSchema = z.object({
   label: z.string().optional(),
   position: z.number().int().optional(),
 });
+
 export type AttributeFields = z.infer<typeof attributeFieldsSchema>;
 
-/** Not its key: it's set once (objects.setKey, irreversible), so there's no before to restore. */
 const objectFieldsSchema = z.object({
   description: z.string().nullable().optional(),
   icon: z.string().optional(),
@@ -98,6 +100,7 @@ const objectFieldsSchema = z.object({
   labelSingular: z.string().optional(),
   position: z.number().int().optional(),
 });
+
 export type ObjectFields = z.infer<typeof objectFieldsSchema>;
 
 const deletedViewSchema = z.object({
@@ -169,12 +172,11 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     name: z.string(),
   }),
 ]);
+
 export type ActivityBody = z.infer<typeof activityBodySchema>;
 
 type ClearedKind = Extract<ActivityBody, { cleared: true }>["kind"];
 
-/** Total by type: a clearable kind left out would not compile, where it would keep its values forever. */
-// oxlint-disable-next-line sort-keys -- the order the index predicate lists the kinds in
 const CLEARED_KINDS: Record<ClearedKind, true> = {
   record_created: true,
   record_updated: true,
@@ -187,9 +189,11 @@ export const CLEARED_ACTIVITY_KINDS: readonly string[] = Object.keys(CLEARED_KIN
 
 /** Only the prune clears: a `cleared` key logged, even false, would keep the entry's values forever. */
 type Logged<T> = T extends { cleared: true } ? never : Omit<T, "cleared">;
+
 export type LoggedActivityBody = Logged<ActivityBody>;
 
 type WithoutKind<T> = T extends unknown ? Omit<T, "kind"> : never;
+
 /** As stored: every kind's kept and cleared forms. */
 export type ActivityPayload = WithoutKind<ActivityBody>;
 
@@ -218,17 +222,19 @@ const UNDO_REFUSAL_CODES = [
   "plugin_deleted",
   "forbidden",
 ] as const;
+
 export type UndoRefusalCode = (typeof UNDO_REFUSAL_CODES)[number];
 
 const undoneBySchema = z.object({ actorName: z.string(), createdAt: z.string(), id: z.string() });
+
 export type UndoneBy = z.infer<typeof undoneBySchema>;
 
-/** `undoable` promises the log and the caller's permission; a change since is found only by undoing. */
 const undoStateSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("undoable") }),
   z.object({ by: undoneBySchema, state: z.literal("undone") }),
   z.object({ code: z.enum(UNDO_REFUSAL_CODES), reason: z.string(), state: z.literal("refused") }),
 ]);
+
 export type UndoState = z.infer<typeof undoStateSchema>;
 
 export const activityEntrySchema = z.intersection(
@@ -246,6 +252,7 @@ export const activityEntrySchema = z.intersection(
   }),
   activityBodySchema,
 );
+
 export type ActivityEntry = z.infer<typeof activityEntrySchema>;
 
 const MAX_ACTIVITY_PAGE = 200;
@@ -272,12 +279,14 @@ export const listActivityInput = z.object({
   object: objectRefSchema.optional().describe("Only entries about this object"),
   recordId: recordIdSchema.optional().describe("Only entries about this record of object"),
 });
+
 export type ListActivityInput = z.infer<typeof listActivityInput>;
 
 export const activityPageSchema = z.object({
   entries: z.array(activityEntrySchema),
   nextCursor: z.string().nullable(),
 });
+
 export type ActivityPage = z.infer<typeof activityPageSchema>;
 
 /** A bulk edit logs one entry per record. */

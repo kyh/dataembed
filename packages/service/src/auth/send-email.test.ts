@@ -25,6 +25,7 @@ const warningOf = (settings: Record<string, string>, production = false) =>
 
 const bootLog = async (settings: Record<string, string>) => {
   const { EMAIL_FROM: _sender, NODE_ENV: _mode, RESEND_API_KEY: _key, ...inherited } = process.env;
+
   const { stderr } = await run(
     process.execPath,
     [
@@ -36,10 +37,10 @@ const bootLog = async (settings: Record<string, string>) => {
     ],
     { cwd: import.meta.dirname, env: { ...inherited, ...settings } },
   );
+
   return stderr;
 };
 
-/** Every line `method` logged, as one text. */
 const linesOf = (mock: { mock: { calls: { arguments: unknown[] }[] } }) =>
   mock.mock.calls.map(({ arguments: parts }) => parts.map(String).join(" ")).join("\n");
 
@@ -95,6 +96,7 @@ describe("delivering an email", () => {
     const fetched = t.mock.method(globalThis, "fetch", () =>
       Promise.resolve(new Response("{}", { status: 200 })),
     );
+
     assert.equal(await deliverEmail(MESSAGE, RESEND), "sent");
     const [url, init] = fetched.mock.calls[0]?.arguments ?? [];
     assert.equal(String(url), "https://api.resend.com/emails");
@@ -117,6 +119,7 @@ describe("delivering an email", () => {
         }),
       ),
     );
+
     const errors = t.mock.method(console, "error", () => {});
     assert.equal(await deliverEmail(MESSAGE, RESEND), "failed");
     assert.equal(fetched.mock.callCount(), 1);
@@ -133,14 +136,22 @@ describe("delivering an email", () => {
   });
 
   test("a send Resend may not have got is tried once more under the same key, so it can't go out twice", async (t) => {
-    const fetched = t.mock.method(globalThis, "fetch", () =>
-      Promise.resolve(new Response('{"id":"email_1"}', { status: 200 })),
-    );
-    fetched.mock.mockImplementationOnce(() => Promise.reject(new TypeError("fetch failed")));
+    let attempts = 0;
+
+    const fetched = t.mock.method(globalThis, "fetch", () => {
+      attempts += 1;
+
+      return attempts === 1
+        ? Promise.reject(new TypeError("fetch failed"))
+        : Promise.resolve(new Response('{"id":"email_1"}', { status: 200 }));
+    });
+
     assert.equal(await deliverEmail(MESSAGE, RESEND), "sent");
+
     const keys = fetched.mock.calls.map(({ arguments: [, init] }) =>
       new Headers(init?.headers).get("idempotency-key"),
     );
+
     assert.equal(keys.length, 2);
     assert.ok(keys[0]);
     assert.equal(keys[0], keys[1]);
@@ -158,6 +169,7 @@ describe("delivering an email", () => {
     const fetched = t.mock.method(globalThis, "fetch", () =>
       Promise.resolve(new Response("{}", { status: 200 })),
     );
+
     const warnings = t.mock.method(console, "warn", () => {});
     assert.equal(await deliverEmail(MESSAGE, { kind: "off" }), "off");
     assert.equal(fetched.mock.callCount(), 0);

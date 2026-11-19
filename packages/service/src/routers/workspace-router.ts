@@ -20,7 +20,6 @@ import { os, requireSession, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
 
 const inWorkspace = os.workspace.use(requireWorkspace);
-/** Whichever workspace they are in: an invitation is from another one. */
 const signedIn = os.workspace.use(requireSession);
 
 export const workspaceRouter = {
@@ -29,6 +28,7 @@ export const workspaceRouter = {
   ),
   create: signedIn.create.handler(async ({ context, input }) => {
     await takeRateLimit(RATE_LIMITS.workspaceCreate, context.session.user.id);
+
     return await createOwnWorkspace(context.session.user, input.name);
   }),
   declineInvitation: signedIn.declineInvitation.handler(({ context, input }) =>
@@ -49,6 +49,7 @@ export const workspaceRouter = {
   ),
   invite: inWorkspace.invite.handler(async ({ context, input }) => {
     await takeRateLimit(RATE_LIMITS.invite, context.workspace.userId);
+
     return await inviteMember(context.workspace, input);
   }),
   leave: inWorkspace.leave.handler(({ context }) => leaveWorkspace(context.workspace)),

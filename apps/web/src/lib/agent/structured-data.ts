@@ -21,7 +21,6 @@ const CONTACT_URL = absoluteUrl("/contact", siteConfig.url);
 
 const sameAs = [siteConfig.authorGithub, siteConfig.x];
 
-/** schema.org sizes are a Distance or a QuantitativeValue, never a bare number; E37 is pixels. */
 const LOGO_SIZE = {
   "@type": "QuantitativeValue",
   unitCode: "E37",
@@ -108,6 +107,7 @@ interface ProsePageInput {
 
 export const buildProsePageGraph = (page: ProsePageInput) => {
   const url = absoluteUrl(page.url, siteConfig.url);
+
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -143,9 +143,11 @@ export const buildDocBreadcrumbs = (page: DocPageInput) => {
     { name: siteConfig.name, path: "/" },
     { name: "Docs", path: DOCS_ROOT },
   ];
+
   if (page.url !== DOCS_ROOT) {
     crumbs.push({ name: page.title, path: page.url });
   }
+
   return {
     "@id": `${absoluteUrl(page.url, siteConfig.url)}#breadcrumb`,
     "@type": "BreadcrumbList",
@@ -160,6 +162,7 @@ export const buildDocBreadcrumbs = (page: DocPageInput) => {
 
 export const buildTechArticle = (page: DocPageInput) => {
   const url = absoluteUrl(page.url, siteConfig.url);
+
   return {
     "@id": `${url}#article`,
     "@type": "TechArticle",
@@ -170,7 +173,6 @@ export const buildTechArticle = (page: DocPageInput) => {
     image: absoluteUrl(page.image, siteConfig.url),
     inLanguage: "en-US",
     isPartOf: { "@id": WEBSITE_ID },
-    // An article has no `breadcrumb`; the page it is the main entity of does.
     mainEntityOfPage: {
       "@id": url,
       "@type": "WebPage",
@@ -192,5 +194,4 @@ export const buildDocPageGraph = (page: DocPageInput) =>
  * The output lands in a `<script>` body, so any `<` that could start a
  * `</script>` is escaped; `\u003c` parses back to `<`.
  */
-export const serializeJsonLd = (graph: Graph): string =>
-  JSON.stringify(graph).replaceAll("<", "\\u003c");
+export const serializeJsonLd = (graph: Graph) => JSON.stringify(graph).replaceAll("<", "\\u003c");

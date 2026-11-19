@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -14,12 +13,10 @@ import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { backendOf, waiterOn } from "../testing/row-locks";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools } from "../testing/workspace.fixture";
 import { updateAttribute } from "./attributes";
 import { getObject } from "./objects";
 
-// An enum's or a CHECK's options are the database's: relabelled and recoloured, values kept,
-// however many.
 const COUNTRIES = Array.from({ length: 250 }, (_, index) => `c${index}`);
 
 const FIXTURE = (S: string) => `
@@ -49,6 +46,7 @@ describe("select options", { skip: dbSuiteSkip }, () => {
     const { attributes } = await getObject(fixture.owner.workspace, "customers");
     const found = attributes.find((attribute) => attribute.columnName === column);
     assert.ok(found, column);
+
     return { options: found.config.options ?? [], type: found.type };
   };
 
@@ -95,11 +93,13 @@ describe("select options", { skip: dbSuiteSkip }, () => {
   test("an enum with more labels than an input may list keeps them through a config change", async () => {
     const country = await attributeOf("country");
     assert.equal(country.options.length, COUNTRIES.length);
+
     const { attribute } = await updateAttribute(fixture.owner.workspace, {
       attribute: "country",
       config: { ai: { prompt: "The country {{name}} is based in" } },
       object: "customers",
     });
+
     assert.equal(attribute.config.ai?.prompt, "The country {{name}} is based in");
     assert.deepEqual(
       attribute.config.options?.map((option) => option.value),
@@ -111,19 +111,24 @@ describe("select options", { skip: dbSuiteSkip }, () => {
     const { attributes } = await getObject(fixture.owner.workspace, "customers");
     const tags = attributes.find((field) => field.columnName === "tags");
     assert.ok(tags);
+
     const { prompting } = await db.transaction(async (tx) => {
       await tx
         .update(attributeTable)
         .set({ config: { options: [VIP] }, isHidden: true })
         .where(eq(attributeTable.id, tags.id));
+
       const prompt = updateAttribute(fixture.owner.workspace, {
         attribute: "tags",
         config: { ai: { prompt: "Tags for {{name}}" } },
         object: "customers",
       });
+
       await waiterOn(await backendOf(tx));
+
       return { prompting: prompt };
     });
+
     const { activityIds, attribute: saved } = await prompting;
     assert.deepEqual(saved.config.options, [VIP]);
     assert.equal(saved.config.ai?.prompt, "Tags for {{name}}");

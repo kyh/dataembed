@@ -117,7 +117,7 @@ pnpm build            # build all (the Mac app: tauri build --no-bundle, nothing
 pnpm verify           # typecheck · lint · format · knip · test (the gate)
 pnpm ci:local         # CI's three jobs here, on a worktree of HEAD and throwaway databases
 pnpm deploy:check     # after a push to main: waits for Vercel, then probes production
-pnpm lint             # oxlint (ultracite presets, every rule an error)
+pnpm lint             # oxlint (ultracite presets + landmines, every rule an error)
 pnpm typecheck        # tsc (apps/web generates Next's route types first: next typegen), clippy
 pnpm test             # node:test, cargo test
 pnpm format:fix       # oxfmt --write, cargo fmt

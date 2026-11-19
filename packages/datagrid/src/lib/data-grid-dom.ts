@@ -5,10 +5,6 @@ import type { DataGridFeatures } from "./data-grid-features";
 
 const SCROLLBAR_HITBOX_SIZE = 16;
 
-/**
- * Popovers/menus that belong to the grid; clicks inside them don't count as "outside". A popup
- * without one of these slots (a dialog, the action bar) carries `data-grid-popover`.
- */
 const GRID_POPOVER_SELECTOR = [
   "[data-grid-popover]",
   "[data-slot='dropdown-menu-content']",
@@ -17,54 +13,52 @@ const GRID_POPOVER_SELECTOR = [
   "[data-slot='faceted-content']",
 ].join(", ");
 
-export const getCellElement = (
-  container: HTMLElement,
-  rowId: string,
-  columnId: string,
-): HTMLElement | null =>
+export const getCellElement = (container: HTMLElement, rowId: string, columnId: string) =>
   container.querySelector<HTMLElement>(
     `[data-row-id="${CSS.escape(rowId)}"][data-column-id="${CSS.escape(columnId)}"]`,
   );
 
 /** The element that should receive focus for a cell: the cell wrapper, or a utility cell's control. */
-export const getCellFocusTarget = (cellElement: HTMLElement): HTMLElement => {
+export const getCellFocusTarget = (cellElement: HTMLElement) => {
   if (cellElement.dataset.slot === "data-grid-cell-wrapper") {
     return cellElement;
   }
+
   return (
     cellElement.querySelector<HTMLElement>('button, a[href], [role="checkbox"]') ?? cellElement
   );
 };
 
-export const getIsInPopover = (element: Element | null): boolean =>
+export const getIsInPopover = (element: Element | null) =>
   element ? element.closest(GRID_POPOVER_SELECTOR) !== null : false;
 
-const getIsPointOnScrollbar = (
-  container: HTMLElement | null,
-  clientX: number,
-  clientY: number,
-): boolean => {
+const getIsPointOnScrollbar = (container: HTMLElement | null, clientX: number, clientY: number) => {
   if (!container) {
     return false;
   }
+
   const rect = container.getBoundingClientRect();
 
   if (container.scrollHeight > container.clientHeight) {
     const edgeDistance = rect.right - clientX;
+
     if (edgeDistance >= 0 && edgeDistance <= SCROLLBAR_HITBOX_SIZE) {
       return true;
     }
   }
+
   if (container.scrollWidth > container.clientWidth) {
     const edgeDistance = rect.bottom - clientY;
+
     if (edgeDistance >= 0 && edgeDistance <= SCROLLBAR_HITBOX_SIZE) {
       return true;
     }
   }
+
   return false;
 };
 
-export const getIsEventOnScrollbar = (event: React.MouseEvent<HTMLElement>): boolean =>
+export const getIsEventOnScrollbar = (event: React.MouseEvent<HTMLElement>) =>
   getIsPointOnScrollbar(
     event.currentTarget.closest<HTMLElement>('[data-slot="data-grid"]'),
     event.clientX,
@@ -84,8 +78,9 @@ export const scrollCellIntoView = <TData extends RowData>({
   table,
   targetCell,
   viewportOffset,
-}: ScrollCellIntoViewParams<TData>): void => {
+}: ScrollCellIntoViewParams<TData>) => {
   const { columnId } = targetCell.dataset;
+
   if (columnId && table.getColumn(columnId)?.getIsPinned()) {
     return;
   }
@@ -118,19 +113,22 @@ export const getColumnFitSize = ({
   maxSize,
   minSize,
   wrapperContentSize = 0,
-}: ColumnFitSizeParams): number | null => {
+}: ColumnFitSizeParams) => {
   const cellElements = gridElement.querySelectorAll<HTMLElement>(
     `:is([data-slot="data-grid-header-cell"], [data-slot="data-grid-cell"])[data-column-id="${CSS.escape(columnId)}"]`,
   );
+
   if (cellElements.length === 0) {
     return null;
   }
 
   let cellChromeSize = 0;
+
   for (const cellElement of cellElements) {
     const wrapperElement = cellElement.querySelector<HTMLElement>(
       '[data-slot="data-grid-cell-wrapper"]',
     );
+
     if (wrapperElement) {
       cellChromeSize = cellElement.getBoundingClientRect().width - wrapperElement.clientWidth;
       break;
@@ -153,9 +151,11 @@ export const getColumnFitSize = ({
 
   for (const cellElement of cellElements) {
     const clone = cellElement.cloneNode(true);
+
     if (!(clone instanceof HTMLElement)) {
       continue;
     }
+
     clone.removeAttribute("id");
     Object.assign(clone.style, {
       maxWidth: "none",
@@ -163,25 +163,29 @@ export const getColumnFitSize = ({
       position: "static",
       width: "max-content",
     });
+
     for (const element of clone.querySelectorAll<HTMLElement>("*")) {
       element.style.whiteSpace = "nowrap";
       element.style.flexWrap = "nowrap";
       element.style.webkitLineClamp = "unset";
     }
+
     measurer.append(clone);
   }
 
   gridElement.append(measurer);
   let contentSize = wrapperContentSize > 0 ? wrapperContentSize + cellChromeSize : 0;
+
   for (const clone of measurer.children) {
     contentSize = Math.max(contentSize, clone.getBoundingClientRect().width);
   }
+
   measurer.remove();
 
   return Math.min(maxSize, Math.max(minSize, Math.ceil(contentSize)));
 };
 
-const execInsertText = (text: string): boolean => document.execCommand("insertText", false, text);
+const execInsertText = (text: string) => document.execCommand("insertText", false, text);
 
 const dispatchInsertTextInput = (element: HTMLElement, text: string) => {
   element.dispatchEvent(
@@ -196,21 +200,23 @@ const dispatchInsertTextInput = (element: HTMLElement, text: string) => {
 export const insertTextAtSelection = (
   element: HTMLInputElement | HTMLTextAreaElement,
   text: string,
-): void => {
+) => {
   const start = element.selectionStart ?? element.value.length;
   const end = element.selectionEnd ?? start;
   element.focus();
   element.setSelectionRange(start, end);
 
   const valueBeforeInsert = element.value;
+
   if (execInsertText(text) && element.value !== valueBeforeInsert) {
     return;
   }
+
   element.setRangeText(text, start, end, "end");
   dispatchInsertTextInput(element, text);
 };
 
-export const moveCaretToEnd = (element: HTMLElement): void => {
+export const moveCaretToEnd = (element: HTMLElement) => {
   const selection = window.getSelection();
   const range = document.createRange();
   range.selectNodeContents(element);
@@ -224,7 +230,7 @@ export const moveCaretToEnd = (element: HTMLElement): void => {
  * Replaces a contentEditable element's text (used when typing starts editing a cell), through
  * the editing pipeline like `insertTextAtSelection`.
  */
-export const replaceEditableText = (element: HTMLElement, text: string): void => {
+export const replaceEditableText = (element: HTMLElement, text: string) => {
   element.focus();
   const selection = window.getSelection();
   const range = document.createRange();
@@ -233,9 +239,11 @@ export const replaceEditableText = (element: HTMLElement, text: string): void =>
   selection?.addRange(range);
 
   const textBeforeInsert = element.textContent;
+
   if (execInsertText(text) && element.textContent !== textBeforeInsert) {
     return;
   }
+
   element.textContent = text;
   moveCaretToEnd(element);
   dispatchInsertTextInput(element, text);

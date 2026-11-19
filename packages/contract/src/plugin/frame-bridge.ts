@@ -1,9 +1,3 @@
-// A frame's HTML is trusted code, not contained data: no sandbox flag or CSP directive stops a
-// document navigating itself, so whatever its calls answer can leave in a URL. Hence the host
-// narrows what it answers (`panelCallVerdict`), runs writes only while the viewer uses the panel,
-// confirms destructive ones, and tears a frame down once it navigates. The bridge's port is born in
-// the document the host wrote, before any author code runs, and comes with the nonce the host wrote
-// there: a page the frame navigates to, or one a browser restores into its iframe, never holds it.
 import { z } from "zod";
 
 import type { Access, Scope } from "../access";
@@ -33,11 +27,11 @@ export const frameBodySchema = z.strictObject({
     .describe("The frame's HTML, scripts and styles inline; window.dataembed reaches the app"),
   kind: z.literal("frame"),
 });
+
 export type FrameBody = z.infer<typeof frameBodySchema>;
 
 export const FRAME_SANDBOX = "allow-scripts";
 
-// base-uri and form-action don't fall back to default-src.
 export const FRAME_CSP = [
   "default-src 'none'",
   "script-src 'unsafe-inline'",
@@ -63,9 +57,11 @@ const navigateTargetSchema = z.union([
   z.strictObject({ object: objectRefSchema, recordId: recordIdSchema }),
   z.strictObject({ object: objectRefSchema, view: z.string().min(1).max(100).optional() }),
 ]);
+
 export type FrameNavigateTarget = z.infer<typeof navigateTargetSchema>;
 
 const toastToneSchema = z.enum(["info", "success", "error"]);
+
 export type FrameToastTone = z.infer<typeof toastToneSchema>;
 
 export const frameMessageSchema = z.discriminatedUnion("type", [
@@ -88,6 +84,7 @@ export const frameMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("toast"),
   }),
 ]);
+
 export type FrameMessage = z.infer<typeof frameMessageSchema>;
 
 const callErrorSchema = z.strictObject({
@@ -123,10 +120,9 @@ export const hostMessageSchema = z.discriminatedUnion("type", [
   ]),
   z.strictObject({ type: z.literal("invalidate") }),
 ]);
+
 export type HostMessage = z.infer<typeof hostMessageSchema>;
 
-// A string, not a function's toString: bundlers rewrite functions (helpers, renamed bindings) into
-// code the frame doesn't have.
 const frameBootstrap = (nonce: string) => `(() => {
   "use strict";
   const { port1: port, port2 } = new MessageChannel();
@@ -218,12 +214,8 @@ export type FrameCallVerdict =
   | { allowed: true; destructive: boolean; kind: Access["kind"]; path: ProcedurePath }
   | { allowed: false; reason: string };
 
-const refused = (reason: string): FrameCallVerdict => ({ allowed: false, reason });
+const refused = (reason: string) => ({ allowed: false, reason }) satisfies FrameCallVerdict;
 
-/**
- * A panel never changes plugins: a frame shared with everyone could otherwise give each viewer a
- * plugin of its own, with calls no admin saw it declare.
- */
 const changesPlugins = (access: FrameCallAccess) =>
   access.invalidates?.includes("plugins") === true;
 
@@ -231,35 +223,47 @@ const changesPlugins = (access: FrameCallAccess) =>
  * A frame does what an agent can and nothing more, and a panel any member may see holds no admin's
  * reach and no other host's. Checked when a plugin is saved and on every call.
  */
-export const panelCallVerdict = (name: string, accessAt: PanelAccessAt): FrameCallVerdict => {
+export const panelCallVerdict = (name: string, accessAt: PanelAccessAt) => {
   const path = procedurePathOf(name);
   const access = accessAt(path);
+
   if (access === undefined) {
     return refused(`${name} isn't a procedure`);
   }
+
   if (access.callers !== "agents") {
     return refused(`${name} is for people only, in the app`);
   }
+
   if (access.irreversible) {
     return refused(`${name} can't be undone, so a panel may not call it`);
   }
+
   if (access.scope === "admin") {
     return refused(`${name} is for owners and admins, so a panel may not call it`);
   }
+
   if (access.openWorld) {
     return refused(`${name} reaches outside the workspace, so a panel may not call it`);
   }
+
   if (changesPlugins(access)) {
     return refused(`${name} changes plugins, so a panel may not call it`);
   }
-  return { allowed: true, destructive: access.destructive === true, kind: access.kind, path };
+
+  return {
+    allowed: true,
+    destructive: access.destructive === true,
+    kind: access.kind,
+    path,
+  } satisfies FrameCallVerdict;
 };
 
 export const frameCallAllowed = (
   name: string,
   declared: readonly string[],
   accessAt: PanelAccessAt,
-): FrameCallVerdict =>
+) =>
   declared.includes(name)
     ? panelCallVerdict(name, accessAt)
     : refused(`${name} isn't among the calls this panel declares`);

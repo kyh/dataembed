@@ -53,6 +53,7 @@ describe("graphs", () => {
       title: "About",
       url: "/about",
     })["@graph"];
+
     assert.equal(page?.["@type"], "AboutPage");
     assert.equal(page?.url, "https://www.dataembed.com/about");
   });
@@ -93,6 +94,7 @@ describe("docs pages", () => {
       title: "Introduction",
       url: "/docs",
     });
+
     assert.equal(crumbs.itemListElement.length, 2);
   });
 });
@@ -103,6 +105,7 @@ describe("serializeJsonLd", () => {
       "@context": "https://schema.org",
       "@graph": [{ "@type": "Thing", name: "</script><script>" }],
     } as const;
+
     const serialized = serializeJsonLd(graph);
     assert.ok(!serialized.includes("<"));
     assert.deepEqual(JSON.parse(serialized), graph);

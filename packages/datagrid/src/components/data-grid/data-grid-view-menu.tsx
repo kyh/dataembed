@@ -45,6 +45,7 @@ export const DataGridViewMenu = <TData extends RowData>({
               <FacetedGroup>
                 {columns.map((column) => {
                   const label = getColumnLabel(column);
+
                   return (
                     <FacetedItem
                       key={column.id}

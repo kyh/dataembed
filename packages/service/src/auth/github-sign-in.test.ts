@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/github-env";
 
 import assert from "node:assert/strict";
@@ -12,13 +11,14 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import type { GitHubPerson } from "../testing/github";
 import { newGitHubPerson, signInWithGitHub } from "../testing/github";
 import { cookieOf, removePeople, sessionOf } from "../testing/people";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools } from "../testing/workspace.fixture";
 import { getAuth } from "./auth";
 
 const continueWithGitHub = async (t: TestContext, person: GitHubPerson, token: string) => {
   const back = await signInWithGitHub(t, person, token);
   assert.equal(back.status, 302);
   assert.equal(back.headers.get("location"), "/workspaces");
+
   return { headers: cookieOf(back) };
 };
 
@@ -45,10 +45,12 @@ describe("signing in with GitHub", { skip: dbSuiteSkip }, () => {
     const stored = await githubAccountOf(user.id);
     assert.ok(stored?.accessToken);
     assert.ok(!stored.accessToken.includes("gho_"), "the token is stored as it was issued");
+
     const read = await getAuth().api.getAccessToken({
       body: { accountId: stored.id },
       headers: firstVisit.headers,
     });
+
     assert.equal(read.accessToken, firstToken);
 
     t.mock.restoreAll();

@@ -1,5 +1,3 @@
-// The provider serves the path-appended authorization server metadata under `/api/auth` itself;
-// this serves the path-inserted form and the protected resource metadata.
 import { oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
 import { oauthProviderResourceClient } from "@better-auth/oauth-provider/resource-client";
 
@@ -7,7 +5,6 @@ import { APP_URL } from "../auth/app-url";
 import { getAuth } from "../auth/auth";
 import { MCP_RESOURCE, OAUTH_ISSUER, OAUTH_SCOPES } from "./oauth-auth";
 
-/** Public and cacheable: every client reads them before it has a credential. */
 const DISCOVERY_HEADERS = {
   "access-control-allow-origin": "*",
   "cache-control": "public, max-age=3600",

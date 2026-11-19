@@ -16,38 +16,40 @@ const rowOf = ({
   creator?: Partial<KeyRow["creator"]>;
   issuer?: Partial<KeyRow["issuer"]>;
   key?: Partial<KeyRow["key"]>;
-} = {}): KeyRow => ({
-  creator: {
-    name: "Ada",
-    role: "member",
-    userId: "ada",
-    ...creator,
-  },
-  issuer: {
-    createdBy: "ada",
-    creatorMemberId: "ada-member",
-    issuedByConsentId: null,
-    issuedByKeyId: null,
-    issuedByName: null,
-    keyId: "key",
-    organizationId: "workspace",
-    revokedAt: null,
-    scope: "write",
-    ...issuer,
-  },
-  key: {
-    createdAt: YESTERDAY,
-    expiresAt: null,
-    id: "key",
-    lastRequest: null,
-    name: "Script",
-    start: "de_abcd",
-    ...key,
-  },
-});
+} = {}) =>
+  ({
+    creator: {
+      name: "Ada",
+      role: "member",
+      userId: "ada",
+      ...creator,
+    },
+    issuer: {
+      createdBy: "ada",
+      creatorMemberId: "ada-member",
+      issuedByConsentId: null,
+      issuedByKeyId: null,
+      issuedByName: null,
+      keyId: "key",
+      organizationId: "workspace",
+      revokedAt: null,
+      scope: "write",
+      ...issuer,
+    },
+    key: {
+      createdAt: YESTERDAY,
+      expiresAt: null,
+      id: "key",
+      lastRequest: null,
+      name: "Script",
+      start: "de_abcd",
+      ...key,
+    },
+  }) satisfies KeyRow;
 
 const statusOf = (row: KeyRow) => {
   const state = keyStateOf(row, NOW);
+
   return state.status === "dead" ? `${state.status}/${state.reason}` : state.status;
 };
 

@@ -8,21 +8,14 @@ import { isProtectedPath } from "@/auth/protected-routes";
 import { negotiateMediaType, notAcceptableBody, withVaryAccept } from "@/lib/agent/accept";
 import { hasMarkdownVersion } from "@/lib/agent/prose-paths";
 
-/**
- * Optimistic auth: no session cookie at all on a protected page is a 307 to login; the page's own
- * requireUser is the real gate. Markdown negotiation (https://acceptmarkdown.com/recipes/nextjs)
- * happens here because Server Components render HTML unconditionally.
- */
-
 const MARKDOWN_ROUTE_PREFIX = "/api/markdown";
 
-/** Next's RSC vary tokens must survive, not be replaced. */
-const applyVary = (response: NextResponse): NextResponse => {
+const applyVary = (response: NextResponse) => {
   response.headers.set("Vary", withVaryAccept(response.headers.get("Vary")));
+
   return response;
 };
 
-/** Mirrors the markdown matcher's `has`. */
 const namesMarkdown = (accept: string | null) =>
   accept?.toLowerCase().includes("markdown") ?? false;
 
@@ -35,10 +28,10 @@ export const proxy = (request: NextRequest) => {
   if (chosen === "text/markdown") {
     const url = request.nextUrl.clone();
     url.pathname = `${MARKDOWN_ROUTE_PREFIX}${pathname === "/" ? "" : pathname}`;
+
     return applyVary(NextResponse.rewrite(url));
   }
 
-  // Accepts nothing we produce: the one case RFC 9110 wants a 406 for.
   if (chosen === null) {
     return new Response(notAcceptableBody(accept), {
       headers: {

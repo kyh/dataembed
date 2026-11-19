@@ -44,9 +44,11 @@ export const JustMeChip = ({
 /** Hidden while editing. */
 export const CustomizedChip = () => {
   const { layout, mode, resetMine, saveForEveryone, saving, sharing } = useLayoutEditorContext();
+
   if (mode.kind !== "viewing" || !layout.layers.me.customized) {
     return null;
   }
+
   return (
     <JustMeChip
       onReset={resetMine}

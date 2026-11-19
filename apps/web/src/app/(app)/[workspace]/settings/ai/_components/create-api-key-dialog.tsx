@@ -51,7 +51,6 @@ const NO_KEY: ApiKeyDraft = { expiry: "Never", name: "", scope: DEFAULT_KEY_SCOP
 
 const keyName = contractRule(createApiKeyInput.shape.name, "Enter a name.");
 
-/** The token, shown once, with the Claude Code command already filled in. */
 const CreatedKey = ({ origin, token }: { origin: string; token: string }) => (
   <div className="flex min-w-0 flex-col gap-4">
     <p className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
@@ -79,8 +78,8 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
   const workspace = useWorkspaceSlug();
   const role = useWorkspaceRole();
   const offered = SCOPE_INFOS.filter((info) => scopeReaches(roleCeiling(role), info.id));
-  // The dialog shows a failure next to its button.
   const create = useMutation(orpc.apiKeys.create.mutationOptions({ meta: { errorToast: false } }));
+
   const form = useAppForm({
     defaultValues: NO_KEY,
     onSubmit: ({ value }) => {
@@ -100,7 +99,6 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
       formClassName="flex min-h-0 flex-col"
       open={open}
       onOpenChange={onOpenChange}
-      // Its token is shown only in the answer: closing while the key is being made would lose it.
       busy={create.isPending}
       onClose={() => {
         form.reset();

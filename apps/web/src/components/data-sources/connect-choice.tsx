@@ -20,29 +20,24 @@ import { appRegistry } from "@/plugins/registry";
 
 import { ConnectSourceDialog } from "./connect-source-dialog";
 
-/** Its settings page when no object is listed (no tables, or unreadable ones). */
 const sourceHref = (workspace: string, objects: readonly CrmObject[], source: DataSource) => {
   const first = objects.find((object) => object.dataSourceId === source.id && isListed(object));
+
   return first ? objectHref(workspace, first.slug) : dataSourceSettingsHref(workspace, source.id);
 };
 
-/**
- * For a write that made the source, once it has refreshed its reads (its `onSettled`): a cached
- * list is current then, and an unobserved one, left stale, is read again.
- */
 const useOpenConnectedSource = () => {
   const workspace = useWorkspaceSlug();
   const router = useRouter();
   const queryClient = useQueryClient();
+
   return async (source: DataSource) => {
-    let objects: CrmObject[] = [];
-    try {
-      ({ objects } = await queryClient.fetchQuery(
-        orpc.objects.list.queryOptions({ input: { workspace } }),
-      ));
-    } catch {
-      // Its page in settings says what there is.
-    }
+    const listed = await queryClient
+      .fetchQuery(orpc.objects.list.queryOptions({ input: { workspace } }))
+      .catch(() => null);
+
+    const objects: CrmObject[] = listed?.objects ?? [];
+
     router.push(sourceHref(workspace, objects, source));
   };
 };
@@ -74,13 +69,13 @@ export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Butto
   const workspace = useWorkspaceSlug();
   const mayUse = useMayCall(["dataSources", "createSample"]);
   const open = useOpenConnectedSource();
-  // `onSettled` runs after the cache's refresh and before the mutation settles, so it reads the
-  // refreshed list and stays pending until the sample's first object is open.
+
   const create = useMutation(
     orpc.dataSources.createSample.mutationOptions({
       onSettled: (created) => (created ? open(created.dataSource) : undefined),
     }),
   );
+
   return (
     <Button
       variant="outline"

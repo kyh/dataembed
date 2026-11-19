@@ -1,4 +1,3 @@
-// The copilot calls procedures on the server, so the page hears of its writes only through this.
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { AgentCall } from "@repo/contract/agent-catalog";
@@ -17,8 +16,10 @@ export const applyAgentCalls = async (
 ) => {
   if (calls.some(({ failed, path }) => !failed && leavesWorkspace(path))) {
     leave();
+
     return;
   }
+
   await invalidateReads(queryClient, [
     ...new Set(calls.flatMap(({ path }) => invalidationsOf(path))),
   ]);

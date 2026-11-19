@@ -17,7 +17,6 @@ import { Wrapper } from "./wrapper";
 
 const INLINE_LINK = "text-foreground hover:text-muted-foreground underline duration-200";
 
-/** The waitlist while sign-up is invite-only, else sign-up. */
 const HeroCta = () =>
   SIGN_UP_GATE.kind === "invite-only" ? (
     <div className="mt-8 flex max-w-md flex-col gap-3">
@@ -45,7 +44,6 @@ const HeroCta = () =>
     </div>
   );
 
-// The invite-only CTA's height (the form, then two lines of text): every Vercel deployment's.
 const CTA_SHELL = <div className="mt-8 min-h-22" />;
 
 const RecordStill = () => (

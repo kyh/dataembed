@@ -15,18 +15,16 @@ const connectedAppSchema = z.object({
   lastUsedAt: z.string().nullable(),
   personEmail: z.string(),
   personName: z.string(),
-  /** Null when its stored scopes name no level: it can't act. */
   scope: scopeSchema.nullable(),
-  /** Null for an app that registered itself: its name is only its own claim ("Unverified app"). */
   verifiedDomain: z.string().nullable(),
 });
+
 export type ConnectedApp = z.infer<typeof connectedAppSchema>;
 
 export const connectedAppsSchema = z.object({
   /** Newest first: the acting person's own grants, or (with the admin scope) everyone's. */
   apps: z.array(connectedAppSchema),
 });
-export type ConnectedApps = z.infer<typeof connectedAppsSchema>;
 
 export const connectedAppRefInput = z.object({
   app: z

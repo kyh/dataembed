@@ -18,6 +18,7 @@ const Empty = () => <span className="text-muted-foreground/60">Empty</span>;
 export const FieldInput = (props: FieldInputProps) => {
   const { attribute, context, onCommit, recordId, value } = props;
   const binding = appRegistry.fieldType(attribute.type)?.binding;
+
   if (attribute.writable.update && binding?.Editor) {
     return createElement(binding.Editor, {
       attribute,
@@ -27,6 +28,7 @@ export const FieldInput = (props: FieldInputProps) => {
       value: value ?? null,
     });
   }
+
   if (binding?.Cell) {
     return (
       <div className="flex min-h-8 items-center px-2 text-sm">
@@ -34,6 +36,7 @@ export const FieldInput = (props: FieldInputProps) => {
       </div>
     );
   }
+
   return (
     <div className="flex min-h-8 items-start gap-1.5 px-2 py-1.5 text-sm" title="Read-only">
       <span className="min-w-0 flex-1">

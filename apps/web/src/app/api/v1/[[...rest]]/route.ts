@@ -13,9 +13,6 @@ import {
 } from "@/orpc/http";
 import { OPENAPI_PREFIX } from "@/orpc/openapi-spec";
 
-// The same router and posture as `/api/orpc`, spoken as plain JSON for callers
-// that aren't the web app: no CORS headers, the origin guard in front, and each API key held to
-// its request limit.
 const handler = new OpenAPIHandler(appRouter, {
   clientInterceptors: [onError(reportUnexpectedError)],
   errorStatusMap: ERROR_STATUS_MAP,
@@ -28,6 +25,7 @@ const handleRequest = async (req: NextRequest) => {
   }
 
   const context = await createORPCContext({ headers: req.headers });
+
   if (
     context.principal.kind === "api_key" &&
     !(await countCredentialRequest(context.principal.key.id))

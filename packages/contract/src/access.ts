@@ -1,7 +1,3 @@
-/**
- * Read < write < admin. A principal holds its credential's scope capped by the acted-for person's
- * role now (`roleCeiling`); people signed in and the copilot hold the ceiling itself.
- */
 import { defineMeta } from "@orpc/contract";
 import { z } from "zod";
 
@@ -10,20 +6,20 @@ import type { MemberRole } from "./workspace/workspace-schema";
 export const SCOPES = ["read", "write", "admin"] as const;
 
 export const scopeSchema = z.enum(SCOPES);
+
 export type Scope = z.infer<typeof scopeSchema>;
 
 const SCOPE_RANK: Record<Scope, number> = { admin: 2, read: 0, write: 1 };
 
 export const scopeReaches = (held: Scope, needed: Scope) => SCOPE_RANK[held] >= SCOPE_RANK[needed];
 
-export const lowerScope = (a: Scope, b: Scope): Scope => (scopeReaches(a, b) ? b : a);
+export const lowerScope = (a: Scope, b: Scope) => (scopeReaches(a, b) ? b : a);
 
 /** Stored grants list every level up to theirs, so the last one known is the grant. */
-export const highestScope = (granted: readonly string[]): Scope | null =>
+export const highestScope = (granted: readonly string[]) =>
   SCOPES.findLast((scope) => granted.includes(scope)) ?? null;
 
-export const scopesUpTo = (scope: Scope): Scope[] =>
-  SCOPES.filter((known) => scopeReaches(scope, known));
+export const scopesUpTo = (scope: Scope) => SCOPES.filter((known) => scopeReaches(scope, known));
 
 export const ROLE_RANK: Record<MemberRole, number> = { admin: 1, member: 0, owner: 2 };
 
@@ -31,8 +27,8 @@ export const roleReaches = (role: MemberRole, needed: MemberRole) =>
   ROLE_RANK[role] >= ROLE_RANK[needed];
 
 /** `null` is plugin and system work, which acts for nobody: it gets what any member gets. */
-export const roleCeiling = (role: MemberRole | null): Scope =>
-  role !== null && roleReaches(role, "admin") ? "admin" : "write";
+export const roleCeiling = (role: MemberRole | null) =>
+  (role !== null && roleReaches(role, "admin") ? "admin" : "write") satisfies Scope;
 
 export interface ScopeInfo {
   description: string;
@@ -58,7 +54,7 @@ const SCOPE_INFO: Record<Scope, Omit<ScopeInfo, "id">> = {
   },
 };
 
-export const scopeInfo = (scope: Scope): ScopeInfo => ({ id: scope, ...SCOPE_INFO[scope] });
+export const scopeInfo = (scope: Scope) => ({ id: scope, ...SCOPE_INFO[scope] });
 
 export const SCOPE_INFOS: readonly ScopeInfo[] = SCOPES.map(scopeInfo);
 
@@ -145,14 +141,18 @@ export type RoleRefusal = "admins" | "owners";
  * The role half of the server's access check, shared so a page offers a control only to those
  * whose call it would take.
  */
-export const roleRefusal = (access: Access, role: MemberRole | null): RoleRefusal | null => {
+export const roleRefusal = (access: Access, role: MemberRole | null) => {
   if (access.callers !== "agents") {
     return null;
   }
+
   if (access.ownerOnly === true && role !== "owner") {
-    return "owners";
+    return "owners" satisfies RoleRefusal | null;
   }
-  return scopeReaches(roleCeiling(role), access.scope) ? null : "admins";
+
+  return (
+    scopeReaches(roleCeiling(role), access.scope) ? null : "admins"
+  ) satisfies RoleRefusal | null;
 };
 
 /** `getAccess` is undefined for a procedure that declares none, which the middleware refuses. */

@@ -1,7 +1,6 @@
-// The run approves held calls in the app; the agent that asked reads the answer (`approvals_get`).
 import assert from "node:assert/strict";
 
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
 
@@ -26,6 +25,7 @@ export const callHeld = async (agent: Agent, name: string, args: JsonObject = {}
   const outcome = await agent.call(name, args);
   const approval = outcome.isError ? outcome.approval : null;
   assert.ok(approval, `${agent.label} ${name} should wait for approval: ${outcome.text}`);
+
   return approval;
 };
 
@@ -45,6 +45,7 @@ export const approve = async (
     approval,
     workspace: approver.workspace,
   });
+
   return run.state === "failed" ? run.error : null;
 };
 
@@ -52,9 +53,11 @@ export const approve = async (
 export const revokeAllowances = async ({ person, workspace }: Approver) => {
   const client = api(person);
   const { allowances } = await client.approvals.allowances({ workspace });
+
   for (const { id } of allowances) {
     await client.approvals.revokeAllowance({ allowance: id, workspace });
   }
+
   return allowances.map(({ procedure }) => procedure);
 };
 
@@ -63,11 +66,12 @@ export const callApproved = async (
   agent: Agent,
   name: string,
   args: JsonObject = {},
-): Promise<JsonValue> => {
+) => {
   const approval = await callHeld(agent, name, args);
   const error = await approve(approver, approval);
   assert.equal(error, null, `${agent.label} ${name}, approved, failed: ${error}`);
   const answer = answeredOf.parse(await callOk(agent, "approvals_get", { approval }));
+
   return answer.approval.run.result ?? null;
 };
 
@@ -80,5 +84,6 @@ export const callApprovedFails = async (
 ) => {
   const error = await approve(approver, await callHeld(agent, name, args));
   assert.match(error ?? "", pattern, `${agent.label} ${name}, approved`);
+
   return error;
 };

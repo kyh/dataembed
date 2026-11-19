@@ -23,7 +23,7 @@ import type { DataGridFeatures } from "../lib/data-grid-features";
 import { getIsSameCell } from "../lib/data-grid-layout";
 import type { CellPosition, DataGridNotice } from "../lib/data-grid-types";
 import { getViewHandlers, getViewState } from "../lib/view-layout";
-import type { GridView, ViewColumnIds, ViewHandlers, ViewState } from "../lib/view-layout";
+import type { GridView, ViewHandlers, ViewState } from "../lib/view-layout";
 import type { DataGridController, PendingFocus, RevealCellOptions } from "./data-grid-controller";
 import { useDataGridFocus } from "./use-data-grid-focus";
 import { useDataGridKeyboard } from "./use-data-grid-keyboard";
@@ -37,7 +37,6 @@ const VIEWPORT_OFFSET = 1;
 const MIN_COLUMN_SIZE = 60;
 const MAX_COLUMN_SIZE = 800;
 
-/** The state slices whose changes re-render the grid shell (everything else is per row/cell). */
 const selectGridLayoutState = (state: TableState<DataGridFeatures>) => ({
   columnOrder: state.columnOrder,
   columnPinning: state.columnPinning,
@@ -129,15 +128,17 @@ const showNoticeToast = ({ message, variant }: DataGridNotice) => {
   }
 };
 
-/** A view lists the data columns; the utility columns before the first one stay put. */
 const getViewColumnIds = <TData extends RowData>(
   columns: readonly ColumnDef<DataGridFeatures, TData>[],
-): ViewColumnIds => {
+) => {
   const isData = (column: ColumnDef<DataGridFeatures, TData>) =>
     column.enableCellSelection !== false;
+
   const idsOf = (defs: readonly ColumnDef<DataGridFeatures, TData>[]) =>
     defs.flatMap((column) => (column.id === undefined ? [] : [column.id]));
+
   const firstData = columns.findIndex(isData);
+
   return {
     attributeIds: idsOf(columns.filter(isData)),
     leadingColumnIds: idsOf(firstData === -1 ? columns : columns.slice(0, firstData)),
@@ -156,7 +157,7 @@ export const useDataGrid = <TData extends RowData>({
   state,
   view,
   ...props
-}: UseDataGridProps<TData>): UseDataGridReturn<TData> => {
+}: UseDataGridProps<TData>) => {
   const dataGridRef = React.useRef<HTMLDivElement>(null);
   const headerRef = React.useRef<HTMLDivElement>(null);
   const footerRef = React.useRef<HTMLDivElement>(null);
@@ -169,6 +170,7 @@ export const useDataGrid = <TData extends RowData>({
     if (!tableRef.current) {
       throw new Error("useDataGrid: the table was read before the grid's first commit");
     }
+
     return tableRef.current;
   }, []);
 
@@ -177,23 +179,29 @@ export const useDataGrid = <TData extends RowData>({
       const table = getTable();
       const container = dataGridRef.current;
       const rowIndex = getRowIndexById(table, cell.rowId);
+
       if (!container || rowIndex === -1) {
         return false;
       }
+
       if (shouldScroll) {
         rowVirtualizerRef.current?.scrollToIndex(rowIndex, { align: "auto" });
       }
+
       const cellElement = getCellElement(container, cell.rowId, cell.columnId);
+
       if (!cellElement) {
-        // The column may be virtualized away; scroll it into the window and retry on mount.
         const centerIndex = table
           .getCenterVisibleLeafColumns()
           .findIndex((column) => column.id === cell.columnId);
+
         if (shouldScroll && centerIndex !== -1) {
           columnVirtualizerRef.current?.scrollToIndex(centerIndex, { align: "auto" });
         }
+
         return false;
       }
+
       if (shouldScroll) {
         scrollCellIntoView({
           container,
@@ -202,9 +210,11 @@ export const useDataGrid = <TData extends RowData>({
           viewportOffset: VIEWPORT_OFFSET,
         });
       }
+
       if (shouldFocus) {
         getCellFocusTarget(cellElement).focus({ preventScroll: true });
       }
+
       return true;
     },
     [getTable],
@@ -214,11 +224,13 @@ export const useDataGrid = <TData extends RowData>({
     (cell: CellPosition, shouldScroll = true) => {
       if (revealCell(cell, { shouldFocus: true, shouldScroll })) {
         pendingFocusRef.current = null;
+
         return;
       }
-      // Keeps keyboard handling on the grid until the cell mounts.
+
       pendingFocusRef.current = { cell, shouldScroll };
       const container = dataGridRef.current;
+
       if (container && document.activeElement !== container) {
         container.focus({ preventScroll: true });
       }
@@ -226,19 +238,20 @@ export const useDataGrid = <TData extends RowData>({
     [revealCell],
   );
 
-  // Finishes a focus request whose cell wasn't rendered yet (virtualized): the viewport runs it
-  // after every render, once the cell may have mounted. A request focus has moved on from (or
-  // left the grid) is dropped.
   const completePendingFocus = React.useCallback(() => {
     const pending = pendingFocusRef.current;
+
     if (!pending) {
       return;
     }
+
     const table = getTable();
+
     const isStale =
       !getIsSameCell(table.getSelection().focus, pending.cell) ||
       Boolean(table.getEditSession()) ||
       !dataGridRef.current?.contains(document.activeElement);
+
     if (
       isStale ||
       revealCell(pending.cell, { shouldFocus: true, shouldScroll: pending.shouldScroll })
@@ -259,10 +272,11 @@ export const useDataGrid = <TData extends RowData>({
     () => ({
       blurCell: () => {
         const table = getTable();
+
         if (table.getEditSession() && document.activeElement instanceof HTMLElement) {
           document.activeElement.blur();
         }
-        // Commits an edit still open (the selection guard); checked rows stay.
+
         table.select({ cell: null, type: "focus" });
       },
       dataGridRef,
@@ -275,6 +289,7 @@ export const useDataGrid = <TData extends RowData>({
       rowVirtualizerRef,
       skipDataGridTabStop: () => {
         const container = dataGridRef.current;
+
         if (container) {
           container.tabIndex = -1;
           requestAnimationFrame(() => {
@@ -300,7 +315,7 @@ export const useDataGrid = <TData extends RowData>({
   const viewColumns = view?.columns;
   const viewRowHeight = view?.rowHeight;
   const viewSorts = view?.sorts;
-  // Keyed on the view's parts: a slice whose identity changes every render re-renders the grid.
+
   const viewState = React.useMemo(
     () =>
       viewColumns && viewRowHeight && viewSorts
@@ -311,7 +326,7 @@ export const useDataGrid = <TData extends RowData>({
         : null,
     [viewColumnIds, viewColumns, viewRowHeight, viewSorts],
   );
-  // Only with a view: an `on*Change` left undefined would replace the grid's own state updater.
+
   const viewHandlers =
     viewState && onViewChange ? getViewHandlers(onViewChange, viewColumnIds) : null;
 
@@ -337,14 +352,10 @@ export const useDataGrid = <TData extends RowData>({
     tableRef.current = table;
   });
 
-  // An edit whose record or field is gone ends unsaved, and focus on a column no longer shown
-  // drops (an edit there ends saved, through the selection guard), or the grid's keys would wait
-  // on a cell that no longer renders. A hide can come from the consumer's controlled state as well
-  // as the grid's menu, and new `data`, `columns` or state re-render the grid shell, so a check
-  // after each render sees them all.
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the table's own store (TanStack Table's, no React state): an edit or focus on a cell this render no longer has ends there
   React.useEffect(() => {
     const cell = table.getEditSession()?.cell;
+
     if (
       cell &&
       (!table.getAllFlatColumnsById()[cell.columnId] ||
@@ -352,7 +363,9 @@ export const useDataGrid = <TData extends RowData>({
     ) {
       table.endEdit(CANCEL);
     }
+
     const { focus } = table.getSelection();
+
     if (focus && !table.getAllFlatColumnsById()[focus.columnId]?.getIsVisible()) {
       table.select({ cell: null, type: "focus" });
     }
@@ -367,7 +380,7 @@ export const useDataGrid = <TData extends RowData>({
   const isHydrated = useIsHydrated();
   const isFirefox = isHydrated && navigator.userAgent.includes("Firefox");
   const { columnPinning } = table.state;
-  // Firefox mis-paints sticky pinned cells inside a `contain: strict` body.
+
   const adjustLayout =
     isFirefox && (columnPinning.start.length > 0 || columnPinning.end.length > 0);
 

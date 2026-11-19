@@ -1,7 +1,3 @@
-// A thread's history comes from its archive, then the eve session it runs on is followed live from
-// where the archive ends; an event in both is sent once, by its position. Positions only grow, so a
-// browser that reconnects (`lastEventId`) gets only what came after. Its route ends the stream
-// before its `maxDuration`, and the browser reconnects where it left off.
 import type { ThreadEvent, ThreadStreamEvent } from "@repo/contract/agent/thread-event-schema";
 import { db } from "@repo/db/drizzle-client";
 import { withEventMeta } from "@orpc/server";
@@ -23,7 +19,6 @@ import {
   textStreamer,
 } from "./thread-events";
 
-/** How often a thread with no live eve session is read for its next. */
 const NEXT_SESSION_POLL_MS = 2000;
 
 const RECONNECT_MS = 1000;
@@ -33,7 +28,7 @@ type LiveRow = Pick<
   "deletedAt" | "eveSessionId" | "eveSessionNumber" | "id" | "organizationId" | "principal"
 >;
 
-const readThread = (agentSessionId: string): Promise<LiveRow | undefined> =>
+const readThread = (agentSessionId: string) =>
   db.query.agentSession.findFirst({
     columns: {
       deletedAt: true,
@@ -47,20 +42,24 @@ const readThread = (agentSessionId: string): Promise<LiveRow | undefined> =>
   });
 
 interface SessionEvent {
-  /** None for a text start or delta: it is never recorded. */
   at: ThreadPosition | null;
   event: ThreadEvent;
 }
 
-// What the panel shows of one eve session from its line `startIndex`, until it ends or `stop` aborts.
-const sessionEvents = async function* sessionEvents(
+const sessionEvents: (
   platform: AgentPlatform,
   row: LiveRow & { eveSessionId: string },
   startIndex: number,
   stop: AbortSignal,
-): AsyncGenerator<SessionEvent> {
+) => AsyncGenerator<SessionEvent> = async function* sessionEvents(
+  platform: AgentPlatform,
+  row: LiveRow & { eveSessionId: string },
+  startIndex: number,
+  stop: AbortSignal,
+) {
   const session = row.eveSessionNumber;
   const streamText = textStreamer(session);
+
   try {
     for await (const recorded of platform.stream(requireCaller(row), row.eveSessionId, {
       signal: stop,
@@ -68,6 +67,7 @@ const sessionEvents = async function* sessionEvents(
     })) {
       const at = { ...recorded.meta.position, session };
       const event = recordedThreadEvent(recorded, at);
+
       if (event === null) {
         for (const live of streamText(recorded)) {
           yield { at: null, event: live };
@@ -89,16 +89,19 @@ export interface RelayOptions {
   signal?: AbortSignal | undefined;
 }
 
-// The history, `caughtUp`, then what happens live, until the thread is gone or `signal` aborts. A
-// recorded event goes under its cursor, the id a reconnect sends back as `lastEventId`.
-export const relayThread = async function* relayThread(
+export const relayThread: (
+  platform: AgentPlatform,
+  agentSessionId: string,
+  arg2?: RelayOptions,
+) => AsyncGenerator<ThreadStreamEvent> = async function* relayThread(
   platform: AgentPlatform,
   agentSessionId: string,
   { lastEventId, pollMs = NEXT_SESSION_POLL_MS, signal }: RelayOptions = {},
-): AsyncGenerator<ThreadStreamEvent> {
+) {
   const stop = signal ?? new AbortController().signal;
   let sent = parseCursor(lastEventId ?? null);
   const unsent = (at: ThreadPosition) => sent === null || comparePositions(at, sent) > 0;
+
   try {
     for (const { at, event } of await threadHistory(agentSessionId, sent)) {
       if (unsent(at)) {
@@ -106,21 +109,26 @@ export const relayThread = async function* relayThread(
         yield withEventMeta(event, { id: cursorOf(at) });
       }
     }
+
     yield withEventMeta({ kind: "caughtUp" }, { retry: RECONNECT_MS });
     let followed: string | null = null;
+
     while (!stop.aborted) {
       const row = await readThread(agentSessionId);
+
       if (!row || row.deletedAt !== null) {
         return;
       }
+
       const { eveSessionId } = row;
+
       if (eveSessionId === null || eveSessionId === followed) {
-        // An abort ends the wait early with an AbortError: the loop then stops.
         await sleep(pollMs, undefined, { signal: stop }).catch(() => null);
       } else {
         followed = eveSessionId;
         const startIndex = sent?.session === row.eveSessionNumber ? sent.line : 0;
         const live = { ...row, eveSessionId };
+
         for await (const { at, event } of sessionEvents(platform, live, startIndex, stop)) {
           if (at === null) {
             yield event;
@@ -145,5 +153,6 @@ export const followThread = async (
   options: RelayOptions,
 ) => {
   const thread = await ownThread(workspace, threadId);
+
   return relayThread(requireRuntime(runtime).platform, thread.id, options);
 };

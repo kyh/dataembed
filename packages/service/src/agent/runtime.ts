@@ -4,7 +4,7 @@ import type { agentSession } from "@repo/db/drizzle-schema";
 import { scheduleBackground } from "../background";
 import { conflict, preconditionFailed } from "../crm/errors";
 import { AGENT_UNAVAILABLE_MESSAGE, agentUnavailableReason } from "./availability";
-import type { AgentCaller, AgentPlatform } from "./platform";
+import type { AgentPlatform } from "./platform";
 import { deploymentAgentPlatform } from "./platform";
 
 export interface AgentRuntime {
@@ -12,7 +12,7 @@ export interface AgentRuntime {
   platform: AgentPlatform;
 }
 
-export const deploymentAgentRuntime = (): AgentRuntime | null =>
+export const deploymentAgentRuntime = () =>
   agentUnavailableReason() === null
     ? { background: scheduleBackground, platform: deploymentAgentPlatform() }
     : null;
@@ -21,6 +21,7 @@ export const requireRuntime = (runtime: AgentRuntime | null) => {
   if (runtime === null) {
     throw preconditionFailed(AGENT_UNAVAILABLE_MESSAGE);
   }
+
   return runtime;
 };
 
@@ -35,8 +36,9 @@ export const RETIRED_WHILE_STARTING =
 type CalledRow = Pick<AgentSessionRow, "eveSessionNumber" | "id" | "organizationId" | "principal">;
 
 /** Whom the row's eve session acts for; null when it stores no principal it can act as. */
-export const callerOf = (row: CalledRow): AgentCaller | null => {
+export const callerOf = (row: CalledRow) => {
   const userId = actingUserOf(row);
+
   return userId === null
     ? null
     : {
@@ -49,9 +51,11 @@ export const callerOf = (row: CalledRow): AgentCaller | null => {
 
 export const requireCaller = (row: CalledRow) => {
   const caller = callerOf(row);
+
   if (caller === null) {
     console.error(`[agent] session ${row.id} stores no principal it can act as`);
     throw conflict("This agent session can't act.");
   }
+
   return caller;
 };

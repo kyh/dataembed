@@ -1,7 +1,5 @@
 import { orpcErrorResponse } from "@repo/service/error-status";
-import type { ORPCContext } from "@repo/service/orpc-context";
 import { ORPCError } from "@orpc/server";
-import type { StandardHandlerPlugin } from "@orpc/server/standard";
 import { SignalSyncHandlerPlugin, TimeoutHandlerPlugin } from "@orpc/server/plugins";
 
 /**
@@ -13,6 +11,7 @@ import { SignalSyncHandlerPlugin, TimeoutHandlerPlugin } from "@orpc/server/plug
  */
 export const isCrossOrigin = (request: Request) => {
   const origin = request.headers.get("origin");
+
   return origin !== null && origin !== new URL(request.url).origin;
 };
 
@@ -27,6 +26,7 @@ export const reportUnexpectedError = (error: Error | undefined) => {
   if (error instanceof ORPCError) {
     return;
   }
+
   console.error(">>> oRPC Error", error);
 };
 
@@ -35,7 +35,7 @@ export const reportUnexpectedError = (error: Error | undefined) => {
  * it off. It ends as a dropped connection does, so the caller reconnects where it left off; the
  * stream also stops once its caller is gone.
  */
-export const streamsEndAfter = (ms: number): StandardHandlerPlugin<ORPCContext>[] => [
+export const streamsEndAfter = (ms: number) => [
   new TimeoutHandlerPlugin({ streamingTimeout: ms, timeout: null }),
   new SignalSyncHandlerPlugin(),
 ];

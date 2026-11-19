@@ -12,7 +12,7 @@ import postgres from "postgres";
 import { connectionKindOf, DataSourceError } from "../datasource/errors";
 import { causesOf, isDatabaseUnavailable, toDataSourceError } from "../datasource/driver-error";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools } from "../testing/workspace.fixture";
 import { isUniqueViolation, toClientError } from "./errors";
 
 after(async () => {
@@ -28,7 +28,9 @@ const raised = async (sqlstate: string) => {
     )
     .then(() => null)
     .catch((error: Error) => error);
+
   assert.ok(failure, `${sqlstate} raised`);
+
   return failure;
 };
 
@@ -38,14 +40,18 @@ describe("an unavailable database", { skip: dbSuiteSkip }, () => {
       const failure = await raised(sqlstate);
       assert.equal(isDatabaseUnavailable(failure), true, sqlstate);
       assert.ok(failure.cause instanceof postgres.PostgresError);
+
       const wrapped = new DataSourceError({ code: "query" }, "The database rejected the query.", {
         cause: failure.cause,
       });
+
       assert.equal(isDatabaseUnavailable(wrapped), true, `${sqlstate}, wrapped`);
     }
+
     const refused = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432"), {
       code: "ECONNREFUSED",
     });
+
     assert.equal(isDatabaseUnavailable(refused), true);
     assert.equal(isDatabaseUnavailable(new Error("query failed", { cause: refused })), true);
   });
@@ -74,6 +80,7 @@ describe("an unavailable database", { skip: dbSuiteSkip }, () => {
     for (const sqlstate of ["22P05", "23505", "40001", "57014"]) {
       assert.equal(isDatabaseUnavailable(await raised(sqlstate)), false, sqlstate);
     }
+
     assert.equal(isDatabaseUnavailable(new Error("plain")), false);
     assert.equal(isDatabaseUnavailable("08006"), false);
   });
@@ -83,9 +90,11 @@ describe("an unavailable database", { skip: dbSuiteSkip }, () => {
     loop.cause = loop;
     assert.deepEqual(causesOf(loop), [loop]);
     let deep: Error = new Error("innermost");
+
     for (let depth = 0; depth < 20; depth += 1) {
       deep = new Error(`wrapping ${depth}`, { cause: deep });
     }
+
     assert.equal(causesOf(deep).length, 10);
   });
 });
@@ -95,19 +104,23 @@ describe("unique violations", { skip: dbSuiteSkip }, () => {
     const slug = `unique-${randomUUID()}`;
     const row = { createdAt: new Date(), name: "Twice", slug };
     await db.insert(organization).values({ ...row, id: randomUUID() });
+
     try {
       const failure = await db
         .insert(organization)
         .values({ ...row, id: randomUUID() })
         .then(() => null)
         .catch((error: Error) => error);
+
       assert.ok(failure);
       assert.equal(isUniqueViolation(failure), true);
       assert.ok(failure.cause instanceof postgres.PostgresError);
       assert.equal(isUniqueViolation(failure.cause), true);
+
       const wrapped = new DataSourceError({ code: "unique_violation" }, "Already taken.", {
         cause: failure.cause,
       });
+
       assert.equal(isUniqueViolation(wrapped), true);
       const client = toClientError(wrapped);
       assert.ok(client instanceof Error && "code" in client);

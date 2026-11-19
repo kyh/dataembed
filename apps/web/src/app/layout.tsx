@@ -25,7 +25,6 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  // The home-screen title alone; `capable` would default to true and add `mobile-web-app-capable`.
   appleWebApp: { capable: false, title: siteConfig.name },
   description: siteConfig.description,
   metadataBase: new URL(siteConfig.url),
@@ -41,7 +40,6 @@ export const metadata: Metadata = {
     default: siteConfig.name,
     template: `%s | ${siteConfig.name}`,
   },
-  // Next fills the card's title, description and image from `openGraph`.
   twitter: { card: "summary_large_image", creator: siteConfig.twitter },
 };
 
@@ -52,9 +50,6 @@ export const viewport: Viewport = {
   ],
 };
 
-// next-themes sets the theme's class and color-scheme on <html> before paint, so the server's
-// attributes can differ from the client's on that one element; hydration warnings are suppressed
-// there and nowhere else.
 const RootLayout = (props: LayoutProps<"/">) => (
   <html lang="en" className={`${inter.variable} ${geistMono.variable}`} suppressHydrationWarning>
     <body className="bg-background text-foreground font-sans antialiased">

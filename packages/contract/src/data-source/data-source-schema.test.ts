@@ -10,6 +10,7 @@ describe("connectionFailureOf", () => {
       data: { kind: "auth" },
       message: 'password authentication failed for user "crm"',
     });
+
     assert.deepEqual(connectionFailureOf(refused), {
       kind: "auth",
       message: 'password authentication failed for user "crm"',

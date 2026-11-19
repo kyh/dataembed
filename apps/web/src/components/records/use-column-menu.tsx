@@ -42,10 +42,13 @@ export const useColumnMenu = ({
   useCallback(
     (column: Column<DataGridFeatures, RecordRow>) => {
       const attribute = attributesById.get(column.id);
+
       if (!attribute) {
         return null;
       }
+
       const path = columnPath(attribute.id);
+
       return (
         <>
           <DropdownMenuItem onClick={() => onEditField(attribute)}>

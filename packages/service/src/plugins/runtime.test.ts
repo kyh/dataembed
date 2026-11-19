@@ -20,14 +20,14 @@ import { getObject } from "../crm/objects";
 import { listRecords } from "../crm/records";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import type { TestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   addSalesColumn,
   testKeyWorkspace,
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
-} from "../testing/workspace-fixture";
+} from "../testing/workspace.fixture";
 import { loadInstallation } from "./installation-store";
 import { createPluginRegistry } from "./registry";
 import {
@@ -100,6 +100,7 @@ const testKit = definePluginServer(manifest, {
       description: "Reads the object's first record through the record service.",
       execute: async ({ ctx, target: { object } }) => {
         const page = await ctx.records.list({ limit: 1, object: object.id });
+
         return { data: page.rows[0]?.id ?? null, kind: "result" };
       },
       icon: "eye",
@@ -111,6 +112,7 @@ const testKit = definePluginServer(manifest, {
       description: "Counts the target records.",
       execute: ({ target: { object, recordIds } }) => {
         scoredOn.push(object.slug);
+
         return Promise.resolve({ data: recordIds.length, kind: "result" });
       },
       icon: "activity",
@@ -125,11 +127,11 @@ const testKit = definePluginServer(manifest, {
 
 const registry = createPluginRegistry([manifest], { "test-kit": testKit });
 const options = { registry };
+
 const noJobs: AgentApi = {
   startJob: () => Promise.reject(new Error("These plugins start no jobs.")),
 };
 
-/** A core plugin's view type: a core type's id is bare. */
 const typesManifest = definePluginManifest({
   category: "views",
   contributes: {
@@ -149,6 +151,7 @@ const typesManifest = definePluginManifest({
   name: "Types kit",
   tier: "core",
 });
+
 const typesOptions = {
   registry: createPluginRegistry([typesManifest], { "types-kit": null }),
 };
@@ -173,6 +176,7 @@ const capabilityKit = definePluginServer(capabilityManifest, {
       description: "Adds records to the object.",
       execute: ({ target }) => {
         insertedInto.push(target.object.slug);
+
         return Promise.resolve({ kind: "result" });
       },
       icon: "sparkles",
@@ -194,12 +198,15 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
 
   const update = (settings: Record<string, string | number | boolean | null>) =>
     updatePluginSettings(fixture.workspace, { pluginId: "test-kit", settings }, options);
+
   const nameId = () => companies.attributes.find((attribute) => attribute.slug === "name")?.id;
+
   const firstCompanyId = async () => {
     const { record } = await createRecord(fixture.workspace, {
       object: "companies",
       values: { [nameId() ?? ""]: "Runtime Co" },
     });
+
     return record.id;
   };
 
@@ -250,6 +257,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     const row = await db.query.pluginInstallation.findFirst({
       where: { organizationId: fixture.organizationId, pluginId: "test-kit" },
     });
+
     assert.ok(row);
     assert.equal(row.enabled, null);
     const info = await getPluginInfo(fixture.workspace, "test-kit", options);
@@ -267,10 +275,12 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
           eq(pluginInstallation.pluginId, "test-kit"),
         ),
       );
+
     for (const _ of [1, 2]) {
       const info = await getPluginInfo(fixture.workspace, "test-kit", options);
       assert.deepEqual(info.settings.values, { greeting: "hey", mode: "fast", retries: 2 });
     }
+
     assert.equal(warn.mock.callCount(), 1);
     await update({ greeting: "hi", retries: 4, verbose: true });
   });
@@ -281,14 +291,17 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       { enabled: false, pluginId: "test-kit" },
       options,
     );
+
     assert.deepEqual(off.status, { state: "disabled" });
     const stayedOff = await loadInstallation(fixture.organizationId, "test-kit");
     assert.equal(stayedOff.enabled, false);
+
     const on = await setPluginEnabled(
       fixture.workspace,
       { enabled: true, pluginId: "test-kit" },
       options,
     );
+
     assert.deepEqual(on.status, { byDefault: false, state: "enabled" });
     const stayedOn = await loadInstallation(fixture.organizationId, "test-kit");
     assert.equal(stayedOn.enabled, true);
@@ -298,9 +311,11 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         hasCode("BAD_REQUEST")(error) &&
         error.message === "Table and chart views is a core plugin, always on.",
     );
+
     const core = await db.query.pluginInstallation.findFirst({
       where: { organizationId: fixture.organizationId, pluginId: "core-views" },
     });
+
     assert.equal(core, undefined);
   });
 
@@ -311,6 +326,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       noJobs,
       options,
     );
+
     assert.deepEqual(result, {
       data: { greeting: "hi", text: "hey" },
       kind: "result",
@@ -321,6 +337,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   test("validates input and target, and refuses unknown actions", async () => {
     const run = (input: Parameters<typeof runPluginAction>[1]) =>
       runPluginAction(fixture.workspace, input, noJobs, options);
+
     await assert.rejects(
       run({ actionId: "echo", input: { text: "" }, pluginId: "test-kit", target: {} }),
       (error: Error) => {
@@ -332,6 +349,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
             .issues[0]?.path,
           ["text"],
         );
+
         return true;
       },
     );
@@ -373,6 +391,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       /has no field/u,
     );
     const scored = scoredOn.length;
+
     for (const recordIds of [undefined, []]) {
       await assert.rejects(
         run({
@@ -387,6 +406,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         ),
       );
     }
+
     assert.equal(scoredOn.length, scored, "execute never ran");
     await assert.rejects(
       run({
@@ -412,17 +432,20 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     const {
       rows: [first],
     } = await listRecords(fixture.workspace, { limit: 1, object: "companies" });
+
     const result = await runPluginAction(
       testKeyWorkspace(fixture, "read"),
       { actionId: "first", input: {}, pluginId: "test-kit", target: { object: "companies" } },
       noJobs,
       options,
     );
+
     assert.deepEqual(result, { data: first?.id ?? null, kind: "result", message: null });
   });
 
   test("an action on records gets each target once", async () => {
     const recordId = await firstCompanyId();
+
     const result = await runPluginAction(
       fixture.workspace,
       {
@@ -434,6 +457,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       noJobs,
       options,
     );
+
     assert.deepEqual(result, { data: 1, kind: "result", message: null });
   });
 
@@ -448,6 +472,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       (error: Error) => {
         assert.ok(hasCode("INTERNAL_SERVER_ERROR")(error));
         assert.equal(error.message, "Test kit: Boom happened");
+
         return true;
       },
     );
@@ -456,8 +481,10 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   test("lists actions per object or workspace, for enabled and ready plugins", async () => {
     const ids = async (object?: string) => {
       const actions = await listPluginActions(fixture.workspace, { object }, options);
+
       return actions.map((action) => action.id);
     };
+
     assert.deepEqual(await ids(), ["echo", "explode"]);
     assert.deepEqual(await ids("companies"), ["column-tool", "first", "score"]);
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "test-kit" }, options);
@@ -479,25 +506,28 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
 
   test("workspace_describe offers each object the actions listed for it, from the objects it read", async () => {
     const described = await describeWorkspace(fixture.workspace, {}, options);
+
     const lists = await Promise.all(
       described.objects.map(({ slug }) =>
         listPluginActions(fixture.workspace, { object: slug }, options),
       ),
     );
-    // What listing each object's actions on its own says, merged as the description merges it.
+
     const expected = new Map<string, readonly string[]>([
       ["echo", []],
       ["explode", []],
     ]);
+
     for (const [index, actions] of lists.entries()) {
       const slug = described.objects[index]?.slug ?? "";
+
       for (const action of actions) {
         expected.set(action.id, [...(expected.get(action.id) ?? []), slug]);
       }
     }
+
     assert.deepEqual(offeredOn(described.actions), expected);
     assert.ok(expected.get("first")?.includes("people"));
-    // One object described is offered its own actions.
     const one = await describeWorkspace(fixture.workspace, { object: "companies" }, options);
     assert.deepEqual(
       offeredOn(one.actions),
@@ -514,8 +544,10 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   test("an action that needs inserts isn't offered on, and is refused for, an object without them", async () => {
     const ids = async (object: string) => {
       const actions = await listPluginActions(fixture.workspace, { object }, capabilityOptions);
+
       return actions.map((action) => action.id);
     };
+
     const addTo = (object: string) =>
       runPluginAction(
         fixture.workspace,
@@ -523,10 +555,11 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         noJobs,
         capabilityOptions,
       );
+
     assert.deepEqual(await ids("people"), ["add-records"]);
     const people = await getObject(fixture.workspace, "people");
-    // People stops accepting new records (as an imported table without INSERT would).
     await db.update(crmObject).set({ canInsert: false }).where(eq(crmObject.id, people.object.id));
+
     try {
       assert.deepEqual(await ids("people"), []);
       await assert.rejects(
@@ -537,6 +570,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     } finally {
       await db.update(crmObject).set({ canInsert: true }).where(eq(crmObject.id, people.object.id));
     }
+
     await addTo("people");
     assert.deepEqual(insertedInto, ["people"]);
   });
@@ -554,13 +588,15 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     const plugin = registry.plugins.get("test-kit");
     assert.ok(plugin);
     const ctx = createPluginApis(pluginWorkspace(plugin.manifest, fixture.workspace));
+
     const fields = async () => {
       const { rows } = await ctx.records.list({ limit: 1, object: "people" });
+
       return Object.keys(rows[0]?.values ?? {});
     };
+
     const loaded = await fields();
     assert.ok(loaded.length > 0);
-    // A field added elsewhere meanwhile: the context keeps the rows it loaded.
     await addSalesColumn(fixture.organizationId, "people", "added_elsewhere text");
     assert.deepEqual(await fields(), loaded);
   });

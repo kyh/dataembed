@@ -12,21 +12,23 @@ import { applyAgentCalls } from "./agent-calls";
 import { orpc } from "./client";
 import { createQueryClient } from "./query-client";
 
-/** The workspace the page beside the copilot shows. */
 const workspace = "acme-k3x9q0";
 
-/** A read the page beside the copilot shows; `fetches` counts its requests after its load. */
 const showRead = async (queryClient: QueryClient, queryKey: QueryKey) => {
   let fetches = 0;
+
   const observer = new QueryObserver(queryClient, {
     queryFn: () => {
       fetches += 1;
+
       return {};
     },
     queryKey,
   });
+
   observer.subscribe(() => null);
   await settle();
+
   return () => fetches - 1;
 };
 
@@ -34,20 +36,23 @@ const stay = () => {
   throw new Error("Nothing here leaves the workspace");
 };
 
-const ran = (...paths: ProcedurePath[]): AgentCall[] =>
-  paths.map((path) => ({ failed: false, path }));
+const ran = (...paths: ProcedurePath[]) =>
+  paths.map((path) => ({ failed: false, path })) satisfies AgentCall[];
 
 describe("applyAgentCalls", () => {
   test("a finished write invalidates what its procedure declares; reads change nothing", async () => {
     const queryClient = createQueryClient();
+
     const list = await showRead(
       queryClient,
       orpc.records.list.queryKey({ input: { object: "companies", workspace } }),
     );
+
     const summary = await showRead(
       queryClient,
       orpc.workspace.get.queryKey({ input: { workspace } }),
     );
+
     const schema = await showRead(
       queryClient,
       orpc.objects.get.queryKey({ input: { object: "companies", workspace } }),
@@ -62,17 +67,18 @@ describe("applyAgentCalls", () => {
     await applyAgentCalls(queryClient, ran(["attributes", "update"]), stay);
     assert.deepEqual([list(), summary(), schema()], [2, 0, 1]);
 
-    // Calls that invalidate the same reads read them once.
     await applyAgentCalls(queryClient, ran(["records", "update"], ["records", "create"]), stay);
     assert.deepEqual([list(), summary(), schema()], [3, 0, 1]);
   });
 
   test("a call that left the workspace leaves it, and refreshes nothing", async () => {
     const queryClient = createQueryClient();
+
     const list = await showRead(
       queryClient,
       orpc.records.list.queryKey({ input: { object: "companies", workspace } }),
     );
+
     let left = 0;
     await applyAgentCalls(queryClient, ran(["records", "update"], ["workspace", "leave"]), () => {
       left += 1;
@@ -82,10 +88,12 @@ describe("applyAgentCalls", () => {
 
   test("a failed call stays in the workspace, whatever it would have done, and refreshes what it declares", async () => {
     const queryClient = createQueryClient();
+
     const summary = await showRead(
       queryClient,
       orpc.workspace.get.queryKey({ input: { workspace } }),
     );
+
     await applyAgentCalls(
       queryClient,
       [

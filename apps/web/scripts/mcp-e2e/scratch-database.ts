@@ -1,4 +1,3 @@
-// A scratch schema in the dev Postgres: the dev server needs DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true.
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { endpointOf } from "@repo/service/testing/customer-database";

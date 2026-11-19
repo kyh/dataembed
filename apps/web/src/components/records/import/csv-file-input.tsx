@@ -25,6 +25,7 @@ export const CsvFileInput = ({
   onPicked: (file: CsvFile) => void;
 }) => {
   const [error, setError] = useState<string | null>(null);
+
   return (
     <div className="grid justify-items-start gap-2">
       <label
@@ -40,11 +41,12 @@ export const CsvFileInput = ({
           disabled={disabled}
           onChange={async (event) => {
             const [file] = event.currentTarget.files ?? [];
-            // The same file picked again (after fixing it) fires a change only once it's cleared.
             event.currentTarget.value = "";
+
             if (!file) {
               return;
             }
+
             try {
               const table = await readCsvFile(file);
               setError(null);

@@ -9,21 +9,18 @@ import {
 import { renderCatalogPlaceholders } from "@/lib/docs/catalog-tables";
 import { findProsePage, getSitePages, source } from "@/lib/source";
 
-/**
- * `src/proxy.ts` rewrites here when a client prefers `text/markdown`; nothing links to
- * `/api/markdown/*` and it is not a public contract. An unknown page is a 404 with recovery links.
- */
-const buildBody = async (
-  segments: string[],
-  origin: string,
-): Promise<{ body: string; status: number }> => {
+const buildBody = async (segments: string[], origin: string) => {
   if (segments.length === 0) {
-    return { body: renderHomeMarkdown(getSitePages(), origin), status: 200 };
+    return { body: renderHomeMarkdown(getSitePages(), origin), status: 200 } satisfies {
+      body: string;
+      status: number;
+    };
   }
 
   const pathname = `/${segments.join("/")}`;
 
   const prosePage = findProsePage(pathname);
+
   if (prosePage) {
     return {
       body: renderProsePageMarkdown(
@@ -32,11 +29,12 @@ const buildBody = async (
         origin,
       ),
       status: 200,
-    };
+    } satisfies { body: string; status: number };
   }
 
   const [first, ...docSlug] = segments;
   const doc = first === "docs" ? source.getPage(docSlug) : undefined;
+
   if (doc) {
     return {
       body: renderDocMarkdown(
@@ -45,10 +43,13 @@ const buildBody = async (
         origin,
       ),
       status: 200,
-    };
+    } satisfies { body: string; status: number };
   }
 
-  return { body: renderNotFoundMarkdown(pathname, origin), status: 404 };
+  return { body: renderNotFoundMarkdown(pathname, origin), status: 404 } satisfies {
+    body: string;
+    status: number;
+  };
 };
 
 export const GET = async (

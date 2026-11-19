@@ -1,4 +1,3 @@
-/** Column types a field's new column can be given; the only types DDL ever interpolates. */
 const DDL_COLUMN_TYPES = [
   "text",
   "numeric",
@@ -10,4 +9,5 @@ const DDL_COLUMN_TYPES = [
   "text[]",
   "uuid",
 ] as const;
+
 export type DdlColumnType = (typeof DDL_COLUMN_TYPES)[number];

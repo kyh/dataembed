@@ -5,7 +5,7 @@ import {
   pressEscape,
   settled,
   settledUntil,
-} from "@/testing/client-render";
+} from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -20,23 +20,24 @@ import { useActionRunner } from "./action-runner";
 
 const WORKSPACE = "workspace";
 
-/** No form is bound to it and it takes no input: its dialog is a confirm. */
-const actionInfo = (id: string, title: string): PluginActionInfo => ({
-  description: `${title} the workspace.`,
-  icon: "box",
-  id,
-  input: { properties: {}, type: "object" },
-  pluginId: "runner-kit",
-  requires: [],
-  target: "workspace",
-  title,
-});
+const actionInfo = (id: string, title: string) =>
+  ({
+    description: `${title} the workspace.`,
+    icon: "box",
+    id,
+    input: { properties: {}, type: "object" },
+    pluginId: "runner-kit",
+    requires: [],
+    target: "workspace",
+    title,
+  }) satisfies PluginActionInfo;
 
 const PING = actionInfo("ping", "Ping");
 const OTHER = actionInfo("other", "Other");
 
 const Runner = () => {
   const { dialog, run } = useActionRunner(null);
+
   return (
     <>
       <button type="button" onClick={() => run(PING, {})}>
@@ -57,17 +58,17 @@ const click = (name: string) =>
     button.click();
   });
 
-/** A loading button stays focusable, so it says it's disabled rather than being so. */
 const isRunning = (name: string) => buttonNamed(name)?.getAttribute("aria-disabled") === "true";
 
-/** Every request the runner sends, each answered only when the test says so. */
 const holdRequests = (t: TestContext) => {
   const sent: { answer: (response: Response) => void; body: string; url: string }[] = [];
   t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
     const { promise, resolve } = Promise.withResolvers<Response>();
     sent.push({ answer: resolve, body: String(init.body), url });
+
     return promise;
   });
+
   return sent;
 };
 
@@ -75,6 +76,7 @@ const mountRunner = async (t: TestContext) => {
   const client = new QueryClient({
     defaultOptions: { mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false } },
   });
+
   const page = await mount(
     <QueryClientProvider client={client}>
       <WorkspaceSlug value={WORKSPACE}>
@@ -82,7 +84,7 @@ const mountRunner = async (t: TestContext) => {
       </WorkspaceSlug>
     </QueryClientProvider>,
   );
-  // A form submits only while it's in the document.
+
   document.body.append(page.container);
   t.after(async () => {
     await page.unmount();
@@ -97,6 +99,7 @@ describe("useActionRunner", () => {
     const toasts: string[] = [];
     t.mock.method(toast, "success", (message: string) => {
       toasts.push(message);
+
       return message;
     });
     await mountRunner(t);
@@ -137,6 +140,7 @@ describe("useActionRunner", () => {
     await click("Run ping");
     await click("Ping");
     await settledUntil(() => sent.length === 1);
+
     const refuse = (index: number) =>
       settled(() =>
         sent[index]?.answer(
@@ -153,6 +157,7 @@ describe("useActionRunner", () => {
           ),
         ),
       );
+
     await refuse(0);
     await settledUntil(() => buttonNamed("Ping") !== undefined && !isRunning("Ping"));
     assert.equal(dialogTitle(), "Ping");

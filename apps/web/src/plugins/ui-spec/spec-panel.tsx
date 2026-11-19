@@ -12,6 +12,7 @@ import { SpecScopeContext, useSpecData } from "./use-spec-data";
  */
 export const SpecPanel = ({ context, spec }: { context: SpecContext | null; spec: UiSpec }) => {
   const scope = useSpecData(spec.data, context);
+
   return (
     <SpecScopeContext value={scope}>
       <SpecNode node={spec.root} />

@@ -32,9 +32,11 @@ const API_KEY_DESCRIPTION = [
 
 const accessOf = (path: string) => {
   const declared = accessAt(path.split("/").filter((segment) => segment !== ""));
+
   if (!declared) {
     throw new Error(`${path} declares no access.`);
   }
+
   return declared;
 };
 
@@ -57,7 +59,6 @@ const generate = () =>
           },
         },
       },
-      // Absolute: OpenAPI requires these to be URIs, and viewers on another origin follow them.
       externalDocs: { description: "API guide", url: `${siteConfig.url}/docs/api` },
       info: {
         contact: { email: siteConfig.email, url: `${siteConfig.url}/contact` },
@@ -65,29 +66,28 @@ const generate = () =>
         title: `${siteConfig.name} API`,
         version: "1.0.0",
       },
-      // Either credential, except where an operation requires the session cookie.
       security: [{ apiKey: [] }, { sessionCookie: [] }],
-      // Relative, so preview deployments point at themselves rather than at the hosted app.
       servers: [{ url: OPENAPI_PREFIX }],
     },
     errorStatusMap: ERROR_STATUS_MAP,
-    // The generator builds 3.2 and downgrades to this.
     version: "3.1.2",
   });
 
 export const generateOpenAPISpec = async () => {
   const spec = await generate();
+
   for (const [path, item] of Object.entries(spec.paths ?? {})) {
     const operation = item?.post;
+
     if (operation) {
       const declared = accessOf(path);
       const irreversible = isIrreversible(declared);
+
       if (declared.callers === "people") {
         operation["x-dataembed-access"] = { callers: "people", irreversible };
         operation.security = [{ sessionCookie: [] }];
       } else if (declared.callers === "anyone") {
         operation["x-dataembed-access"] = { callers: "anyone", irreversible };
-        // An empty list, unlike none, overrides the document's default: no credential at all.
         operation.security = [];
       } else {
         const { ownerOnly = false, scope } = declared;
@@ -95,5 +95,6 @@ export const generateOpenAPISpec = async () => {
       }
     }
   }
+
   return spec;
 };

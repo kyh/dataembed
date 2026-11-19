@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -12,8 +11,8 @@ import { ORPCError } from "@orpc/server";
 
 import { dbSuiteSkip } from "../testing/db-suite";
 import { violatesCheck } from "../testing/errors";
-import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import type { DataSourceRow } from "./dto";
 import {
   healthOf,
@@ -27,28 +26,29 @@ const BORN = new Date("2026-01-01T00:00:00.000Z");
 const NOW = new Date("2026-01-01T01:00:00.000Z");
 const minutesBefore = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000);
 
-const rowOf = (overrides: Partial<DataSourceRow> = {}): DataSourceRow => ({
-  accessMode: "read_write",
-  checkedAt: BORN,
-  connection: {},
-  connectionError: null,
-  connectionErrorKind: null,
-  createdAt: BORN,
-  id: "00000000-0000-4000-8000-0000000000d5",
-  introspectedAt: null,
-  name: "Warehouse",
-  nameKey: "warehouse",
-  organizationId: "00000000-0000-4000-8000-0000000000a1",
-  sampleBuiltAt: null,
-  schemas: ["public"],
-  secretVersion: 1,
-  secrets: null,
-  syncClaimedAt: null,
-  syncError: null,
-  syncFailedAt: null,
-  updatedAt: BORN,
-  ...overrides,
-});
+const rowOf = (overrides: Partial<DataSourceRow> = {}) =>
+  ({
+    accessMode: "read_write",
+    checkedAt: BORN,
+    connection: {},
+    connectionError: null,
+    connectionErrorKind: null,
+    createdAt: BORN,
+    id: "00000000-0000-4000-8000-0000000000d5",
+    introspectedAt: null,
+    name: "Warehouse",
+    nameKey: "warehouse",
+    organizationId: "00000000-0000-4000-8000-0000000000a1",
+    sampleBuiltAt: null,
+    schemas: ["public"],
+    secretVersion: 1,
+    secrets: null,
+    syncClaimedAt: null,
+    syncError: null,
+    syncFailedAt: null,
+    updatedAt: BORN,
+    ...overrides,
+  }) satisfies DataSourceRow;
 
 after(async () => {
   await closeTestPools();
@@ -76,11 +76,13 @@ describe("a source's health verdict", () => {
       state: "syncing",
     });
     const failedAt = minutesBefore(10);
+
     const crashed = rowOf({
       syncClaimedAt: new Date(NOW.getTime() - STALE_SYNC_MS - 1000),
       syncError: "Its tables couldn't be read.",
       syncFailedAt: failedAt,
     });
+
     assert.deepEqual(await healthOf(crashed, NOW), {
       at: failedAt.toISOString(),
       message: "Its tables couldn't be read.",
@@ -95,9 +97,11 @@ describe("a source's health verdict", () => {
       { syncClaimedAt: minutesBefore(1) },
       { syncError: "Its tables couldn't be read.", syncFailedAt: minutesBefore(2) },
     ];
+
     const verdicts = await Promise.all(
       causes.map((_, index) => healthOf(rowOf(Object.assign({}, ...causes.slice(index))), NOW)),
     );
+
     assert.deepEqual(
       verdicts.map((health) => health.state),
       ["credentials_unreadable", "connection_failed", "syncing", "sync_failed"],
@@ -112,35 +116,38 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
   const stored = async () => {
     const row = await db.query.dataSource.findFirst({ where: { id } });
     assert.ok(row);
+
     return row;
   };
 
   const stateNow = async () => {
     const health = await healthOf(await stored());
+
     return health.state;
   };
 
   const refused: TestConnectionResult = { kind: "unreachable", message: "Refused.", ok: false };
 
-  /** A sync's outcome is recorded under the claim it started with. */
   const claim = async () => {
     const attempt = await startSync(await stored(), "asked");
     assert.ok(attempt);
+
     return attempt;
   };
 
   const failSync = async (cause: unknown) => {
     const { source, startedAt } = await claim();
+
     return await recordHealth(source, { cause, kind: "syncFailed", startedAt });
   };
 
   const syncErrorAfter = async (cause: unknown) => {
     await failSync(cause);
     const { syncError } = await stored();
+
     return syncError;
   };
 
-  /** Evidence cleared, last synced `readAgo` ms back. */
   const reset = (readAgo: number) =>
     db
       .update(dataSource)
@@ -156,6 +163,7 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     owner = await createTestWorkspace();
+
     const [row] = await db
       .insert(dataSource)
       .values({
@@ -165,6 +173,7 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
         organizationId: owner.organizationId,
       })
       .returning();
+
     assert.ok(row);
     ({ id } = row);
   });
@@ -301,12 +310,14 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
     await reset(STALE_SYNC_MS + 60_000);
     const first = await claim();
     const second = await claim();
+
     const failed = (attempt: typeof first, reason: string) =>
       recordHealth(attempt.source, {
         cause: new ORPCError("BAD_GATEWAY", { message: reason }),
         kind: "syncFailed",
         startedAt: attempt.startedAt,
       });
+
     assert.equal(await failed(second, "The later read failed."), true);
     assert.equal(await failed(first, "The earlier read failed."), false);
     assert.equal(
@@ -319,7 +330,6 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
       [health.state, health.state === "sync_failed" ? health.message : null],
       ["sync_failed", "The later read failed."],
     );
-    // The next sync to commit read later than the failure, and clears it.
     const third = await claim();
     await recordHealth(third.source, { kind: "synced", startedAt: third.startedAt });
     assert.equal(await stateNow(), "ok");

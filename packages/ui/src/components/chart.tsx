@@ -14,9 +14,11 @@ const ChartContext = createContext<ChartConfig | null>(null);
 
 const useChart = () => {
   const config = useContext(ChartContext);
+
   if (!config) {
     throw new Error("useChart must be used within a <ChartContainer />");
   }
+
   return config;
 };
 
@@ -32,6 +34,7 @@ const ChartContainer = ({
 }) => {
   const id = useId();
   const colors = Object.entries(config).map(([key, { color }]) => `  --color-${key}: ${color};`);
+
   return (
     <ChartContext value={config}>
       <div
@@ -65,9 +68,11 @@ const ChartTooltipContent = ({
   hideLabel?: boolean;
 }) => {
   const config = useChart();
+
   if (!active || !payload?.length) {
     return null;
   }
+
   return (
     <div className="grid min-w-32 items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
       {hideLabel || !label ? null : <div className="font-medium">{label}</div>}
@@ -76,6 +81,7 @@ const ChartTooltipContent = ({
           .filter((item) => item.type !== "none")
           .map((item, index) => {
             const number = z.number().safeParse(item.value).data;
+
             return (
               <div key={index} className="flex w-full flex-wrap items-center gap-2">
                 <div
@@ -107,9 +113,11 @@ const ChartLegendContent = ({
   verticalAlign = "bottom",
 }: Pick<RechartsPrimitive.DefaultLegendContentProps, "payload" | "verticalAlign">) => {
   const config = useChart();
+
   if (!payload?.length) {
     return null;
   }
+
   return (
     <div
       className={cn(
@@ -121,6 +129,7 @@ const ChartLegendContent = ({
         .filter((item) => item.type !== "none")
         .map((item) => {
           const key = `${item.dataKey ?? "value"}`;
+
           return (
             <div key={item.value ?? key} className="flex items-center gap-1.5">
               <div

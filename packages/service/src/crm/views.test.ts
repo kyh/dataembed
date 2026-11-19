@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -18,7 +17,7 @@ import { hasCode, listChanged } from "../testing/errors";
 import { attributeId } from "../testing/records";
 import { backendOf, holdObject, waiterOn } from "../testing/row-locks";
 import { timed } from "../testing/timing";
-import type { TestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   addMember,
   addSalesColumn,
@@ -26,7 +25,7 @@ import {
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
-} from "../testing/workspace-fixture";
+} from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { listActivity, undoActivity } from "./activity";
 import { deleteAttribute } from "./attributes";
@@ -41,9 +40,10 @@ import { createView, deleteView, reorderViews, saveViewForEveryone, updateView }
 const BOARD = "kanban/board";
 const STORM_ROUNDS = 40;
 
-const viewNamed = (schema: ObjectWithSchema, name: string): View => {
+const viewNamed = (schema: ObjectWithSchema, name: string) => {
   const found = schema.views.find((candidate) => candidate.name === name);
   assert.ok(found, `view ${name}`);
+
   return found;
 };
 
@@ -53,13 +53,16 @@ const holdLayer = async (tx: DbExecutor, viewId: string) => {
     .from(layer)
     .where(and(eq(layer.viewId, viewId), isNull(layer.userId)))
     .for("update");
+
   assert.ok(held, "the view has everyone's layer");
+
   return backendOf(tx);
 };
 
-const gridColumns = (schema: ObjectWithSchema, shown: View, change: ViewColumn): ViewColumn[] => {
+const gridColumns = (schema: ObjectWithSchema, shown: View, change: ViewColumn) => {
   const listed = shown.config.columns.map((column) => column.attributeId);
   const unlisted = schema.attributes.map((row) => row.id).filter((id) => !listed.includes(id));
+
   return [...listed, ...unlisted].map((id) =>
     id === change.attributeId
       ? change
@@ -67,7 +70,7 @@ const gridColumns = (schema: ObjectWithSchema, shown: View, change: ViewColumn):
           attributeId: id,
           hidden: false,
         }),
-  );
+  ) satisfies ViewColumn[];
 };
 
 const hidden = (shown: View) =>
@@ -78,7 +81,9 @@ const everyonesFields = async (viewId: string) => {
     .select({ fields: layer.fields })
     .from(layer)
     .where(and(eq(layer.viewId, viewId), isNull(layer.userId)));
+
   assert.ok(row, "the view has everyone's layer");
+
   return row.fields;
 };
 
@@ -105,6 +110,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       fixture.organizationId,
       `CREATE TABLE ${table} (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text${columns})`,
     );
+
     return await getObject(fixture.workspace, table);
   };
 
@@ -114,15 +120,19 @@ describe("views", { skip: dbSuiteSkip }, () => {
     assert.ok(made, "an object starts with a view");
     const objectId = schema.object.id;
     const created = [];
+
     for (const name of ["First", "Second", "Third"]) {
       const { view } = await createView(fixture.workspace, {
         name,
         object: objectId,
         type: "table",
       });
+
       created.push(view.id);
     }
+
     await deleteView(fixture.workspace, { object: objectId, view: made.id });
+
     return { objectId, views: created };
   };
 
@@ -200,6 +210,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       options: { groupBy: "stage", measure: "amount", measureFn: "sum" },
       type: "chart",
     });
+
     assert.deepEqual(view.config.options.chart, {
       bucket: "month",
       groupBy: attributeId(deals, "stage"),
@@ -216,23 +227,29 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
   test("switching type keeps each type's options; an options change merges into them", async () => {
     const { view } = await make({ name: "Switching", options: { groupBy: "stage" }, type: BOARD });
+
     const table = await updateView(fixture.workspace, {
       object: "deals",
       type: "table",
       view: view.id,
     });
+
     assert.equal(table.view.type, "table");
+
     const back = await updateView(fixture.workspace, {
       object: "deals",
       type: BOARD,
       view: view.id,
     });
+
     assert.equal(back.view.config.options[BOARD]?.groupBy, attributeId(deals, "stage"));
+
     const merged = await updateView(fixture.workspace, {
       object: "deals",
       options: { hideEmptyGroups: true },
       view: view.id,
     });
+
     assert.deepEqual(merged.view.config.options[BOARD], {
       groupBy: attributeId(deals, "stage"),
       hiddenGroups: [],
@@ -243,12 +260,14 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
   test("a board whose field is deleted reads without it, and can still be renamed", async () => {
     await newObject("tasks", ", status text CHECK (status IN ('open', 'done'))");
+
     const { view } = await createView(fixture.workspace, {
       name: "Board",
       object: "tasks",
       options: { groupBy: "status", hideEmptyGroups: true },
       type: BOARD,
     });
+
     await alterSalesSample(fixture.organizationId, "ALTER TABLE tasks DROP COLUMN status");
     await deleteAttribute(fixture.workspace, { attribute: "status", object: "tasks" });
     const tasks = await getObject(fixture.workspace, "tasks");
@@ -256,11 +275,13 @@ describe("views", { skip: dbSuiteSkip }, () => {
       hiddenGroups: [],
       hideEmptyGroups: true,
     });
+
     const renamed = await saveViewForEveryone(fixture.workspace, {
       name: "Old board",
       object: "tasks",
       view: view.id,
     });
+
     assert.equal(renamed.view.name, "Old board");
     await assert.rejects(
       updateView(fixture.workspace, {
@@ -276,11 +297,13 @@ describe("views", { skip: dbSuiteSkip }, () => {
   test("with board views off, a board reads as such but none can be made", async () => {
     const BOARD_VIEWS_OFF =
       "The Board views plugin (kanban) is turned off in this workspace: an admin can turn it on in Settings → Plugins.";
+
     const { view: board } = await make({
       name: "Off board",
       options: { groupBy: "stage" },
       type: BOARD,
     });
+
     const { view: table } = await make({ name: "Off table" });
     const { view: mine } = await make({ name: "Off mine" });
     await updateView(fixture.workspace, {
@@ -290,6 +313,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       view: mine.id,
     });
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "kanban" });
+
     try {
       const off = await getObject(fixture.workspace, "deals");
       assert.equal(viewNamed(off, "Off board").typeState, "plugin_off");
@@ -307,11 +331,13 @@ describe("views", { skip: dbSuiteSkip }, () => {
         hasCode("PRECONDITION_FAILED", BOARD_VIEWS_OFF),
       );
       assert.equal(viewNamed(await getObject(member(), "deals"), "Off mine").type, "table");
+
       const renamed = await saveViewForEveryone(fixture.workspace, {
         name: "Renamed while off",
         object: "deals",
         view: board.id,
       });
+
       assert.equal(renamed.view.typeState, "plugin_off");
       const described = await describeWorkspace(fixture.workspace, { object: "deals" });
       assert.deepEqual(
@@ -325,6 +351,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
     } finally {
       await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "kanban" });
     }
+
     await deleteView(fixture.workspace, { object: "deals", view: board.id });
     await deleteView(fixture.workspace, { object: "deals", view: table.id });
     await deleteView(fixture.workspace, { object: "deals", view: mine.id });
@@ -339,6 +366,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
         organizationId: fixture.organizationId,
       })
       .returning();
+
     assert.ok(row);
     await insertEveryoneLayer(
       db,
@@ -353,20 +381,22 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
   test("a person's changes to a view are theirs alone, until saved for everyone", async () => {
     const { view } = await make({ name: "Shared" });
+
     const nowhere = {
       conditions: [{ attributeId: "name", operator: "eq" as const, value: "No such deal" }],
     };
+
     const theirs = await updateView(member(), {
       config: { filter: nowhere, rowHeight: "tall" },
       object: "deals",
       view: view.id,
     });
+
     assert.equal(theirs.view.config.rowHeight, "tall");
     assert.deepEqual(theirs.view.mine, ["filter", "rowHeight"]);
     const owners = viewNamed(await getObject(fixture.workspace, "deals"), "Shared");
     assert.equal(owners.config.rowHeight, "short");
     assert.deepEqual(owners.mine, []);
-    // A list through the view applies the reader's own filter.
     const listed = await listRecords(member(), { object: "deals", viewId: view.id });
     assert.equal(listed.rows.length, 0);
     const ownersList = await listRecords(fixture.workspace, { object: "deals", viewId: view.id });
@@ -377,24 +407,25 @@ describe("views", { skip: dbSuiteSkip }, () => {
       reset: ["filter"],
       view: view.id,
     });
+
     assert.deepEqual(reset.view.mine, ["rowHeight"]);
     assert.deepEqual(reset.view.config.filter.conditions, []);
 
-    // The owner saves their own sorts for everyone: theirs leave them, and everyone has them.
     const sorts = [{ attributeId: attributeId(deals, "amount"), direction: "desc" as const }];
     await updateView(fixture.workspace, { config: { sorts }, object: "deals", view: view.id });
+
     const saved = await saveViewForEveryone(fixture.workspace, {
       object: "deals",
       promote: true,
       view: view.id,
     });
+
     assert.deepEqual(saved.view.config.sorts, sorts);
     assert.deepEqual(saved.view.mine, []);
     const members = viewNamed(await getObject(member(), "deals"), "Shared");
     assert.deepEqual(members.config.sorts, sorts);
     assert.deepEqual(members.mine, ["rowHeight"]);
 
-    // Everyone's row height, saved since, overtakes theirs.
     await saveViewForEveryone(fixture.workspace, {
       config: { rowHeight: "medium" },
       object: "deals",
@@ -404,12 +435,12 @@ describe("views", { skip: dbSuiteSkip }, () => {
     assert.equal(overtaken.config.rowHeight, "medium");
     assert.deepEqual(overtaken.mine, []);
 
-    // A reset for everyone puts the defaults back.
     const defaults = await saveViewForEveryone(fixture.workspace, {
       object: "deals",
       reset: true,
       view: view.id,
     });
+
     assert.deepEqual(defaults.view.config.sorts, []);
     assert.equal(defaults.view.config.rowHeight, "short");
     await deleteView(fixture.workspace, { object: "deals", view: view.id });
@@ -421,6 +452,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
     const last = schema.attributes.at(-1);
     assert.ok(first && last && first !== last, "deals has two fields");
     const { view } = await make({ name: "Widths" });
+
     const widened = await updateView(member(), {
       config: {
         columns: gridColumns(schema, view, { attributeId: first.id, hidden: false, width: 320 }),
@@ -428,13 +460,13 @@ describe("views", { skip: dbSuiteSkip }, () => {
       object: "deals",
       view: view.id,
     });
+
     assert.deepEqual(
       widened.view.mine,
       [columnPath(first.id)],
       "only the column widened is theirs",
     );
 
-    // The owner hides another column for themselves, then saves their changes for everyone.
     await updateView(fixture.workspace, {
       config: { columns: gridColumns(schema, view, { attributeId: last.id, hidden: true }) },
       object: "deals",
@@ -452,6 +484,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
   test("a columns write shows the columns it leaves out again", async () => {
     const name = attributeId(deals, "name");
     const amount = attributeId(deals, "amount");
+
     const { view } = await make({
       config: {
         columns: [
@@ -464,11 +497,13 @@ describe("views", { skip: dbSuiteSkip }, () => {
       },
       name: "Narrow",
     });
+
     const theirs = await updateView(member(), {
       config: { columns: [{ attributeId: name, hidden: false }] },
       object: "deals",
       view: view.id,
     });
+
     assert.deepEqual(hidden(theirs.view), []);
     assert.deepEqual(hidden(viewNamed(await getObject(fixture.workspace, "deals"), "Narrow")), [
       amount,
@@ -479,6 +514,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       object: "deals",
       view: view.id,
     });
+
     assert.deepEqual(hidden(everyones.view), []);
     assert.ok(!Object.hasOwn(await everyonesFields(view.id), columnPath(amount)));
     const members = viewNamed(await getObject(member(), "deals"), "Narrow");
@@ -489,6 +525,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
   test("a write drops the columns of fields deleted since", async () => {
     await newObject("tickets", ", priority text");
+
     const { view } = await createView(fixture.workspace, {
       config: {
         columns: [{ attributeId: "priority", hidden: true }],
@@ -500,6 +537,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       object: "tickets",
       type: "table",
     });
+
     const [priority] = view.config.columns;
     assert.ok(priority, "the view lists the field");
     await alterSalesSample(fixture.organizationId, "ALTER TABLE tickets DROP COLUMN priority");
@@ -542,6 +580,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
     const { view: second } = await make({ name: "Turning" });
     const { views } = await getObject(fixture.workspace, "deals");
     const order = views.map(({ id }) => id);
+
     const reorders = async () => {
       for (let turn = 0; turn < 40; turn += 1) {
         await reorderViews(fixture.workspace, {
@@ -550,6 +589,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
         });
       }
     };
+
     await Promise.all([
       reorders(),
       keepsReading(fixture.workspace, views.length),
@@ -575,11 +615,12 @@ describe("views", { skip: dbSuiteSkip }, () => {
       const holder = await holdObject(tx, objectId);
       const reorder = reorderViews(fixture.workspace, { object: objectId, views });
       const reorderer = await waiterOn(holder);
-      // As its data source's deletion takes it.
       const deletion = db.delete(crmObject).where(eq(crmObject.id, objectId)).execute();
       await waiterOn(reorderer);
+
       return { deleting: deletion, reordering: reorder };
     });
+
     await Promise.all([deleting, reordering]);
 
     const rows = await db.select().from(viewTable).where(eq(viewTable.objectId, objectId));
@@ -591,20 +632,22 @@ describe("views", { skip: dbSuiteSkip }, () => {
     const [doomed] = views;
     assert.ok(doomed);
 
-    // The save holds the view when the deletion comes for it; let go, it takes the person's own
-    // layer, whose foreign key needs the view the deletion holds.
     const { deleting, saving } = await db.transaction(async (tx) => {
       const holder = await holdLayer(tx, doomed);
+
       const save = saveViewForEveryone(fixture.workspace, {
         object: objectId,
         promote: true,
         view: doomed,
       });
+
       const saver = await waiterOn(holder);
       const deletion = deleteView(fixture.workspace, { object: objectId, view: doomed });
       await waiterOn(saver);
+
       return { deleting: deletion, saving: save };
     });
+
     await Promise.all([deleting, saving]);
 
     const rows = await db.select().from(layer).where(eq(layer.viewId, doomed));
@@ -628,6 +671,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
           : updateView(member(), { config: { rowHeight }, object: objectId, view: id }));
       }
     };
+
     const reorders = async (offset: number) => {
       for (let round = 0; round < STORM_ROUNDS; round += 1) {
         const turn = (round + offset) % views.length;
@@ -647,8 +691,10 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
   test("a view's change and its workspace's deletion don't deadlock", async () => {
     const doomed = await createTestWorkspace("Dee");
+
     try {
       await connectSalesSample(doomed.organizationId);
+
       const { view } = await createView(doomed.workspace, {
         name: "Going",
         object: "deals",
@@ -657,6 +703,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
       const { deleting, saving } = await db.transaction(async (tx) => {
         const holder = await holdLayer(tx, view.id);
+
         const save = timed(
           saveViewForEveryone(doomed.workspace, {
             config: { rowHeight: "tall" },
@@ -665,11 +712,14 @@ describe("views", { skip: dbSuiteSkip }, () => {
             view: view.id,
           }),
         );
+
         const saver = await waiterOn(holder);
         const deletion = deleteWorkspace(doomed.workspace, "Dee's workspace");
         await waiterOn(saver);
+
         return { deleting: deletion, saving: save };
       });
+
       await deleting;
       const { error } = await saving;
       assert.equal(error, null);
@@ -678,6 +728,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
         .select()
         .from(organization)
         .where(eq(organization.id, doomed.organizationId));
+
       assert.deepEqual(rows, []);
     } finally {
       await doomed.remove();
@@ -704,29 +755,36 @@ describe("views", { skip: dbSuiteSkip }, () => {
   test("a reorder checks the views as they stand once it holds the object", async () => {
     const { view: leaving } = await make({ name: "Racing away" });
     const { views } = await getObject(fixture.workspace, "deals");
+
     const { reordering } = await db.transaction(async (tx) => {
       const holder = await holdObject(tx, deals.object.id);
+
       const reorder = timed(
         reorderViews(fixture.workspace, {
           object: "deals",
           views: views.map(({ id }) => id).toReversed(),
         }),
       );
+
       await waiterOn(holder);
       await tx.delete(viewTable).where(eq(viewTable.id, leaving.id));
+
       return { reordering: reorder };
     });
+
     const { error } = await reordering;
     assert.ok(error && listChanged()(error), `refused, not: ${error?.message}`);
   });
 
   test("a view's rename, move and delete are undone, its layers back with it", async () => {
     const { view } = await make({ name: "Undo me" });
+
     const renamed = await saveViewForEveryone(fixture.workspace, {
       name: "Renamed",
       object: "deals",
       view: view.id,
     });
+
     await assert.rejects(
       undoActivity(member(), { activityIds: renamed.activityIds }),
       hasCode("FORBIDDEN"),
@@ -736,10 +794,12 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
     const { views: listed } = await getObject(fixture.workspace, "deals");
     const order = listed.map(({ id }) => id);
+
     const reordered = await reorderViews(fixture.workspace, {
       object: "deals",
       views: order.toReversed(),
     });
+
     await undoActivity(fixture.workspace, { activityIds: reordered.activityIds });
     const { views: back } = await getObject(fixture.workspace, "deals");
     assert.deepEqual(
@@ -749,17 +809,20 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
     await updateView(member(), { config: { rowHeight: "tall" }, object: "deals", view: view.id });
     const deleted = await deleteView(fixture.workspace, { object: "deals", view: view.id });
-    /** Whose layers of the deleted view `reader` reads in its entry: Everyone's is null. */
+
     const layersListedTo = async (reader: Parameters<typeof listActivity>[0]) => {
       const { entries } = await listActivity(reader, {
         kinds: ["view_deleted"],
         limit: 5,
         object: "deals",
       });
+
       const entry = entries.find(({ id }) => deleted.activityIds.includes(id));
       assert.ok(entry?.kind === "view_deleted" && entry.cleared !== true, "the delete is listed");
+
       return entry.layers.map(({ userId }) => userId);
     };
+
     assert.deepEqual(
       await layersListedTo(fixture.workspace),
       [null],
@@ -784,8 +847,10 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
   test("a view renamed again since keeps its name when the first rename is undone", async () => {
     const { view } = await make({ name: "First" });
+
     const rename = (name: string) =>
       saveViewForEveryone(fixture.workspace, { name, object: "deals", view: view.id });
+
     const second = await rename("Second");
     const third = await rename("Third");
     await assert.rejects(

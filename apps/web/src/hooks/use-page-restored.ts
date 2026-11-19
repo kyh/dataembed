@@ -16,7 +16,9 @@ export const usePageRestored = (onRestored: () => void) => {
         restored();
       }
     };
+
     window.addEventListener("pageshow", onPageShow);
+
     return () => window.removeEventListener("pageshow", onPageShow);
   }, []);
 };

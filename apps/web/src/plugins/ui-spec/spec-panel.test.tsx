@@ -1,4 +1,4 @@
-import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -55,7 +55,6 @@ const OPEN_DEALS: RecordPage = {
   total: { count: 3, kind: "exact" },
 };
 
-/** What the fixture's records.aggregate bindings answer, by key. */
 const AGGREGATES = {
   allDealsValue: {
     groups: [{ keys: [], values: [15_000] }],
@@ -72,7 +71,6 @@ const AGGREGATES = {
   },
 } satisfies Record<string, AggregateResult>;
 
-/** Links as anchors, so a test reads where they go. */
 const COMPONENTS: HostComponents = {
   ...fakeHost().components,
   Link: ({ children, href }) => <a href={href}>{children}</a>,
@@ -82,16 +80,10 @@ const COMPONENTS: HostComponents = {
 };
 
 interface Answers {
-  /** The fixture's aggregates are read. */
   aggregates?: boolean;
   deals?: RecordPage;
 }
 
-/**
- * A query client holding what the fixture reads on a company's page, as far as `answers` go, and
- * reading none of it again. `clear()` leaves a finished mutation's collection timer running, which
- * holds the process open: mutations are never collected.
- */
 const clientWith = ({ aggregates = false, deals }: Answers) => {
   const client = new QueryClient({
     defaultOptions: {
@@ -99,13 +91,16 @@ const clientWith = ({ aggregates = false, deals }: Answers) => {
       queries: { retry: false, staleTime: Number.POSITIVE_INFINITY },
     },
   });
+
   const input = resolveInput(FIXTURE.data?.openDeals?.input ?? {}, COMPANY);
+
   if (deals && input) {
     client.setQueryData(
       procedureUtilsAt(["records", "list"]).queryKey({ input: { ...input, workspace: WORKSPACE } }),
       jsonValueSchema.parse(deals),
     );
   }
+
   for (const [key, answer] of aggregates ? Object.entries(AGGREGATES) : []) {
     const aggregate = resolveInput(FIXTURE.data?.[key]?.input ?? {}, COMPANY);
     client.setQueryData(
@@ -115,19 +110,19 @@ const clientWith = ({ aggregates = false, deals }: Answers) => {
       jsonValueSchema.parse(answer),
     );
   }
+
   client.setQueryData(
     orpc.objects.get.queryKey({ input: { object: "deals", workspace: WORKSPACE } }),
     DEALS,
   );
+
   return client;
 };
 
 const countOf = (html: string, fragment: string) => html.split(fragment).length - 1;
 
-/** React escapes the quotes a diagnostic's words carry. */
 const asHtml = (text: string) => text.replaceAll('"', "&quot;");
 
-/** What the oRPC route answers when a handler throws. */
 const SERVER_FAULT = {
   code: "INTERNAL_SERVER_ERROR",
   data: {},
@@ -148,6 +143,7 @@ const Providers = ({ children, client }: { children: ReactNode; client: QueryCli
 
 const render = (spec: UiSpec, context: SpecContext | null, answers: Answers) => {
   const client = clientWith(answers);
+
   try {
     return renderToString(
       <Providers client={client}>
@@ -162,6 +158,7 @@ const render = (spec: UiSpec, context: SpecContext | null, answers: Answers) => 
 describe("a spec panel", () => {
   test("draws every node of the catalog with the app's components", () => {
     const html = render(FIXTURE, COMPANY, { aggregates: true, deals: OPEN_DEALS });
+
     const shown = {
       aggregateStat: [">All deals&#x27; value</span>", 'tabular-nums">15000</span>'],
       badge: ">42</span>",
@@ -187,11 +184,13 @@ describe("a spec panel", () => {
       ],
       text: '<p class="text-sm text-muted-foreground">Open deals with this company.</p>',
     };
+
     for (const [type, fragments] of Object.entries(shown)) {
       for (const fragment of [fragments].flat()) {
         assert.ok(html.includes(fragment), `${type}: ${fragment}`);
       }
     }
+
     assert.ok(html.includes('aria-disabled="false"'), "any member may press it at once");
   });
 
@@ -226,6 +225,7 @@ describe("a spec panel", () => {
         type: "stack",
       },
     });
+
     assert.equal(
       countOf(render(refused, COMPANY, {}), "records.update writes: a binding only reads"),
       3,
@@ -241,6 +241,7 @@ describe("a spec panel", () => {
         type: "stack",
       },
     });
+
     const html = render(pointed, COMPANY, { deals: OPEN_DEALS });
     assert.ok(html.includes(`tabular-nums">${NO_VALUE}</span>`));
     assert.ok(html.includes("openDeals.rows is a list: point path at one value"));
@@ -251,6 +252,7 @@ describe("a spec panel", () => {
       data: { deals: { input: {}, procedure: "records.list" } },
       root: { data: "deals", type: "recordList" },
     });
+
     const messages = validateUiSpec(spec, accessAt, "record.tabs").map(({ message }) => message);
     assert.equal(messages.length, 1);
     const html = render(spec, COMPANY, {});
@@ -262,6 +264,7 @@ describe("a spec panel", () => {
     const lists: string[] = [];
     t.mock.method(globalThis, "fetch", (url: string) => {
       lists.push(url);
+
       return Promise.resolve(
         lists.length === 1
           ? Response.json({ json: SERVER_FAULT }, { status: 500 })
@@ -269,15 +272,18 @@ describe("a spec panel", () => {
       );
     });
     const client = clientWith({ aggregates: true });
+
     const page = await mount(
       <Providers client={client}>
         <SpecPanel spec={FIXTURE} context={COMPANY} />
       </Providers>,
     );
+
     t.after(async () => {
       await page.unmount();
       client.clear();
     });
+
     const retries = () =>
       [...page.container.querySelectorAll("button")].filter(
         (button) => button.textContent === "Try again",
@@ -299,15 +305,18 @@ describe("a spec panel's button", () => {
     const sent: { body: string; url: string }[] = [];
     t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
       sent.push({ body: String(init.body), url });
+
       return Promise.resolve(Response.json({ json: { record: { id: "7", values: {} } } }));
     });
     const client = clientWith({ aggregates: true, deals: OPEN_DEALS });
+
     const page = await mount(
       <Providers client={client}>
         <SpecPanel spec={FIXTURE} context={COMPANY} />
         <GlobalAlertDialog />
       </Providers>,
     );
+
     t.after(async () => {
       await page.unmount();
       client.clear();

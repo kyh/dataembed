@@ -1,4 +1,3 @@
-/** Settings → Plugins, and a plugin's own settings form. */
 import assert from "node:assert/strict";
 
 import { pluginSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";

@@ -20,56 +20,69 @@ interface PlacedCard extends CardPlace {
 export const hasCard = (data: ColumnPages | undefined, recordId: string) =>
   data?.pages.some((page) => page.rows.some((row) => row.id === recordId)) ?? false;
 
-const withoutCard = (data: ColumnPages | undefined, recordId: string): ColumnPages | undefined => {
+const withoutCard: (data: ColumnPages | undefined, recordId: string) => ColumnPages | undefined = (
+  data: ColumnPages | undefined,
+  recordId: string,
+) => {
   if (!data || !hasCard(data, recordId)) {
     return data;
   }
+
   return {
     ...data,
     pages: data.pages.map((page, index) => {
       const next = { ...page, rows: page.rows.filter((row) => row.id !== recordId) };
+
       return index === 0 ? withTotal(next, -1) : next;
     }),
   };
 };
 
-// Postgres sorts false before true.
 const numericSchema = z.union([z.number(), z.boolean().transform(Number)]);
 const textSchema = z.string();
 
 const textOf = (value: JsonValue) => {
   const text = textSchema.safeParse(value);
+
   return text.success ? text.data : JSON.stringify(value);
 };
 
-/** Postgres ascending order: empty last. */
-const compareValues = (a: JsonValue | undefined, b: JsonValue | undefined): number => {
+const compareValues = (a: JsonValue | undefined, b: JsonValue | undefined) => {
   if (a === undefined || a === null || a === "" || b === undefined || b === null || b === "") {
     const aEmpty = a === undefined || a === null || a === "";
     const bEmpty = b === undefined || b === null || b === "";
+
     return Number(aEmpty) - Number(bEmpty);
   }
+
   const aNumber = numericSchema.safeParse(a);
   const bNumber = numericSchema.safeParse(b);
+
   if (aNumber.success && bNumber.success) {
     return aNumber.data - bNumber.data;
   }
+
   return textOf(a).localeCompare(textOf(b));
 };
 
 export const compareRows = (sorts: readonly SortItem[]) => (a: RecordRow, b: RecordRow) => {
   for (const { attributeId, direction } of sorts) {
     const order = compareValues(a.values[attributeId], b.values[attributeId]);
+
     if (order !== 0) {
       return direction === "asc" ? order : -order;
     }
   }
+
   return 0;
 };
 
 const hasMore = (data: ColumnPages) => (data.pages.at(-1)?.nextCursor ?? null) !== null;
 
-const firstCard = (data: ColumnPages, test: (card: RecordRow) => boolean): PlacedCard | null => {
+const firstCard: (data: ColumnPages, test: (card: RecordRow) => boolean) => PlacedCard | null = (
+  data: ColumnPages,
+  test: (card: RecordRow) => boolean,
+) => {
   for (const [page, { rows }] of data.pages.entries()) {
     for (const [row, card] of rows.entries()) {
       if (test(card)) {
@@ -77,63 +90,81 @@ const firstCard = (data: ColumnPages, test: (card: RecordRow) => boolean): Place
       }
     }
   }
+
   return null;
 };
 
-/**
- * Null when the card sorts past every loaded card of a column with more: the page that holds it
- * brings it. A tie with the last loaded card stays, since the server breaks ties by key and may
- * have paged past it already.
- */
-const placeOf = (
+const placeOf: (
   data: ColumnPages,
   row: RecordRow,
   compare: ((a: RecordRow, b: RecordRow) => number) | null,
-): CardPlace | null => {
+) => CardPlace | null = (
+  data: ColumnPages,
+  row: RecordRow,
+  compare: ((a: RecordRow, b: RecordRow) => number) | null,
+) => {
   if (compare === null) {
     return { page: 0, row: 0 };
   }
+
   const next = firstCard(data, (existing) => compare(row, existing) < 0);
+
   if (next) {
     return next;
   }
+
   const lastLoaded = data.pages.flatMap((page) => page.rows).at(-1);
+
   if (hasMore(data) && (lastLoaded === undefined || compare(row, lastLoaded) > 0)) {
     return null;
   }
+
   const last = data.pages.length - 1;
+
   return { page: last, row: data.pages[last]?.rows.length ?? 0 };
 };
 
-/** `at` null: the card is only counted. */
-const withCardAt = (data: ColumnPages, row: RecordRow, at: CardPlace | null): ColumnPages => ({
+const withCardAt: (data: ColumnPages, row: RecordRow, at: CardPlace | null) => ColumnPages = (
+  data: ColumnPages,
+  row: RecordRow,
+  at: CardPlace | null,
+) => ({
   ...data,
   pages: data.pages.map((page, index) => {
     const rows =
       index === at?.page
         ? [...page.rows.slice(0, at.row), row, ...page.rows.slice(at.row)]
         : page.rows;
+
     const next = { ...page, rows };
+
     return index === 0 ? withTotal(next, 1) : next;
   }),
 });
 
-export const withCard = (
+export const withCard: (
   data: ColumnPages | undefined,
   row: RecordRow,
   compare: ((a: RecordRow, b: RecordRow) => number) | null,
-): ColumnPages | undefined =>
-  !data || data.pages.length === 0 ? data : withCardAt(data, row, placeOf(data, row, compare));
+) => ColumnPages | undefined = (
+  data: ColumnPages | undefined,
+  row: RecordRow,
+  compare: ((a: RecordRow, b: RecordRow) => number) | null,
+) => (!data || data.pages.length === 0 ? data : withCardAt(data, row, placeOf(data, row, compare)));
 
 /**
  * The server cursor knows nothing of a card the board put into the loaded pages, so the next page
  * may bring it again: it keeps its first place, with the values read last.
  */
-export const cardsOf = (data: ColumnPages | undefined): RecordRow[] => {
+export const cardsOf: (data: ColumnPages | undefined) => RecordRow[] = (
+  data: ColumnPages | undefined,
+) => {
   const byId = new Map<string, RecordRow>();
+
   for (const row of data?.pages.flatMap((page) => page.rows) ?? []) {
     byId.set(row.id, row);
   }
+
   return [...byId.values()];
 };
 
@@ -151,16 +182,21 @@ export interface CardMoved {
   to: "card" | "count" | "nothing";
 }
 
-const gainOf = (to: ColumnPages | undefined, recordId: string): CardMoved["to"] => {
+const gainOf: (to: ColumnPages | undefined, recordId: string) => CardMoved["to"] = (
+  to: ColumnPages | undefined,
+  recordId: string,
+) => {
   if (!to || to.pages.length === 0) {
     return "nothing";
   }
+
   return hasCard(to, recordId) ? "card" : "count";
 };
 
 export const moveCardInPages = ({ compare, from, row, to }: CardMove) => {
   const placed = from ? firstCard(from, (card) => card.id === row.id) : null;
   const moved = withCard(withoutCard(to, row.id), row, compare);
+
   return {
     from: withoutCard(from, row.id),
     to: moved,
@@ -168,7 +204,7 @@ export const moveCardInPages = ({ compare, from, row, to }: CardMove) => {
   };
 };
 
-const withoutCount = (data: ColumnPages): ColumnPages => ({
+const withoutCount: (data: ColumnPages) => ColumnPages = (data: ColumnPages) => ({
   ...data,
   pages: data.pages.map((page, index) => (index === 0 ? withTotal(page, -1) : page)),
 });
@@ -183,20 +219,23 @@ export const undoCardMove = (
 ) => {
   const { card } = place;
   const shown = hasCard(to, card.id);
+
   if (gained === "card" && !shown) {
     return { from, to };
   }
+
   const back = withoutCard(from, card.id);
+
   return {
     from: back && withCardAt(back, card, place),
     to: to && gained === "count" && !shown ? withoutCount(to) : withoutCard(to, card.id),
   };
 };
 
-export const withStoredCard = (
+export const withStoredCard: (
   data: ColumnPages | undefined,
   row: RecordRow,
-): ColumnPages | undefined =>
+) => ColumnPages | undefined = (data: ColumnPages | undefined, row: RecordRow) =>
   data
     ? {
         ...data,
@@ -213,5 +252,6 @@ export type WrittenValues = z.input<typeof recordValuesInput>;
 
 export const groupValueOf = (values: WrittenValues, groupById: string) => {
   const value = groupValueSchema.safeParse(values[groupById] ?? null);
+
   return value.success ? value.data : null;
 };

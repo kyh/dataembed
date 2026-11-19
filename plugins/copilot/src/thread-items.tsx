@@ -59,28 +59,33 @@ const StatusIcon = ({ icon, status }: { icon: ToolIcon; status: ToolStatus }) =>
     case "running": {
       return <Spinner />;
     }
+
     case "error": {
       return <CircleAlertIcon />;
     }
+
     case "denied": {
       return <BanIcon />;
     }
+
     case "stopped": {
       return <CircleStopIcon />;
     }
+
     case "pending": {
       return <CircleDashedIcon />;
     }
+
     case "done": {
       return TOOL_ICONS[icon];
     }
+
     default: {
       throw status satisfies never;
     }
   }
 };
 
-/** The trace line has no state of its own for a call done, denied or stopped: it shows plain. */
 const LINE_STATUS: Record<ToolStatus, ComponentProps<typeof TraceLine>["status"]> = {
   denied: undefined,
   done: undefined,
@@ -121,6 +126,7 @@ const ToolRow = ({
   const display = describeToolCall(call.name, call.input);
   const shown = jsonText(call.input, 2);
   const input = shown === "{}" ? "" : shown;
+
   const line = (
     <TraceLine status={LINE_STATUS[status]}>
       <TraceIcon>
@@ -131,9 +137,11 @@ const ToolRow = ({
       </TraceTitle>
     </TraceLine>
   );
+
   if (!input && !result) {
     return line;
   }
+
   return (
     <TraceCollapsible>
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
@@ -147,11 +155,6 @@ const ToolRow = ({
   );
 };
 
-/**
- * Whole, since a person approves exactly this. A nested value takes the row's full width, so depth
- * doesn't squeeze it. A label breaks anywhere, or a long one would keep its full width as the
- * column's minimum. A list is numbered: its order and length can be what is approved.
- */
 const ApprovalRows = ({ value }: { value: ApprovalValue }) => {
   switch (value.kind) {
     case "fields": {
@@ -159,6 +162,7 @@ const ApprovalRows = ({ value }: { value: ApprovalValue }) => {
         <dl className="grid grid-cols-[fit-content(40%)_minmax(0,1fr)] gap-x-3 gap-y-1">
           {value.fields.map((field) => {
             const nested = field.value.kind === "fields" || field.value.kind === "list";
+
             return (
               <div key={field.key} className="contents">
                 <dt className={cn("wrap-anywhere text-muted-foreground", nested && "col-span-2")}>
@@ -173,6 +177,7 @@ const ApprovalRows = ({ value }: { value: ApprovalValue }) => {
         </dl>
       );
     }
+
     case "list": {
       return (
         <ol className="flex list-decimal flex-col gap-1 pl-5 marker:text-muted-foreground">
@@ -184,9 +189,11 @@ const ApprovalRows = ({ value }: { value: ApprovalValue }) => {
         </ol>
       );
     }
+
     case "none": {
       return <span className="text-muted-foreground">{value.text}</span>;
     }
+
     default: {
       return <span className="whitespace-pre-wrap">{value.text}</span>;
     }
@@ -195,9 +202,11 @@ const ApprovalRows = ({ value }: { value: ApprovalValue }) => {
 
 const ProposedValues = ({ call }: { call: ToolCall }) => {
   const groups = approvalGroups(call.name, call.input);
+
   if (groups.length === 0) {
     return null;
   }
+
   return (
     <div className="flex min-w-0 basis-full flex-col gap-2 pl-6.5 text-xs">
       {groups.map((group, index) => (
@@ -212,41 +221,42 @@ const ProposedValues = ({ call }: { call: ToolCall }) => {
   );
 };
 
-/** While an approved change runs, so its outcome shows when it lands. */
 const POLL_MS = 5000;
 
-/**
- * A call held for approval follows it: the card while this person may approve it, else a row that
- * says what became of it. The decisions' effects live in the mutations' own options, so they run
- * after the card is gone.
- */
 const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) => {
   const { applyAgentCalls, orpc, showError, slug } = useHost();
+
   const held = readStateOf(
     useQuery({
       ...orpc.approvals.get.queryOptions({ input: { approval: approvalId, workspace: slug } }),
       refetchInterval: (query) => {
         const shown = query.state.data?.approval;
+
         return shown?.status === "approved" && shown.run.state === "running" ? POLL_MS : false;
       },
     }),
   );
+
   const approve = useMutation(
     orpc.approvals.approve.mutationOptions({
       onSuccess: async ({ approval }) => {
         const { run } = approval;
+
         if (run.state === "failed") {
           showError(`Allowed, but the change failed: ${run.error}`);
         }
+
         const path = agentToolNamed(call.name)?.path;
+
         if (path) {
           await applyAgentCalls([{ failed: run.state === "failed", path }]);
         }
       },
     }),
   );
+
   const reject = useMutation(orpc.approvals.reject.mutationOptions());
-  // A failed poll keeps the answer it had (readStateOf): only a call with none shows why.
+
   if (held.kind !== "ready") {
     return (
       <>
@@ -255,17 +265,23 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
       </>
     );
   }
+
   const { approval } = held.data;
+
   if (approval.status === "pending" && approval.decide.approve.ok) {
     let responding: "allowOnce" | "alwaysAllow" | "deny" | null = null;
+
     if (approve.isPending) {
       responding = approve.variables.always === true ? "alwaysAllow" : "allowOnce";
     } else if (reject.isPending) {
       responding = "deny";
     }
+
     const answering = responding !== null;
+
     const decide = (always: boolean) =>
       approve.mutate({ always, approval: approval.id, workspace: slug });
+
     const description = [
       approval.targets === null ? null : `${approval.targets}.`,
       IRREVERSIBLE_NOTE,
@@ -273,6 +289,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
     ]
       .filter(Boolean)
       .join(" ");
+
     return (
       <Item
         render={<section aria-label="Approval required" />}
@@ -325,7 +342,9 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
       </Item>
     );
   }
+
   const outcome = heldOutcome(approval);
+
   return (
     <>
       <ToolRow call={call} status={outcome.status} />
@@ -336,22 +355,28 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
 
 const CallBlockImpl = ({ call }: { call: ToolCall }) => {
   const { step } = call;
+
   switch (step.kind) {
     case "held": {
       return <HeldCall approvalId={step.approvalId} call={call} />;
     }
+
     case "running": {
       return <ToolRow call={call} status="running" />;
     }
+
     case "done": {
       return <ToolRow call={call} status="done" result={step.result} />;
     }
+
     case "failed": {
       return <ToolRow call={call} status="error" result={step.result} />;
     }
+
     case "stopped": {
       return <ToolRow call={call} status="stopped" />;
     }
+
     default: {
       throw step satisfies never;
     }

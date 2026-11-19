@@ -2,7 +2,7 @@ import type { RetryLinkPluginContext } from "@orpc/client/plugins";
 import type { RouterContract, RouterContractClient } from "@orpc/contract";
 import { getRouterContract, ProcedureContract } from "@orpc/contract";
 
-import type { Access, Namespace } from "./access";
+import type { Namespace } from "./access";
 import { getAccess } from "./access";
 import { activityContract } from "./activity/activity-contract";
 import { agentContract } from "./agent/agent-contract";
@@ -48,8 +48,9 @@ export type ContractPath = {
   [Name in keyof Contract]: readonly [Name, keyof Contract[Name] & string];
 }[keyof Contract];
 
-export const accessAt = (path: readonly string[]): Access | undefined => {
+export const accessAt = (path: readonly string[]) => {
   const procedure = getRouterContract(contract, path);
+
   return procedure instanceof ProcedureContract ? getAccess(procedure) : undefined;
 };
 

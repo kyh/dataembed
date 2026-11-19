@@ -33,14 +33,18 @@ export const acceptsSend = (status: ComposerStatus) =>
 
 const ContextChip = ({ context }: { context: PageContext }) => {
   const { orpc, slug } = useHost();
+
   const objects = useQuery({
     ...orpc.objects.list.queryOptions({ input: { workspace: slug } }),
     staleTime: 60_000,
   });
+
   const label = describeTurnContext(context, objects.data?.objects ?? []);
+
   if (!label) {
     return null;
   }
+
   return (
     <span
       title="The copilot sees what's on this page"
@@ -59,15 +63,12 @@ interface CopilotComposerProps {
   status: ComposerStatus;
 }
 
-// The only part of the copilot that follows the page, so a selection re-renders it alone. Enter
-// sends, Shift+Enter makes a new line, and never mid IME composition.
 export const CopilotComposer = ({ inputRef, onSend, status }: CopilotComposerProps) => {
   const context = usePageContext();
   const [value, setValue] = useState("");
   const off = status.kind === "off";
   const canSend = acceptsSend(status) && value.trim().length > 0;
 
-  // The text clears as it sends: until the thread echoes it, its bubble keeps it.
   const submit = () => {
     if (canSend) {
       setValue("");
@@ -82,8 +83,6 @@ export const CopilotComposer = ({ inputRef, onSend, status }: CopilotComposerPro
     }
   };
 
-  // autoFocus: a composer appears when the panel opens or a thread is picked, and typing goes
-  // there.
   return (
     <form
       onSubmit={(event) => {

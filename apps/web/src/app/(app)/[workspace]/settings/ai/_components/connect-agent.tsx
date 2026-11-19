@@ -27,6 +27,7 @@ const Step = ({ children, title }: { children: React.ReactNode; title: string })
  */
 export const ConnectAgent = ({ origin, withKeys }: { origin: string; withKeys: boolean }) => {
   const workspace = useWorkspaceSlug();
+
   return (
     <div className="flex flex-col gap-5">
       <div>

@@ -15,6 +15,7 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]/sql">, "params">) 
   const { workspace } = await params;
   await requireMember(workspace, sqlHref(workspace));
   prefetch(orpc.dataSources.list.queryOptions({ input: { workspace } }));
+
   return (
     <HydrateClient>
       <SqlConsole />

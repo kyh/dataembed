@@ -9,6 +9,7 @@ const fieldsOptions = z.object({
     .default([])
     .meta({ title: "Fields to show, in order (none: every visible field)" }),
 });
+
 export type FieldsOptions = z.output<typeof fieldsOptions>;
 
 export const manifest = definePluginManifest({

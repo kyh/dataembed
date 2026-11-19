@@ -1,6 +1,3 @@
-// Nothing a caller writes reaches the SQL as SQL: names are quoted, values are literals, types come
-// from closed lists. New columns are nullable without a default, so adding one never rewrites a
-// table. The lock timeout stops a change queueing behind a long read and holding up every read after.
 import type { DdlColumnType } from "@repo/contract/crm/field-type-schema";
 
 import { validationError } from "./errors";
@@ -14,7 +11,6 @@ export interface DdlTable {
   table: string;
 }
 
-/** Typed as one the key's equality compares with, so the foreign key holds. */
 const KEY_COLUMN_TYPES = {
   bpchar: "text",
   int2: "smallint",
@@ -25,6 +21,7 @@ const KEY_COLUMN_TYPES = {
   uuid: "uuid",
   varchar: "text",
 } as const;
+
 type KeySourceType = keyof typeof KEY_COLUMN_TYPES;
 
 export const isKeySourceType = (sourceType: string): sourceType is KeySourceType =>
@@ -41,45 +38,49 @@ export type DdlColumn =
 
 const columnDefinition = (column: DdlColumn) => {
   const name = quoteIdent(column.name);
+
   switch (column.kind) {
     case "plain": {
       return `${name} ${column.type}`;
     }
+
     case "choice": {
       return `${name} text CHECK (${name} = ANY (ARRAY[${column.values.map(quoteLiteral).join(", ")}]))`;
     }
+
     case "reference": {
       const { target } = column;
+
       return `${name} ${KEY_COLUMN_TYPES[target.keyType]} REFERENCES ${qualifiedName(target.schema, target.table)} (${quoteIdent(target.column)}) ON DELETE SET NULL`;
     }
+
     default: {
       const unknown: never = column;
+
       return unknown;
     }
   }
 };
 
-const statement = (text: string): SqlQuery => ({ params: [], text });
+const statement = (text: string) => ({ params: [], text });
 
 /** They come together, or not at all. */
 export const addColumnsStatements = (
   table: DdlTable,
   columns: readonly [DdlColumn, ...DdlColumn[]],
-): SqlQuery[] => [
+) => [
   statement(
     `ALTER TABLE ${qualifiedName(table.schema, table.table)}\n  ${columns.map((column) => `ADD COLUMN ${columnDefinition(column)}`).join(",\n  ")}`,
   ),
 ];
 
-export const createTableStatements = (
-  table: DdlTable,
-  columns: readonly DdlColumn[],
-): SqlQuery[] => {
+export const createTableStatements = (table: DdlTable, columns: readonly DdlColumn[]) => {
   const definitions = [
     `${quoteIdent("id")} uuid PRIMARY KEY DEFAULT gen_random_uuid()`,
     `${quoteIdent("created_at")} timestamptz NOT NULL DEFAULT now()`,
     ...columns.map(columnDefinition),
   ];
+
   return [
     statement(
       `CREATE TABLE ${qualifiedName(table.schema, table.table)} (\n  ${definitions.join(",\n  ")}\n)`,
@@ -95,6 +96,7 @@ export const runSchemaStatements = async (
   if (operations.options.accessMode !== "schema_write") {
     throw validationError("This data source doesn't allow schema changes.");
   }
+
   await operations.run(
     async (scope) => {
       for (const query of statements) {

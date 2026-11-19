@@ -1,6 +1,3 @@
-// What an agent may push to production unattended: a schema push that only adds. drizzle-kit's dry
-// run (`push --explain --output json`) is read here; a rename, a drop or a changed column is the
-// owner's (`pnpm db:push-remote`), since nothing undoes it and the push runs in no transaction.
 import { z } from "zod";
 
 const unresolvedSchema = z.looseObject({
@@ -27,6 +24,7 @@ const reportSchema = z.discriminatedUnion("status", [
 ]);
 
 type DryRun = z.infer<typeof reportSchema>;
+
 type Statement = z.infer<typeof statementSchema>;
 
 /** drizzle-kit's answer to a create-or-rename question: always create, never guess a rename. */
@@ -36,14 +34,12 @@ export interface CreateHint {
   type: "create";
 }
 
-export type PushPlan =
+type PushPlan =
   | { kind: "unchanged" }
   | { hints: CreateHint[]; kind: "answer" }
   | { kind: "apply"; statements: string[] }
   | { kind: "refuse"; reasons: string[] };
 
-// An enum change drizzle-kit can make by adding values is `alter_enum`; one that drops a value is
-// `recreate_enum`, refused with every other kind not listed.
 const ADDITIVE = new Set([
   "add_check",
   "add_column",
@@ -64,17 +60,19 @@ const nameOf = (statement: Statement) => {
     const named = z
       .looseObject({ name: z.string(), table: z.string().optional() })
       .safeParse(value);
+
     if (named.success) {
       const { name, table } = named.data;
+
       return table === undefined ? name : `${table}.${name}`;
     }
   }
+
   return "(unnamed)";
 };
 
 const described = (statement: Statement) => `${statement.type} ${nameOf(statement)}`;
 
-/** Postgres refuses it on a table that has rows, after the statements before it ran. */
 const fillsNoRows = ({ column, type }: Statement) =>
   type === "add_column" &&
   column !== undefined &&
@@ -87,53 +85,69 @@ const refusalOf = (statement: Statement) => {
   if (!ADDITIVE.has(statement.type)) {
     return `${described(statement)}: not an addition`;
   }
+
   return fillsNoRows(statement) ? `${described(statement)}: NOT NULL with no default` : null;
 };
 
 /** The dry run's report, its last JSON line; null when there is none or drizzle-kit's shape moved. */
-export const reportOf = (output: string): DryRun | null => {
+export const reportOf = (output: string) => {
   const line = output
     .split("\n")
     .map((text) => text.trim())
     .findLast((text) => text.startsWith("{"));
+
   if (line === undefined) {
-    return null;
+    return null satisfies DryRun | null;
   }
+
   try {
     const parsed = reportSchema.safeParse(JSON.parse(line));
-    return parsed.success ? parsed.data : null;
+
+    return (parsed.success ? parsed.data : null) satisfies DryRun | null;
   } catch {
-    return null;
+    return null satisfies DryRun | null;
   }
 };
 
-export const planOf = (report: DryRun | null): PushPlan => {
+export const planOf = (report: DryRun | null) => {
   if (report === null) {
-    return { kind: "refuse", reasons: ["drizzle-kit's dry run answered nothing readable"] };
+    return {
+      kind: "refuse",
+      reasons: ["drizzle-kit's dry run answered nothing readable"],
+    } satisfies PushPlan;
   }
+
   switch (report.status) {
     case "no_changes": {
-      return { kind: "unchanged" };
+      return { kind: "unchanged" } satisfies PushPlan;
     }
+
     case "missing_hints": {
       const losses = report.unresolved.filter(({ type }) => type !== "rename_or_create");
+
       if (losses.length > 0) {
         return {
           kind: "refuse",
           reasons: losses.map(({ entity, kind, type }) => `${type} ${kind} ${entity.join(".")}`),
-        };
+        } satisfies PushPlan;
       }
+
       return {
         hints: report.unresolved.map(({ entity, kind }) => ({ entity, kind, type: "create" })),
         kind: "answer",
-      };
+      } satisfies PushPlan;
     }
+
     case "ok": {
       const reasons = report.statements.flatMap((statement) => refusalOf(statement) ?? []);
-      return reasons.length > 0
-        ? { kind: "refuse", reasons }
-        : { kind: "apply", statements: report.statements.map(described) };
+
+      return (
+        reasons.length > 0
+          ? { kind: "refuse", reasons }
+          : { kind: "apply", statements: report.statements.map(described) }
+      ) satisfies PushPlan;
     }
+
     default: {
       throw report satisfies never;
     }

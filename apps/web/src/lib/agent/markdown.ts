@@ -6,28 +6,29 @@ import { agentEndpoints, siteIntroParagraphs, siteSummary, whenToUse } from "./s
  * Agent-facing documents link to the deployment serving them: a preview must not send agents, and
  * their API keys, elsewhere. `origin` has no trailing slash; in-page anchors stay relative.
  */
-export const absoluteUrl = (path: string, origin: string): string =>
+export const absoluteUrl = (path: string, origin: string) =>
   path.startsWith("http") || path.startsWith("mailto:") || path.startsWith("#")
     ? path
     : `${origin}${path}`;
 
-/** Markdown with its on-site links made absolute, so the text stands alone. */
-const absoluteLinks = (markdown: string, origin: string): string =>
+const absoluteLinks = (markdown: string, origin: string) =>
   markdown.replaceAll(/\]\((?<path>\/[^)\s]*)\)/gu, (_link, path: string) => `](${origin}${path})`);
 
 export type ProseListItem =
   | { label: string; href?: string; text?: string }
   | { label?: undefined; href?: undefined; text: string };
 
-const renderListItem = (item: ProseListItem): string => {
+const renderListItem = (item: ProseListItem) => {
   if (item.label === undefined) {
     return `- ${item.text}`;
   }
+
   const label = item.href ? `[${item.label}](${item.href})` : `**${item.label}**`;
+
   return item.text ? `- ${label}: ${item.text}` : `- ${label}`;
 };
 
-export const renderList = (items: ProseListItem[], origin: string): string =>
+export const renderList = (items: ProseListItem[], origin: string) =>
   absoluteLinks(items.map(renderListItem).join("\n"), origin);
 
 const gfmRow = (cells: readonly string[]) =>
@@ -37,9 +38,9 @@ const gfmRow = (cells: readonly string[]) =>
 export const gfmTable = (columns: readonly string[], rows: readonly (readonly string[])[]) =>
   [gfmRow(columns), gfmRow(columns.map(() => "---")), ...rows.map(gfmRow)].join("\n");
 
-export const withTrailingNewline = (body: string): string => `${body.trimEnd()}\n`;
+export const withTrailingNewline = (body: string) => `${body.trimEnd()}\n`;
 
-const footerLine = (origin: string): string =>
+const footerLine = (origin: string) =>
   `[${siteConfig.name}](${origin}) · [All pages](${absoluteUrl("/sitemap.xml", origin)}) · [llms.txt](${absoluteUrl("/llms.txt", origin)})`;
 
 /** A docs page or a prose page, as a list links it. */
@@ -55,14 +56,10 @@ export interface SitePages {
   pages: DocPage[];
 }
 
-export const pageLinks = (pages: DocPage[]): ProseListItem[] =>
+export const pageLinks = (pages: DocPage[]) =>
   pages.map((page) => ({ href: page.url, label: page.title, text: page.description }));
 
-export const renderDocMarkdown = (
-  doc: Omit<DocPage, "url">,
-  body: string,
-  origin: string,
-): string =>
+export const renderDocMarkdown = (doc: Omit<DocPage, "url">, body: string, origin: string) =>
   withTrailingNewline(
     [
       `# ${doc.title}`,
@@ -87,10 +84,11 @@ export const renderProsePageMarkdown = (
   { heading, description, dateline }: ProsePageMarkdown,
   body: string,
   origin: string,
-): string => {
+) => {
   const lead = dateline
     ? `${dateline.label ? `**${dateline.label}** ` : ""}${dateline.text}\n\n`
     : "";
+
   return renderDocMarkdown(
     { description, title: heading },
     absoluteLinks(lead + body, origin),
@@ -98,7 +96,7 @@ export const renderProsePageMarkdown = (
   );
 };
 
-export const renderHomeMarkdown = ({ docs, pages }: SitePages, origin: string): string =>
+export const renderHomeMarkdown = ({ docs, pages }: SitePages, origin: string) =>
   withTrailingNewline(
     [
       `# ${siteConfig.name} — ${siteConfig.description}`,
@@ -130,7 +128,7 @@ export const notFoundRecoveryLinks = [
   { href: "/contact", label: "Contact", text: "how to reach a human" },
 ] satisfies ProseListItem[];
 
-export const renderNotFoundMarkdown = (pathname: string, origin: string): string =>
+export const renderNotFoundMarkdown = (pathname: string, origin: string) =>
   withTrailingNewline(
     [
       "# 404 — Page not found",

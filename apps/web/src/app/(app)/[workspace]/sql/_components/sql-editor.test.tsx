@@ -1,4 +1,4 @@
-import { mount, settled } from "@/testing/client-render";
+import { mount, settled } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -14,6 +14,7 @@ const show = async (t: TestContext) => {
   const ran: string[] = [];
   const typed: string[] = [];
   const handle = createRef<SqlEditorHandle>();
+
   const page = await mount(
     <SqlEditor
       ref={handle}
@@ -26,7 +27,7 @@ const show = async (t: TestContext) => {
       onRun={() => ran.push("run")}
     />,
   );
-  // Focus and the selection need the editor in the document.
+
   document.body.append(page.container);
   t.after(async () => {
     await page.unmount();
@@ -34,6 +35,7 @@ const show = async (t: TestContext) => {
   });
   const content = page.container.querySelector<HTMLElement>('[role="textbox"]');
   assert.ok(content, "the editor's text");
+
   return { content, handle, ran, typed };
 };
 

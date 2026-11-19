@@ -42,6 +42,7 @@ describe("pluginRefusal", () => {
   const off: PluginStatus = { state: "disabled" };
   const unready: PluginStatus = { byDefault: true, reason: NO_AI, state: "needs_configuration" };
   const ready: PluginStatus = { byDefault: true, state: "enabled" };
+
   const OFF =
     "The Board views plugin (kanban) is turned off in this workspace: an admin can turn it on in Settings → Plugins.";
 

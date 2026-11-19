@@ -1,4 +1,4 @@
-import { buttonNamed, click, dialogTitle, mount } from "@/testing/client-render";
+import { buttonNamed, click, dialogTitle, mount } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -34,6 +34,7 @@ const ALWAYS = "Always allow “Rename the workspace” for Zapier";
 
 const show = async (t: TestContext, approval: Approval, responding: Responding = null) => {
   const pressed: string[] = [];
+
   const page = await mount(
     <ApprovalCard
       approval={approval}
@@ -43,7 +44,9 @@ const show = async (t: TestContext, approval: Approval, responding: Responding =
       onDeny={() => pressed.push("deny")}
     />,
   );
+
   t.after(() => page.unmount());
+
   return { container: page.container, pressed };
 };
 
@@ -51,9 +54,11 @@ describe("an approval's card in Settings", () => {
   test("a waiting change offers Deny, Always allow and Allow once, each a single click", async (t) => {
     const { container, pressed } = await show(t, PENDING);
     assert.match(container.textContent ?? "", /Runs at once as Zapier, and can't be undone\./u);
+
     for (const name of ["Deny", ALWAYS, "Allow once"]) {
       await click(buttonNamed(name, container));
     }
+
     assert.deepEqual(pressed, ["deny", "alwaysAllow", "allowOnce"]);
     assert.equal(dialogTitle(), null, "nothing asks to confirm");
   });
@@ -64,12 +69,14 @@ describe("an approval's card in Settings", () => {
       agentSessionId: "s1",
       requester: { kind: "agent", label: "Copilot via Rae" },
     });
+
     assert.match(container.textContent ?? "", /until its thread or job ends/u);
     assert.ok(buttonNamed("Always allow “Rename the workspace” for Copilot via Rae", container));
   });
 
   test("while one decision is on its way, none can be pressed", async (t) => {
     const { container } = await show(t, PENDING, "alwaysAllow");
+
     for (const name of ["Deny", ALWAYS, "Allow once"]) {
       const button = buttonNamed(name, container);
       assert.ok(button, name);
@@ -79,6 +86,7 @@ describe("an approval's card in Settings", () => {
 
   test("a change an allowance ran says so; a denied one says who denied it", async (t) => {
     const decided = { decidedAt: "2026-11-09T10:01:00.000Z", decidedByName: "Ada" };
+
     const ran = await show(t, {
       ...asked,
       ...decided,
@@ -86,6 +94,7 @@ describe("an approval's card in Settings", () => {
       run: { outcome: null, state: "succeeded" },
       status: "approved",
     });
+
     assert.match(ran.container.textContent ?? "", /Ran at once, always allowed by Ada/u);
     assert.equal(ran.container.querySelector("button"), null);
     const denied = await show(t, { ...asked, ...decided, status: "rejected" });

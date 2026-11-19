@@ -91,11 +91,16 @@ owner runs `pnpm agent:smoke` (below). An agent session never does: it spends re
   assertion there.
 - Test at one layer, the lowest one that fails without the change. Logic a component calls gets a
   unit test beside it; a component test (`*.test.tsx`, happy-dom through
-  `apps/web/src/testing/client-render.ts`) is for a component wired to its hooks; a runtime check is
+  `apps/web/src/test/client-render.ts`) is for a component wired to its hooks; a runtime check is
   for what only a browser shows.
 - A logic, data, state or protocol bug gets a failing test first, then the fix. A purely visual one
   gets before and after screenshots and no test.
 - Never module-mock; the fakes are real implementations of a seam
   (`packages/service/src/testing/fake-agent-platform.ts`). Never skip a test to get past a failure.
-- A test that waits, waits on the thing: `until(...)` on a state, mock timers for a clock. Never a
-  bare sleep.
+- A test that waits, waits on the thing: `until(...)` on a state, `t.mock.timers` for a clock.
+  Never a bare sleep or a raised timeout: landmines' `no-fixed-sleep` and `no-flake-masking` hold
+  it. The few files that still wait a fixed time (proving nothing arrives, or a real backend's
+  timing) are counted in `oxlint.config.ts`'s allow lists; lower a count as soon as one goes.
+- A test sits beside what it tests and is named `<subject>.test.ts(x)`; test data is
+  `<name>.fixture.ts`. The web app's harness lives in `apps/web/src/test/`, a test directory, so
+  importing it doesn't make a component test belong there; the service's in `src/testing/`.

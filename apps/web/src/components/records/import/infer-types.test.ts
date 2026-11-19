@@ -22,6 +22,7 @@ describe("inferring a new table's columns", () => {
       headers: ["ID", "Deal name", "deal-name", "Column 4", "Created at"],
       rows: [["7", "Acme", "x", "y", "2025-01-31"]],
     });
+
     assert.deepEqual(
       columns.map(({ label, name, type }) => ({ label, name, type })),
       [

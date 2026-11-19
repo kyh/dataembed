@@ -32,7 +32,7 @@ export interface CommandMenuGroup {
 
 type CommandObject = Pick<CrmObject, "icon" | "id" | "labelPlural" | "labelSingular" | "slug">;
 
-export interface ObjectRecords {
+interface ObjectRecords {
   object: CommandObject;
   records: readonly Pick<RecordSearchResult, "id" | "label">[];
 }
@@ -50,9 +50,9 @@ export interface CommandSources {
   slug: string;
 }
 
-/** Whether every word of `query` occurs in `texts`, ignoring case (a blank query matches all). */
 const matches = (query: string, texts: readonly string[]) => {
   const haystack = texts.join("\n").toLowerCase();
+
   return query
     .toLowerCase()
     .split(/\s+/u)
@@ -69,8 +69,9 @@ export const buildCommandGroups = ({
   results,
   settings,
   slug,
-}: CommandSources): CommandMenuGroup[] => {
+}: CommandSources) => {
   const text = query.trim();
+
   const shown = (item: CommandMenuItem, keywords: readonly string[] = []) =>
     matches(text, [item.label, item.hint ?? "", ...keywords]);
 
@@ -78,13 +79,16 @@ export const buildCommandGroups = ({
     text === ""
       ? []
       : results.flatMap(({ object, records: found }) =>
-          found.map((record): CommandMenuItem => ({
-            hint: object.labelSingular,
-            icon: object.icon,
-            id: `record:${object.id}:${record.id}`,
-            label: record.label,
-            run: { href: recordHref(slug, object.slug, record.id), kind: "navigate" },
-          })),
+          found.map(
+            (record) =>
+              ({
+                hint: object.labelSingular,
+                icon: object.icon,
+                id: `record:${object.id}:${record.id}`,
+                label: record.label,
+                run: { href: recordHref(slug, object.slug, record.id), kind: "navigate" },
+              }) satisfies CommandMenuItem,
+          ),
         );
 
   const home: CommandMenuItem = {
@@ -94,6 +98,7 @@ export const buildCommandGroups = ({
     label: "Home",
     run: { href: workspacePath(slug), kind: "navigate" },
   };
+
   const sqlConsole: CommandMenuItem = {
     hint: null,
     icon: "square-terminal",
@@ -101,6 +106,7 @@ export const buildCommandGroups = ({
     label: "SQL console",
     run: { href: sqlHref(slug), kind: "navigate" },
   };
+
   const goTo: CommandMenuItem[] = [
     ...(shown(home) ? [home] : []),
     ...objects.flatMap((object) => {
@@ -111,6 +117,7 @@ export const buildCommandGroups = ({
         label: object.labelPlural,
         run: { href: objectHref(slug, object.slug), kind: "navigate" },
       };
+
       return shown(item, [object.labelSingular, object.slug]) ? [item] : [];
     }),
     ...(mayQuery && shown(sqlConsole, ["query"]) ? [sqlConsole] : []),
@@ -122,6 +129,7 @@ export const buildCommandGroups = ({
         label: section.label,
         run: { href: settingsHref(slug, section.section), kind: "navigate" },
       };
+
       return shown(item) ? [item] : [];
     }),
   ];
@@ -135,6 +143,7 @@ export const buildCommandGroups = ({
           label: action.title,
           run: { action, kind: "runAction" },
         };
+
         return shown(item, [action.description]) ? [item] : [];
       })
     : [];
@@ -144,5 +153,6 @@ export const buildCommandGroups = ({
     { heading: "Go to", items: goTo },
     { heading: "Actions", items: runnable },
   ];
+
   return groups.filter((group) => group.items.length > 0);
 };

@@ -9,7 +9,6 @@ import type { EditAction, EditField, EditSession, InputKind } from "./edit-sessi
 import { step, VIEWING, viewOf } from "./edit-session";
 import { formatCurrency, formatNumber } from "./format";
 
-// A timestamp's text is in the viewer's zone, so pin it (each test file runs in its own process).
 process.env.TZ = "America/Los_Angeles";
 
 const LABELS: Record<InputKind, string> = {
@@ -33,7 +32,7 @@ const field = (
   kind: InputKind,
   value: JsonValue,
   { config = {}, viewer = true }: { config?: AttributeConfig; viewer?: boolean } = {},
-): EditField => ({
+) => ({
   attribute: makeAttribute({ config, label: LABELS[kind], slug: kind, type: kind }),
   kind,
   value,
@@ -48,16 +47,17 @@ const typed = (at: EditField, text: string) =>
 const leave = (session: EditSession, at: EditField, badInput = false) =>
   step(session, { badInput, kind: "leave" }, at);
 
-/** Focus, type `text`, leave: what the field becomes. */
 const left = (at: EditField, text: string) => leave(typed(at, text), at);
 
 const savedValue = (session: EditSession) => {
   assert.ok(session.kind === "saving", `expected a save, got ${session.kind}`);
+
   return session.value;
 };
 
 const reasonOf = (session: EditSession) => {
   assert.ok(session.kind === "invalid", `expected invalid, got ${session.kind}`);
+
   return session.reason;
 };
 
@@ -70,6 +70,7 @@ describe("a number field", () => {
 
   test("keeps text that isn't a number, says why, and saves nothing", () => {
     const at = field("number", 4200);
+
     for (const typo of ["1e", "-", "4,2", "abc", "Infinity", "0x10"]) {
       const session = left(at, typo);
       assert.equal(reasonOf(session), NUMBER_EXPECTED, typo);
@@ -82,6 +83,7 @@ describe("a number field", () => {
 
   test("saves a number a double can't hold as the text typed, so no digit is lost", () => {
     const at = field("number", 1);
+
     for (const digits of [
       "12345678901234567891",
       "-12345678901234567891",
@@ -94,6 +96,7 @@ describe("a number field", () => {
     ]) {
       assert.equal(savedValue(left(at, ` ${digits} `)), digits);
     }
+
     assert.equal(reasonOf(left(at, "9".repeat(150))), NUMBER_EXPECTED, "the service refuses it");
   });
 
@@ -164,7 +167,6 @@ describe("a date or timestamp field", () => {
     assert.equal(viewOf(focused(at), at).text, "2026-03-10T11:30");
     assert.equal(viewOf(VIEWING, { ...at, viewer: false }).text, "");
     assert.equal(savedValue(left(at, "2026-03-10T11:45")), "2026-03-10T18:45:00.000Z");
-    // datetime-local takes only a four-digit year.
     const early = field("timestamp", "0900-03-10T18:30:00.000Z");
     assert.match(viewOf(focused(early), early).text, /^0900-03-10T\d{2}:\d{2}$/u);
   });
@@ -212,6 +214,7 @@ describe("an edit session", () => {
       { badInput: false, kind: "type", text: "Acme" },
       acme,
     );
+
     assert.deepEqual(viewOf(back, globex), { notice: { kind: "none" }, text: "Globex" });
     assert.equal(leave(back, globex), VIEWING);
     const again = step(back, { badInput: false, kind: "type", text: "Globex Ltd" }, globex);
@@ -242,11 +245,13 @@ describe("an edit session", () => {
     assert.equal(step(bad, { badInput: false, kind: "discard" }, revenue).kind, "focused");
 
     const email = field("email", "");
+
     const worse = step(
       left(email, "foo"),
       { badInput: false, kind: "type", text: `${"a".repeat(320)}@b.co` },
       email,
     );
+
     assert.equal(reasonOf(worse), "Email: Too big: expected string to have <=320 characters");
     assert.equal(viewOf(worse, email).text, `${"a".repeat(320)}@b.co`);
 
@@ -263,11 +268,13 @@ describe("an edit session", () => {
 
     const saved = { kind: "saved" } as const;
     assert.equal(step(saving, { kind: "settled", result: saved, save: saving }, acme), VIEWING);
+
     const refused = step(
       saving,
       { kind: "settled", result: { kind: "refused", reason: "Name is required." }, save: saving },
       acme,
     );
+
     assert.deepEqual(viewOf(refused, acme), {
       notice: { kind: "invalid", reason: "Name is required." },
       text: "Acme Inc",
@@ -295,11 +302,13 @@ describe("an edit session", () => {
     const short = field("text", "old");
     const saving = left(short, "toolongvalue");
     assert.ok(saving.kind === "saving");
+
     const refused: EditAction = {
       kind: "settled",
       result: { kind: "refused", reason: "Name: Too long" },
       save: saving,
     };
+
     const refocused = step(saving, { kind: "focus" }, short);
     assert.deepEqual(viewOf(step(refocused, refused, short), short), {
       notice: { kind: "invalid", reason: "Name: Too long" },

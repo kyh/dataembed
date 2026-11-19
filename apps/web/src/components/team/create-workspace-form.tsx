@@ -23,7 +23,7 @@ export const NEW_WORKSPACE_DESCRIPTION =
 /** The form that names a new workspace, for a shell (a page, a dialog) to frame. */
 export const useCreateWorkspaceForm = () => {
   const router = useRouter();
-  // A failure shows under the name; success opens the new workspace.
+
   const create = useMutation(
     orpc.workspace.create.mutationOptions({
       meta: { errorToast: false },
@@ -32,15 +32,16 @@ export const useCreateWorkspaceForm = () => {
       },
     }),
   );
+
   const form = useAppForm({
     defaultValues: { name: "" },
-    // Saved as the server stores it: whitespace runs collapsed, ends trimmed.
     onSubmit: ({ value }) => {
       create.mutate({ name: collapseDisplayText(value.name) });
     },
   });
-  // Until the new workspace has opened.
+
   const busy = useLeaving(create);
+
   return {
     busy,
     error: create.error,

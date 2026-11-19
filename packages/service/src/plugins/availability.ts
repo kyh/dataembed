@@ -1,6 +1,3 @@
-// What `plugin_installation.enabled` means, and the one refusal every caller gives a plugin that
-// can't be used. Readiness never hides a contribution: its sections stay and say what is missing;
-// only actions need a plugin ready.
 import type { PluginStatus } from "@repo/contract/plugin/plugin-schema";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 
@@ -15,14 +12,18 @@ export const pluginStatusOf = (
   manifest: Pick<PluginManifest, "requiresAi" | "tier">,
   enabled: boolean | null,
   aiUnavailable: string | null = agentUnavailableReason(),
-): PluginStatus => {
+) => {
   if (manifest.tier !== "core" && enabled === false) {
-    return { state: "disabled" };
+    return { state: "disabled" } satisfies PluginStatus;
   }
+
   const byDefault = manifest.tier === "core" || enabled === null;
-  return manifest.requiresAi && aiUnavailable !== null
-    ? { byDefault, reason: aiUnavailable, state: "needs_configuration" }
-    : { byDefault, state: "enabled" };
+
+  return (
+    manifest.requiresAi && aiUnavailable !== null
+      ? { byDefault, reason: aiUnavailable, state: "needs_configuration" }
+      : { byDefault, state: "enabled" }
+  ) satisfies PluginStatus;
 };
 
 /**
@@ -33,17 +34,20 @@ export const pluginRefusal = (
   manifest: Pick<PluginManifest, "id" | "name">,
   status: PluginStatus,
   needs: "on" | "ready",
-): string | null => {
+) => {
   switch (status.state) {
     case "disabled": {
       return `The ${manifest.name} plugin (${manifest.id}) is turned off in this workspace: an admin can turn it on in Settings → Plugins.`;
     }
+
     case "needs_configuration": {
       return needs === "ready" ? status.reason : null;
     }
+
     case "enabled": {
       return null;
     }
+
     default: {
       return status satisfies never;
     }
@@ -61,16 +65,21 @@ export interface PluginAvailability {
 export const loadPluginAvailability = async (
   organizationId: string,
   options: { executor?: DbExecutor; registry?: PluginRegistry } = {},
-): Promise<PluginAvailability> => {
+) => {
   const registry = options.registry ?? getPluginRegistry();
   const installationOf = await loadInstallations(organizationId, options.executor);
+
   const refusal = (pluginId: string) => {
     const plugin = registry.plugins.get(pluginId);
+
     if (!plugin) {
       return `There is no plugin "${pluginId}" in this version.`;
     }
+
     const status = pluginStatusOf(plugin.manifest, installationOf(pluginId).enabled);
+
     return pluginRefusal(plugin.manifest, status, "on");
   };
-  return { isOn: (pluginId) => refusal(pluginId) === null, refusal };
+
+  return { isOn: (pluginId) => refusal(pluginId) === null, refusal } satisfies PluginAvailability;
 };

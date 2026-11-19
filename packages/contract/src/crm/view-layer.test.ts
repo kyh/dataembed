@@ -70,6 +70,7 @@ describe("view layer fields", () => {
       rowHeight: "huge",
       type: "Kanban Board",
     };
+
     const { config, type } = viewOf(fields);
     assert.equal(type, "table");
     assert.deepEqual(config.filter, emptyViewConfig().filter);
@@ -85,6 +86,7 @@ describe("view layer fields", () => {
 
   test("a Just-me column change resolves over Everyone's order", () => {
     const everyone = withEveryone({}, { set: viewFieldsOf(BOARD) });
+
     const layers: Layers = {
       everyone,
       me: withMine(
@@ -92,6 +94,7 @@ describe("view layer fields", () => {
         { set: { [columnPath(NAME)]: { hidden: false, width: 320 } } },
       ),
     };
+
     const resolved = resolveFields(layers);
     assert.deepEqual(resolved.mine, [columnPath(NAME)]);
     assert.deepEqual(viewOf(resolved.fields).config.columns, [
@@ -109,6 +112,7 @@ describe("view layer fields", () => {
       [columnPath(UNLISTED)]: { hidden: false },
       columnOrder: [STAGE],
     };
+
     assert.deepEqual(viewOf(fields).config.columns, [
       { attributeId: STAGE, hidden: false },
       { attributeId: NAME, hidden: false, width: 90 },

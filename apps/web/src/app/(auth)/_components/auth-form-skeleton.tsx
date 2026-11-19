@@ -3,10 +3,6 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import type { AuthFormType } from "./auth-form";
 import { SignUpTerms } from "./auth-form";
 
-/**
- * A text field's box: its input and, with a hint, the hint's line. The line bar sets
- * FieldDescription's type so that `h-lh` is exactly as tall as the hint it holds.
- */
 const FieldSkeleton = ({ hint = false }: { hint?: boolean }) =>
   hint ? (
     <div className="grid gap-1">

@@ -44,20 +44,21 @@ const BoundaryContext = createContext<{ fallback: CrashFallback | null; title: s
 
 const Crashed = ({ error, resetErrorBoundary }: FallbackProps) => {
   const { fallback, title } = use(BoundaryContext);
+
   if (fallback) {
     return fallback({
       error: error instanceof Error ? error : new Error(String(error)),
       retry: resetErrorBoundary,
     });
   }
+
   return <ContributionCrashed title={title} onRetry={resetErrorBoundary} />;
 };
 
-const logCrash =
-  (id: string): OnErrorCallback =>
-  (error) => {
+const logCrash = (id: string) =>
+  ((error) => {
     console.error(`[plugins] ${id} failed`, error);
-  };
+  }) satisfies OnErrorCallback;
 
 /** A crash stays in its section. Keyed by the full id, so another contribution starts afresh. */
 export const ContributionBoundary = ({
@@ -74,8 +75,8 @@ export const ContributionBoundary = ({
 }) => {
   const crash = useMemo(() => ({ fallback: fallback ?? null, title }), [fallback, title]);
   const onError = useMemo(() => logCrash(id), [id]);
-  // A query that threw keeps its error until reset; retrying without this would throw it again.
   const { reset: onReset } = useQueryErrorResetBoundary();
+
   return (
     <BoundaryContext value={crash}>
       <ErrorBoundary

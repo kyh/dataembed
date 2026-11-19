@@ -24,18 +24,23 @@ const getCountText = (
   status: GridRowsStatus,
   loadedRowCount: number,
   noun: { one: string; other: string },
-): string | null => {
+) => {
   if (status.kind === "loading" || status.kind === "failed") {
     return null;
   }
+
   const { total } = status;
   const count = total?.count ?? loadedRowCount;
   const label = count === 1 ? noun.one : noun.other;
+
   if (total === null) {
     const hasMore = status.kind === "ready" && status.more.kind !== "none";
+
     return `${formatCount(count)}${hasMore ? "+" : ""} ${label}`;
   }
+
   const totalText = `${countLabel(total)} ${label}`;
+
   return loadedRowCount < count ? `${formatCount(loadedRowCount)} of ${totalText}` : totalText;
 };
 

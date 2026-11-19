@@ -54,27 +54,25 @@ interface RecordPageProps {
   frame: RecordFrame;
   object: CrmObject;
   recordId: string;
-  /** The object as the URL names it: the record layout is read (and retired) by it. */
   slug: string;
 }
 
 const RecordPage = ({ attributes, frame, object, recordId, slug }: RecordPageProps) => {
   const workspace = useWorkspaceSlug();
   const router = useRouter();
+
   const { confirmDelete, deleted, deleting, record, referenceLabels, save } = useRecordEditor({
     object,
-    // The page replaces itself, so Back can't return to the deleted record; the peek goes Back to
-    // the page under it.
     onDeleted: () =>
       frame === "page" ? router.replace(objectHref(workspace, object.slug)) : router.back(),
     recordId,
   });
+
   const editor = useLayoutEditor(
     { object: slug, surface: "record" },
     panelOptionsParser(attributes),
   );
-  // The page's own branches: a deleted or unreadable record isn't "this" one to the copilot, but a
-  // loading one is, since the URL names it.
+
   const gone = deleted || record.kind === "failed" || record.kind === "unavailable";
   useSetPageContext(
     gone
@@ -91,9 +89,10 @@ const RecordPage = ({ attributes, frame, object, recordId, slug }: RecordPagePro
     href: objectHref(workspace, object.slug),
     label: `All ${object.labelPlural.toLowerCase()}`,
   };
+
   const withHeader = frame === "page";
+
   if (deleted) {
-    // Shown until the list opens, and if this page is ever shown again (Next keeps page state).
     return (
       <ErrorState
         title={`${object.labelSingular} deleted`}
@@ -103,15 +102,18 @@ const RecordPage = ({ attributes, frame, object, recordId, slug }: RecordPagePro
       />
     );
   }
+
   if (record.kind === "loading") {
     return <RecordViewSkeleton frame={frame} />;
   }
+
   if (record.kind !== "ready") {
     return <PageFailure read={record} back={allRecords} withHeader={withHeader} />;
   }
 
   const { record: row } = record.data;
   const title = recordTitle(object, attributes, row.values, formatFieldValue);
+
   const context: RecordSlotContext = {
     attributes,
     object,
@@ -120,6 +122,7 @@ const RecordPage = ({ attributes, frame, object, recordId, slug }: RecordPagePro
     referenceLabels,
     save,
   };
+
   const crumb = {
     href: objectHref(workspace, object.slug),
     label: (
@@ -129,6 +132,7 @@ const RecordPage = ({ attributes, frame, object, recordId, slug }: RecordPagePro
       </span>
     ),
   };
+
   const deleteButton = object.writeAccess.delete.allowed ? (
     <Button variant="ghost" size="sm" onClick={confirmDelete} loading={deleting}>
       <Trash2Icon />
@@ -187,9 +191,11 @@ export const RecordView = ({
   slug: string;
 }) => {
   const workspace = useWorkspaceSlug();
+
   const { data } = useSuspenseQuery(
     orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
   );
+
   return (
     <RecordPage
       attributes={data.attributes}

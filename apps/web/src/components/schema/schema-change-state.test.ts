@@ -10,6 +10,7 @@ const change: SchemaChange = {
   columns: [{ name: "notes", type: "text" }],
   target: { kind: "object", object: "deals" },
 };
+
 const STATEMENTS = ['ALTER TABLE "public"."deals"\n  ADD COLUMN "notes" text'];
 const answered = { data: { refusal: null, statements: STATEMENTS }, error: null };
 const nothingYet = { data: undefined, error: null, isPlaceholderData: false };
@@ -84,7 +85,9 @@ describe("failedOutcomeOf", () => {
       data: { reason: "table-changed" },
       message: "The table is gone.",
     });
+
     const conflict = new ORPCError("CONFLICT", { message: "It has that column already." });
+
     for (const error of [vanished, conflict, new TypeError("Failed to fetch")]) {
       assert.deepEqual(failedOutcomeOf(error), { kind: "refused" }, error.message);
     }
@@ -95,6 +98,7 @@ describe("failedOutcomeOf", () => {
       data: { reason: "may-have-saved" },
       message: "Lost the connection to the database while saving.",
     });
+
     assert.deepEqual(failedOutcomeOf(lost), { kind: "refused" });
   });
 });

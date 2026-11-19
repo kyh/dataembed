@@ -77,6 +77,7 @@ describe("definePluginManifest", () => {
   test("the result is frozen shallowly, and its zod schemas still parse and convert", () => {
     const options = z.object({ size: z.number().default(3) });
     const settings = z.object({ limit: z.number().int().default(5).meta({ title: "Limit" }) });
+
     const manifest = definePluginManifest({
       ...base,
       contributes: {
@@ -85,6 +86,7 @@ describe("definePluginManifest", () => {
       id: "test",
       settings,
     });
+
     assert.ok(Object.isFrozen(manifest));
     assert.ok(Object.isFrozen(manifest.contributes));
     assert.ok(Object.isFrozen(manifest.contributes.panels));

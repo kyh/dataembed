@@ -13,8 +13,8 @@ import { agentSessionRow, fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
-import type { TestWorkspace } from "../testing/workspace-fixture";
-import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
+import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { startJob } from "./jobs";
 import { AgentPlatformError } from "./platform";
@@ -33,6 +33,7 @@ interface StartedJob {
 
 const isRefused = async (job: StartedJob) => {
   const acting = await agentSessionPrincipal(job.id, job.organizationId, job.userId);
+
   return !acting.ok;
 };
 
@@ -43,19 +44,18 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
   let afterResponse: () => Promise<void>;
   const people: string[] = [];
 
-  const jobOf = async (
-    organizationId: string,
-    userId: string,
-    role: "member" | "owner",
-  ): Promise<StartedJob> => {
+  const jobOf = async (organizationId: string, userId: string, role: "member" | "owner") => {
     const workspace = sessionWorkspace({ id: userId, name: "Someone" }, organizationId, role);
+
     const job = await startJob(runtime, workspace, {
       kind: "import",
       task: "Find companies",
       title: "Import",
     });
+
     const row = await agentSessionRow(job.id);
     assert.ok(row?.eveSessionId);
+
     return { eveSessionId: row.eveSessionId, id: job.id, organizationId, userId };
   };
 
@@ -65,6 +65,7 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
   const memberNamed = async (name: string) => {
     const id = await addMember(fixture.organizationId, "member", name);
     people.push(id);
+
     return id;
   };
 
@@ -100,11 +101,13 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
   test("leaving retires the leaver's sessions", async () => {
     const leaverId = await memberNamed("Lee");
     const leaving = await jobOf(fixture.organizationId, leaverId, "member");
+
     const leaver = sessionWorkspace(
       { id: leaverId, name: "Lee" },
       fixture.organizationId,
       "member",
     );
+
     await leaveWorkspace(leaver, runtime);
     await afterResponse();
     assert.ok(await isGone(leaving));
@@ -123,6 +126,7 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
 
   test("a deleted workspace's sessions are deleted on the platform before its rows go", async () => {
     const doomed = await createTestWorkspace("Dot");
+
     try {
       const job = await jobOf(doomed.organizationId, doomed.userId, "owner");
       await deleteWorkspace(doomed.workspace, "Dot's workspace", runtime);
@@ -135,8 +139,10 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
 
   test("a workspace whose sessions the platform didn't delete stays, its sessions refused, until a retry", async () => {
     const kept = await createTestWorkspace("Kit");
+
     try {
       const job = await jobOf(kept.organizationId, kept.userId, "owner");
+
       const failing: AgentRuntime = {
         ...runtime,
         platform: {
@@ -144,6 +150,7 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
           end: () => Promise.reject(new AgentPlatformError("unavailable", "timed out")),
         },
       };
+
       await assert.rejects(
         deleteWorkspace(kept.workspace, "Kit's workspace", failing),
         hasCode("SERVICE_UNAVAILABLE"),
@@ -162,8 +169,10 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
 
   test("a workspace deleted while a start makes its eve session leaves no session behind", async () => {
     const doomed = await createTestWorkspace("Vic");
+
     try {
       const sessions: string[] = [];
+
       const racing: AgentRuntime = {
         ...runtime,
         platform: {
@@ -172,15 +181,18 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
             await deleteWorkspace(doomed.workspace, "Vic's workspace", runtime);
             const session = await fake.createSession(caller, message);
             sessions.push(session.sessionId);
+
             return session;
           },
         },
       };
+
       const owner = sessionWorkspace(
         { id: doomed.userId, name: "Vic" },
         doomed.organizationId,
         "owner",
       );
+
       await assert.rejects(
         startJob(racing, owner, { kind: "import", task: "Find companies", title: "Import" }),
         hasCode("CONFLICT"),
@@ -196,6 +208,7 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
 
   test("with AI off here a workspace is deleted all the same", async () => {
     const doomed = await createTestWorkspace("Ida");
+
     try {
       await jobOf(doomed.organizationId, doomed.userId, "owner");
       await deleteWorkspace(doomed.workspace, "Ida's workspace", null);

@@ -64,12 +64,16 @@ describe("schema-driven form", () => {
       query: z.string().min(3),
       site: z.url().optional(),
     });
+
     const { fields } = fieldsOfZodSchema(schema);
+
     const validator = zodOfJsonSchema(
       jsonObjectSchema.parse(z.toJSONSchema(schema, { io: "input" })),
     );
+
     const problems = (values: Record<string, string | number | null>) =>
       fieldProblems(validator, fields, { limit: 5, query: "abc", site: "", ...values });
+
     assert.deepEqual(problems({}), {});
     assert.deepEqual(problems({ limit: null, query: "" }), {
       limit: "Limit is required.",
@@ -91,6 +95,7 @@ describe("schema-driven form", () => {
     const { fields } = fieldsOfZodSchema(
       z.object({ limit: z.number().optional(), query: z.string() }),
     );
+
     assert.deepEqual(submittableValues(fields, { limit: null, query: "x" }), { query: "x" });
   });
 
@@ -108,6 +113,7 @@ describe("schema-driven form", () => {
         plain: z.string(),
       }),
     );
+
     assert.deepEqual(
       fields.map((field) => field.placeholder),
       ["Answer in French.", "25", null],
@@ -121,6 +127,7 @@ describe("schema-driven form", () => {
         shown: z.array(attributeRef()).default([]),
       }),
     );
+
     assert.deepEqual(unsupported, []);
     assert.deepEqual(
       fields.map((field) =>
@@ -138,6 +145,7 @@ describe("schema-driven form", () => {
     const { fields } = fieldsOfZodSchema(
       z.object({ limit: z.number().default(4), title: z.string().default("") }),
     );
+
     const values = { limit: null, title: "Leads" };
     assert.deepEqual(submittableValues(fields, values), { title: "Leads" });
     assert.deepEqual(submittableValues(fields, values, "reset"), { limit: null, title: "Leads" });
@@ -151,6 +159,7 @@ describe("schema-driven form", () => {
         stage: z.string().meta({ title: "Pipeline stage" }),
       }),
     );
+
     assert.deepEqual(
       fields.map((field) => field.label),
       ["API key", "Record IDs", "Pipeline stage"],
@@ -169,6 +178,7 @@ describe("schema-driven form", () => {
         plain: { type: "string" },
       },
     });
+
     assert.deepEqual(
       fields.map((field) => field.key),
       ["plain"],

@@ -1,20 +1,13 @@
-// Client-safe: the manifest checks run in the browser too.
 const PLUGIN_LOAD_ERROR_CODES = [
-  /** A bad plugin or local id, an empty `when` list, or a server entry with another manifest. */
   "invalid_manifest",
-  /** Settings don't parse {} or have no JSON Schema. */
   "bad_settings_schema",
-  /** Panel options don't parse {}; options lack JSON Schema or nest or default an attributeRef. */
   "bad_options_schema",
-  /** A plugin id; a local id within its kind; a full id across plugins. */
   "duplicate_id",
-  /** A sample declared by a plugin listed with no server entry to bind it. */
   "unbound_contribution",
-  /** when.attributeTypes or an attributeRef's types name no registered field type. */
   "unknown_field_type",
-  /** A sample whose binding names a table it doesn't declare, or a view type no plugin declares. */
   "bad_sample",
 ] as const;
+
 export type PluginLoadErrorCode = (typeof PLUGIN_LOAD_ERROR_CODES)[number];
 
 export class PluginLoadError extends Error {

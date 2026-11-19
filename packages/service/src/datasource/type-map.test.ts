@@ -30,6 +30,7 @@ describe("pgTypeInfo", () => {
       ["inet", "other", "inet"],
       ["interval", "other", "interval"],
     ] as const;
+
     for (const [sourceType, kind, cast] of cases) {
       assert.deepEqual(pgTypeInfo(sourceType), { cast, kind }, sourceType);
     }
@@ -39,6 +40,7 @@ describe("pgTypeInfo", () => {
     for (const sourceType of ["citext", "name"]) {
       assert.deepEqual(pgTypeInfo(sourceType), { cast: "text", kind: "text", orderAsText: true });
     }
+
     const email = bindColumn({ isArray: false, name: "email", sourceType: "citext" });
     assert.deepEqual(email, {
       column: "email",
@@ -55,6 +57,7 @@ describe("pgTypeInfo", () => {
     assert.deepEqual(pgTypeInfo(stage), { cast: stage, kind: "enum" });
     assert.deepEqual(pgTypeInfo("public.geometry"), { cast: "text", kind: "other" });
     assert.deepEqual(pgTypeInfo("bytea"), { cast: "text", kind: "other" });
+
     for (const hostile of ["text; DROP TABLE x", '"public".stage', '"a"."b" || 1']) {
       assert.deepEqual(pgTypeInfo(hostile), { cast: "text", kind: "other" }, hostile);
     }

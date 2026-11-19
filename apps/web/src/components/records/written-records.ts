@@ -12,13 +12,15 @@ export const withCreatedRows = (
   pages: readonly (readonly RecordRow[])[],
   added: readonly RecordRow[],
   at: NewRowsAt,
-): RecordRow[][] =>
+) =>
   pages.map((rows, index) => {
     if (at === "top" && index === 0) {
       return [...added, ...rows];
     }
+
     if (at === "end" && index === pages.length - 1) {
       return [...rows, ...added];
     }
+
     return [...rows];
   });

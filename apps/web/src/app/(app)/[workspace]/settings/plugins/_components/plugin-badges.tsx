@@ -34,6 +34,7 @@ export const PluginStateBadge = ({ shown }: { shown: ShownStatus }) => {
         </Badge>
       );
     }
+
     case "disabled": {
       return (
         <Badge variant="secondary" className="text-muted-foreground">
@@ -42,6 +43,7 @@ export const PluginStateBadge = ({ shown }: { shown: ShownStatus }) => {
         </Badge>
       );
     }
+
     case "enabled": {
       return (
         <Badge variant="outline" className="text-emerald-600 dark:text-emerald-400">
@@ -50,6 +52,7 @@ export const PluginStateBadge = ({ shown }: { shown: ShownStatus }) => {
         </Badge>
       );
     }
+
     case "needs_configuration": {
       return (
         <Badge variant="outline" className="text-amber-600 dark:text-amber-400">
@@ -58,6 +61,7 @@ export const PluginStateBadge = ({ shown }: { shown: ShownStatus }) => {
         </Badge>
       );
     }
+
     default: {
       return shown satisfies never;
     }
@@ -83,6 +87,7 @@ export const workspacePluginVersionLabel = (version: WorkspacePluginVersion) =>
 
 export const WorkspacePluginVersionBadge = ({ version }: { version: WorkspacePluginVersion }) => {
   const { icon: VersionIcon, label } = VERSION_BADGES[version];
+
   return (
     <Badge variant="secondary">
       <VersionIcon data-icon="inline-start" />

@@ -11,6 +11,7 @@ import { toStorableProvenance, toStorableText } from "./storable-text";
 const fieldType = (type: string) => {
   const definition = registeredFieldType(type);
   assert.ok(definition, `${type} is registered`);
+
   return definition;
 };
 
@@ -20,7 +21,7 @@ const parse = (type: string, value: JsonValue, config: AttributeConfig = {}, isN
 const rejects = (type: string, value: JsonValue, config: AttributeConfig = {}) =>
   assert.throws(() => parse(type, value, config), { code: "BAD_REQUEST" });
 
-const options = (...values: string[]): AttributeConfig => ({
+const options: (...values: string[]) => AttributeConfig = (...values: string[]) => ({
   options: values.map((value) => ({ color: "gray", label: value, value })),
 });
 
@@ -34,6 +35,7 @@ const message = (type: string, value: JsonValue, config: AttributeConfig = {}) =
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
+
   return null;
 };
 
@@ -42,6 +44,7 @@ describe("core field types", () => {
     const ddlColumns = Object.fromEntries(
       CORE_ATTRIBUTE_TYPES.map((type) => [type, fieldType(type).ddlColumn]),
     );
+
     assert.deepEqual(ddlColumns, {
       checkbox: "boolean",
       currency: "numeric",
@@ -59,9 +62,11 @@ describe("core field types", () => {
       timestamp: "timestamptz",
       url: "text",
     });
+
     const filterVariants = Object.fromEntries(
       CORE_ATTRIBUTE_TYPES.map((type) => [type, fieldType(type).filterVariant]),
     );
+
     assert.deepEqual(filterVariants, {
       checkbox: "boolean",
       currency: "number",
@@ -85,6 +90,7 @@ describe("core field types", () => {
     for (const type of CORE_ATTRIBUTE_TYPES) {
       assert.equal(fieldType(type).type, type);
     }
+
     assert.equal(registeredFieldType("ai-enrich/missing"), null);
   });
 
@@ -139,6 +145,7 @@ describe("value validation", () => {
         { color: "green", label: "won", value: "won" },
       ],
     };
+
     const expected = "Stage: Pick one of: lead (Lead), qualified (Qualified), won";
     assert.equal(message("select", "Won", stages), expected);
     assert.equal(message("select", 3, stages), expected);
@@ -146,6 +153,7 @@ describe("value validation", () => {
       message("multi_select", ["lead", "Lost"], stages),
       "Stage: Pick any of: lead (Lead), qualified (Qualified), won",
     );
+
     const many: AttributeConfig = {
       options: Array.from({ length: 12 }, (_, index) => ({
         color: "gray" as const,
@@ -153,6 +161,7 @@ describe("value validation", () => {
         value: `s${index}`,
       })),
     };
+
     assert.match(message("select", "nope", many) ?? "", /s9 \(Step 9\), and 2 more$/u);
     assert.equal(message("number", "12 apples"), "Stage: enter a number like 12000 or 0.5");
     assert.equal(message("number", true), "Stage: enter a number like 12000 or 0.5");
@@ -212,7 +221,6 @@ describe("value validation", () => {
     assert.equal(message("multi_select", ["ok", "\uD800"]), invalid);
     assert.equal(message("json", { nested: ["x\uD800y"] }), invalid);
     assert.equal(message("json", { nested: [{ "k\uD800": 1 }] }), invalid);
-    // A well-formed pair is one character, not a lone half.
     assert.equal(message("text", "emoji \uD83D\uDE00 ok"), null);
     assert.equal(message("json", { "\uD83D\uDE00": "\uD83D\uDE00" }), null);
   });

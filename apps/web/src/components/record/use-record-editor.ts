@@ -33,16 +33,18 @@ export const useRecordEditor = ({
 }) => {
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
-  // Set once the record is deleted: its reads stop (they'd 404) while its view goes away.
   const [deleted, setDeleted] = useState(false);
+
   const recordOptions = orpc.records.get.queryOptions({
     enabled: !deleted,
     input: { object: object.id, recordId, workspace },
   });
+
   const query = useQuery(recordOptions);
 
   const offerUndo = useUndo();
   const writes = optimisticWrites(queryClient, recordOptions.queryKey, recordRow);
+
   const update = useMutation(
     orpc.records.update.mutationOptions<WriteInFlight>({
       onError: (_error, _variables, write) => writes.refused(write),
@@ -53,14 +55,12 @@ export const useRecordEditor = ({
       },
     }),
   );
+
   const [dialog, setDialog] = useState<AlertHandle | null>(null);
-  // The record's own reads go before the delete invalidates the rest: read again on the way out,
-  // they would 404.
+
   const remove = useMutation(
     orpc.records.delete.mutationOptions({
       onSuccess: () => {
-        // The confirm dialog awaits the delete, which stays pending until its reads land: what it
-        // confirmed on is gone now.
         dialog?.close();
         setDeleted(true);
         queryClient.removeQueries({
@@ -72,8 +72,7 @@ export const useRecordEditor = ({
     }),
   );
 
-  // Never rejects: option and reference editors ignore the answer.
-  const save = async (attribute: Attribute, value: JsonValue): Promise<FieldSaveResult> => {
+  const save = async (attribute: Attribute, value: JsonValue) => {
     try {
       await update.mutateAsync({
         object: object.id,
@@ -81,12 +80,13 @@ export const useRecordEditor = ({
         values: { [attribute.id]: value },
         workspace,
       });
-      return { kind: "saved" };
+
+      return { kind: "saved" } satisfies FieldSaveResult;
     } catch (error) {
       return {
         kind: "refused",
         reason: error instanceof Error ? error.message : "The save failed",
-      };
+      } satisfies FieldSaveResult;
     }
   };
 

@@ -31,8 +31,6 @@ export const SiteMenu = ({ cta, links }: SiteMenuProps) => {
       >
         {open ? <XIcon className="size-5" /> : <MenuIcon className="size-5" />}
       </PopoverTrigger>
-      {/* Where the card opens: under the header on the site's measure, and inside the site's
-          theme, which a popup in the body would leave. */}
       <div className="absolute inset-x-0 top-full lg:hidden">
         <Wrapper>
           <div ref={below} />

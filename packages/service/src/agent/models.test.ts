@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -8,8 +7,8 @@ import { ORPCError } from "@orpc/server";
 
 import { dbSuiteSkip } from "../testing/db-suite";
 import { sessionClientFor } from "../testing/router-client";
-import type { TestWorkspace } from "../testing/workspace-fixture";
-import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
+import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import {
   AGENT_MODEL,
   listAgentModels,
@@ -22,6 +21,7 @@ const LISTED = [
   { id: AGENT_MODEL, name: "Claude Opus 5.5", pricing: { input: 5, output: 25 }, searches: true },
   { id: "openai/gpt-5.5", name: "GPT-5.5", pricing: null, searches: true },
 ];
+
 const SERVED = LISTED.map((model) => ({ ...model, contextWindowTokens: 1_000_000 }));
 const catalog = () => Promise.resolve(SERVED);
 const noGateway = () => Promise.resolve(null);
@@ -33,8 +33,10 @@ const refusalOf = async (call: Promise<unknown>) => {
     await call;
   } catch (error) {
     assert.ok(error instanceof ORPCError, String(error));
+
     return error.code;
   }
+
   return assert.fail("it was set");
 };
 
@@ -47,6 +49,7 @@ test("a model searches with its vendor's own search, Gemini's from Gemini 3 on",
   ]) {
     assert.ok(searchesNatively(id), id);
   }
+
   for (const id of ["google/gemini-2.5-pro", "google/gemini-pro", "xai/grok-5", "meta/llama-4"]) {
     assert.ok(!searchesNatively(id), id);
   }
@@ -119,9 +122,11 @@ describe("the agents' model", { skip: dbSuiteSkip }, () => {
 
   test("a member can't choose it", async () => {
     const memberId = await addMember(fixture.organizationId, "member");
+
     const code = await refusalOf(
       sessionClientFor(memberId).ai.setModel({ model: null, workspace: fixture.slug }),
     );
+
     assert.equal(code, "FORBIDDEN");
   });
 });

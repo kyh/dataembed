@@ -12,13 +12,6 @@ import type { ImportResult } from "@repo/contract/record/import-schema";
 import { orpc } from "./client";
 import { createQueryClient, shouldRetryQuery } from "./query-client";
 
-/**
- * Dropping either half of the serializer wiring is invisible to typecheck and to
- * the browser until a `Date` arrives as a string, because both halves take and
- * return `any`. These pin that the pair is installed and agrees with itself
- * across the JSON hop the hydration payload really makes.
- */
-
 const options = createQueryClient().getDefaultOptions();
 const { serializeData } = options.dehydrate ?? {};
 const { deserializeData } = options.hydrate ?? {};
@@ -37,6 +30,7 @@ describe("dehydrate/hydrate", () => {
       tags: new Set(["a", "b"]),
       url: new URL("https://example.com/path?q=1"),
     };
+
     // oxlint-disable-next-line unicorn/prefer-structured-clone -- the hydration payload is a JSON hop; structuredClone would carry Map/Set/URL through intact and prove nothing
     const wire: unknown = JSON.parse(JSON.stringify({ wire: serializeData(data) })).wire;
     const revived: typeof data = deserializeData(wire);
@@ -49,9 +43,6 @@ describe("dehydrate/hydrate", () => {
     assert.ok(serializeData, "dehydrate.serializeData must be configured");
     assert.ok(deserializeData, "hydrate.deserializeData must be configured");
 
-    // `shouldDehydrateQuery` opts pending queries in, so the serializer is handed
-    // `undefined` on any page that prefetches without awaiting.
-    // oxlint-disable-next-line unicorn/no-useless-undefined -- serializeData's parameter is required; undefined is the case under test
     const revived: undefined = deserializeData(serializeData(undefined));
 
     assert.strictEqual(revived, undefined);
@@ -90,16 +81,14 @@ describe("query retries", () => {
   });
 });
 
-/**
- * A read a page shows: an observer keeps it active, and `fetches` counts its requests after the
- * page's own load. With `held`, every later request stays in flight until `release()`.
- */
 const showRead = async (queryClient: QueryClient, queryKey: QueryKey, held = false) => {
   let fetches = 0;
   const waiting: (() => void)[] = [];
+
   const observer = new QueryObserver(queryClient, {
     queryFn: () => {
       fetches += 1;
+
       return fetches === 1 || !held
         ? {}
         : // oxlint-disable-next-line promise/avoid-new -- a read the test answers when it chooses
@@ -109,8 +98,10 @@ const showRead = async (queryClient: QueryClient, queryKey: QueryKey, held = fal
     },
     queryKey,
   });
+
   observer.subscribe(() => null);
   await settle();
+
   return {
     fetches: () => fetches - 1,
     query: () => queryClient.getQueryCache().find({ exact: true, queryKey }),
@@ -118,28 +109,33 @@ const showRead = async (queryClient: QueryClient, queryKey: QueryKey, held = fal
       for (const answerRead of waiting.splice(0)) {
         answerRead();
       }
+
       await settle();
     },
   };
 };
 
-/** A read a page shows whose first load runs until `finishFirstLoad()`; later ones answer at once. */
 const firstLoading = async (queryClient: QueryClient, queryKey: QueryKey) => {
   let loads = 0;
   const firstLoad = Promise.withResolvers<null>();
+
   const observer = new QueryObserver(queryClient, {
     queryFn: async () => {
       loads += 1;
       const load = loads;
+
       if (load === 1) {
         await firstLoad.promise;
       }
+
       return { load };
     },
     queryKey,
   });
+
   observer.subscribe(() => null);
   await settle();
+
   return {
     data: () => queryClient.getQueryData(queryKey),
     finishFirstLoad: async () => {
@@ -150,16 +146,15 @@ const firstLoading = async (queryClient: QueryClient, queryKey: QueryKey) => {
   };
 };
 
-/** Runs a mutation through the query client's cache, as `useMutation` does. */
 const run = <TData, TVariables>(
   queryClient: QueryClient,
   mutation: MutationOptions<TData, Error, TVariables, unknown>,
   variables: TVariables,
 ) => new MutationObserver(queryClient, mutation).mutate(variables);
 
-/** A call the test answers when it chooses. */
 const heldCall = <TData>() => {
   const call = Promise.withResolvers<TData>();
+
   return { call: () => call.promise, refuse: call.reject, resolve: call.resolve };
 };
 
@@ -169,14 +164,13 @@ const toastsSince = (before: number) =>
     .slice(before)
     .flatMap((shown) => ("type" in shown ? [{ title: shown.title, type: shown.type }] : []));
 
-/** A write the server refuses. */
 const refusedName = () =>
   Promise.reject(new ORPCError("BAD_REQUEST", { message: "Names can't be empty." }));
 
-/** The workspace the reads and writes are in. */
 const workspace = "acme-k3x9q0";
 const recordInput = { object: "companies", recordId: "7", workspace };
 const gridKey = orpc.records.list.queryKey({ input: { object: "companies", workspace } });
+
 const cellEdit = {
   object: "companies",
   updates: [{ recordId: "7", values: { name: "Acme" } }],
@@ -186,11 +180,13 @@ const cellEdit = {
 describe("a mutation's invalidations", () => {
   test("a write stays pending until the reads it invalidates were read again", async () => {
     const queryClient = createQueryClient();
+
     const schema = await showRead(
       queryClient,
       orpc.objects.get.queryKey({ input: { object: "deals", workspace } }),
       true,
     );
+
     const saved = run(
       queryClient,
       orpc.attributes.reorder.mutationOptions({
@@ -198,6 +194,7 @@ describe("a mutation's invalidations", () => {
       }),
       { attributes: ["a1"], object: "deals", workspace },
     );
+
     await settle();
     assert.equal(queryClient.isMutating(), 1, "pending: the new order isn't read yet");
 
@@ -211,10 +208,12 @@ describe("a mutation's invalidations", () => {
     const queryClient = createQueryClient();
     const grid = await showRead(queryClient, gridKey);
     const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
+
     const activity = await showRead(
       queryClient,
       orpc.activity.list.queryKey({ input: { limit: 20, workspace } }),
     );
+
     const summary = await showRead(
       queryClient,
       orpc.workspace.get.queryKey({ input: { workspace } }),
@@ -236,14 +235,17 @@ describe("a mutation's invalidations", () => {
 
   test("a failed write reads what it invalidates again: the caller's reads may be out of date", async () => {
     const queryClient = createQueryClient();
+
     const members = await showRead(
       queryClient,
       orpc.workspace.members.queryKey({ input: { workspace } }),
     );
+
     const summary = await showRead(
       queryClient,
       orpc.workspace.get.queryKey({ input: { workspace } }),
     );
+
     const keys = await showRead(queryClient, orpc.apiKeys.list.queryKey({ input: { workspace } }));
     await assert.rejects(
       run(
@@ -259,10 +261,12 @@ describe("a mutation's invalidations", () => {
 
   test("leaving the workspace reads nothing of it again, unless it was refused", async () => {
     const queryClient = createQueryClient();
+
     const members = await showRead(
       queryClient,
       orpc.workspace.members.queryKey({ input: { workspace } }),
     );
+
     const leave = (mutationFn: () => Promise<{ left: true }>) =>
       run(queryClient, orpc.workspace.leave.mutationOptions({ mutationFn }), { workspace });
 
@@ -275,6 +279,7 @@ describe("a mutation's invalidations", () => {
   test("a dry run reads nothing again, unless it was refused", async () => {
     const queryClient = createQueryClient();
     const grid = await showRead(queryClient, gridKey);
+
     const counted: ImportResult = {
       dryRun: true,
       failed: 0,
@@ -283,6 +288,7 @@ describe("a mutation's invalidations", () => {
       skipped: 0,
       updated: 0,
     };
+
     const check = (mutationFn: () => Promise<ImportResult>) =>
       run(
         queryClient,
@@ -301,6 +307,7 @@ describe("a mutation's invalidations", () => {
     const grid = await showRead(queryClient, gridKey);
     const input = { object: "companies", rows: [{ name: "Acme" }], workspace };
     const [checkCall, importCall] = [heldCall<ImportResult>(), heldCall<ImportResult>()];
+
     const checking = run(
       queryClient,
       orpc.records.import.mutationOptions({
@@ -309,11 +316,13 @@ describe("a mutation's invalidations", () => {
       }),
       { ...input, dryRun: true },
     );
+
     const importing = run(
       queryClient,
       orpc.records.import.mutationOptions({ mutationFn: importCall.call }),
       input,
     );
+
     await settle();
     importCall.resolve({ activityIds: [], dryRun: false, inserted: 1, skipped: 0, updated: 0 });
     await importing;
@@ -334,11 +343,13 @@ describe("a mutation's invalidations", () => {
     const queryClient = createQueryClient();
     const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
     const saved = { activityIds: [], record: { id: "7", values: { name: "Acme" } } };
+
     const save = (mutationFn: () => Promise<typeof saved>) =>
       run(queryClient, orpc.records.update.mutationOptions({ mutationFn }), {
         ...recordInput,
         values: { name: "Acme" },
       });
+
     const [firstCall, secondCall] = [heldCall<typeof saved>(), heldCall<typeof saved>()];
     const first = save(firstCall.call);
     const second = save(secondCall.call);
@@ -370,6 +381,7 @@ describe("a mutation's invalidations", () => {
   test("a failed write leaves such a first load to land: it wrote nothing that load predates", async () => {
     const queryClient = createQueryClient();
     const column = await firstLoading(queryClient, gridKey);
+
     const refused = assert.rejects(
       run(
         queryClient,
@@ -380,6 +392,7 @@ describe("a mutation's invalidations", () => {
         cellEdit,
       ),
     );
+
     await settle();
     await column.finishFirstLoad();
     await refused;
@@ -390,16 +403,19 @@ describe("a mutation's invalidations", () => {
     const queryClient = createQueryClient();
     const column = await firstLoading(queryClient, gridKey);
     const nothingWritten = { activityIds: [], records: [] };
+
     const save = (mutationFn: () => Promise<typeof nothingWritten>) =>
       run(
         queryClient,
         orpc.records.updateMany.mutationOptions({ meta: { updated: [gridKey] }, mutationFn }),
         cellEdit,
       );
+
     const [firstCall, secondCall] = [
       heldCall<typeof nothingWritten>(),
       heldCall<typeof nothingWritten>(),
     ];
+
     const first = save(firstCall.call);
     const second = save(secondCall.call);
     await settle();
@@ -415,16 +431,19 @@ describe("a mutation's invalidations", () => {
     const queryClient = createQueryClient();
     const grid = await showRead(queryClient, gridKey);
     const nothingWritten = { activityIds: [], records: [] };
+
     const save = (mutationFn: () => Promise<typeof nothingWritten>) =>
       run(
         queryClient,
         orpc.records.updateMany.mutationOptions({ meta: { updated: [gridKey] }, mutationFn }),
         cellEdit,
       );
+
     const [refusedCall, savedCall] = [
       heldCall<typeof nothingWritten>(),
       heldCall<typeof nothingWritten>(),
     ];
+
     const refused = save(refusedCall.call);
     const saved = save(savedCall.call);
     await settle();
@@ -453,7 +472,6 @@ describe("a mutation's invalidations", () => {
   });
 });
 
-/** A call refused because its table is gone (`table-changed`). */
 const tableGone = () =>
   Promise.reject(
     new ORPCError("PRECONDITION_FAILED", {
@@ -465,10 +483,12 @@ const tableGone = () =>
 describe("a table gone from its database", () => {
   test("a read refused for it reads the objects again", async () => {
     const queryClient = createQueryClient();
+
     const objects = await showRead(
       queryClient,
       orpc.objects.list.queryKey({ input: { workspace } }),
     );
+
     await queryClient
       .fetchQuery({ queryFn: tableGone, queryKey: gridKey, retry: false })
       .catch(() => null);
@@ -478,16 +498,19 @@ describe("a table gone from its database", () => {
 
   test("so does a write refused for it; another refusal doesn't", async () => {
     const queryClient = createQueryClient();
+
     const objects = await showRead(
       queryClient,
       orpc.objects.list.queryKey({ input: { workspace } }),
     );
+
     const write = (mutationFn: () => Promise<never>) =>
       run(
         queryClient,
         orpc.records.updateMany.mutationOptions({ meta: { errorToast: false }, mutationFn }),
         cellEdit,
       );
+
     await assert.rejects(write(refusedName));
     await settle();
     assert.equal(objects.fetches(), 0);
@@ -497,7 +520,6 @@ describe("a table gone from its database", () => {
   });
 });
 
-/** A schema change refused once its SQL ran (`schema-ran`). */
 const ranButNotSetUp = () =>
   Promise.reject(
     new ORPCError("PRECONDITION_FAILED", {
@@ -509,10 +531,12 @@ const ranButNotSetUp = () =>
 describe("a schema change that ran without its fields set up", () => {
   test("reads the objects again", async () => {
     const queryClient = createQueryClient();
+
     const objects = await showRead(
       queryClient,
       orpc.objects.list.queryKey({ input: { workspace } }),
     );
+
     await assert.rejects(
       run(
         queryClient,

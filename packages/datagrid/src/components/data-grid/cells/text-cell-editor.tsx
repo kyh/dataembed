@@ -41,9 +41,9 @@ export const TextCellEditor = <TData extends RowData>({
     const draft = cell.getEditSession()?.draft;
     element.textContent = draft?.kind === "value" ? getTextCellValue(draft.value) : initialValue;
     element.focus();
+
     if (openSeed.kind === "typed" && draft?.kind !== "value") {
       replaceEditableText(element, openSeed.char);
-      // The insert may not reach onInput, and the typed character is the edit.
       reportDraft(element);
     } else {
       moveCaretToEnd(element);
@@ -67,6 +67,7 @@ export const TextCellEditor = <TData extends RowData>({
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const end = getEditEndForKey(event.nativeEvent, "commit-down");
+
     if (end) {
       event.preventDefault();
       cell.endEdit(end);

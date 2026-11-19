@@ -45,19 +45,20 @@ const StepCards = ({ steps }: { steps: readonly Step[] }) => (
 
 const SetupSteps = () => {
   const { orpc, slug } = useHost();
+
   const summary = useSuspenseQuery(
     orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
   ).data;
+
   return <StepCards steps={setupSteps(slug, { ownDatabase: summary.ownDataSourceCount > 0 })} />;
 };
 
 const MemberSteps = () => {
   const { slug } = useHost();
   const objects = useObjects();
+
   return <StepCards steps={memberSteps(slug, objects.find(isListed))} />;
 };
 
-// The role comes from `workspace.get`, which the home page settles on the server, so both renders
-// agree.
 export const GetStartedPanel = () =>
   useMayCall(SETUP_PROCEDURE) ? <SetupSteps /> : <MemberSteps />;

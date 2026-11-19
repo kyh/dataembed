@@ -12,13 +12,13 @@ import type { PanelOptionsFormProps } from "@repo/plugin-sdk/contributions/panel
 import type { ObjectsOptions } from "./manifest";
 import { withObjectShown } from "./visible-objects";
 
-// A table an admin hid, or one gone from its database, isn't offered: the sidebar never lists it.
 export const ObjectsOptionsForm = ({
   onChange,
   options,
 }: PanelOptionsFormProps<"shell.sidebar", ObjectsOptions>) => {
   const id = useId();
   const objects = useObjects();
+
   return (
     <FieldSet>
       <FieldLegend variant="label">Show in sidebar</FieldLegend>

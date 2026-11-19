@@ -10,7 +10,6 @@ import {
 } from "@/components/docs/catalog-tables";
 import type { CatalogComponent } from "@/lib/docs/catalog-components";
 
-/** The tables the docs render from the contract (see `lib/docs/catalog-components.ts`). */
 const catalogComponents: Record<CatalogComponent, MDXComponents[string]> = {
   AgentTools,
   ExcludedOperations,
@@ -19,7 +18,7 @@ const catalogComponents: Record<CatalogComponent, MDXComponents[string]> = {
   UiSpecCatalog,
 };
 
-export const getMDXComponents = (components?: MDXComponents): MDXComponents => ({
+export const getMDXComponents = (components?: MDXComponents) => ({
   ...defaultMdxComponents,
   ...catalogComponents,
   ...components,

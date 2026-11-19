@@ -13,45 +13,48 @@ const action = (
   pluginId: string,
   target: PluginActionInfo["target"],
   requires: PluginActionInfo["requires"],
-): PluginActionInfo => ({
-  description: "",
-  icon: "search",
-  id: `${pluginId}-${target}`,
-  input: {},
-  pluginId,
-  requires,
-  target,
-  title: "Act",
-});
+) =>
+  ({
+    description: "",
+    icon: "search",
+    id: `${pluginId}-${target}`,
+    input: {},
+    pluginId,
+    requires,
+    target,
+    title: "Act",
+  }) satisfies PluginActionInfo;
 
 const plugin = (
   id: string,
   actions: PluginActionInfo[],
   overrides: Partial<BundledPluginInfo> = {},
-): BundledPluginInfo => ({
-  actions,
-  category: "data",
-  contributions: [],
-  description: "",
-  icon: "search",
-  id,
-  name: id,
-  origin: "bundled",
-  settings: { schema: {}, values: {} },
-  status: { byDefault: true, reason: NO_AI, state: "needs_configuration" },
-  tier: "default",
-  ...overrides,
-});
+) =>
+  ({
+    actions,
+    category: "data",
+    contributions: [],
+    description: "",
+    icon: "search",
+    id,
+    name: id,
+    origin: "bundled",
+    settings: { schema: {}, values: {} },
+    status: { byDefault: true, reason: NO_AI, state: "needs_configuration" },
+    tier: "default",
+    ...overrides,
+  }) satisfies BundledPluginInfo;
 
-const allowing = (...writes: ObjectCapability[]): ObjectCapabilities => {
-  const answer = (write: ObjectCapability): WriteAccess =>
-    writes.includes(write)
+const allowing = (...writes: ObjectCapability[]) => {
+  const answer = (write: ObjectCapability) =>
+    (writes.includes(write)
       ? { allowed: true }
-      : { allowed: false, message: "Not granted.", reason: "not_permitted" };
+      : { allowed: false, message: "Not granted.", reason: "not_permitted" }) satisfies WriteAccess;
+
   return {
     labelPlural: "Companies",
     writeAccess: { delete: answer("delete"), insert: answer("insert"), update: answer("update") },
-  };
+  } satisfies ObjectCapabilities;
 };
 
 const readOnly = allowing();

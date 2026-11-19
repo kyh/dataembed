@@ -1,7 +1,4 @@
-// The model a workspace's agents run on: one its admins chose from the AI Gateway's, or the
-// deployment's default. The agent reads it on every model call (`apps/web/agent/agent.ts`), so a
-// change reaches sessions already at work from their next step.
-import type { AgentModel, AgentModelChoice, AgentModels } from "@repo/contract/ai/ai-schema";
+import type { AgentModel } from "@repo/contract/ai/ai-schema";
 import { ORPCError } from "@orpc/server";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -22,8 +19,6 @@ type ServedModel = AgentModel & { contextWindowTokens: number };
 /** The models agents could run on, or null on a deployment without the gateway; tests pass their own. */
 export type ModelCatalog = () => Promise<readonly ServedModel[] | null>;
 
-// The gateway's public listing: the AI SDK's (`gateway.getAvailableModels()`) leaves out each
-// model's context window, which eve needs (`workspaceModel`).
 const GATEWAY_MODELS_URL = "https://ai-gateway.vercel.sh/v1/models";
 const LISTING_TIMEOUT_MS = 10_000;
 const LISTING_TTL_MS = 5 * 60 * 1000;
@@ -42,14 +37,14 @@ const listingSchema = z.object({
 
 const TOKENS_PER_MILLION = 1_000_000;
 
-// eve's rule for the native `web_search` (`apps/web/agent/tools/web_search.ts`), which it doesn't
-// export: these vendors' own search, Gemini's from Gemini 3 on.
 const NATIVE_SEARCH_VENDORS = new Set(["anthropic", "google", "openai"]);
+
 const PRE_GEMINI_3 =
   /(?:^|\/)gemini-(?:[12](?:[.-]|$)|pro(?:-vision)?$|robotics-er-1\.5(?:[.-]|$))/iu;
 
 export const searchesNatively = (id: string) => {
   const [vendor = ""] = id.split("/");
+
   return NATIVE_SEARCH_VENDORS.has(vendor) && !(vendor === "google" && PRE_GEMINI_3.test(id));
 };
 
@@ -59,20 +54,24 @@ const pricingOf = (pricing: { input: string; output: string } | null | undefined
   if (!pricing) {
     return null;
   }
+
   const input = perMillion(pricing.input);
   const output = perMillion(pricing.output);
+
   return Number.isFinite(input) && Number.isFinite(output) ? { input, output } : null;
 };
 
-/** A language model without a context window can't run: eve would fail its every turn. */
-const servedModels = async (): Promise<readonly ServedModel[]> => {
+const servedModels = async () => {
   const response = await fetch(GATEWAY_MODELS_URL, {
     signal: AbortSignal.timeout(LISTING_TIMEOUT_MS),
   });
+
   if (!response.ok) {
     throw new Error(`The AI Gateway's listing answered ${response.status}.`);
   }
+
   const { data } = listingSchema.parse(await response.json());
+
   return data
     .flatMap(({ context_window: contextWindowTokens, id, name, pricing, type }) =>
       type === "language" && contextWindowTokens !== undefined
@@ -90,7 +89,6 @@ const servedModels = async (): Promise<readonly ServedModel[]> => {
     .toSorted((a, b) => a.id.localeCompare(b.id));
 };
 
-/** Every model call reads it, so it's kept five minutes, and kept past a refresh that fails. */
 const listing = new LRUCache<"models", readonly ServedModel[]>({
   allowStaleOnFetchRejection: true,
   fetchMethod: servedModels,
@@ -102,6 +100,7 @@ export const gatewayCatalog: ModelCatalog = async () => {
   if (!gatewayReachable()) {
     return null;
   }
+
   try {
     return await listing.forceFetch("models");
   } catch (error) {
@@ -118,6 +117,7 @@ const chosenModel = async (organizationId: string) => {
     .select({ model: aiSettings.model })
     .from(aiSettings)
     .where(eq(aiSettings.organizationId, organizationId));
+
   return row?.model ?? null;
 };
 
@@ -131,22 +131,23 @@ export const workspaceModel = async (
   catalog: ModelCatalog = gatewayCatalog,
 ) => {
   const model = await chosenModel(organizationId);
+
   if (model === null) {
     return AGENT_MODEL;
   }
+
   const served = await catalog().catch(() => null);
   const window = served?.find(({ id }) => id === model)?.contextWindowTokens;
+
   return window === undefined ? model : { model, modelContextWindowTokens: window };
 };
 
-const choiceOf = (model: string | null): AgentModelChoice => ({ defaultModel: AGENT_MODEL, model });
+const choiceOf = (model: string | null) => ({ defaultModel: AGENT_MODEL, model });
 
 /** Without the gateway it lists none and says why, as a state of the deployment, not a failure. */
-export const listAgentModels = async (
-  workspace: WorkspaceContext,
-  catalog: ModelCatalog,
-): Promise<AgentModels> => {
+export const listAgentModels = async (workspace: WorkspaceContext, catalog: ModelCatalog) => {
   const [models, model] = await Promise.all([catalog(), chosenModel(workspace.organizationId)]);
+
   return {
     ...choiceOf(model),
     models: (models ?? []).map(({ id, name, pricing, searches }) => ({
@@ -167,16 +168,20 @@ export const setAgentModel = async (
 ) => {
   if (model !== null) {
     const served = await catalog();
+
     if (served === null) {
       throw preconditionFailed(AGENT_UNAVAILABLE_MESSAGE);
     }
+
     if (!served.some(({ id }) => id === model)) {
       throw badRequest(`The AI Gateway serves no model "${model}".`);
     }
   }
+
   await db
     .insert(aiSettings)
     .values({ model, organizationId: workspace.organizationId })
     .onConflictDoUpdate({ set: { model }, target: aiSettings.organizationId });
+
   return choiceOf(model);
 };

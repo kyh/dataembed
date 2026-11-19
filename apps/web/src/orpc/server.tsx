@@ -17,13 +17,11 @@ import type { QueryExecuteOptions, QueryKey } from "@tanstack/react-query";
 import { HydrateQueries } from "./hydrate-queries";
 import { createQueryClient } from "./query-client";
 
-// The query client stamps a settled read with `Date.now()`, and a prerender refuses the clock.
-// Signed out, a read fails without any I/O, so it would settle inside the prerender.
 const createContext = cache(async () => {
   await io();
+
   return createORPCContext({
     headers: new Headers(await headers()),
-    // The page's gate already resolved it (cached): no second session lookup per render.
     session: await getSession(),
   });
 });
@@ -35,8 +33,6 @@ const getQueryClient = cache(() => createQueryClient("server"));
  * components read with, so the browser finds the prefetched queries.
  */
 export const orpc = createTanstackQueryUtils(
-  // Not `context: createContext`: each call gets a fresh context object, and `cache` keys objects
-  // by identity, so every call would miss and resolve the viewer again.
   createRouterClient(appRouter, { context: () => createContext() }),
 );
 
@@ -52,6 +48,7 @@ export const HydrateClient = ({
   queries?: readonly QueryKey[];
 }) => {
   const only = queries ? new Set(queries.map((key) => hashKey(key))) : null;
+
   const state = dehydrate(
     getQueryClient(),
     only
@@ -61,15 +58,12 @@ export const HydrateClient = ({
         }
       : undefined,
   );
+
   return <HydrateQueries state={state}>{children}</HydrateQueries>;
 };
 
-const settled = async (pending: Promise<unknown>): Promise<void> => {
-  try {
-    await pending;
-  } catch {
-    // Not dehydrated: the browser's read asks again.
-  }
+const settled = async (pending: Promise<unknown>) => {
+  await pending.catch(() => null);
 };
 
 /** `HydrateClient` hands it over pending or settled. */
@@ -86,7 +80,7 @@ export const prefetchSettled = <TQueryFnData, TError, TData, TQueryKey extends Q
 
 export const fetchQuery = <TQueryFnData, TError, TQueryKey extends QueryKey>(
   queryOptions: QueryExecuteOptions<TQueryFnData, TError, TQueryFnData, TQueryFnData, TQueryKey>,
-): Promise<TQueryFnData> => getQueryClient().query(queryOptions);
+) => getQueryClient().query(queryOptions);
 
 /**
  * A page's primary read. A final failure (missing, forbidden, blocked, a malformed link) comes back
@@ -95,15 +89,23 @@ export const fetchQuery = <TQueryFnData, TError, TQueryKey extends QueryKey>(
  */
 export const fetchRead = async <TQueryFnData, TError, TQueryKey extends QueryKey>(
   queryOptions: QueryExecuteOptions<TQueryFnData, TError, TQueryFnData, TQueryFnData, TQueryKey>,
-): Promise<Extract<ReadState<TQueryFnData>, { kind: "ready" | "unavailable" }>> => {
+) => {
   try {
-    return { data: await getQueryClient().query(queryOptions), kind: "ready" };
+    return { data: await getQueryClient().query(queryOptions), kind: "ready" } satisfies Extract<
+      ReadState<TQueryFnData>,
+      { kind: "ready" | "unavailable" }
+    >;
   } catch (error) {
     const failure = failureOf(error);
+
     if (isRetryable(failure)) {
       throw error;
     }
-    return { failure, kind: "unavailable" };
+
+    return { failure, kind: "unavailable" } satisfies Extract<
+      ReadState<TQueryFnData>,
+      { kind: "ready" | "unavailable" }
+    >;
   }
 };
 
@@ -111,22 +113,23 @@ export const fetchRead = async <TQueryFnData, TError, TQueryKey extends QueryKey
  * Also settles each workspace plugin section's `plugins.get` (a suspending read), so the server
  * draws those sections as the browser hydrates them. Never throws.
  */
-export const prefetchLayoutSettled = async (
-  input: LayoutTarget & { workspace: string },
-): Promise<QueryKey[]> => {
+export const prefetchLayoutSettled = async (input: LayoutTarget & { workspace: string }) => {
   const layout = orpc.layouts.get.queryOptions({ input });
-  let pluginIds: string[] = [];
-  try {
-    const resolved = await getQueryClient().query(layout);
-    pluginIds = resolved.layout.slots.flatMap((slot) =>
+
+  const resolved = await getQueryClient()
+    .query(layout)
+    .catch(() => null);
+
+  const pluginIds =
+    resolved?.layout.slots.flatMap((slot) =>
       slot.sections.flatMap(({ pluginId }) => (isWorkspacePluginId(pluginId) ? [pluginId] : [])),
-    );
-  } catch {
-    // Not dehydrated: the browser reads the layout, and its plugins, again.
-  }
+    ) ?? [];
+
   const plugins = [...new Set(pluginIds)].map((pluginId) =>
     orpc.plugins.get.queryOptions({ input: { pluginId, workspace: input.workspace } }),
   );
+
   await Promise.all(plugins.map((plugin) => prefetchSettled(plugin)));
+
   return [layout.queryKey, ...plugins.map((plugin) => plugin.queryKey)];
 };

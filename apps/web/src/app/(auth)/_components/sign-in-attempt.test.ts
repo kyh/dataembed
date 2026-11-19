@@ -14,15 +14,20 @@ const leaving: SignInAttempt = { by: "page", kind: "redirecting", via: "email" }
 
 const startEmail: SignInEvent = { email: "ada@example.com", type: "start", via: "email" };
 const startGithub: SignInEvent = { type: "start", via: "github" };
-const refused = (code: string, message?: string): SignInEvent => ({
-  answer: { data: null, error: { code, message, status: 403 } },
-  type: "answered",
-});
-const answered = (data: Record<string, boolean | string>): SignInEvent => ({
-  answer: { data, error: null },
-  type: "answered",
-});
-const failureOf = (attempt: SignInAttempt | null): string | null =>
+
+const refused = (code: string, message?: string) =>
+  ({
+    answer: { data: null, error: { code, message, status: 403 } },
+    type: "answered",
+  }) satisfies SignInEvent;
+
+const answered = (data: Record<string, boolean | string>) =>
+  ({
+    answer: { data, error: null },
+    type: "answered",
+  }) satisfies SignInEvent;
+
+const failureOf = (attempt: SignInAttempt | null) =>
   attempt?.kind === "failed" ? attempt.message : null;
 
 describe("attemptOnLoad", () => {
@@ -113,6 +118,7 @@ describe("nextAttempt", () => {
     for (const busy of [byEmail, byGithub, leaving]) {
       assert.deepEqual(nextAttempt(busy, { type: "restored" }), idle);
     }
+
     for (const settled of [idle, failed]) {
       assert.equal(nextAttempt(settled, { type: "restored" }), null);
     }

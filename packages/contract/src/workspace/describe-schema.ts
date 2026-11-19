@@ -14,37 +14,36 @@ export const describeWorkspaceInput = z.object({
     .optional()
     .describe("Describe only this object, with every one of its fields"),
 });
+
 export type DescribeWorkspaceInput = z.infer<typeof describeWorkspaceInput>;
 
 const describedFilterSchema = z.enum([...filterVariantSchema.options, "reference"]);
 
 const shortenedPartSchema = z.enum(["aiPrompt", "description", "options"]);
+
 export type ShortenedPart = z.infer<typeof shortenedPartSchema>;
 
 const describedAttributeSchema = z.object({
   aiPrompt: z.string().optional(),
   column: z.string(),
-  /** A key column, or one the database lets dataembed insert but not update. */
   createOnly: z.literal(true).optional(),
   currency: z.string().optional(),
   description: z.string().optional(),
   filter: describedFilterSchema.optional(),
   hidden: z.literal(true).optional(),
   label: z.string(),
-  /** Its column is gone: it reads as empty and can't be written, filtered or sorted. */
   missing: z.literal(true).optional(),
   multiple: z.literal(true).optional(),
-  /** `value` or `value (label)`. */
   options: z.array(z.string()).optional(),
   readOnly: z.literal(true).optional(),
   references: z.string().optional(),
   required: z.literal(true).optional(),
   slug: z.string(),
   sortable: z.literal(false).optional(),
-  /** What the overview cut (text at 300 characters, options at 30); `object` gives it in full. */
   truncated: z.array(shortenedPartSchema).optional(),
   type: z.string(),
 });
+
 export type DescribedAttribute = z.infer<typeof describedAttributeSchema>;
 
 const describedViewSchema = z.object({
@@ -53,6 +52,7 @@ const describedViewSchema = z.object({
   type: z.string(),
   typeState: viewTypeStateSchema.exclude(["available"]).optional(),
 });
+
 export type DescribedView = z.infer<typeof describedViewSchema>;
 
 const describedObjectSchema = z.object({
@@ -64,10 +64,8 @@ const describedObjectSchema = z.object({
   dataSource: z.string(),
   description: z.string().optional(),
   hidden: z.literal(true).optional(),
-  /** No key: its records can be listed but not opened or changed. */
   keyless: z.literal(true).optional(),
   labelAttribute: z.string().nullable(),
-  /** Its table is gone: its records can't be read until it is back. */
   missing: z.literal(true).optional(),
   moreAttributes: z.string().optional(),
   name: z.string(),
@@ -75,19 +73,17 @@ const describedObjectSchema = z.object({
   slug: z.string(),
   table: z.string(),
   views: z.array(describedViewSchema),
-  /** Why its records can't all be written; absent when every write is allowed. */
   writeRefusal: z.enum(WRITE_REFUSAL_REASONS).optional(),
 });
+
 export type DescribedObject = z.infer<typeof describedObjectSchema>;
 
 const describedViewTypeSchema = z.object({
   description: z.string(),
-  /** JSON Schema (input side); an option naming a field takes its slug. */
   options: jsonObjectSchema,
   title: z.string(),
   type: z.string(),
 });
-export type DescribedViewType = z.infer<typeof describedViewTypeSchema>;
 
 const describedDataSourceSchema = z.object({
   accessMode: accessModeSchema,
@@ -96,18 +92,19 @@ const describedDataSourceSchema = z.object({
   objects: z.array(z.string()),
   sample: z.literal(true).optional(),
 });
+
 export type DescribedDataSource = z.infer<typeof describedDataSourceSchema>;
 
 const describedActionSchema = z.object({
   actionId: z.string(),
   description: z.string(),
-  /** JSON Schema. */
   input: jsonObjectSchema,
   objects: z.array(z.string()).optional(),
   pluginId: z.string(),
   target: actionTargetKindSchema,
   title: z.string(),
 });
+
 export type DescribedAction = z.infer<typeof describedActionSchema>;
 
 export const workspaceDescriptionSchema = z.object({
@@ -121,4 +118,5 @@ export const workspaceDescriptionSchema = z.object({
   objects: z.array(describedObjectSchema),
   viewTypes: z.array(describedViewTypeSchema),
 });
+
 export type WorkspaceDescription = z.infer<typeof workspaceDescriptionSchema>;

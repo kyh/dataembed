@@ -22,17 +22,21 @@ import { useLayoutEditorContext } from "./layout-editor";
  */
 export const AddSectionMenu = ({ slot }: { slot: SlotId }) => {
   const { dispatch, layout } = useLayoutEditorContext();
+
   const offered = layout.contributions.filter(
     (contribution) =>
       contribution.default.slot === slot && layout.offered.includes(contribution.id),
   );
+
   const hidden =
     layout.slots
       .find((candidate) => candidate.slot === slot)
       ?.sections.filter((section) => section.hiddenBy !== null) ?? [];
+
   const candidates = [...offered, ...hidden].filter(
     (candidate) => candidate.state !== "plugin_off",
   );
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger

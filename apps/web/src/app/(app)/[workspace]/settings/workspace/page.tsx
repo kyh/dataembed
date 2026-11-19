@@ -12,6 +12,7 @@ export const metadata: Metadata = {
 const Page = async ({ params }: PageProps<"/[workspace]/settings/workspace">) => {
   const { workspace } = await params;
   await requireMember(workspace, settingsHref(workspace, "workspace"));
+
   return (
     <HydrateClient>
       <WorkspaceGeneral />

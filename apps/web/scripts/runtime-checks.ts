@@ -1,13 +1,3 @@
-/**
- * Against a running server (`DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`, `SAMPLE_DATABASE_URL`, which
- * this run reads too):
- *
- *   RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks [--only=4,24]
- *
- * A console error or hydration warning fails the check. `RUNTIME_ARTIFACTS` keeps what a failed
- * check's browsers showed. Set `OPERATOR_EMAILS` and `AGENT_MOCK_MODEL` as the server has them.
- * Two sign-ups a run leave room for a re-run within the 5-a-minute limit.
- */
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 
@@ -30,19 +20,21 @@ const artifacts = process.env.RUNTIME_ARTIFACTS;
 const onlyFlag = process.argv.find((argument) => argument.startsWith("--only="));
 const only = onlyFlag ? new Set(onlyFlag.slice("--only=".length).split(",").map(Number)) : null;
 
-/** `next dev` mounts its overlay's host element in every page; `next start` never does. */
-const modeOf = async (run: Run): Promise<Run["mode"]> => {
+const modeOf = async (run: Run) => {
   const { close, page } = await open(run, run.owner, "/auth/login");
   const development = await page.evaluate(() => document.querySelector("nextjs-portal") !== null);
   await close();
-  return development ? "development" : "production";
+
+  return (development ? "development" : "production") satisfies Run["mode"];
 };
 
 const keepFailure = async (run: Run, id: number) => {
   if (artifacts === undefined) {
     return;
   }
+
   await mkdir(artifacts, { recursive: true });
+
   for (const [index, { page }] of run.sessions.entries()) {
     if (!page.isClosed()) {
       await page.screenshot({ path: `${artifacts}/check-${id}-${index}.png` });
@@ -52,28 +44,31 @@ const keepFailure = async (run: Run, id: number) => {
 };
 
 const login = await e2eFetch(`${origin}/auth/login`);
+
 if (login.status !== 200) {
   throw new Error(`No server answers at ${origin} (RUNTIME_ORIGIN).`);
 }
 
-/** Verified in the database, as only its inbox could. Null while sign-up is open. */
-const operatorOf = async (): Promise<Person | null> => {
+const operatorOf = async () => {
   const [email] = process.env.OPERATOR_EMAILS?.split(",") ?? [];
+
   if (email === undefined || email.trim() === "") {
     return null;
   }
+
   const address = email.trim();
   const [known] = await db.select({ id: user.id }).from(user).where(eq(user.email, address));
   const operator = await (known ? signIn : signUp)(origin, address, "Otto Operator");
   await db.update(user).set({ emailVerified: true }).where(eq(user.email, address));
+
   return operator;
 };
 
-/** Signs one of the run's people up, let in first while sign-up is invite-only. */
 const newPerson = async (operator: Person | null, email: string, name: string) => {
   if (operator) {
     await api(operator).waitlist.approve({ email });
   }
+
   return signUp(origin, email, name);
 };
 
@@ -98,18 +93,25 @@ const run: Run = {
   shared,
   visited: new Set(),
 };
+
 run.mode = await modeOf(run);
+
 run.sessions.length = 0;
+
 await giveSample(owner, shared.slug);
+
 await join(owner, member, shared.slug);
+
 console.log(`Runtime checks against ${origin} (${run.mode}), workspace ${shared.slug}`);
 
 let failed = 0;
+
 for (const check of CHECKS) {
   if (only === null || only.has(check.id)) {
     run.check = String(check.id);
     const started = Date.now();
     const known = run.problems.length;
+
     try {
       await check.run(run);
       const stillOpen = run.sessions.filter(({ page }) => !page.isClosed());
@@ -124,15 +126,18 @@ for (const check of CHECKS) {
       console.log(`FAIL ${check.id}. ${check.title}: ${reason.split("\n").slice(0, 6).join(" ")}`);
       await keepFailure(run, check.id);
     }
+
     await Promise.all(run.sessions.map(({ close }) => close()));
     run.sessions.length = 0;
   }
 }
 
 await Promise.all(run.atEnd.map((undo) => undo()));
+
 await browser.close();
-// The pool the operator lookup opened would keep the process from exiting.
+
 await db.$client.end();
+
 if (failed > 0) {
   console.log(`${failed} failed.`);
   process.exitCode = 1;

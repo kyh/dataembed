@@ -18,12 +18,12 @@ interface MarkdownLinkProps {
   href?: string;
 }
 
-/** Set inside a link, where an image must not render a link of its own (`<a>` in `<a>`). */
 const InsideLink = createContext(false);
 
 const MarkdownLink = ({ children, className, href }: MarkdownLinkProps) => {
   const classes = cn(LINK_CLASSES, className);
   const content = <InsideLink value>{children}</InsideLink>;
+
   if (href !== undefined && sameOriginPath(href) !== null) {
     return (
       <Link href={href} className={classes}>
@@ -31,6 +31,7 @@ const MarkdownLink = ({ children, className, href }: MarkdownLinkProps) => {
       </Link>
     );
   }
+
   return (
     <a href={href} target="_blank" rel="noreferrer" className={classes}>
       {content}
@@ -38,17 +39,14 @@ const MarkdownLink = ({ children, className, href }: MarkdownLinkProps) => {
   );
 };
 
-/** A web URL the person may open; `data:` and other schemes have nothing to link to. */
-const webUrl = (src: string | Blob | undefined): URL | undefined => {
-  if (src === undefined || src instanceof Blob) {
-    return undefined;
+const webUrl = (src: string | Blob | undefined) => {
+  if (src === undefined || src instanceof Blob || !URL.canParse(src)) {
+    return;
   }
-  try {
-    const url = new URL(src);
-    return url.protocol === "https:" || url.protocol === "http:" ? url : undefined;
-  } catch {
-    return undefined;
-  }
+
+  const url = new URL(src);
+
+  return url.protocol === "https:" || url.protocol === "http:" ? url : undefined;
 };
 
 interface MarkdownImageProps {
@@ -56,21 +54,18 @@ interface MarkdownImageProps {
   src?: string | Blob;
 }
 
-/**
- * Model output never loads images: a remote `![](https://…?d=<secret>)` would send whatever the
- * model put in the URL to that host the moment the reply renders. A web image becomes a link the
- * person can choose to open; anything else shows its alt text. Inside a link (a linked logo) it is
- * that link's text: the link goes where the markdown pointed, not to the image host.
- */
 const MarkdownImage = ({ alt, src }: MarkdownImageProps) => {
   const insideLink = use(InsideLink);
   const url = webUrl(src);
+
   if (!url) {
     return alt ? <span>{alt}</span> : null;
   }
+
   if (insideLink) {
     return <span>{alt || url.host}</span>;
   }
+
   return (
     <a href={url.href} target="_blank" rel="noreferrer" className={LINK_CLASSES}>
       {alt || url.host}
@@ -85,11 +80,9 @@ const COMPONENTS: Components = {
     </MarkdownLink>
   ),
   img: ({ alt, src }) => <MarkdownImage alt={alt} src={src} />,
-  // `<picture><source srcset>` survives sanitizing; without an <img> it loads nothing, but drop it.
   source: () => null,
 };
 
-/** The links are ours or the model's sources; the in-app ones must not ask before navigating. */
 const LINK_SAFETY = { enabled: false };
 
 const ANIMATION = { animation: "blurIn" as const, duration: 180 };

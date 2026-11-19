@@ -1,5 +1,3 @@
-// Every value is bound as text and cast in SQL, so postgres.js never picks a serializer from the
-// server-described type (its date and json ones would rewrite our strings).
 import { validationError } from "./errors";
 
 export interface SqlQuery {
@@ -17,6 +15,7 @@ export const quoteIdent = (name: string) => {
   if (name.length === 0 || name.includes("\0")) {
     throw validationError("Invalid SQL identifier.");
   }
+
   return `"${name.replaceAll('"', '""')}"`;
 };
 
@@ -28,6 +27,7 @@ export const quoteLiteral = (text: string) => {
   if (text.includes("\0")) {
     throw validationError("Invalid SQL literal.");
   }
+
   return `E'${text.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
 };
 
@@ -44,6 +44,7 @@ export const textAs = (text: string, cast: string, isArray: boolean) => {
   if (isArray) {
     return `${text}::${cast}[]`;
   }
+
   return cast === "text" ? text : `${text}::${cast}`;
 };
 
@@ -53,13 +54,17 @@ export interface ParamList {
   readonly values: SqlParam[];
 }
 
-export const createParamList = (): ParamList => {
+export const createParamList = () => {
   const values: SqlParam[] = [];
+
   const bind = (value: SqlParam, cast: string, isArray = false) => {
     values.push(value);
+
     return textAs(`$${values.length}::text`, cast, isArray);
   };
+
   const bindList = (list: readonly SqlParam[], cast: string) =>
     bind(arrayLiteral(list), cast, true);
+
   return { bind, bindList, values };
 };

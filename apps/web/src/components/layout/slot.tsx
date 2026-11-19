@@ -6,7 +6,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/ta
 import type { SortableMove } from "@repo/ui/components/sortable";
 import { Sortable, SortableContent } from "@repo/ui/components/sortable";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type {
   Layout,
   LayoutOp,
@@ -44,11 +43,12 @@ interface SlotProps<S extends PageSlot> {
   slot: S;
 }
 
-const attributesOf = (context: SlotContexts[PageSlot]): readonly Attribute[] =>
+const attributesOf = (context: SlotContexts[PageSlot]) =>
   "attributes" in context ? context.attributes : [];
 
 const WorkspacePanel = lazy(async () => {
   const { WorkspacePanel: Panel } = await import("@/plugins/workspace-panel");
+
   return { default: Panel };
 });
 
@@ -71,10 +71,13 @@ const SectionPanel = <S extends PageSlot>({
       </ContributionBoundary>
     );
   }
+
   const panel = appRegistry.panel(section.id);
+
   if (!panel) {
     return <UnknownContribution title={section.title} />;
   }
+
   return (
     <ContributionBoundary id={section.id} title={section.title}>
       <panel.Component context={context} options={section.options} />
@@ -94,17 +97,18 @@ export const shownSectionIds = ({ slots }: Pick<Layout, "slots">) =>
  * A drag as the move its section's menu sends: after the section it was dropped on when it went
  * down (or right), before it when it went up.
  */
-export const dragMoveOf = (
-  sections: readonly ResolvedSection[],
-  { from, to }: SortableMove,
-): LayoutOp | null => {
+export const dragMoveOf = (sections: readonly ResolvedSection[], { from, to }: SortableMove) => {
   const [moved, over] = [sections[from], sections[to]];
+
   if (!moved || !over) {
     return null;
   }
-  return from < to
-    ? { after: over.id, id: moved.id, op: "move" }
-    : { before: over.id, id: moved.id, op: "move" };
+
+  return (
+    from < to
+      ? { after: over.id, id: moved.id, op: "move" }
+      : { before: over.id, id: moved.id, op: "move" }
+  ) satisfies LayoutOp | null;
 };
 
 const EditSlot = <S extends PageSlot>({
@@ -117,11 +121,10 @@ const EditSlot = <S extends PageSlot>({
   slot: S;
 }) => {
   const { dispatch } = useLayoutEditorContext();
-  // Here, not in the editor: this unmounts whenever edit mode ends or pauses, so a section's sheet
-  // never reopens unasked when it carries on.
   const [configuringId, setConfiguringId] = useState<string | null>(null);
   const configuring = resolved.sections.find((section) => section.id === configuringId);
   const { className, orientation } = editLayoutOf(slot);
+
   return (
     <div className="flex flex-col gap-2">
       <Sortable
@@ -130,6 +133,7 @@ const EditSlot = <S extends PageSlot>({
         getItemValue={(section) => section.id}
         onValueChange={(_, move) => {
           const op = dragMoveOf(resolved.sections, move);
+
           if (op) {
             dispatch({ op, type: "op" });
           }
@@ -165,7 +169,6 @@ const EditSlot = <S extends PageSlot>({
   );
 };
 
-/** `replaceState`, like a view: a tab switch isn't a history entry. */
 const selectTab = (id: string) => {
   const params = new URLSearchParams(window.location.search);
   params.set("tab", id);
@@ -177,10 +180,13 @@ const SlotTabs = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
   const tab = useSearchParams().get("tab");
   const shown = slotIn(layout.slots, slot)?.sections.filter((section) => section.shown) ?? [];
   const [first] = shown;
+
   if (!first) {
     return null;
   }
+
   const value = shown.some((section) => section.id === tab) ? tab : first.id;
+
   return (
     <Tabs value={value} onValueChange={(next: string) => selectTab(next)}>
       <TabsList variant="line" className="max-w-full justify-start overflow-x-auto">
@@ -202,16 +208,21 @@ const SlotTabs = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
 export const Slot = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
   const { layout, mode } = useLayoutEditorContext();
   const resolved = slotIn(layout.slots, slot);
+
   if (!resolved) {
     return null;
   }
+
   if (mode.kind === "editing") {
     return <EditSlot context={context} resolved={resolved} slot={slot} />;
   }
+
   if (SLOT_FRAMES[slot] === "tabs") {
     return <SlotTabs context={context} slot={slot} />;
   }
+
   const shown = resolved.sections.filter((section) => section.shown);
+
   return (
     <div className="flex flex-col gap-6">
       {shown.map((section) =>

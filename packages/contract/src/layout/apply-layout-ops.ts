@@ -18,82 +18,103 @@ export interface ApplyLayoutOpsInput extends Omit<ResolveLayoutInput, "through">
 
 export type AppliedOps = { doc: LayoutDoc; ok: true } | { message: string; ok: false };
 
-const refused = (message: string): AppliedOps => ({ message, ok: false });
+const refused = (message: string) => ({ message, ok: false }) satisfies AppliedOps;
 
-const normalized = (doc: LayoutDoc): LayoutDoc => {
+const normalized = (doc: LayoutDoc) => {
   const items: LayoutDoc["items"] = {};
+
   for (const [id, item] of Object.entries(doc.items)) {
     const clean = compactItem(item);
+
     if (Object.keys(clean).length > 0) {
       items[id] = clean;
     }
   }
+
   const order: LayoutDoc["order"] = {};
+
   for (const slot of SLOT_IDS) {
     const ids = doc.order[slot];
+
     if (ids !== undefined && ids.length > 0) {
       order[slot] = ids;
     }
   }
+
   return { items, order };
 };
 
-const withoutSection = (doc: LayoutDoc, id: string): LayoutDoc => {
+const withoutSection = (doc: LayoutDoc, id: string) => {
   const order: LayoutDoc["order"] = {};
+
   for (const slot of SLOT_IDS) {
     order[slot] = doc.order[slot]?.filter((other) => other !== id);
   }
+
   return normalized({
     items: Object.fromEntries(Object.entries(doc.items).filter(([key]) => key !== id)),
     order,
   });
 };
 
-const withItem = (doc: LayoutDoc, id: string, change: LayoutItem): LayoutDoc => ({
+const withItem = (doc: LayoutDoc, id: string, change: LayoutItem) => ({
   ...doc,
   items: { ...doc.items, [id]: { ...doc.items[id], ...change } },
 });
 
 type Position = Extract<LayoutOp, { op: "move" }>;
 
-/** The target slot's whole new sequence goes into `order`. */
-const moveSection = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: Position): AppliedOps => {
+const moveSection = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: Position) => {
   const { audience, layers, surface } = input;
+
   const arrangement = arrangeSections({
     ...input,
     layers: { ...layers, [audience]: doc },
     through: audience,
   });
+
   const placement = arrangement.sections.get(op.id);
+
   if (!placement) {
     return refused(`"${op.id}" isn't a section of ${SURFACE_NAMES[surface]}.`);
   }
+
   const { title } = placement.contribution;
   const target = op.slot ?? placement.slot;
   const refusal = moveRefusal(placement.contribution, target, surface);
+
   if (refusal !== null) {
     return refused(refusal);
   }
+
   const sequence = placementsIn(arrangement, target)
     .filter((other) => other.placed && other.contribution.id !== op.id)
     .map((other) => other.contribution.id);
+
   const anchor = op.before ?? op.after;
   let at = sequence.length;
+
   if (anchor !== undefined) {
     const found = sequence.indexOf(anchor);
+
     if (found === -1) {
       const anchorTitle = arrangement.sections.get(anchor)?.contribution.title ?? `"${anchor}"`;
+
       return refused(
         `${anchorTitle} isn't in ${SLOTS[target].title}, so ${title} can't go next to it.`,
       );
     }
+
     at = op.before === undefined ? found + 1 : found;
   }
+
   sequence.splice(at, 0, op.id);
   const moved: LayoutDoc = { ...doc, order: { ...doc.order, [target]: sequence } };
+
   if (target === placement.slot) {
-    return { doc: moved, ok: true };
+    return { doc: moved, ok: true } satisfies AppliedOps;
   }
+
   return {
     doc: withItem(
       {
@@ -107,7 +128,7 @@ const moveSection = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: Position): 
       { slot: target },
     ),
     ok: true,
-  };
+  } satisfies AppliedOps;
 };
 
 const configureSection = (
@@ -115,22 +136,26 @@ const configureSection = (
   doc: LayoutDoc,
   op: Extract<LayoutOp, { op: "configure" }>,
   { plugin, title }: LayoutContributionInfo,
-): AppliedOps => {
+) => {
   if (plugin.origin === "workspace") {
     return refused(
       `${title} is a workspace plugin's: it takes no options. Change the plugin itself (plugins_update).`,
     );
   }
+
   if (JSON.stringify(op.options).length > MAX_SECTION_OPTIONS_CHARS) {
     return refused(
       `The options of ${title} are over ${MAX_SECTION_OPTIONS_CHARS.toLocaleString("en-US")} characters of JSON.`,
     );
   }
+
   const parsed = input.parseOptions(op.id, op.options);
+
   if (!parsed.ok) {
     return refused(`The options of ${title} don't fit: ${parsed.message}`);
   }
-  return { doc: withItem(doc, op.id, { options: op.options }), ok: true };
+
+  return { doc: withItem(doc, op.id, { options: op.options }), ok: true } satisfies AppliedOps;
 };
 
 const sectionIdsOf = (contributions: readonly LayoutContributionInfo[]) =>
@@ -143,63 +168,80 @@ const sectionIdsOf = (contributions: readonly LayoutContributionInfo[]) =>
     )
     .map((contribution) => contribution.id);
 
-const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp): AppliedOps => {
+const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp) => {
   if (op.op === "reset") {
-    // An id the layer names but no plugin declares any more is reset too: that clears an orphan.
     if (op.id === undefined) {
-      return { doc: EMPTY_LAYOUT_DOC, ok: true };
+      return { doc: EMPTY_LAYOUT_DOC, ok: true } satisfies AppliedOps;
     }
+
     if (
       doc.items[op.id] !== undefined ||
       SLOT_IDS.some((slot) => doc.order[slot]?.includes(op.id ?? ""))
     ) {
-      return { doc: withoutSection(doc, op.id), ok: true };
+      return { doc: withoutSection(doc, op.id), ok: true } satisfies AppliedOps;
     }
   }
+
   const contribution = input.contributions.find((candidate) => candidate.id === op.id);
+
   if (!contribution) {
     return refused(
       `"${op.id ?? ""}" isn't a section of ${SURFACE_NAMES[input.surface]}. Its sections: ${sectionIdsOf(input.contributions).join(", ") || "none"}.`,
     );
   }
+
   switch (op.op) {
     case "configure": {
       return configureSection(input, doc, op, contribution);
     }
+
     case "hide": {
-      return { doc: withItem(doc, op.id, { hidden: true }), ok: true };
+      return { doc: withItem(doc, op.id, { hidden: true }), ok: true } satisfies AppliedOps;
     }
+
     case "move": {
       return moveSection(input, doc, op);
     }
+
     case "reset": {
-      return { doc: withoutSection(doc, contribution.id), ok: true };
+      return { doc: withoutSection(doc, contribution.id), ok: true } satisfies AppliedOps;
     }
+
     case "show": {
       const shown = withItem(doc, op.id, { hidden: false });
-      return placesSection(op)
-        ? moveSection(input, shown, { ...op, op: "move" })
-        : { doc: shown, ok: true };
+
+      return (
+        placesSection(op)
+          ? moveSection(input, shown, { ...op, op: "move" })
+          : { doc: shown, ok: true }
+      ) satisfies AppliedOps;
     }
+
     default: {
       return op satisfies never;
     }
   }
 };
 
-export const applyLayoutOps = (input: ApplyLayoutOpsInput): AppliedOps => {
+export const applyLayoutOps = (input: ApplyLayoutOpsInput) => {
   let doc = input.layers[input.audience];
+
   for (const [index, op] of input.ops.entries()) {
     const fail = (message: string) => refused(`ops[${index}] (${op.op}): ${message}`);
     const step = applyOp(input, doc, op);
+
     if (!step.ok) {
       return fail(step.message);
     }
+
     const limits = layoutDocSchema.safeParse(normalized(step.doc));
+
     if (!limits.success) {
       return fail(limits.error.issues[0]?.message ?? "The layout is too large.");
     }
+
     doc = limits.data;
   }
-  return { doc, ok: true };
+
+  return { doc, ok: true } satisfies AppliedOps;
 };

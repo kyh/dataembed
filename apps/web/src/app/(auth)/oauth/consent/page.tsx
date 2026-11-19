@@ -14,24 +14,21 @@ export const metadata: Metadata = {
   title: "Connect an app",
 };
 
-/**
- * The consent page of an app's OAuth sign-in: the app, the workspace it connects to and the
- * person's role there, and what it may do. Everything shown is read on the server from the
- * authorization's signed query (signed out, the person signs in first and comes back). A pick no
- * longer resolved (removed meanwhile, or in several now) goes back to the picker for the same
- * request.
- */
 const Consent = async ({ searchParams }: Pick<PageProps<"/oauth/consent">, "searchParams">) => {
   const query = oauthQueryOf(await searchParams);
   const request = query === null ? null : await readAuthorizationRequest(query);
+
   if (query === null || request === null) {
     return <StartAgain />;
   }
+
   const session = await requireUser({ oauthQuery: query });
   const pick = await pickOf(session.user.id, query);
+
   if (pick.kind !== "picked") {
     redirect(`/oauth/workspace?${query}`);
   }
+
   return (
     <ConsentForm
       app={request.app}

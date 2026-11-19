@@ -12,7 +12,6 @@ import { api, browserFetch, giveSample, join } from "../mcp-e2e/people";
 const ACTION_TIMEOUT_MS = 30_000;
 const EVENTUALLY_TIMEOUT_MS = 30_000;
 const STAYS_ABSENT_MS = 500;
-/** Quiet this long, as Playwright's `networkidle` counts it: a call goes out just after its click. */
 const NETWORK_QUIET_MS = 500;
 
 export const DESKTOP = { height: 800, width: 1280 };
@@ -59,7 +58,6 @@ export interface Check {
 const isProblem = (message: ConsoleMessage) =>
   message.type() === "error" || (message.type() === "warning" && /hydrat/iu.test(message.text()));
 
-/** Keeps what the context's pages log as errors and hydration warnings, and what they throw. */
 const watch = (run: Run, context: BrowserContext) => {
   context.on("console", (message) => {
     if (isProblem(message)) {
@@ -86,11 +84,13 @@ export const takeExpected = (run: Run, pattern: RegExp) => {
   const expected = run.problems.filter(
     (problem) => problem.check === run.check && pattern.test(problemLine(problem)),
   );
+
   run.problems.splice(
     0,
     run.problems.length,
     ...run.problems.filter((problem) => !expected.includes(problem)),
   );
+
   return expected.length;
 };
 
@@ -99,20 +99,22 @@ export const eventually = async (
   timeout = EVENTUALLY_TIMEOUT_MS,
 ) => {
   const deadline = Date.now() + timeout;
+
   for (;;) {
     try {
       await assertion();
+
       return;
     } catch (error) {
       if (Date.now() > deadline) {
         throw error;
       }
+
       await setTimeout(200, 0);
     }
   }
 };
 
-/** A docked copilot's thread stays open as long as its panel: it is never done. */
 const STREAMS = new Set(["/api/orpc/agent/threadEvents"]);
 
 const inFlight = new WeakMap<Page, Set<Request>>();
@@ -127,7 +129,6 @@ const watchRequests = (page: Page) => {
   });
   page.on("requestfinished", (request) => requests.delete(request));
   page.on("requestfailed", (request) => requests.delete(request));
-  // A request its document took with it reports neither.
   page.on("domcontentloaded", () => requests.clear());
 };
 
@@ -155,13 +156,19 @@ export const visit = async (run: Run, page: Page, path: string) => {
   run.visited.add(path);
 };
 
-export const open = async (
+export const open: (
+  run: Run,
+  person: Person,
+  path: string,
+  viewport?: typeof DESKTOP,
+  place?: ViewerPlace,
+) => Promise<Session> = async (
   run: Run,
   person: Person,
   path: string,
   viewport = DESKTOP,
   place?: ViewerPlace,
-): Promise<Session> => {
+) => {
   const context = await browserFor(run.browser, person, place);
   context.setDefaultTimeout(ACTION_TIMEOUT_MS);
   watch(run, context);
@@ -171,6 +178,7 @@ export const open = async (
   const session: Session = { close: () => context.close(), context, page };
   run.sessions.push(session);
   await visit(run, page, path);
+
   return session;
 };
 
@@ -213,6 +221,7 @@ export const assertNoSidewaysScroll = async (page: Page) => {
     client: document.documentElement.clientWidth,
     scroll: document.documentElement.scrollWidth,
   }));
+
   assert.ok(scroll <= client, `${page.url()} scrolls sideways: ${scroll}px in ${client}px`);
 };
 
@@ -240,6 +249,7 @@ export const gridRowId = async (page: Page, row: string) => {
   const name = page.getByRole("gridcell").filter({ hasText: row }).first();
   const rowId = await name.getAttribute("data-row-id");
   assert.ok(rowId, `the grid has a row ${row}`);
+
   return rowId;
 };
 
@@ -248,6 +258,7 @@ export const serverHtml = async (person: Person, path: string) => {
   const answer = await browserFetch(person, path);
   assert.equal(answer.status, 200, `${path} answers`);
   const html = await answer.text();
+
   return html.replaceAll("<!-- -->", "");
 };
 
@@ -261,13 +272,14 @@ export const changeSample = async (person: Person, workspace: Workspace, sql: st
  * For a check that changes what others read. New workspaces are limited to 10 an hour per person,
  * so a check one person drives makes its own as the member (`owner`), sparing the owner's limit.
  */
-export const ownWorkspace = async (
+export const ownWorkspace: (run: Run, name: string, owner?: Person) => Promise<Workspace> = async (
   run: Run,
   name: string,
   owner = run.owner,
-): Promise<Workspace> => {
+) => {
   const { workspace } = await api(owner).workspace.create({ name });
   await giveSample(owner, workspace.slug);
   await join(owner, owner === run.owner ? run.member : run.owner, workspace.slug);
+
   return workspace;
 };

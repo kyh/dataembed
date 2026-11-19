@@ -19,7 +19,6 @@ import {
   workspacePluginManifestSchema,
 } from "./workspace-plugin-schema";
 
-/** A layer path's entry holding a manifest named `name`. */
 const named = (name: string) => ({ value: { name, panels: [] } });
 
 const SPEC_PANEL = {
@@ -51,6 +50,7 @@ const manifestOf = (panels: readonly object[], overrides: JsonObject = {}) => ({
 
 const issuesOf = (manifest: ReturnType<typeof manifestOf>) => {
   const parsed = workspacePluginManifestSchema.safeParse(manifest);
+
   return parsed.success
     ? []
     : parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`);
@@ -64,10 +64,12 @@ describe("a workspace plugin's manifest", () => {
   test("is named ws-, holds 1 to 10 panels with unique ids, and no side panel", () => {
     assert.equal(issuesOf(manifestOf([SPEC_PANEL], { id: "pipeline" })).length, 1);
     assert.equal(issuesOf(manifestOf([])).length, 1);
+
     const many = Array.from({ length: MAX_WORKSPACE_PLUGIN_PANELS + 1 }, (_, index) => ({
       ...FRAME_PANEL,
       id: `board${index}`,
     }));
+
     assert.equal(issuesOf(manifestOf(many)).length, 1);
     assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL, FRAME_PANEL])), [
       "panels.1.id: Panel ids are unique: board is used twice",
@@ -100,6 +102,7 @@ describe("a workspace plugin's manifest", () => {
       jsonValueSchema.parse(manifestOf([SPEC_PANEL, FRAME_PANEL])),
       accessAt,
     );
+
     assert.equal(checked.ok, true);
     assert.deepEqual(
       checkWorkspacePluginManifest(
@@ -130,10 +133,12 @@ describe("a workspace plugin's manifest", () => {
 
   test("that parses still fails on a call no panel may make", () => {
     const frame = { ...FRAME_PANEL, body: { ...FRAME_PANEL.body, calls: ["plugins.create"] } };
+
     const checked = checkWorkspacePluginManifest(
       jsonValueSchema.parse(manifestOf([SPEC_PANEL, frame])),
       accessAt,
     );
+
     assert.equal(checked.ok, false);
     assert.deepEqual(checked.ok ? [] : checked.diagnostics.map(({ path }) => path), [
       "panels[1].body.calls[0]",
@@ -213,6 +218,7 @@ describe("shownWorkspacePlugin", () => {
         name: "own from before everyone had one",
       },
     ];
+
     for (const { everyone, expected, me, name } of cases) {
       assert.deepEqual(shownWorkspacePlugin({ everyone, me }), expected, name);
     }
@@ -227,10 +233,12 @@ describe("workspacePluginDiagnostics", () => {
 
   test("names each call a frame may never make, by where it is declared", () => {
     const calls = ["records.list", "dataSources.testConnection", "views.create", "plugins.create"];
+
     const diagnostics = workspacePluginDiagnostics(
       [{ body: { calls, html: "<p></p>", kind: "frame" }, slot: "home.main" }],
       accessAt,
     );
+
     assert.deepEqual(
       diagnostics.map(({ path }) => path),
       ["panels[0].body.calls[1]", "panels[0].body.calls[2]", "panels[0].body.calls[3]"],
@@ -244,6 +252,7 @@ describe("workspacePluginDiagnostics", () => {
       label: "Delete",
       type: "button",
     };
+
     assert.deepEqual(
       workspacePluginDiagnostics(
         [{ body: { kind: "spec", spec: { root: button } }, slot: "home.main" }],
@@ -256,10 +265,12 @@ describe("workspacePluginDiagnostics", () => {
         },
       ],
     );
+
     const stored = workspacePluginDiagnostics(
       [{ body: { kind: "spec", spec: { root: { type: "sparkline" } } }, slot: "home.main" }],
       accessAt,
     );
+
     assert.equal(stored.length, 1);
     assert.equal(stored[0]?.path, "panels[0].body.spec.root.type");
   });

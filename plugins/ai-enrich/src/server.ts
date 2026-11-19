@@ -12,22 +12,26 @@ import { manifest } from "./manifest";
 
 const promptFor = (attribute: Attribute, given: string | undefined) => {
   const prompt = given ?? attribute.config.ai?.prompt;
+
   if (prompt === undefined) {
     throw new ActionRefusalError(`Write a prompt: ${attribute.label} has none saved.`);
   }
+
   return prompt;
 };
 
 const LISTED_FIELDS = 40;
 
 const noSuchField = (object: CrmObject, attributes: readonly Attribute[], ref: string) => {
-  const fillable = attributes
-    .filter((attribute) => !attribute.isHidden && attribute.writable.update)
-    .map((attribute) => attribute.slug);
+  const fillable = attributes.flatMap((attribute) =>
+    !attribute.isHidden && attribute.writable.update ? [attribute.slug] : [],
+  );
+
   const which =
     fillable.length > 0
       ? `Fillable fields: ${listSome(fillable, LISTED_FIELDS)}.`
       : "None of their fields can be filled.";
+
   return `${object.labelPlural} have no field "${ref.trim()}". ${which}`;
 };
 
@@ -44,8 +48,9 @@ const startFill = async (
     prompt: string;
     scope: FillScope;
   },
-): Promise<ActionOutcome> => {
+) => {
   const total = fillTotal(scope);
+
   const job = await ctx.agent.startJob({
     kind: "fill",
     objectId: object.id,
@@ -53,11 +58,12 @@ const startFill = async (
     title: `Fill ${attribute.label}`,
     total: total.count,
   });
+
   return {
     job,
     kind: "job",
     message: `Filling ${attribute.label} for ${countLabel(total)} ${(total.count === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}.`,
-  };
+  } satisfies ActionOutcome;
 };
 
 export default definePluginServer(manifest, {
@@ -67,6 +73,7 @@ export default definePluginServer(manifest, {
         "Fills this field for each record with AI: the empty ones (or all), from a prompt (or the one saved on the field), citing the sources behind each value. It runs as a job.",
       execute: async ({ ctx, input, target: { attribute, object } }) => {
         const prompt = promptFor(attribute, input.prompt);
+
         const page = await ctx.records.list({
           filter: input.onlyEmpty
             ? {
@@ -77,12 +84,15 @@ export default definePluginServer(manifest, {
           limit: 1,
           object: object.id,
         });
+
         if (page.total === null) {
           throw new Error(
             `Couldn't count the ${object.labelPlural.toLowerCase()} to fill. Try again.`,
           );
         }
+
         const { total } = page;
+
         if (total.count === 0) {
           return {
             kind: "result",
@@ -91,6 +101,7 @@ export default definePluginServer(manifest, {
               : `There are no ${object.labelPlural.toLowerCase()} to fill.`,
           };
         }
+
         return startFill(ctx, {
           attribute,
           object,
@@ -109,14 +120,17 @@ export default definePluginServer(manifest, {
         "Fills one field of the selected records with AI, from a prompt (or the one saved on the field), citing the sources behind each value. It runs as a job.",
       execute: ({ ctx, input, target: { attributes, object, recordIds } }) => {
         const attribute = findRef(attributes, input.attribute);
+
         if (!attribute) {
           throw new ActionRefusalError(noSuchField(object, attributes, input.attribute));
         }
+
         if (!attribute.writable.update) {
           throw new ActionRefusalError(
             `${attribute.label} can't be changed, so it can't be filled.`,
           );
         }
+
         return startFill(ctx, {
           attribute,
           object,

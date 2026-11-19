@@ -15,18 +15,18 @@ type Cursor = string | undefined;
 interface Ask {
   cursor: Cursor;
   fail: (error: Error) => void;
-  /** Answers a page, with another after it when `next` is set. */
   page: (next?: string) => void;
 }
 
-const ticks = async (left = 6): Promise<void> => {
+const ticks: (left?: number) => Promise<void> = async (left = 6) => {
   await settled();
+
   return left > 0 ? ticks(left - 1) : undefined;
 };
 
-/** A paged list behind a real observer, as `useInfiniteQuery` drives it; the test answers each ask. */
 const createList = () => {
   const asks: Ask[] = [];
+
   const queryFn = ({ pageParam }: { pageParam: Cursor }) => {
     const answer = Promise.withResolvers<RecordPage>();
     asks.push({
@@ -40,16 +40,20 @@ const createList = () => {
           total: pageParam === undefined ? { count: 3, kind: "exact" } : null,
         }),
     });
+
     return answer.promise;
   };
+
   const optionsFor = (search: string) => ({
-    getNextPageParam: (last: RecordPage): Cursor => last.nextCursor ?? undefined,
+    getNextPageParam: (last: RecordPage) => last.nextCursor ?? undefined,
     initialPageParam: undefined,
     placeholderData: keepPreviousData,
     queryFn,
     queryKey: ["records", search],
   });
+
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
   const observer = new InfiniteQueryObserver<
     RecordPage,
     Error,
@@ -57,22 +61,27 @@ const createList = () => {
     string[],
     Cursor
   >(client, optionsFor(""));
+
   const unsubscribe = observer.subscribe(() => {});
 
-  const status = (): GridRowsStatus => {
+  const status = () => {
     const result = observer.getCurrentResult();
+
     return rowsStatusOf(result, result.data?.pages[0]?.total ?? null);
   };
+
   const answer = async (respond: (ask: Ask) => void) => {
     await ticks();
     const ask = asks.shift();
     assert.ok(ask, "the list asked for a page");
     respond(ask);
     await ticks();
+
     return ask;
   };
+
   const search = (text: string) => observer.setOptions(optionsFor(text));
-  /** What a write's declared `invalidates` does: the loaded pages are read again. */
+
   const invalidate = () => {
     void client.invalidateQueries({ queryKey: ["records"] });
   };
@@ -83,22 +92,27 @@ const createList = () => {
 const kindsOf = (status: GridRowsStatus) =>
   status.kind === "ready" ? `ready, more ${status.more.kind}` : status.kind;
 
-/** The status's own retry or load: what the grid's Try again or the end of the rows calls. */
 const actOn = (status: GridRowsStatus) => {
   if (status.kind === "failed" && status.read.kind === "failed") {
     status.read.retry();
+
     return;
   }
+
   if (status.kind === "ready") {
     if (status.more.kind === "available") {
       status.more.load();
+
       return;
     }
+
     if (status.more.kind === "failed" && status.more.read.kind === "failed") {
       status.more.read.retry();
+
       return;
     }
   }
+
   assert.fail(`nothing to call while ${kindsOf(status)}`);
 };
 

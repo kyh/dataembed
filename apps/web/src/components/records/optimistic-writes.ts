@@ -14,7 +14,6 @@ import type {
 
 type Values = Readonly<Record<string, JsonValue>>;
 
-/** One record's part of a save, as the mutation was called with it: parsed here. */
 type SavedValues = Pick<z.input<typeof updateRecordInput>, "recordId" | "values">;
 
 /** How a read holds records: every row it shows, rewritten by `map`. */
@@ -45,20 +44,21 @@ export interface WriteInFlight {
   readonly rows: ReadonlyMap<string, RowWrite>;
 }
 
-/** Field by field: restoring `before` whole would wipe edits other saves made since. */
-const revertWrite = (current: Values, { before, written }: RowWrite): Record<string, JsonValue> =>
+const revertWrite = (current: Values, { before, written }: RowWrite) =>
   Object.fromEntries(
-    Object.entries(current).flatMap(([key, value]): [string, JsonValue][] => {
+    Object.entries(current).flatMap(([key, value]) => {
       const undone = key in written && sameJson(value, written[key]);
+
       if (!undone) {
         return [[key, value]];
       }
+
       const previous = before[key];
+
       return previous === undefined ? [] : [[key, previous]];
     }),
   );
 
-/** Per query client, so tests and clients never share saves; per read by its key's hash. */
 const inFlight = new WeakMap<QueryClient, Map<string, Set<WriteInFlight>>>();
 
 const savesOn = (queryClient: QueryClient, queryKey: QueryKey) => {
@@ -67,25 +67,27 @@ const savesOn = (queryClient: QueryClient, queryKey: QueryKey) => {
   const hash = hashKey(queryKey);
   const saves = reads.get(hash) ?? new Set<WriteInFlight>();
   reads.set(hash, saves);
+
   return saves;
 };
 
-/** Read-only: asking about a read must not leave an entry behind. */
-const savesIn = (queryClient: QueryClient, queryKey: QueryKey): readonly WriteInFlight[] => [
+const savesIn = (queryClient: QueryClient, queryKey: QueryKey) => [
   ...(inFlight.get(queryClient)?.get(hashKey(queryKey)) ?? []),
 ];
 
-/** False when it had settled already: TanStack runs `onError` after an `onSuccess` that threw. */
 const settle = (queryClient: QueryClient, write: WriteInFlight) => {
   const reads = inFlight.get(queryClient);
   const hash = hashKey(write.queryKey);
   const saves = reads?.get(hash);
+
   if (!saves?.delete(write)) {
     return false;
   }
+
   if (saves.size === 0) {
     reads?.delete(hash);
   }
+
   return true;
 };
 
@@ -115,57 +117,76 @@ export const optimisticWrites = <TData, TError>(
   const rewrite = (key: QueryKey, map: (row: RecordRow) => RecordRow) => {
     queryClient.setQueryData<TData>(key, (data) => (data === undefined ? data : rowsIn(data, map)));
   };
+
   return {
     refused: (write: WriteInFlight | undefined) => {
       if (write === undefined || !settle(queryClient, write)) {
         return;
       }
+
       rewrite(write.queryKey, (row) => {
         const mark = write.rows.get(row.id);
+
         return mark ? { ...row, values: revertWrite(row.values, mark) } : row;
       });
     },
-    start: async (updates: readonly SavedValues[]): Promise<WriteInFlight> => {
+    start: async (updates: readonly SavedValues[]) => {
       await queryClient.cancelQueries({ queryKey });
+
       const shown = new Map(
         updates.map(({ recordId, values }) => {
           const parsed = recordValuesInput.safeParse(values);
+
           return [recordId, parsed.success ? parsed.data : {}] as const;
         }),
       );
+
       const rows = new Map<string, RowWrite>();
       const data = queryClient.getQueryData(queryKey);
+
       if (data !== undefined) {
         const marked = rowsIn(data, (row) => {
           const written = shown.get(row.id);
+
           if (written === undefined) {
             return row;
           }
+
           rows.set(row.id, { before: row.values, written });
+
           return { ...row, values: { ...row.values, ...written } };
         });
+
         queryClient.setQueryData(queryKey, marked);
       }
+
       const write: WriteInFlight = { queryKey, rows };
       savesOn(queryClient, queryKey).add(write);
+
       return write;
     },
     stored: (write: WriteInFlight, records: readonly RecordRow[]) => {
       if (!settle(queryClient, write)) {
         return;
       }
+
       const byId = new Map(records.map((record) => [record.id, record] as const));
+
       const confirm = (key: QueryKey) => {
         const saves = savesIn(queryClient, key);
         rewrite(key, (row) => {
           const stored = byId.get(row.id);
+
           if (stored === undefined) {
             return row;
           }
+
           return saves.some((other) => other.rows.has(row.id)) ? row : stored;
         });
       };
+
       confirm(write.queryKey);
+
       if (hashKey(queryKey) !== hashKey(write.queryKey)) {
         confirm(queryKey);
       }

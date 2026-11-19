@@ -25,6 +25,7 @@ export const LeaveWorkspace = ({
 }) => {
   const workspace = useWorkspaceSlug();
   const router = useRouter();
+
   const leaveWorkspace = useMutation(
     orpc.workspace.leave.mutationOptions({
       onSuccess: () => {
@@ -32,7 +33,7 @@ export const LeaveWorkspace = ({
       },
     }),
   );
-  // Until another workspace has opened.
+
   const leaving = useLeaving(leaveWorkspace);
 
   const confirmLeave = () =>

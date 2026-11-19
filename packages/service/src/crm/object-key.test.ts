@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -15,7 +14,7 @@ import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools } from "../testing/workspace.fixture";
 import { getObject, setObjectKey } from "./objects";
 import { listRecords, updateRecord } from "./records";
 
@@ -85,8 +84,10 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
       name: "Key script",
       scope: "admin",
     });
+
     const found = await authenticateApiKey(token);
     assert.ok(found.ok);
+
     const held = await heldAs(
       routerClientFor({ key: found.key, kind: "api_key" }).objects.setKey({
         object: "tickets",
@@ -94,6 +95,7 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
         workspace: fixture.owner.slug,
       }),
     );
+
     assert.match(held.summary, /^Set an object's key/u);
     const waiting = await getObject(fixture.owner.workspace, "tickets");
     assert.equal(waiting.object.primaryKey, null);
@@ -104,11 +106,14 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
       object: tickets.object.id,
       primaryKey: ["handle"],
     });
+
     assert.deepEqual(object.primaryKey, ["handle"]);
+
     const composite = await setObjectKey(fixture.owner.workspace, {
       object: ticketView.object.id,
       primaryKey: ["id", "handle"],
     });
+
     assert.deepEqual(composite.object.primaryKey, ["id", "handle"]);
     const page = await listRecords(fixture.owner.workspace, { object: "tickets" });
     assert.deepEqual(page.rows.map((row) => row.id).toSorted(), ["h-1", "h-2", "h-3", "h-4"]);
@@ -117,10 +122,13 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
   test("a key is set once: re-sending it changes nothing, another is refused", async () => {
     const note = tickets.attributes.find((row) => row.columnName === "note");
     assert.ok(note);
+
     const activityOf = async () => {
       const entries = await db.query.activity.findMany({ where: { objectId: tickets.object.id } });
+
       return entries.map((entry) => entry.id);
     };
+
     await updateRecord(fixture.owner.workspace, {
       object: "tickets",
       recordId: "h-2",
@@ -128,16 +136,17 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
     });
     const logged = await activityOf();
     assert.equal(logged.length, 1);
+
     const same = await setObjectKey(fixture.owner.workspace, {
       object: tickets.object.id,
       primaryKey: ["handle"],
     });
+
     assert.deepEqual(same.object.primaryKey, ["handle"]);
     await assert.rejects(
       setObjectKey(fixture.owner.workspace, { object: tickets.object.id, primaryKey: ["id"] }),
       hasCode("CONFLICT", `Tickets already has a key, "handle", and a key can't be changed.`),
     );
-    // Its values repeat, so a scan would refuse duplicates: the key's answer comes first.
     await assert.rejects(
       setObjectKey(fixture.owner.workspace, { object: tickets.object.id, primaryKey: ["code"] }),
       hasCode("CONFLICT", /already has a key/u),
@@ -155,8 +164,10 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
   test("of two keys designated at once, one wins and the other is refused", async () => {
     const pairs = await getObject(fixture.owner.workspace, "pairs");
     assert.equal(pairs.object.primaryKey, null);
+
     const designate = (primaryKey: string[]) =>
       setObjectKey(fixture.owner.workspace, { object: pairs.object.id, primaryKey });
+
     const attempts = [designate(["id"]), designate(["handle"])];
     const settled = await Promise.allSettled(attempts);
     const won = settled.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));

@@ -18,7 +18,9 @@ export const assertConditionAllowed = (
       `${target.label} can't be filtered with "${condition.operator}". It takes: ${operatorsFor(target.type, variant).join(", ")}.`,
     );
   }
+
   const unknown = unknownOptions(target, variant, condition);
+
   if (unknown.length > 0) {
     throw badRequest(
       `${target.label} has no option ${unknown.map((value) => `"${value}"`).join(", ")}. Filter by option values: ${selectOptionList(target.config)}.`,

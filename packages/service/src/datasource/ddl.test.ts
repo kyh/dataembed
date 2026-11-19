@@ -10,7 +10,6 @@ import type postgres from "postgres";
 import { closeCustomerAdmin, customerAdmin, customerEndpoint } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { DataSourceError } from "./errors";
-import type { IntrospectedTableDetail } from "./source";
 import type { DdlColumn, DdlTable } from "./ddl";
 import { addColumnsStatements, createTableStatements, isKeySourceType } from "./ddl";
 import { createExternalSource } from "./open";
@@ -19,6 +18,7 @@ import { closeExternalPools } from "./pool-cache";
 const textOf = (queries: readonly { params: unknown[]; text: string }[]) =>
   queries.map((query) => {
     assert.deepEqual(query.params, []);
+
     return query.text;
   });
 
@@ -54,6 +54,7 @@ describe("compiling a schema change", () => {
       name: "company_id",
       target: { column: "id", keyType: "int8", schema: "sales", table: "companies" },
     };
+
     assert.deepEqual(textOf(addColumn(table, reference)), [
       'ALTER TABLE "sales"."deals"\n  ADD COLUMN "company_id" bigint REFERENCES "sales"."companies" ("id") ON DELETE SET NULL',
     ]);
@@ -87,6 +88,7 @@ describe("compiling a schema change", () => {
 
 const sourceWith = (accessMode: AccessMode) => {
   const { password, ...endpoint } = customerEndpoint();
+
   return createExternalSource({
     ...endpoint,
     accessMode,
@@ -105,15 +107,17 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
   const S = `"${schema}"`;
   let customer: postgres.Sql;
 
-  const tableNamed = async (name: string): Promise<IntrospectedTableDetail> => {
+  const tableNamed = async (name: string) => {
     const tables = await sourceWith("read_only").reader.introspect([schema]);
     const found = tables.find((table) => table.name === name);
     assert.ok(found, name);
+
     return found;
   };
 
   const columnNames = async (table: string) => {
     const { columns } = await tableNamed(table);
+
     return columns.map((column) => column.name);
   };
 
@@ -121,6 +125,7 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
     const { columns } = await tableNamed(table);
     const found = columns.find((column) => column.name === name);
     assert.ok(found, `${table}.${name}`);
+
     return found;
   };
 
@@ -219,9 +224,11 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
         ["done", "bool"],
       ],
     );
+
     const [row] = await customer.unsafe(
       `INSERT INTO ${S}.tickets (title) VALUES ('One') RETURNING id::text, created_at IS NOT NULL AS stamped`,
     );
+
     assert.match(String(row?.id), /^[0-9a-f-]{36}$/u);
     assert.equal(row?.stamped, true);
   });
@@ -235,6 +242,7 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
         (error: Error) => error instanceof DataSourceError && error.code === "validation",
       );
     }
+
     const names = await columnNames("deals");
     assert.equal(names.includes("nope"), false);
   });
@@ -253,6 +261,7 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
 
   test("a change that waits for a lock gives up after the lock timeout", async () => {
     const reader = await customer.reserve();
+
     try {
       await reader.unsafe("BEGIN");
       await reader.unsafe(`LOCK TABLE ${S}.deals IN ACCESS SHARE MODE`);

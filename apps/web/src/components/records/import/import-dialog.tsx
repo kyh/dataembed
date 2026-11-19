@@ -47,18 +47,19 @@ const POLICIES: readonly { label: string; value: ImportConflictPolicy }[] = [
 
 const summaryOf = (object: CrmObject, counts: ImportCounts, mode: ImportMode) => {
   const checking = mode === "check";
+
   const parts = [
     counts.inserted > 0 && `${checking ? "adds" : "added"} ${recordCount(object, counts.inserted)}`,
     counts.updated > 0 && `${checking ? "updates" : "updated"} ${formatCount(counts.updated)}`,
     counts.skipped > 0 && `${checking ? "skips" : "skipped"} ${formatCount(counts.skipped)}`,
   ].filter((part) => part !== false);
+
   return `${checking ? "This import" : "The import"} ${parts.join(", ") || "changes nothing"}.`;
 };
 
 const sampleOf = (file: CsvFile, index: number) =>
   file.table.rows.find((row) => (row[index] ?? "").trim() !== "")?.[index] ?? "";
 
-/** A batch that lands counts every row it holds, so any count means rows before the rest. */
 const anyLanded = (written: ImportCounts) =>
   written.inserted + written.updated + written.skipped > 0;
 
@@ -120,7 +121,9 @@ const progressText = (run: Extract<ImportRun, { phase: "checking" | "importing" 
   if (run.phase === "importing" && run.stopping) {
     return "Stopping after this batch…";
   }
+
   const verb = run.phase === "checking" ? "Checking" : "Importing";
+
   return `${verb} ${formatCount(run.done)} of ${pluralize(run.total, "row")}…`;
 };
 
@@ -154,6 +157,7 @@ const MatchFields = ({
 }) => {
   const matchById = useId();
   const onConflictId = useId();
+
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="grid gap-1.5">
@@ -194,10 +198,12 @@ const RunStatus = ({ object, run, sent }: { object: CrmObject; run: ImportRun; s
         </p>
       ) : null;
     }
+
     case "checking":
     case "importing": {
       return <RunProgress run={run} />;
     }
+
     case "checked": {
       return (
         <div className="grid gap-3">
@@ -209,12 +215,15 @@ const RunStatus = ({ object, run, sent }: { object: CrmObject; run: ImportRun; s
         </div>
       );
     }
+
     case "checkFailed": {
       return <FieldError>{run.message}</FieldError>;
     }
+
     case "imported": {
       return <p>{summaryOf(object, run.written, "import")}</p>;
     }
+
     case "importStopped": {
       return (
         <p>
@@ -223,8 +232,10 @@ const RunStatus = ({ object, run, sent }: { object: CrmObject; run: ImportRun; s
         </p>
       );
     }
+
     case "importFailed": {
       const wrote = run.written.inserted + run.written.updated > 0;
+
       return (
         <FieldError>
           {run.index === null ? "" : `Line ${lineOf(run.index)}: `}
@@ -235,6 +246,7 @@ const RunStatus = ({ object, run, sent }: { object: CrmObject; run: ImportRun; s
         </FieldError>
       );
     }
+
     case "importUnconfirmed": {
       return (
         <FieldError>
@@ -246,6 +258,7 @@ const RunStatus = ({ object, run, sent }: { object: CrmObject; run: ImportRun; s
         </FieldError>
       );
     }
+
     default: {
       return run satisfies never;
     }
@@ -270,7 +283,6 @@ const RunActions = ({
   onStop: () => void;
   request: ImportRequest<"check">;
   run: ImportRun;
-  /** Rows of the file were sent before: `request` holds the others. */
   someSent: boolean;
 }) => {
   const leave = (label: "Cancel" | "Close") => (
@@ -278,6 +290,7 @@ const RunActions = ({
       {label}
     </Button>
   );
+
   switch (run.phase) {
     case "idle":
     case "checkFailed": {
@@ -292,6 +305,7 @@ const RunActions = ({
         </>
       );
     }
+
     case "checking": {
       return (
         <Button variant="ghost" onClick={onStop}>
@@ -299,6 +313,7 @@ const RunActions = ({
         </Button>
       );
     }
+
     case "importing": {
       return (
         <Button variant="ghost" disabled={run.stopping} onClick={onStop}>
@@ -306,8 +321,10 @@ const RunActions = ({
         </Button>
       );
     }
+
     case "checked": {
       const { failed, next } = run;
+
       return (
         <>
           {leave("Cancel")}
@@ -321,13 +338,16 @@ const RunActions = ({
         </>
       );
     }
+
     case "imported": {
       return leave("Close");
     }
+
     case "importStopped":
     case "importFailed":
     case "importUnconfirmed": {
       const { rest } = run;
+
       return (
         <>
           {leave("Close")}
@@ -337,6 +357,7 @@ const RunActions = ({
         </>
       );
     }
+
     default: {
       return run satisfies never;
     }
@@ -357,16 +378,18 @@ const ImportFlow = ({
   onDone: () => void;
 }) => {
   const targets = useMemo(() => importTargets(attributes), [attributes]);
+
   const [mapping, setMapping] = useState<ColumnMapping>(() =>
     autoMapColumns(file.table.headers, targets),
   );
+
   const [onConflict, setOnConflict] = useState<ImportConflictPolicy>("skip");
   const [matchBy, setMatchBy] = useState(KEY);
-  // The file's rows an import already sent stay out of every later check, whatever is changed.
   const [sent, setSent] = useState<ReadonlySet<number>>(() => new Set());
   const offerUndo = useUndo();
   const { run } = importRun;
   const running = run.phase === "checking" || run.phase === "importing";
+
   const rows = useMemo(
     () =>
       rowsOf(file.table, mapping, targets).flatMap((values, index) =>
@@ -374,14 +397,16 @@ const ImportFlow = ({
       ),
     [file, mapping, sent, targets],
   );
+
   const samples = useMemo(
     () => file.table.headers.map((_, index) => sampleOf(file, index)),
     [file],
   );
+
   const mapped = targets.filter((target) => mapping.includes(target.id));
   const matchable = mapped.filter((target) => !target.isArray && !target.isPrimaryKey);
-  /** The pick while its column is mapped and it can match; else the key, in the select too. */
   const matchAttribute = matchable.find((target) => target.id === matchBy);
+
   const request: ImportRequest<"check"> = {
     mode: "check",
     object: object.id,
@@ -389,11 +414,11 @@ const ImportFlow = ({
     rows,
   };
 
-  /** A change to what the import does: what was checked no longer holds. */
   const change = (apply: () => void) => {
     apply();
     importRun.stop();
   };
+
   const settle = (ran: ImportRequest, done: SettledImportRun | null) => {
     switch (done?.phase) {
       case undefined:
@@ -402,6 +427,7 @@ const ImportFlow = ({
       case "checkFailed": {
         return;
       }
+
       case "imported":
       case "importStopped":
       case "importFailed":
@@ -410,23 +436,29 @@ const ImportFlow = ({
           const now = rowsSentBy(ran, done);
           setSent((before) => new Set([...before, ...now]));
         }
+
         const { activityIds } = done.written;
         const summary = summaryOf(object, done.written, "import");
+
         if (activityIds.length > 0 && activityIds.length <= MAX_UNDO_ENTRIES) {
           offerUndo(summary, activityIds);
         } else if (done.phase === "imported") {
           toast.success(summary);
         }
+
         if (done.phase === "imported") {
           onDone();
         }
+
         return;
       }
+
       default: {
         return done satisfies never;
       }
     }
   };
+
   const start = async (next: ImportRequest) => settle(next, await importRun.start(next));
 
   return (
@@ -456,6 +488,7 @@ const ImportFlow = ({
                       if (at === index) {
                         return attributeId;
                       }
+
                       return current === attributeId ? null : current;
                     }),
                   ),
@@ -509,12 +542,13 @@ export const ImportDialog = ({ attributes, object, onOpenChange, open }: ImportD
   const [file, setFile] = useState<CsvFile | null>(null);
   const importRun = useImportRun();
   const importing = importRun.run.phase === "importing";
-  // The flow's own close skips the guard below, which a stale `importing` would trip.
+
   const finish = () => {
     importRun.stop();
     setFile(null);
     onOpenChange(false);
   };
+
   return (
     <Dialog
       open={open}

@@ -9,6 +9,7 @@ import { formatDateForDisplay, formatPinnedDate } from "@repo/datagrid/lib/data-
  */
 export const LocalDate = ({ className, value }: { className?: string; value: string }) => {
   const hydrated = useIsHydrated();
+
   return (
     <time dateTime={value} className={className}>
       {hydrated ? formatDateForDisplay(value) : formatPinnedDate(value)}

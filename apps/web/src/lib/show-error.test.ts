@@ -5,14 +5,13 @@ import { toast } from "@repo/ui/components/sonner";
 
 import { isRefusal, showError } from "./show-error";
 
-/** The toast shown last (sonner keeps every toast it was asked for, Toaster or not). */
 const lastToast = () => {
   const shown = toast.getHistory().at(-1);
   assert.ok(shown && "type" in shown, "a toast was shown");
+
   return shown;
 };
 
-/** As better-auth's client throws a refusal: the status text as its message, the body apart. */
 const refused = (body: string | { code: string; message: string }) =>
   Object.assign(new Error("Bad Request"), { error: body, status: 400, statusText: "Bad Request" });
 

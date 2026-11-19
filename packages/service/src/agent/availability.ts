@@ -1,5 +1,3 @@
-// Workspaces bring no keys of their own: every AI feature runs on the deployment's one agent
-// (`apps/web/agent`), its models through the Vercel AI Gateway.
 import { env } from "../env";
 
 export const AGENT_UNAVAILABLE_MESSAGE =
@@ -13,7 +11,7 @@ export const agentMockModelOn = () =>
 export const gatewayReachable = () =>
   env.AI_GATEWAY_API_KEY !== undefined || process.env.VERCEL === "1";
 
-export const agentUnavailableReason = (): string | null =>
+export const agentUnavailableReason = () =>
   gatewayReachable() || agentMockModelOn() ? null : AGENT_UNAVAILABLE_MESSAGE;
 
 /** How the mock model answers: what it was told, or a command's output, after this. */

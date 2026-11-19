@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { CrmObject, ObjectCapability, WriteAccess } from "../object/object-schema";
+import type { ObjectCapability, WriteAccess } from "../object/object-schema";
 import type { ActionPlace, OfferedAction } from "./action-offer";
 import { actionOfferProblem } from "./action-offer";
 
@@ -11,25 +11,28 @@ const REFUSED: WriteAccess = {
   reason: "not_permitted",
 };
 
-const allowing = (...writes: ObjectCapability[]): CrmObject["writeAccess"] => {
-  const answer = (write: ObjectCapability): WriteAccess =>
-    writes.includes(write) ? { allowed: true } : REFUSED;
+const allowing = (...writes: ObjectCapability[]) => {
+  const answer = (write: ObjectCapability) =>
+    (writes.includes(write) ? { allowed: true } : REFUSED) satisfies WriteAccess;
+
   return { delete: answer("delete"), insert: answer("insert"), update: answer("update") };
 };
 
-const action = (patch: Partial<OfferedAction> = {}): OfferedAction => ({
-  requires: [],
-  target: "object",
-  title: "Act",
-  ...patch,
-});
+const action = (patch: Partial<OfferedAction> = {}) =>
+  ({
+    requires: [],
+    target: "object",
+    title: "Act",
+    ...patch,
+  }) satisfies OfferedAction;
 
 const field = (label: string, update = true) => ({ label, writable: { update } });
 
-const people = (patch: Partial<ActionPlace> = {}): ActionPlace => ({
-  object: { labelPlural: "People", writeAccess: allowing("delete", "insert", "update") },
-  ...patch,
-});
+const people = (patch: Partial<ActionPlace> = {}) =>
+  ({
+    object: { labelPlural: "People", writeAccess: allowing("delete", "insert", "update") },
+    ...patch,
+  }) satisfies ActionPlace;
 
 describe("actionOfferProblem", () => {
   test("a workspace action isn't offered on an object", () => {
@@ -49,9 +52,11 @@ describe("actionOfferProblem", () => {
       actionOfferProblem(action({ requires: ["delete"] }), readOnly) ?? "",
       /^Records of People can't be deleted\./u,
     );
+
     const insertOnly = people({
       object: { labelPlural: "People", writeAccess: allowing("insert") },
     });
+
     assert.equal(actionOfferProblem(action({ requires: ["insert"] }), insertOnly), null);
     assert.match(
       actionOfferProblem(action({ requires: ["insert", "update"] }), insertOnly) ?? "",

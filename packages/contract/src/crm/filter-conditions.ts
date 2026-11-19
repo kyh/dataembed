@@ -1,5 +1,3 @@
-// The record service refuses a condition its field doesn't take; saved views and the grid's
-// draft drop it instead, so they keep loading after a type changes upstream or an option goes.
 import type { AttributeConfig, FilterVariant } from "./attribute-schema";
 import type { FilterCondition } from "./filter-schema";
 import { operatorsFor } from "./filter-schema";
@@ -22,6 +20,7 @@ const valuesOf = (condition: FilterCondition) =>
 
 const optionValuesOf = (target: FilterTarget, variant: FilterVariant) => {
   const options = target.config.options ?? [];
+
   return (variant === "select" || variant === "multiSelect") && options.length > 0
     ? new Set(options.map((option) => option.value))
     : null;
@@ -33,12 +32,13 @@ export const isOperatorAllowed = (
   condition: FilterCondition,
 ) => operatorsFor(target.type, variant).includes(condition.operator);
 
-/** Relative dates are checked when compiled; a blank always fits (a draft's row has no value yet). */
 const isValueAllowed = (variant: FilterVariant, condition: FilterCondition) => {
   const check = VALUE_CHECKS[variant];
+
   if (!check || condition.operator === "isRelativeToToday") {
     return true;
   }
+
   return valuesOf(condition).every((value) => value.trim() === "" || check(value));
 };
 
@@ -48,6 +48,7 @@ export const unknownOptions = (
   condition: FilterCondition,
 ) => {
   const options = optionValuesOf(target, variant);
+
   return options
     ? valuesOf(condition).filter((value) => value.trim() !== "" && !options.has(value))
     : [];
@@ -57,17 +58,22 @@ export const keptCondition = (
   target: FilterTarget,
   variant: FilterVariant,
   condition: FilterCondition,
-): FilterCondition | null => {
+) => {
   if (!isOperatorAllowed(target, variant, condition) || !isValueAllowed(variant, condition)) {
     return null;
   }
+
   const unknown = new Set(unknownOptions(target, variant, condition));
+
   if (unknown.size === 0) {
     return condition;
   }
+
   if (!Array.isArray(condition.value)) {
     return null;
   }
+
   const value = condition.value.filter((item) => !unknown.has(item));
+
   return value.length > 0 ? { ...condition, value } : null;
 };

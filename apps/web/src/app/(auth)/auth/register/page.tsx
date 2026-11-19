@@ -20,8 +20,6 @@ const InviteOnlyNotice = ({ className }: { className?: string }) => (
   </p>
 );
 
-// Every Vercel deployment is invite-only (signUpGateOf), so the shell keeps the notice's place,
-// unseen, and only an open server's form moves up.
 const NOTICE_SHELL = <InviteOnlyNotice className="invisible" />;
 
 const Page = ({ searchParams }: PageProps<"/auth/register">) => (

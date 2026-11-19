@@ -97,6 +97,7 @@ describe("plugin load errors", () => {
       settings: z.object({ token: z.string() }),
       tier: "default",
     });
+
     refuses("bad_settings_schema", () => registryWith([{ manifest }]));
   });
 
@@ -163,6 +164,7 @@ describe("plugin load errors", () => {
 
   test("bad_sample: a binding naming a table its sample doesn't declare, or an unknown view type", () => {
     const manifest = testManifest("zz-sample", { samples: [sample] });
+
     const bound = (binding: SampleServerBinding) =>
       registryWith([
         {
@@ -170,6 +172,7 @@ describe("plugin load errors", () => {
           server: definePluginServer(manifest, { samples: { sales: binding } }),
         },
       ]);
+
     assert.doesNotThrow(() => bound({ fields: { "deals.amount": { type: "currency" } }, sql: "" }));
     refuses("bad_sample", () => bound({ fields: { "people.email": { type: "email" } }, sql: "" }));
     refuses("bad_sample", () => bound({ objects: { people: { icon: "user" } }, sql: "" }));

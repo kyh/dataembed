@@ -27,12 +27,10 @@ import { useAppForm } from "@repo/ui/lib/form";
 import type {
   Attribute,
   AttributeConfigInput,
-  AttributeConfigPatch,
   AttributeType,
 } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { updateAttributeInput } from "@repo/contract/object/object-schema";
-import type { NewColumn } from "@repo/contract/schema/schema-op-schema";
 import {
   columnNameSchema,
   newColumnSchema,
@@ -52,13 +50,13 @@ import { orpc } from "@/orpc/client";
 import type { ClientFieldType } from "@/plugins/registry";
 import { appRegistry } from "@/plugins/registry";
 
-const draftConfigOf = (attribute: Attribute): AttributeConfigInput => {
+const draftConfigOf = (attribute: Attribute) => {
   const { reference, ...parts } = attribute.config;
+
   return reference ? { ...parts, reference: { targetObject: reference.targetObjectId } } : parts;
 };
 
-/** All but the reference: its target never changes. */
-const patchOf = (config: AttributeConfigInput): AttributeConfigPatch => ({
+const patchOf = (config: AttributeConfigInput) => ({
   currency: config.currency,
   max: config.max,
   options: config.options,
@@ -68,7 +66,7 @@ const configError = (
   fieldType: ClientFieldType | null,
   config: AttributeConfigInput,
   creating: boolean,
-): string | null => fieldType?.binding.validateConfig?.(config, { creating }) ?? null;
+) => fieldType?.binding.validateConfig?.(config, { creating }) ?? null;
 
 const TypeConfig = ({
   attribute,
@@ -79,7 +77,6 @@ const TypeConfig = ({
   onChange,
   value,
 }: {
-  /** Null for a field being added. */
   attribute: Attribute | null;
   attributes: Attribute[];
   disabled: boolean;
@@ -89,6 +86,7 @@ const TypeConfig = ({
   value: AttributeConfigInput;
 }) => {
   const ConfigForm = fieldType?.binding.ConfigForm;
+
   return ConfigForm
     ? createElement(ConfigForm, { attribute, attributes, disabled, object, onChange, value })
     : null;
@@ -96,23 +94,22 @@ const TypeConfig = ({
 
 const fieldLabel = updateAttributeInput.shape.label;
 
-/** Case-insensitive, said before the server does. `attribute` is null for a new field. */
 const takenNameError = (
   object: CrmObject,
   attributes: readonly Attribute[],
   attribute: Attribute | null,
   label: string,
-): string | null => {
+) => {
   const taken =
     label.trim() === ""
       ? undefined
       : attributes.find(
           (other) => other.id !== attribute?.id && nameKey(other.label) === nameKey(label),
         );
+
   return taken ? `${object.labelPlural} already has a field called “${taken.label}”.` : null;
 };
 
-/** The type a field holds: its column's, so it never changes here. */
 const TypeHeading = ({ fieldType, type }: { fieldType: ClientFieldType | null; type: string }) => (
   <SheetDescription className="flex items-center gap-1.5">
     <Icon name={fieldType?.declaration.icon} className="size-3.5" />
@@ -137,20 +134,20 @@ const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSetti
   const { type } = attribute;
   const fieldType = appRegistry.fieldType(type);
   const configProblem = configError(fieldType, config, false);
+
   const form = useAppForm({
     defaultValues: {
       description: attribute.description ?? "",
       isHidden: attribute.isHidden,
       label: attribute.label,
     },
-    // A server error was about the draft as it was.
     listeners: { onChange: () => save.reset() },
     onSubmit: ({ value }) => {
       if (configProblem !== null) {
         return;
       }
+
       const trimmed = value.description.trim();
-      // The settings only when they changed: a rename alone sends none.
       const patch = patchOf(config);
       const changed = JSON.stringify(patch) !== JSON.stringify(patchOf(draftConfigOf(attribute)));
       save.mutate(
@@ -172,13 +169,15 @@ const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSetti
       );
     },
   });
+
   const attempted = useStore(form.store, (state) => state.submissionAttempts > 0);
-  // The settings' own problem once a save was attempted, else what the server said.
   const footerError = (attempted ? configProblem : null) ?? save.error?.message ?? null;
+
   const changeConfig = (next: AttributeConfigInput) => {
     save.reset();
     setConfig(next);
   };
+
   const deleteField =
     confirmDelete &&
     (async () => {
@@ -316,7 +315,6 @@ export const FieldEditorSheet = ({
   </Sheet>
 );
 
-/** Settings live outside the form (`TypeConfig`): their JSON type is too deep for field paths. */
 interface NewFieldDraft {
   label: string;
   name: string;
@@ -325,7 +323,7 @@ interface NewFieldDraft {
 
 const NEW_FIELD: NewFieldDraft = { label: "", name: "", type: "text" };
 
-const newColumnConfig = (config: AttributeConfigInput): NewColumn["config"] => ({
+const newColumnConfig = (config: AttributeConfigInput) => ({
   currency: config.currency,
   max: config.max,
   options: config.options,
@@ -343,10 +341,10 @@ const newColumnOf = (
     name: draft.name,
     type: draft.type,
   };
+
   return problem === null && newColumnSchema.safeParse(column).success ? column : null;
 };
 
-/** Runs only once the statement's preview is in, so the person confirms what the database does. */
 const AddFieldForm = ({
   attributes,
   object,
@@ -355,41 +353,53 @@ const AddFieldForm = ({
   const typeOptions = appRegistry.fieldTypes
     .filter((fieldType) => fieldType.declaration.offered !== false)
     .map((fieldType) => ({ label: fieldType.declaration.label, value: fieldType.type }));
+
   const schemaChange = useSchemaChange();
   const [config, setConfig] = useState<AttributeConfigInput>({});
+
   const form = useAppForm({
     defaultValues: NEW_FIELD,
     onSubmit: async ({ meta: { preview } }) => {
       if (preview.kind !== "ready") {
         return;
       }
+
       const outcome = await schemaChange.apply(preview);
+
       switch (outcome.kind) {
         case "applied": {
           const labels = outcome.result.attributes.map((attribute) => attribute.label);
           toast.success(`${labels.join(", ")} added to ${object.labelPlural}`);
           break;
         }
+
         case "ran": {
           toast.warning(outcome.message);
           break;
         }
+
         case "refused": {
           return;
         }
+
         default: {
           return outcome satisfies never;
         }
       }
+
       onDone();
     },
     onSubmitMeta: NOTHING_PREVIEWED,
   });
+
   const draft = useStore(form.store, (state) => state.values);
   const fieldType = appRegistry.fieldType(draft.type);
+
   const problem =
     takenNameError(object, attributes, null, draft.label) ?? configError(fieldType, config, true);
+
   const column = newColumnOf(draft, config, problem);
+
   const preview = useSchemaPreview(
     column === null ? null : { columns: [column], target: { kind: "object", object: object.id } },
   );

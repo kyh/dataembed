@@ -13,6 +13,7 @@ export const pluginIdentitySchema = z.strictObject({
   id: z.union([pluginIdSchema, workspacePluginIdSchema]),
   name: z.string().trim().min(1).max(60),
 });
+
 export type PluginIdentity = z.infer<typeof pluginIdentitySchema>;
 
 export const recordPanelDeclarationSchema = z.strictObject({
@@ -28,6 +29,7 @@ export const recordPanelDeclarationSchema = z.strictObject({
   title: z.string().trim().min(1).max(60),
   when: contributionWhenSchema.optional(),
 });
+
 type RecordPanelDeclaration = z.infer<typeof recordPanelDeclarationSchema>;
 
 /** `when?: never` keeps a condition off every other slot's panel at compile time too. */

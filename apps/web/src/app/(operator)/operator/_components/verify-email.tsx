@@ -6,12 +6,10 @@ import { Button } from "@repo/ui/components/button";
 import { OPERATOR_PATH } from "@repo/contract/waitlist/waitlist-schema";
 import { authClient } from "@/auth/auth-client";
 
-/** Which button sent it: while another link goes, the first one's "Sent" stays up. */
 type Attempt = "first" | "again";
 
 /** An operator whose address isn't verified yet: sends the link that verifies it, again if asked. */
 export const VerifyEmail = ({ email }: { email: string }) => {
-  // A failure toasts, as every mutation's does, and the first button comes back.
   const send = useMutation({
     mutationFn: (_attempt: Attempt) =>
       authClient.sendVerificationEmail({
@@ -20,6 +18,7 @@ export const VerifyEmail = ({ email }: { email: string }) => {
         fetchOptions: { throw: true },
       }),
   });
+
   const sent = send.isSuccess || (send.isPending && send.variables === "again");
 
   return (

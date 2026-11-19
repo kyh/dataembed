@@ -3,9 +3,6 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 
 import type { PageContext } from "@repo/plugin-sdk/app";
 
-// Sent with each message, in the model's context for that turn only, never stored in history.
-// A large selection and a long list of sections are capped, with the full count alongside.
-
 /** Enough ids for "these" to mean something; beyond it the agent queries by filter instead. */
 export const MAX_CONTEXT_RECORD_IDS = 50;
 
@@ -16,7 +13,9 @@ const addSections = (page: JsonObject, sections: readonly string[]) => {
   if (sections.length === 0) {
     return;
   }
+
   page.sections = sections.slice(0, MAX_CONTEXT_SECTIONS);
+
   if (sections.length > MAX_CONTEXT_SECTIONS) {
     page.sectionCount = sections.length;
   }
@@ -26,21 +25,25 @@ const addSelection = (page: JsonObject, selectedRecordIds: readonly string[]) =>
   if (selectedRecordIds.length === 0) {
     return;
   }
+
   page.selectedRecordIds = selectedRecordIds.slice(0, MAX_CONTEXT_RECORD_IDS);
   page.selectedRecordCount = selectedRecordIds.length;
 };
 
-export const toTurnContext = (context: PageContext, path: string): JsonObject => {
+export const toTurnContext = (context: PageContext, path: string) => {
   const page: JsonObject = { path };
+
   switch (context.page) {
     case null: {
       break;
     }
+
     case "home": {
       page.page = context.page;
       addSections(page, context.sections);
       break;
     }
+
     case "object": {
       page.page = context.page;
       page.object = context.objectSlug;
@@ -48,6 +51,7 @@ export const toTurnContext = (context: PageContext, path: string): JsonObject =>
       addSelection(page, context.selectedRecordIds);
       break;
     }
+
     case "record": {
       page.page = context.page;
       addSections(page, context.sections);
@@ -55,10 +59,12 @@ export const toTurnContext = (context: PageContext, path: string): JsonObject =>
       page.recordId = context.recordId;
       break;
     }
+
     default: {
       return context satisfies never;
     }
   }
+
   return { currentPage: page };
 };
 
@@ -66,24 +72,30 @@ export const toTurnContext = (context: PageContext, path: string): JsonObject =>
 export const describeTurnContext = (
   context: PageContext,
   objects: readonly Pick<CrmObject, "labelPlural" | "labelSingular" | "slug">[],
-): string | null => {
+) => {
   switch (context.page) {
     case null:
     case "home": {
       return null;
     }
+
     case "object":
     case "record": {
       const object = objects.find((candidate) => candidate.slug === context.objectSlug);
+
       if (object === undefined) {
         return null;
       }
+
       if (context.page === "record") {
         return `This ${object.labelSingular.toLowerCase()}`;
       }
+
       const selected = context.selectedRecordIds.length;
+
       return selected > 0 ? `${object.labelPlural} · ${selected} selected` : object.labelPlural;
     }
+
     default: {
       return context satisfies never;
     }

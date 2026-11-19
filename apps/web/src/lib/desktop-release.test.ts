@@ -29,6 +29,7 @@ describe("the Mac app's release", () => {
       { ...RELEASE, version: "1.2" },
       { ...RELEASE, channel: "beta" },
     ];
+
     for (const release of broken) {
       assert.equal(desktopReleaseSchema.safeParse(release).success, false, JSON.stringify(release));
     }

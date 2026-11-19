@@ -1,12 +1,8 @@
-// Whether the person a credential acts for still stands, read from that credential's own join to
-// them: a key through `creator_member_id`, so a rejoin doesn't revive it; a connected app or an
-// agent session through the person's current membership.
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { member, user } from "@repo/db/drizzle-schema-auth";
 
 import { strongestRole } from "./workspace-context";
 
-// A literal, not RequestPrincipal's kinds: importing orpc-context would close an import cycle.
 export type Delegation = "agent" | "api_key" | "oauth";
 
 export type Standing =
@@ -36,9 +32,15 @@ const LEFT: Record<Delegation, string> = {
     "The person who connected this app is no longer a member of the workspace. A member can connect it again.",
 };
 
-export const grantorStanding = (delegation: Delegation, row: StandingRow | undefined): Standing => {
+export const grantorStanding = (delegation: Delegation, row: StandingRow | undefined) => {
   if (row === undefined || row.role === null || row.userId === null || row.name === null) {
-    return { kind: "left", message: LEFT[delegation] };
+    return { kind: "left", message: LEFT[delegation] } satisfies Standing;
   }
-  return { kind: "member", name: row.name, role: strongestRole(row.role), userId: row.userId };
+
+  return {
+    kind: "member",
+    name: row.name,
+    role: strongestRole(row.role),
+    userId: row.userId,
+  } satisfies Standing;
 };

@@ -32,6 +32,7 @@ export const RecordKeyForm = ({
 }) => {
   const workspace = useWorkspaceSlug();
   const id = useId();
+
   const designate = useMutation(
     orpc.objects.setKey.mutationOptions({
       onSuccess: () => {
@@ -39,11 +40,14 @@ export const RecordKeyForm = ({
       },
     }),
   );
+
   const columns = keyColumnsOf(attributes);
+
   const labelOf = (columnName: string) =>
     columns.find((attribute) => attribute.columnName === columnName)?.label ?? columnName;
-  // Column names, in the order they were picked (a composite key's order).
+
   const noKey: string[] = [];
+
   const form = useAppForm({
     defaultValues: { primaryKey: noKey },
     onSubmit: ({ value: { primaryKey } }) => {
@@ -84,16 +88,19 @@ export const RecordKeyForm = ({
       <form.Field name="primaryKey">
         {(field) => {
           const picked = field.state.value;
+
           const toggle = (columnName: string, checked: boolean) => {
             const others = picked.filter((name) => name !== columnName);
             field.handleChange(checked ? [...others, columnName] : others);
           };
+
           return (
             <ul className="flex flex-col gap-1.5" aria-label="Key columns">
               {columns.map((attribute) => {
                 const columnName = attribute.columnName ?? "";
                 const position = picked.indexOf(columnName);
                 const checkboxId = `${id}-${attribute.id}`;
+
                 return (
                   <li key={attribute.id} className="flex items-center gap-2 text-sm">
                     <Checkbox

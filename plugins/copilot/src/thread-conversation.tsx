@@ -35,10 +35,12 @@ type Block =
   | { item: MessageItem; kind: "message" }
   | { calls: ToolCall[]; id: string; kind: "trace" };
 
-const toBlocks = (items: readonly ThreadItem[]): Block[] => {
+const toBlocks = (items: readonly ThreadItem[]) => {
   const blocks: Block[] = [];
+
   for (const item of items) {
     const last = blocks.at(-1);
+
     if (item.kind === "message") {
       if (hasText(item)) {
         blocks.push({ item, kind: "message" });
@@ -49,10 +51,10 @@ const toBlocks = (items: readonly ThreadItem[]): Block[] => {
       blocks.push({ calls: [item.call], id: item.id, kind: "trace" });
     }
   }
+
   return blocks;
 };
 
-/** The copilot's replies take the full width with no bubble, so markdown has room. */
 const ThreadMessage = ({ item }: { item: MessageItem }) =>
   item.role === "person" ? (
     <PersonMessage>{item.text}</PersonMessage>
@@ -92,20 +94,25 @@ const PhaseFooter = ({ onNew, onRetry, phase }: PhaseFooterProps) => {
     case "opening": {
       return <LoadingState label="Loading thread" />;
     }
+
     case "working": {
       if (phase.showing === "reply") {
         return null;
       }
+
       return (
         <LoadingState label={phase.showing === "reconnecting" ? "Reconnecting" : "Thinking"} />
       );
     }
+
     case "ready": {
       return null;
     }
+
     case "failed": {
       return <Notice>{phase.message}</Notice>;
     }
+
     case "lost": {
       return (
         <CopilotError message="Couldn't follow this thread." onRetry={onRetry}>
@@ -113,6 +120,7 @@ const PhaseFooter = ({ onNew, onRetry, phase }: PhaseFooterProps) => {
         </CopilotError>
       );
     }
+
     case "outOfBudget": {
       return (
         <Notice onNew={onNew}>
@@ -120,38 +128,39 @@ const PhaseFooter = ({ onNew, onRetry, phase }: PhaseFooterProps) => {
         </Notice>
       );
     }
+
     default: {
       throw phase satisfies never;
     }
   }
 };
 
-const composerStatus = (phase: ThreadPhase, sending: boolean, stop: () => void): ComposerStatus => {
+const composerStatus = (phase: ThreadPhase, sending: boolean, stop: () => void) => {
   switch (phase.kind) {
     case "opening":
     case "ready":
     case "failed": {
-      return sending ? { kind: "sending" } : { kind: "ready" };
+      return (sending ? { kind: "sending" } : { kind: "ready" }) satisfies ComposerStatus;
     }
+
     case "working": {
-      return { kind: "running", onStop: stop, sending };
+      return { kind: "running", onStop: stop, sending } satisfies ComposerStatus;
     }
+
     case "lost": {
-      return { kind: "off", reason: "This thread lost its connection." };
+      return { kind: "off", reason: "This thread lost its connection." } satisfies ComposerStatus;
     }
+
     case "outOfBudget": {
-      return { kind: "off", reason: "This thread has spent its budget." };
+      return { kind: "off", reason: "This thread has spent its budget." } satisfies ComposerStatus;
     }
+
     default: {
       throw phase satisfies never;
     }
   }
 };
 
-/**
- * A message the stream hasn't shown yet: dim while on its way, then as it will read once the
- * stream shows it. `onResend` only while the composer would take one.
- */
 const OutgoingBubble = ({
   onResend,
   outgoing,
@@ -163,9 +172,11 @@ const OutgoingBubble = ({
     case "sending": {
       return <PersonMessage className="opacity-60">{outgoing.text}</PersonMessage>;
     }
+
     case "accepted": {
       return <PersonMessage>{outgoing.text}</PersonMessage>;
     }
+
     case "failed": {
       return (
         <>
@@ -174,6 +185,7 @@ const OutgoingBubble = ({
         </>
       );
     }
+
     default: {
       throw outgoing satisfies never;
     }
@@ -202,6 +214,7 @@ const Conversation = ({ composerRef, first, onNew, onSend, thread }: ThreadConve
     send(message, context);
     onSend();
   };
+
   const resendMessage = (failed: Extract<Outgoing, { kind: "failed" }>) => {
     scrollToEnd();
     resend(failed);
@@ -218,6 +231,7 @@ const Conversation = ({ composerRef, first, onNew, onSend, thread }: ThreadConve
           >
             {blocks.map((block) => {
               const id = block.kind === "message" ? block.item.id : block.id;
+
               return (
                 <MessageScrollerItem key={id} messageId={id}>
                   {block.kind === "message" ? (

@@ -26,12 +26,6 @@ interface NumberEditorProps<TData extends RowData> {
   value: NumberCellValue | null;
 }
 
-/**
- * The input of an editing number cell. A text input, not type="number": browsers sanitize an
- * invalid number input to "", which would read as "cleared". Text that isn't a number the cell
- * takes shows as invalid: Enter or Tab keeps the editor open to fix it, and any other close keeps
- * the stored value, each saying what the cell takes.
- */
 const NumberEditor = <TData extends RowData>({
   cell,
   numberOpts,
@@ -39,7 +33,6 @@ const NumberEditor = <TData extends RowData>({
   value,
 }: NumberEditorProps<TData>) => {
   const inputRef = React.useRef<HTMLInputElement>(null);
-  // The session's draft changes don't render the cell, so the input keeps its own flag.
   const [unreadable, setUnreadable] = React.useState(false);
   const draft = cell.getEditSession()?.draft;
   const shown = draft?.kind === "value" ? getNumberCellValue(draft.value) : value;
@@ -50,6 +43,7 @@ const NumberEditor = <TData extends RowData>({
     const next = parseNumberCellText(text, numberOpts);
     const isUnreadable = next === null && text.trim() !== "";
     setUnreadable(isUnreadable);
+
     if (isUnreadable) {
       cell.setUnreadableDraft(problem);
     } else {
@@ -60,9 +54,9 @@ const NumberEditor = <TData extends RowData>({
   const open = React.useEffectEvent((input: HTMLInputElement, openSeed: EditSeed) => {
     input.focus();
     input.select();
+
     if (openSeed.kind === "typed" && cell.getEditSession()?.draft.kind !== "value") {
       insertTextAtSelection(input, openSeed.char);
-      // The insert may not reach onChange, and the typed character is the edit.
       reportDraft(input.value);
     }
   });
@@ -83,10 +77,13 @@ const NumberEditor = <TData extends RowData>({
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     const end = getEditEndForKey(event.nativeEvent, "commit-down");
+
     if (!end) {
       return;
     }
+
     event.preventDefault();
+
     if (unreadable && end.kind === "commit") {
       cell.table.notify({ message: problem, variant: "error" });
     } else {

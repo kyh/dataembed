@@ -22,6 +22,7 @@ describe("the import task", () => {
   test("names only tools the catalog has", () => {
     const names = importTask({ limit: 5, object, query }).match(/\b[a-z]+(?:_[a-z]+)+\b/gu);
     assert.ok(names && names.length > 0);
+
     for (const name of names) {
       assert.ok(agentToolNamed(name), `${name} is no agent tool`);
     }

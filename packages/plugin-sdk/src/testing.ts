@@ -9,6 +9,7 @@ export { makeAttribute, makeObject } from "@repo/contract/crm/crm.fixture";
 
 const plainText = (value: JsonValue | undefined) => {
   const text = z.string().safeParse(value);
+
   return text.success ? text.data : JSON.stringify(value ?? null);
 };
 
@@ -36,17 +37,18 @@ const noOrpc = new Proxy(
 );
 
 /** Components render children or plain text, `orpc` throws on use, actions are no-ops. */
-export const fakeHost = (overrides: Partial<PluginHost> = {}): PluginHost => ({
-  applyAgentCalls: () => Promise.resolve(),
-  components: FAKE_COMPONENTS,
-  fields: {
-    format: (_attribute, value) => plainText(value),
-    type: () => null,
-  },
-  navigate: () => null,
-  // SAFETY: every member access of the proxy throws, so no member's type is ever relied on.
-  orpc: noOrpc as PluginHost["orpc"],
-  showError: () => null,
-  slug: "workspace",
-  ...overrides,
-});
+export const fakeHost = (overrides: Partial<PluginHost> = {}) =>
+  ({
+    applyAgentCalls: () => Promise.resolve(),
+    components: FAKE_COMPONENTS,
+    fields: {
+      format: (_attribute, value) => plainText(value),
+      type: () => null,
+    },
+    navigate: () => null,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- every member access of the proxy throws, so no member's type is ever relied on
+    orpc: noOrpc as PluginHost["orpc"],
+    showError: () => null,
+    slug: "workspace",
+    ...overrides,
+  }) satisfies PluginHost;

@@ -34,6 +34,7 @@ export const AppShellSkeleton = () => (
 
 const SearchButton = () => {
   const openCommandMenu = useOpenCommandMenu();
+
   return (
     <Button
       variant="ghost"

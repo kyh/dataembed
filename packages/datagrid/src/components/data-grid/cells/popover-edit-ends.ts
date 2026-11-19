@@ -18,6 +18,7 @@ export const getPopoverEditEnds = <TData extends RowData>(cell: Cell<DataGridFea
 
   const onTabKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     const end = getEditEndForTab(event.nativeEvent);
+
     if (end && cell.endEdit(end).kind !== "refused") {
       event.preventDefault();
     }

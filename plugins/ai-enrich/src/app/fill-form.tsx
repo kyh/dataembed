@@ -20,13 +20,16 @@ const fillable = (attribute: Attribute) => attribute.writable.update && !attribu
 const useFillField = (object: CrmObject | null, target: ActionTarget) => {
   const { orpc, slug } = useHost();
   const objectRef = object?.slug ?? target.object ?? "";
+
   const schema = useQuery({
     ...orpc.objects.get.queryOptions({ input: { object: objectRef, workspace: slug } }),
     enabled: objectRef !== "",
   });
+
   const [chosenId, setChosenId] = useState<string | null>(target.attributeId ?? null);
   const attributes = schema.data?.attributes.filter(fillable) ?? [];
   const attribute = attributes.find((candidate) => candidate.id === chosenId) ?? null;
+
   return { attribute, attributes, choose: setChosenId };
 };
 
@@ -39,6 +42,7 @@ interface FieldPickerProps {
 
 const FieldPicker = ({ attributes, chosen, disabled, onChoose }: FieldPickerProps) => {
   const id = useId();
+
   return (
     <Field>
       <FieldLabel htmlFor={id}>Field</FieldLabel>
@@ -67,6 +71,7 @@ interface OnlyEmptyFieldProps {
 
 const OnlyEmptyField = ({ checked, disabled, onChange, plural }: OnlyEmptyFieldProps) => {
   const id = useId();
+
   return (
     <Field orientation="horizontal">
       <Checkbox
@@ -80,8 +85,6 @@ const OnlyEmptyField = ({ checked, disabled, onChange, plural }: OnlyEmptyFieldP
   );
 };
 
-// A changed prompt is saved on the field before the fill starts, when the viewer may change fields,
-// so the next fill reuses it.
 export const FillForm = ({
   action,
   object,
@@ -100,22 +103,26 @@ export const FillForm = ({
   const busy = submitting || saving.isPending;
   const plural = (object?.labelPlural ?? "records").toLowerCase();
 
-  // The prompt follows the chosen field's saved one until it is edited.
   const form = useAppForm({
     defaultValues: { onlyEmpty: true, prompt: saved },
     onSubmit: ({ value }) => {
       const prompt = value.prompt.trim();
+
       if (attribute === null || prompt === "" || busy) {
         return;
       }
+
       const start = () =>
         onSubmit(
           forColumn ? { onlyEmpty: value.onlyEmpty, prompt } : { attribute: attribute.id, prompt },
         );
+
       if (!mayEditFields || prompt === saved) {
         start();
+
         return;
       }
+
       saving.mutate(
         {
           attribute: attribute.id,

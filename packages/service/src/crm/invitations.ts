@@ -1,7 +1,3 @@
-// An invitation's status in the contract's words. The table is better-auth's, whose `pending` means
-// two states (open, or expired once its term ends), so only this module names its stored words: the
-// status a row reads as, its SQL twins, the one writer of closing statuses and the refusals of a
-// closed one. Callers hold the workspace's team lock.
 import type { InvitationStatus } from "@repo/contract/workspace/workspace-schema";
 import { and, eq, gt, inArray, sql } from "@repo/db";
 import { invitation } from "@repo/db/drizzle-schema-auth";
@@ -21,23 +17,27 @@ const STORED_CLOSING = {
 } as const satisfies Record<ClosingStatus, StoredInvitation["status"]>;
 
 /** Open while its term runs; expired from the moment it ends. */
-export const awaitingStatusAt = (expiresAt: Date, now: Date): "open" | "expired" =>
-  expiresAt > now ? "open" : "expired";
+export const awaitingStatusAt = (expiresAt: Date, now: Date) =>
+  (expiresAt > now ? "open" : "expired") satisfies "open" | "expired";
 
-export const invitationStatusAt = (row: StoredInvitation, now: Date): InvitationStatus => {
+export const invitationStatusAt = (row: StoredInvitation, now: Date) => {
   switch (row.status) {
     case "pending": {
       return awaitingStatusAt(row.expiresAt, now);
     }
+
     case "accepted": {
-      return "accepted";
+      return "accepted" satisfies InvitationStatus;
     }
+
     case "rejected": {
-      return "declined";
+      return "declined" satisfies InvitationStatus;
     }
+
     case "canceled": {
-      return "revoked";
+      return "revoked" satisfies InvitationStatus;
     }
+
     default: {
       throw row.status satisfies never;
     }
@@ -59,23 +59,22 @@ export const addressedTo = (organizationId: string, email: string) =>
 type Closing = { ids: readonly string[] } | { email: string; organizationId: string };
 
 /** Closes only rows still awaiting an answer, so a closed one stays as it ended. Answers their ids. */
-export const closeInvitations = async (
-  tx: DbTransaction,
-  which: Closing,
-  as: ClosingStatus,
-): Promise<string[]> => {
+export const closeInvitations = async (tx: DbTransaction, which: Closing, as: ClosingStatus) => {
   if ("ids" in which && which.ids.length === 0) {
     return [];
   }
+
   const selected =
     "ids" in which
       ? inArray(invitation.id, [...which.ids])
       : addressedTo(which.organizationId, which.email);
+
   const closed = await tx
     .update(invitation)
     .set({ status: STORED_CLOSING[as] })
     .where(and(selected, AWAITING_ANSWER))
     .returning({ id: invitation.id });
+
   return closed.map(({ id }) => id);
 };
 
@@ -89,6 +88,7 @@ const CLOSED_INVITATION = {
 /** Accepting or declining one that isn't open is a decision already taken: CONFLICT. */
 export const assertOpen = (row: StoredInvitation, now: Date) => {
   const status = invitationStatusAt(row, now);
+
   if (status !== "open") {
     throw conflict(CLOSED_INVITATION[status]);
   }

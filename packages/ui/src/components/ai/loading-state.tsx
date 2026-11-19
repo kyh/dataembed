@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { cn } from "cn";
 
-/** Each column lights 90 ms after the one before, the middle row leading. */
 const CELLS = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map((id, index) => ({
   id,
   style: { animationDelay: `${((index % 3) + Math.abs(Math.floor(index / 3) - 1)) * 90}ms` },
@@ -24,26 +23,28 @@ export const LoaderGrid = ({ className }: { className?: string }) => (
   </span>
 );
 
-/** `1.2s`, then `1m 4.0s` past a minute. */
 const formatElapsed = (milliseconds: number) => {
   const seconds = Math.max(0, milliseconds) / 1000;
+
   if (seconds < 60) {
     return `${seconds.toFixed(1)}s`;
   }
+
   return `${Math.floor(seconds / 60)}m ${(seconds % 60).toFixed(1)}s`;
 };
 
 const TICK_MS = 100;
 
-/** Its own component, so only it re-renders on every tick. */
 const Elapsed = () => {
   const [elapsed, setElapsed] = useState(0);
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the interval that ticks the time elapsed since this mounted
   useEffect(() => {
     const startedAt = Date.now();
     const timer = setInterval(() => setElapsed(Date.now() - startedAt), TICK_MS);
+
     return () => clearInterval(timer);
   }, []);
+
   return (
     <span aria-hidden="true" className="font-mono text-xs text-muted-foreground/70 tabular-nums">
       {formatElapsed(elapsed)}

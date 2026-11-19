@@ -16,14 +16,13 @@ import { threadStreamEventSchema } from "./thread-event-schema";
 const REASON =
   "A copilot conversation is the person's own: they start, follow and delete it in the copilot panel. Agents reach dataembed through these tools instead.";
 
-const threads = (kind: "read" | "write"): PeopleAccess =>
-  kind === "read"
+const threads = (kind: "read" | "write") =>
+  (kind === "read"
     ? { callers: "people", kind, reason: REASON }
-    : { callers: "people", invalidates: ["agent"], kind, reason: REASON };
+    : { callers: "people", invalidates: ["agent"], kind, reason: REASON }) satisfies PeopleAccess;
 
 const threadOutput = z.object({ thread: agentThreadSchema });
 
-/** `messageId` is the id the thread's events give the message, so its sender knows its echo. */
 const sentOutput = threadOutput.extend({ messageId: z.string() });
 
 export const agentContract = {

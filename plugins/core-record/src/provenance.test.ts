@@ -24,9 +24,11 @@ describe("a source", () => {
       "not a url",
       "//acme.com",
     ];
+
     for (const url of unsafe) {
       assert.deepEqual(sourceShown({ url }), { href: null, label: url });
     }
+
     assert.deepEqual(sourceShown({ title: "Notes", url: "file:///etc/passwd" }), {
       href: null,
       label: "Notes",

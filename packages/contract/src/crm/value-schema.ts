@@ -24,7 +24,6 @@ const calendarDateSchema = z.iso.date();
 export const isCalendarDate = (text: string) =>
   calendarDateSchema.safeParse(text).success && !text.startsWith("0000");
 
-/** For `oauth`, the actor's `id` is the grant. */
 const actorTypeSchema = z.enum(["user", "agent", "plugin", "api_key", "oauth", "system"]);
 
 export const actorSchema = z.object({
@@ -32,11 +31,11 @@ export const actorSchema = z.object({
   name: z.string(),
   type: actorTypeSchema,
 });
+
 export type Actor = z.infer<typeof actorSchema>;
 
 const sourceRefSchema = z.object({
   title: z.string().max(500).optional(),
-  /** http(s) only: sources are written by AI and plugins and rendered as links. */
   url: z.url({ protocol: /^https?$/u }).max(2000),
 });
 
@@ -47,6 +46,7 @@ export const provenanceSchema = z.object({
   reasoning: z.string().max(4000).optional(),
   sources: z.array(sourceRefSchema).max(20).optional(),
 });
+
 export type Provenance = z.infer<typeof provenanceSchema>;
 
 /** `id` is the primary key's canonical text: a JSON array for a composite key. */
@@ -54,6 +54,7 @@ export const recordRowSchema = z.object({
   id: z.string(),
   values: z.record(z.string(), jsonValueSchema),
 });
+
 export type RecordRow = z.infer<typeof recordRowSchema>;
 
 export const recordValuesInput = z

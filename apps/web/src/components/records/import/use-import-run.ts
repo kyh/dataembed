@@ -6,7 +6,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-import type { ImportRequest, ImportRun, SettledImportRun } from "./import-run";
+import type { ImportRequest, ImportRun } from "./import-run";
 import { runImport } from "./import-run";
 
 /**
@@ -16,21 +16,25 @@ import { runImport } from "./import-run";
 export const useImportRun = () => {
   const workspace = useWorkspaceSlug();
   const write = useMutation(orpc.records.import.mutationOptions({ meta: { errorToast: false } }));
+
   const check = useMutation(
     orpc.records.import.mutationOptions({ meta: { errorToast: false, writesNothing: true } }),
   );
+
   const [run, setRun] = useState<ImportRun>({ phase: "idle" });
   const going = useRef<AbortController | null>(null);
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the run under way (its AbortController): leaving the page stops it, which only a cleanup sees
   useEffect(() => () => going.current?.abort(), []);
 
-  const start = async (request: ImportRequest): Promise<SettledImportRun | null> => {
+  const start = async (request: ImportRequest) => {
     if (going.current) {
       return null;
     }
+
     const controller = new AbortController();
     going.current = controller;
+
     const settled = await runImport(request, {
       call: (input) => (input.dryRun ? check : write).mutateAsync({ ...input, workspace }),
       onProgress: setRun,
@@ -38,7 +42,9 @@ export const useImportRun = () => {
     }).finally(() => {
       going.current = null;
     });
+
     setRun(settled);
+
     return settled;
   };
 

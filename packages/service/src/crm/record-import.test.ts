@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -19,7 +18,7 @@ import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { sessionClientFor } from "../testing/router-client";
-import { closeTestPools, testKeyPrincipal } from "../testing/workspace-fixture";
+import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
 import { getObject } from "./objects";
 
 const FIXTURE = (S: string) => `
@@ -92,6 +91,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
 
   const importEntries = async () => {
     const entries = await entriesOf("records_imported");
+
     return entries.map((entry) => entry.payload);
   };
 
@@ -104,12 +104,14 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
 
   beforeEach(async () => {
     await fixture.customer.unsafe(`TRUNCATE ${fixture.S}.people RESTART IDENTITY`);
+
     for (const [email, name, team] of SEED) {
       await fixture.customer.unsafe(
         `INSERT INTO ${fixture.S}.people (email, name, team) VALUES ($1, $2, $3)`,
         [email, name, team],
       );
     }
+
     await db.delete(activity).where(eq(activity.objectId, objectId));
   });
 
@@ -120,6 +122,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
 
   test("a dry run counts what the batch would do and lists what fails, writing nothing", async () => {
     const stored = await people();
+
     const result = await importRows(
       [
         { email: "cy@example.com", name: "Cy" },
@@ -131,6 +134,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
       ],
       { dryRun: true, match: ["email"], onConflict: "skip" },
     );
+
     assert.deepEqual(
       { inserted: result.inserted, skipped: result.skipped, updated: result.updated },
       { inserted: 1, skipped: 1, updated: 0 },
@@ -156,6 +160,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
       match: ["email"],
       onConflict: "skip",
     });
+
     assert.ok(!result.dryRun);
     assert.equal(result.skipped, 1);
     assert.deepEqual(result.activityIds, []);
@@ -165,6 +170,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
 
   test("a read-only source refuses the batch before matching, even one that would only skip", async () => {
     await accessOf("read_only");
+
     try {
       await assert.rejects(
         importRows([{ email: "bob@example.com", name: "Robert" }], {
@@ -208,6 +214,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
       ],
       { match: ["email"], onConflict: "skip" },
     );
+
     assert.deepEqual(
       { inserted: result.inserted, skipped: result.skipped, updated: result.updated },
       { inserted: 1, skipped: 1, updated: 0 },
@@ -225,6 +232,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
       ],
       { match: ["email"], onConflict: "update" },
     );
+
     assert.ok(!result.dryRun);
     assert.deepEqual(
       { inserted: result.inserted, skipped: result.skipped, updated: result.updated },
@@ -258,15 +266,18 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
       ],
       { onConflict: "update" },
     );
+
     assert.ok(!result.dryRun);
     assert.deepEqual(
       { inserted: result.inserted, updated: result.updated },
       { inserted: 1, updated: 1 },
     );
+
     const [row] = await fixture.customer.unsafe(
       `SELECT (SELECT name FROM ${fixture.S}.people WHERE id = 2) AS two,
               (SELECT name FROM ${fixture.S}.people WHERE id = 99) AS ninety_nine`,
     );
+
     assert.deepEqual({ ...row }, { ninety_nine: "Ninety-nine", two: "Bobby" });
     await owner().activity.undo({ activityIds: result.activityIds, workspace: fixture.owner.slug });
     const rows = await people();
@@ -302,6 +313,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
   test("an agent's import names each failing row from 1, its field by slug", async () => {
     const tool = findAgentTool("records_import");
     assert.ok(tool);
+
     const importAsAgent = (dryRun: boolean, rows: JsonObject[]) =>
       callAgentTool(
         testKeyPrincipal(fixture.owner, "write"),
@@ -314,10 +326,12 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
         },
         "https://crm.example.com",
       );
+
     const rows: JsonObject[] = [
       { email: "cy@example.com", name: "Cy" },
       { email: "dee@example.com" },
     ];
+
     const checked = await importAsAgent(true, rows);
     assert.ok(checked.kind === "ran", checked.text);
     const presented = checkedPresented.parse(JSON.parse(checked.text));

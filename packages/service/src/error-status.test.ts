@@ -10,11 +10,15 @@ const statusAnswered = async (thrown: Error) => {
   const failing = os.handler(() => {
     throw thrown;
   });
+
   const handler = new RPCHandler({ failing }, { errorStatusMap: ERROR_STATUS_MAP });
+
   const { response } = await handler.handle(
     new Request("http://localhost/failing", { body: "{}", method: "POST" }),
   );
+
   assert.ok(response, "the handler answers");
+
   return response.status;
 };
 
@@ -24,6 +28,7 @@ test("an error's status is what a handler answers it with, for a code outside th
     new ORPCError("SQL_ERROR"),
     new Error("Not ours to name."),
   ];
+
   for (const error of thrown) {
     assert.equal(errorStatusOf(error), await statusAnswered(error), error.message);
   }

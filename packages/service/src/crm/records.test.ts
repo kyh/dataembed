@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -10,7 +9,7 @@ import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import type { TestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   addSalesColumn,
   alterSalesSample,
@@ -18,7 +17,7 @@ import {
   connectSalesSample,
   createTestWorkspace,
   testKeyWorkspace,
-} from "../testing/workspace-fixture";
+} from "../testing/workspace.fixture";
 import { pluginWorkspace } from "../workspace/workspace-context";
 import { commentOn } from "./activity";
 import { getObject } from "./objects";
@@ -43,6 +42,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
   let zetaId = "";
 
   const company = (slug: string) => attributeId(companies, slug);
+
   const companyValues = (values: Record<string, JsonValue>) =>
     Object.fromEntries(Object.entries(values).map(([slug, value]) => [company(slug), value]));
 
@@ -69,12 +69,12 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
         name: "Zeta Labs",
       }),
     });
+
     zetaId = record.id;
     const { values } = record;
     assert.equal(values[company("name")], "Zeta Labs");
     assert.equal(values[company("employees")], 42);
     assert.equal(values[company("annual_revenue")], 1000.5);
-    // Its id is the column's default.
     assert.match(record.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-/u);
 
     const events = await recordTimeline(fixture.workspace, {
@@ -82,6 +82,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       object: "companies",
       recordId: zetaId,
     });
+
     assert.deepEqual(
       events.map((event) => [event.kind, event.actor.type]),
       [["record_created", "user"]],
@@ -99,12 +100,14 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       "companies",
       "name_length int GENERATED ALWAYS AS (length(name)) STORED",
     );
+
     const cases: Record<string, JsonValue>[] = [
       { [attributeId(people, "email")]: "not-an-email" },
       { [company("industry")]: "aerospace" },
       { [generated.id]: 4 },
       { "00000000-0000-4000-8000-000000000000": "x" },
     ];
+
     for (const values of cases) {
       const object = attributeId(people, "email") in values ? "people" : "companies";
       await assert.rejects(
@@ -125,19 +128,24 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
         values: companyValues({ employees, industry: "retail", name }),
       });
     }
+
     const filter = {
       conditions: [{ attributeId: company("name"), operator: "endsWith" as const, value: " co" }],
       join: "and" as const,
     };
+
     const sorts = [{ attributeId: company("employees"), direction: "desc" as const }];
+
     const first = await listRecords(fixture.workspace, {
       filter,
       limit: 2,
       object: "companies",
       sorts,
     });
+
     assert.deepEqual(first.total, { count: 3, kind: "exact" });
     assert.ok(first.nextCursor);
+
     const second = await listRecords(fixture.workspace, {
       cursor: first.nextCursor,
       filter,
@@ -145,8 +153,8 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       object: "companies",
       sorts,
     });
+
     assert.equal(second.nextCursor, null);
-    // Only the first page counts: the pages a cursor continues don't count again.
     assert.equal(second.total, null);
     assert.deepEqual(
       [...first.rows, ...second.rows].map((row) => row.values[company("name")]),
@@ -163,6 +171,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       },
       object: "companies",
     });
+
     assert.deepEqual(big.rows.map((row) => row.values[company("name")]).toSorted(), [
       "Acme Corp",
       "Cirrus Cloud",
@@ -195,17 +204,20 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       recordId: zetaId,
       values: companyValues({ employees: 50, name: "Zeta Labs" }),
     });
+
     assert.equal(record.values[company("employees")], 50);
     await updateRecord(fixture.workspace, {
       object: "companies",
       recordId: zetaId,
       values: companyValues({ employees: 50 }),
     });
+
     const events = await recordTimeline(fixture.workspace, {
       limit: 10,
       object: "companies",
       recordId: zetaId,
     });
+
     assert.deepEqual(
       events.map((event) => event.kind),
       ["record_updated", "record_created"],
@@ -220,6 +232,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       object: "companies",
       values: companyValues({ name: "Orig" }),
     });
+
     const { records } = await updateRecords(fixture.workspace, {
       object: "companies",
       updates: [
@@ -227,12 +240,15 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
         { recordId: record.id, values: companyValues({ domain: "final.example", name: "Final" }) },
       ],
     });
+
     assert.equal(records.length, 2);
+
     const events = await recordTimeline(fixture.workspace, {
       limit: 10,
       object: "companies",
       recordId: record.id,
     });
+
     assert.deepEqual(
       events.map((event) => event.kind),
       ["record_updated", "record_created"],
@@ -245,10 +261,12 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
 
   test("resolves reference labels and related records", async () => {
     const companyRef = attributeId(people, "company");
+
     const { record: person } = await createRecord(fixture.workspace, {
       object: "people",
       values: { [attributeId(people, "name")]: "Iris Vale", [companyRef]: zetaId },
     });
+
     const page = await listRecords(fixture.workspace, {
       filter: {
         conditions: [{ attributeId: companyRef, operator: "eq", value: zetaId }],
@@ -256,6 +274,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       },
       object: "people",
     });
+
     assert.deepEqual(
       page.rows.map((row) => row.id),
       [person.id],
@@ -266,16 +285,17 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       object: "companies",
       recordId: zetaId,
     });
+
     const peopleAtZeta = related.find((group) => group.object.slug === "people");
     assert.deepEqual(peopleAtZeta?.total, { count: 1, kind: "exact" });
     assert.equal(peopleAtZeta?.rows[0]?.id, person.id);
-    // The group carries its object's attributes, as objects.get has them.
     const { attributes: peopleAttributes } = await getObject(fixture.workspace, "people");
     assert.deepEqual(peopleAtZeta?.attributes, peopleAttributes);
   });
 
   test("views keep sanitized configs, naming attributes by id, and drive list", async () => {
     const profile = await addSalesColumn(fixture.organizationId, "companies", "profile jsonb");
+
     const config = (columns: string[]) => ({
       columns: columns.map((column) => ({ attributeId: column, hidden: false })),
       filter: {
@@ -291,6 +311,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
         { attributeId: "name", direction: "desc" as const },
       ],
     });
+
     await assert.rejects(
       createView(fixture.workspace, {
         config: config(["name", "00000000-0000-4000-8000-000000000000"]),
@@ -314,14 +335,14 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       (error: Error) =>
         hasCode("BAD_REQUEST")(error) && error.message === "Each field can appear in a view once.",
     );
-    // Slugs are stored as ids; a sort on an unsortable (JSON) attribute and a condition
-    // without its value are dropped.
+
     const { view } = await createView(fixture.workspace, {
       config: config(["name"]),
       name: "Retail",
       object: "companies",
       type: "table",
     });
+
     assert.deepEqual(
       view.config.columns.map((column) => column.attributeId),
       [company("name")],
@@ -348,19 +369,21 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
         "Alpha Co",
       ],
     );
+
     const overridden = await listRecords(fixture.workspace, {
       filter: { conditions: [], join: "and" },
       object: "companies",
       viewId: view.id,
     });
+
     assert.ok(overridden.rows.length > page.rows.length);
 
-    // A view is named on its object by id, or by its name when only one view has it.
     const { view: renamed } = await saveViewForEveryone(fixture.workspace, {
       name: "Shops",
       object: "companies",
       view: view.id,
     });
+
     assert.equal(renamed.name, "Shops");
     await createView(fixture.workspace, {
       name: "shops",
@@ -391,6 +414,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       object: "companies",
       query: "zet",
     });
+
     assert.deepEqual(results, [{ id: zetaId, label: "Zeta Labs", object: "companies" }]);
     const everywhere = await searchRecords(fixture.workspace, { limit: 5, query: "zeta labs" });
     assert.deepEqual(
@@ -404,6 +428,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       object: "companies",
       recordId: zetaId,
     });
+
     assert.ok(entry.kind === "comment");
     assert.equal(entry.message, "Met them at the conference.");
     assert.deepEqual(entry.undo, {
@@ -411,11 +436,13 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       reason: "A note isn't a change to undo.",
       state: "refused",
     });
+
     const events = await recordTimeline(fixture.workspace, {
       limit: 10,
       object: "companies",
       recordId: zetaId,
     });
+
     assert.deepEqual(
       events.map((event) => event.kind),
       ["comment", "record_updated", "record_created"],
@@ -435,16 +462,19 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       object: "companies",
       recordIds: [zetaId, "00000000-0000-4000-8000-000000000000"],
     });
+
     assert.equal(deleted, 1);
     await assert.rejects(
       getRecord(fixture.workspace, { object: "companies", recordId: zetaId }),
       hasCode("NOT_FOUND"),
     );
+
     const events = await recordTimeline(fixture.workspace, {
       limit: 1,
       object: "companies",
       recordId: zetaId,
     });
+
     assert.equal(events[0]?.kind, "record_deleted");
   });
 
@@ -453,6 +483,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       { id: "enrich", name: "Enrich" },
       testKeyWorkspace(fixture, "read"),
     );
+
     const page = await createPluginApis(reader).records.list({ limit: 1, object: "companies" });
     assert.ok(page.rows[0]);
   });
@@ -465,18 +496,22 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     const teams = await getObject(fixture.workspace, "teams");
     const name = attributeId(teams, "name");
     const parent = { id: attributeId(teams, "parent") };
+
     const { record: platform } = await createRecord(fixture.workspace, {
       object: "teams",
       values: { [name]: "Platform" },
     });
+
     const { record: storage } = await createRecord(fixture.workspace, {
       object: "teams",
       values: { [name]: "Storage", [parent.id]: platform.id },
     });
+
     const { related } = await relatedRecords(fixture.workspace, {
       object: "teams",
       recordId: platform.id,
     });
+
     assert.deepEqual(
       related.map((group) => [
         group.object.slug,
@@ -488,18 +523,19 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  // A workspace of its own: its deals are the sample's 30, as a new workspace has them.
   describe("one column of a board (group)", () => {
     let samples: TestWorkspace;
     let deals: ObjectWithSchema;
 
     const deal = (slug: string) => attributeId(deals, slug);
+
     const column = async (value: string | null, filter?: FilterGroup) => {
       const page = await listRecords(samples.workspace, {
         filter,
         group: { attributeId: "stage", value },
         object: "deals",
       });
+
       return {
         names: page.rows.map((row) => row.values[deal("name")]).toSorted(),
         total: page.total?.count,
@@ -525,6 +561,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
         })),
         join: "or",
       };
+
       assert.deepEqual(await column("won", firstThree), {
         names: ["Initech expansion"],
         total: 1,
@@ -547,8 +584,6 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
         object: "deals",
         values: { [deal("name")]: "Gone", [deal("stage")]: "lost" },
       });
-      // The database drops the option (NOT VALID: rows keep the value); a sync drops it from the
-      // field.
       await alterSalesSample(
         samples.organizationId,
         `ALTER TABLE deals DROP CONSTRAINT deals_stage_check;
@@ -576,6 +611,7 @@ ALTER TABLE deals ADD CONSTRAINT deals_stage_check
         ],
         join: "or",
       };
+
       assert.deepEqual(await column("won", either), {
         names: ["Initech expansion"],
         total: 1,

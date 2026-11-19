@@ -1,11 +1,8 @@
-// Browser storage can throw (blocked site data, a private window): what a page keeps there is a
-// convenience, so a read then answers null and a write is dropped. The server has none: a read
-// there (a lazy initial state) answers null too.
-
-export const readStored = (key: string): string | null => {
+export const readStored = (key: string) => {
   if (typeof window === "undefined") {
     return null;
   }
+
   try {
     return window.localStorage.getItem(key);
   } catch {
@@ -21,7 +18,9 @@ export const writeStored = (key: string, value: string | null) => {
     } else {
       window.localStorage.setItem(key, value);
     }
+
+    return true;
   } catch {
-    // Not kept: the page works on without it.
+    return false;
   }
 };

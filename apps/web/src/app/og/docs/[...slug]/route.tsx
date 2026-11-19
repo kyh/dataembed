@@ -9,9 +9,11 @@ import { source } from "@/lib/source";
 export const GET = async (_request: Request, { params }: RouteContext<"/og/docs/[...slug]">) => {
   const { slug } = await params;
   const page = slug.at(-1) === "image.png" ? source.getPage(slug.slice(0, -1)) : undefined;
+
   if (!page) {
     notFound();
   }
+
   return new ImageResponse(
     <OgCard kicker="Docs" subtitle={page.data.description} title={page.data.title} />,
     OG_IMAGE_SIZE,

@@ -15,18 +15,20 @@ const toolTitle = (procedure: string) => agentToolAt(procedure)?.summary ?? proc
 
 type ListedKind = "api_key" | "oauth";
 
-/** The key's or the app's id; null for a thread's or a job's, which no list shows. */
 const listedIdOf = (agent: AllowanceAgent, kind: ListedKind) => {
   switch (agent.kind) {
     case "agent": {
       return null;
     }
+
     case "api_key": {
       return kind === agent.kind ? agent.keyId : null;
     }
+
     case "oauth": {
       return kind === agent.kind ? agent.appId : null;
     }
+
     default: {
       throw agent satisfies never;
     }
@@ -34,18 +36,23 @@ const listedIdOf = (agent: AllowanceAgent, kind: ListedKind) => {
 };
 
 /** By the key's or the app's id: what each is always allowed. */
-export const useAllowancesOf = (kind: ListedKind): ReadonlyMap<string, Allowance[]> => {
+export const useAllowancesOf = (kind: ListedKind) => {
   const workspace = useWorkspaceSlug();
+
   const { data } = useSuspenseQuery(
     orpc.approvals.allowances.queryOptions({ input: { workspace } }),
   );
+
   const byAgent = new Map<string, Allowance[]>();
+
   for (const allowance of data.allowances) {
     const id = listedIdOf(allowance.agent, kind);
+
     if (id !== null) {
       byAgent.set(id, [...(byAgent.get(id) ?? []), allowance]);
     }
   }
+
   return byAgent;
 };
 
@@ -59,6 +66,7 @@ export const AllowanceList = ({
 }) => {
   const workspace = useWorkspaceSlug();
   const mayRevoke = roleReaches(useWorkspaceRole(), "admin");
+
   const revoke = useMutation(
     orpc.approvals.revokeAllowance.mutationOptions({
       onSuccess: ({ allowance }) => {
@@ -66,13 +74,16 @@ export const AllowanceList = ({
       },
     }),
   );
+
   if (allowances.length === 0) {
     return null;
   }
+
   return (
     <ul className="flex flex-col gap-0.5" aria-label={`Always allowed for ${agentName}`}>
       {allowances.map((allowance) => {
         const title = toolTitle(allowance.procedure);
+
         return (
           <li
             key={allowance.id}

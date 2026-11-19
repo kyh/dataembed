@@ -1,5 +1,3 @@
-// Stored as a layer of target `plugin` whose one path is the manifest: Just me while its author
-// tries it, Everyone once an admin saves it for everyone.
 import { z } from "zod";
 
 import { activityIdsSchema } from "../activity/activity-schema";
@@ -31,7 +29,6 @@ const specBodySchema = z.strictObject({
 
 const panelBodySchema = z.discriminatedUnion("kind", [specBodySchema, frameBodySchema]);
 
-/** One object, not a union by slot, so agents read its schema once. */
 const workspacePanelSchema = recordPanelDeclarationSchema
   .extend({
     body: panelBodySchema,
@@ -55,6 +52,7 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
   })
   .superRefine((manifest, context) => {
     const ids = manifest.panels.map((panel) => panel.id);
+
     for (const [index, id] of ids.entries()) {
       if (ids.indexOf(id) !== index) {
         context.addIssue({
@@ -64,6 +62,7 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
         });
       }
     }
+
     if (utf8Length(JSON.stringify(manifest)) > WORKSPACE_PLUGIN_MAX_BYTES) {
       context.addIssue({
         code: "custom",
@@ -71,9 +70,9 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
       });
     }
   });
+
 type WorkspacePluginManifest = z.infer<typeof workspacePluginManifestSchema>;
 
-/** A spec is parsed where it renders, so one stored by an older version still shows. */
 const storedBodySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("spec"), spec: jsonValueSchema }),
   z.object({ calls: z.array(z.string()), html: z.string(), kind: z.literal("frame") }),
@@ -90,6 +89,7 @@ const panelInfoFields = {
 };
 
 export const storedPanelSchema = z.object({ ...panelInfoFields, body: storedBodySchema });
+
 export type StoredPanel = z.infer<typeof storedPanelSchema>;
 
 const panelInfoSchema = z.object({
@@ -115,7 +115,7 @@ const manifestSummarySchema = z.object({
 });
 
 /** Without bodies: frames' HTML can run to hundreds of KB. Null for one that doesn't parse. */
-export const manifestSummaryOf = (manifest: JsonValue): JsonValue =>
+export const manifestSummaryOf = (manifest: JsonValue) =>
   manifestSummarySchema.safeParse(manifest).data ?? null;
 
 export const WORKSPACE_PLUGIN_LAYER_PATH = "manifest";
@@ -126,10 +126,12 @@ const namedSchema = z.object({ name: z.string() });
 export const changedPluginName = (change: { after: LayerFields; before: LayerFields }) => {
   const names = [change.after, change.before].flatMap((fields) => {
     const entry = fields[WORKSPACE_PLUGIN_LAYER_PATH];
+
     return [entry?.value, entry?.base].flatMap(
       (manifest) => namedSchema.safeParse(manifest).data?.name ?? [],
     );
   });
+
   return names[0] ?? null;
 };
 
@@ -138,6 +140,7 @@ const workspacePluginVersionSchema = z
   .describe(
     "Which version the reader sees: everyone's; their own, which only they have; or their own over everyone's, which everyone else still sees",
   );
+
 export type WorkspacePluginVersion = z.infer<typeof workspacePluginVersionSchema>;
 
 export interface ShownWorkspacePlugin {
@@ -149,22 +152,27 @@ export interface ShownWorkspacePlugin {
  * Derived, never stored: a Just-me entry set over an Everyone value that has changed since is
  * stale, so it shows nothing and counts for nothing.
  */
-export const shownWorkspacePlugin = (layers: Layers): ShownWorkspacePlugin | null => {
+export const shownWorkspacePlugin = (layers: Layers) => {
   const mine = liveMine(layers)[WORKSPACE_PLUGIN_LAYER_PATH];
   const everyones = layers.everyone[WORKSPACE_PLUGIN_LAYER_PATH];
+
   if (mine !== undefined) {
     return {
       manifest: mine.value,
       version: everyones === undefined ? "mine" : "mine_over_everyone",
-    };
+    } satisfies ShownWorkspacePlugin | null;
   }
-  return everyones === undefined ? null : { manifest: everyones.value, version: "everyone" };
+
+  return (
+    everyones === undefined ? null : { manifest: everyones.value, version: "everyone" }
+  ) satisfies ShownWorkspacePlugin | null;
 };
 
 const diagnosticSchema = z.object({
   message: z.string(),
   path: z.string().describe("Where in the manifest: panels[0].body.spec.data.deals.procedure"),
 });
+
 export type WorkspacePluginDiagnostic = z.infer<typeof diagnosticSchema>;
 
 export const workspacePluginInfoSchema = z.object({
@@ -177,13 +185,13 @@ export const workspacePluginInfoSchema = z.object({
   updatedAt: z.string(),
   version: workspacePluginVersionSchema,
 });
+
 export type WorkspacePluginInfo = z.infer<typeof workspacePluginInfoSchema>;
 
 export const writtenPluginSchema = z.object({
   activityIds: activityIdsSchema,
   plugin: workspacePluginInfoSchema,
 });
-export type WrittenPlugin = z.infer<typeof writtenPluginSchema>;
 
 export const workspacePluginResetSchema = z.discriminatedUnion("kind", [
   z.object({ activityIds: activityIdsSchema, kind: z.literal("removed") }),
@@ -193,12 +201,14 @@ export const workspacePluginResetSchema = z.discriminatedUnion("kind", [
     plugin: workspacePluginInfoSchema.describe("Everyone's version, which the person sees again"),
   }),
 ]);
+
 export type WorkspacePluginReset = z.infer<typeof workspacePluginResetSchema>;
 
 export const workspacePluginDetailSchema = workspacePluginInfoSchema.extend({
   diagnostics: z.array(diagnosticSchema),
   panels: z.array(storedPanelSchema),
 });
+
 export type WorkspacePluginDetail = z.infer<typeof workspacePluginDetailSchema>;
 
 /**
@@ -223,15 +233,17 @@ interface CheckedPanel {
 const frameDiagnostics = (calls: readonly string[], at: string, accessAt: PanelAccessAt) =>
   calls.flatMap((name, index) => {
     const verdict = panelCallVerdict(name, accessAt);
+
     return verdict.allowed ? [] : [{ message: verdict.reason, path: `${at}.calls[${index}]` }];
   });
 
 const pathText = (at: string, path: readonly PropertyKey[]) => {
   const steps = path.map((key) => (Number.isInteger(key) ? `[${String(key)}]` : `.${String(key)}`));
+
   return `${at}${steps.join("")}`.replace(/^\./u, "");
 };
 
-const issueDiagnostics = (error: z.ZodError, at: string): WorkspacePluginDiagnostic[] =>
+const issueDiagnostics = (error: z.ZodError, at: string) =>
   error.issues.map((issue) => ({ message: issue.message, path: pathText(at, issue.path) }));
 
 const specDiagnostics = (
@@ -239,23 +251,27 @@ const specDiagnostics = (
   slot: SlotId,
   at: string,
   accessAt: PanelAccessAt,
-): WorkspacePluginDiagnostic[] => {
+) => {
   const parsed = uiSpecSchema.safeParse(spec);
-  return parsed.success
-    ? validateUiSpec(parsed.data, accessAt, slot).map(({ message, path }) => ({
-        message,
-        path: `${at}.${path}`,
-      }))
-    : issueDiagnostics(parsed.error, at);
+
+  return (
+    parsed.success
+      ? validateUiSpec(parsed.data, accessAt, slot).map(({ message, path }) => ({
+          message,
+          path: `${at}.${path}`,
+        }))
+      : issueDiagnostics(parsed.error, at)
+  ) satisfies WorkspacePluginDiagnostic[];
 };
 
 /** Each spec parses again: one stored by an older version may not. */
 export const workspacePluginDiagnostics = (
   panels: readonly CheckedPanel[],
   accessAt: PanelAccessAt,
-): WorkspacePluginDiagnostic[] =>
+) =>
   panels.flatMap(({ body, slot }, index) => {
     const at = `panels[${index}].body`;
+
     return body.kind === "spec"
       ? specDiagnostics(body.spec, slot, `${at}.spec`, accessAt)
       : frameDiagnostics(body.calls, at, accessAt);
@@ -266,20 +282,21 @@ type CheckedManifest =
   | { manifest: WorkspacePluginManifest; ok: true };
 
 /** Whether a manifest as written works: it parses, then each panel's spec and calls are checked. */
-export const checkWorkspacePluginManifest = (
-  value: JsonValue,
-  accessAt: PanelAccessAt,
-): CheckedManifest => {
+export const checkWorkspacePluginManifest = (value: JsonValue, accessAt: PanelAccessAt) => {
   const parsed = workspacePluginManifestSchema.safeParse(value);
+
   if (!parsed.success) {
     const diagnostics = issueDiagnostics(parsed.error, "").map(({ message, path }) => ({
       message,
       path: path === "" ? "manifest" : path,
     }));
-    return { diagnostics, ok: false };
+
+    return { diagnostics, ok: false } satisfies CheckedManifest;
   }
+
   const diagnostics = workspacePluginDiagnostics(parsed.data.panels, accessAt);
-  return diagnostics.length === 0
-    ? { manifest: parsed.data, ok: true }
-    : { diagnostics, ok: false };
+
+  return (
+    diagnostics.length === 0 ? { manifest: parsed.data, ok: true } : { diagnostics, ok: false }
+  ) satisfies CheckedManifest;
 };

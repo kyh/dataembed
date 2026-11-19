@@ -1,8 +1,5 @@
-// Every client-facing shape is built field by field, never a row returned whole: that keeps
-// `data_source.secrets` on the server, whatever the contract's outputs strip.
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+// WARNING: build every client-facing shape field by field, never a whole row, so `data_source.secrets` stays on the server.
 import type { View } from "@repo/contract/crm/view-schema";
-import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isKeyColumn, toKeyColumns } from "@repo/contract/object/object-schema";
@@ -12,8 +9,11 @@ import { capabilitiesOf, takesColumnsOf, writeAccessOf } from "./capabilities";
 import { healthOf } from "./source-health";
 
 export type AttributeRow = typeof attribute.$inferSelect;
+
 export type DataSourceRow = typeof dataSource.$inferSelect;
+
 export type ObjectRow = typeof crmObject.$inferSelect;
+
 export type ViewRow = typeof view.$inferSelect;
 
 export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessMode">) => {
@@ -36,10 +36,11 @@ export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessM
     takesColumns: takesColumnsOf(row, source),
     writeAccess: writeAccessOf(row, source),
   };
+
   return object;
 };
 
-export const toAttribute = (row: AttributeRow, object: CrmObject): Attribute => ({
+export const toAttribute = (row: AttributeRow, object: CrmObject) => ({
   ...capabilitiesOf(row, object),
   columnName: row.columnName,
   config: row.config,
@@ -67,6 +68,7 @@ export const toObjectSchema = (rows: {
   object: ObjectRow;
 }) => {
   const object = toCrmObject(rows.object, rows.dataSource);
+
   return { attributes: rows.attributes.map((row) => toAttribute(row, object)), object };
 };
 
@@ -74,7 +76,7 @@ export const toView = (
   row: ViewRow,
   resolved: Pick<View, "config" | "mine" | "type">,
   typeState: View["typeState"],
-): View => ({
+) => ({
   config: resolved.config,
   id: row.id,
   mine: resolved.mine,
@@ -93,7 +95,7 @@ export const toDataSource = async (
   row: DataSourceRow,
   counts: { objects: number },
   { connection }: { connection: boolean },
-): Promise<DataSource> => ({
+) => ({
   accessMode: row.accessMode,
   checkedAt: row.checkedAt.toISOString(),
   connection: connection && row.sampleBuiltAt === null ? connectionOfStored(row.connection) : null,

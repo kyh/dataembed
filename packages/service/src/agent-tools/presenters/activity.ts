@@ -1,6 +1,6 @@
 import type { ActivityEntry, RecordChange } from "@repo/contract/activity/activity-schema";
 import { listActivityInput } from "@repo/contract/activity/activity-schema";
-import type { JsonObject, JsonValue, Provenance } from "@repo/contract/crm/value-schema";
+import type { JsonObject, Provenance } from "@repo/contract/crm/value-schema";
 import { sameJson } from "@repo/contract/crm/value-text";
 import { call } from "@orpc/server";
 
@@ -12,74 +12,91 @@ import { agentLimit, presenter, toJson } from "./presenter";
 
 const presentProvenance = ({ actor, evidence, model, reasoning, sources }: Provenance) => {
   const told: JsonObject = {};
+
   if (actor) {
     told.by = `${actor.name} (${actor.type})`;
   }
+
   if (model) {
     told.model = model;
   }
+
   if (sources && sources.length > 0) {
-    told.sources = sources.map((source): JsonObject => {
+    told.sources = sources.map((source) => {
       const ref: JsonObject = { url: source.url };
+
       if (source.title) {
         ref.title = source.title;
       }
+
       return ref;
     });
   }
+
   if (evidence) {
     told.evidence = evidence;
   }
+
   if (reasoning) {
     told.reasoning = reasoning;
   }
+
   return told;
 };
 
-/** A logged field: a create's has no `before`. */
 type LoggedValue = Omit<RecordChange, "before"> & { before?: RecordChange["before"] };
 
-const presentChange = (change: LoggedValue): JsonObject => {
+const presentChange = (change: LoggedValue) => {
   const after = shortenedValue(change.after, LIST_TEXT_LIMIT);
   const presented: JsonObject = { after: after.value };
   const truncated: JsonObject = {};
+
   if (after.cutFrom !== null) {
     truncated.after = after.cutFrom;
   }
+
   if (change.before !== undefined) {
     if (sameJson(change.before, change.after)) {
       presented.setAgain = true;
     } else {
       const before = shortenedValue(change.before, LIST_TEXT_LIMIT);
       presented.before = before.value;
+
       if (before.cutFrom !== null) {
         truncated.before = before.cutFrom;
       }
     }
   }
+
   const provenance = change.provenance ? presentProvenance(change.provenance) : {};
+
   if (Object.keys(provenance).length > 0) {
     presented.provenance = provenance;
   }
+
   if (Object.keys(truncated).length > 0) {
     presented.truncated = truncated;
   }
+
   return presented;
 };
 
-const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry): JsonObject => {
+const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry) => {
   switch (entry.kind) {
     case "record_created":
     case "record_updated": {
       if (entry.cleared === true) {
-        return {
+        const body: JsonObject = {
           cleared: true,
           fields: entry.changes.map(
             (change) => slugs.get(change.attributeId) ?? change.attributeId,
           ),
         };
+
+        return body;
       }
-      return {
+
+      const body: JsonObject = {
         changes: Object.fromEntries(
           entry.changes.map((change: LoggedValue) => [
             slugs.get(change.attributeId) ?? change.attributeId,
@@ -87,58 +104,108 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry): 
           ]),
         ),
       };
+
+      return body;
     }
+
     case "record_deleted": {
-      return {};
+      const body: JsonObject = {};
+
+      return body;
     }
+
     case "comment": {
-      return { message: entry.message };
+      const body: JsonObject = { message: entry.message };
+
+      return body;
     }
+
     case "layer_updated": {
-      return entry.cleared === true
-        ? { audience: entry.audience, cleared: true, target: toJson(entry.target) }
-        : {
-            after: toJson(entry.after),
-            audience: entry.audience,
-            before: toJson(entry.before),
-            target: toJson(entry.target),
-          };
+      const body: JsonObject =
+        entry.cleared === true
+          ? { audience: entry.audience, cleared: true, target: toJson(entry.target) }
+          : {
+              after: toJson(entry.after),
+              audience: entry.audience,
+              before: toJson(entry.before),
+              target: toJson(entry.target),
+            };
+
+      return body;
     }
+
     case "view_created": {
-      return { name: entry.name, viewId: entry.viewId };
+      const body: JsonObject = { name: entry.name, viewId: entry.viewId };
+
+      return body;
     }
+
     case "view_updated": {
-      return { after: toJson(entry.after), before: toJson(entry.before), viewId: entry.viewId };
+      const body: JsonObject = {
+        after: toJson(entry.after),
+        before: toJson(entry.before),
+        viewId: entry.viewId,
+      };
+
+      return body;
     }
+
     case "view_deleted": {
-      return {
+      const body: JsonObject = {
         name: entry.view.name,
         viewId: entry.view.id,
         ...(entry.cleared === true && { cleared: true }),
       };
+
+      return body;
     }
+
     case "schema_changed": {
-      return { summary: entry.summary };
+      const body: JsonObject = { summary: entry.summary };
+
+      return body;
     }
+
     case "records_imported": {
-      return { inserted: entry.inserted, skipped: entry.skipped, updated: entry.updated };
+      const body: JsonObject = {
+        inserted: entry.inserted,
+        skipped: entry.skipped,
+        updated: entry.updated,
+      };
+
+      return body;
     }
+
     case "plugin_deleted": {
-      return { name: entry.name, pluginId: entry.pluginId };
+      const body: JsonObject = { name: entry.name, pluginId: entry.pluginId };
+
+      return body;
     }
+
     case "attribute_updated": {
-      return {
+      const body: JsonObject = {
         after: toJson(entry.after),
         attributeId: entry.attributeId,
         before: toJson(entry.before),
         name: entry.name,
       };
+
+      return body;
     }
+
     case "object_updated": {
-      return { after: toJson(entry.after), before: toJson(entry.before), name: entry.name };
+      const body: JsonObject = {
+        after: toJson(entry.after),
+        before: toJson(entry.before),
+        name: entry.name,
+      };
+
+      return body;
     }
+
     default: {
       const unknownKind: never = entry;
+
       return unknownKind;
     }
   }
@@ -148,7 +215,7 @@ const presentEntry = (
   objects: ReadonlyMap<string, string>,
   slugs: ReadonlyMap<string, string>,
   entry: ActivityEntry,
-): JsonObject => {
+) => {
   const presented: JsonObject = {
     actor: `${entry.actor.name} (${entry.actor.type})`,
     at: entry.createdAt,
@@ -157,26 +224,32 @@ const presentEntry = (
     ...presentBody(slugs, entry),
     undo: toJson(entry.undo),
   };
+
   if (entry.objectId) {
     presented.object = objects.get(entry.objectId) ?? entry.objectId;
   }
+
   if (entry.recordId) {
     presented.recordId = entry.recordId;
   }
+
   if (entry.viewName) {
     presented.view = entry.viewName;
   }
+
   if (entry.revertsId) {
     presented.reverts = entry.revertsId;
   }
+
   return presented;
 };
 
 const presentActivity = async (
   input: CheckedInput<typeof listActivityInput>,
   { context, view }: PresenterCall,
-): Promise<JsonValue> => {
+) => {
   const page = await call(appRouter.activity.list, input, { context });
+
   const changed = new Set(
     page.entries.flatMap((entry) =>
       (entry.kind === "record_created" || entry.kind === "record_updated") && entry.objectId
@@ -184,11 +257,14 @@ const presentActivity = async (
         : [],
     ),
   );
+
   const [objects, indexes] = await Promise.all([
     objectSlugs(view.organizationId),
     Promise.all([...changed].map((objectId) => openObjectIndex(view.organizationId, objectId))),
   ]);
+
   const slugs = new Map(indexes.flatMap((index) => [...index.slugs]));
+
   return {
     entries: page.entries.map((entry) => presentEntry(objects, slugs, entry)),
     nextCursor: page.nextCursor,

@@ -1,11 +1,3 @@
-// Holds to `AgentPlatform`'s contract as eve documents it, so a test against it holds for the real
-// one: a create is keyed by its operationId, so a retry answers the same session and delivery; a
-// message is answered with the delivery id its turn records it as consumed under; a recorded line and
-// its facts never move, and a progress record takes a line of its own; a stream reads from its start
-// line and waits until the session ends (the minute's lease eve gives each response is
-// the real platform's to renew: `platform.test.ts`); a compaction waits for the running turn and
-// adds no message; an ended session takes nothing more, but is still read. Each fact goes to the
-// hook as eve's `*` hook gets it, after its line is saved.
 import { randomBytes } from "node:crypto";
 
 import type { Fact, Progress } from "eve/events";
@@ -64,55 +56,55 @@ interface Follower {
 interface SessionState {
   caller: AgentCaller;
   cancels: number;
-  /** Compactions asked for while a turn ran, which run once it settles. */
   compactionsQueued: number;
   ended: boolean;
   events: AgentStreamEvent[];
   followers: Set<Follower>;
   lines: number;
   sent: AgentMessage[];
-  /** The running turn, or null at rest. */
   turnId: string | null;
 }
 
 /** The caller as eve hands it to a hook or tool, once the channel admitted its token. */
-export const eveAuthOf = (caller: AgentCaller): EvePrincipal => ({
-  attributes: {
-    agentSessionId: caller.agentSessionId,
-    eveSessionNumber: String(caller.eveSessionNumber),
-    organizationId: caller.organizationId,
-  },
-  authenticator: "dataembed",
-  issuer: "dataembed",
-  principalId: caller.userId,
-  principalType: "user",
-  subject: caller.userId,
-});
+export const eveAuthOf = (caller: AgentCaller) =>
+  ({
+    attributes: {
+      agentSessionId: caller.agentSessionId,
+      eveSessionNumber: String(caller.eveSessionNumber),
+      organizationId: caller.organizationId,
+    },
+    authenticator: "dataembed",
+    issuer: "dataembed",
+    principalId: caller.userId,
+    principalType: "user",
+    subject: caller.userId,
+  }) satisfies EvePrincipal;
 
 /** An agent message and the turn's settle: what a turn that answers in words records. */
-export const replyLines = (text: string, turnId: string): readonly (readonly Fact[])[] => [
+export const replyLines = (text: string, turnId: string) =>
   [
-    {
-      data: { kind: "text", partId: `part_${turnId}`, phase: "reply", value: text },
-      scope: { turnId },
-      type: "content.completed",
-    },
-  ],
-  [{ data: { outcome: "completed", turnId }, type: "turn.settled" }],
-];
+    [
+      {
+        data: { kind: "text", partId: `part_${turnId}`, phase: "reply", value: text },
+        scope: { turnId },
+        type: "content.completed",
+      },
+    ],
+    [{ data: { outcome: "completed", turnId }, type: "turn.settled" }],
+  ] satisfies readonly (readonly Fact[])[];
 
-export const createFakeAgentPlatform = (): FakeAgentPlatform => {
+export const createFakeAgentPlatform = () => {
   const sessions = new Map<string, SessionState>();
   const byOperation = new Map<string, AgentSessionCreated>();
   let hook: FakeAgentHook | null = null;
   let script: FakeAgentScript | null = null;
   let failure: AgentPlatformError["failure"] | null = null;
-  // Rows store an eve session's id under a unique key, and test files share a database: each
-  // fake's ids are its own, as eve's are.
   const instance = randomBytes(4).toString("hex");
   let lastId = 0;
+
   const nextId = (prefix: string) => {
     lastId += 1;
+
     return `${prefix}_fake${instance}_${lastId}`;
   };
 
@@ -126,17 +118,21 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
 
   const stateOf = (sessionId: string) => {
     const state = sessions.get(sessionId);
+
     if (!state) {
       throw new AgentPlatformError("ended", `No session ${sessionId}`);
     }
+
     return state;
   };
 
   const live = (sessionId: string) => {
     const state = stateOf(sessionId);
+
     if (state.ended) {
       throw new AgentPlatformError("ended", `Session ${sessionId} has ended`);
     }
+
     return state;
   };
 
@@ -146,13 +142,14 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
     }
   };
 
-  const compactionLines = (): readonly (readonly Fact[])[] => {
+  const compactionLines = () => {
     const changeId = nextId("chg");
     const cause = { deliveryId: nextId("dlv") };
+
     return [
       [{ data: { cause, changeId, kind: "compaction" }, type: "context.started" }],
       [{ data: { changeId, kind: "compaction", outcome: "completed" }, type: "context.settled" }],
-    ];
+    ] satisfies readonly (readonly Fact[])[];
   };
 
   const record = async (sessionId: string, facts: readonly Fact[]) => {
@@ -160,6 +157,7 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
     const line = state.lines;
     state.lines += 1;
     const at = new Date().toISOString();
+
     for (const [index, fact] of facts.entries()) {
       if (fact.type === "turn.started") {
         state.turnId = fact.data.turnId;
@@ -168,9 +166,12 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
       } else if (fact.type === "session.ended") {
         state.ended = true;
       }
+
       state.events.push({ ...fact, meta: { at, position: { index, line } } });
     }
+
     wake(state);
+
     for (const [index, event] of facts.entries()) {
       await hook?.({
         auth: eveAuthOf(state.caller),
@@ -179,8 +180,10 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
         position: { index, line },
       });
     }
+
     while (state.turnId === null && state.compactionsQueued > 0) {
       state.compactionsQueued -= 1;
+
       for (const step of compactionLines()) {
         await record(sessionId, step);
       }
@@ -193,18 +196,23 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
     const steering = state.turnId;
     const turnId = steering ?? nextId("turn");
     const deliveryId = nextId("dlv");
+
     const consumed: Fact = {
       data: { deliveryId, parts: [{ kind: "text", text: message.text }], turnId },
       type: "delivery.consumed",
     };
+
     const started: Fact = {
       data: { cause: { deliveryId }, follows: null, turnId },
       type: "turn.started",
     };
+
     await record(sessionId, steering === null ? [started, consumed] : [consumed]);
+
     for (const facts of script?.(message, turnId) ?? []) {
       await record(sessionId, facts);
     }
+
     return deliveryId;
   };
 
@@ -216,6 +224,7 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
     cancel: async (_caller, sessionId) => {
       failing();
       const state = live(sessionId);
+
       if (state.turnId !== null) {
         state.cancels += 1;
         await record(sessionId, [
@@ -227,10 +236,13 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
     compact: async (_caller, sessionId) => {
       failing();
       const state = live(sessionId);
+
       if (state.turnId !== null) {
         state.compactionsQueued += 1;
+
         return;
       }
+
       for (const step of compactionLines()) {
         await record(sessionId, step);
       }
@@ -240,9 +252,11 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
       failing();
       const operationId = eveOperationId(caller.agentSessionId, caller.eveSessionNumber);
       const made = byOperation.get(operationId);
+
       if (made !== undefined) {
         return made;
       }
+
       const sessionId = nextId("sess");
       sessions.set(sessionId, {
         caller,
@@ -258,16 +272,20 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
       await record(sessionId, [{ data: {}, type: "session.started" }]);
       const created = { deliveryId: await deliver(sessionId, message), sessionId };
       byOperation.set(operationId, created);
+
       return created;
     },
 
     end: async (_caller, sessionId) => {
       failing();
       const state = sessions.get(sessionId);
+
       if (!state || state.ended) {
         return "gone";
       }
+
       await end(sessionId);
+
       return "ended";
     },
 
@@ -300,11 +318,13 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
 
     send: async (_caller, sessionId, message) => {
       failing();
+
       return await deliver(sessionId, message);
     },
 
     session: (sessionId) => {
       const state = stateOf(sessionId);
+
       return {
         caller: state.caller,
         cancels: state.cancels,
@@ -329,9 +349,11 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
         const stop = () => follower.wake();
         state.followers.add(follower);
         signal?.addEventListener("abort", stop, { once: true });
+
         try {
           for (;;) {
             const event = state.events[next];
+
             if (event !== undefined) {
               next += 1;
               yield event;
@@ -348,5 +370,5 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
         }
       },
     }),
-  };
+  } satisfies FakeAgentPlatform;
 };

@@ -40,12 +40,14 @@ export const WorkspaceNameSkeleton = () => (
 export const useWorkspaceName = () => {
   const slug = useWorkspaceSlug();
   const workspace = useQuery(orpc.workspace.get.queryOptions({ input: { workspace: slug } }));
+
   return workspace.data?.workspace.name;
 };
 
 export const WorkspaceName = () => {
   const onNavigate = use(SidebarNavigate);
   const name = useWorkspaceName();
+
   return name === undefined ? (
     <WorkspaceNameSkeleton />
   ) : (
@@ -63,7 +65,6 @@ export const SidebarSectionsSkeleton = () => (
 
 const SHELL: LayoutTarget = { surface: "shell" };
 
-/** The shell names no object: its sections' options take no fields. */
 const parseOptions = panelOptionsParser([]);
 
 const asideCandidates = (layout: Layout) =>
@@ -74,18 +75,17 @@ const asideCandidates = (layout: Layout) =>
     )
     .toSorted(byDefaultPlace);
 
-/**
- * The side panel shows its first shown section, so off hides every section in it, and on shows the
- * first candidate by default order.
- */
 const SidePanelSwitch = () => {
   const { dispatch, layout, mode } = useLayoutEditorContext();
   const id = useId();
   const [first] = asideCandidates(layout);
+
   if (mode.kind !== "editing" || !first) {
     return null;
   }
+
   const aside = layout.slots.find((slot) => slot.slot === "shell.aside");
+
   return (
     <Field orientation="horizontal" className="mt-4 px-2">
       <Switch
@@ -95,8 +95,10 @@ const SidePanelSwitch = () => {
         onCheckedChange={(checked) => {
           if (checked) {
             dispatch({ op: { id: first.id, op: "show" }, type: "op" });
+
             return;
           }
+
           for (const section of aside?.sections ?? []) {
             if (section.hiddenBy === null) {
               dispatch({ op: { id: section.id, op: "hide" }, type: "op" });
@@ -111,9 +113,9 @@ const SidePanelSwitch = () => {
   );
 };
 
-/** From the layout's server snapshot, so the server renders role-gated controls as hydrated. */
 const ShellSections = () => {
   const editor = useLayoutEditor(SHELL, parseOptions);
+
   return (
     <LayoutEditorProvider editor={editor}>
       <LayoutEditorToolbar />
@@ -132,10 +134,10 @@ export const SidebarSections = () => (
   </Suspense>
 );
 
-/** In the mobile sheet, closes the sheet first. */
 const SearchButton = ({ onNavigate }: { onNavigate?: () => void }) => {
   const openCommandMenu = useOpenCommandMenu();
   const hint = useHotkeyLabel(SHORTCUTS.commandMenu);
+
   return (
     <button
       type="button"

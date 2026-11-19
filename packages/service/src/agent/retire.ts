@@ -1,7 +1,3 @@
-// A retired session's row is tombstoned first, so its tokens are refused at once; its eve session is
-// ended after the response, then its row deleted, a thread's history with it. A failed purge keeps
-// the tombstone for the agent cron.
-import type { SQL } from "@repo/db";
 import { and, eq, isNotNull, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
@@ -31,12 +27,14 @@ export const retiredColumns = {
 export const purgeAgentSession = async (platform: AgentPlatform, row: RetiredRow) => {
   if (row.eveSessionId !== null) {
     const caller = callerOf(row);
+
     if (caller === null) {
       console.error(`[agent] session ${row.id} has no caller to end its eve session as`);
     } else {
       await platform.end(caller, row.eveSessionId);
     }
   }
+
   await db
     .delete(agentSession)
     .where(and(eq(agentSession.id, row.id), isNotNull(agentSession.deletedAt)));
@@ -47,7 +45,7 @@ export type RetiredSessions =
   | { organizationId: string; userId?: string }
   | { userId: string };
 
-const matching = (filter: RetiredSessions): SQL | undefined =>
+const matching = (filter: RetiredSessions) =>
   and(
     "agentSessionId" in filter ? eq(agentSession.id, filter.agentSessionId) : undefined,
     "organizationId" in filter ? eq(agentSession.organizationId, filter.organizationId) : undefined,
@@ -58,10 +56,7 @@ const matching = (filter: RetiredSessions): SQL | undefined =>
   );
 
 /** In `executor`, so the tokens are refused from the moment the membership's end commits. */
-export const tombstoneSessions = (
-  executor: DbExecutor,
-  filter: RetiredSessions,
-): Promise<RetiredRow[]> =>
+export const tombstoneSessions = (executor: DbExecutor, filter: RetiredSessions) =>
   executor
     .update(agentSession)
     .set({ deletedAt: new Date() })
@@ -73,6 +68,7 @@ export const purgeRetired = (runtime: AgentRuntime | null, rows: readonly Retire
   if (runtime === null) {
     return;
   }
+
   for (const row of rows) {
     runtime.background(
       () => purgeAgentSession(runtime.platform, row),
@@ -84,14 +80,13 @@ export const purgeRetired = (runtime: AgentRuntime | null, rows: readonly Retire
 export const retireSessions = async (runtime: AgentRuntime | null, filter: RetiredSessions) => {
   const rows = await tombstoneSessions(db, filter);
   purgeRetired(runtime, rows);
+
   return rows;
 };
 
 const WORKSPACE_PURGE_CONCURRENCY = 8;
 const WORKSPACE_PURGE_MS = 30_000;
 
-// Purged while the delete waits: the rows go with the workspace, leaving nothing to retry a purge
-// from. What fails, or is still at work then, is logged and left to the agent cron.
 export const purgeWorkspaceSessions = async (
   runtime: AgentRuntime | null,
   organizationId: string,
@@ -99,11 +94,14 @@ export const purgeWorkspaceSessions = async (
   if (runtime === null) {
     return;
   }
+
   const rows = await db
     .select(retiredColumns)
     .from(agentSession)
     .where(and(eq(agentSession.organizationId, organizationId), isNotNull(agentSession.deletedAt)));
+
   const deadline = AbortSignal.timeout(WORKSPACE_PURGE_MS);
+
   try {
     await pMap(
       rows,
@@ -123,14 +121,13 @@ export const purgeWorkspaceSessions = async (
     if (!deadline.aborted) {
       throw error;
     }
+
     console.warn(
       `[agent] deleting the agent sessions of workspace ${organizationId} took too long`,
     );
   }
 };
 
-// The delete would take the row, the only way to retry its eve session's end. With AI off nothing
-// can end them, so they are logged and the delete goes on.
 export const assertWorkspaceSessionsGone = async (
   executor: DbExecutor,
   runtime: AgentRuntime | null,
@@ -140,15 +137,19 @@ export const assertWorkspaceSessionsGone = async (
     .select({ eveSessionId: agentSession.eveSessionId })
     .from(agentSession)
     .where(eq(agentSession.organizationId, organizationId));
+
   if (left.length === 0) {
     return;
   }
+
   if (runtime !== null) {
     throw new ORPCError("SERVICE_UNAVAILABLE", {
       message: `${left.length} of the workspace's copilot threads and jobs couldn't be stopped yet, so the workspace wasn't deleted. Try again in a few minutes.`,
     });
   }
+
   const running = left.filter((row) => row.eveSessionId !== null);
+
   if (running.length > 0) {
     console.error(
       `[agent] ${running.length} eve sessions of a deleted workspace are left to time out: AI is off here`,

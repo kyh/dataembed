@@ -15,18 +15,17 @@ import type { RecordPage } from "@repo/contract/record/record-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 
-import type { BoardColumn } from "./columns";
 import type { ColumnPages, WrittenValues } from "./move";
 import { compareRows } from "./move";
 import type { LoadedColumn } from "./use-move-card";
 import { useMoveCard } from "./use-move-card";
 
-const cardIn = (id: string, stage: string, extra: RecordRow["values"] = {}): RecordRow => ({
+const cardIn = (id: string, stage: string, extra: RecordRow["values"] = {}) => ({
   id,
   values: { name: id, stage, ...extra },
 });
 
-const columnFor = (value: string): BoardColumn => ({ color: null, label: value, value });
+const columnFor = (value: string) => ({ color: null, label: value, value });
 
 interface Save {
   fail: () => void;
@@ -34,35 +33,32 @@ interface Save {
   saved: () => void;
 }
 
-const ticks = async (left = 8): Promise<void> => {
+const ticks: (left?: number) => Promise<void> = async (left = 8) => {
   await settled();
+
   return left > 0 ? ticks(left - 1) : undefined;
 };
 
-/**
- * The host's mutation cache as far as a board relies on it (`createMutationCache` in
- * apps/web/src/orpc/query-client.ts): once the last of overlapping writes answered, a failure among
- * them reads every column again.
- */
 const hostMutationCache = () => {
   const answered = new WeakSet<object>();
   let failedMeanwhile = false;
+
   return new MutationCache({
     onSettled: async (_answer, failure, _input, _move, mutation, { client }) => {
       answered.add(mutation);
       failedMeanwhile ||= failure !== null;
       const overlapping = client.isMutating({ predicate: (other) => !answered.has(other) });
+
       if (overlapping > 0 || !failedMeanwhile) {
         return;
       }
+
       failedMeanwhile = false;
       await client.invalidateQueries({ queryKey: ["records"] });
     },
   });
 };
 
-// The real `useMoveCard`, captured through a render, on a query client with the host's mutation
-// cache and a fake server.
 const openBoard = async (
   stored: Record<string, string[]>,
   {
@@ -70,7 +66,6 @@ const openBoard = async (
     more = [],
   }: {
     compare?: ((a: RecordRow, b: RecordRow) => number) | null;
-    /** Columns the server has more cards of than their first page. */
     more?: string[];
   } = {},
 ) => {
@@ -78,18 +73,21 @@ const openBoard = async (
     defaultOptions: { queries: { retry: false } },
     mutationCache: hostMutationCache(),
   });
+
   const state = { down: false };
   const fetches = new Map<string, number>();
 
-  const pageOf = (value: string, ids: readonly string[]): RecordPage => ({
-    nextCursor: more.includes(value) ? "next" : null,
-    referenceLabels: {},
-    rows: ids.map((id) => cardIn(id, value, { amount: Number(id.replaceAll(/\D/gu, "")) })),
-    total: { count: ids.length + (more.includes(value) ? 25 : 0), kind: "exact" },
-  });
+  const pageOf = (value: string, ids: readonly string[]) =>
+    ({
+      nextCursor: more.includes(value) ? "next" : null,
+      referenceLabels: {},
+      rows: ids.map((id) => cardIn(id, value, { amount: Number(id.replaceAll(/\D/gu, "")) })),
+      total: { count: ids.length + (more.includes(value) ? 25 : 0), kind: "exact" },
+    }) satisfies RecordPage;
 
-  const read = (value: string): Promise<RecordPage> => {
+  const read = (value: string) => {
     fetches.set(value, (fetches.get(value) ?? 0) + 1);
+
     return state.down
       ? Promise.reject(new Error("The source is down"))
       : Promise.resolve(pageOf(value, stored[value] ?? []));
@@ -99,6 +97,7 @@ const openBoard = async (
     column: columnFor(value),
     key: ["records", "list", value],
   }));
+
   const stops = columns.map(({ column, key }) =>
     new InfiniteQueryObserver(queryClient, {
       getNextPageParam: (last: RecordPage) => last.nextCursor ?? undefined,
@@ -107,9 +106,11 @@ const openBoard = async (
       queryKey: key,
     }).subscribe(() => null),
   );
+
   await ticks();
 
   const saves: Save[] = [];
+
   const save = (input: Save["input"]) => {
     const answer = Promise.withResolvers<{ record: RecordRow }>();
     saves.push({
@@ -117,13 +118,16 @@ const openBoard = async (
       input,
       saved: () => {
         const stage = String(input.values.stage);
+
         for (const [value, ids] of Object.entries(stored)) {
           stored[value] =
             value === stage ? [...ids, input.recordId] : ids.filter((id) => id !== input.recordId);
         }
+
         answer.resolve({ record: cardIn(input.recordId, stage) });
       },
     });
+
     return answer.promise;
   };
 
@@ -143,6 +147,7 @@ const openBoard = async (
   });
 
   const moves: ReturnType<typeof useMoveCard>[] = [];
+
   const Probe = () => {
     moves.push(
       useMoveCard({
@@ -153,8 +158,10 @@ const openBoard = async (
         onMoved: () => null,
       }),
     );
+
     return null;
   };
+
   const show = () => {
     renderToString(
       <QueryClientProvider client={queryClient}>
@@ -165,14 +172,17 @@ const openBoard = async (
     );
     const move = moves.at(-1);
     assert.ok(move);
+
     return async (recordId: string, to: string) => {
       void move(recordId, columnFor(to));
       await ticks();
     };
   };
+
   const started = (recordId: string, to: string) => {
     const move = moves.at(-1);
     assert.ok(move);
+
     return move(recordId, columnFor(to));
   };
 
@@ -192,6 +202,7 @@ const openBoard = async (
       for (const stop of stops) {
         stop();
       }
+
       queryClient.clear();
     },
     fetches: (value: string) => fetches.get(value) ?? 0,
@@ -201,7 +212,6 @@ const openBoard = async (
       answer();
       await ticks();
     },
-    /** A move without waiting for it: its promise. */
     start: started,
     state,
     totals: () =>
@@ -217,6 +227,7 @@ const openBoard = async (
 const answerOf = (board: { saves: Save[] }, recordId: string) => {
   const save = board.saves.find(({ input }) => input.recordId === recordId);
   assert.ok(save, `${recordId} was written`);
+
   return save;
 };
 
@@ -306,6 +317,7 @@ describe("a failed move", () => {
       { lead: ["c90"], won: ["c1", "c2"] },
       { compare: compareRows([{ attributeId: "amount", direction: "asc" }]), more: ["won"] },
     );
+
     await board.move("c90", "won");
     assert.deepEqual(board.board(), { lead: [], won: ["c1", "c2"] });
     assert.deepEqual(board.totals(), { lead: 0, won: 28 });
@@ -347,7 +359,6 @@ describe("a move that saves", () => {
   });
 });
 
-/** Undefined once the promise settled, `pending` while it hasn't. */
 const peek = (promise: Promise<void>) => Promise.race([promise, settled("pending")]);
 
 describe("a move's promise", () => {

@@ -23,10 +23,6 @@ import {
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 import { typedWorkspaceName } from "./workspace-name";
 
-/**
- * The field holds the saved name until edited, so a rename from elsewhere shows without
- * remounting the form, which would drop focus. The slug, and so every link, stays as it was.
- */
 const RenameForm = ({
   headingRef,
   workspace,
@@ -36,20 +32,20 @@ const RenameForm = ({
 }) => {
   const slug = useWorkspaceSlug();
   const inputRef = useRef<HTMLInputElement>(null);
+
   const rename = useMutation(
     orpc.workspace.rename.mutationOptions({
       onSettled: (_answer, error) => focusHeadingOnRefusal(headingRef, error),
     }),
   );
+
   const form = useAppForm({
     defaultValues: { name: workspace.name },
     onSubmit: ({ value }) => {
       rename.mutate(
-        // Saved as the server stores it: whitespace runs collapsed, ends trimmed.
         { name: collapseDisplayText(value.name), workspace: slug },
         {
           onSettled: () => {
-            // Save is disabled while saving, which drops its focus; give it back to the field.
             if (document.activeElement === null || document.activeElement === document.body) {
               inputRef.current?.focus();
             }
@@ -120,6 +116,7 @@ const DangerZone = ({
   workspace: Workspace;
 }) => {
   const [deleting, setDeleting] = useState(false);
+
   return (
     <section
       aria-labelledby="delete-workspace"
@@ -148,14 +145,16 @@ const DangerZone = ({
 
 export const WorkspaceGeneral = () => {
   const slug = useWorkspaceSlug();
+
   const { workspace } = useSuspenseQuery(
     orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
   ).data;
+
   const headingRef = useRef<HTMLHeadingElement>(null);
   const mayRename = mayCall(["workspace", "rename"], workspace.role);
   const mayDelete = mayCall(["workspace", "delete"], workspace.role);
-  // A refused rename re-reads the viewer's role; the form may go with focus in it.
   useFocusHeadingWhenControlsGo(headingRef, mayRename);
+
   return (
     <SettingsSection
       headingRef={headingRef}

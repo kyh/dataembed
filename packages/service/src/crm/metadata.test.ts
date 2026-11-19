@@ -4,13 +4,14 @@ import { describe, test } from "node:test";
 import type { NamedAttribute } from "./metadata";
 import { resolveAttribute, resolveAttributes, resolveKeyedAttributes } from "./metadata";
 
-const attribute = (id: string, slug: string, label: string, isHidden = false): NamedAttribute => ({
-  id,
-  isHidden,
-  label,
-  slug,
-  type: "text",
-});
+const attribute = (id: string, slug: string, label: string, isHidden = false) =>
+  ({
+    id,
+    isHidden,
+    label,
+    slug,
+    type: "text",
+  }) satisfies NamedAttribute;
 
 const ATTRIBUTES = [
   attribute("a1", "name", "Name"),
@@ -41,7 +42,6 @@ describe("attribute references", () => {
   });
 
   test("a reference that names nothing is refused with the slugs", () => {
-    // Hidden attributes resolve, but aren't offered.
     assert.equal(resolveAttribute("Deals", ATTRIBUTES, "secret_score").id, "a5");
     assert.throws(() => resolveAttribute("Deals", ATTRIBUTES, "amount"), noField("amount"));
   });

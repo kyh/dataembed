@@ -4,12 +4,12 @@ import type { JsonValue } from "./value-schema";
 import { isCalendarDate, isJsonObject, jsonValueSchema } from "./value-schema";
 
 const DECIMAL_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u;
+
 const ISO_TIMESTAMP_INPUT =
   /^(?<date>\d{4}-\d{2}-\d{2})(?:[Tt ](?<hour>\d{2}):(?<minute>\d{2})(?::(?<second>\d{2})(?:\.\d{1,9})?)?(?:[Zz]|[+-](?<offsetHour>\d{2})(?::?(?<offsetMinute>\d{2}))?)?)?$/u;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const URL_OR_DOMAIN = /^(?:https?:\/\/)?[^\s/?#@]+\.[^\s/?#@]+(?:[/?#]\S*)?$/iu;
-/** A scheme, not a bare domain's port (`acme.com:8080`). */
 const URL_SCHEME = /^(?<scheme>[a-z][a-z\d+.-]*):(?!\d+(?:[/?#]|$))/iu;
 const WEB_SCHEMES = new Set(["http", "https"]);
 
@@ -19,6 +19,7 @@ const inRange = (text: string | undefined, max: number) =>
 /** What Postgres accepts for timestamp input, and the `YYYY-MM-DD HH:MM:SS+00` form it prints. */
 export const isIsoTimestamp = (text: string) => {
   const parts = ISO_TIMESTAMP_INPUT.exec(text)?.groups;
+
   return (
     parts !== undefined &&
     isCalendarDate(parts.date ?? "") &&
@@ -37,71 +38,76 @@ export const isNumericText = (text: string) => text.length <= 100 && isDecimalTe
 /** A double holds every decimal of up to this many significant digits. */
 export const MAX_EXACT_DIGITS = 15;
 
-/** A decimal's exact value, `0.digits × 10^point`: its digits have no outer zeros, zero none. */
-export interface Decimal {
+interface Decimal {
   digits: string;
   negative: boolean;
   point: number;
 }
 
-/** No stored number's point is further from its digits: a numeric's whole digits stop here. */
 const MAX_POINT = 131_072;
 
-/**
- * Null past `MAX_POINT` too: only text holds such a number, and no one could read its zeros
- * written out. big.js reads no leading `+`.
- */
 const readDecimal = (text: string) => {
   if (!isDecimalText(text)) {
     return null;
   }
+
   const decimal = new Big(text.startsWith("+") ? text.slice(1) : text);
+
   return Math.abs(decimal.e + 1) > MAX_POINT ? null : decimal;
 };
 
-export const parseDecimal = (text: string): Decimal | null => {
+export const parseDecimal = (text: string) => {
   const decimal = readDecimal(text);
+
   if (decimal === null) {
     return null;
   }
-  return decimal.eq(0)
-    ? { digits: "", negative: false, point: 0 }
-    : { digits: decimal.c.join(""), negative: decimal.s < 0, point: decimal.e + 1 };
+
+  return (
+    decimal.eq(0)
+      ? { digits: "", negative: false, point: 0 }
+      : { digits: decimal.c.join(""), negative: decimal.s < 0, point: decimal.e + 1 }
+  ) satisfies Decimal | null;
 };
 
 export const isSameDecimal = (a: string, b: string) => {
   const [first, second] = [readDecimal(a), readDecimal(b)];
+
   return first === null || second === null ? a === b : first.eq(second);
 };
 
 /** The one wording of a written value's refusal: the record service's, and the inline editor's. */
-export const valueRefusalText = (label: string, problem: string | undefined): string =>
+export const valueRefusalText = (label: string, problem: string | undefined) =>
   `${label}: ${problem ?? "Invalid value"}`;
 
-export const valueText = (value: JsonValue | undefined): string => {
+export const valueText: (value: JsonValue | undefined) => string = (
+  value: JsonValue | undefined,
+) => {
   if (value === undefined || value === null) {
     return "";
   }
+
   if (Array.isArray(value)) {
     return value.map((item) => valueText(item)).join(", ");
   }
+
   return isJsonObject(value) ? JSON.stringify(value) : String(value);
 };
 
-export const jsonText = (value: JsonValue | undefined, indent?: number): string =>
+export const jsonText = (value: JsonValue | undefined, indent?: number) =>
   value === undefined || value === null ? "" : JSON.stringify(value, null, indent);
 
-// Code-unit order, not localeCompare: collation can rank distinct keys equal, leaving their order
-// to the input's.
 export const byCodeUnit = (a: string, b: string) => Number(a > b) - Number(a < b);
 
-const sortedKeys = (value: JsonValue): JsonValue => {
+const sortedKeys: (value: JsonValue) => JsonValue = (value: JsonValue) => {
   if (Array.isArray(value)) {
     return value.map(sortedKeys);
   }
+
   if (!isJsonObject(value)) {
     return value;
   }
+
   return Object.fromEntries(
     Object.entries(value)
       .toSorted(([a], [b]) => byCodeUnit(a, b))
@@ -130,7 +136,7 @@ export const isEmailText = (text: string) => EMAIL.test(text);
  */
 export const isUrlOrDomain = (text: string) => URL_OR_DOMAIN.test(text);
 
-export type WebLink = { href: string; kind: "link" } | { kind: "blocked" };
+type WebLink = { href: string; kind: "link" } | { kind: "blocked" };
 
 const BLOCKED: WebLink = { kind: "blocked" };
 
@@ -140,29 +146,38 @@ const BLOCKED: WebLink = { kind: "blocked" };
  * from rendering as links. Blocked for a one-word `scheme:…` of any other scheme; null for text
  * that isn't link-shaped (`TBD: ask Sam`, `N/A`, blank), which shows as plain text.
  */
-export const webLink = (text: string): WebLink | null => {
+export const webLink = (text: string) => {
   const trimmed = text.trim();
   const scheme = URL_SCHEME.exec(trimmed)?.groups?.scheme?.toLowerCase();
+
   if (scheme === undefined ? !isUrlOrDomain(trimmed) : /\s/u.test(trimmed)) {
     return null;
   }
+
   if (scheme !== undefined && !WEB_SCHEMES.has(scheme)) {
     return BLOCKED;
   }
+
   const href = scheme === undefined ? `https://${trimmed}` : trimmed;
-  return URL.canParse(href) ? { href, kind: "link" } : null;
+
+  return (URL.canParse(href) ? { href, kind: "link" } : null) satisfies WebLink | null;
 };
 
 /** Null for empty text (the field is cleared), undefined for text that isn't JSON. */
-export const jsonFromText = (text: string): JsonValue | undefined => {
+export const jsonFromText = (text: string) => {
   const trimmed = text.trim();
+
   if (trimmed === "") {
     return null;
   }
+
   try {
     const parsed = jsonValueSchema.safeParse(JSON.parse(trimmed));
+
     return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) {
+      throw error;
+    }
   }
 };

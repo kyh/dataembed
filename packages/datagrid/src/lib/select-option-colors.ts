@@ -1,6 +1,5 @@
 import type { SelectOptionColor } from "@repo/contract/crm/attribute-schema";
 
-/** Badge classes per select option color (full class names, so Tailwind can see them). */
 const OPTION_COLOR_CLASS_NAMES: Record<SelectOptionColor, string> = {
   amber: "border-transparent bg-amber-500/15 text-amber-800 dark:text-amber-300",
   blue: "border-transparent bg-blue-500/15 text-blue-800 dark:text-blue-300",
@@ -14,5 +13,5 @@ const OPTION_COLOR_CLASS_NAMES: Record<SelectOptionColor, string> = {
   teal: "border-transparent bg-teal-500/15 text-teal-800 dark:text-teal-300",
 };
 
-export const getSelectOptionColorClassName = (color: SelectOptionColor | undefined): string =>
+export const getSelectOptionColorClassName = (color: SelectOptionColor | undefined) =>
   OPTION_COLOR_CLASS_NAMES[color ?? "gray"];

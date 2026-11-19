@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -18,7 +17,7 @@ import { customerEndpoint } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { attributeOf } from "../testing/records";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools } from "../testing/workspace.fixture";
 import { getDataSource, syncDataSourceRef, testDataSource, updateConnection } from "./data-sources";
 import { getObject, updateObject } from "./objects";
 import { listRecords, relatedRecords, searchRecords, updateRecord, updateRecords } from "./records";
@@ -100,10 +99,12 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       assert.equal(accountCode.type, "number");
       assert.deepEqual(accountCode.config, {});
       assert.equal(attributeOf(deals, "account_id").type, "record_reference");
+
       const page = await listRecords(workspace(), {
         attributeIds: [attributeOf(deals, "title").id, accountCode.id],
         object: "deals",
       });
+
       assert.deepEqual(page.referenceLabels, {});
       const labelled = await listRecords(workspace(), { object: "deals" });
       assert.deepEqual(labelled.referenceLabels[accounts.object.id], { "1": "Alpha", "2": "Beta" });
@@ -124,11 +125,12 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
           type: "record_reference",
         })
         .where(eq(attribute.id, accountCode.id));
+
       const forced = await listRecords(workspace(), {
         attributeIds: [accountCode.id],
         object: "deals",
       });
-      // Even before a sync, its values are not used as account ids.
+
       assert.deepEqual(forced.referenceLabels, {});
       await syncDataSourceRef(workspace(), fixture.dataSourceId);
       const synced = await getObject(workspace(), "deals");
@@ -151,7 +153,6 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
           type: "record_reference",
         })
         .where(eq(attribute.id, accountCode.id));
-      // The referenced column drifts away upstream: related records still load.
       await db
         .update(attribute)
         .set({ drift: "missing" })
@@ -182,13 +183,16 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         }),
         hasCode("BAD_REQUEST"),
       );
+
       const rows = await fixture.customer.unsafe(
         `SELECT id, amount::text AS amount FROM ${fixture.S}.deals WHERE id IN (1, 2) ORDER BY id`,
       );
+
       assert.deepEqual(
         rows.map((row) => row.amount),
         ["10", "20"],
       );
+
       const { records } = await updateRecords(workspace(), {
         object: "deals",
         updates: [
@@ -196,6 +200,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
           { recordId: "2", values: { [amount]: 6 } },
         ],
       });
+
       assert.deepEqual(
         records.map((record) => [record.id, record.values[amount]]),
         [
@@ -208,16 +213,20 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
     test("an upper-case uuid updates the record and logs under the lower-case id", async () => {
       const notes = await getObject(workspace(), "notes");
       const id = "6f1c1a0e-8a8e-4c55-9b55-2a1f3c4d5e6f";
+
       const { record } = await updateRecord(workspace(), {
         object: "notes",
         recordId: id.toUpperCase(),
         values: { [attributeOf(notes, "body").id]: "updated" },
       });
+
       assert.equal(record.id, id);
+
       const events = await db
         .select({ kind: activity.kind, recordId: activity.recordId })
         .from(activity)
         .where(eq(activity.objectId, notes.object.id));
+
       assert.deepEqual(events, [{ kind: "record_updated", recordId: id }]);
     });
   });
@@ -228,6 +237,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       const page = await createdOn(kiritimati, "Pacific/Kiritimati");
       assert.ok(page.rows.length >= 3);
       assert.equal(page.total?.count, page.rows.length);
+
       if (kiritimati !== todayIn("UTC")) {
         const utc = await createdOn(kiritimati, "UTC");
         assert.deepEqual(utc.rows, []);
@@ -252,17 +262,20 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
   describe("checkbox filters", () => {
     test("an empty checkbox counts as false", async () => {
       const attributeId = attributeOf(deals, "won").id;
+
       const cases: ["eq" | "ne", string, string[]][] = [
         ["eq", "false", ["2", "3"]],
         ["eq", "true", ["1"]],
         ["ne", "true", ["2", "3"]],
         ["ne", "false", ["1"]],
       ];
+
       for (const [operator, value, expected] of cases) {
         const page = await listRecords(workspace(), {
           filter: { conditions: [{ attributeId, operator, value }], join: "and" },
           object: "deals",
         });
+
         assert.deepEqual(
           page.rows.map((row) => row.id).toSorted(),
           expected,
@@ -278,32 +291,39 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         labelAttribute: attributeOf(accounts, "founded").id,
         object: accounts.object.id,
       });
+
       assert.equal(object.labelAttributeId, attributeOf(accounts, "founded").id);
+
       const { results } = await searchRecords(workspace(), {
         limit: 10,
         object: "accounts",
         query: "2020",
       });
+
       assert.deepEqual(results, [{ id: "1", label: "2020-03-01", object: "accounts" }]);
+
       const numeric = await updateObject(workspace(), {
         labelAttribute: attributeOf(accounts, "code").id,
         object: accounts.object.id,
       });
+
       assert.equal(numeric.object.labelAttributeId, attributeOf(accounts, "code").id);
+
       const byCode = await searchRecords(workspace(), {
         limit: 10,
         object: "accounts",
         query: "2",
       });
+
       assert.deepEqual(byCode.results, [{ id: "1", label: "2", object: "accounts" }]);
     });
   });
 
   describe("counts", () => {
     test("a count that runs past its 5 s budget leaves the total out; the rows still come", async () => {
-      // Each row's label takes 30 ms: a page of 50 reads in under 2 s, counting all 200 takes 6.
       const crawlers = await getObject(workspace(), "crawlers");
       const started = Date.now();
+
       const page = await listRecords(workspace(), {
         filter: {
           conditions: [
@@ -313,6 +333,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         },
         object: "crawlers",
       });
+
       assert.equal(page.total, null);
       assert.equal(page.rows.length, 50);
       assert.ok(Date.now() - started < 9000, "the count gave up at its budget");
@@ -336,11 +357,13 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         recordId: second.id,
         values: { [temperature.id]: "cold" },
       });
+
       const column = (value: string | null) =>
         listRecords(workspace(), {
           group: { attributeId: "temperature", value },
           object: "deals",
         });
+
       const hot = await column("hot");
       assert.deepEqual(
         hot.rows.map((row) => row.id),
@@ -360,6 +383,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
     test("re-types the attribute and drops view conditions that no longer apply", async () => {
       const score = attributeOf(deals, "score");
       assert.equal(score.type, "text");
+
       const { view } = await createView(workspace(), {
         config: {
           ...emptyViewConfig(),
@@ -372,6 +396,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         object: deals.object.id,
         type: "table",
       });
+
       await fixture.customer.unsafe(
         `ALTER TABLE ${fixture.S}.deals ALTER COLUMN score TYPE int USING score::int`,
       );
@@ -385,6 +410,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       );
       const viewPage = await listRecords(workspace(), { object: "deals", viewId: view.id });
       assert.equal(viewPage.rows.length, 3);
+
       const high = await listRecords(workspace(), {
         filter: {
           conditions: [{ attributeId: score.id, operator: "gt", value: "5" }],
@@ -392,6 +418,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         },
         object: "deals",
       });
+
       assert.deepEqual(
         high.rows.map((row) => [row.id, row.values[score.id]]),
         [["1", 12]],
@@ -403,10 +430,12 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
     test("fail its test with a clear message and can be entered again", async () => {
       const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
       assert.ok(row);
+
       const otherKey = createSecretBox({
         authSecret: "a-different-auth-secret-from-before-the-rotation",
         dataEncryptionKey: undefined,
       });
+
       const { password } = customerEndpoint();
       await db
         .update(dataSource)
@@ -437,6 +466,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         },
         dataSource: row.name,
       });
+
       assert.deepEqual(updated.health, { state: "ok" });
       const page = await listRecords(workspace(), { object: "accounts" });
       assert.equal(page.rows.length, 2);

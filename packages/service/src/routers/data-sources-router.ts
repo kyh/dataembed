@@ -22,10 +22,12 @@ const takeConnectionAttempt = (workspace: WorkspaceContext) =>
 export const dataSourcesRouter = {
   create: dataSources.create.handler(async ({ context, input }) => {
     await takeConnectionAttempt(context.workspace);
+
     return await createDataSource(context.workspace, input);
   }),
   createSample: dataSources.createSample.handler(async ({ context }) => {
     await takeRateLimit(RATE_LIMITS.sample, context.workspace.userId);
+
     return await createSample(context.workspace);
   }),
   delete: dataSources.delete.handler(({ context, input }) =>
@@ -43,6 +45,7 @@ export const dataSourcesRouter = {
   ),
   testConnection: dataSources.testConnection.handler(async ({ context, input }) => {
     await takeConnectionAttempt(context.workspace);
+
     return await testConnectionDetails(input);
   }),
   update: dataSources.update.handler(({ context, input }) =>
@@ -50,6 +53,7 @@ export const dataSourcesRouter = {
   ),
   updateConnection: dataSources.updateConnection.handler(async ({ context, input }) => {
     await takeConnectionAttempt(context.workspace);
+
     return await updateConnection(context.workspace, input);
   }),
 };

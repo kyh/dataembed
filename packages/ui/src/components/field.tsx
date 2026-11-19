@@ -86,6 +86,7 @@ const FieldContent = ({ className, ...props }: React.ComponentProps<"div">) => (
 );
 
 const FieldLabel = ({ className, ...props }: React.ComponentProps<typeof Label>) => (
+  // oxlint-disable-next-line jsx-a11y/label-has-associated-control -- a bare primitive like Label; callers pass htmlFor or nest the control
   <Label
     data-slot="field-label"
     className={cn(

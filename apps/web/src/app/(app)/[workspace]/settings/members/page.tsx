@@ -10,8 +10,6 @@ export const metadata: Metadata = {
   title: "Members",
 };
 
-// Everyone sees the members; only owners and admins get the pending invitations, which only they
-// may list. Every read settles first, so the server and the browser render the same controls.
 const Page = async ({ params }: PageProps<"/[workspace]/settings/members">) => {
   const { workspace: slug } = await params;
   const { workspace } = await requireMember(slug, settingsHref(slug, "members"));
@@ -20,6 +18,7 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/members">) => {
     mayCall(["workspace", "invitations"], workspace.role) &&
       prefetchSettled(orpc.workspace.invitations.queryOptions({ input: { workspace: slug } })),
   ]);
+
   return (
     <HydrateClient>
       <MembersView />

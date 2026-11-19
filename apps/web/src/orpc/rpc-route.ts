@@ -33,6 +33,7 @@ export const rpcRoute = ({ streamMs }: { streamMs: number }) => {
     if (isCrossOrigin(req)) {
       return crossOriginBlocked();
     }
+
     if (bearerToken(req.headers) !== null) {
       return orpcErrorResponse("UNAUTHORIZED", WEB_APP_ONLY);
     }

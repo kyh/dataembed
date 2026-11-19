@@ -9,16 +9,21 @@ export const useElementHeight = () => {
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- a ResizeObserver on the element: its height is the browser's layout to tell
   useEffect(() => {
     const element = ref.current;
+
     if (!element) {
       return;
     }
+
     const observer = new ResizeObserver(([entry]) => {
       if (entry) {
         setHeight(Math.max(240, Math.floor(entry.contentRect.height)));
       }
     });
+
     observer.observe(element);
+
     return () => observer.disconnect();
   }, []);
+
   return { height, ref };
 };

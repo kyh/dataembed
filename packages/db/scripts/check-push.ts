@@ -1,5 +1,3 @@
-// CI runs this after a first push: drizzle-kit can misread what it created (a `nextval(…)` default
-// as serial) and fail halfway through the next push. Only the dry run's `no_changes` passes.
 import { spawnSync } from "node:child_process";
 
 import { reportOf } from "./push-plan.ts";
@@ -8,6 +6,7 @@ const run = spawnSync("drizzle-kit", ["push", "--explain", "--output", "json"], 
   encoding: "utf-8",
   stdio: ["ignore", "pipe", "inherit"],
 });
+
 const output = (run.stdout ?? "").trim();
 const report = reportOf(output);
 

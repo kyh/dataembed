@@ -1,4 +1,3 @@
-/** Copilot threads; what each says streams from the relay (`agent/relay.ts`). */
 import { agentUnavailableReason } from "../agent/availability";
 import { followThread } from "../agent/relay";
 import { deploymentAgentRuntime } from "../agent/runtime";

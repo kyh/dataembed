@@ -1,4 +1,3 @@
-// The runtime checks the scopes again for in-process callers.
 import { isWorkspacePluginId } from "@repo/contract/plugin/workspace-plugin-schema";
 
 import { jobStarter } from "../agent/jobs";
@@ -42,6 +41,7 @@ export const pluginsRouter = {
       listPlugins(context.workspace),
       listWorkspacePlugins(context.workspace),
     ]);
+
     return { plugins: [...bundled, ...workspace] };
   }),
   listActions: plugins.listActions.handler(async ({ context, input }) => ({

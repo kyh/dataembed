@@ -18,6 +18,7 @@ export const CheckboxField = ({
   disabled,
 }: CheckboxFieldProps) => {
   const field = useFieldContext<boolean>();
+
   return (
     <BoundField
       orientation="horizontal"

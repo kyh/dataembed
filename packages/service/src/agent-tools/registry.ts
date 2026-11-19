@@ -1,5 +1,3 @@
-// One tool per agent-callable procedure, built once at module load: MCP and the copilot serve a
-// caller the same set for its role and scopes.
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentCatalog, toolDescription } from "@repo/contract/agent-catalog";
 import type { Tool, ToolAnnotations } from "@modelcontextprotocol/server";
@@ -23,20 +21,19 @@ export interface AgentTool extends AgentToolInfo {
   present: Presenter["present"];
 }
 
-// MCP's defaults assume the worst (destructive, open world), so every hint is stated.
-const annotationsOf = (tool: AgentToolInfo): ToolAnnotations => {
+const annotationsOf = (tool: AgentToolInfo) => {
   const { destructive, idempotent, kind, openWorld } = tool.access;
   const reads = kind === "read";
+
   return {
     destructiveHint: reads ? false : destructive === true,
     idempotentHint: reads || idempotent === true,
     openWorldHint: openWorld === true,
     readOnlyHint: reads,
     title: tool.summary,
-  };
+  } satisfies ToolAnnotations;
 };
 
-// zod writes a ~180-char pattern beside `format: "uuid"` on every id; the router checks ids anyway.
 const withoutFormatPatterns: NonNullable<z.core.ToJSONSchemaParams["override"]> = ({
   jsonSchema,
 }) => {
@@ -45,22 +42,26 @@ const withoutFormatPatterns: NonNullable<z.core.ToJSONSchemaParams["override"]> 
   }
 };
 
-const jsonSchemaOf = (name: string, input: z.ZodObject): ToolInputJsonSchema => {
+const jsonSchemaOf = (name: string, input: z.ZodObject) => {
   const { $schema: _dialect, ...inputSchema } = z.toJSONSchema(input, {
     io: "input",
     override: withoutFormatPatterns,
   });
+
   const checked = specTypeSchemas.Tool["~standard"].validate({ inputSchema, name });
+
   if (checked.issues) {
     throw new Error(
       `${name}'s input isn't an MCP tool input: ${checked.issues.map((issue) => issue.message).join("; ")}`,
     );
   }
+
   return checked.value.inputSchema;
 };
 
-const buildTool = (tool: AgentToolInfo): AgentTool => {
+const buildTool = (tool: AgentToolInfo) => {
   const { input, present } = presenterOf(tool.path);
+
   return {
     ...tool,
     annotations: annotationsOf(tool),
@@ -77,7 +78,7 @@ const TOOLS_BY_NAME = new Map(AGENT_TOOLS.map((tool) => [tool.name, tool]));
 
 export const findAgentTool = (name: string) => TOOLS_BY_NAME.get(name);
 
-export const listedTool = (tool: AgentTool): Tool => ({
+export const listedTool = (tool: AgentTool) => ({
   annotations: tool.annotations,
   description: tool.modelDescription,
   inputSchema: tool.inputJsonSchema,

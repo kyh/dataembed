@@ -1,6 +1,3 @@
-// What a caller can be. A handler always acts for a person (signed in, or through their key,
-// connected app or agent session); plugin code gets a PluginWorkspace that acts for nobody. Only
-// the services plugin code reaches take either (ActingContext).
 import type { Scope } from "@repo/contract/access";
 import { lowerScope, roleCeiling, roleReaches } from "@repo/contract/access";
 import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
@@ -8,7 +5,6 @@ import type { Actor } from "@repo/contract/crm/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { memberRoleSchema } from "@repo/contract/workspace/workspace-schema";
 
-// A type import: a value import would cycle back here through api-key-auth.
 import type { CredentialPrincipal } from "../orpc-context";
 
 interface AgentSessionRef {
@@ -27,7 +23,6 @@ export type WorkspaceContext = {
   userId: string;
 } & (
   | { actor: ActorOf<"api_key" | "oauth" | "user">; agentSession: null }
-  /** A job's progress counts the activity entries it logs, and a job may not start another. */
   | { actor: ActorOf<"agent">; agentSession: AgentSessionRef }
 );
 
@@ -53,11 +48,15 @@ export const AGENT_ACTOR_NAMES: Record<AgentSessionKind, string> = {
   thread: "Copilot",
 };
 
-export const sessionWorkspace = (
+export const sessionWorkspace: (
   person: { id: string; name: string },
   organizationId: string,
   role: MemberRole,
-): WorkspaceContext => ({
+) => WorkspaceContext = (
+  person: { id: string; name: string },
+  organizationId: string,
+  role: MemberRole,
+) => ({
   actor: { id: person.id, name: person.name, type: "user" },
   agentSession: null,
   organizationId,
@@ -66,10 +65,11 @@ export const sessionWorkspace = (
   userId: person.id,
 });
 
-export const credentialWorkspace = (principal: CredentialPrincipal): CredentialWorkspace => {
+export const credentialWorkspace = (principal: CredentialPrincipal) => {
   switch (principal.kind) {
     case "api_key": {
       const { key } = principal;
+
       return {
         actor: { id: key.id, name: key.name, type: "api_key" },
         agentSession: null,
@@ -77,10 +77,12 @@ export const credentialWorkspace = (principal: CredentialPrincipal): CredentialW
         role: key.creatorRole,
         scope: lowerScope(key.scope, roleCeiling(key.creatorRole)),
         userId: key.creatorId,
-      };
+      } satisfies CredentialWorkspace;
     }
+
     case "oauth": {
       const { grant } = principal;
+
       return {
         actor: { id: grant.consentId, name: grant.name, type: "oauth" },
         agentSession: null,
@@ -88,10 +90,12 @@ export const credentialWorkspace = (principal: CredentialPrincipal): CredentialW
         role: grant.role,
         scope: lowerScope(grant.scope, roleCeiling(grant.role)),
         userId: grant.userId,
-      };
+      } satisfies CredentialWorkspace;
     }
+
     case "agent": {
       const ceiling = roleCeiling(principal.role);
+
       return {
         actor: {
           id: principal.userId,
@@ -103,8 +107,9 @@ export const credentialWorkspace = (principal: CredentialPrincipal): CredentialW
         role: principal.role,
         scope: principal.scope === undefined ? ceiling : lowerScope(principal.scope, ceiling),
         userId: principal.userId,
-      };
+      } satisfies CredentialWorkspace;
     }
+
     default: {
       throw principal satisfies never;
     }
@@ -112,26 +117,27 @@ export const credentialWorkspace = (principal: CredentialPrincipal): CredentialW
 };
 
 /** No higher than a member's: plugin code acts for nobody. */
-export const pluginWorkspace = (
-  plugin: { id: string; name: string },
-  starter: WorkspaceContext,
-): PluginWorkspace => ({
-  actor: { id: plugin.id, name: plugin.name, type: "plugin" },
-  agentSession: null,
-  organizationId: starter.organizationId,
-  role: null,
-  scope: lowerScope(starter.scope, roleCeiling(null)),
-  userId: null,
-});
+export const pluginWorkspace = (plugin: { id: string; name: string }, starter: WorkspaceContext) =>
+  ({
+    actor: { id: plugin.id, name: plugin.name, type: "plugin" },
+    agentSession: null,
+    organizationId: starter.organizationId,
+    role: null,
+    scope: lowerScope(starter.scope, roleCeiling(null)),
+    userId: null,
+  }) satisfies PluginWorkspace;
 
 /** A better-auth role may be a comma-separated list, or unknown. */
-export const strongestRole = (role: string | null | undefined): MemberRole => {
+export const strongestRole = (role: string | null | undefined) => {
   let strongest: MemberRole = "member";
+
   for (const part of (role ?? "").split(",")) {
     const parsed = memberRoleSchema.safeParse(part.trim());
+
     if (parsed.success && roleReaches(parsed.data, strongest)) {
       strongest = parsed.data;
     }
   }
+
   return strongest;
 };

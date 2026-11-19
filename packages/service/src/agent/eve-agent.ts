@@ -1,6 +1,3 @@
-// What the eve agent (`apps/web/agent`) asks of the app, keyed by its session's caller as the
-// channel admitted it (`eve-admission.ts`): the session's context and history, its dataembed tools
-// and the guide to them, and what its hooks record of each event.
 import type { AgentSessionEnding } from "@repo/contract/agent/agent-schema";
 import { db } from "@repo/db/drizzle-client";
 import type { Fact, Progress, TurnSettled } from "eve/events";
@@ -29,18 +26,20 @@ export type EveAuth = Parameters<typeof eveCallerOf>[0];
 
 const sessionRow = async (auth: EveAuth) => {
   const { agentSessionId, organizationId } = eveCallerOf(auth);
+
   const row = await db.query.agentSession.findFirst({
     where: { id: agentSessionId, organizationId },
   });
+
   return row && row.deletedAt === null ? row : null;
 };
 
 const actingPrincipal = (auth: EveAuth) => {
   const { agentSessionId, organizationId, userId } = eveCallerOf(auth);
+
   return agentSessionPrincipal(agentSessionId, organizationId, userId);
 };
 
-/** What the session is, by its kind; `forWhom` names its person, their role and the workspace. */
 const sessionIntro = (
   { kind, title }: Pick<AgentSessionRow, "kind" | "title">,
   forWhom: string,
@@ -51,6 +50,7 @@ const sessionIntro = (
         `This session is a copilot conversation in dataembed's side panel, with ${forWhom}. You act for them, with what their role allows.`,
       ];
     }
+
     case "fill":
     case "import": {
       return [
@@ -58,6 +58,7 @@ const sessionIntro = (
         `It runs for ${forWhom}, with what their role allows.`,
       ];
     }
+
     default: {
       throw kind satisfies never;
     }
@@ -72,19 +73,25 @@ const sessionIntro = (
  */
 export const sessionContext = async (auth: EveAuth, now = new Date()) => {
   const [row, acting] = await Promise.all([sessionRow(auth), actingPrincipal(auth)]);
+
   if (row === null) {
     return "";
   }
+
   if (!acting.ok) {
     return `This session can't act in dataembed now: ${acting.message}`;
   }
+
   const { organizationId, role, userId } = acting.principal;
+
   const [person, slug, instructions] = await Promise.all([
     db.query.user.findFirst({ columns: { name: true }, where: { id: userId } }),
     slugOf(organizationId),
     agentInstructions(credentialWorkspace(acting.principal)),
   ]);
+
   const forWhom = `${person?.name ?? "a member"} (${role} of the workspace "${slug}")`;
+
   return [
     ...sessionIntro(row, forWhom),
     `Today is ${now.toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`,
@@ -95,16 +102,20 @@ export const sessionContext = async (auth: EveAuth, now = new Date()) => {
 /** A new eve session's title, and the thread so far when it goes on from an earlier one. */
 export const sessionOpening = async (auth: EveAuth) => {
   const row = await sessionRow(auth);
+
   if (row === null) {
     return {};
   }
+
   const history = row.kind === "thread" ? await threadTranscript(row.id) : [];
+
   return history.length === 0 ? { title: row.title } : { history, title: row.title };
 };
 
 /** The tools the session's person may call now: none once it can't act. */
 export const agentToolNamesFor = async (auth: EveAuth) => {
   const acting = await actingPrincipal(auth);
+
   return acting.ok
     ? agentToolsFor(credentialWorkspace(acting.principal)).map((tool) => tool.name)
     : [];
@@ -113,6 +124,7 @@ export const agentToolNamesFor = async (auth: EveAuth) => {
 export const agentToolsNamed = (names: readonly string[]) =>
   names.flatMap((name) => {
     const tool = findAgentTool(name);
+
     return tool ? [tool] : [];
   });
 
@@ -121,66 +133,70 @@ export const agentToolsNamed = (names: readonly string[]) =>
  * the call's outcome whole: eve records it for the thread (`thread-events.ts`), and the model reads
  * only its text (`agentCallModelOutput`).
  */
-export const runAgentTool = async (
-  auth: EveAuth,
-  tool: AgentTool,
-  input: AgentToolInput,
-): Promise<AgentCallOutcome> => {
+export const runAgentTool = async (auth: EveAuth, tool: AgentTool, input: AgentToolInput) => {
   const acting = await actingPrincipal(auth);
+
   if (!acting.ok) {
-    return { kind: "failed", text: acting.message };
+    return { kind: "failed", text: acting.message } satisfies AgentCallOutcome;
   }
+
   if (!(await countAgentSessionRequest(acting.principal.agentSessionId))) {
-    return { kind: "failed", text: RATE_LIMITS.agentSession.message };
+    return { kind: "failed", text: RATE_LIMITS.agentSession.message } satisfies AgentCallOutcome;
   }
+
   return callAgentTool(acting.principal, tool, input, APP_URL);
 };
 
 /** What the model reads of a call: its text, as an error's unless the call ran. */
-export const agentCallModelOutput = ({ kind, text }: AgentCallOutcome): ToolModelOutput =>
-  kind === "ran" ? { type: "text", value: text } : { type: "error-text", value: text };
+export const agentCallModelOutput = ({ kind, text }: AgentCallOutcome) =>
+  (kind === "ran"
+    ? { type: "text", value: text }
+    : { type: "error-text", value: text }) satisfies ToolModelOutput;
 
-const jobEndingOf = (settled: TurnSettled): AgentSessionEnding => {
+const jobEndingOf = (settled: TurnSettled) => {
   switch (settled.data.outcome) {
     case "completed": {
-      return "endTurn";
+      return "endTurn" satisfies AgentSessionEnding;
     }
+
     case "cancelled": {
-      return cancelledForBudget(settled) ? "budgetReached" : "cancelled";
+      return (
+        cancelledForBudget(settled) ? "budgetReached" : "cancelled"
+      ) satisfies AgentSessionEnding;
     }
+
     case "failed": {
-      return "retriesExhausted";
+      return "retriesExhausted" satisfies AgentSessionEnding;
     }
+
     default: {
-      return "other";
+      return "other" satisfies AgentSessionEnding;
     }
   }
 };
 
-/** eve gives a request the model's context window can't hold no code of its own, only these words. */
 const CONTEXT_OVERFLOW = "The request exceeds the model's context window.";
 
-/**
- * eve keeps that session, history and all, and compacts only past its own estimate, which the
- * refused request didn't reach: the thread's next message would be refused alike.
- */
 const outgrewContext = (event: Fact | Progress) =>
   event.type === "turn.settled" &&
   event.data.outcome === "failed" &&
   event.data.error?.code === "MODEL_CALL_FAILED" &&
   event.data.error.message === CONTEXT_OVERFLOW;
 
-const transitionOf = (event: Fact | Progress): EveTransition | null => {
+const transitionOf = (event: Fact | Progress) => {
   switch (event.type) {
     case "turn.started": {
-      return { kind: "turnStarted" };
+      return { kind: "turnStarted" } satisfies EveTransition | null;
     }
+
     case "turn.settled": {
-      return { ending: jobEndingOf(event), kind: "turnSettled" };
+      return { ending: jobEndingOf(event), kind: "turnSettled" } satisfies EveTransition | null;
     }
+
     case "session.ended": {
-      return { kind: "sessionEnded" };
+      return { kind: "sessionEnded" } satisfies EveTransition | null;
     }
+
     default: {
       return null;
     }
@@ -207,19 +223,24 @@ export const recordEveFact = async (
   const at = { ...position, session: eveCallerOf(auth).eveSessionNumber };
   const shown = recordedThreadEvent(event, at);
   const transition = transitionOf(event);
+
   if (shown === null && transition === null) {
     return;
   }
+
   const row = await sessionRow(auth);
+
   if (row === null) {
     return;
   }
+
   await Promise.all([
     shown !== null && row.kind === "thread"
       ? archiveThreadEvents(row, [{ at, event: shown }])
       : null,
     transition === null ? null : applyEveTransition(runtime, row, eveSessionId, transition),
   ]);
+
   if (runtime !== null && row.kind === "thread" && outgrewContext(event)) {
     runtime.background(
       () => runtime.platform.compact(eveCallerOf(auth), eveSessionId),
@@ -231,6 +252,7 @@ export const recordEveFact = async (
 /** Counts what the eve session has cost so far; true once the session spent its budget. */
 export const budgetSpent = (auth: EveAuth, sessionCostUsd: number | undefined) => {
   const { agentSessionId, eveSessionNumber } = eveCallerOf(auth);
+
   return recordEveSessionCost(
     agentSessionId,
     eveSessionNumber,

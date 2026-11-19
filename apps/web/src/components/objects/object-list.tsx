@@ -28,12 +28,13 @@ export const ObjectList = () => {
   const mayCreateTable = useMayCall(["schema", "change"]);
   const [creatingTable, setCreatingTable] = useState(false);
 
-  // A sync or a disconnect elsewhere changes the objects too.
   const reorder = useMutation(orpc.objects.reorder.mutationOptions());
+
   const list =
     reorder.isPending && reorder.variables
       ? inOrder(objects.data.objects, reorder.variables.objects)
       : objects.data.objects;
+
   const ids = list.map((object) => object.id);
 
   return (

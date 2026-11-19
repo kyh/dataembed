@@ -45,6 +45,7 @@ describe("newViewConfigOf", () => {
       },
       options: { "kanban/board": { groupBy: KEEP } },
     };
+
     const started = newViewConfigOf(draft);
     assert.deepEqual(started.filter, { conditions: config.filter.conditions, join: "or" });
     assert.ok(filterGroupSchema.safeParse(started.filter).success);
@@ -64,17 +65,17 @@ describe("sharedConfigChanges", () => {
         join: config.filter.join,
       },
     };
+
     assert.deepEqual(sharedConfigChanges(config, draft), {});
-    // Postgres jsonb hands the saved config back with its keys in its own order.
-    // oxlint-disable-next-line sort-keys -- the point of the test: the same config, keys reordered
+
     const reordered: ViewConfig = {
       sorts: config.sorts,
       rowHeight: config.rowHeight,
       options: config.options,
-      // oxlint-disable-next-line sort-keys -- reordered on purpose, as above
       filter: { join: config.filter.join, conditions: config.filter.conditions },
       columns: config.columns,
     };
+
     assert.deepEqual(sharedConfigChanges(config, reordered), {});
   });
 
@@ -93,14 +94,16 @@ describe("changesOptions", () => {
   test("compares one type's options, key order aside", () => {
     const reordered: ViewConfig = {
       ...config,
-      // oxlint-disable-next-line sort-keys -- reordered on purpose: jsonb hands keys back its way
       options: { "kanban/board": { hideEmptyGroups: false, groupBy: KEEP } },
     };
+
     assert.equal(changesOptions(stored, reordered, "kanban/board"), false);
+
     const hidden: ViewConfig = {
       ...config,
       options: { "kanban/board": { groupBy: KEEP, hideEmptyGroups: true } },
     };
+
     assert.equal(changesOptions(stored, hidden, "kanban/board"), true);
   });
 
@@ -109,6 +112,7 @@ describe("changesOptions", () => {
       ...stored,
       options: { ...stored.options, "acme/gantt": { zoom: "week" } },
     };
+
     assert.equal(changesOptions(stored, other, "kanban/board"), false);
   });
 });
@@ -117,7 +121,6 @@ const noViewTypes: ViewTypeOf = () => {};
 
 describe("sanitizeDraft", () => {
   test("drops what names a field deleted elsewhere, so the grid's query stays valid", () => {
-    // OTHER was deleted from its settings (or by the copilot): only KEEP is left.
     const left = [makeAttribute({ id: KEEP, slug: "keep" })];
     assert.deepEqual(sanitizeDraft(config, left, noViewTypes), {
       columns: [{ attributeId: KEEP, hidden: false }],
@@ -142,6 +145,7 @@ describe("sanitizeDraft", () => {
         join: "and",
       },
     };
+
     const attributes = [
       makeAttribute({
         config: { options: [{ color: "green", label: "Won", value: "won" }] },
@@ -150,9 +154,9 @@ describe("sanitizeDraft", () => {
         slug: "keep",
         type: "select",
       }),
-      // A text column whose type changed upstream to a number.
       makeAttribute({ filterVariant: "number", id: OTHER, slug: "other", type: "number" }),
     ];
+
     assert.deepEqual(sanitizeDraft(draft, attributes, noViewTypes).filter.conditions, [
       { attributeId: KEEP, operator: "inArray", value: ["won"] },
     ]);

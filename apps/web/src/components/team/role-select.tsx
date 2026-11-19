@@ -29,17 +29,20 @@ export const RoleSelect = ({
   roles: readonly MemberRole[];
 }) => {
   const workspace = useWorkspaceSlug();
+
   const update = useMutation(
     orpc.workspace.updateMemberRole.mutationOptions({
       onSettled: (_answer, error) => focusHeadingOnRefusal(headingRef, error),
     }),
   );
+
   const shown = update.isPending ? (update.variables?.role ?? member.role) : member.role;
 
   const change = (role: MemberRole) => {
     if (role === member.role) {
       return;
     }
+
     update.mutate(
       { email: member.email, role, workspace },
       {

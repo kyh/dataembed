@@ -1,5 +1,3 @@
-// Checked in better-auth's `user.create.before`, which every sign-up goes through. On Vercel with
-// no operator listed it fails closed: nobody can approve, so only invitations get in.
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -19,8 +17,10 @@ export const signUpGateOf = ({
 }: {
   operators: ReadonlySet<string>;
   vercel: boolean;
-}): SignUpGate =>
-  operators.size > 0 || vercel ? { kind: "invite-only", operators } : { kind: "open" };
+}) =>
+  (operators.size > 0 || vercel
+    ? { kind: "invite-only", operators }
+    : { kind: "open" }) satisfies SignUpGate;
 
 export const SIGN_UP_GATE = signUpGateOf({
   operators: env.OPERATOR_EMAILS,
@@ -36,6 +36,7 @@ const invitedToAWorkspace = async (address: string) => {
     .from(invitation)
     .where(and(eq(sql`lower(${invitation.email})`, address), openAt(new Date())))
     .limit(1);
+
   return row !== undefined;
 };
 
@@ -43,7 +44,9 @@ export const signUpAllowed = async (email: string, gate: SignUpGate = SIGN_UP_GA
   if (gate.kind === "open") {
     return true;
   }
+
   const address = email.trim().toLowerCase();
+
   return (
     isOperatorAddress(address, gate.operators) ||
     (await isApprovedAddress(address)) ||

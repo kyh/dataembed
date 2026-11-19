@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { describe, test } from "node:test";
-import { setImmediate as settle, setTimeout as sleep } from "node:timers/promises";
+import { setImmediate as settle } from "node:timers/promises";
 
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
 import { emptyViewConfig } from "@repo/contract/crm/view-schema";
@@ -14,20 +14,21 @@ const ATTRIBUTE = "00000000-0000-4000-8000-000000000001";
 const short: ViewConfig = emptyViewConfig();
 const tall: ViewConfig = { ...short, rowHeight: "tall" };
 const medium: ViewConfig = { ...short, rowHeight: "medium" };
+
 const openDeals: ViewConfig["filter"] = {
   conditions: [{ attributeId: ATTRIBUTE, operator: "iLike", value: "open" }],
   join: "and",
 };
+
 const byName: ViewConfig["sorts"] = [{ attributeId: ATTRIBUTE, direction: "asc" }];
 
-/** `config` with a filter row added before its value was typed: the draft keeps it, no save does. */
-const unfinished = (config: ViewConfig): ViewConfig => ({
-  ...config,
-  filter: { conditions: [{ attributeId: ATTRIBUTE, operator: "iLike", value: "" }], join: "and" },
-});
+const unfinished = (config: ViewConfig) =>
+  ({
+    ...config,
+    filter: { conditions: [{ attributeId: ATTRIBUTE, operator: "iLike", value: "" }], join: "and" },
+  }) satisfies ViewConfig;
 
-/** The view after `save`, as `views.update` merges a patch: what it leaves out stays. */
-const applied = (stored: ViewConfig, { config, options }: ViewSave): ViewConfig => ({
+const applied = (stored: ViewConfig, { config, options }: ViewSave) => ({
   ...stored,
   ...config,
   options: options
@@ -35,34 +36,37 @@ const applied = (stored: ViewConfig, { config, options }: ViewSave): ViewConfig 
     : stored.options,
 });
 
-/**
- * A server whose requests stay in flight until the test answers them: `answer(i)` saves request
- * `i`, `refuse(i)` fails it, and `elsewhere` changes the view from outside this page.
- */
 const slowServer = (start: ViewConfig = short) => {
   let stored = start;
   const sent: ViewSave[] = [];
   const requests: EventTarget[] = [];
   const saved: boolean[] = [];
+
   const send = async (save: ViewSave) => {
     const index = sent.push(save) - 1;
     const request = new EventTarget();
     requests.push(request);
     await once(request, "answered");
+
     if (!saved[index]) {
       throw new Error("offline");
     }
+
     stored = applied(stored, save);
+
     return stored;
   };
+
   const reply = (index: number, ok: boolean) => {
     saved[index] = ok;
     requests[index]?.dispatchEvent(new Event("answered"));
   };
+
   return {
     answer: (index: number) => reply(index, true),
     elsewhere: (change: Partial<ViewConfig>) => {
       stored = { ...stored, ...change };
+
       return stored;
     },
     heights: () => sent.map((save) => save.config?.rowHeight),
@@ -75,19 +79,17 @@ const slowServer = (start: ViewConfig = short) => {
 
 type Server = ReturnType<typeof slowServer>;
 
-/** Edits of `server`'s view whose saves go out only when a test flushes them. */
 const editsOn = (server: Server, delayMs = 60_000) =>
   createViewEdits({ delayMs, saved: server.stored(), send: server.send, type: BOARD });
 
 type Edits = ReturnType<typeof editsOn>;
 
-/** Changes the draft to `next` and saves it at once. */
 const save = (edits: Edits, next: ViewConfig) => {
   edits.change(() => next);
+
   return edits.flush();
 };
 
-/** How often the draft changes from now on (subscribers hear the save status change too). */
 const countChanges = (edits: Edits) => {
   let changes = 0;
   let shown = edits.state.get().draft;
@@ -97,10 +99,10 @@ const countChanges = (edits: Edits) => {
       changes += 1;
     }
   });
+
   return () => changes;
 };
 
-/** A save of `next` the server refuses, settled: the draft is left failed. */
 const refusedSave = async (server: Server, edits: Edits, next: ViewConfig) => {
   const failed = save(edits, next);
   await settle();
@@ -126,28 +128,32 @@ describe("nextViewSave", () => {
     const grouped: ViewConfig = { ...short, options: { [BOARD]: { groupBy: "stage" } } };
     assert.deepEqual(nextViewSave(short, grouped, BOARD), { options: { groupBy: "stage" } });
     assert.equal(nextViewSave(grouped, grouped, BOARD), null);
+
     const hiding: ViewConfig = {
       ...short,
       options: { [BOARD]: { groupBy: "stage", hideEmptyGroups: true } },
     };
+
     assert.deepEqual(nextViewSave(grouped, hiding, BOARD), {
       options: { hideEmptyGroups: true },
     });
-    // Another type's options are the draft's own business: this view's type is the board.
     const other: ViewConfig = { ...grouped, options: { ...grouped.options, table: { x: 1 } } };
     assert.equal(nextViewSave(grouped, other, BOARD), null);
   });
 });
 
 describe("saving a view's edits", () => {
-  test("a change is saved after the quiet period, the last of a burst once", async () => {
+  test("a change is saved after the quiet period, the last of a burst once", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
     const server = slowServer();
     const edits = editsOn(server, 5);
     edits.change(() => medium);
     edits.change(() => tall);
     assert.equal(edits.state.get().draft.rowHeight, "tall");
+    t.mock.timers.tick(4);
     assert.deepEqual(server.heights(), []);
-    await sleep(30);
+    t.mock.timers.tick(1);
+    await settle();
     assert.deepEqual(server.heights(), ["tall"]);
     server.answer(0);
     await edits.flush();
@@ -309,14 +315,12 @@ describe("the page's echo of this page's own saves", () => {
     server.answer(0);
     await first;
 
-    // The echo of the first save reaches the page after the next change was made...
     edits.change(() => medium);
     edits.stored(server.stored());
     const second = edits.flush();
     await settle();
     const changes = countChanges(edits);
     server.answer(1);
-    // ...and the second save settles before its own echo renders.
     await second;
 
     assert.equal(edits.state.get().draft.rowHeight, "medium");
@@ -338,13 +342,17 @@ describe("the page's echo of this page's own saves", () => {
 });
 
 describe("a save that fails", () => {
-  test("leaves the draft failed, saying why, and nothing goes again on its own", async () => {
+  test("leaves the draft failed, saying why, and nothing goes again on its own", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
     const server = slowServer();
     const edits = editsOn(server, 5);
     edits.change(() => tall);
-    await sleep(30);
+    t.mock.timers.tick(5);
+    await settle();
     server.refuse(0);
-    await sleep(30);
+    await settle();
+    t.mock.timers.tick(1000);
+    await settle();
     assert.deepEqual(edits.state.get().status, { kind: "failed", reason: "offline" });
     assert.equal(edits.state.get().draft.rowHeight, "tall", "the draft keeps what didn't save");
     assert.equal(server.sent.length, 1);

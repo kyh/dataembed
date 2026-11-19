@@ -24,6 +24,7 @@ describe("failureOf", () => {
       TOO_MANY_REQUESTS: "transient",
       UNAUTHORIZED: "forbidden",
     } satisfies Record<string, Failure["kind"]>;
+
     for (const [code, kind] of Object.entries(kinds)) {
       assert.equal(failureOf(new ORPCError(code, { message: "Why" })).kind, kind, code);
     }
@@ -47,6 +48,7 @@ describe("failureOf", () => {
         message: "The change may have been saved. Check before trying again.",
       }),
     );
+
     assert.deepEqual(lost, {
       kind: "unconfirmed",
       message: "The change may have been saved. Check before trying again.",
@@ -66,6 +68,7 @@ describe("failureOf", () => {
         message: "The database isn't available right now. Try again in a moment.",
       },
     );
+
     for (const thrown of [
       new ORPCError("INTERNAL_SERVER_ERROR", { message: "boom at line 12" }),
       new TypeError("Failed to fetch"),
@@ -83,5 +86,6 @@ test("only a stale or transient failure is worth retrying", () => {
   )
     .filter((kind) => isRetryable({ kind, message: "" }))
     .toSorted();
+
   assert.deepEqual(retryable, ["stale", "transient"]);
 });

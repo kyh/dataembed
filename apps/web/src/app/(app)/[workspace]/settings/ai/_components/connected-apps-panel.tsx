@@ -92,8 +92,7 @@ export const ConnectedAppsPanel = () => {
   const { data } = useSuspenseQuery(orpc.connectedApps.list.queryOptions({ input: { workspace } }));
   const { apps } = data;
   const allowances = useAllowancesOf("oauth");
-  // Its invalidations re-read the apps, and the keys an agent made through the app (revoked with
-  // it), refused or not (disconnected meanwhile, or the viewer's role changed).
+
   const revoke = useMutation(
     orpc.connectedApps.revoke.mutationOptions({
       onSuccess: () => {

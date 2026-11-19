@@ -6,7 +6,6 @@ import { Grid } from "./grid";
 import { MEMBER_TOOLS } from "./member-tools";
 import { Wrapper } from "./wrapper";
 
-/** Facts the code knows, counted from it where they are counts. */
 const STATS = [
   {
     label: "Tools any member's agent can call, in the app or over MCP",

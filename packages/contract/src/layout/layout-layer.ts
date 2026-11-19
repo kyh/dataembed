@@ -1,5 +1,3 @@
-// `section:<sectionId>` holds a section's item, `order:<slotId>` a slot's pinned order. Resolving
-// still runs on documents (`resolveLayout`, `applyLayoutOps`).
 import type { JsonValue } from "../crm/value-schema";
 import { isText } from "../crm/value-schema";
 import type { LayerFields, LayerValues } from "../layer/layer-schema";
@@ -14,52 +12,63 @@ export const orderPath = (slot: SlotId) => keyedPath("order", slot);
 
 const { items: itemsSchema, order: orderSchema } = layoutDocSchema.shape;
 
-export const layoutFieldsOf = (doc: LayoutDoc): LayerValues => {
+export const layoutFieldsOf = (doc: LayoutDoc) => {
   const fields: [string, JsonValue][] = Object.entries(doc.items).map(([id, item]) => [
     sectionPath(id),
     compactItem(item),
   ]);
+
   for (const slot of slotIdSchema.options) {
     const pinned = doc.order[slot];
+
     if (pinned !== undefined) {
       fields.push([orderPath(slot), pinned]);
     }
   }
+
   return Object.fromEntries(fields);
 };
 
 /** A field whose key or value no longer parses is left out. */
-export const layoutDocOf = (fields: Readonly<LayerValues>): LayoutDoc => {
+export const layoutDocOf = (fields: Readonly<LayerValues>) => {
   const doc: LayoutDoc = { items: {}, order: {} };
+
   for (const [path, value] of Object.entries(fields)) {
     const section = keyOf(path, "section");
     const slot = keyOf(path, "order");
+
     if (section !== null) {
       const id = itemsSchema.keyType.safeParse(section);
       const item = itemsSchema.valueType.safeParse(value);
+
       if (id.success && item.success) {
         doc.items[id.data] = item.data;
       }
     } else if (slot !== null) {
       const id = slotIdSchema.safeParse(slot);
       const pinned = orderSchema.valueType.safeParse(value);
+
       if (id.success && pinned.success) {
         doc.order[id.data] = pinned.data;
       }
     }
   }
+
   return doc;
 };
 
 /** A pinned order that names one of them is promoted whole. */
-export const promotablePaths = (me: LayerFields, sectionIds: readonly string[]): string[] => {
+export const promotablePaths = (me: LayerFields, sectionIds: readonly string[]) => {
   const ids = new Set(sectionIds);
+
   return Object.entries(me)
     .filter(([path, { value }]) => {
       const section = keyOf(path, "section");
+
       if (section !== null) {
         return ids.has(section);
       }
+
       return (
         keyOf(path, "order") !== null &&
         Array.isArray(value) &&

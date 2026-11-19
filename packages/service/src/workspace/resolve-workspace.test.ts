@@ -15,8 +15,8 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
 import { removePeople, sessionOf, signUp } from "../testing/people";
 import { fakeSession } from "../testing/session";
-import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { NOT_A_MEMBER_MESSAGE, resolveWorkspace } from "./resolve-workspace";
 
 after(closeTestPools);
@@ -70,6 +70,7 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
         message: NOT_A_MEMBER_MESSAGE,
       });
     }
+
     await assert.rejects(resolve(null), {
       code: "BAD_REQUEST",
       message: "Name the workspace this call is for: its slug, as the input's workspace.",
@@ -78,8 +79,10 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
 
   test("over RPC, the input names the workspace", async () => {
     const handler = new RPCHandler(appRouter);
+
     const call = async (workspace: string | null) => {
       const headers = new Headers({ "content-type": "application/json" });
+
       const { response } = await handler.handle(
         new Request("http://localhost/api/orpc/workspace/get", {
           body: JSON.stringify({ json: workspace === null ? {} : { workspace } }),
@@ -91,8 +94,10 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
           prefix: "/api/orpc",
         },
       );
+
       assert.ok(response);
       const body: unknown = await response.json();
+
       return { body, status: response.status };
     };
 
@@ -119,13 +124,15 @@ describe("the workspace a session used last", { skip: dbSuiteSkip }, () => {
     const person = await signUp("Lu Lastused");
     people.push(person);
     const { session } = await sessionOf(person);
-    /** The session row's version: every UPDATE of it makes a new one. */
+
     const versionOf = async () => {
       const [row] = await db.execute<{ version: string }>(
         sql`SELECT xmin::text AS "version" FROM "session" WHERE id = ${session.id}`,
       );
+
       return row?.version;
     };
+
     const resolveAs = async () =>
       resolveWorkspace({ kind: "session", session: await sessionOf(person) }, person.slug);
 

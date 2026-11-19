@@ -1,16 +1,10 @@
 import { z } from "zod";
 
-// Every key is optional or defaulted, so a missing one disables its feature instead of crashing
-// boot; `.env.example` documents each. Platform vars (`NODE_ENV`, `PORT`, `VERCEL_*`) aren't app
-// configuration, so they stay raw at their read sites.
-
-/** Blank reads as unset: it disables, never crashes. */
 const optionalText = z
   .string()
   .optional()
   .transform((value) => value?.trim() || undefined);
 
-/** Comma-separated; blank entries drop out. */
 const commaList = (entryOf: (entry: string) => string = (entry) => entry) =>
   z
     .string()
@@ -22,7 +16,6 @@ const commaList = (entryOf: (entry: string) => string = (entry) => entry) =>
         .filter(Boolean),
     );
 
-/** Only the exact words: a typo fails boot rather than reading as off. */
 const flag = z.stringbool({ case: "sensitive", falsy: ["false"], truthy: ["true"] }).default(false);
 
 const trustedProxies = commaList().pipe(
@@ -38,7 +31,6 @@ const clientIpHeader = optionalText
       .optional(),
   );
 
-/** Anything after the host (a trailing slash, a path) is dropped, so URLs built on it come out right. */
 const origin = optionalText.pipe(
   z
     .url({ protocol: /^https?$/u })
@@ -48,7 +40,7 @@ const origin = optionalText.pipe(
 
 const emailSet = commaList((entry) => entry.toLowerCase())
   .pipe(z.array(z.email()))
-  .transform((emails): ReadonlySet<string> => new Set(emails));
+  .transform<ReadonlySet<string>>((emails) => new Set(emails));
 
 const postgresUrl = optionalText.pipe(z.url({ protocol: /^postgres(?:ql)?$/u }).optional());
 
@@ -56,7 +48,6 @@ const envSchema = z.object({
   AGENT_MOCK_MODEL: flag,
   AI_GATEWAY_API_KEY: optionalText,
 
-  // Behind a proxy, set one, or a client sends its own X-Forwarded-For and dodges the rate limits.
   AUTH_CLIENT_IP_HEADER: clientIpHeader,
   AUTH_TRUSTED_PROXIES: trustedProxies,
 

@@ -1,5 +1,3 @@
-// Numbers, ratings and checkboxes also take their text forms, so values typed into a grid or a CSV
-// import read as people mean them.
 import { z } from "zod";
 
 import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
@@ -23,24 +21,23 @@ const PHONE = /^\+?[\d\s().\-–]{3,40}(?:\s*(?:x|ext\.?)\s*\d{1,6})?$/iu;
 export const NUMBER_EXPECTED = "enter a number like 12000 or 0.5";
 export const AMOUNT_EXPECTED = "enter an amount like 12000 or 99.95, without a currency sign";
 
-/**
- * A value is parsed once per record and field, so a field's schema is built once per config
- * object: building one costs far more than a parse.
- */
 const perConfig = <T>(build: (config: AttributeConfig) => T) => {
   const built = new WeakMap<AttributeConfig, T>();
-  return (config: AttributeConfig): T => {
+
+  return (config: AttributeConfig) => {
     const cached = built.get(config);
+
     if (cached !== undefined) {
       return cached;
     }
+
     const schema = build(config);
     built.set(config, schema);
+
     return schema;
   };
 };
 
-/** Numeric text stays text unless it round-trips exactly, so nothing is lost. */
 const numberValue = (expected: string) =>
   z.union(
     [
@@ -86,12 +83,14 @@ const isOption = (values: ReadonlySet<string>, value: string) =>
 
 export const allowedOptions = (config: AttributeConfig, items: readonly string[]) => {
   const values = optionValues(config);
+
   return items.filter((item) => isOption(values, item));
 };
 
 const selectValue = perConfig((config) => {
   const values = optionValues(config);
   const expected = values.size > 0 ? `Pick one of: ${selectOptionList(config)}` : "Enter a value";
+
   return z
     .string({ error: expected })
     .min(1, expected)
@@ -101,8 +100,10 @@ const selectValue = perConfig((config) => {
 
 const multiSelectValue = perConfig((config) => {
   const values = optionValues(config);
+
   const expected =
     values.size > 0 ? `Pick any of: ${selectOptionList(config)}` : "Enter a list of values";
+
   return z
     .array(z.string({ error: expected }).min(1, expected).max(OPTION_VALUE_MAX), {
       error: expected,
@@ -115,17 +116,21 @@ const multiSelectValue = perConfig((config) => {
 const numberSchema = numberValue(NUMBER_EXPECTED);
 const amountSchema = numberValue(AMOUNT_EXPECTED);
 const dateSchema = z.string().trim().refine(isCalendarDate, "Use a date like 2025-01-31");
+
 const timestampSchema = z
   .string()
   .trim()
   .refine(isIsoTimestamp, "Use an ISO date-time like 2025-01-31T09:30:00Z");
+
 const emailSchema = z.string().trim().max(320).refine(isEmailText, "Enter a valid email address");
 const phoneSchema = z.string().trim().max(50).regex(PHONE, "Enter a valid phone number");
+
 const urlSchema = z
   .string()
   .trim()
   .max(2000)
   .refine(isUrlOrDomain, "Enter a URL or domain like acme.com");
+
 const textSchema = z.string().max(TEXT_MAX);
 const longTextSchema = z.string().max(LONG_TEXT_MAX);
 const referenceSchema = z.union([z.string().trim().min(1).max(1000), z.number()]);

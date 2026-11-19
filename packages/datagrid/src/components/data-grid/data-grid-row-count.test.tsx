@@ -13,6 +13,7 @@ const NOUN = { one: "deal", other: "deals" };
 
 const Count = ({ rows, status }: { rows: { id: string }[]; status: GridRowsStatus }) => {
   const { table } = useDataGrid({ columns: [], data: rows, getRowId: (row) => row.id });
+
   return <DataGridRowCount noun={NOUN} status={status} table={table} />;
 };
 
@@ -23,11 +24,12 @@ const text = (markup: string) => markup.replaceAll(/<[^>]*>/gu, "");
 
 const NO_MORE: MoreRows = { kind: "none" };
 
-const ready = (total: RecordTotal | null, more: MoreRows = NO_MORE): GridRowsStatus => ({
-  kind: "ready",
-  more,
-  total,
-});
+const ready = (total: RecordTotal | null, more: MoreRows = NO_MORE) =>
+  ({
+    kind: "ready",
+    more,
+    total,
+  }) satisfies GridRowsStatus;
 
 const TWO = [{ id: "a" }, { id: "b" }];
 
@@ -41,6 +43,7 @@ describe("the row count", () => {
       kind: "failed",
       read: { failure: { kind: "missing", message: "Gone" }, kind: "unavailable" },
     });
+
     assert.equal(text(failed), "");
   });
 

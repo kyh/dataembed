@@ -3,7 +3,6 @@ import { describe, test } from "node:test";
 
 import { ICON_NAMES, OBJECT_ICON_NAMES } from "./icon";
 
-/** That every name is a Lucide icon is the compiler's check (`satisfies readonly LucideIconName[]`). */
 describe("icon names", () => {
   test("an object's icons are among the app's, and no name is listed twice", () => {
     const shipped = new Set<string>(ICON_NAMES);

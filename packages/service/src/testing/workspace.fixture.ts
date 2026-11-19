@@ -44,7 +44,7 @@ export const dropSalesSample = async (organizationId: string) => {
   );
 };
 
-export const createTestWorkspace = async (name = "Test User"): Promise<TestWorkspace> => {
+export const createTestWorkspace = async (name = "Test User") => {
   const organizationId = randomUUID();
   const userId = randomUUID();
   const now = new Date();
@@ -58,6 +58,7 @@ export const createTestWorkspace = async (name = "Test User"): Promise<TestWorks
   await db
     .insert(member)
     .values({ createdAt: now, id: memberId, organizationId, role: "owner", userId });
+
   return {
     memberId,
     organizationId,
@@ -72,7 +73,6 @@ export const createTestWorkspace = async (name = "Test User"): Promise<TestWorks
   };
 };
 
-/** The workspace's earliest owner, signed in. */
 const ownerSession = async (organizationId: string) => {
   const members = await db
     .select({ id: user.id, name: user.name, role: member.role })
@@ -80,39 +80,50 @@ const ownerSession = async (organizationId: string) => {
     .innerJoin(user, eq(user.id, member.userId))
     .where(eq(member.organizationId, organizationId))
     .orderBy(asc(member.createdAt), asc(member.id));
+
   const owner = members.find((row) => strongestRole(row.role) === "owner");
+
   if (!owner) {
     throw new Error(`${organizationId} has no owner to connect the Sales sample as.`);
   }
+
   return sessionWorkspace(owner, organizationId, "owner");
 };
 
 /** Like `createSample`, but on a plain read-write source in the customer database: no sample server. */
 export const connectSalesSample = async (organizationId: string) => {
   const sample = getPluginRegistry().samples.find(({ id }) => id === "crm-starter/sales");
+
   if (!sample) {
     throw new Error("No Sales sample is registered.");
   }
+
   const schema = salesSchemaOf(organizationId);
   await customerAdmin().begin(async (sql) => {
     await sql.unsafe(`CREATE SCHEMA ${quoteIdent(schema)}`);
     await sql.unsafe(`SET LOCAL search_path = ${quoteIdent(schema)}`);
     await sql.unsafe(sample.binding.sql);
   });
+
   const { dataSource } = await createDataSource(await ownerSession(organizationId), {
     ...customerConnection(schema),
     name: "Sales",
   });
+
   if (dataSource.health.state !== "ok") {
     throw new Error(
       `The Sales sample's tables couldn't be read: ${JSON.stringify(dataSource.health)}`,
     );
   }
+
   const row = await db.query.dataSource.findFirst({ where: { id: dataSource.id } });
+
   if (!row) {
     throw new Error("The Sales sample's data source is gone.");
   }
+
   await db.transaction((tx) => applySamplePresets(tx, row, sample));
+
   return row;
 };
 
@@ -126,11 +137,14 @@ export const alterSalesSample = async (
     await sql.unsafe(ddl);
   });
   const source = await db.query.dataSource.findFirst({ where: { name: "Sales", organizationId } });
+
   if (!source) {
     throw new Error("The workspace has no Sales sample: connectSalesSample first.");
   }
+
   const synced = await syncDataSource(source);
   await applyFieldDisplays(db, source, fields);
+
   return synced;
 };
 
@@ -138,12 +152,15 @@ export const salesField = async (organizationId: string, table: string, column: 
   const object = await db.query.crmObject.findFirst({
     where: { organizationId, sourceTable: table },
   });
+
   const field =
     object &&
     (await db.query.attribute.findFirst({ where: { columnName: column, objectId: object.id } }));
+
   if (!field) {
     throw new Error(`No field for ${table}.${column} in the Sales sample.`);
   }
+
   return { id: field.id, label: field.label, slug: field.slug };
 };
 
@@ -155,10 +172,13 @@ export const addSalesColumn = async (
 ) => {
   const [column = ""] = definition.split(" ");
   const fields: Record<string, SampleFieldDisplay> = {};
+
   if (display) {
     fields[`${table}.${column}`] = display;
   }
+
   await alterSalesSample(organizationId, `ALTER TABLE ${table} ADD COLUMN ${definition}`, fields);
+
   return await salesField(organizationId, table, column);
 };
 
@@ -173,17 +193,18 @@ export const testKeyPrincipal = (
   creator: Pick<TestWorkspace, "organizationId" | "userId">,
   scope: Scope,
   role: MemberRole = "owner",
-): CredentialPrincipal => ({
-  key: {
-    creatorId: creator.userId,
-    creatorRole: role,
-    id: "00000000-0000-4000-8000-00000000a11c",
-    name: "Test key",
-    organizationId: creator.organizationId,
-    scope,
-  },
-  kind: "api_key",
-});
+) =>
+  ({
+    key: {
+      creatorId: creator.userId,
+      creatorRole: role,
+      id: "00000000-0000-4000-8000-00000000a11c",
+      name: "Test key",
+      organizationId: creator.organizationId,
+      scope,
+    },
+    kind: "api_key",
+  }) satisfies CredentialPrincipal;
 
 export const testKeyWorkspace = (
   creator: Pick<TestWorkspace, "organizationId" | "userId">,
@@ -197,6 +218,7 @@ export const addMember = async (organizationId: string, role: MemberRole, name: 
   await db
     .insert(member)
     .values({ createdAt: new Date(), id: randomUUID(), organizationId, role, userId });
+
   return userId;
 };
 
@@ -208,9 +230,11 @@ export const setMemberRole = (organizationId: string, userId: string, role: Memb
 
 export const membershipOf = async (organizationId: string, userId: string) => {
   const id = await membershipIdOf(organizationId, userId);
+
   if (id === null) {
     throw new Error(`${userId} is no member of ${organizationId}.`);
   }
+
   return id;
 };
 
@@ -223,6 +247,7 @@ export const insertTestKey = async (
   const created = await apiKeyAuth().api.createApiKey({
     body: { name, organizationId: creator.organizationId, userId: creator.userId },
   });
+
   await db.insert(apiKeyIssuer).values({
     createdBy: creator.userId,
     creatorMemberId: creator.memberId,
@@ -230,6 +255,7 @@ export const insertTestKey = async (
     organizationId: creator.organizationId,
     scope,
   });
+
   return { id: created.id, token: created.key };
 };
 

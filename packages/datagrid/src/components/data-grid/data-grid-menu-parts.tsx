@@ -21,7 +21,7 @@ import { cn } from "cn";
 import type { SvgIcon } from "../../lib/data-grid-types";
 
 /** Delete/Backspace: removes a focused row, or the last row from the menu's trigger. */
-export const getIsRemoveKey = (event: React.KeyboardEvent): boolean =>
+export const getIsRemoveKey = (event: React.KeyboardEvent) =>
   event.key === "Backspace" || event.key === "Delete";
 
 interface MenuRowProps {
@@ -98,6 +98,7 @@ export const FieldPicker = <TField extends MenuField>({
 }: FieldPickerProps<TField>) => {
   const [open, setOpen] = React.useState(false);
   const selected = fields.find((field) => field.id === selectedId);
+
   return (
     <Faceted open={open} onOpenChange={setOpen}>
       <FacetedTrigger

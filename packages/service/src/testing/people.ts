@@ -9,7 +9,7 @@ import { createRouterClient } from "@orpc/server";
 import { getAuth } from "../auth/auth";
 import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";
-import { connectSalesSample, dropSalesSample } from "./workspace-fixture";
+import { connectSalesSample, dropSalesSample } from "./workspace.fixture";
 
 export interface SignedUpPerson {
   email: string;
@@ -32,22 +32,30 @@ export const signUp = async (name: string, email = `${randomUUID()}@example.com`
     asResponse: true,
     body: { email, name, password: "password123" },
   });
+
   if (response.status !== 200) {
     throw new Error(`Signing up ${email} failed with ${response.status}.`);
   }
+
   const headers = cookieOf(response);
   const session = await getAuth().api.getSession({ headers });
+
   if (!session) {
     throw new Error(`Signing up ${email} left no session.`);
   }
+
   const membership = await db.query.member.findFirst({ where: { userId: session.user.id } });
+
   const workspace = membership
     ? await db.query.organization.findFirst({ where: { id: membership.organizationId } })
     : undefined;
+
   if (!workspace) {
     throw new Error(`Signing up ${email} made no workspace.`);
   }
+
   await connectSalesSample(workspace.id);
+
   return {
     email,
     headers,
@@ -62,17 +70,21 @@ export const signIn = async (person: { email: string }) => {
     asResponse: true,
     body: { email: person.email, password: "password123" },
   });
+
   if (response.status !== 200) {
     throw new Error(`Signing ${person.email} in failed with ${response.status}.`);
   }
+
   return { headers: cookieOf(response) };
 };
 
 export const sessionOf = async (person: { headers: Headers }) => {
   const session = await getAuth().api.getSession({ headers: person.headers });
+
   if (!session) {
     throw new Error("The person has no session.");
   }
+
   return session;
 };
 
@@ -88,17 +100,22 @@ export const removePeople = async (userIds: readonly string[]) => {
   if (userIds.length === 0) {
     return;
   }
+
   const memberships = await db
     .select({ organizationId: member.organizationId })
     .from(member)
     .where(inArray(member.userId, [...userIds]));
+
   const organizationIds = [...new Set(memberships.map((row) => row.organizationId))];
+
   for (const id of organizationIds) {
     await dropSalesSample(id);
   }
+
   if (organizationIds.length > 0) {
     await db.delete(organization).where(inArray(organization.id, organizationIds));
   }
+
   await db.delete(user).where(inArray(user.id, [...userIds]));
 };
 

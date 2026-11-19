@@ -15,10 +15,10 @@ import { ShellAside } from "./shell-aside";
 
 const workspace = "acme-k3x9q0";
 
-/** A shell whose side panel is a section this build doesn't ship: it renders as unknown. */
-const shellWithPanel = (): Layout => {
+const shellWithPanel = () => {
   const contributions = [section("test/panel", { order: 10, slot: "shell.aside", title: "Notes" })];
   const layers = { everyone: EMPTY_LAYOUT_DOC, me: EMPTY_LAYOUT_DOC };
+
   return {
     contributions,
     layers: {
@@ -28,12 +28,12 @@ const shellWithPanel = (): Layout => {
     object: null,
     surface: "shell",
     ...resolveLayout({ contributions, layers, parseOptions: keepOptions, surface: "shell" }),
-  };
+  } satisfies Layout;
 };
 
-/** The server's HTML of a page rendered beside the side panel, and the errors it reported. */
 const renderBesidePage = async (queryClient: QueryClient, docked: boolean) => {
   const errors: unknown[] = [];
+
   const { prelude } = await prerender(
     <QueryClientProvider client={queryClient}>
       <WorkspaceSlug value={workspace}>
@@ -49,6 +49,7 @@ const renderBesidePage = async (queryClient: QueryClient, docked: boolean) => {
       },
     },
   );
+
   return { errors, html: await new Response(prelude).text() };
 };
 
@@ -57,14 +58,12 @@ const prefetched = () => {
   queryClient.setQueryData(orpc.layouts.get.queryKey({ input: { surface: "shell", workspace } }), {
     layout: shellWithPanel(),
   });
+
   return queryClient;
 };
 
 describe("side panel", () => {
   test("a shell layout the server couldn't prefetch leaves the page rendered", async () => {
-    // The prefetch failed, so the snapshot hands the panel no shell layout: its read fetches
-    // through the browser link, which refuses on the server. Only the panel gives up (the client
-    // renders it), not the frame around the page.
     const { errors, html } = await renderBesidePage(new QueryClient(), false);
     assert.match(html, /<main>The page<\/main>/u);
     assert.equal(errors.length, 1);

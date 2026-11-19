@@ -86,14 +86,17 @@ const RenameInput = ({
   onCommit: (name: string) => void;
 }) => {
   const [name, setName] = useState(initial);
+
   const commit = () => {
     const trimmed = name.trim();
+
     if (trimmed === "" || trimmed === initial) {
       onCancel();
     } else {
       onCommit(trimmed);
     }
   };
+
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") {
       event.preventDefault();
@@ -103,6 +106,7 @@ const RenameInput = ({
       onCancel();
     }
   };
+
   return (
     <input
       autoFocus
@@ -117,7 +121,6 @@ const RenameInput = ({
   );
 };
 
-/** A view type's options as stored on a view parse (it can switch to it without asking). */
 const hasOptionsFor = (config: ViewConfig, viewType: ClientViewType) =>
   viewType.declaration.options.safeParse(config.options[viewType.type] ?? {}).success;
 
@@ -146,16 +149,17 @@ export const ViewSwitcher = ({
   const mayTurnOn = useMayCall(["plugins", "setEnabled"]);
   const [dialog, setDialog] = useState<NewViewTarget | null>(null);
   const offerUndo = useUndo();
-  // Pending until the object's views are read again, so the new view's tab is there to open.
   const create = useMutation(orpc.views.create.mutationOptions());
   const update = useMutation(orpc.views.update.mutationOptions());
   const saveForEveryone = useMutation(orpc.views.saveForEveryone.mutationOptions());
   const remove = useMutation(orpc.views.delete.mutationOptions());
-  // Shown in its new order until read again; queued, as racing whole lists commit in lock order.
   const reorder = useMutation(orpc.views.reorder.mutationOptions({ scope: { id: object.id } }));
+
   const shown =
     reorder.isPending && reorder.variables ? inOrder(views, reorder.variables.views) : views;
+
   const ids = shown.map((view) => view.id);
+
   const sendOrder = (order: readonly string[]) =>
     reorder.mutate(
       { object: object.id, views: [...order], workspace: slug },
@@ -163,26 +167,31 @@ export const ViewSwitcher = ({
     );
 
   const facts = whenFactsOf(object, attributes);
+
   const offIds = new Set(
     plugins.filter((plugin) => plugin.status.state === "disabled").map((plugin) => plugin.id),
   );
+
   const stateOf = (viewType: ClientViewType) =>
     contributionStateOf(
       { on: plugins.length > 0 && !offIds.has(viewType.pluginId), when: viewType.declaration.when },
       facts,
     );
+
   const lastView = views.length <= 1;
+
   const openCreated = ({ view }: { view: View }) => {
     onSelect(view.id);
     setRenamingId(view.id);
   };
 
-  /** A table at once (named, then renamed); a type that needs options through the dialog. */
   const newView = (viewType: ClientViewType) => {
     if (!viewType.declaration.options.safeParse({}).success) {
       setDialog({ kind: "create", viewType });
+
       return;
     }
+
     create.mutate(
       {
         name: viewType.type === TABLE_VIEW_TYPE ? "New view" : viewType.declaration.title,
@@ -197,12 +206,14 @@ export const ViewSwitcher = ({
   const changeTo = async (view: View, viewType: ClientViewType) => {
     if (!hasOptionsFor(config, viewType)) {
       setDialog({ kind: "change", view, viewType });
+
       return;
     }
-    // A switch remounts the view, which would drop a draft the view refused.
+
     if ((await flush()) === "failed") {
       return;
     }
+
     update.mutate(
       { object: object.id, type: viewType.type, view: view.id, workspace: slug },
       {
@@ -235,8 +246,10 @@ export const ViewSwitcher = ({
             view: view.id,
             workspace: slug,
           });
+
           offerUndo(`“${view.name}” deleted`, activityIds);
           const next = shown.find((candidate) => candidate.id !== view.id);
+
           if (next && view.id === active.id) {
             onSelect(next.id);
           }
@@ -247,11 +260,12 @@ export const ViewSwitcher = ({
     });
   };
 
-  // A rename or a change of type on its way shows as the view's, until the views are read again.
   const renaming = saveForEveryone.isPending ? saveForEveryone.variables : null;
   const retyping = update.isPending ? update.variables : null;
+
   const onItsWay = (view: View) => {
     const changingType = retyping?.view === view.id;
+
     return {
       changingType,
       name: (renaming?.view === view.id ? renaming.name : undefined) ?? view.name,
@@ -261,6 +275,7 @@ export const ViewSwitcher = ({
 
   const tab = (view: View, index: number) => {
     const isActive = view.id === active.id;
+
     if (renamingId === view.id) {
       return (
         <RenameInput
@@ -276,12 +291,16 @@ export const ViewSwitcher = ({
         />
       );
     }
+
     const { changingType, name, type } = onItsWay(view);
     const viewType = appRegistry.viewType(type);
+
     const others = appRegistry.viewTypes.filter(
       (candidate) => candidate.type !== type && stateOf(candidate) === "available",
     );
+
     const changed = view.mine.length > 0;
+
     return (
       <div
         className={cn(
@@ -417,7 +436,6 @@ export const ViewSwitcher = ({
               aria-label={`${object.labelPlural} views`}
               className="h-auto min-w-0 justify-start gap-0.5 overflow-x-auto p-0"
               onKeyDown={(event) => {
-                // Arrows move between tabs only: on a drag handle they move the view being dragged.
                 if (!(event.target instanceof Element && event.target.matches('[role="tab"]'))) {
                   event.preventBaseUIHandler();
                 }
@@ -451,6 +469,7 @@ export const ViewSwitcher = ({
             {appRegistry.viewTypes.map((viewType) => {
               const { declaration } = viewType;
               const state = stateOf(viewType);
+
               switch (state) {
                 case "plugin_off": {
                   return mayTurnOn ? (
@@ -464,6 +483,7 @@ export const ViewSwitcher = ({
                     </DropdownMenuItem>
                   ) : null;
                 }
+
                 case "not_applicable": {
                   return (
                     <Tooltip key={viewType.type}>
@@ -477,6 +497,7 @@ export const ViewSwitcher = ({
                     </Tooltip>
                   );
                 }
+
                 case "available": {
                   return (
                     <DropdownMenuItem key={viewType.type} onClick={() => newView(viewType)}>
@@ -485,6 +506,7 @@ export const ViewSwitcher = ({
                     </DropdownMenuItem>
                   );
                 }
+
                 default: {
                   return state satisfies never;
                 }

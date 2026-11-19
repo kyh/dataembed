@@ -28,6 +28,7 @@ export const authFetch = (
 ) => {
   const headers = new Headers(init.headers);
   headers.set("origin", APP_URL);
+
   return getAuth().handler(
     new Request(`${APP_URL}/api/auth${path}`, { ...init, headers, method: init.method ?? "GET" }),
   );
@@ -38,9 +39,11 @@ const jsonHeaders = (person: { headers: Headers }) => {
   headers.set("content-type", "application/json");
   headers.set("accept", "application/json");
   const cookie = person?.headers.get("cookie");
+
   if (cookie) {
     headers.set("cookie", cookie);
   }
+
   return headers;
 };
 
@@ -62,9 +65,11 @@ export const registerClient = (redirectUris: readonly string[] = [REDIRECT_URI])
 export const newClientId = async () => {
   const response = await registerClient();
   const body: unknown = await response.json();
+
   if (response.status >= 300) {
     throw new Error(`Registration failed: ${JSON.stringify(body)}`);
   }
+
   return clientSchema.parse(body).client_id;
 };
 
@@ -75,9 +80,11 @@ const redirectSchema = z.object({ redirect: z.literal(true), url: z.string() });
 export const nextUrl = async (response: Response) => {
   const body: unknown = await response.json();
   const parsed = redirectSchema.safeParse(body);
+
   if (!parsed.success) {
     throw new Error(`Expected a redirect, got ${response.status} ${JSON.stringify(body)}`);
   }
+
   return parsed.data.url;
 };
 
@@ -96,8 +103,9 @@ export const authorize = async (
     scope = EVERY_SCOPE,
     workspace,
   }: { clientId: string; prompt?: string; scope?: string; workspace?: string },
-): Promise<Authorization & { url: string }> => {
+) => {
   const verifier = randomBytes(32).toString("base64url");
+
   const params = new URLSearchParams({
     client_id: clientId,
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
@@ -108,15 +116,19 @@ export const authorize = async (
     scope,
     state: "test-state",
   });
+
   if (prompt !== undefined) {
     params.set("prompt", prompt);
   }
+
   if (workspace !== undefined) {
     params.set(WORKSPACE_PARAM, workspace);
   }
+
   const response = await authFetch(`/oauth2/authorize?${params}`, {
     headers: jsonHeaders(person),
   });
+
   return { clientId, url: await nextUrl(response), verifier };
 };
 
@@ -126,13 +138,14 @@ export const pickWorkspace = async (
   workspace: string,
 ) => {
   const link = authorizeWithWorkspace(queryOf(pickerUrl), workspace);
+
   const response = await authFetch(link.slice("/api/auth".length), {
     headers: jsonHeaders(person),
   });
+
   return await nextUrl(response);
 };
 
-/** The consent endpoint's body: without a scope, the provider grants everything the app asked for. */
 interface ConsentAnswer {
   accept: boolean;
   oauth_query: string;
@@ -148,9 +161,11 @@ export const giveConsent = (
     accept: consent.accept ?? true,
     oauth_query: consent.oauth_query ?? queryOf(consentUrl),
   };
+
   if (consent.scope !== undefined) {
     body.scope = consent.scope;
   }
+
   return authFetch("/oauth2/consent", {
     body: JSON.stringify(body),
     headers: jsonHeaders(person),
@@ -178,26 +193,32 @@ const ecPublicJwkSchema = z.object({
   y: z.string(),
 });
 
-export const dpopKey = (): DpopKey => {
+export const dpopKey: () => DpopKey = () => {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const { crv, kty, x, y } = ecPublicJwkSchema.parse(publicKey.export({ format: "jwk" }));
+
   return {
     proof: (method, url, accessToken) => {
       const header = { alg: "ES256", jwk: { crv, kty, x, y }, typ: "dpop+jwt" };
+
       const claims: JsonObject = {
         htm: method,
         htu: url,
         iat: Math.floor(Date.now() / 1000),
         jti: randomUUID(),
       };
+
       if (accessToken !== undefined) {
         claims.ath = createHash("sha256").update(accessToken).digest("base64url");
       }
+
       const input = `${base64url(header)}.${base64url(claims)}`;
+
       const signature = sign("sha256", Buffer.from(input), {
         dsaEncoding: "ieee-p1363",
         key: privateKey,
       });
+
       return `${input}.${signature.toString("base64url")}`;
     },
   };
@@ -211,13 +232,17 @@ export const exchangeCode = async (
   dpop?: DpopKey,
 ) => {
   const code = new URL(callbackUrl).searchParams.get("code");
+
   if (!code) {
     throw new Error(`No code in ${callbackUrl}`);
   }
+
   const headers = new Headers({ "content-type": "application/x-www-form-urlencoded" });
+
   if (dpop) {
     headers.set("dpop", dpop.proof("POST", TOKEN_URL));
   }
+
   const response = await authFetch("/oauth2/token", {
     body: new URLSearchParams({
       client_id: authorization.clientId,
@@ -230,10 +255,13 @@ export const exchangeCode = async (
     headers,
     method: "POST",
   });
+
   const body: unknown = await response.json();
+
   if (response.status !== 200) {
     throw new Error(`Token exchange failed: ${JSON.stringify(body)}`);
   }
+
   return tokensSchema.parse(body);
 };
 
@@ -252,14 +280,19 @@ export const connectApp = async (
     clientId: clientId ?? (await newClientId()),
     prompt,
   });
+
   let { url } = authorization;
+
   if (url.startsWith("/oauth/workspace")) {
     url = await pickWorkspace(person, url, await slugOf(organizationId));
   }
+
   if (!url.startsWith("/oauth/consent")) {
     throw new Error(`Expected the consent page, got ${url}`);
   }
+
   const callback = await nextUrl(await giveConsent(person, url, { scope }));
+
   return {
     clientId: authorization.clientId,
     ...(await exchangeCode(authorization, callback, dpop)),

@@ -1,5 +1,3 @@
-// Compile-time only: typecheck compiles this and nothing runs it. Each `@ts-expect-error` marks code
-// the compiler must refuse, so a line that compiles fails typecheck.
 import { lazy } from "react";
 import { z } from "zod";
 
@@ -45,10 +43,13 @@ const manifest = definePluginManifest({
 type Bindings = AppBindings<typeof manifest>;
 
 const Board = ({ options }: ViewTypeProps<typeof boardOptions>) => options?.groupBy ?? null;
+
 const FieldsPanel = ({ options }: PanelProps<"record.aside", { attributes: string[] }>) =>
   options.attributes.join(", ");
+
 const WrongBoard = ({ options }: { options: { groupBy: number } | null }) =>
   options?.groupBy ?? null;
+
 const form: ConnectionFormAppBinding = {
   ConnectionDetails: () => null,
   ConnectionForm: () => null,
@@ -67,8 +68,10 @@ export const complete = definePluginApp(manifest, {
 
 // @ts-expect-error -- the declared view type "board" has no binding
 export const missingViewType: Bindings = { connectionForms, panels };
+
 // @ts-expect-error -- the declared panel "fields" has no binding
 export const missingPanel: Bindings = { connectionForms, viewTypes };
+
 // @ts-expect-error -- the declared connection form "test" has no binding
 export const missingConnectionForm: Bindings = { panels, viewTypes };
 
@@ -139,6 +142,7 @@ export const server = definePluginServer(manifest, {
         const text: string = input.text;
         // @ts-expect-error -- its input has no count
         const count: number = input.count;
+
         return Promise.resolve({ data: `${text} ${count}`, kind: "result" });
       },
       icon: "list",
@@ -151,6 +155,7 @@ export const server = definePluginServer(manifest, {
       execute: ({ target }) => {
         // @ts-expect-error -- an object action has no records
         const recordIds: unknown = target.recordIds;
+
         return Promise.resolve({ data: String(recordIds), kind: "result" });
       },
       icon: "box",
@@ -162,6 +167,7 @@ export const server = definePluginServer(manifest, {
       description: "Reads its target.",
       execute: ({ target }) => {
         const first: string = target.recordIds[0];
+
         return Promise.resolve({ data: `${first} ${target.object.id}`, kind: "result" });
       },
       icon: "list",
@@ -174,6 +180,7 @@ export const server = definePluginServer(manifest, {
       execute: ({ target }) => {
         // @ts-expect-error -- a workspace action has no object
         const object: unknown = target.object;
+
         return Promise.resolve({ data: String(object), kind: "result" });
       },
       icon: "house",
@@ -186,6 +193,7 @@ export const server = definePluginServer(manifest, {
     const limit: number = ctx.settings.maxResults;
     // @ts-expect-error -- maxResults is a number
     const label: string = ctx.settings.maxResults;
+
     return Promise.resolve(`${label} ${limit}`);
   },
   samples: { sales },

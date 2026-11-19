@@ -1,5 +1,3 @@
-// Server messages, details and parameters never reach the message; only identifiers the workspace
-// already knows (column and constraint names) do.
 import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source-schema";
 import postgres from "postgres";
 
@@ -20,7 +18,6 @@ type ServerErrorRule = (error: postgres.PostgresError) => DataSourceError;
 
 interface ServerState {
   failure: ServerErrorRule;
-  /** The server can't take anyone's work right now (`isDatabaseUnavailable`). */
   unavailable?: true;
 }
 
@@ -46,36 +43,23 @@ const constraintViolation: ServerErrorRule = (error) =>
     error,
   );
 
-const invalidValue =
-  (message: string): ServerErrorRule =>
-  (error) =>
-    validationError(message, error.column_name ?? null, error);
+const invalidValue = (message: string) =>
+  ((error) => validationError(message, error.column_name ?? null, error)) satisfies ServerErrorRule;
 
-const refused =
-  (kind: ConnectionErrorKind): ServerErrorRule =>
-  (error) =>
-    connectionError(kind, undefined, error);
+const refused = (kind: ConnectionErrorKind) =>
+  ((error) => connectionError(kind, undefined, error)) satisfies ServerErrorRule;
 
-/** A session the server ended or wouldn't start, for no reason a person can act on. */
 const disconnected: ServerErrorRule = (error) =>
   connectionError("unreachable", CONNECTION_ERROR_MESSAGES.unknown, error);
 
-// "no pg_hba.conf entry … no encryption" is a TLS-mode problem, not bad credentials.
 const unauthorized: ServerErrorRule = (error) =>
   connectionError(/\b(?:SSL|encryption)\b/u.test(error.message) ? "tls" : "auth", undefined, error);
 
-// The server ends a session (FATAL) whose role may not connect to the database; a statement's
-// (ERROR) is about what that statement touched. A pooler's own ErrorResponse (PgBouncer relaying a
-// failed server login) carries the severity only in S (`severity_local`), not V.
 const denied: ServerErrorRule = (error) =>
   error.severity === "FATAL" || error.severity_local === "FATAL"
     ? connectionError("permission", undefined, error)
     : permissionError(error);
 
-/**
- * What each SQLSTATE is, the one place that says: a state by its five characters, else by its
- * class (the first two). One that is neither is a query the database rejected.
- */
 const SERVER_STATES: ReadonlyMap<string, ServerState> = new Map<string, ServerState>([
   ["08", { failure: disconnected, unavailable: true }],
   ["0A000", { failure: unsupportedChange }],
@@ -147,10 +131,12 @@ export const isConnectionState = (error: postgres.PostgresError) =>
 
 export const causesOf = (cause: unknown) => {
   const chain: Error[] = [];
+
   for (let current = cause; current instanceof Error && chain.length < 10;) {
     chain.push(current);
     current = current.cause === current ? undefined : current.cause;
   }
+
   return chain;
 };
 
@@ -165,16 +151,20 @@ export const toDataSourceError = (cause: unknown) => {
   if (cause instanceof DataSourceError) {
     return cause;
   }
+
   if (cause instanceof postgres.PostgresError) {
     return fromServerError(cause);
   }
+
   if (!(cause instanceof Error)) {
     return queryError();
   }
-  // postgres.js reports a client-side cancel (our deadline) as a generic 57014.
+
   if (hasErrorCode(cause) && cause.code === "57014") {
     return timeoutError(cause);
   }
+
   const kind = connectionFailureOf(cause);
+
   return kind === null ? queryError(undefined, cause) : connectionError(kind, undefined, cause);
 };

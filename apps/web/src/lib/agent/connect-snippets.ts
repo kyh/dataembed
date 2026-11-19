@@ -1,5 +1,3 @@
-// The new key's token right after it's created; otherwise a placeholder the person replaces.
-
 export const TOKEN_PLACEHOLDER = "de_your_api_key";
 
 const SERVER_NAME = "dataembed";

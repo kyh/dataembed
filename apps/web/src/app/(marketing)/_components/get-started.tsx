@@ -21,7 +21,6 @@ const DocsLink = () => (
 const firstDataOf = (sample: boolean) =>
   sample ? "connect your Postgres or start on the sample database" : "connect your Postgres";
 
-/** The closing call to action while sign-up is invite-only: the waitlist. */
 const WaitlistClosing = ({ firstData }: { firstData: string }) => (
   <>
     <Text tag="h2" variant="displaySM" className="font-medium tracking-tight text-balance">
@@ -39,7 +38,6 @@ const WaitlistClosing = ({ firstData }: { firstData: string }) => (
   </>
 );
 
-/** The closing call to action while sign-up is open. */
 const SignUpClosing = ({ firstData }: { firstData: string }) => (
   <>
     <Text tag="h2" variant="displaySM" className="font-medium tracking-tight text-balance">
@@ -62,6 +60,7 @@ const SignUpClosing = ({ firstData }: { firstData: string }) => (
 
 const Closing = () => {
   const firstData = firstDataOf(sampleAvailable());
+
   return SIGN_UP_GATE.kind === "invite-only" ? (
     <WaitlistClosing firstData={firstData} />
   ) : (
@@ -69,8 +68,6 @@ const Closing = () => {
   );
 };
 
-// As production runs: invite-only (every Vercel deployment) and no sample. Unseen, since an open
-// server says otherwise; it only keeps the column's height, so the section doesn't grow later.
 const CLOSING_SHELL = (
   <div className="invisible contents">
     <WaitlistClosing firstData={firstDataOf(false)} />

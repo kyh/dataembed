@@ -11,7 +11,6 @@ const SLUG = "acme-k3x9q0";
 const DEALS = { labelPlural: "Deals", slug: "deals" };
 const NOTHING_SET_UP: SetupFacts = { ownDatabase: false };
 
-/** The steps the panel shows a viewer with `role`, as it picks them. */
 const stepsOf = (role: MemberRole, facts = NOTHING_SET_UP) =>
   mayCall(SETUP_PROCEDURE, role) ? setupSteps(SLUG, facts) : memberSteps(SLUG, DEALS);
 
@@ -25,6 +24,7 @@ describe("get started steps", () => {
       "Connect your agent (MCP)",
       "Invite your team",
     ];
+
     assert.deepEqual(titles(stepsOf("owner")), setup);
     assert.deepEqual(titles(stepsOf("admin")), setup);
     assert.deepEqual(titles(stepsOf("member")), [

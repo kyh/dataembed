@@ -1,6 +1,3 @@
-// What an approval's row says, for every reader and the cron sweep: its one state, what the reader
-// may decide, and the answer only the credential that asked reads. `approvals.ts` decides and
-// replays. Free of the routers, so the cron imports it without them.
 import type { Access, Scope } from "@repo/contract/access";
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentToolAt, maskWriteOnly } from "@repo/contract/agent-catalog";
@@ -83,28 +80,40 @@ export type ApprovalState =
   | { decidedAt: Date; status: "rejected" }
   | { decidedAt: Date; run: StoredRun; status: "approved" };
 
-// The CHECKs on `pending_approval` guarantee these; a row breaking them is a bug, not a state.
 const decidedAtOf = (row: StoredApproval) => {
   if (row.decidedAt === null) {
     throw new Error(`Approval ${row.id} is ${row.status} but has no decided_at.`);
   }
+
   return row.decidedAt;
 };
 
-export const requesterOf = (row: StoredApproval): StoredRequester => {
+export const requesterOf = (row: StoredApproval) => {
   switch (row.requesterKind) {
     case "api_key": {
-      return { keyId: row.requesterId, kind: "api_key" };
+      return { keyId: row.requesterId, kind: "api_key" } satisfies StoredRequester;
     }
+
     case "agent": {
-      return { agentSessionId: row.agentSessionId, kind: "agent", userId: row.requesterId };
+      return {
+        agentSessionId: row.agentSessionId,
+        kind: "agent",
+        userId: row.requesterId,
+      } satisfies StoredRequester;
     }
+
     case "oauth": {
       if (row.requesterScope === null) {
         throw new Error(`Approval ${row.id} is an app's but has no requester_scope.`);
       }
-      return { consentId: row.requesterId, kind: "oauth", scope: row.requesterScope };
+
+      return {
+        consentId: row.requesterId,
+        kind: "oauth",
+        scope: row.requesterScope,
+      } satisfies StoredRequester;
     }
+
     default: {
       throw row.requesterKind satisfies never;
     }
@@ -112,57 +121,76 @@ export const requesterOf = (row: StoredApproval): StoredRequester => {
 };
 
 /** Whom an allowance for the asker would name; null once our agent's session is gone. */
-export const allowanceAgentOf = (requester: StoredRequester): AllowanceAgent | null => {
+export const allowanceAgentOf = (requester: StoredRequester) => {
   switch (requester.kind) {
     case "api_key": {
-      return { keyId: requester.keyId, kind: "api_key" };
+      return { keyId: requester.keyId, kind: "api_key" } satisfies AllowanceAgent | null;
     }
+
     case "agent": {
-      return requester.agentSessionId === null
-        ? null
-        : { agentSessionId: requester.agentSessionId, kind: "agent" };
+      return (
+        requester.agentSessionId === null
+          ? null
+          : { agentSessionId: requester.agentSessionId, kind: "agent" }
+      ) satisfies AllowanceAgent | null;
     }
+
     case "oauth": {
-      return { appId: requester.consentId, kind: "oauth" };
+      return { appId: requester.consentId, kind: "oauth" } satisfies AllowanceAgent | null;
     }
+
     default: {
       throw requester satisfies never;
     }
   }
 };
 
-const runOf = (row: StoredApproval, decidedAt: Date, now: Date): StoredRun => {
+const runOf = (row: StoredApproval, decidedAt: Date, now: Date) => {
   if (row.error !== null) {
-    return { error: row.error, state: "failed" };
+    return { error: row.error, state: "failed" } satisfies StoredRun;
   }
+
   if (row.result !== null) {
-    return { outcome: row.outcome, sealed: row.result, state: "succeeded" };
+    return { outcome: row.outcome, sealed: row.result, state: "succeeded" } satisfies StoredRun;
   }
-  return now.getTime() < decidedAt.getTime() + RUN_DEADLINE_MS
-    ? { state: "running" }
-    : { state: "unknown" };
+
+  return (
+    now.getTime() < decidedAt.getTime() + RUN_DEADLINE_MS
+      ? { state: "running" }
+      : { state: "unknown" }
+  ) satisfies StoredRun;
 };
 
-export const approvalStateAt = (row: StoredApproval, now: Date): ApprovalState => {
+export const approvalStateAt = (row: StoredApproval, now: Date) => {
   switch (row.status) {
     case "pending": {
-      return row.expiresAt <= now ? { status: "expired" } : { status: "pending" };
+      return (
+        row.expiresAt <= now ? { status: "expired" } : { status: "pending" }
+      ) satisfies ApprovalState;
     }
+
     case "rejected": {
-      return { decidedAt: decidedAtOf(row), status: "rejected" };
+      return { decidedAt: decidedAtOf(row), status: "rejected" } satisfies ApprovalState;
     }
+
     case "approved": {
       const decidedAt = decidedAtOf(row);
-      return { decidedAt, run: runOf(row, decidedAt, now), status: "approved" };
+
+      return {
+        decidedAt,
+        run: runOf(row, decidedAt, now),
+        status: "approved",
+      } satisfies ApprovalState;
     }
+
     default: {
       throw row.status satisfies never;
     }
   }
 };
 
-const conflict = (reason: string): Refusal => ({ code: "CONFLICT", reason });
-const forbidden = (reason: string): Refusal => ({ code: "FORBIDDEN", reason });
+const conflict = (reason: string) => ({ code: "CONFLICT", reason }) satisfies Refusal;
+const forbidden = (reason: string) => ({ code: "FORBIDDEN", reason }) satisfies Refusal;
 
 const DECIDED = {
   approved: "This change was already approved.",
@@ -171,7 +199,7 @@ const DECIDED = {
 } satisfies Record<Exclude<ApprovalStatus, "pending">, string>;
 
 /** Why an approval no longer waiting can't be decided: the same for a direct call and a lost race. */
-export const refusalOf = (state: Exclude<ApprovalState, { status: "pending" }>): Refusal =>
+export const refusalOf = (state: Exclude<ApprovalState, { status: "pending" }>) =>
   conflict(DECIDED[state.status]);
 
 export const SESSION_ENDED = "This agent session has ended.";
@@ -185,6 +213,7 @@ export type AskerGone = string | null;
 const storedInput = async (row: Pick<StoredApproval, "id" | "input" | "organizationId">) => {
   try {
     const text = await openSecret(row.input, approvalInputAad(row.organizationId, row.id));
+
     return jsonObjectSchema.safeParse(JSON.parse(text)).data ?? null;
   } catch {
     return null;
@@ -196,7 +225,7 @@ interface Held {
   tool: AgentToolInfo | undefined;
 }
 
-const heldIn = async (row: StoredApproval): Promise<Held> => ({
+const heldIn = async (row: StoredApproval) => ({
   input: await storedInput(row),
   tool: agentToolAt(row.procedure),
 });
@@ -206,16 +235,15 @@ const REJECT_ACCESS = procedureAccess("approvals", "reject");
 
 type Verdict<TOk extends object> = ({ ok: true } & TOk) | ({ ok: false } & Refusal);
 
-const deciderRefusal = (
-  reader: WorkspaceContext,
-  access: Access,
-  action: string,
-): Refusal | null => {
+const deciderRefusal = (reader: WorkspaceContext, access: Access, action: string) => {
   const people = accessRefusal(reader, access);
+
   if (people !== null) {
     return forbidden(people);
   }
+
   const admin = adminRefusal(reader, action);
+
   return admin === null ? null : forbidden(admin);
 };
 
@@ -224,34 +252,55 @@ const approvabilityOf = (
   row: StoredApproval,
   { input, tool }: Held,
   askerGone: AskerGone,
-): Verdict<{ input: JsonObject; tool: AgentToolInfo }> => {
+) => {
   const decider = deciderRefusal(reader, APPROVE_ACCESS, "approve changes agents ask for");
+
   if (decider !== null) {
-    return { ok: false, ...decider };
+    return { ok: false, ...decider } satisfies Verdict<{ input: JsonObject; tool: AgentToolInfo }>;
   }
+
   if (!tool) {
-    return { ok: false, ...conflict("Agents can no longer make this change, so it can't run.") };
+    return {
+      ok: false,
+      ...conflict("Agents can no longer make this change, so it can't run."),
+    } satisfies Verdict<{ input: JsonObject; tool: AgentToolInfo }>;
   }
+
   const access = accessRefusal(reader, tool.access);
+
   if (access !== null) {
-    return { ok: false, ...forbidden(`You can't approve this change. ${access}`) };
+    return {
+      ok: false,
+      ...forbidden(`You can't approve this change. ${access}`),
+    } satisfies Verdict<{ input: JsonObject; tool: AgentToolInfo }>;
   }
+
   if (input === null || hashApprovalInput(input) !== row.inputHash) {
     return {
       ok: false,
       ...conflict(
         "This approval's change can't be read back as it was asked for, so it can't run.",
       ),
-    };
+    } satisfies Verdict<{ input: JsonObject; tool: AgentToolInfo }>;
   }
+
   const requester = requesterOf(row);
+
   if (requester.kind === "agent" && requester.agentSessionId === null) {
-    return { ok: false, ...requesterRefusal(row, SESSION_ENDED) };
+    return { ok: false, ...requesterRefusal(row, SESSION_ENDED) } satisfies Verdict<{
+      input: JsonObject;
+      tool: AgentToolInfo;
+    }>;
   }
+
   if (askerGone !== null) {
-    return { ok: false, ...requesterRefusal(row, askerGone) };
+    return { ok: false, ...requesterRefusal(row, askerGone) } satisfies Verdict<{
+      input: JsonObject;
+      tool: AgentToolInfo;
+    }>;
   }
-  return { input, ok: true, tool };
+
+  return { input, ok: true, tool } satisfies Verdict<{ input: JsonObject; tool: AgentToolInfo }>;
 };
 
 /**
@@ -261,24 +310,26 @@ const approvabilityOf = (
 export const approvability = async (reader: WorkspaceContext, row: StoredApproval) =>
   approvabilityOf(reader, row, await heldIn(row), null);
 
-export const rejectability = (reader: WorkspaceContext): Verdict<object> => {
+export const rejectability = (reader: WorkspaceContext) => {
   const decider = deciderRefusal(reader, REJECT_ACCESS, "reject changes agents ask for");
-  return decider === null ? { ok: true } : { ok: false, ...decider };
+
+  return (decider === null ? { ok: true } : { ok: false, ...decider }) satisfies Verdict<object>;
 };
 
 type Decide = Extract<Approval, { status: "pending" }>["decide"];
 
-const verdictOf = (verdict: Verdict<object>): Decide["approve"] =>
-  verdict.ok ? { ok: true } : { ok: false, reason: verdict.reason };
+const verdictOf = (verdict: Verdict<object>) =>
+  (verdict.ok ? { ok: true } : { ok: false, reason: verdict.reason }) satisfies Decide["approve"];
 
-// For our agent, the session rather than its person: a job reading web pages must not read a key
-// minted in a thread.
+// WARNING: for our agent, the requester is the session, not its person: a job reading web pages must not read a key minted in a thread.
 const askedBy = ({ actor, agentSession }: WorkspaceContext, row: StoredApproval) => {
   const requester = requesterOf(row);
+
   switch (requester.kind) {
     case "api_key": {
       return actor.type === "api_key" && actor.id === requester.keyId;
     }
+
     case "agent": {
       return (
         actor.type === "agent" &&
@@ -287,9 +338,11 @@ const askedBy = ({ actor, agentSession }: WorkspaceContext, row: StoredApproval)
         agentSession?.id === requester.agentSessionId
       );
     }
+
     case "oauth": {
       return actor.type === "oauth" && actor.id === requester.consentId;
     }
+
     default: {
       throw requester satisfies never;
     }
@@ -300,17 +353,22 @@ const succeeded = async (
   reader: WorkspaceContext,
   row: StoredApproval,
   { outcome, sealed }: { outcome: string | null; sealed: JsonValue },
-): Promise<Extract<ApprovalRun, { state: "succeeded" }>> => {
+) => {
   if (!isText(sealed) || !askedBy(reader, row)) {
-    return { outcome, state: "succeeded" };
+    return { outcome, state: "succeeded" } satisfies Extract<ApprovalRun, { state: "succeeded" }>;
   }
+
   try {
     const result: JsonValue = JSON.parse(
       await openSecret(sealed, approvalResultAad(row.organizationId, row.id)),
     );
-    return { outcome, result, state: "succeeded" };
+
+    return { outcome, result, state: "succeeded" } satisfies Extract<
+      ApprovalRun,
+      { state: "succeeded" }
+    >;
   } catch {
-    return { outcome, state: "succeeded" };
+    return { outcome, state: "succeeded" } satisfies Extract<ApprovalRun, { state: "succeeded" }>;
   }
 };
 
@@ -318,6 +376,7 @@ const targetsIn = async (row: StoredApproval) => {
   if (row.targets === null) {
     return null;
   }
+
   try {
     return await openSecret(row.targets, approvalTargetsAad(row.organizationId, row.id));
   } catch {
@@ -352,10 +411,11 @@ export const approvalView = async (
   row: StoredApproval,
   now: Date,
   askerGone: AskerGone,
-): Promise<Approval> => {
+) => {
   const state = approvalStateAt(row, now);
   const held = await heldIn(row);
   const asked = await askedFields(row, held);
+
   switch (state.status) {
     case "pending": {
       return {
@@ -366,28 +426,37 @@ export const approvalView = async (
         },
         expiresAt: row.expiresAt.toISOString(),
         status: "pending",
-      };
+      } satisfies Approval;
     }
+
     case "expired": {
-      return { ...asked, expiresAt: row.expiresAt.toISOString(), status: "expired" };
+      return {
+        ...asked,
+        expiresAt: row.expiresAt.toISOString(),
+        status: "expired",
+      } satisfies Approval;
     }
+
     case "rejected": {
       return {
         ...asked,
         ...decidedFields({ at: state.decidedAt, byName: row.decidedByName }),
         status: "rejected",
-      };
+      } satisfies Approval;
     }
+
     case "approved": {
       const { run } = state;
+
       return {
         ...asked,
         ...decidedFields({ at: state.decidedAt, byName: row.decidedByName }),
         byAllowance: row.byAllowance,
         run: run.state === "succeeded" ? await succeeded(reader, row, run) : run,
         status: "approved",
-      };
+      } satisfies Approval;
     }
+
     default: {
       throw state satisfies never;
     }
@@ -400,24 +469,22 @@ export const approvedView = async (
   row: StoredApproval,
   decided: Decided,
   ran: Ran,
-): Promise<RanApproval> => ({
-  ...(await askedFields(row, await heldIn(row))),
-  ...decidedFields(decided),
-  byAllowance: false,
-  run: ran.state === "succeeded" ? await succeeded(reader, row, ran) : ran,
-  status: "approved",
-});
+) =>
+  ({
+    ...(await askedFields(row, await heldIn(row))),
+    ...decidedFields(decided),
+    byAllowance: false,
+    run: ran.state === "succeeded" ? await succeeded(reader, row, ran) : ran,
+    status: "approved",
+  }) satisfies RanApproval;
 
-export const rejectedView = async (
-  row: StoredApproval,
-  decided: Decided,
-): Promise<RejectedApproval> => ({
-  ...(await askedFields(row, await heldIn(row))),
-  ...decidedFields(decided),
-  status: "rejected",
-});
+export const rejectedView = async (row: StoredApproval, decided: Decided) =>
+  ({
+    ...(await askedFields(row, await heldIn(row))),
+    ...decidedFields(decided),
+    status: "rejected",
+  }) satisfies RejectedApproval;
 
-/** The SQL twin of `expiresAt <= now` in `approvalStateAt`. */
 const lapsed = (now: Date) => lte(pendingApproval.expiresAt, now);
 
 const stored = (status: StoredApprovalStatus) => eq(pendingApproval.status, status);
@@ -442,9 +509,11 @@ export const waitingFirst = (now: Date) => desc(waiting(now));
  */
 export const pruneApprovals = async (now: Date) => {
   const cutoff = new Date(now.getTime() - ACTIVITY_VALUES_KEPT_DAYS * 24 * 60 * 60 * 1000);
+
   const pruned = await db
     .delete(pendingApproval)
     .where(and(lt(pendingApproval.createdAt, cutoff), or(not(stored("pending")), lapsed(now))))
     .returning({ id: pendingApproval.id });
+
   return pruned.length;
 };

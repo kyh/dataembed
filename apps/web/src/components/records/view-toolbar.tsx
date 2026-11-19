@@ -85,6 +85,7 @@ export const ViewSaveChip = ({
         <JustMeChip onReset={onReset} onSaveForEveryone={onSaveForEveryone} pending={pending} />
       ) : null;
     }
+
     case "failed": {
       return (
         <NotSaved reason={status.reason}>
@@ -108,9 +109,11 @@ export const ViewSaveChip = ({
         </NotSaved>
       );
     }
+
     case "retrying": {
       return <NotSaved reason={null}>Saving…</NotSaved>;
     }
+
     default: {
       return status satisfies never;
     }
@@ -152,6 +155,7 @@ export const ViewToolbar = ({
   sorts,
 }: ViewToolbarProps) => {
   const { mine, pending, reset, saveForEveryone } = customization;
+
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-4 py-2">
       <SearchBox placeholder={searchPlaceholder} value={search} onChange={onSearch} />

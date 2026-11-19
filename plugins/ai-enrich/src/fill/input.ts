@@ -1,4 +1,3 @@
-/** What the fill actions take, shared by the actions and the fill form (client-safe). */
 import { z } from "zod";
 
 import { aiFillConfigSchema } from "@repo/contract/crm/attribute-schema";

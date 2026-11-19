@@ -6,10 +6,10 @@ import { adoptPrefetched } from "./hydrate-queries";
 
 const KEY = ["objects", "list"];
 
-/** What the server dehydrates: the prefetched query, settled or not. */
 const prefetched = async () => {
   const server = new QueryClient();
   await server.query({ queryFn: () => ({ objects: ["companies"] }), queryKey: KEY });
+
   return dehydrate(server);
 };
 
@@ -18,7 +18,6 @@ const cached = (client: QueryClient) => client.getQueryCache().find({ queryKey: 
 describe("adoptPrefetched", () => {
   test("drops a placeholder another component's render left, so the prefetch hydrates", async () => {
     const client = new QueryClient();
-    // A render built the query (as useQuery does) but never subscribed or fetched.
     client.getQueryCache().build(client, { queryKey: KEY });
     adoptPrefetched(client, await prefetched());
     assert.equal(cached(client), undefined);
@@ -37,7 +36,6 @@ describe("adoptPrefetched", () => {
     const client = new QueryClient();
     await client.query({ queryFn: () => ({ objects: [] }), queryKey: KEY });
     adoptPrefetched(client, await prefetched());
-    // HydrationBoundary decides whether the server's copy is newer; adoptPrefetched leaves it.
     assert.deepEqual(cached(client)?.state.data, { objects: [] });
   });
 
@@ -50,7 +48,6 @@ describe("adoptPrefetched", () => {
     const state = await prefetched();
     adoptPrefetched(client, state);
     assert.equal(cached(client), undefined);
-    // What HydrationBoundary then does with a query that isn't in the cache.
     hydrate(client, state);
     assert.deepEqual(cached(client)?.state.data, { objects: ["companies"] });
   });

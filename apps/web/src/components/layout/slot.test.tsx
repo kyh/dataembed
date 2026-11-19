@@ -1,4 +1,4 @@
-import { mount, settledUntil } from "@/testing/client-render";
+import { mount, settledUntil } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -54,20 +54,20 @@ const PLUGIN: WorkspacePluginDetail = {
   version: "everyone",
 };
 
-const homeOf = (contributions: LayoutContributionInfo[]): Layout => ({
-  contributions,
-  layers: { everyone: EMPTY, me: EMPTY },
-  object: null,
-  surface: "home",
-  ...resolveLayout({
+const homeOf = (contributions: LayoutContributionInfo[]) =>
+  ({
     contributions,
-    layers: { everyone: EMPTY.doc, me: EMPTY.doc },
-    parseOptions: keepOptions,
+    layers: { everyone: EMPTY, me: EMPTY },
+    object: null,
     surface: "home",
-  }),
-});
+    ...resolveLayout({
+      contributions,
+      layers: { everyone: EMPTY.doc, me: EMPTY.doc },
+      parseOptions: keepOptions,
+      surface: "home",
+    }),
+  }) satisfies Layout;
 
-/** The shell reads it before any page: whether the viewer may share a layout comes from it. */
 const MEMBER: WorkspaceSummary = {
   dataSourceCount: 0,
   objectCount: 0,
@@ -78,6 +78,7 @@ const MEMBER: WorkspaceSummary = {
 
 const Home = () => {
   const editor = useLayoutEditor(HOME, keepOptions);
+
   return (
     <LayoutEditorProvider editor={editor}>
       <Slot context={{}} slot="home.main" />
@@ -85,7 +86,6 @@ const Home = () => {
   );
 };
 
-/** The home page's main slot, with `layout` and the plugin as the server would answer them. */
 const mountHome = async (t: TestContext, layout: Layout) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   queryClient.setQueryData(orpc.layouts.get.queryKey({ input: { ...HOME, workspace } }), {
@@ -96,6 +96,7 @@ const mountHome = async (t: TestContext, layout: Layout) => {
     { plugin: PLUGIN },
   );
   queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), MEMBER);
+
   const page = await mount(
     <QueryClientProvider client={queryClient}>
       <WorkspaceSlug value={workspace}>
@@ -105,10 +106,12 @@ const mountHome = async (t: TestContext, layout: Layout) => {
       </WorkspaceSlug>
     </QueryClientProvider>,
   );
+
   t.after(async () => {
     await page.unmount();
     queryClient.clear();
   });
+
   return page.container;
 };
 
@@ -127,25 +130,25 @@ describe("a slot", () => {
   });
 });
 
-const resolved = (id: string, shown: boolean): ResolvedSection => ({
-  hiddenBy: shown ? null : "me",
-  icon: "list",
-  id,
-  options: {},
-  optionsFrom: "default",
-  pluginId: id.split("/")[0] ?? "",
-  setBy: "default",
-  shown,
-  state: "available",
-  title: id,
-});
+const resolved = (id: string, shown: boolean) =>
+  ({
+    hiddenBy: shown ? null : "me",
+    icon: "list",
+    id,
+    options: {},
+    optionsFrom: "default",
+    pluginId: id.split("/")[0] ?? "",
+    setBy: "default",
+    shown,
+    state: "available",
+    title: id,
+  }) satisfies ResolvedSection;
 
 const mainSectionsOf = ({ slots }: Layout) =>
   slots.find((slot) => slot.slot === "home.main")?.sections ?? [];
 
 describe("a slot in edit mode", () => {
   test("lays the record page's tabs out as a row of chips that move left and right", () => {
-    // Their menu moves them left and right, so a drag and the arrow keys do too.
     assert.equal(editLayoutOf("record.tabs").orientation, "horizontal");
     assert.doesNotMatch(editLayoutOf("record.tabs").className, /flex-col/u);
   });
@@ -162,13 +165,15 @@ describe("a slot in edit mode", () => {
         section(`test/${title}`, { order: index, slot: "home.main", title }),
       ),
     );
+
     const sections = mainSectionsOf(layout);
     const ids = sections.map(({ id }) => id);
     assert.equal(ids.length, 4);
-    // A drag always ends on another section.
+
     const drags = [...ids.keys()].flatMap((from) =>
-      [...ids.keys()].filter((to) => to !== from).map((to) => ({ from, to })),
+      [...ids.keys()].flatMap((to) => (to === from ? [] : [{ from, to }])),
     );
+
     for (const drag of drags) {
       const op = dragMoveOf(sections, drag);
       assert.ok(op, `${drag.from} to ${drag.to}`);
@@ -193,6 +198,7 @@ describe("the sections a layout shows", () => {
       },
       { occupant: null, sections: [resolved("core-record/activity", true)], slot: "record.tabs" },
     ];
+
     assert.deepEqual(shownSectionIds({ slots }), ["core-record/fields", "core-record/activity"]);
   });
 });
@@ -200,16 +206,20 @@ describe("the sections a layout shows", () => {
 describe("optionsEditorOf", () => {
   test("a workspace plugin's section takes no options; a bundled one's may", () => {
     const options = { properties: { limit: { type: "integer" } }, type: "object" };
+
     const workspaceSection = {
       ...contribution("ws-pipeline/board", "Board"),
       optionsSchema: options,
     };
+
     assert.equal(optionsEditorOf(workspaceSection), null);
+
     const bundled: LayoutContributionInfo = {
       ...workspaceSection,
       id: "test/one",
       plugin: { id: "test", name: "Test", origin: "bundled", tier: "core" },
     };
+
     assert.deepEqual(optionsEditorOf(bundled), { kind: "schema", schema: options });
     assert.equal(optionsEditorOf({ ...bundled, optionsSchema: null }), null);
     const gone = [bundled].find((candidate) => candidate.id === "test/gone");
@@ -221,6 +231,7 @@ describe("optionsEditorOf", () => {
       ...contribution("test/one", "One"),
       optionsSchema: { properties: {}, type: "object" },
     };
+
     assert.equal(optionsEditorOf(bundled), null);
   });
 });

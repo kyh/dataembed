@@ -30,6 +30,7 @@ export const NumberField = ({
   ...inputProps
 }: NumberFieldProps) => {
   const field = useFieldContext<number | null>();
+
   return (
     <BoundField
       label={label}

@@ -23,12 +23,11 @@ import {
   withMine,
 } from "./layers";
 
-/** An object with its keys in the order given: the linter sorts an object literal's. */
-const inOrder = (...entries: [string, JsonValue][]): JsonObject => Object.fromEntries(entries);
+const inOrder = (...entries: [string, JsonValue][]) => Object.fromEntries(entries);
 
 const parses = (fields: JsonObject) => layerFieldsSchema.safeParse(fields).success;
 
-const columnsMany = (count: number): JsonObject =>
+const columnsMany = (count: number) =>
   Object.fromEntries(
     Array.from({ length: count }, (_, index) => [`column:${index}`, { value: 1 }]),
   );
@@ -36,11 +35,11 @@ const columnsMany = (count: number): JsonObject =>
 const SORT_NAME = [{ attributeId: "name", direction: "asc" }];
 const SORT_STAGE = [{ attributeId: "stage", direction: "desc" }];
 
-/** Everyone sorts by name with tall rows; I sort by stage over it. */
-const layers = (): Layers => ({
-  everyone: { rowHeight: { value: "tall" }, sorts: { value: SORT_NAME } },
-  me: { sorts: { base: SORT_NAME, value: SORT_STAGE } },
-});
+const layers = () =>
+  ({
+    everyone: { rowHeight: { value: "tall" }, sorts: { value: SORT_NAME } },
+    me: { sorts: { base: SORT_NAME, value: SORT_STAGE } },
+  }) satisfies Layers;
 
 describe("resolveFields", () => {
   test("Just-me values win over Everyone's, and only they are mine", () => {
@@ -52,10 +51,12 @@ describe("resolveFields", () => {
 
   test("a deliberate Everyone change wins over a click made before it", () => {
     const sorts = [...SORT_STAGE, ...SORT_NAME];
+
     const edited: Layers = {
       ...layers(),
       everyone: withEveryone(layers().everyone, { set: { sorts } }),
     };
+
     assert.deepEqual(liveMine(edited), {});
     assert.deepEqual(resolveFields(edited), { fields: { rowHeight: "tall", sorts }, mine: [] });
   });
@@ -72,6 +73,7 @@ describe("resolveFields", () => {
       everyone: { columnOrder: { value: inOrder(["a", 1], ["b", 2]) } },
       me: { columnOrder: { base: inOrder(["b", 2], ["a", 1]), value: { a: 2 } } },
     };
+
     assert.deepEqual(resolveFields(reordered).mine, ["columnOrder"]);
   });
 });
@@ -174,6 +176,7 @@ describe("changedEntries", () => {
 
 describe("deltas and undo", () => {
   const before: LayerFields = { rowHeight: { value: "tall" }, sorts: { value: SORT_NAME } };
+
   const after = withEveryone(before, {
     reset: ["rowHeight"],
     set: { sorts: SORT_STAGE, type: "kanban/board" },

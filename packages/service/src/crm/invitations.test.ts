@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -12,8 +11,8 @@ import { invitation, STORED_INVITATION_STATUSES } from "@repo/db/drizzle-schema-
 
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import {
   assertOpen,
   AWAITING_ANSWER,
@@ -31,6 +30,7 @@ const FUTURE = new Date(NOW.getTime() + DAY_MS);
 
 const storedOf = async (id: string) => {
   const row = await db.query.invitation.findFirst({ where: { id } });
+
   return row?.status;
 };
 
@@ -39,6 +39,7 @@ const matching = async (ids: readonly string[], which: SQL | undefined) => {
     .select({ id: invitation.id })
     .from(invitation)
     .where(and(inArray(invitation.id, [...ids]), which));
+
   return found.map(({ id }) => id).toSorted();
 };
 
@@ -105,6 +106,7 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
       role: "member",
       status: values.status,
     });
+
     return id;
   };
 
@@ -117,12 +119,15 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
         })),
       ),
     );
+
     const ids = rows.map(({ id }) => id);
+
     const idsShown = (...shown: string[]) =>
       rows
         .filter((row) => shown.includes(row.shown))
         .map(({ id }) => id)
         .toSorted();
+
     assert.deepEqual(await matching(ids, openAt(NOW)), idsShown("open"));
     assert.deepEqual(await matching(ids, AWAITING_ANSWER), idsShown("open", "expired"));
   });
@@ -131,10 +136,13 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
     const answered = await Promise.all(
       ANSWERED.map(([status]) => insert({ expiresAt: FUTURE, status })),
     );
+
     const lapsed = await insert({ expiresAt: PAST, status: "pending" });
+
     const closed = await db.transaction((tx) =>
       closeInvitations(tx, { ids: [...answered, lapsed] }, "revoked"),
     );
+
     assert.deepEqual(closed, [lapsed]);
     assert.deepEqual(
       await Promise.all(answered.map(storedOf)),
@@ -152,9 +160,11 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
     const email = `${randomUUID()}@example.com`;
     const mine = await insert({ email: email.toUpperCase(), expiresAt: FUTURE, status: "pending" });
     const theirs = await insert({ email, expiresAt: FUTURE, status: "pending" }, elsewhere);
+
     const closed = await db.transaction((tx) =>
       closeInvitations(tx, { email, organizationId: workspace.organizationId }, "declined"),
     );
+
     assert.deepEqual(closed, [mine]);
     assert.equal(await storedOf(mine), "rejected");
     assert.equal(await storedOf(theirs), "pending");
@@ -162,7 +172,6 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
 
   test("the table refuses a word better-auth doesn't write", async () => {
     const id = await insert({ expiresAt: FUTURE, status: "pending" });
-    // Raw, since the typed column refuses the word at compile time.
     await assert.rejects(
       db.execute(sql`update invitation set status = 'expired' where id = ${id}`),
       (error: Error) =>

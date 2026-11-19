@@ -16,16 +16,18 @@ export const siteCard: PageCard = {
 };
 
 /** Under `/og/`, which the proxy skips. */
-export const prosePageCard = (page: { url: string; data: { title: string } }): PageCard => ({
-  alt: `${page.data.title} — ${siteConfig.name}`,
-  url: `/og/pages${page.url}/image.png`,
-});
+export const prosePageCard = (page: { url: string; data: { title: string } }) =>
+  ({
+    alt: `${page.data.title} — ${siteConfig.name}`,
+    url: `/og/pages${page.url}/image.png`,
+  }) satisfies PageCard;
 
 /** The trailing `image.png` keeps the docs index (no slugs) a valid catch-all. */
-export const docPageCard = (page: { slugs: string[]; data: { title: string } }): PageCard => ({
-  alt: `${page.data.title} — ${siteConfig.name} docs`,
-  url: `/og/docs/${[...page.slugs, "image.png"].join("/")}`,
-});
+export const docPageCard = (page: { slugs: string[]; data: { title: string } }) =>
+  ({
+    alt: `${page.data.title} — ${siteConfig.name} docs`,
+    url: `/og/docs/${[...page.slugs, "image.png"].join("/")}`,
+  }) satisfies PageCard;
 
 interface PageMetadataInput {
   /** Route path, e.g. `/docs/api`; also the canonical and og:url. */
@@ -48,7 +50,7 @@ export const pageMetadata = ({
   type = "website",
   card = siteCard,
   modifiedTime,
-}: PageMetadataInput): Metadata => {
+}: PageMetadataInput) => {
   const base = {
     description,
     images: [{ ...card, ...OG_IMAGE_SIZE }],
@@ -57,6 +59,7 @@ export const pageMetadata = ({
     title,
     url: path,
   };
+
   return {
     alternates: { canonical: path },
     description,
@@ -66,7 +69,7 @@ export const pageMetadata = ({
         : { ...base, type: "website" },
     title,
     twitter: { card: "summary_large_image", creator: siteConfig.twitter },
-  };
+  } satisfies Metadata;
 };
 
 /**
@@ -78,7 +81,7 @@ export const titleFromRead = async <T>(
   read: () => Promise<T>,
   title: (data: T) => string,
   fallback: string,
-): Promise<Metadata> => {
+) => {
   try {
     return { title: title(await read()) };
   } catch {

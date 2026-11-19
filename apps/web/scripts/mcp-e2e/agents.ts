@@ -1,4 +1,3 @@
-// Records every tool called, so the run can prove it called every tool there is.
 import assert from "node:assert/strict";
 
 import type { DpopSession, OAuthClientProvider } from "@modelcontextprotocol/client";
@@ -47,7 +46,7 @@ export const connectAgent = async (
   label: string,
   credential: { bearer: string } | { provider: OAuthClientProvider },
   era: Era = "modern",
-): Promise<Agent> => {
+) => {
   const transport = new StreamableHTTPClientTransport(mcpUrl(origin), {
     authProvider:
       "bearer" in credential
@@ -55,27 +54,34 @@ export const connectAgent = async (
         : credential.provider,
     fetch: e2eFetch,
   });
+
   const client = new Client(
     { name: `dataembed-e2e (${label})`, version: "1.0.0" },
     era === "modern" ? { versionNegotiation: { mode: "auto" } } : {},
   );
+
   await client.connect(transport);
   assert.equal(client.getProtocolEra(), era, `${label} connects in the ${era} era`);
   let listed: Set<string> | null = null;
+
   const toolNames = async () => {
     const { tools } = await client.listTools();
     listed = new Set(tools.map((tool) => tool.name));
+
     return [...listed].toSorted();
   };
+
   return {
     call: async (name, args = {}) => {
       const known = listed ?? new Set(await toolNames());
       const result = await client.callTool({ arguments: args, name });
       const parsed = textContentSchema.parse(result);
       const text = parsed.content.map((part) => part.text).join("\n");
+
       if (known.has(name)) {
         calledTools.add(name);
       }
+
       return {
         approval: pendingApprovalData.safeParse(result.structuredContent).data?.approval.id ?? null,
         isError: parsed.isError === true,
@@ -86,42 +92,38 @@ export const connectAgent = async (
     close: () => client.close(),
     label,
     toolNames,
-  };
+  } satisfies Agent;
 };
 
-export const callOk = async (
-  agent: Agent,
-  name: string,
-  args: JsonObject = {},
-): Promise<JsonValue> => {
+export const callOk = async (agent: Agent, name: string, args: JsonObject = {}) => {
   const outcome = await agent.call(name, args);
   assert.equal(outcome.isError, false, `${agent.label} ${name} failed: ${outcome.text}`);
+
   return outcome.json;
 };
 
-export const callFails = async (
-  agent: Agent,
-  name: string,
-  args: JsonObject,
-  pattern: RegExp,
-): Promise<string> => {
+export const callFails = async (agent: Agent, name: string, args: JsonObject, pattern: RegExp) => {
   const outcome = await agent.call(name, args);
   assert.equal(outcome.isError, true, `${agent.label} ${name} should have failed: ${outcome.text}`);
   assert.match(outcome.text, pattern, `${agent.label} ${name}`);
+
   return outcome.text;
 };
 
 /** A 2025-era `initialize`'s status (401 once revoked); with `dpop`, a fresh proof of its key. */
 export const mcpStatus = async (origin: string, token: string, dpop?: DpopSession) => {
   const url = mcpUrl(origin);
+
   const headers = new Headers({
     accept: "application/json, text/event-stream",
     authorization: `${dpop ? "DPoP" : "Bearer"} ${token}`,
     "content-type": "application/json",
   });
+
   if (dpop) {
     headers.set("dpop", await dpop.buildProof({ accessToken: token, htm: "POST", htu: url }));
   }
+
   const response = await e2eFetch(url, {
     body: JSON.stringify({
       id: 1,
@@ -136,7 +138,9 @@ export const mcpStatus = async (origin: string, token: string, dpop?: DpopSessio
     headers,
     method: "POST",
   });
+
   await response.body?.cancel();
+
   return response.status;
 };
 
@@ -148,6 +152,8 @@ export const v1 = async (origin: string, bearer: string, procedure: string, inpu
     headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
     method: "POST",
   });
+
   const body = jsonValueSchema.parse(await response.json());
+
   return { body, error: v1ErrorSchema.safeParse(body).data ?? null, status: response.status };
 };

@@ -3,7 +3,6 @@ import { eq } from "@repo/db";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
 import type { DbExecutor } from "./db-executor";
-import type { AttributeRow } from "./dto";
 
 type NewAttributeRow = Omit<typeof attribute.$inferInsert, "labelKey">;
 
@@ -20,10 +19,11 @@ export const objectNameColumns = (labelPlural: string) => ({
 export const insertAttributeRows = async (
   executor: DbExecutor,
   rows: readonly NewAttributeRow[],
-): Promise<AttributeRow[]> => {
+) => {
   if (rows.length === 0) {
     return [];
   }
+
   return await executor
     .insert(attribute)
     .values(rows.map((row) => ({ ...row, ...attributeLabelColumns(row.label) })))
@@ -35,17 +35,21 @@ export const insertObjectRow = async (executor: DbExecutor, row: NewObjectRow) =
     .insert(crmObject)
     .values({ ...row, ...objectNameColumns(row.labelPlural) })
     .returning();
+
   if (!inserted) {
     throw new Error("Inserting the object returned no row.");
   }
+
   return inserted;
 };
 
 export const nextPositionOf = (rows: readonly { position: number }[]) => {
   let last = -1;
+
   for (const row of rows) {
     last = Math.max(last, row.position);
   }
+
   return last + 1;
 };
 
@@ -54,6 +58,7 @@ export const objectNamesOf = async (executor: DbExecutor, organizationId: string
     .select({ nameKey: crmObject.nameKey, position: crmObject.position, slug: crmObject.slug })
     .from(crmObject)
     .where(eq(crmObject.organizationId, organizationId));
+
   return {
     nameKeys: new Set(rows.map((row) => row.nameKey)),
     nextPosition: nextPositionOf(rows),

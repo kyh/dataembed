@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -20,7 +19,7 @@ import {
   createTestWorkspace,
   insertTestKey,
   testKeyPrincipal,
-} from "../testing/workspace-fixture";
+} from "../testing/workspace.fixture";
 import { getObject } from "./objects";
 
 const FIXTURE = (S: string) => `
@@ -68,6 +67,7 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
 
   const truth = async (sql: string) => {
     const rows = await fixture.customer.unsafe(sql);
+
     return rows.map((row) => z.record(z.string(), z.string().nullable()).parse({ ...row }));
   };
 
@@ -77,6 +77,7 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
     slugOf = (column) => {
       const found = deals.attributes.find((attribute) => attribute.columnName === column);
       assert.ok(found, column);
+
       return found.slug;
     };
   });
@@ -97,10 +98,12 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
       object: "deals",
       workspace: fixture.owner.slug,
     });
+
     const expected = await truth(
       `SELECT stage::text AS s, count(*)::text AS n, sum(amount)::text AS total
        FROM ${fixture.S}.deals WHERE title ILIKE 'Deal%' GROUP BY stage ORDER BY stage`,
     );
+
     assert.deepEqual(
       result.groups,
       expected.map((row) => ({ keys: [row.s], values: [Number(row.n), Number(row.total)] })),
@@ -124,6 +127,7 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
       type: "table",
       workspace: fixture.owner.slug,
     });
+
     const result = await owner().records.aggregate({
       groupBy: [{ attributeId: slugOf("closed_on"), bucket: "quarter" }],
       object: "deals",
@@ -132,10 +136,12 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
       viewId: view.id,
       workspace: fixture.owner.slug,
     });
+
     const expected = await truth(
       `SELECT date_trunc('quarter', closed_on)::date::text AS q, count(*)::text AS n
        FROM ${fixture.S}.deals WHERE stage = 'won' GROUP BY 1 ORDER BY 1 DESC`,
     );
+
     assert.deepEqual(
       result.groups,
       expected.map((row) => ({ keys: [row.q], values: [Number(row.n)] })),
@@ -148,6 +154,7 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
       object: "deals",
       workspace: fixture.owner.slug,
     });
+
     assert.deepEqual(
       result.groups.map((group) => group.keys[0]),
       [1, 2, null],
@@ -176,6 +183,7 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
     await asKey(token).records.aggregate({ object: "deals", workspace: fixture.owner.slug });
     const tool = findAgentTool("records_aggregate");
     assert.ok(tool);
+
     const outcome = await callAgentTool(
       testKeyPrincipal(fixture.owner, "read"),
       tool,
@@ -190,6 +198,7 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
       },
       "https://crm.example.com",
     );
+
     assert.ok(outcome.kind === "ran", outcome.text);
     const presented = groupsSchema.parse(JSON.parse(outcome.text));
     const [first] = presented.groups;
@@ -208,6 +217,7 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
 
   test("another workspace's object isn't found", async () => {
     const elsewhere = await createTestWorkspace("Elsewhere");
+
     try {
       await assert.rejects(
         sessionClientFor(elsewhere.userId).records.aggregate({

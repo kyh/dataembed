@@ -1,14 +1,8 @@
-// Applying runs the change in the source, then syncs it, so each column becomes a field and a new
-// table an object; those then take the types, settings and names asked for, all or none. Logged as
-// `schema_changed` once per change that ran, which nothing undoes. The SQL's commit is the point of
-// no return: a failure after it is `schemaRan`, the change stands, and a sync starts.
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import { ACCESS_MODE_LABELS, canChangeSchema } from "@repo/contract/data-source/data-source-schema";
 import type {
   NewColumn,
-  SchemaChangeResult,
   SchemaChangeInput,
-  SchemaPreview,
   SchemaTarget,
 } from "@repo/contract/schema/schema-op-schema";
 import { NEW_TABLE_COLUMNS } from "@repo/contract/schema/schema-op-schema";
@@ -47,14 +41,12 @@ interface PlannedColumn {
   config: AttributeConfig;
   ddl: DdlColumn;
   definition: RegisteredFieldType;
-  /** The field's name when one was asked for; else the sync's, from the column's name. */
   label: string | null;
   name: string;
 }
 
 interface PlanBase {
   columns: PlannedColumn[];
-  /** Why its source won't run it: a preview shows this beside the SQL, and an apply is refused. */
   refusal: string | null;
   source: DataSourceRow;
   statements: SqlQuery[];
@@ -68,9 +60,11 @@ type Plan =
 
 const offeredFieldType = (type: string) => {
   const definition = registeredFieldType(type);
+
   if (!definition?.offered) {
     throw badRequest(`"${type}" isn't a field type a column can be added as.`);
   }
+
   return definition;
 };
 
@@ -79,24 +73,30 @@ const referenceColumn = async (
   source: DataSourceRow,
   name: string,
   targetRef: string,
-): Promise<DdlColumn> => {
+) => {
   const schema = await loadObjectSchema(db, workspace.organizationId, targetRef);
   const target = schema.object;
+
   if (target.dataSourceId !== source.id) {
     throw badRequest(
       `${target.labelPlural} is in another data source: a reference points at an object of its own data source.`,
     );
   }
+
   const [keyColumn, ...more] = target.primaryKey ?? [];
+
   if (keyColumn === undefined || more.length > 0) {
     throw badRequest(
       `${target.labelPlural} needs a key of one column for a reference to point at it.`,
     );
   }
+
   const key = schema.attributes.find((row) => row.columnName === keyColumn);
+
   if (!key || key.isArray || !isKeySourceType(key.sourceType)) {
     throw badRequest(`A reference can't point at ${target.labelPlural}'s key (${keyColumn}).`);
   }
+
   return {
     kind: "reference",
     name,
@@ -106,7 +106,7 @@ const referenceColumn = async (
       schema: target.sourceSchema,
       table: target.sourceTable,
     },
-  };
+  } satisfies DdlColumn;
 };
 
 const ddlColumnOf = async (
@@ -115,37 +115,45 @@ const ddlColumnOf = async (
   column: NewColumn,
   definition: RegisteredFieldType,
   config: AttributeConfig,
-): Promise<DdlColumn> => {
+) => {
   const { reference } = column.config;
+
   if (definition.type === "record_reference") {
     if (!reference) {
       throw badRequest("A reference needs config.reference.targetObject: the object it points at.");
     }
+
     return await referenceColumn(workspace, source, column.name, reference.targetObject);
   }
+
   if (reference) {
     throw badRequest(`Only a reference takes config.reference, not a ${definition.label} field.`);
   }
+
   if (definition.type === "select") {
     const [first, ...rest] = (config.options ?? []).map((option) => option.value);
+
     if (first === undefined) {
       throw badRequest("A select needs at least one option: its column only takes those.");
     }
-    return { kind: "choice", name: column.name, values: [first, ...rest] };
+
+    return { kind: "choice", name: column.name, values: [first, ...rest] } satisfies DdlColumn;
   }
-  return { kind: "plain", name: column.name, type: definition.ddlColumn };
+
+  return { kind: "plain", name: column.name, type: definition.ddlColumn } satisfies DdlColumn;
 };
 
 const planColumn = async (
   workspace: WorkspaceContext,
   source: DataSourceRow,
   column: NewColumn,
-): Promise<PlannedColumn> => {
+) => {
   const definition = offeredFieldType(column.type);
   const { reference: _reference, ...settings } = column.config;
-  // A reference's config is the link the sync reads off its foreign key (`finishColumn`).
+
   const config =
     definition.type === "record_reference" ? {} : parseAttributeConfig(definition, settings);
+
   return {
     config,
     ddl: await ddlColumnOf(workspace, source, column, definition, config),
@@ -164,44 +172,50 @@ const planColumns = async (
   const names = new Set(taken.names);
   const labels = new Set(taken.labels);
   const planned: PlannedColumn[] = [];
+
   for (const column of columns) {
     if (names.has(column.name)) {
       throw conflict(`${taken.objectLabel} would have two columns named ${column.name}.`);
     }
+
     names.add(column.name);
     const one = await planColumn(workspace, source, column);
     const label = one.label ?? humanize(one.name);
+
     if (labels.has(nameKey(label))) {
       throw fieldLabelTaken(taken.objectLabel, label);
     }
+
     labels.add(nameKey(label));
     planned.push(one);
   }
+
   return planned;
 };
 
 const accessRefusal = (source: DataSourceRow) =>
   `${source.name} doesn't allow schema changes: an admin sets its access to "${ACCESS_MODE_LABELS.schema_write}" in Settings → Data sources.`;
 
-/**
- * A table that is gone, or a relation that is no table, is no plan at all. The source's access is
- * the plan's refusal: a preview still shows its SQL.
- */
 const addColumnsRefusal = (object: ObjectRow, source: DataSourceRow) => {
   const refusal = columnsRefusalOf(object, source);
+
   switch (refusal) {
     case null: {
       return null;
     }
+
     case "schema_access": {
       return accessRefusal(source);
     }
+
     case "not_a_table": {
       throw badRequest(`${object.labelPlural} is a view, not a table: it can't take a column.`);
     }
+
     case "table_missing": {
       throw tableChanged(tableGoneMessage(object));
     }
+
     default: {
       throw refusal satisfies never;
     }
@@ -212,23 +226,29 @@ const planAddColumns = async (
   workspace: WorkspaceContext,
   ref: string,
   columns: readonly NewColumn[],
-): Promise<Plan> => {
+) => {
   const {
     attributes,
     dataSource: source,
     object,
   } = await loadObjectSchema(db, workspace.organizationId, ref);
+
   const refusal = addColumnsRefusal(object, source);
+
   const planned = await planColumns(workspace, source, columns, {
     labels: new Set(attributes.map((row) => row.labelKey)),
     names: new Set(attributes.map((row) => row.columnName)),
     objectLabel: object.labelPlural,
   });
+
   const [first, ...rest] = planned.map((column) => column.ddl);
+
   if (first === undefined) {
     throw badRequest("Name at least one column to add.");
   }
+
   const table = { schema: object.sourceSchema, table: object.sourceTable };
+
   return {
     columns: planned,
     kind: "addColumns",
@@ -238,7 +258,7 @@ const planAddColumns = async (
     statements: addColumnsStatements(table, [first, ...rest]),
     summary: `Added ${planned.map((column) => column.name).join(", ")} to ${table.schema}.${table.table}`,
     table,
-  };
+  } satisfies Plan;
 };
 
 const syncedObject = (workspace: WorkspaceContext, plan: Pick<PlanBase, "source" | "table">) =>
@@ -255,32 +275,40 @@ const planCreateTable = async (
   workspace: WorkspaceContext,
   target: Extract<SchemaTarget, { kind: "newTable" }>,
   columns: readonly NewColumn[],
-): Promise<Plan> => {
+) => {
   const source = await requireDataSourceRef(db, workspace.organizationId, target.dataSource);
+
   if (!source.schemas.includes(target.schema)) {
     throw badRequest(
       `${source.name} shows the schemas ${source.schemas.join(", ")}: create the table in one of them.`,
     );
   }
+
   const table = { schema: target.schema, table: target.table };
   const existing = await syncedObject(workspace, { source, table });
+
   if (existing) {
     throw conflict(`${table.schema}.${table.table} is already ${existing.labelPlural}.`);
   }
+
   const label = target.label === undefined ? null : storableLabel(target.label, "An object's name");
+
   if (label !== null) {
     const named = await db.query.crmObject.findFirst({
       where: { nameKey: nameKey(label), organizationId: workspace.organizationId },
     });
+
     if (named) {
       throw objectNameTaken(label);
     }
   }
+
   const planned = await planColumns(workspace, source, columns, {
     labels: new Set(NEW_TABLE_COLUMNS.map((name) => nameKey(humanize(name)))),
     names: new Set(NEW_TABLE_COLUMNS),
     objectLabel: label ?? humanize(table.table),
   });
+
   return {
     columns: planned,
     kind: "createTable",
@@ -293,7 +321,7 @@ const planCreateTable = async (
     ),
     summary: `Created the table ${table.schema}.${table.table}`,
     table,
-  };
+  } satisfies Plan;
 };
 
 const planChange = (workspace: WorkspaceContext, { columns, target }: SchemaChangeInput) =>
@@ -304,8 +332,9 @@ const planChange = (workspace: WorkspaceContext, { columns, target }: SchemaChan
 export const previewSchemaChange = async (
   workspace: WorkspaceContext,
   input: SchemaChangeInput,
-): Promise<SchemaPreview> => {
+) => {
   const plan = await planChange(workspace, input);
+
   return {
     refusal: plan.refusal,
     statements: plan.statements.map((query) => query.text),
@@ -336,7 +365,6 @@ const logSchemaChange = (workspace: WorkspaceContext, plan: Plan, objectId: stri
     `the schema change "${plan.summary}"`,
   );
 
-/** A reference keeps what the sync linked: its foreign key is the reference. */
 const finishColumn = async (
   executor: DbExecutor,
   workspace: WorkspaceContext,
@@ -345,6 +373,7 @@ const finishColumn = async (
 ) => {
   const label = column.label ?? row.label;
   const reference = column.ddl.kind === "reference";
+
   const [updated] = await executor
     .update(attribute)
     .set({
@@ -354,6 +383,7 @@ const finishColumn = async (
     })
     .where(and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)))
     .returning();
+
   return updated ?? row;
 };
 
@@ -368,43 +398,51 @@ const nameObject = async (
     .set({ ...objectNameColumns(label), labelSingular: singularNoun(label) })
     .where(and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)))
     .returning();
+
   await executor
     .update(view)
     .set({ name: `All ${label.toLowerCase()}` })
     .where(and(eq(view.organizationId, workspace.organizationId), eq(view.objectId, object.id)));
+
   return named ?? object;
 };
 
-/** All or none: a planned column the sync made no field of fails the whole setup. */
 const finish = (workspace: WorkspaceContext, plan: Plan, object: ObjectRow) =>
-  db.transaction(async (tx): Promise<SchemaChangeResult> => {
+  db.transaction(async (tx) => {
     const named =
       plan.kind === "createTable" && plan.label !== null
         ? await nameObject(tx, workspace, object, plan.label)
         : object;
+
     const synced = await loadAttributeRows(tx, workspace.organizationId, named.id);
     const rows = new Map(synced.map((row) => [row.columnName, row]));
     const projected = toCrmObject(named, plan.source);
     const attributes = [];
+
     for (const column of plan.columns) {
       const row = rows.get(column.name);
+
       if (!row) {
         throw new Error(`The sync made no field of ${column.name}.`);
       }
+
       attributes.push(toAttribute(await finishColumn(tx, workspace, row, column), projected));
     }
+
     return { attributes, object: projected };
   });
 
-/** Logged whatever happens, on the object it made or changed. */
-const setUp = async (workspace: WorkspaceContext, plan: Plan): Promise<SchemaChangeResult> => {
+const setUp = async (workspace: WorkspaceContext, plan: Plan) => {
   let object: ObjectRow | undefined;
+
   try {
     await syncRecorded(plan.source);
     object = await syncedObject(workspace, plan);
+
     if (!object) {
       throw new Error(`The sync made no object of ${plan.table.schema}.${plan.table.table}.`);
     }
+
     return await finish(workspace, plan, object);
   } finally {
     const changed = plan.kind === "addColumns" ? plan.object.id : null;
@@ -415,14 +453,15 @@ const setUp = async (workspace: WorkspaceContext, plan: Plan): Promise<SchemaCha
 const notSetUp = (plan: Plan, cause: unknown) => {
   console.error(`[schema] "${plan.summary}" ran, but setting it up failed`, cause);
   const source = plan.source.name;
+
   const unset =
     plan.kind === "addColumns"
       ? `its fields weren't set up: they show once a sync of ${source} finds them (one has started), named and typed from their columns`
       : `its object wasn't set up: it shows once a sync of ${source} finds it (one has started), its fields named and typed from their columns`;
+
   return schemaRan(`${plan.summary}, but ${unset}. Don't make this change again.`, cause);
 };
 
-/** Never throws: the caller is on its way out with the refusal, which a failed claim must not replace. */
 const syncAfterFailedSetUp = async (plan: Plan) => {
   try {
     await syncAfterResponse(plan.source);
@@ -431,20 +470,20 @@ const syncAfterFailedSetUp = async (plan: Plan) => {
   }
 };
 
-export const applySchemaChange = async (
-  workspace: WorkspaceContext,
-  input: SchemaChangeInput,
-): Promise<SchemaChangeResult> => {
+export const applySchemaChange = async (workspace: WorkspaceContext, input: SchemaChangeInput) => {
   const plan = await planChange(workspace, input);
+
   if (plan.refusal !== null) {
     throw forbidden(plan.refusal);
   }
+
   try {
     const handle = await openSource(plan.source);
     await handle.applySchema(plan.statements);
   } catch (error) {
     throw postgresErrorOf(error, DUPLICATES) === null ? error : alreadyThere(plan);
   }
+
   try {
     return await setUp(workspace, plan);
   } catch (error) {

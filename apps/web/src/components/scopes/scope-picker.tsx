@@ -35,6 +35,7 @@ export const ScopePicker = ({
     >
       {offered.map((info) => {
         const id = `scope-${info.id}`;
+
         return (
           <div key={info.id} className="flex items-start gap-2.5">
             <RadioGroupItem

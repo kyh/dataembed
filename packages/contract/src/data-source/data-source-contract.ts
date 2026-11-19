@@ -16,7 +16,6 @@ import {
   updateDataSourceInput,
 } from "./data-source-schema";
 
-// An object's plugin actions are offered by the writes its source allows (`writeAccess`).
 const SOURCE_READS = [
   "dataSources",
   ...SCHEMA_READS,
@@ -72,7 +71,6 @@ export const dataSourceContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
-        // Its objects' records' activity goes with them.
         invalidates: [...SOURCE_READS, "activity"],
         irreversible: true,
         kind: "write",
@@ -136,7 +134,6 @@ export const dataSourceContract = {
       }),
       access({
         callers: "agents",
-        // The outcome is recorded on the source: its health and when it was checked.
         invalidates: ["dataSources"],
         kind: "write",
         openWorld: true,

@@ -1,13 +1,3 @@
-/**
- * Every agent tool, by keys of each scope and an app connected over OAuth (write, read, then a
- * DPoP-bound admin sign-in), in both protocol eras. Fails when any tool went uncalled. Use
- * `pnpm -F web dev`, not `pnpm dev:web`: turbo passes a task only the environment it declares.
- *
- *   DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true SAMPLE_DATABASE_URL=… pnpm -F web dev
- *   pnpm -F web mcp:e2e
- *
- * Sign-ups come from an address of its own (`mcp-e2e/client-address.ts`): sign-up is rate-limited.
- */
 import assert from "node:assert/strict";
 
 import { ORPCError } from "@orpc/client";
@@ -42,8 +32,9 @@ const makeKey = async (
   scope: Scope,
   workspace: string,
   era: Era = "modern",
-): Promise<KeyAgent> => {
+) => {
   const made = keyTokenOf.parse(await api(creator).apiKeys.create({ name, scope, workspace }));
+
   return {
     agent: await connectAgent(origin, name, { bearer: made.token }, era),
     id: made.apiKey.id,
@@ -54,11 +45,14 @@ const makeKey = async (
 };
 
 const login = await e2eFetch(`${origin}/auth/login`);
+
 assert.equal(login.status, 200, `No dev server answers at ${origin} (MCP_E2E_ORIGIN).`);
 
 await createScratchDatabase();
+
 const browser = await chromium.launch();
 const keys: KeyAgent[] = [];
+
 try {
   step("Sign up an owner, an admin, a member and one more, give them the sample, build the team");
   const owner = await signUp(origin, emailOf("owner"), "Olive Owner");
@@ -70,9 +64,11 @@ try {
   await api(owner).workspace.rename({ name: workspace.name, workspace: workspace.slug });
   await giveSample(owner, workspace.slug);
   await join(owner, admin, workspace.slug, "admin");
+
   for (const person of [member, spare]) {
     await join(owner, person, workspace.slug);
   }
+
   const { workspace: second } = await api(owner).workspace.create({
     name: `E2E ${run} (second)`,
   });
@@ -87,6 +83,7 @@ try {
   );
   const adminKey = await makeKey(admin, "admin", "K_admin", "admin", workspace.slug);
   const issuerKey = await makeKey(owner, "owner", "K_issuer", "admin", workspace.slug);
+
   const defaultKey = await makeKey(
     owner,
     "owner",
@@ -95,6 +92,7 @@ try {
     workspace.slug,
     "legacy",
   );
+
   const readKey = await makeKey(owner, "owner", "K_read", "read", workspace.slug);
   keys.push(adminKey, issuerKey, defaultKey, readKey);
 
@@ -122,6 +120,7 @@ try {
     spare,
     workspace,
   };
+
   step("MCP: each key lists the tools the registry gives it");
   await checkToolLists(keys);
 

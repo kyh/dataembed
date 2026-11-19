@@ -9,7 +9,6 @@ import { previewLayout, titleIn } from "./layout-preview";
 const OBJECTS = "core-home/objects";
 const ACTIVITY = "core-home/activity";
 
-/** Home with two sections; everyone hid nothing, the viewer hid Activity. */
 const LAYOUT: Layout = {
   contributions: [
     section(OBJECTS, { order: 10, slot: "home.main", title: "Objects" }),

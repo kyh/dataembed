@@ -60,6 +60,7 @@ export const SelectOptionBadgeList = ({
 }: SelectOptionBadgeListProps) => {
   const optionByValue = getOptionIndex(options);
   const labels = values.map((value) => optionByValue.get(value)?.label ?? value);
+
   const { hiddenCount, visibleLabels } = getBadgeOverflow({
     containerWidth: width,
     labels,
@@ -69,6 +70,7 @@ export const SelectOptionBadgeList = ({
   if (values.length === 0) {
     return null;
   }
+
   return (
     <div className="flex flex-wrap items-center gap-1 overflow-hidden">
       {visibleLabels.map((label, index) => (

@@ -38,9 +38,11 @@ describe("renderLlmsTxt", () => {
     assert.ok(body.includes(`[/openapi.json](${ORIGIN}/openapi.json)`));
     assert.ok(body.includes(`- [API](${ORIGIN}/docs/api): The JSON API.`));
     assert.match(body, /- \[How it works\]\(https:\/\/crm\.example\.com\/docs\/how-it-works\)$/mu);
+
     for (const path of ["/about", "/contact", "/privacy", "/terms"]) {
       assert.ok(body.includes(`(${ORIGIN}${path})`), path);
     }
+
     assert.ok(body.includes(`- [Privacy Policy](${ORIGIN}/privacy): `));
     assert.ok(body.includes(`- [Terms of Use](${ORIGIN}/terms): `));
   });

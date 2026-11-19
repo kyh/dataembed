@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { objectSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
@@ -9,8 +8,9 @@ import { fetchQuery, fetchRead, HydrateClient, orpc } from "@/orpc/server";
 
 export const generateMetadata = async ({
   params,
-}: PageProps<"/[workspace]/settings/objects/[slug]">): Promise<Metadata> => {
+}: PageProps<"/[workspace]/settings/objects/[slug]">) => {
   const { slug, workspace } = await params;
+
   return titleFromRead(
     () => fetchQuery(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
     ({ object }) => `${object.labelPlural} settings`,
@@ -21,9 +21,11 @@ export const generateMetadata = async ({
 const Page = async ({ params }: PageProps<"/[workspace]/settings/objects/[slug]">) => {
   const { slug, workspace } = await params;
   await requireMember(workspace, objectSettingsHref(workspace, slug));
+
   const schema = await fetchRead(
     orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
   );
+
   if (schema.kind === "unavailable") {
     return (
       <FailureState
@@ -33,6 +35,7 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/objects/[slug]"
       />
     );
   }
+
   return (
     <HydrateClient>
       <ObjectSettings slug={slug} />

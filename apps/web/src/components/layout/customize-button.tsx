@@ -25,11 +25,14 @@ export const CustomizeButton = ({ label = "Customize" }: { label?: string }) => 
     if (wasEditing.current && !inEditMode) {
       button.current?.focus();
     }
+
     wasEditing.current = inEditMode;
   }, [inEditMode]);
+
   if (!mayCustomize) {
     return null;
   }
+
   return (
     <Button
       ref={button}

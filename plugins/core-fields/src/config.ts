@@ -1,7 +1,5 @@
-// A type without a normalizer here takes no config: anything given is dropped.
 import { z } from "zod";
 
-import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import { attributeConfigSchema } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_CURRENCY, DEFAULT_RATING_MAX } from "@repo/contract/crm/select-options";
 
@@ -13,23 +11,25 @@ export const distinctValues = (options: readonly { value: string }[]) =>
 
 export const optionsConfig = attributeConfigSchema
   .refine((config) => distinctValues(config.options ?? []), DISTINCT_OPTIONS)
-  .transform((config): AttributeConfig => ({ options: config.options ?? [] }));
+  .transform((config) => ({ options: config.options ?? [] }));
 
-export const currencyConfig = attributeConfigSchema.transform((config): AttributeConfig => ({
+export const currencyConfig = attributeConfigSchema.transform((config) => ({
   currency: config.currency ?? DEFAULT_CURRENCY,
 }));
 
-export const ratingConfig = attributeConfigSchema.transform((config): AttributeConfig => ({
+export const ratingConfig = attributeConfigSchema.transform((config) => ({
   max: config.max ?? DEFAULT_RATING_MAX,
 }));
 
-export const referenceConfig = attributeConfigSchema.transform((config, ctx): AttributeConfig => {
+export const referenceConfig = attributeConfigSchema.transform((config, ctx) => {
   if (!config.reference) {
     ctx.addIssue({
       code: "custom",
       message: "A reference needs a target object (config.reference.targetObjectId).",
     });
+
     return z.NEVER;
   }
+
   return { reference: config.reference };
 });

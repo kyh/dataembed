@@ -15,7 +15,6 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { invalidateReads } from "@/orpc/query-client";
 
-/** How often the jobs are read again while one is at work. */
 const POLL_MS = 5000;
 
 const progressText = ({ progress }: Job) =>
@@ -28,21 +27,27 @@ const statusText = (job: Job) => {
     case "running": {
       return progressText(job);
     }
+
     case "stopping": {
       return "Stopping";
     }
+
     case "done": {
       return "Done";
     }
+
     case "cancelled": {
       return "Cancelled";
     }
+
     case "outOfBudget": {
       return "Out of budget";
     }
+
     case "failed": {
       return "Failed";
     }
+
     default: {
       throw job satisfies never;
     }
@@ -53,13 +58,14 @@ const OutcomeIcon = ({ jobs }: { jobs: readonly Job[] }) => {
   if (jobs.some((job) => job.status === "failed" || job.status === "outOfBudget")) {
     return <CircleAlertIcon className="text-destructive" />;
   }
+
   if (jobs.every((job) => job.status === "cancelled")) {
     return <BanIcon className="text-muted-foreground" />;
   }
+
   return <CheckIcon />;
 };
 
-/** Indeterminate until the job knows its total. */
 const ProgressBar = ({ job: { progress, title } }: { job: Job }) => (
   <Progress
     aria-label={title}
@@ -71,6 +77,7 @@ const ProgressBar = ({ job: { progress, title } }: { job: Job }) => (
 const JobRow = ({ job, onDismiss }: { job: Job; onDismiss: () => void }) => {
   const workspace = useWorkspaceSlug();
   const cancel = useMutation(orpc.jobs.cancel.mutationOptions());
+
   return (
     <li className="flex flex-col gap-1.5 py-2">
       <div className="flex items-center justify-between gap-2">
@@ -97,12 +104,13 @@ const JobRow = ({ job, onDismiss }: { job: Job; onDismiss: () => void }) => {
   );
 };
 
-const addAll = (set: ReadonlySet<string>, ids: readonly string[]): ReadonlySet<string> =>
-  new Set([...set, ...ids]);
+const addAll = (set: ReadonlySet<string>, ids: readonly string[]) =>
+  new Set([...set, ...ids]) satisfies ReadonlySet<string>;
 
-/** A running job's done count, by its id. */
-const runningProgress = (jobs: readonly Job[]): ReadonlyMap<string, number> =>
-  new Map(jobs.flatMap((job) => (job.status === "running" ? [[job.id, job.progress.done]] : [])));
+const runningProgress = (jobs: readonly Job[]) =>
+  new Map(
+    jobs.flatMap((job) => (job.status === "running" ? [[job.id, job.progress.done]] : [])),
+  ) satisfies ReadonlyMap<string, number>;
 
 /**
  * The jobs at work on an object, for its records page: a count that opens to each one's progress
@@ -114,14 +122,17 @@ const runningProgress = (jobs: readonly Job[]): ReadonlyMap<string, number> =>
 export const ActiveJobs = ({ object }: { object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
+
   const { data } = useQuery({
     ...orpc.jobs.list.queryOptions({ input: { object: object.id, workspace } }),
     refetchInterval: (query) => (query.state.data?.jobs.some(isJobActive) ? POLL_MS : false),
   });
+
   const jobs = data?.jobs ?? [];
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const newlyActive = jobs.filter((job) => isJobActive(job) && !seen.has(job.id));
+
   if (newlyActive.length > 0) {
     setSeen(
       addAll(
@@ -130,6 +141,7 @@ export const ActiveJobs = ({ object }: { object: CrmObject }) => {
       ),
     );
   }
+
   const watched = jobs.filter((job) => isJobActive(job) || seen.has(job.id));
   const shown = watched.filter((job) => !dismissed.has(job.id));
   const lastRunning = useRef<ReadonlyMap<string, number>>(new Map());
@@ -138,10 +150,10 @@ export const ActiveJobs = ({ object }: { object: CrmObject }) => {
     const before = lastRunning.current;
     const running = runningProgress(data?.jobs ?? []);
     lastRunning.current = running;
+
     if ([...before.keys()].some((id) => !running.has(id))) {
       void invalidateReads(queryClient, ["records"]);
     } else if ([...running].some(([id, done]) => before.has(id) && before.get(id) !== done)) {
-      // Charts read an object's aggregates by its slug, the grid and records by its id.
       for (const key of [object.id, object.slug]) {
         void queryClient.invalidateQueries({
           queryKey: orpc.records.key({ input: { object: key } }),
@@ -151,14 +163,18 @@ export const ActiveJobs = ({ object }: { object: CrmObject }) => {
   }, [data, lastRunning, object.id, object.slug, queryClient]);
 
   const [first] = shown;
+
   if (!first) {
     return null;
   }
+
   const atWork = shown.some(isJobActive);
+
   const summary =
     shown.length === 1
       ? `${first.title} · ${statusText(first)}`
       : `${formatCount(shown.length)} jobs${atWork ? "" : " ended"}`;
+
   return (
     <Popover>
       <PopoverTrigger

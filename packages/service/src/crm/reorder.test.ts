@@ -36,7 +36,6 @@ describe("planReorder", () => {
 
   test("a row named twice is the list's mistake; an unknown or missing one, a changed list", () => {
     assert.throws(() => planReorder(rows, ["a", "Alpha", "c"], listing), namedTwice);
-    // Whatever the list's length: a short one isn't a changed list when it names a row twice.
     assert.throws(() => planReorder(rows, ["a", "a"], listing), namedTwice);
     assert.throws(
       () => planReorder(rows, ["a", "b", "c", "d"], listing),

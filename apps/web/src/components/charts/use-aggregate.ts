@@ -28,15 +28,17 @@ export type Aggregate = ReadState<AggregateAnswer>;
  * Reads `records.aggregate` as the viewer. An input that doesn't parse (a stored view's) is
  * unavailable, saying why; a read that fails offers Try again.
  */
-export const useAggregate = (query: AggregateRecordsQuery): Aggregate => {
+export const useAggregate = (query: AggregateRecordsQuery) => {
   const workspace = useWorkspaceSlug();
   const parsed = aggregateRecordsInput.safeParse(query);
   const input = parsed.success ? parsed.data : null;
+
   const result = readStateOf(
     useQuery(
       orpc.records.aggregate.queryOptions({ input: input ? { ...input, workspace } : skipToken }),
     ),
   );
+
   const schema = readStateOf(
     useQuery(
       orpc.objects.get.queryOptions({
@@ -44,11 +46,13 @@ export const useAggregate = (query: AggregateRecordsQuery): Aggregate => {
       }),
     ),
   );
+
   if (!parsed.success) {
     return unreadable(z.prettifyError(parsed.error));
   }
+
   return joinReads(result, schema, (answer, { attributes }) => ({
     data: { attributes, input: parsed.data, result: answer },
     kind: "ready",
-  }));
+  })) satisfies Aggregate;
 };

@@ -8,8 +8,9 @@ import { arrayMove } from "@repo/ui/components/sortable";
 export const inOrder = <Item extends { id: string }>(
   items: readonly Item[],
   ids: readonly string[],
-): Item[] => {
+) => {
   const rank = new Map(ids.map((id, index) => [id, index]));
+
   return items.toSorted((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
 };
 

@@ -1,5 +1,4 @@
-// First: TanStack Query polls only in a browser, which it decides when it loads.
-import "@/testing/browser";
+import "@/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -12,20 +11,22 @@ import { createQueryClient, TABLE_SYNC_POLL_MS } from "./query-client";
 
 const workspace = "acme-abc123";
 
-/** A read with someone showing it; `reads` counts its fetches. */
 const shown = <TAnswer>(
   queryClient: ReturnType<typeof createQueryClient>,
   queryKey: readonly unknown[],
   answer: (read: number) => TAnswer,
 ) => {
   const counter = { reads: 0 };
+
   const observer = new QueryObserver(queryClient, {
     queryFn: () => {
       counter.reads += 1;
+
       return answer(counter.reads);
     },
     queryKey,
   });
+
   return { counter, stop: observer.subscribe(() => null) };
 };
 
@@ -33,22 +34,25 @@ describe("a table sync under way", () => {
   test("the objects are read again while they say so, and what a sync changes once it lands", async (context) => {
     context.mock.timers.enable({ apis: ["setInterval"] });
     const queryClient = createQueryClient();
+
     const list = shown(
       queryClient,
       orpc.objects.list.queryKey({ input: { workspace } }),
       (read) => ({ objects: [], syncing: read < 3 }),
     );
+
     const fields = shown(
       queryClient,
       orpc.objects.get.queryKey({ input: { object: "deals", workspace } }),
       () => ({}),
     );
+
     const rows = shown(
       queryClient,
       orpc.records.list.queryKey({ input: { object: "deals", workspace } }),
       () => ({}),
     );
-    // In a browser the cache holds timers of its own: without this the process never ends.
+
     context.after(() => {
       list.stop();
       fields.stop();
@@ -75,21 +79,25 @@ describe("a table sync under way", () => {
   test("a source that says it syncs is followed too, and two reads following one sync land once", async (context) => {
     context.mock.timers.enable({ apis: ["setInterval"] });
     const queryClient = createQueryClient();
+
     const source = shown(
       queryClient,
       orpc.dataSources.get.queryKey({ input: { dataSource: "s1", workspace } }),
       (read) => ({ dataSource: { health: { state: read < 2 ? "syncing" : "ok" } } }),
     );
+
     const list = shown(
       queryClient,
       orpc.objects.list.queryKey({ input: { workspace } }),
       (read) => ({ objects: [], syncing: read < 2 }),
     );
+
     const fields = shown(
       queryClient,
       orpc.objects.get.queryKey({ input: { object: "deals", workspace } }),
       () => ({}),
     );
+
     context.after(() => {
       source.stop();
       list.stop();
@@ -106,22 +114,25 @@ describe("a table sync under way", () => {
   test("a sync that starts as another lands is followed to its own landing", async (context) => {
     context.mock.timers.enable({ apis: ["setInterval"] });
     const queryClient = createQueryClient();
-    // The list's sync lands at its second read; the source says another runs until its fourth.
+
     const list = shown(
       queryClient,
       orpc.objects.list.queryKey({ input: { workspace } }),
       (read) => ({ objects: [], syncing: read < 2 }),
     );
+
     const source = shown(
       queryClient,
       orpc.dataSources.get.queryKey({ input: { dataSource: "s1", workspace } }),
       (read) => ({ dataSource: { health: { state: read < 4 ? "syncing" : "ok" } } }),
     );
+
     const fields = shown(
       queryClient,
       orpc.objects.get.queryKey({ input: { object: "deals", workspace } }),
       () => ({}),
     );
+
     context.after(() => {
       list.stop();
       source.stop();
@@ -148,6 +159,7 @@ describe("a table sync under way", () => {
     context.mock.timers.enable({ apis: ["setInterval"] });
     const queryClient = createQueryClient();
     queryClient.setDefaultOptions({ queries: { retry: false } });
+
     const list = shown(
       queryClient,
       orpc.objects.list.queryKey({ input: { workspace } }),
@@ -155,9 +167,11 @@ describe("a table sync under way", () => {
         if (read > 1) {
           throw new Error("down");
         }
+
         return { objects: [], syncing: true };
       },
     );
+
     context.after(() => {
       list.stop();
       queryClient.clear();

@@ -28,6 +28,7 @@ export const SelectField = <Value extends string>({
   triggerClassName,
 }: SelectFieldProps<Value>) => {
   const field = useFieldContext<Value | null>();
+
   return (
     <BoundField
       label={label}

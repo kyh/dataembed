@@ -27,6 +27,7 @@ const options = z.object({
   nested: z.object({ inner: attributeRef() }).optional(),
   sortBy: attributeRef().optional(),
 });
+
 const fields = attributeRefFields(options);
 const slugOf = (id: string) => attributes.find((attribute) => attribute.id === id)?.slug;
 const jsonSchema = jsonObjectSchema.parse(z.toJSONSchema(options, { io: "input" }));
@@ -38,6 +39,7 @@ describe("attributeRef", () => {
       ["groupBy", { many: false, types: ["select"] }],
       ["sortBy", { many: false, types: [] }],
     ]);
+
     assert.deepEqual(fields, expected);
     assert.deepEqual(attributeRefFieldsOfJsonSchema(jsonSchema), expected);
     assert.deepEqual(attributeRefFieldsOfJsonSchema({}), new Map());
@@ -48,10 +50,12 @@ describe("attributeRef", () => {
       owner: attributeRef().nullable(),
       watchers: z.array(attributeRef({ types: ["user"] })).nullable(),
     });
+
     const expected = new Map([
       ["owner", { many: false, types: [] }],
       ["watchers", { many: true, types: ["user"] }],
     ]);
+
     assert.deepEqual(attributeRefFields(nullable), expected);
     assert.deepEqual(
       attributeRefFieldsOfJsonSchema(
@@ -83,14 +87,15 @@ describe("resolveAttributeRefs", () => {
   });
 
   test("a label names no field, so a rename can't point a ref at another field", () => {
-    // "Status" was renamed Phase, and another field took the label: `status` is still the first.
     const renamed = [
       { id: "a-phase", label: "Phase", slug: "status", type: "select" },
       { id: "a-status", label: "Status", slug: "status_2", type: "select" },
     ];
+
     assert.equal(findRef(renamed, "status")?.id, "a-phase");
     assert.equal(findRef(renamed, "status_2")?.id, "a-status");
     assert.equal(findRef(renamed, "a-status")?.id, "a-status");
+
     for (const label of ["Status", "Phase", "STATUS", "phase"]) {
       assert.equal(findRef(renamed, label), null, label);
     }
@@ -124,11 +129,11 @@ describe("resolveAttributeRefs", () => {
 
 describe("sanitizeAttributeRefs", () => {
   test("drops references to attributes that are gone or retyped, filtering lists", () => {
-    // Stage became a text field; Priority is gone.
     const remaining = [
       { id: "a-stage", label: "Stage", slug: "stage", type: "text" },
       { id: "a-notes", label: "Notes", slug: "notes", type: "long_text" },
     ];
+
     assert.deepEqual(
       sanitizeAttributeRefs(
         { fields: ["a-stage", "a-gone", "a-notes"], groupBy: "a-stage", limit: 3 },

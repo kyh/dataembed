@@ -6,10 +6,7 @@ import { WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths"
 
 const withMDX = createMDX();
 
-/**
- * On every response. No page may be framed (clickjacking: the app has one-click writes and
- * deletes); `frame-ancestors` is the only CSP directive, so Next's inline scripts keep working.
- */
+// WARNING: no page may be framed (one-click writes and deletes); keep frame-ancestors the only CSP directive so Next's inline scripts run.
 const SECURITY_HEADERS = [
   { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -18,13 +15,10 @@ const SECURITY_HEADERS = [
 ];
 
 const config: NextConfig = {
-  // Else `next dev` writes its own `apps/web/AGENTS.md`; the guidance is the root's.
   agentRules: false,
   cacheComponents: true,
   headers: () => Promise.resolve([{ headers: SECURITY_HEADERS, source: "/:path*" }]),
   partialPrefetching: true,
-  // A workspace's settings open on their first section, General: answered before anything
-  // renders (the destination gates itself).
   redirects: () =>
     Promise.resolve([
       {

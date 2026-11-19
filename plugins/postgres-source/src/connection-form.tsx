@@ -108,11 +108,11 @@ const ConnectionFields = withForm({
   defaultValues: EMPTY_CONNECTION,
   props: {
     disabled: false,
-    /** Editing a source whose credentials are stored: blank keeps them, on the same endpoint. */
     secretsSet: false,
   },
   render: ({ disabled, form, secretsSet }) => {
     const textProps = { autoComplete: "off", disabled, spellCheck: false };
+
     return (
       <FieldGroup className="gap-4">
         <form.AppField name="name">
@@ -229,7 +229,6 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
   const { orpc, slug } = useHost();
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
 
-  // The form says what failed itself, under its fields: a failed connection as a test says it.
   const inForm = {
     meta: { errorToast: false },
     onError: (error: Error) => {
@@ -239,56 +238,71 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
       );
     },
   } as const;
+
   const tested = (result: TestConnectionResult) => setOutcome({ kind: "tested", result });
-  // On settling, once the save's reads are refreshed: whoever opens the source reads it current.
+
   const savedAs = (created: boolean) => (answer: { dataSource: DataSource } | undefined) => {
     if (answer) {
       onSaved({ created, dataSource: answer.dataSource });
     }
   };
+
   const test = useMutation(orpc.dataSources.test.mutationOptions({ ...inForm, onSuccess: tested }));
+
   const testConnection = useMutation(
     orpc.dataSources.testConnection.mutationOptions({ ...inForm, onSuccess: tested }),
   );
+
   const create = useMutation(
     orpc.dataSources.create.mutationOptions({ ...inForm, onSettled: savedAs(true) }),
   );
+
   const update = useMutation(
     orpc.dataSources.update.mutationOptions({ ...inForm, onSettled: savedAs(false) }),
   );
+
   const updateConnection = useMutation(
     orpc.dataSources.updateConnection.mutationOptions({ ...inForm, onSettled: savedAs(false) }),
   );
+
   const testing = test.isPending || testConnection.isPending;
   const busy = testing || create.isPending || update.isPending || updateConnection.isPending;
 
   const run = (plan: Exclude<SavePlan | TestPlan, { kind: "invalid" }>) => {
     if (plan.kind === "needsPassword") {
       setOutcome({ kind: "problem", message: plan.message });
+
       return;
     }
+
     setOutcome(NO_OUTCOME);
+
     switch (plan.kind) {
       case "test": {
         test.mutate({ ...plan.input, workspace: slug });
         break;
       }
+
       case "testConnection": {
         testConnection.mutate({ ...plan.input, workspace: slug });
         break;
       }
+
       case "create": {
         create.mutate({ ...plan.input, workspace: slug });
         break;
       }
+
       case "update": {
         update.mutate({ ...plan.input, workspace: slug });
         break;
       }
+
       case "updateConnection": {
         updateConnection.mutate({ ...plan.input, workspace: slug });
         break;
       }
+
       default: {
         plan satisfies never;
       }
@@ -296,13 +310,12 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
   };
 
   const form = useAppForm({
-    // A save checks every field, edited or not: its errors show once it is pressed.
     canSubmitWhenInvalid: true,
     defaultValues: source ? draftOfSource(source) : EMPTY_CONNECTION,
     listeners: { onChange: () => setOutcome(NO_OUTCOME) },
     onSubmit: ({ value }) => {
-      // The validator runs the same plan, so an invalid one never gets here; the guard narrows it.
       const plan = savePlan(value, source);
+
       if (plan.kind !== "invalid") {
         run(plan);
       }
@@ -310,6 +323,7 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
     validators: {
       onChange: ({ value }) => {
         const plan = savePlan(value, source);
+
         return plan.kind === "invalid" ? { fields: plan.errors } : undefined;
       },
     },
@@ -317,13 +331,16 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
 
   const runTest = () => {
     const plan = testPlan(form.state.values, source);
+
     if (plan.kind !== "invalid") {
       run(plan);
+
       return;
     }
+
     setOutcome(NO_OUTCOME);
-    // A test checks the connection's own fields: their errors show, as a save's would.
     void form.validate("change");
+
     for (const field of DRAFT_FIELDS) {
       if (plan.errors[field] !== undefined) {
         form.setFieldMeta(field, (meta) => ({ ...meta, isTouched: true }));

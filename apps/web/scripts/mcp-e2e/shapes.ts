@@ -1,6 +1,3 @@
-/**
- * Answers more than one leg reads: only the fields the e2e checks (zod drops the rest).
- */
 import { z } from "zod";
 
 export const workspaceOf = z.object({ workspace: z.object({ id: z.string(), name: z.string() }) });

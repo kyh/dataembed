@@ -31,12 +31,15 @@ export const getColumnCellLayout = <TData extends RowData>({
   column,
   nextColumn,
   width,
-}: ColumnCellLayoutParams<TData>): ColumnCellLayout => {
+}: ColumnCellLayoutParams<TData>) => {
   const isPinned = column.getIsPinned();
   const isPinnedEnd = isPinned === "end";
+
   const isBeforeEndPinned =
     nextColumn?.getIsPinned() === "end" && nextColumn.getIsFirstColumn("end");
+
   const isSelectColumn = column.id === SELECT_COLUMN_ID;
+
   return {
     className: cn({
       "border-e":
@@ -51,7 +54,7 @@ export const getColumnCellLayout = <TData extends RowData>({
       width,
       zIndex: isPinned ? 20 : undefined,
     },
-  };
+  } satisfies ColumnCellLayout;
 };
 
 /** Changes exactly when a body cell's layout does: an order, a pin or a width. */
@@ -59,12 +62,10 @@ export const getColumnLayoutKey = <TData extends RowData>(columns: GridColumn<TD
   columns.map((column) => `${column.id}:${column.getIsPinned()}:${column.getSize()}`).join(",");
 
 /** The body cells' layout by column id; `columns` are the visible ones in display order. */
-export const getBodyColumnLayouts = <TData extends RowData>(
-  columns: GridColumn<TData>[],
-): ReadonlyMap<string, ColumnCellLayout> =>
+export const getBodyColumnLayouts = <TData extends RowData>(columns: GridColumn<TData>[]) =>
   new Map(
     columns.map((column, index) => [
       column.id,
       getColumnCellLayout({ column, nextColumn: columns[index + 1], width: column.getSize() }),
     ]),
-  );
+  ) satisfies ReadonlyMap<string, ColumnCellLayout>;

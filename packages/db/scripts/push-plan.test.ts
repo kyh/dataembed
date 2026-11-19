@@ -33,7 +33,6 @@ interface PrintedQuestion {
   type: string;
 }
 
-/** What drizzle-kit's dry run prints as its last line. */
 type Printed =
   | { status: "no_changes" }
   | { statements: PrintedStatement[]; status: "ok" }
@@ -82,11 +81,13 @@ test("anything that drops, renames or changes is the owner's", () => {
 
 test("a NOT NULL column with nothing to fill existing rows is refused", () => {
   assert.equal(ok({ column: column({ notNull: true }), type: "add_column" }).kind, "refuse");
+
   const fills: ColumnFill[] = [
     { default: "0" },
     { identity: { type: "always" } },
     { generated: { type: "stored" } },
   ];
+
   for (const fill of fills) {
     const added = ok({ column: column({ ...fill, notNull: true }), type: "add_column" });
     assert.equal(added.kind, "apply", JSON.stringify(fill));

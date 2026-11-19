@@ -1,4 +1,3 @@
-// Each type's options are kept by type, so switching a view's type and back restores them.
 import { z } from "zod";
 
 import { layerPathSchema, MAX_LAYER_PATHS } from "../layer/layer-schema";
@@ -30,9 +29,11 @@ const viewColumnSchema = z.object({
   pinned: z.enum(["left", "right"]).optional(),
   width: z.number().int().min(MIN_VIEW_COLUMN_WIDTH).max(MAX_VIEW_COLUMN_WIDTH).optional(),
 });
+
 export type ViewColumn = z.infer<typeof viewColumnSchema>;
 
 export const rowHeightSchema = z.enum(["short", "medium", "tall", "extra-tall"]);
+
 export type RowHeight = z.infer<typeof rowHeightSchema>;
 
 const viewColumnsOf = (attributeId: z.ZodString) =>
@@ -45,6 +46,7 @@ const viewColumnsOf = (attributeId: z.ZodString) =>
     );
 
 export const TABLE_VIEW_TYPE = "table";
+
 const viewTypeIdSchema = typeIdSchema.describe(
   "table, or a plugin's view type such as kanban/board",
 );
@@ -52,17 +54,20 @@ const viewTypeIdSchema = typeIdSchema.describe(
 const viewSharedConfigOf = (attributeId: z.ZodString) =>
   z.object({
     columns: viewColumnsOf(attributeId).default([]),
-    // A function: zod clones a default only one level deep, so parses would share `conditions`.
-    filter: filterGroupOf(attributeId).default((): FilterGroup => ({
-      conditions: [],
-      join: "and",
-    })),
+    filter: filterGroupOf(attributeId).default(
+      () =>
+        ({
+          conditions: [],
+          join: "and",
+        }) satisfies FilterGroup,
+    ),
     rowHeight: rowHeightSchema.default("short"),
     sorts: sortListOf(attributeId).default([]),
   });
 
 /** Stored with field ids; fields `columns` doesn't list render after it, visible. */
 export const viewSharedConfigSchema = viewSharedConfigOf(attributeIdSchema);
+
 export type ViewSharedConfig = z.infer<typeof viewSharedConfigSchema>;
 
 export const viewConfigSchema = viewSharedConfigSchema.extend({
@@ -71,6 +76,7 @@ export const viewConfigSchema = viewSharedConfigSchema.extend({
     .refine((options) => Object.keys(options).length <= 20, "At most 20 view types' options")
     .default({}),
 });
+
 export type ViewConfig = z.infer<typeof viewConfigSchema>;
 
 /**
@@ -89,7 +95,7 @@ export const viewConfigPatchSchema = z.object({
   sorts: sortListSchema.optional(),
 });
 
-export const emptyViewConfig = (): ViewConfig => viewConfigSchema.parse({});
+export const emptyViewConfig = () => viewConfigSchema.parse({});
 
 export type ViewAttribute = Pick<Attribute, "config" | "drift" | "id" | "label" | "slug" | "type">;
 
@@ -104,8 +110,7 @@ export interface SanitizeViewContext<T extends ViewAttribute> {
   viewTypeOf: (type: string) => ViewTypeSpec | undefined;
 }
 
-/** `previous` itself when `next` holds the very same items. */
-const keptList = <T>(previous: T[], next: T[]): T[] =>
+const keptList = <T>(previous: T[], next: T[]) =>
   next.length === previous.length && next.every((item, index) => item === previous[index])
     ? previous
     : next;
@@ -120,30 +125,41 @@ export const sanitizeViewConfig = <T extends ViewAttribute>(
   config: ViewConfig,
   attributes: readonly T[],
   { filterVariantOf, isSortable, viewTypeOf }: SanitizeViewContext<T>,
-): ViewConfig => {
+) => {
   const byId = new Map(attributes.map((attribute) => [attribute.id, attribute]));
+
   const sortable = (attributeId: string) => {
     const attribute = byId.get(attributeId);
+
     return attribute !== undefined && hasLiveColumn(attribute) && isSortable(attribute);
   };
-  const kept = (condition: FilterCondition): FilterCondition[] => {
+
+  const kept = (condition: FilterCondition) => {
     const attribute = byId.get(condition.attributeId);
     const variant = attribute ? filterVariantOf(attribute) : undefined;
+
     if (attribute === undefined || variant === undefined) {
       return [];
     }
+
     const still = hasLiveColumn(attribute) ? keptCondition(attribute, variant, condition) : null;
+
     return still ? [still] : [];
   };
-  const options = (type: string, stored: JsonObject): JsonObject => {
+
+  const options = (type: string, stored: JsonObject) => {
     const spec = viewTypeOf(type);
+
     return spec ? sanitizeAttributeRefs(stored, spec.attributeRefs, attributes) : stored;
   };
+
   const conditions = keptList(config.filter.conditions, config.filter.conditions.flatMap(kept));
-  const typeOptions = Object.entries(config.options).map(([type, stored]): [string, JsonObject] => [
+
+  const typeOptions = Object.entries(config.options).map(([type, stored]) => [
     type,
     options(type, stored),
   ]);
+
   return {
     columns: keptList(
       config.columns,
@@ -166,6 +182,7 @@ export const sanitizeViewConfig = <T extends ViewAttribute>(
 
 /** Anything but `available` shows the view as the table. */
 export const viewTypeStateSchema = z.enum(["available", "plugin_off", "unknown"]);
+
 export type ViewTypeState = z.infer<typeof viewTypeStateSchema>;
 
 export const viewSchema = z.object({
@@ -179,6 +196,7 @@ export const viewSchema = z.object({
   type: z.string(),
   typeState: viewTypeStateSchema,
 });
+
 export type View = z.infer<typeof viewSchema>;
 
 export const createViewInput = z.object({
@@ -198,6 +216,7 @@ export const createViewInput = z.object({
       "table, or a plugin's view type such as kanban/board (workspace_describe lists them)",
     ),
 });
+
 export type CreateViewInput = z.infer<typeof createViewInput>;
 
 const viewRefSchema = z
@@ -211,6 +230,7 @@ export const viewRefInput = z.object({
   object: objectRefSchema,
   view: viewRefSchema,
 });
+
 export type ViewRefInput = z.infer<typeof viewRefInput>;
 
 const viewPathsSchema = z.union([
@@ -246,6 +266,7 @@ export const updateViewInput = viewChangeInput.extend({
       "Your changes to put back to everyone's, by part (true: all of them); applied before the rest",
     ),
 });
+
 export type UpdateViewInput = z.infer<typeof updateViewInput>;
 
 export const saveViewForEveryoneInput = viewChangeInput.extend({
@@ -261,6 +282,7 @@ export const saveViewForEveryoneInput = viewChangeInput.extend({
       "Parts of everyone's view to put back to the defaults (true: all of them); applied before config, options and type",
     ),
 });
+
 export type SaveViewForEveryoneInput = z.infer<typeof saveViewForEveryoneInput>;
 
 export const reorderViewsInput = z.object({
@@ -271,4 +293,5 @@ export const reorderViewsInput = z.object({
     .max(500)
     .describe("Every view of the object, each once, in the new order (objects_get lists them)"),
 });
+
 export type ReorderViewsInput = z.infer<typeof reorderViewsInput>;

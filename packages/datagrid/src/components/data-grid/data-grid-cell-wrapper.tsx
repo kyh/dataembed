@@ -15,11 +15,10 @@ import type { DataGridCellProps } from "../../lib/data-grid-types";
 type DataGridCellWrapperProps<TData extends RowData> = DataGridCellProps<TData> &
   React.ComponentProps<"div">;
 
-/** Whether a key press types a character (not a Ctrl/Cmd shortcut). */
-const getIsPrintableKey = (event: React.KeyboardEvent): boolean =>
+const getIsPrintableKey = (event: React.KeyboardEvent) =>
   event.key.length === 1 && !event.ctrlKey && !event.metaKey;
 
-const getIsEditKey = (event: React.KeyboardEvent): boolean =>
+const getIsEditKey = (event: React.KeyboardEvent) =>
   event.key === "F2" || event.key === "Enter" || event.key === " " || getIsPrintableKey(event);
 
 /**
@@ -34,7 +33,6 @@ export const DataGridCellWrapper = <TData extends RowData>({
   isSelected,
   readOnly,
   rowHeight,
-  // Pulled out so it doesn't render as an attribute.
   width: _width,
   onKeyDown: onKeyDownProp,
   className,
@@ -46,13 +44,15 @@ export const DataGridCellWrapper = <TData extends RowData>({
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     onKeyDownProp?.(event);
+
     if (event.defaultPrevented || !isFocused || !getIsEditKey(event)) {
       return;
     }
+
     const seed: EditSeed = getIsPrintableKey(event)
       ? { char: event.key, kind: "typed" }
       : VALUE_SEED;
-    // A read-only cell, or one without an editor, refuses and leaves the key to the grid.
+
     if (cell.startEdit(seed).kind === "started") {
       event.preventDefault();
       event.stopPropagation();

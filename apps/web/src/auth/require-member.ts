@@ -3,7 +3,6 @@ import "server-only";
 import { notFound } from "next/navigation";
 
 import { refusalReasonOf } from "@repo/contract/error-data";
-import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
 import { fetchQuery, orpc } from "@/orpc/server";
 
@@ -15,20 +14,20 @@ import { requireUser } from "./require-user";
  * request's query client, so every page renders the viewer's role (useMayCall) as the browser
  * hydrates it.
  */
-export const requireMember = async (
-  workspace: string,
-  next: `/${string}`,
-): Promise<WorkspaceSummary> => {
+export const requireMember = async (workspace: string, next: `/${string}`) => {
   if (!isWorkspaceSlug(workspace)) {
     notFound();
   }
+
   await requireUser({ next });
+
   try {
     return await fetchQuery(orpc.workspace.get.queryOptions({ input: { workspace } }));
   } catch (error) {
     if (refusalReasonOf(error) === "not-a-member") {
       notFound();
     }
+
     throw error;
   }
 };

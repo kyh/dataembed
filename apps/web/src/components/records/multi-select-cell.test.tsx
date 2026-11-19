@@ -1,4 +1,4 @@
-import { click, mount, settled } from "@/testing/client-render";
+import { click, mount, settled } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -36,9 +36,9 @@ const COLUMNS: ColumnDef<DataGridFeatures, Row>[] = [
   },
 ];
 
-/** One focused multi-select cell holding Alpha, its writes applied as a page applies them. */
 const Cell = ({ onWrite }: { onWrite: (updates: CellUpdate[]) => void }) => {
   const [rows, setRows] = useState<Row[]>([{ id: "r1", tags: ["a"] }]);
+
   const { table } = useDataGrid<Row>({
     columns: COLUMNS,
     data: rows,
@@ -48,15 +48,18 @@ const Cell = ({ onWrite }: { onWrite: (updates: CellUpdate[]) => void }) => {
       setRows((previous) =>
         previous.map((row) => {
           const update = updates.find((candidate) => candidate.rowId === row.id);
+
           return update ? { ...row, tags: update.value } : row;
         }),
       );
     },
   });
+
   return (
     <Subscribe source={table.store} selector={(state) => state.editSession?.seed ?? null}>
       {(seed) => {
         const cell = table.getCoreRowModel().rowsById.r1?.getAllCellsByColumnId().tags;
+
         return cell ? (
           <MultiSelectCell
             cell={cell}
@@ -76,7 +79,6 @@ const Cell = ({ onWrite }: { onWrite: (updates: CellUpdate[]) => void }) => {
 const option = (label: string) =>
   [...document.querySelectorAll("[cmdk-item]")].find((item) => item.textContent === label);
 
-/** Presses a key where focus is, as a person would. */
 const press = (key: string, init: KeyboardEventInit = {}) =>
   settled(() => {
     const target = document.activeElement ?? document.body;
@@ -90,7 +92,6 @@ const pressOutside = () =>
     }
   });
 
-/** The cell with its editor open, and every write it made. */
 const openEditor = async (t: TestContext) => {
   const writes: CellUpdate[][] = [];
   const page = await mount(<Cell onWrite={(updates) => writes.push(updates)} />);
@@ -104,10 +105,11 @@ const openEditor = async (t: TestContext) => {
   wrapper.focus();
   await press("Enter");
   assert.ok(option("Beta"), "Enter opens the editor");
+
   return writes;
 };
 
-const TAGS = (value: string[]): CellUpdate[] => [{ columnId: "tags", rowId: "r1", value }];
+const TAGS = (value: string[]) => [{ columnId: "tags", rowId: "r1", value }] satisfies CellUpdate[];
 
 describe("a multi-select cell", () => {
   test("saves its toggles together, once, when the editor closes", async (t) => {
@@ -142,7 +144,6 @@ describe("a multi-select cell", () => {
   });
 
   test("reopened while its popup still fades out, starts again from the stored tags", async (t) => {
-    // happy-dom runs no animations; a browser keeps the popup mounted until its exit one ends.
     const fading = { finished: Promise.withResolvers<never>().promise };
     t.mock.method(Element.prototype, "getAnimations", () => [fading]);
     const writes = await openEditor(t);

@@ -13,18 +13,19 @@ export interface ErrorLocation {
  * The line of `sql` that `position` (Postgres's, in characters from 1) falls on; end of input, one
  * past the last character, is just past the last word. Null when it falls outside the query.
  */
-export const errorLocation = (sql: string, position: number): ErrorLocation | null => {
-  // Postgres counts characters; a string's index counts UTF-16 units (an emoji is two).
+export const errorLocation = (sql: string, position: number) => {
   const characters = [...sql];
+
   if (position < 1 || position > characters.length + 1) {
     return null;
   }
-  // Pointing at trailing blank lines would show an empty line under the caret.
+
   const at = position > characters.length ? [...sql.trimEnd()].length + 1 : position;
   const before = characters.slice(0, at - 1).join("");
   const lineStart = before.lastIndexOf("\n") + 1;
   const lineEnd = sql.indexOf("\n", before.length);
   const lineBefore = before.slice(lineStart);
+
   return {
     column: [...lineBefore].length,
     line: before.split("\n").length,

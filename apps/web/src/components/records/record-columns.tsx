@@ -24,11 +24,11 @@ type RecordColumn = ColumnDef<DataGridFeatures, RecordRow>;
 const OPEN_COLUMN_ID = "open";
 const ADD_FIELD_COLUMN_ID = "add-field";
 
-/** For a type this build lacks. */
 const UNKNOWN_TYPE_WIDTH = 180;
 
 const OpenRecordLink = ({ object, recordId }: { object: CrmObject; recordId: string }) => {
   const workspace = useWorkspaceSlug();
+
   return (
     <NextLink
       href={recordHref(workspace, object.slug, recordId)}
@@ -40,54 +40,57 @@ const OpenRecordLink = ({ object, recordId }: { object: CrmObject; recordId: str
   );
 };
 
-const openColumn = (object: CrmObject): RecordColumn => ({
-  cell: ({ row }) =>
-    object.primaryKey === null ? null : <OpenRecordLink object={object} recordId={row.id} />,
-  enableCellSelection: false,
-  enableHiding: false,
-  enableOrdering: false,
-  enableResizing: false,
-  enableSorting: false,
-  header: () => <span className="sr-only">Open</span>,
-  id: OPEN_COLUMN_ID,
-  minSize: 32,
-  size: 32,
-});
+const openColumn = (object: CrmObject) =>
+  ({
+    cell: ({ row }) =>
+      object.primaryKey === null ? null : <OpenRecordLink object={object} recordId={row.id} />,
+    enableCellSelection: false,
+    enableHiding: false,
+    enableOrdering: false,
+    enableResizing: false,
+    enableSorting: false,
+    header: () => <span className="sr-only">Open</span>,
+    id: OPEN_COLUMN_ID,
+    minSize: 32,
+    size: 32,
+  }) satisfies RecordColumn;
 
-const addFieldColumn = (onAddField: () => void): RecordColumn => ({
-  cell: () => null,
-  enableCellSelection: false,
-  enableHiding: false,
-  enableOrdering: false,
-  enableResizing: false,
-  enableSorting: false,
-  header: () => (
-    <div className="flex h-full items-center justify-center">
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button variant="ghost" size="icon-xs" aria-label="Add field" onClick={onAddField} />
-          }
-        >
-          <PlusIcon />
-        </TooltipTrigger>
-        <TooltipContent>Add field</TooltipContent>
-      </Tooltip>
-    </div>
-  ),
-  id: ADD_FIELD_COLUMN_ID,
-  minSize: 44,
-  size: 44,
-});
+const addFieldColumn = (onAddField: () => void) =>
+  ({
+    cell: () => null,
+    enableCellSelection: false,
+    enableHiding: false,
+    enableOrdering: false,
+    enableResizing: false,
+    enableSorting: false,
+    header: () => (
+      <div className="flex h-full items-center justify-center">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button variant="ghost" size="icon-xs" aria-label="Add field" onClick={onAddField} />
+            }
+          >
+            <PlusIcon />
+          </TooltipTrigger>
+          <TooltipContent>Add field</TooltipContent>
+        </Tooltip>
+      </div>
+    ),
+    id: ADD_FIELD_COLUMN_ID,
+    minSize: 44,
+    size: 44,
+  }) satisfies RecordColumn;
 
-/** Values pass through the type's codec (JSON as text). */
-const attributeColumn = (attribute: Attribute): RecordColumn => {
+const attributeColumn = (attribute: Attribute) => {
   const fieldType = appRegistry.fieldType(attribute.type);
   const grid = fieldType?.binding.grid;
   const codec = grid?.codec;
+
   const base: RecordColumn = {
     accessorFn: (row) => {
       const value: JsonValue | undefined = row.values[attribute.id];
+
       return codec ? codec.toCell(value) : value;
     },
     enableCellEditing: false,
@@ -96,6 +99,7 @@ const attributeColumn = (attribute: Attribute): RecordColumn => {
     meta: { icon: iconComponent(fieldType?.declaration.icon), label: attribute.label },
     size: grid?.defaultWidth ?? UNKNOWN_TYPE_WIDTH,
   };
+
   if (grid?.builtin) {
     return {
       ...base,
@@ -103,15 +107,19 @@ const attributeColumn = (attribute: Attribute): RecordColumn => {
       meta: { ...base.meta, cell: grid.builtin(attribute) },
     };
   }
+
   const Cell = fieldType?.binding.Cell;
+
   if (Cell) {
     const editable = attribute.writable.update && grid?.editsInCell === true;
+
     return {
       ...base,
       cell: (context) => <GridFieldCell attribute={attribute} Cell={Cell} cell={context} />,
       enableCellEditing: editable,
-    };
+    } satisfies RecordColumn;
   }
+
   return {
     ...base,
     cell: (context) => (
@@ -119,7 +127,7 @@ const attributeColumn = (attribute: Attribute): RecordColumn => {
         <span className="truncate">{valueText(context.getValue<JsonValue | undefined>())}</span>
       </span>
     ),
-  };
+  } satisfies RecordColumn;
 };
 
 interface RecordColumnsOptions {
@@ -129,11 +137,7 @@ interface RecordColumnsOptions {
   onAddField: (() => void) | null;
 }
 
-export const buildRecordColumns = ({
-  attributes,
-  object,
-  onAddField,
-}: RecordColumnsOptions): RecordColumn[] => [
+export const buildRecordColumns = ({ attributes, object, onAddField }: RecordColumnsOptions) => [
   getDataGridSelectColumn<RecordRow>(),
   openColumn(object),
   ...attributes.map((attribute) => attributeColumn(attribute)),

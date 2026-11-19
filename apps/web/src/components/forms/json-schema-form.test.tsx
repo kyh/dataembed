@@ -1,4 +1,4 @@
-import { buttonNamed, click, mount, settled, typeInto } from "@/testing/client-render";
+import { buttonNamed, click, mount, settled, typeInto } from "@/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -18,6 +18,7 @@ const SCHEMA: JsonObject = {
 
 const mountForm = async (values?: JsonObject) => {
   const submitted: JsonObject[] = [];
+
   const { container } = await mount(
     <JsonSchemaForm
       schema={SCHEMA}
@@ -27,16 +28,21 @@ const mountForm = async (values?: JsonObject) => {
       onSubmit={(changes) => submitted.push(changes)}
     />,
   );
-  // A browser submits only a form in the document.
+
   document.body.replaceChildren(container);
+
   const input = (name: string) => {
     const found = container.querySelector(`input[name="${name}"]`);
     assert.ok(found instanceof HTMLInputElement, `the ${name} input`);
+
     return found;
   };
+
   const button = (name: string) => buttonNamed(name, container);
+
   const errors = () =>
     [...container.querySelectorAll('[data-slot="field-error"]')].map((error) => error.textContent);
+
   return { button, errors, input, submitted };
 };
 

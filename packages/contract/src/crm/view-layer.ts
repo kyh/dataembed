@@ -1,5 +1,3 @@
-// A type's options are one path (`options:<viewType>`), since a board's are coupled. A view's name
-// and place among its object's views aren't layered.
 import { z } from "zod";
 
 import type { LayerValues } from "../layer/layer-schema";
@@ -7,7 +5,7 @@ import { keyedPath, keyOf } from "../layer/layers";
 import { typeIdSchema } from "../plugin/type-id";
 import { filterGroupSchema, sortListSchema } from "./filter-schema";
 import { attributeRefSchema } from "./ref-schema";
-import type { JsonObject, JsonValue } from "./value-schema";
+import type { JsonValue } from "./value-schema";
 import { isJsonObject } from "./value-schema";
 import type { ViewColumn, ViewConfig } from "./view-schema";
 import {
@@ -35,7 +33,7 @@ const columnsSchema = viewSharedConfigSchema.shape.columns;
 const columnSchema = columnsSchema.unwrap().element;
 const columnOrderSchema = z.array(attributeRefSchema);
 
-export const columnValueOf = ({ hidden, pinned, width }: ViewColumn): JsonObject => ({
+export const columnValueOf = ({ hidden, pinned, width }: ViewColumn) => ({
   hidden,
   ...(pinned !== undefined && { pinned }),
   ...(width !== undefined && { width }),
@@ -44,77 +42,92 @@ export const columnValueOf = ({ hidden, pinned, width }: ViewColumn): JsonObject
 const isDefaultColumn = ({ hidden, pinned, width }: ViewColumn) =>
   !hidden && pinned === undefined && width === undefined;
 
-export const viewFieldsOf = ({ config = {}, type }: ViewLayerInput): LayerValues => {
+export const viewFieldsOf = ({ config = {}, type }: ViewLayerInput) => {
   const { columns, filter, options, rowHeight, sorts } = config;
   const fields: [string, JsonValue][] = [];
+
   if (type !== undefined) {
     fields.push(["type", type]);
   }
+
   if (columns !== undefined) {
     fields.push(["columnOrder", columns.map((column) => column.attributeId)]);
+
     for (const column of columns) {
       fields.push([columnPath(column.attributeId), columnValueOf(column)]);
     }
   }
+
   if (filter !== undefined) {
     fields.push(["filter", filter]);
   }
+
   if (sorts !== undefined) {
     fields.push(["sorts", sorts]);
   }
+
   if (rowHeight !== undefined) {
     fields.push(["rowHeight", rowHeight]);
   }
+
   for (const [viewType, typeOptions] of Object.entries(options ?? {})) {
     fields.push([optionsPath(viewType), typeOptions]);
   }
+
   return Object.fromEntries(fields);
 };
 
-const parsedOr = <T>(schema: z.ZodType<T>, value: JsonValue | undefined, fallback: T): T => {
+const parsedOr = <T>(schema: z.ZodType<T>, value: JsonValue | undefined, fallback: T) => {
   const parsed = schema.safeParse(value);
+
   return parsed.success ? parsed.data : fallback;
 };
 
 const keyedUnder = (fields: Readonly<LayerValues>, name: string) =>
   new Map(
-    Object.entries(fields).flatMap(([path, value]): [string, JsonValue][] => {
+    Object.entries(fields).flatMap(([path, value]) => {
       const key = keyOf(path, name);
+
       return key === null ? [] : [[key, value]];
     }),
   );
 
-/**
- * Columns with a `column:` field that `columnOrder` doesn't list (one person's width over
- * everyone's order) come after the listed ones, by id.
- */
-const columnsOf = (fields: Readonly<LayerValues>): ViewColumn[] => {
+const columnsOf = (fields: Readonly<LayerValues>) => {
   const byId = keyedUnder(fields, "column");
   const order = parsedOr(columnOrderSchema, fields.columnOrder, []);
   const listed = new Set(order);
-  const columnOf = (attributeId: string): ViewColumn => {
+
+  const columnOf = (attributeId: string) => {
     const stored = byId.get(attributeId);
     const props = stored !== undefined && isJsonObject(stored) ? stored : {};
+
     return parsedOr(columnSchema, { ...props, attributeId }, { attributeId, hidden: false });
   };
+
   const unlisted = [...byId.keys()]
     .filter((attributeId) => !listed.has(attributeId))
     .toSorted()
-    .map(columnOf)
-    .filter((column) => !isDefaultColumn(column));
+    .flatMap((attributeId) => {
+      const column = columnOf(attributeId);
+
+      return isDefaultColumn(column) ? [] : [column];
+    });
+
   return parsedOr(columnsSchema, [...[...listed].map(columnOf), ...unlisted], []);
 };
 
-const optionsOf = (fields: Readonly<LayerValues>): ViewConfig["options"] => {
+const optionsOf = (fields: Readonly<LayerValues>) => {
   const byType = [...keyedUnder(fields, "options")].filter(
     ([viewType]) => typeIdSchema.safeParse(viewType).success,
   );
+
   return parsedOr(viewConfigSchema.shape.options, Object.fromEntries(byType), {});
 };
 
 /** A part no field sets, or whose stored value no longer parses, is the empty view's. */
-export const viewOf = (fields: Readonly<LayerValues>): LayeredView => {
+export const viewOf = (fields: Readonly<LayerValues>) => {
   const empty = emptyViewConfig();
+
   return {
     config: {
       columns: columnsOf(fields),

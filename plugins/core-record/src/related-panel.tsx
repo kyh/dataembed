@@ -15,14 +15,13 @@ import { readStateOf } from "@repo/plugin-sdk/read-state";
 
 const DETAIL_COLUMNS = 3;
 
-/** The first detail fits a record page's aside and the peek (from 20rem); the others need 32rem. */
 const detailCell = (index: number) => (index === 0 ? "@xs:table-cell" : "@lg:table-cell");
 
 const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
   const host = useHost();
   const hydrated = useIsHydrated();
   const { attributes, object } = group;
-  // Values that fit a compact row: no key or references (ids) and nothing too long for one line.
+
   const details = attributes
     .filter(
       (attribute) =>
@@ -34,8 +33,10 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
         host.fields.type(attribute.type)?.multiline !== true,
     )
     .slice(0, DETAIL_COLUMNS);
+
   const titleOf = (values: RelatedRecords["rows"][number]["values"]) =>
     recordTitle(object, attributes, values, host.fields.format);
+
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-center gap-2 text-sm">
@@ -44,8 +45,6 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
         <span className="truncate text-xs text-muted-foreground">
           via {group.attribute.label} · {countLabel(group.total)}
         </span>
-        {/* When more records link here than the rows list. An object's page can't be opened
-            filtered, so the link names the object, not these records. */}
         {group.total.kind !== "exact" || group.total.count > group.rows.length ? (
           <Link
             href={objectHref(host.slug, object.slug)}
@@ -98,6 +97,7 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
 export const RelatedPanel = ({ context }: PanelProps<"record.aside" | "record.tabs">) => {
   const { object, recordId } = context;
   const { orpc, slug } = useHost();
+
   const related = readStateOf(
     useQuery(
       orpc.records.related.queryOptions({
@@ -105,10 +105,13 @@ export const RelatedPanel = ({ context }: PanelProps<"record.aside" | "record.ta
       }),
     ),
   );
+
   if (related.kind !== "ready") {
     return <ReadFallback read={related} loading={<Skeleton className="h-24 w-full" />} />;
   }
+
   const groups = related.data.related;
+
   if (groups.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -116,6 +119,7 @@ export const RelatedPanel = ({ context }: PanelProps<"record.aside" | "record.ta
       </p>
     );
   }
+
   return (
     <div className="@container flex flex-col gap-6">
       {groups.map((group) => (

@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -11,20 +10,18 @@ import { closeExternalPools } from "../datasource/pool-cache";
 import { customerConnection, customerDatabaseUrl } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { until } from "../testing/timing";
-import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { createDataSource } from "./data-sources";
 import { getObject } from "./objects";
 import { canonicalRecordIds, updateRecords } from "./records";
 
-// Counted on a database of its own, so no other test lands on its `pg_stat_database` counters.
 describe("record lookups by id", { skip: dbSuiteSkip }, () => {
   const database = `crm_it_${randomBytes(4).toString("hex")}`;
   const admin = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
   let owner: TestWorkspace;
   let nameId = "";
 
-  /** Pools close first: a backend reports its counts when it exits. */
   const transactions = async () => {
     await closeExternalPools();
     let count = 0;
@@ -34,24 +31,28 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
           `SELECT numbackends, xact_commit + xact_rollback AS n FROM pg_stat_database WHERE datname = $1`,
           [database],
         );
+
         count = Number(row?.n);
+
         return Number(row?.numbackends) === 0;
       },
       "the source's connections closed",
       5000,
       50,
     );
+
     return count;
   };
 
-  /** The least of a few runs: an autovacuum worker's visit lands on the same counters, and only adds. */
   const countTransactions = async (work: () => Promise<void>) => {
     const costs: number[] = [];
+
     for (let run = 0; run < 3; run += 1) {
       const start = await transactions();
       await work();
       costs.push((await transactions()) - start);
     }
+
     return Math.min(...costs);
   };
 
@@ -87,10 +88,11 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
   test("500 ids with no record cost one query more than a canonical id", async () => {
     const ws = owner.workspace;
     const missing = Array.from({ length: 500 }, (_, index) => String(100_000 + index));
+
     const canonical = await countTransactions(async () => {
       await canonicalRecordIds(ws, "people", ["1"]);
     });
-    // One query, plus the transaction a new connection runs at startup.
+
     assert.ok(canonical >= 1 && canonical <= 2, `a canonical id cost ${canonical}`);
     assert.equal(
       await countTransactions(async () => {

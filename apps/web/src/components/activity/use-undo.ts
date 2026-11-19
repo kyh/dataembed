@@ -11,7 +11,7 @@ export const toastUndo = (
   message: string,
   activityIds: readonly string[],
   undo: (ids: string[]) => void,
-): void => {
+) => {
   if (activityIds.length > 0) {
     toast.success(message, { action: { label: "Undo", onClick: () => undo([...activityIds]) } });
   }
@@ -25,9 +25,11 @@ export const toastUndo = (
  */
 export const useUndo = () => {
   const workspace = useWorkspaceSlug();
+
   const { mutate } = useMutation(
     orpc.activity.undo.mutationOptions({ onSuccess: () => toast.success("Undone") }),
   );
+
   return useCallback(
     (message: string, activityIds: readonly string[], onUndone?: () => void) =>
       toastUndo(message, activityIds, (ids) =>

@@ -1,4 +1,3 @@
-// For the runtime checks: under `next start` the sample is the one database a workspace can reach.
 import postgres from "postgres";
 
 import { quoteIdent } from "../datasource/sql";
@@ -10,8 +9,10 @@ export const alterSample = async (organizationId: string, sql: string) => {
   if (env.SAMPLE_DATABASE_URL === undefined) {
     throw new Error("SAMPLE_DATABASE_URL is unset: there is no sample to change.");
   }
+
   const name = quoteIdent(sampleName(organizationId));
   const admin = postgres(env.SAMPLE_DATABASE_URL, { max: 1, onnotice: () => null });
+
   try {
     await admin.begin(async (tx) => {
       await tx.unsafe(`SET LOCAL ROLE ${name}`);

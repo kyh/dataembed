@@ -68,11 +68,13 @@ export interface ColumnQuery extends QueryRead<ColumnPages> {
   isFetchingNextPage: boolean;
 }
 
-export const columnPhaseOf = (query: ColumnQuery): ColumnPhase => {
+export const columnPhaseOf = (query: ColumnQuery) => {
   const read = readStateOf(query);
+
   if (read.kind !== "ready") {
     return read;
   }
+
   return {
     kind: "loaded",
     more: query.hasNextPage
@@ -84,7 +86,7 @@ export const columnPhaseOf = (query: ColumnQuery): ColumnPhase => {
         }
       : null,
     total: read.data.pages[0]?.total ?? null,
-  };
+  } satisfies ColumnPhase;
 };
 
 export const useBoardColumn = (
@@ -92,12 +94,12 @@ export const useBoardColumn = (
   params: ColumnListParams,
   column: Pick<BoardColumn, "value">,
   near: boolean,
-): ColumnPhase => {
+) => {
   const query = useInfiniteQuery({ ...columnListOptions(orpc, params, column), enabled: near });
+
   return columnPhaseOf(query);
 };
 
-// Latches. A margin on the page's viewport would never reach past the scroller's clip.
 export const useNearScroller = (
   ref: RefObject<HTMLElement | null>,
   scroller: RefObject<HTMLElement | null>,
@@ -106,9 +108,11 @@ export const useNearScroller = (
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- an IntersectionObserver on the column within the board's scroller, until the column first comes near
   useEffect(() => {
     const element = ref.current;
+
     if (!element || near) {
       return;
     }
+
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
@@ -117,35 +121,39 @@ export const useNearScroller = (
       },
       { root: scroller.current, rootMargin: "0px 100% 0px 100%" },
     );
+
     observer.observe(element);
+
     return () => observer.disconnect();
   }, [near, ref, scroller]);
+
   return near;
 };
 
 const sameData = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length === b.length && a.every((data, index) => data === b[index]);
 
-// The board drags cards between columns, so it reads every column's pages. `keys` must be
-// memoized: it names what is hashed and listened to. `read` returns the same array while nothing
-// changed, as useSyncExternalStore requires.
-export const useColumnsData = (keys: readonly QueryKey[]): readonly (ColumnPages | undefined)[] => {
+export const useColumnsData = (keys: readonly QueryKey[]) => {
   const queryClient = useQueryClient();
   const cache = queryClient.getQueryCache();
+
   const hashes = useMemo(
     () => keys.map((queryKey) => queryClient.defaultQueryOptions({ queryKey }).queryHash),
     [keys, queryClient],
   );
+
   const latest = useRef<readonly (ColumnPages | undefined)[]>([]);
+
   const subscribe = useCallback(
     (notify: () => void) => {
       const watched = new Set(hashes);
-      // Scheduled: the cache also speaks while a column's observer is created, during a render.
       const changed = notifyManager.batchCalls(notify);
+
       return cache.subscribe((event) => {
         if (event.type !== "added" && event.type !== "removed" && event.type !== "updated") {
           return;
         }
+
         if (watched.has(event.query.queryHash)) {
           changed();
         }
@@ -153,12 +161,16 @@ export const useColumnsData = (keys: readonly QueryKey[]): readonly (ColumnPages
     },
     [cache, hashes],
   );
+
   const read = useCallback(() => {
     const next = hashes.map((hash) => cache.get<ColumnPages>(hash)?.state.data);
+
     if (!sameData(latest.current, next)) {
       latest.current = next;
     }
+
     return latest.current;
   }, [cache, hashes]);
+
   return useSyncExternalStore(subscribe, read, read);
 };

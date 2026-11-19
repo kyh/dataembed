@@ -10,6 +10,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 export const SeriesChart = dynamic(
   async () => {
     const { SeriesChart: Chart } = await import("@repo/ui/components/series-chart");
+
     return Chart;
   },
   { loading: () => <Skeleton className="aspect-video w-full" />, ssr: false },

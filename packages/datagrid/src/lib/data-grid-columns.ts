@@ -20,16 +20,18 @@ type GridColumn<TData extends RowData> = Column<DataGridFeatures, TData>;
 /** The default `columnDef.cell`: the value as text. Its identity marks a column as non-custom. */
 export const renderDefaultCell = <TData extends RowData>(
   context: CellContext<DataGridFeatures, TData>,
-): string => getTextCellValue(context.getValue<CellValue>());
+) => getTextCellValue(context.getValue<CellValue>());
 
 const isTextHeader = <TTemplate>(header: TTemplate | string): header is string =>
   typeof header === "string";
 
-export const getColumnLabel = <TData extends RowData>(column: GridColumn<TData>): string => {
+export const getColumnLabel = <TData extends RowData>(column: GridColumn<TData>) => {
   const { header, meta } = column.columnDef;
+
   if (meta?.label) {
     return meta.label;
   }
+
   return isTextHeader(header) ? header : column.id;
 };
 
@@ -42,53 +44,50 @@ export const getColumnSizeBounds = <TData extends RowData>(column: GridColumn<TD
 /** The default `columnDef.header`: the column label. Its identity marks a non-custom header. */
 export const renderDefaultHeader = <TData extends RowData>(
   context: HeaderContext<DataGridFeatures, TData>,
-): string => getColumnLabel(context.column);
+) => getColumnLabel(context.column);
 
 /** A custom cell renders through `columnDef.cell` and has no core variant. */
-export const getHasCustomCell = <TData extends RowData>(column: GridColumn<TData>): boolean => {
+export const getHasCustomCell = <TData extends RowData>(column: GridColumn<TData>) => {
   const { cell, meta } = column.columnDef;
+
   return !meta?.cell?.variant && cell !== undefined && cell !== renderDefaultCell;
 };
 
 /** Data columns take part in cell selection, navigation and the clipboard. */
-export const getIsDataColumn = <TData extends RowData>(
-  column: GridColumn<TData> | undefined,
-): boolean => column?.columnDef.enableCellSelection !== false;
+export const getIsDataColumn = <TData extends RowData>(column: GridColumn<TData> | undefined) =>
+  column?.columnDef.enableCellSelection !== false;
 
 /**
  * Columns whose `header` is their own render function draw their own header (e.g. select-all);
  * the rest get the grid's column header with its menu.
  */
-export const getHasCustomHeader = <TData extends RowData>(column: GridColumn<TData>): boolean => {
+export const getHasCustomHeader = <TData extends RowData>(column: GridColumn<TData>) => {
   const { header } = column.columnDef;
+
   return header !== undefined && header !== renderDefaultHeader && !isTextHeader(header);
 };
 
 export const getRowCellValue = <TData extends RowData>(
   row: Row<DataGridFeatures, TData>,
   columnId: string,
-): CellValue => row.getValue<CellValue>(columnId);
+) => row.getValue<CellValue>(columnId);
 
 export const getRowIndexById = <TData extends RowData>(
   table: Table<DataGridFeatures, TData>,
   rowId: string,
-): number => table.getRowModel().rowsById[rowId]?.getDisplayIndex() ?? -1;
+) => table.getRowModel().rowsById[rowId]?.getDisplayIndex() ?? -1;
 
 /**
  * Visible leaf columns in display order — start-pinned, unpinned, end-pinned — the order cell
  * selection, navigation and the clipboard use. (`getVisibleLeafColumns` ignores pinning.)
  */
-export const getDisplayColumns = <TData extends RowData>(
-  table: Table<DataGridFeatures, TData>,
-): GridColumn<TData>[] => [
+export const getDisplayColumns = <TData extends RowData>(table: Table<DataGridFeatures, TData>) => [
   ...table.getStartVisibleLeafColumns(),
   ...table.getCenterVisibleLeafColumns(),
   ...table.getEndVisibleLeafColumns(),
 ];
 
-export const getDataColumnIds = <TData extends RowData>(
-  table: Table<DataGridFeatures, TData>,
-): string[] =>
+export const getDataColumnIds = <TData extends RowData>(table: Table<DataGridFeatures, TData>) =>
   getDisplayColumns(table)
     .filter(getIsDataColumn)
     .map((column) => column.id);
@@ -102,10 +101,11 @@ export const getColumnMoveTarget = <TData extends RowData>(
   table: Table<DataGridFeatures, TData>,
   columnId: string,
   step: number,
-): GridColumn<TData> | null => {
+) => {
   const columns = table.getCenterVisibleLeafColumns();
   const index = columns.findIndex((item) => item.id === columnId);
   const target = columns[index]?.getCanOrder() ? columns[index + step] : undefined;
+
   return target?.getCanOrder() ? target : null;
 };
 
@@ -117,11 +117,13 @@ export const moveColumnBy = <TData extends RowData>(
   table: Table<DataGridFeatures, TData>,
   columnId: string,
   step: number,
-): void => {
+) => {
   const target = getColumnMoveTarget(table, columnId, step);
+
   if (!target) {
     return;
   }
+
   const leafColumnIds = table.getAllLeafColumns().map((leafColumn) => leafColumn.id);
   table.setColumnOrder((previous) =>
     swapItems(

@@ -7,6 +7,7 @@ const options = [
   { color: "blue" as const, label: "A", value: "a" },
   { color: "green" as const, label: "B", value: "b" },
 ];
+
 const config = { options };
 
 describe("a multi-select's draft", () => {

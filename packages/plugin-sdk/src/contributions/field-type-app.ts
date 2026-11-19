@@ -1,5 +1,3 @@
-// Only app code imports this: the grid binding reaches the data grid, a browser module, and the
-// service compiles the manifest and server entries without the DOM library.
 import type { ComponentType } from "react";
 
 import type { CellOpts } from "@repo/datagrid/lib/data-grid-types";

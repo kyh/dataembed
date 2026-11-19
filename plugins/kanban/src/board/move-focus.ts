@@ -9,25 +9,29 @@ type Focusable = Pick<HTMLElement, "focus">;
 export const createBoardMoveFocus = () => {
   const moveFocus = createMoveFocus();
   const columnMenus = new Map<string, Focusable>();
-  // One ref callback per column: a new one each render would detach and attach the menu again.
   const columnMenuRefs = new Map<string, (menu: Focusable | null) => () => void>();
 
   return {
     cardMounted: moveFocus.mounted,
     columnMenu: (columnKey: string) => {
       const known = columnMenuRefs.get(columnKey);
+
       if (known) {
         return known;
       }
+
       const ref = (menu: Focusable | null) => {
         if (menu) {
           columnMenus.set(columnKey, menu);
         }
+
         return () => {
           columnMenus.delete(columnKey);
         };
       };
+
       columnMenuRefs.set(columnKey, ref);
+
       return ref;
     },
     follow: (recordId: string, columnKey: string) => {

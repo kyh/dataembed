@@ -32,7 +32,6 @@ const StatusNote = ({ badge, note }: { badge: string; note?: string }) => (
   </span>
 );
 
-/** The status the server read for it: no clock here. */
 const KeyStatus = ({ apiKey }: { apiKey: ApiKey }) => {
   switch (apiKey.status) {
     case "active": {
@@ -42,22 +41,25 @@ const KeyStatus = ({ apiKey }: { apiKey: ApiKey }) => {
         </span>
       ) : null;
     }
+
     case "dead": {
       return <StatusNote badge="Unusable" note={DEAD_NOTES[apiKey.reason]} />;
     }
+
     case "expired": {
       return <StatusNote badge="Expired" />;
     }
+
     case "revoked": {
       return <StatusNote badge="Revoked" />;
     }
+
     default: {
       return apiKey satisfies never;
     }
   }
 };
 
-/** Its allowances only while it can act: one that can't never uses them. */
 const KeyRow = ({
   allowances,
   apiKey,
@@ -68,6 +70,7 @@ const KeyRow = ({
   onRevoke: () => void;
 }) => {
   const active = apiKey.status === "active";
+
   return (
     <tr className={cn("border-b last:border-0", !active && "text-muted-foreground")}>
       <td className="py-3 pr-3 align-top">
@@ -120,6 +123,7 @@ export const ApiKeysPanel = ({ origin }: { origin: string }) => {
   const [creating, setCreating] = useState(false);
   const keys = useSuspenseQuery(orpc.apiKeys.list.queryOptions({ input: { workspace } }));
   const allowances = useAllowancesOf("api_key");
+
   const revoke = useMutation(
     orpc.apiKeys.revoke.mutationOptions({
       onSuccess: ({ apiKey }) => {
@@ -143,6 +147,7 @@ export const ApiKeysPanel = ({ origin }: { origin: string }) => {
   };
 
   const list = keys.data.apiKeys;
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">

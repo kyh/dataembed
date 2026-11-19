@@ -3,10 +3,8 @@ import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type {
   KeyColumns,
   ListedObject,
-  ObjectWithSchema,
   ReorderObjectsInput,
   SetObjectKeyInput,
-  SourceTables,
   UpdateObjectInput,
 } from "@repo/contract/object/object-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
@@ -17,7 +15,7 @@ import { ORPCError } from "@orpc/server";
 import { pluralize } from "@repo/contract/text";
 
 import { DataSourceError } from "../datasource/errors";
-import type { KeyCheck, ObjectBinding } from "../datasource/source";
+import type { ObjectBinding } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { insertActivity } from "./activity-log";
 import type { FieldChanges } from "./config-changes";
@@ -43,8 +41,6 @@ import { syncSoon } from "./table-sync";
 import { listViewsByObject } from "./views";
 
 export const listObjects = async (workspace: WorkspaceContext) => {
-  // The sources first: a listing that says no sync is under way then holds what the last one
-  // to end its claim left, since a sync's tables and the end of its claim commit together.
   const sources = await db
     .select({
       accessMode: dataSource.accessMode,
@@ -56,10 +52,10 @@ export const listObjects = async (workspace: WorkspaceContext) => {
     })
     .from(dataSource)
     .where(eq(dataSource.organizationId, workspace.organizationId));
-  // So tables made or dropped in the database show up without anyone syncing: a source read too
-  // long ago is claimed here and synced after the response.
+
   const underWay = await Promise.all(sources.map((source) => syncSoon(source, "listed")));
   const syncing = underWay.some(Boolean);
+
   const [rows, fieldCounts] = await Promise.all([
     db
       .select()
@@ -74,37 +70,36 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       )
       .groupBy(attribute.objectId),
   ]);
+
   const accessModes = new Map(sources.map((source) => [source.id, source]));
   const visibleFields = new Map(fieldCounts.map((row) => [row.objectId, row.count]));
+
   return {
     objects: rows.flatMap((row) => {
       const source = accessModes.get(row.dataSourceId);
+
       if (!source) {
         return [];
       }
+
       const listed: ListedObject = {
         ...toCrmObject(row, source),
         visibleFieldCount: visibleFields.get(row.id) ?? 0,
       };
+
       return [listed];
     }),
     syncing,
   };
 };
 
-/**
- * Where an unqualified table name is read from: the sample's role has its own schema on its search
- * path (`sample-sql.ts`); a database people connected is taken at Postgres's default, public.
- */
 const defaultSchemaOf = (source: DataSourceRow) =>
   source.sampleBuiltAt === null ? "public" : (source.schemas[0] ?? "public");
 
 /** Hidden tables and columns too, since SQL reads them; not one that's gone. */
-export const listSourceTables = async (
-  workspace: WorkspaceContext,
-  ref: string,
-): Promise<SourceTables> => {
+export const listSourceTables = async (workspace: WorkspaceContext, ref: string) => {
   const source = await requireDataSourceRef(db, workspace.organizationId, ref);
+
   const rows = await db
     .select({ id: crmObject.id, name: crmObject.sourceTable, schema: crmObject.sourceSchema })
     .from(crmObject)
@@ -116,11 +111,13 @@ export const listSourceTables = async (
       ),
     )
     .orderBy(asc(crmObject.sourceSchema), asc(crmObject.sourceTable));
+
   const columns = await loadAttributeRowsByObject(
     db,
     workspace.organizationId,
     rows.map((row) => row.id),
   );
+
   return {
     defaultSchema: defaultSchemaOf(source),
     tables: rows.map(({ id, name, schema }) => ({
@@ -131,16 +128,15 @@ export const listSourceTables = async (
   };
 };
 
-export const getObject = async (
-  workspace: WorkspaceContext,
-  ref: string,
-): Promise<ObjectWithSchema> => {
+export const getObject = async (workspace: WorkspaceContext, ref: string) => {
   const schema = await loadObjectSchema(db, workspace.organizationId, ref);
+
   const views = await listViewsByObject(
     db,
     workspace,
     new Map([[schema.object.id, schema.attributes]]),
   );
+
   return { ...toObjectSchema(schema), views: views.get(schema.object.id) ?? [] };
 };
 
@@ -148,12 +144,16 @@ const keyAttributes = (attributes: readonly AttributeRow[], primaryKey: KeyColum
   if (new Set(primaryKey).size !== primaryKey.length) {
     throw badRequest("Each key column can appear once.");
   }
+
   const columns = attributes.filter(hasLiveColumn);
+
   return primaryKey.map((column) => {
     const row = columns.find((candidate) => candidate.columnName === column);
+
     if (!row) {
       throw badRequest(`"${column}" is not a column of this object.`);
     }
+
     return row;
   });
 };
@@ -163,14 +163,16 @@ const scanKey = async (
   binding: ObjectBinding,
   columns: string[],
   timeoutMessage: () => string,
-): Promise<KeyCheck> => {
+) => {
   try {
     const handle = await openSource(source);
+
     return await handle.reader.checkKey(binding, columns);
   } catch (error) {
     if (error instanceof DataSourceError && error.code === "timeout") {
       throw new ORPCError("GATEWAY_TIMEOUT", { cause: error, message: timeoutMessage() });
     }
+
     throw error;
   }
 };
@@ -184,15 +186,19 @@ const verifyKey = async (
   const columns = key.map((row) => row.columnName);
   const single = columns.length === 1;
   const subject = keyText(columns);
+
   const check = await scanKey(source, bindingOf(object, attributes), columns, () => {
     const verb = single ? "is" : "are";
+
     return `Checking that ${subject} ${verb} unique took too long: the table may be too large to scan. Try again, or choose columns with a unique index.`;
   });
+
   if (check.duplicates > 0) {
     throw badRequest(
       `${subject} ${single ? "has" : "have"} ${pluralize(check.duplicates, "duplicate value")} — choose columns that are unique together.`,
     );
   }
+
   if (check.nulls > 0) {
     throw badRequest(
       `${subject} ${single ? "has" : "have"} ${pluralize(check.nulls, "empty value")} — a key needs a value in every row.`,
@@ -210,7 +216,7 @@ const OBJECT_FIELDS = [
   "position",
 ] as const;
 
-const objectFieldsOf = (row: ObjectRow): Required<ObjectFields> => ({
+const objectFieldsOf = (row: ObjectRow) => ({
   description: row.description,
   icon: row.icon,
   isHidden: row.isHidden,
@@ -226,6 +232,7 @@ const lockObject = async (executor: DbExecutor, organizationId: string, id: stri
     .from(crmObject)
     .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.id, id)))
     .for("update");
+
   return row;
 };
 
@@ -256,14 +263,17 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
     dataSource: source,
     object,
   } = await loadObjectSchema(db, workspace.organizationId, input.object);
+
   const labelAttributeId =
     input.labelAttribute === undefined || input.labelAttribute === null
       ? input.labelAttribute
       : resolveAttribute(object.labelPlural, attributes, input.labelAttribute).id;
+
   const labelPlural =
     input.labelPlural === undefined
       ? undefined
       : storableLabel(input.labelPlural, "An object's name");
+
   const labelSingular =
     input.labelSingular === undefined
       ? undefined
@@ -271,6 +281,7 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
 
   const renamed = async (tx: DbTransaction) => {
     const locked = await lockObject(tx, workspace.organizationId, object.id);
+
     const [row] = await tx
       .update(crmObject)
       .set({
@@ -279,7 +290,6 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
         isHidden: input.isHidden,
         labelAttributeId,
         labelSingular,
-        // The input may name nothing, and drizzle refuses an empty SET.
         updatedAt: sql`now()`,
         ...(labelPlural !== undefined && objectNameColumns(labelPlural)),
       })
@@ -287,22 +297,29 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
         and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)),
       )
       .returning();
+
     if (!locked || !row) {
       return null;
     }
+
     const changes = changedFields(objectFieldsOf(locked), objectFieldsOf(row), OBJECT_FIELDS);
+
     const activityIds =
       changes === null ? [] : await logObjectChanges(tx, workspace, [{ changes, row }]);
+
     return { activityIds, row };
   };
+
   const written = await withNameIndex(
     NAME_INDEXES.object,
     () => objectNameTaken(labelPlural ?? object.labelPlural),
     () => db.transaction(renamed),
   );
+
   if (!written) {
     throw notFound("No such object in this workspace.");
   }
+
   return { activityIds: written.activityIds, object: toCrmObject(written.row, source) };
 };
 
@@ -312,13 +329,17 @@ export const setObjectKey = async (workspace: WorkspaceContext, input: SetObject
     dataSource: source,
     object,
   } = await loadObjectSchema(db, workspace.organizationId, input.object);
+
   const columns = toKeyColumns(input.primaryKey);
+
   if (columns === null) {
     throw badRequest("Name at least one key column.");
   }
+
   if (object.primaryKey === null) {
     await verifyKey(source, object, attributes, keyAttributes(attributes, columns));
   }
+
   return { object: toCrmObject(await designateKey(db, object, columns), source) };
 };
 
@@ -330,11 +351,14 @@ export const undoObjectChange = async (
   change: Extract<ConfigActivityBody, { kind: "object_updated" }>,
 ) => {
   const row = await lockObject(tx, workspace.organizationId, objectId);
+
   if (!row) {
     throw notFound("That object is gone.");
   }
+
   const undone = undoneFields(objectFieldsOf(row), change, OBJECT_FIELDS, "The object");
   const { labelAttributeId, labelPlural } = undone.after;
+
   if (labelAttributeId !== undefined && labelAttributeId !== null) {
     const [named] = await tx
       .select({ id: attribute.id })
@@ -346,10 +370,12 @@ export const undoObjectChange = async (
           eq(attribute.id, labelAttributeId),
         ),
       );
+
     if (!named) {
       throw conflict("The field that named its records was deleted since.");
     }
   }
+
   const [updated] = await withNameIndex(
     NAME_INDEXES.object,
     () => conflict(`Another object is called "${labelPlural ?? row.labelPlural}" now.`),
@@ -362,6 +388,7 @@ export const undoObjectChange = async (
         )
         .returning(),
   );
+
   return logObjectChanges(tx, workspace, [{ changes: undone, row: updated ?? row }], entryId);
 };
 
@@ -378,9 +405,11 @@ export const reorderObjects = async (workspace: WorkspaceContext, input: Reorder
       .where(eq(crmObject.organizationId, workspace.organizationId))
       .orderBy(asc(crmObject.position), asc(crmObject.createdAt))
       .for("update");
+
     const { ids, moved, ordered } = planReorder(rows, input.objects, {
       find: (ref) => {
         const name = ref.trim();
+
         return rows.find((row) => row.id === name || row.slug === name.toLowerCase()) ?? null;
       },
       label: (row) => row.labelPlural,
@@ -391,12 +420,14 @@ export const reorderObjects = async (workspace: WorkspaceContext, input: Reorder
           rows.map((row) => row.slug),
         ),
     });
+
     await tx
       .update(crmObject)
       .set({ position: positionCase(crmObject.id, ordered) })
       .where(
         and(eq(crmObject.organizationId, workspace.organizationId), inArray(crmObject.id, ids)),
       );
+
     return await logObjectChanges(
       tx,
       workspace,
@@ -406,5 +437,6 @@ export const reorderObjects = async (workspace: WorkspaceContext, input: Reorder
       })),
     );
   });
+
   return { activityIds, ok: true };
 };

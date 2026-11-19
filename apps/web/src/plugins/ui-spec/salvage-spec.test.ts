@@ -26,6 +26,7 @@ describe("salvageSpec", () => {
         type: "stack",
       },
     };
+
     assert.deepEqual(salvageSpec(spec), {
       data: { deals: BINDING },
       root: {

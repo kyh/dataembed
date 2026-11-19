@@ -19,6 +19,7 @@ export const FieldsPanel = ({
   const host = useHost();
   const objects = useObjects();
   const references = useReferenceLabels(referenceLabels);
+
   const fieldContext = useMemo<FieldValueContext>(
     () => ({
       ...references,
@@ -27,6 +28,7 @@ export const FieldsPanel = ({
     }),
     [object, objects, references],
   );
+
   return (
     <div className="flex flex-col gap-4">
       <dl className="flex flex-col gap-0.5">

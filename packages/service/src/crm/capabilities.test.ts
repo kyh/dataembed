@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -13,7 +12,7 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode, tableChanged } from "../testing/errors";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools } from "../testing/workspace.fixture";
 import {
   assertCan,
   capabilitiesOf,
@@ -28,44 +27,46 @@ import { toAttribute } from "./dto";
 import { getObject } from "./objects";
 import { getRecord, listRecords, updateRecord } from "./records";
 
-const row = (patch: Partial<AttributeRow> = {}): AttributeRow => ({
-  columnName: "name",
-  config: {},
-  createdAt: new Date(0),
-  description: null,
-  drift: "ok",
-  hasDefault: false,
-  id: "00000000-0000-4000-8000-000000000001",
-  isArray: false,
-  isHidden: false,
-  isNullable: true,
-  isReadOnly: false,
-  label: "Name",
-  labelKey: "name",
-  objectId: "00000000-0000-4000-8000-000000000002",
-  organizationId: "org",
-  position: 0,
-  slug: "name",
-  sourceType: "text",
-  type: "text",
-  updatedAt: new Date(0),
-  ...patch,
-});
+const row = (patch: Partial<AttributeRow> = {}) =>
+  ({
+    columnName: "name",
+    config: {},
+    createdAt: new Date(0),
+    description: null,
+    drift: "ok",
+    hasDefault: false,
+    id: "00000000-0000-4000-8000-000000000001",
+    isArray: false,
+    isHidden: false,
+    isNullable: true,
+    isReadOnly: false,
+    label: "Name",
+    labelKey: "name",
+    objectId: "00000000-0000-4000-8000-000000000002",
+    organizationId: "org",
+    position: 0,
+    slug: "name",
+    sourceType: "text",
+    type: "text",
+    updatedAt: new Date(0),
+    ...patch,
+  }) satisfies AttributeRow;
 
 type ObjectFacts = Parameters<typeof writeAccessOf>[0];
 
-const facts = (patch: Partial<ObjectFacts> = {}): ObjectFacts => ({
-  canDelete: true,
-  canInsert: true,
-  canUpdate: true,
-  drift: "ok",
-  labelPlural: "Deals",
-  primaryKey: ["id"],
-  relationKind: "table",
-  sourceSchema: "public",
-  sourceTable: "deals",
-  ...patch,
-});
+const facts = (patch: Partial<ObjectFacts> = {}) =>
+  ({
+    canDelete: true,
+    canInsert: true,
+    canUpdate: true,
+    drift: "ok",
+    labelPlural: "Deals",
+    primaryKey: ["id"],
+    relationKind: "table",
+    sourceSchema: "public",
+    sourceTable: "deals",
+    ...patch,
+  }) satisfies ObjectFacts;
 
 const accessOf = (patch: Partial<ObjectFacts> = {}, accessMode: AccessMode = "read_write") =>
   writeAccessOf(facts(patch), { accessMode });
@@ -73,10 +74,12 @@ const accessOf = (patch: Partial<ObjectFacts> = {}, accessMode: AccessMode = "re
 type ObjectAccess = Pick<CrmObject, "primaryKey" | "writeAccess">;
 
 const writable: ObjectAccess = { primaryKey: ["id"], writeAccess: accessOf() };
+
 const readOnlySource: ObjectAccess = {
   primaryKey: ["id"],
   writeAccess: accessOf({}, "read_only"),
 };
+
 const keyless: ObjectAccess = { primaryKey: null, writeAccess: accessOf({ primaryKey: null }) };
 
 const writes = (attribute: AttributeRow, object: ObjectAccess) =>
@@ -88,6 +91,7 @@ const NO_GRANTS = { canDelete: false, canInsert: false, canUpdate: false };
 const reasonsOf = (access: CrmObject["writeAccess"]) =>
   WRITES.map((write) => {
     const answer = access[write];
+
     return answer.allowed ? "allowed" : answer.reason;
   });
 
@@ -103,16 +107,19 @@ const GRANTED = {
   update: "canUpdate",
 } as const satisfies Record<ObjectCapability, keyof ObjectFacts>;
 
-/** Every refused write shares one refusal; an allowed one meets every condition; it parses. */
 const assertCoherent = (object: ObjectFacts, accessMode: AccessMode) => {
   const access = writeAccessOf(object, { accessMode });
+
   const refused = WRITES.flatMap((write) => {
     const answer = access[write];
+
     return answer.allowed ? [] : [answer];
   });
+
   for (const answer of refused) {
     assert.deepEqual(answer, refused[0]);
   }
+
   for (const write of WRITES) {
     if (access[write].allowed) {
       assert.ok(
@@ -125,6 +132,7 @@ const assertCoherent = (object: ObjectFacts, accessMode: AccessMode) => {
       );
     }
   }
+
   assert.deepEqual(crmObjectSchema.shape.writeAccess.parse(access), access);
 };
 
@@ -171,6 +179,7 @@ describe("writeAccessOf", () => {
     const refusal = writeRefusalOf(
       accessOf({ ...NO_GRANTS, primaryKey: null, relationKind: "view" }),
     );
+
     assert.equal(refusal?.reason, "not_permitted");
     assert.match(
       refusal?.message ?? "",
@@ -194,6 +203,7 @@ describe("writeAccessOf", () => {
       [{ primaryKey: null }, "read_only", "source_read_only"],
       [{ ...NO_GRANTS, primaryKey: null }, "read_write", "not_permitted"],
     ];
+
     for (const [patch, mode, reason] of pairs) {
       assert.equal(writeRefusalOf(accessOf(patch, mode))?.reason, reason, JSON.stringify(patch));
     }
@@ -207,12 +217,15 @@ describe("writeAccessOf", () => {
         ),
       ),
     );
+
     const modes: AccessMode[] = ["read_only", "read_write", "schema_write"];
+
     for (const object of combinations) {
       for (const mode of modes) {
         assertCoherent(object, mode);
       }
     }
+
     assert.equal(combinations.length * modes.length, 480);
   });
 });
@@ -226,6 +239,7 @@ describe("columnsRefusalOf", () => {
       [{ relationKind: "view" }, "schema_write", "not_a_table"],
       [{ drift: "missing" }, "schema_write", "table_missing"],
     ];
+
     for (const [patch, accessMode, refusal] of cases) {
       assert.equal(columnsRefusalOf(facts(patch), { accessMode }), refusal);
       assert.equal(takesColumnsOf(facts(patch), { accessMode }), refusal === null);
@@ -259,11 +273,13 @@ describe("assertCan", () => {
       () => assertCan(objectWith({ primaryKey: null }), "update"),
       hasCode("BAD_REQUEST"),
     );
+
     const forbidden: [Partial<ObjectFacts>, AccessMode][] = [
       [{ relationKind: "foreign_table" }, "read_write"],
       [{}, "read_only"],
       [{ canDelete: false }, "read_write"],
     ];
+
     for (const [patch, mode] of forbidden) {
       assert.throws(() => assertCan(objectWith(patch, mode), "delete"), hasCode("FORBIDDEN"));
     }
@@ -312,9 +328,11 @@ describe("sortable and filterVariant", () => {
     for (const type of ["text", "number", "date", "select"]) {
       assert.equal(capabilitiesOf(row({ type }), writable).sortable, true, type);
     }
+
     for (const type of ["json", "record_reference", "gone/type"]) {
       assert.equal(capabilitiesOf(row({ type }), writable).sortable, false, type);
     }
+
     assert.equal(capabilitiesOf(row({ drift: "missing" }), writable).sortable, false);
   });
 
@@ -353,6 +371,7 @@ describe("what agents are told", () => {
     takesColumns: false,
     writeAccess: writable.writeAccess,
   };
+
   const described = (attribute: AttributeRow) =>
     describeAttribute(toAttribute(attribute, object), new Map(), "full");
 
@@ -410,8 +429,10 @@ describe("the record service does what attributes report", { skip: dbSuiteSkip }
 
   test("records sort by every attribute reported sortable, and by no other", async () => {
     const { attributes } = await getObject(workspace(), "items");
+
     const sortedBy = (attributeId: string) =>
       listRecords(workspace(), { object: "items", sorts: [{ attributeId, direction: "asc" }] });
+
     await Promise.all(
       attributes.map((attribute) =>
         attribute.sortable
@@ -420,7 +441,6 @@ describe("the record service does what attributes report", { skip: dbSuiteSkip }
       ),
     );
     const sortable = attributes.filter((attribute) => attribute.sortable).map(({ slug }) => slug);
-    // The JSON column and the reference (its foreign key) aren't sortable.
     assert.deepEqual(sortable.toSorted(), ["id", "name"]);
   });
 

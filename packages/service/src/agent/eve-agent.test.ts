@@ -19,13 +19,13 @@ import { agentSessionLimitKey, RATE_LIMITS } from "../rate-limit";
 import { agentSessionRow, createAgentSession } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { eveAuthOf } from "../testing/fake-agent-platform";
-import type { TestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   addMember,
   closeTestPools,
   createTestWorkspace,
   setMemberRole,
-} from "../testing/workspace-fixture";
+} from "../testing/workspace.fixture";
 import { credentialWorkspace } from "../workspace/workspace-context";
 import {
   agentCallModelOutput,
@@ -45,6 +45,7 @@ const RENAME = toolNameOf(["workspace", "rename"]);
 const toolNamed = (name: string) => {
   const tool = findAgentTool(name);
   assert.ok(tool, name);
+
   return tool;
 };
 
@@ -207,11 +208,13 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
 
   test("a session reads the workspace's notes as they are now, so an edit reaches it", async () => {
     const thread = await createAgentSession(fixture.organizationId, fixture.userId);
+
     const noteThat = (instructions: string) =>
       updatePluginSettings(fixture.workspace, {
         pluginId: "copilot-instructions",
         settings: { instructions },
       });
+
     await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "copilot-instructions" });
     await noteThat("Deals are in EUR.");
     assert.match(await sessionContext(authOf(thread)), /# Workspace notes.*Deals are in EUR\./su);
@@ -249,6 +252,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     const renamed = await runAgentTool(authOf(thread), toolNamed(RENAME), {
       name: "Renamed by the agent",
     });
+
     assert.ok(renamed.kind === "held", "an irreversible call is held");
     const held = await db.query.pendingApproval.findFirst({ where: { agentSessionId: thread } });
     assert.deepEqual([held?.procedure, held?.id], ["workspace.rename", renamed.approval.id]);
@@ -335,10 +339,12 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
       data: { error: { code: "MODEL_SELECTION_FAILED", message: "No window" }, outcome: "failed" },
       type: "session.ended",
     };
+
     const started: Fact = {
       data: { cause: { deliveryId: "dlv_1" }, follows: null, turnId: "turn_1" },
       type: "turn.started",
     };
+
     const thread = await createAgentSession(fixture.organizationId, fixture.userId);
     await recorded(thread, started);
     await recorded(thread, failed, 4);
@@ -371,10 +377,13 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
       agentSaid(1, 2, 1),
       agentSaid(1, 2, 0),
     ]);
+
     const ids = async (cursor: Parameters<typeof threadHistory>[1]) => {
       const history = await threadHistory(thread, cursor);
+
       return history.map(({ event }) => idOf(event));
     };
+
     assert.deepEqual(await ids(null), ["1:part_2_0", "1:part_2_1", "1:part_9_0", "2:part_1_0"]);
     assert.deepEqual(await ids({ index: 0, line: 2, session: 1 }), [
       "1:part_2_1",

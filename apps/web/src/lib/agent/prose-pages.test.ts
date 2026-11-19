@@ -12,8 +12,8 @@ import { hasMarkdownVersion, PROSE_PAGE_PATHS } from "./prose-paths";
 
 const ORIGIN = "http://127.0.0.1:3000";
 
-// The pages as the routes load them: content/pages compiled with source.config.ts.
 register();
+
 const { getSitePages, prosePages } = await import("../source");
 
 const pages = await Promise.all(
@@ -23,14 +23,13 @@ const pages = await Promise.all(
     .map(async (page) => {
       const { content } = frontmatter(await page.data.getText("raw"));
       const toc = getTableOfContents(content);
+
       return {
         anchors: toc.map((item) => item.url),
         content,
         data: page.data,
-        // What `/api/markdown` serves for the page.
         markdown: renderProsePageMarkdown(page.data, await page.data.getText("processed"), ORIGIN),
         path: page.url,
-        // Remark, unlike the MDX compiler, gives each title as its text.
         sections: toc.flatMap((item) =>
           item.depth === 2 ? [[z.string().parse(item.title), item.url]] : [],
         ),
@@ -41,6 +40,7 @@ const pages = await Promise.all(
 const pageAt = (path: string) => {
   const page = pages.find((candidate) => candidate.path === path);
   assert.ok(page, path);
+
   return page;
 };
 
@@ -52,8 +52,7 @@ const LINK = /\[(?<label>[^\]]+)\]\((?<href>[^)\s]+)\)/gu;
 
 const paragraphs = (content: string) => content.trim().split(/\n{2,}/u);
 
-/** A GFM table's rows, each as its cells. */
-const tables = (content: string): string[][][] =>
+const tables = (content: string) =>
   paragraphs(content)
     .filter((block) => block.startsWith("|"))
     .map((table) =>
@@ -67,10 +66,10 @@ const tables = (content: string): string[][][] =>
 
 describe("hasMarkdownVersion", () => {
   test("knows every prose page's path, and only those", () => {
-    // The loaded pages come from generated code (`.source`), which lags a file added since.
     const files = readdirSync(new URL("../../../content/pages/", import.meta.url))
       .map((file) => `/${file.replace(/\.mdx$/u, "")}`)
       .toSorted();
+
     assert.deepEqual(
       pages.map((page) => page.path),
       files,
@@ -136,6 +135,7 @@ describe("prose pages", () => {
     for (const page of pages) {
       for (const match of page.content.matchAll(LINK)) {
         const [path = ""] = (match.groups?.href ?? "").split("#");
+
         if (path.startsWith("/")) {
           assert.ok(
             PROSE_PAGE_PATHS.some((prose) => prose === path) || path.startsWith("/docs"),
@@ -159,6 +159,7 @@ describe("prose pages' Markdown", () => {
       renderHomeMarkdown(getSitePages(), ORIGIN),
       renderLlmsTxt(getSitePages(), ORIGIN),
     ];
+
     for (const listing of listings) {
       for (const path of PROSE_PAGE_PATHS) {
         assert.ok(listing.includes(`](${ORIGIN}${path})`), path);
@@ -187,8 +188,8 @@ describe("legal pages", () => {
     for (const page of legalPages) {
       for (const match of page.content.matchAll(LINK)) {
         const [path, anchor] = (match.groups?.href ?? "").split("#");
-        // A docs page carries its own anchors; only prose pages are checked here.
         const target = path ? pages.find((candidate) => candidate.path === path) : page;
+
         if (anchor !== undefined && target !== undefined) {
           assert.ok(target.anchors.includes(`#${anchor}`), `${page.path} links ${match[0]}`);
         }
@@ -255,6 +256,7 @@ describe("privacy policy", () => {
     assert.ok(chart);
     const [columns, , ...rows] = chart;
     assert.match(columns?.at(-1) ?? "", /"sell" or "share"/u);
+
     for (const row of rows) {
       assert.equal(row.at(-1), "None", row[0] ?? "");
     }
@@ -277,20 +279,25 @@ describe("terms of use", () => {
   test("number sections 1 to 11 and their subsections in order", () => {
     let section = 0;
     let subsection = 0;
+
     for (const block of paragraphs(terms.content)) {
       const heading = /^## (?<text>.+)$/u.exec(block)?.groups?.text;
+
       if (heading) {
         section += 1;
         subsection = 0;
         assert.ok(heading.startsWith(`${section}. `), heading);
       }
+
       const numbered = /^(?<major>\d+)\.(?<minor>\d+) \*\*/u.exec(block);
+
       if (numbered) {
         subsection += 1;
         assert.equal(numbered.groups?.major, String(section), block);
         assert.equal(numbered.groups?.minor, String(subsection), block);
       }
     }
+
     assert.equal(section, 11);
   });
 

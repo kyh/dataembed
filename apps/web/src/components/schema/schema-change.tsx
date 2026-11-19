@@ -18,18 +18,19 @@ import type {
 import { failedOutcomeOf, previewStateOf } from "./schema-change-state";
 
 /** Debounced: a change is checked once the form stops changing. */
-export const useSchemaPreview = (change: SchemaChange | null): SchemaPreviewState => {
+export const useSchemaPreview = (change: SchemaChange | null) => {
   const workspace = useWorkspaceSlug();
-  // Compared as text: a form builds a new object on every render.
   const text = change === null ? null : JSON.stringify(change);
   const [settledText] = useDebouncedValue(text, { wait: 300 });
   const settled = change !== null && settledText === text ? change : null;
+
   const answer = useQuery({
     ...orpc.schema.preview.queryOptions({
       input: settled === null ? skipToken : { ...settled, workspace },
     }),
     placeholderData: keepPreviousData,
   });
+
   return previewStateOf(change, settled, answer);
 };
 
@@ -58,23 +59,29 @@ export const SchemaPreviewPanel = ({ preview }: { preview: SchemaPreviewState })
     case "incomplete": {
       return null;
     }
+
     case "checking": {
       const { previous } = preview;
+
       return previous === null ? (
         <Skeleton className="h-16 w-full" />
       ) : (
         <Statements checking refusal={previous.refusal} statements={previous.statements} />
       );
     }
+
     case "failed": {
       return <FieldError>{preview.message}</FieldError>;
     }
+
     case "refused": {
       return <Statements refusal={preview.refusal} statements={preview.statements} />;
     }
+
     case "ready": {
       return <Statements refusal={null} statements={preview.statements} />;
     }
+
     default: {
       return preview satisfies never;
     }
@@ -88,22 +95,23 @@ export const SchemaPreviewPanel = ({ preview }: { preview: SchemaPreviewState })
 export const useSchemaChange = () => {
   const workspace = useWorkspaceSlug();
   const mutation = useMutation(orpc.schema.change.mutationOptions({ meta: { errorToast: false } }));
-  const apply = async (ready: ReadySchemaPreview): Promise<SchemaChangeOutcome> => {
+
+  const apply = async (ready: ReadySchemaPreview) => {
     try {
       return {
         kind: "applied",
         result: await mutation.mutateAsync({ ...ready.change, workspace }),
-      };
+      } satisfies SchemaChangeOutcome;
     } catch (error) {
       return failedOutcomeOf(error);
     }
   };
+
   const { error, variables } = mutation;
+
   return {
     apply,
-    /** Until its declared reads land too. */
     applying: mutation.isPending,
-    /** The last apply's refusal, while `preview` is the change it sent; one that ran is done. */
     refusalOf: (preview: SchemaPreviewState) =>
       error === null ||
       failedOutcomeOf(error).kind === "ran" ||

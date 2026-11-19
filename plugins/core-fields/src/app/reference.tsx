@@ -44,6 +44,7 @@ const ReferenceChip = ({
       </span>
     );
   }
+
   return (
     <RecordLink
       object={target}
@@ -56,7 +57,6 @@ const ReferenceChip = ({
   );
 };
 
-/** A record picked is named to the field's context first: the chip that shows next reads it. */
 const RecordPicker = ({
   onClear,
   onSelect,
@@ -73,6 +73,7 @@ const RecordPicker = ({
   const { orpc, slug } = useHost();
   const [query, setQuery] = useState("");
   const [debounced] = useDebouncedValue(query, { wait: 200 });
+
   const results = readStateOf(
     useQuery({
       ...orpc.records.search.queryOptions({
@@ -81,6 +82,7 @@ const RecordPicker = ({
       placeholderData: keepPreviousData,
     }),
   );
+
   const plural = target.labelPlural.toLowerCase();
   const found = results.kind === "ready" ? results.data.results : [];
 
@@ -96,7 +98,6 @@ const RecordPicker = ({
             </CommandItem>
           </CommandGroup>
         )}
-        {/* Not cmdk's Empty: it counts Clear as an item, so it would never show. */}
         {found.length === 0 ? (
           <div className="flex justify-center px-3 py-6 text-center text-sm">
             {results.kind === "ready" ? (
@@ -134,6 +135,7 @@ const referencedOf = ({
 }: Pick<FieldCellProps, "attribute" | "context" | "value">) => {
   const targetId = attribute.config.reference?.targetObjectId ?? "";
   const recordId = referenceIdOf(value);
+
   return {
     label: recordId === null ? "" : context.labelOf(targetId, recordId),
     recordId,
@@ -145,6 +147,7 @@ export const ReferenceCell = (props: FieldCellProps) => {
   const { context, editing } = props;
   const anchorRef = useRef<HTMLSpanElement>(null);
   const { label, recordId, target } = referencedOf(props);
+
   return (
     <span ref={anchorRef} className="flex h-full min-w-0 items-center">
       {recordId === null ? null : (
@@ -184,8 +187,10 @@ export const ReferenceEditor = (props: FieldEditorProps) => {
   const { context, onCommit } = props;
   const [open, setOpen] = useState(false);
   const { label, recordId, target } = referencedOf(props);
+
   const chip =
     recordId === null ? null : <ReferenceChip target={target} recordId={recordId} label={label} />;
+
   if (!target) {
     return (
       <div className="px-2 py-1">
@@ -193,6 +198,7 @@ export const ReferenceEditor = (props: FieldEditorProps) => {
       </div>
     );
   }
+
   return (
     <div className="flex min-h-8 items-center gap-1 px-2">
       {chip}

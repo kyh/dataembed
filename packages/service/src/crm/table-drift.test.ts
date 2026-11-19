@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -20,7 +19,7 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode, tableChanged } from "../testing/errors";
 import { sessionClientFor } from "../testing/router-client";
 import { until } from "../testing/timing";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools } from "../testing/workspace.fixture";
 import { deleteAttribute, updateAttribute } from "./attributes";
 import { getObject, listObjects, listSourceTables } from "./objects";
 import { aggregateRecords } from "./record-aggregate";
@@ -69,16 +68,19 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
 
   const objectNamed = async (slug: string) => {
     const { objects } = await listObjects(fixture.owner.workspace);
+
     return objects.find((object) => object.slug === slug);
   };
 
   const syncingNow = async () => {
     const { syncing } = await listObjects(fixture.owner.workspace);
+
     return syncing;
   };
 
   const missingNow = async (slug: string) => {
     const object = await objectNamed(slug);
+
     return object?.missing;
   };
 
@@ -109,7 +111,6 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
       missing.attributes.map((attribute) => attribute.drift),
       ["missing", "missing"],
     );
-    // The old table's other name is a table of its own now.
     assert.equal(await missingNow("old_invoices"), false);
     const completed = await listSourceTables(fixture.owner.workspace, fixture.dataSourceId);
     assert.deepEqual(
@@ -133,6 +134,7 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.invoices RENAME TO gone_invoices`);
     await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.gone_invoices RENAME TO invoices`);
+
     const fill: RegisteredAction = {
       description: "Fills invoices.",
       icon: "sparkles",
@@ -144,6 +146,7 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
       target: "object",
       title: "Fill",
     };
+
     const target = { object: "invoices" };
     await assert.rejects(
       resolveActionTarget(fixture.owner.workspace, fill, target),
@@ -161,6 +164,7 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
     assert.ok(earlier);
     const later = await startSync(earlier.source, "asked");
     assert.ok(later);
+
     return { earlier, later };
   };
 
@@ -171,7 +175,6 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
     assert.equal(synced.tables, 1);
     assert.equal(await syncingNow(), false, "the later claim ended with its commit");
 
-    // The earlier sync reads its tables only now: newer than the later one's, and still not news.
     await fixture.customer.unsafe(`CREATE TABLE ${fixture.S}.gadgets (id int PRIMARY KEY)`);
     assert.deepEqual(await syncUnderClaim(earlier), { added: 0, missing: 0, tables: 0 });
     assert.equal(await objectNamed("gadgets"), undefined, "the later sync's tables stand");
@@ -195,11 +198,13 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
     const attempt = await startSync(row, "asked");
     assert.ok(attempt);
     await fixture.customer.unsafe(`CREATE TABLE ${fixture.S}.levers (id int PRIMARY KEY)`);
+
     const connectedAs = (secretVersion: number) =>
       db
         .update(dataSource)
         .set({ secretVersion, syncClaimedAt: null })
         .where(eq(dataSource.id, fixture.dataSourceId));
+
     await connectedAs(row.secretVersion + 1);
     await assert.rejects(
       syncUnderClaim(attempt),
@@ -215,6 +220,7 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
       syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId),
       syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId),
     ]);
+
     assert.deepEqual(answers, [
       { added: 0, missing: 0, tables: 0 },
       { added: 0, missing: 0, tables: 0 },
@@ -228,8 +234,6 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
 ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     );
     await readAgo(STALE_SYNC_MS + 60_000);
-    // This listing finds the source stale: it answers with what was known, says a sync is under
-    // way, and syncs after.
     const stale = await listObjects(fixture.owner.workspace);
     assert.equal(stale.syncing, true);
     assert.equal(
@@ -240,6 +244,7 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     assert.notEqual(await objectNamed("orders"), undefined, "orders appears");
     await until(async () => {
       const { attributes } = await getObject(fixture.owner.workspace, "customers");
+
       return attributes.some((attribute) => attribute.columnName === "email");
     }, "the email column appears");
   });
@@ -248,10 +253,12 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     await fixture.customer.unsafe(`CREATE TABLE ${fixture.S}.refunds (id int PRIMARY KEY)`);
     await readAgo(60_000);
     assert.equal(await syncingNow(), false);
+
     const [row] = await db
       .select({ at: dataSource.introspectedAt })
       .from(dataSource)
       .where(eq(dataSource.id, fixture.dataSourceId));
+
     assert.ok(row?.at && row.at.getTime() < Date.now() - 30_000, "the stamp is left as it was");
     assert.equal(await objectNamed("refunds"), undefined);
     await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
@@ -259,7 +266,6 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
 
   test("a search that names no object answers without a table gone since the last sync, and names it", async () => {
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.invoices RENAME TO away_invoices`);
-    // Read just now, so within the mismatch window: no sync is claimed and invoices stays listed.
     await readAgo(0);
     const found = await searchRecords(fixture.owner.workspace, { limit: 5, query: "Ann" });
     assert.deepEqual(found.skipped, ["invoices"]);
@@ -285,17 +291,14 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
 
   test("a call refused because a table changed leaves a sync claimed: the objects say so until it lands", async () => {
     await fixture.customer.unsafe(`DROP TABLE ${fixture.S}.customers`);
-    // Read longer ago than a mismatch waits for, not long enough to be stale for a listing.
     await readAgo(MISMATCH_RESYNC_MS + 10_000);
     const owner = sessionClientFor(fixture.owner.userId);
     const workspace = fixture.owner.slug;
     await assert.rejects(owner.records.list({ object: "customers", workspace }), tableChanged());
-    // Claimed before the refusal answered, so the very next listing already says so.
     assert.equal(await syncingNow(), true);
     await until(async () => !(await syncingNow()), "it lands");
     assert.equal(await missingNow("customers"), true, "customers is flagged missing");
 
-    // Known missing now: refused before any statement, and within the window no second sync.
     await assert.rejects(owner.records.list({ object: "customers", workspace }), tableChanged());
     assert.equal(await syncingNow(), false);
   });
@@ -303,11 +306,13 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
   test("every record operation refuses a table flagged missing before the source is asked", async () => {
     const { workspace } = fixture.owner;
     const object = "customers";
+
     const importing = (dryRun: boolean) =>
       importRecords(
         workspace,
         importRecordsInput.parse({ dryRun, object, rows: [{ name: "Bo" }] }),
       );
+
     const operations: [string, Refused][] = [
       ["list", () => listRecords(workspace, { object })],
       ["get", () => getRecord(workspace, { object, recordId: "1" })],
@@ -326,6 +331,7 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
       ["comment", () => commentOnRecord(workspace, { message: "Hi", object, recordId: "1" })],
       ["canonical ids", () => canonicalRecordIds(workspace, object, ["1"])],
     ];
+
     for (const [name, operation] of operations) {
       await assert.rejects(operation, tableChanged(/is gone from its database/u), name);
     }
@@ -346,10 +352,12 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
       ["id", "name"],
       "nor a column that's gone",
     );
+
     const refusesScore = (error: Error) =>
       tableChanged(/^Score no longer exists in .+\.leads: it can't be filtered/u)(error) &&
       error instanceof ORPCError &&
       error.data?.attributeId === attributeId;
+
     const statements: [string, Refused][] = [
       [
         "filter",
@@ -398,9 +406,11 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
           ),
       ],
     ];
+
     for (const [name, statement] of statements) {
       await assert.rejects(statement, refusesScore, name);
     }
+
     const page = await listRecords(workspace, { object });
     assert.deepEqual(
       page.rows.map((row) => [row.id, attributeId in row.values]),
@@ -412,10 +422,13 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
 
   test("a gone table reached through a reference is left out, not refused", async () => {
     const { workspace } = fixture.owner;
+
     const groupsOf = async () => {
       const { related } = await relatedRecords(workspace, { object: "leads", recordId: "1" });
+
       return related.map((group) => group.object.slug);
     };
+
     assert.deepEqual(await groupsOf(), ["notes"]);
     await fixture.customer.unsafe(`DROP TABLE ${fixture.S}.notes`);
     await syncDataSourceRef(workspace, fixture.dataSourceId);
@@ -427,22 +440,27 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     const sourceRow = async () => {
       const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
       assert.ok(row);
+
       return row;
     };
+
     const stateNow = async () => {
       const { dataSource: source } = await getDataSource(
         fixture.owner.workspace,
         fixture.dataSourceId,
       );
+
       return source.health.state;
     };
+
     const original = await sourceRow();
-    // A new secret version, so the next statement opens a pool on the changed connection.
+
     const connectTo = (connection: typeof original.connection, versionsAhead: number) =>
       db
         .update(dataSource)
         .set({ connection, secretVersion: original.secretVersion + versionsAhead })
         .where(eq(dataSource.id, fixture.dataSourceId));
+
     await connectTo({ ...original.connection, port: 1 }, 1);
     await readAgo(STALE_SYNC_MS + 60_000);
     await listObjects(fixture.owner.workspace);
@@ -464,10 +482,13 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
   test("a field is deleted only once its column is gone; a sync keeps it deleted, and a column back is a new field", async () => {
     const { workspace } = fixture.owner;
     const sync = () => syncDataSourceRef(workspace, fixture.dataSourceId);
+
     const nicknameOf = async () => {
       const { attributes } = await getObject(workspace, "contacts");
+
       return attributes.find((attribute) => attribute.columnName === "nickname");
     };
+
     await fixture.customer.unsafe(
       `CREATE TABLE ${fixture.S}.contacts (id int PRIMARY KEY, nickname text)`,
     );

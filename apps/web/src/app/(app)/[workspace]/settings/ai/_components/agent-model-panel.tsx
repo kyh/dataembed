@@ -25,7 +25,6 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { orpc } from "@/orpc/client";
 
-/** The gateway prices in US dollars, whoever reads it. */
 const usd = new Intl.NumberFormat("en-US", {
   currency: "USD",
   maximumFractionDigits: 4,
@@ -68,6 +67,7 @@ const ModelPicker = ({
 }) => {
   const workspace = useWorkspaceSlug();
   const [open, setOpen] = useState(false);
+
   const setModel = useMutation(
     orpc.ai.setModel.mutationOptions({
       onSuccess: ({ defaultModel, model }) => {
@@ -77,13 +77,17 @@ const ModelPicker = ({
       },
     }),
   );
+
   const choose = (model: string | null) => {
     setOpen(false);
+
     if (model !== choice) {
       setModel.mutate({ model, workspace });
     }
   };
+
   const defaultModel = models.find(({ id }) => id === defaultId);
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -135,7 +139,6 @@ const ModelPicker = ({
   );
 };
 
-/** What agents can do on it, or why they fail: a model the gateway dropped answers nothing. */
 const ModelNote = ({ model }: { model: AgentModel | undefined }) => {
   if (model === undefined) {
     return (
@@ -144,6 +147,7 @@ const ModelNote = ({ model }: { model: AgentModel | undefined }) => {
       </p>
     );
   }
+
   return (
     <p className="text-sm text-muted-foreground">
       {model.searches
@@ -157,14 +161,19 @@ export const AgentModelPanel = () => {
   const workspace = useWorkspaceSlug();
   const mayChoose = useMayCall(["ai", "setModel"]);
   const read = readStateOf(useQuery(orpc.ai.models.queryOptions({ input: { workspace } })));
+
   if (read.kind !== "ready") {
     return <ReadFallback read={read} loading={<Skeleton className="h-9 max-w-md" />} />;
   }
+
   const { defaultModel, model, models, unavailable } = read.data;
+
   if (unavailable !== null) {
     return <p className="text-sm text-muted-foreground">{unavailable}</p>;
   }
+
   const runs = models.find(({ id }) => id === (model ?? defaultModel));
+
   return (
     <div className="flex flex-col gap-3">
       {mayChoose ? (

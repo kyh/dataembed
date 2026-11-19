@@ -1,5 +1,3 @@
-// Objects merge key by key all the way down, so a patch naming one nested part keeps its siblings;
-// lists and values replace whole. The caller validates the result.
 export type ConfigValue =
   | boolean
   | null
@@ -16,14 +14,20 @@ interface ConfigObject {
 const isConfigObject = (value: ConfigValue): value is ConfigObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-export const mergeConfigPatch = (stored: ConfigValue, patch: ConfigValue): ConfigValue => {
+export const mergeConfigPatch: (stored: ConfigValue, patch: ConfigValue) => ConfigValue = (
+  stored: ConfigValue,
+  patch: ConfigValue,
+) => {
   if (patch === undefined) {
     return stored;
   }
+
   if (!isConfigObject(stored) || !isConfigObject(patch)) {
     return patch;
   }
+
   const parts = new Set([...Object.keys(stored), ...Object.keys(patch)]);
+
   return Object.fromEntries(
     [...parts].map((part) => [part, mergeConfigPatch(stored[part], patch[part])]),
   );

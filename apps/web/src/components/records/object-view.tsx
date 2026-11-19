@@ -45,8 +45,7 @@ import { ViewHeader } from "./view-header";
 import { ViewSwitcher } from "./view-switcher";
 import { ViewToolbar } from "./view-toolbar";
 
-/** The viewer's IANA zone, which date filters ("is today", "on 2026-10-25") are meant in. */
-const viewerTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
+const viewerTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const FrameHeader = ({ add, count }: ViewTypeHeaderProps) => (
   <ViewHeader {...useViewFrame().header} add={add} count={count} />
@@ -64,16 +63,20 @@ const optionsOf = (viewType: ClientViewType | null, stored: JsonObject | undefin
   if (!viewType) {
     return null;
   }
+
   const parsed = viewType.declaration.options.safeParse(stored ?? {});
   const json = parsed.success ? jsonObjectSchema.safeParse(parsed.data) : null;
+
   return json?.success ? json.data : null;
 };
 
 const PluginOffNotice = ({ viewType }: { viewType: ClientViewType }) => {
   const slug = useWorkspaceSlug();
   const mayTurnOn = useMayCall(["plugins", "setEnabled"]);
+
   const name =
     BUNDLED_MANIFESTS.find((manifest) => manifest.id === viewType.pluginId)?.name ?? "Its plugin";
+
   return (
     <span>
       {name} {name.endsWith("s") ? "are" : "is"} turned off, so this{" "}
@@ -93,6 +96,7 @@ const PluginOffNotice = ({ viewType }: { viewType: ClientViewType }) => {
 const CrashedViewType = ({ error }: { error: Error }) => {
   const { props } = useViewFrame();
   const title = appRegistry.viewType(props.view.type)?.declaration.title.toLowerCase() ?? "view";
+
   return (
     <TableView
       {...props}
@@ -111,9 +115,11 @@ const ViewBody = ({
   viewType: ClientViewType | null;
 }) => {
   const { view } = props;
+
   if (view.typeState === "plugin_off" && viewType) {
     return <TableView {...props} notice={<PluginOffNotice viewType={viewType} />} />;
   }
+
   if (view.typeState !== "available" || !viewType) {
     return (
       <TableView
@@ -122,10 +128,13 @@ const ViewBody = ({
       />
     );
   }
+
   if (viewType.type === TABLE_VIEW_TYPE) {
     return <TableView {...props} />;
   }
+
   const { Component, declaration } = viewType;
+
   return (
     <ContributionBoundary id={viewType.type} title={declaration.title} fallback={renderCrashed}>
       <Component {...props} />
@@ -160,17 +169,18 @@ export const ObjectView = ({
 }: ObjectViewProps) => {
   const { object } = schema;
   const visible = useMemo(() => schema.attributes.filter(isVisibleAttribute), [schema.attributes]);
+
   const attributesById = useMemo(
     () => new Map(visible.map((attribute) => [attribute.id, attribute])),
     [visible],
   );
-  // Sanitized against every field (hidden ones too), as the server reads a view.
+
   const { config, discard, flush, saveStatus, setOptions, update } = useViewLayer(
     view,
     schema.attributes,
   );
+
   const customization = useViewCustomization(view, flush);
-  // Search is this viewer's lookup: sent with the list, never saved into the shared view.
   const [searchText, setSearchText] = useState("");
   const { plugins } = usePluginCatalog();
   const actions = useObjectActions(object.id);
@@ -187,6 +197,7 @@ export const ObjectView = ({
   });
 
   const viewType = appRegistry.viewType(view.type);
+
   const query = useMemo<ViewQuery>(
     () => ({
       filter: activeFilterGroup(config.filter),
@@ -201,15 +212,19 @@ export const ObjectView = ({
   const [addingField, setAddingField] = useState(false);
   const [importing, setImporting] = useState(false);
   const mayAddField = useMayCall(["schema", "change"]) && object.takesColumns;
+
   const onAddField = useMemo(
     () => (mayAddField ? () => setAddingField(true) : null),
     [mayAddField],
   );
+
   const clearSearch = useCallback(() => setSearchText(""), []);
+
   const onOptionsChange = useCallback(
     (options: JsonObject) => setOptions(view.type, options),
     [setOptions, view.type],
   );
+
   const options = useMemo(
     () => optionsOf(viewType, config.options[view.type]),
     [config.options, view.type, viewType],
@@ -250,11 +265,13 @@ export const ObjectView = ({
     () => buildRecordColumns({ attributes: visible, object, onAddField }),
     [object, onAddField, visible],
   );
+
   const runColumnAction = useCallback(
     (action: PluginActionInfo, attribute: Attribute) =>
       runAction(action, { attributeId: attribute.id, object: object.id }),
     [object.id, runAction],
   );
+
   const renderColumnMenuItems = useColumnMenu({
     actions,
     attributesById,
@@ -263,6 +280,7 @@ export const ObjectView = ({
     onEditField,
     onRunAction: runColumnAction,
   });
+
   const grid = useMemo<TableGrid>(
     () => ({
       attributesById,
@@ -275,6 +293,7 @@ export const ObjectView = ({
     }),
     [actions, attributesById, columns, object, renderColumnMenuItems],
   );
+
   const frame = useMemo<ViewFrame>(
     () => ({
       clearSearch,

@@ -22,6 +22,7 @@ export const ObjectVisibilitySwitch = ({
   const workspace = useWorkspaceSlug();
   const update = useMutation(orpc.objects.update.mutationOptions());
   const hidden = update.isPending ? (update.variables.isHidden ?? false) : object.isHidden;
+
   return (
     <Switch
       id={id}

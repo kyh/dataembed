@@ -19,9 +19,9 @@ import { orpc } from "@/orpc/client";
 import { invitationState } from "./invitation-state";
 import { HomeButton, InvitationPanel } from "./invitation-panel";
 
-/** Open, and sent to the viewer: join (then open the workspace), or turn it down. */
 const AcceptInvitation = ({ invitation }: { invitation: InvitationDetails }) => {
   const router = useRouter();
+
   const accept = useMutation(
     orpc.workspace.acceptInvitation.mutationOptions({
       onSuccess: ({ workspace }) => {
@@ -29,15 +29,15 @@ const AcceptInvitation = ({ invitation }: { invitation: InvitationDetails }) => 
       },
     }),
   );
-  // Its `invalidates` reads the invitation again, which then shows it declined.
+
   const decline = useMutation(orpc.workspace.declineInvitation.mutationOptions());
-  // Until the workspace has opened.
   const joining = useLeaving(accept);
-  // With the address when the server shares it (the inviter verified it): a name is easy to borrow.
+
   const inviter =
     invitation.inviterEmail === null
       ? invitation.inviterName
       : `${invitation.inviterName} (${invitation.inviterEmail})`;
+
   return (
     <InvitationPanel
       title={`Join ${invitation.workspaceName}`}
@@ -68,10 +68,6 @@ const AcceptInvitation = ({ invitation }: { invitation: InvitationDetails }) => 
   );
 };
 
-/**
- * Open, but sent to another address than the one signed in: sign out, then in again as the invited
- * address, and come back to the invitation.
- */
 const WrongAccount = ({ email, invitation }: { email: string; invitation: InvitationDetails }) => {
   const switchAccount = useMutation({
     mutationFn: () => authClient.signOut({ fetchOptions: { throw: true } }),
@@ -79,7 +75,9 @@ const WrongAccount = ({ email, invitation }: { email: string; invitation: Invita
       window.location.assign(authPageHref("/auth/login", invitationPath(invitation.id)));
     },
   });
+
   const switching = useLeaving(switchAccount);
+
   return (
     <InvitationPanel
       title="This invitation is for someone else"
@@ -100,9 +98,9 @@ const WrongAccount = ({ email, invitation }: { email: string; invitation: Invita
   );
 };
 
-/** The viewer is in the workspace, from before or from accepting just now: a link to it. */
 const AlreadyMember = ({ invitation }: { invitation: InvitationDetails }) => {
   const { workspaceSlug } = invitation;
+
   return (
     <InvitationPanel
       title={`You're in ${invitation.workspaceName}`}
@@ -126,7 +124,6 @@ const CLOSED_TITLES = {
   revoked: "This invitation was revoked",
 } satisfies Record<Exclude<InvitationStatus, "open">, string>;
 
-/** Closed, whatever became of it: the way in is a new invitation. */
 const ClosedInvitation = ({
   invitation,
   status,
@@ -158,23 +155,29 @@ export const InvitationView = ({
   const { data: invitation } = useSuspenseQuery(
     orpc.workspace.invitation.queryOptions({ input: { id } }),
   );
+
   const state = invitationState(invitation);
+
   switch (state) {
     case "accept": {
       return <AcceptInvitation invitation={invitation} />;
     }
+
     case "wrong-account": {
       return <WrongAccount email={email} invitation={invitation} />;
     }
+
     case "already-member": {
       return <AlreadyMember invitation={invitation} />;
     }
+
     case "expired":
     case "accepted":
     case "revoked":
     case "declined": {
       return <ClosedInvitation invitation={invitation} status={state} />;
     }
+
     default: {
       return state satisfies never;
     }

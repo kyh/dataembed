@@ -1,11 +1,9 @@
-/** The SQL console: a read runs and its rows export; a write is refused, an error pointed at. */
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 import type { Check } from "./harness";
 import { focused, gone, open, reload, shown, takeExpected } from "./harness";
 
-/** The sample's first three deals, by their fixed ids. */
 const QUERY = `SELECT name, amount FROM deals WHERE id IN (${[1, 2, 3]
   .map((n) => `'30000000-0000-4000-8000-00000000000${n}'`)
   .join(", ")}) ORDER BY name`;
@@ -55,7 +53,6 @@ export const sqlConsole: Check = {
     await editor.press("ControlOrMeta+Enter");
     await shown(page.getByText(/^3 rows in /u));
     await shown(first.getByText("Acme annual plan"));
-    // The refusal is the call's answer, which the browser logs as a failed request.
     assert.equal(takeExpected(run, /api\/orpc\/sql\/query: .* 4\d\d /u), 2, "two refused calls");
 
     await reload(page);

@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -17,15 +16,14 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
-import type { TestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import { timed, until } from "../testing/timing";
 import {
   closeTestPools,
   createTestWorkspace,
   testKeyPrincipal,
   testKeyWorkspace,
-} from "../testing/workspace-fixture";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+} from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { createDataSource } from "./data-sources";
 import { listRecords } from "./records";
@@ -50,6 +48,7 @@ const DAY = 86_400_000;
 
 const inviterEmailOf = async (viewer: { email: string; id: string }, invitationId: string) => {
   const details = await getInvitation(viewer, invitationId);
+
   return details.inviterEmail;
 };
 
@@ -59,6 +58,7 @@ const keyLacks = (label: "Admin" | "Write") =>
 const seatOf = (view: WorkspaceMembers, userId: string) => {
   const seat = view.members.find((row) => row.userId === userId);
   assert.ok(seat, userId);
+
   return { changeRole: seat.changeRole, remove: seat.remove };
 };
 
@@ -70,8 +70,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
   const extraUsers: string[] = [];
   const extraOrganizations: string[] = [];
 
-  /** A user who joins the owner's workspace with `role` (stored as given, lists included). */
-  const join = async (name: string, role: string, email?: string): Promise<Person> => {
+  const join = async (name: string, role: string, email?: string) => {
     const userId = randomUUID();
     const address = email ?? `${userId}@example.com`;
     await db.insert(user).values({ email: address, id: userId, name });
@@ -84,13 +83,11 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
       role,
       userId,
     });
+
     return { email: address, memberId, name, userId };
   };
 
-  const contextOf = (
-    person: { userId: string; name?: string },
-    role: MemberRole,
-  ): WorkspaceContext =>
+  const contextOf = (person: { userId: string; name?: string }, role: MemberRole) =>
     sessionWorkspace(
       { id: person.userId, name: person.name ?? "Someone" },
       owner.organizationId,
@@ -114,6 +111,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
       role: values.role,
       status: values.status,
     });
+
     return id;
   };
 
@@ -128,15 +126,18 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     if (extraOrganizations.length > 0) {
       await db.delete(organization).where(inArray(organization.id, extraOrganizations));
     }
+
     if (extraUsers.length > 0) {
       await db.delete(user).where(inArray(user.id, extraUsers));
     }
+
     await owner.remove();
     await other.remove();
   });
 
   test("members are listed strongest role first, a role list read as its strongest, each with what the rules allow the viewer", async () => {
     const coOwner = await join("Bea Both", "member,owner");
+
     try {
       const view = await listMembers(contextOf(admin, "admin"));
       assert.equal(view.viewerRole, "admin");
@@ -152,6 +153,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
       );
       const team: Team = { owners: 2, viewer: { role: "admin", userId: admin.userId } };
       const refused = credentialRefusals(contextOf(admin, "admin"));
+
       for (const row of view.members) {
         assert.deepEqual(
           { changeRole: row.changeRole, remove: row.remove },
@@ -159,19 +161,23 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
           row.name,
         );
       }
+
       const olive = view.members.find((row) => row.userId === owner.userId);
       assert.ok(olive && !Number.isNaN(Date.parse(olive.joinedAt)));
 
       const asOwner = await listMembers(
         contextOf({ name: "Olive Owner", userId: owner.userId }, "owner"),
       );
+
       assert.deepEqual(asOwner.leave, { allowed: true }, "another owner remains");
     } finally {
       await db.delete(member).where(eq(member.id, coOwner.memberId));
     }
+
     const lastOwner = await listMembers(
       contextOf({ name: "Olive Owner", userId: owner.userId }, "owner"),
     );
+
     assert.equal(lastOwner.leave.allowed, false);
   });
 
@@ -182,6 +188,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
         scope,
         "admin",
       );
+
     const read = await listMembers(keyOf("read"));
     assert.deepEqual(read.leave, { allowed: false, reason: keyLacks("Write") });
     assert.deepEqual(seatOf(read, plain.userId), {
@@ -235,12 +242,14 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
       role: "member",
       status: "pending",
     });
+
     const stale = await invite({
       email: "old@x.io",
       expiresInMs: -DAY,
       role: "admin",
       status: "pending",
     });
+
     await invite({ email: "done@x.io", expiresInMs: DAY, role: "member", status: "accepted" });
     await invite({ email: "gone@x.io", expiresInMs: DAY, role: "member", status: "canceled" });
 
@@ -257,7 +266,6 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     );
     assert.deepEqual([byId.get(stale)?.status, byId.get(stale)?.role], ["expired", "admin"]);
 
-    // Members are what every member sees; through a key, the viewer is the key's creator.
     const reader = routerClientFor(testKeyPrincipal(owner, "write"));
     const team = await reader.workspace.members({ workspace: owner.slug });
     assert.equal(team.members.find((row) => row.isYou)?.userId, owner.userId);
@@ -266,12 +274,14 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
   test("an invitation link shows its status, whom it is for and a masked address", async () => {
     await db.update(user).set({ emailVerified: true }).where(eq(user.id, owner.userId));
     const outsider = { email: "Invitee@Example.COM", id: other.userId };
+
     const pending = await invite({
       email: "invitee@example.com",
       expiresInMs: DAY,
       role: "admin",
       status: "pending",
     });
+
     const details = await getInvitation(outsider, pending);
     assert.deepEqual(details, {
       alreadyMember: false,
@@ -302,29 +312,29 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
 
   test("only the recipient of an open invitation sees its inviter's address, once verified", async () => {
     const recipient = { email: "recipient@example.com", id: other.userId };
+
     const pending = await invite({
       email: recipient.email,
       expiresInMs: DAY,
       role: "member",
       status: "pending",
     });
+
     const accepted = await invite({
       email: recipient.email,
       expiresInMs: DAY,
       role: "member",
       status: "accepted",
     });
+
     const address = `${owner.userId}@example.com`;
 
     await db.update(user).set({ emailVerified: true }).where(eq(user.id, owner.userId));
     assert.equal(await inviterEmailOf(recipient, pending), address);
-    // Someone else holding the link, signed in to any account, doesn't.
     const stranger = { email: `${randomUUID()}@example.com`, id: randomUUID() };
     assert.equal(await inviterEmailOf(stranger, pending), null);
-    // Nor does the recipient once the invitation was answered.
     assert.equal(await inviterEmailOf(recipient, accepted), null);
 
-    // An unverified address could be anyone's: nobody sees it.
     await db.update(user).set({ emailVerified: false }).where(eq(user.id, owner.userId));
     assert.equal(await inviterEmailOf(recipient, pending), null);
   });
@@ -336,6 +346,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
       role: "member",
       status: "pending",
     });
+
     const session = fakeSession({ name: "Ozzie Outsider", userId: other.userId });
     const client = routerClientFor({ kind: "session", session });
     const details = await client.workspace.invitation({ id });
@@ -357,6 +368,7 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
       "SELECT count(*)::int AS n FROM pg_stat_activity WHERE usename = $1",
       [name],
     );
+
     return Number(row?.n);
   };
 
@@ -381,6 +393,7 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
 
   test("releases each source: a connected one's pool is ended", async () => {
     const doomed = await createTestWorkspace("Doomed");
+
     try {
       const connected = customerConnection(schema);
       await createDataSource(doomed.workspace, {
@@ -404,6 +417,7 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
 
   test("answers while a read of a connected source is held, which then runs to its end", async () => {
     const doomed = await createTestWorkspace("Doomed");
+
     try {
       const connected = customerConnection(schema);
       await createDataSource(doomed.workspace, {
@@ -413,6 +427,7 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
         name: "Read-only",
       });
       const hold = await holdReads(customer, S);
+
       try {
         const reading = timed(listRecords(doomed.workspace, { object: "held_things" }));
         await until(hold.waiting, "the read is waiting on the lock");
@@ -424,6 +439,7 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
       } finally {
         await hold.release();
       }
+
       await until(async () => (await sessionsOf(role)) === 0, "the source's sessions end", 2000);
     } finally {
       await doomed.remove();

@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -20,7 +19,7 @@ import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { routerClientFor } from "../testing/router-client";
 import { backendOf, waiterOn } from "../testing/row-locks";
 import { timed, until } from "../testing/timing";
-import { closeTestPools, testKeyPrincipal } from "../testing/workspace-fixture";
+import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
 import { deleteDataSource, updateConnection, updateDataSource } from "./data-sources";
 import { listObjects } from "./objects";
 import { listRecords } from "./records";
@@ -51,6 +50,7 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
   test("connecting browses every table; a sync is refused to members and to keys without admin", async () => {
     const keyOf = (creatorRole: MemberRole, scope: Scope) =>
       routerClientFor(testKeyPrincipal(fixture.owner, scope, creatorRole));
+
     const { objects } = await listObjects(fixture.owner.workspace);
     assert.deepEqual(objects.map((object) => object.slug).toSorted(), ["customers", "payroll"]);
     const input = { dataSource: fixture.dataSourceId, workspace: fixture.owner.slug };
@@ -63,7 +63,6 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
       hasCode("FORBIDDEN", "This key doesn't have the Admin scope (admin). Create a key with it."),
     );
     const admin = keyOf("admin", "admin");
-    // Admin reaches what read does; the source is named by its name as well as its id.
     await admin.dataSources.get(input);
     assert.deepEqual(
       await admin.dataSources.sync({
@@ -80,15 +79,16 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
 
   test("disconnecting answers while a read of the source is held, which then runs to its end", async () => {
     const other = await createConnectedFixture(HELD);
+
     try {
       const hold = await holdReads(other.customer, other.S);
+
       try {
         const reading = timed(listRecords(other.owner.workspace, { object: "held_customers" }));
         await until(hold.waiting, "the read is waiting on the lock");
         await deleteDataSource(other.owner.workspace, other.dataSourceId);
         assert.equal(await hold.waiting(), true, "disconnecting didn't wait for the read");
         await hold.release();
-        // The read in flight finishes on the pool being drained.
         const { value: page } = await reading;
         assert.equal(page?.rows.length, 1);
       } finally {
@@ -103,8 +103,10 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
     const other = await createConnectedFixture(FIXTURE);
     const proxy = await startPgProxy(targetOf(customerDatabaseUrl()));
     const direct = customerConnection(other.schema).connection;
+
     const change = (connection: typeof direct) =>
       updateConnection(other.owner.workspace, { connection, dataSource: other.dataSourceId });
+
     try {
       let held = false;
       proxy.addRule({
@@ -134,13 +136,17 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
         .update(dataSource)
         .set({ name: "Renamed meanwhile", nameKey: nameKey("Renamed meanwhile") })
         .where(eq(dataSource.id, fixture.dataSourceId));
+
       const save = updateDataSource(fixture.owner.workspace, {
         dataSource: fixture.dataSourceId,
         schemas: [fixture.schema],
       });
+
       await waiterOn(await backendOf(tx));
+
       return { saving: save };
     });
+
     const { dataSource: saved } = await saving;
     assert.equal(saved.name, "Renamed meanwhile");
   });

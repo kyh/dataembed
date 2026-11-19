@@ -43,10 +43,11 @@ type ManifestInput<S extends z.ZodObject, C extends Contributes> = Omit<
   settings?: S;
 };
 
-const declarationsOf = (
+const declarationsOf: (
   contributes: Contributes,
-): readonly [ContributionKind, readonly { id: string; when?: ContributionWhen }[]][] =>
-  CONTRIBUTION_KINDS.map((kind) => [kind, contributes[kind] ?? []]);
+) => readonly [ContributionKind, readonly { id: string; when?: ContributionWhen }[]][] = (
+  contributes: Contributes,
+) => CONTRIBUTION_KINDS.map((kind) => [kind, contributes[kind] ?? []]);
 
 /**
  * Checks only what types can't (id formats, empty `when` lists, duplicate ids) and freezes it
@@ -57,32 +58,40 @@ export const definePluginManifest = <
   const C extends Contributes = Record<never, never>,
 >(
   manifest: ManifestInput<S, C>,
-): PluginManifest<S, C> => {
+) => {
   const fail = (code: "duplicate_id" | "invalid_manifest", detail: string): never => {
     throw new PluginLoadError(code, manifest.id, detail);
   };
+
   if (!pluginIdSchema.safeParse(manifest.id).success) {
     fail("invalid_manifest", "its id must be kebab-case, at most 60 characters");
   }
+
   const contributes = manifest.contributes ?? {};
+
   for (const [kind, declarations] of declarationsOf(contributes)) {
     const seen = new Set<string>();
+
     for (const { id, when } of declarations) {
       if (!localIdSchema.safeParse(id).success) {
         fail("invalid_manifest", `${kind} id "${id}" must be lowercase kebab or snake case`);
       }
+
       if (seen.has(id)) {
         fail("duplicate_id", `${kind} declares "${id}" twice`);
       }
+
       seen.add(id);
+
       if (when?.attributeTypes?.length === 0 || when?.objects?.length === 0) {
         fail("invalid_manifest", `${kind} "${id}" has an empty when condition`);
       }
     }
+
     Object.freeze(declarations);
   }
-  // SAFETY: an omitted part takes its type parameter's default (no settings, no contributions),
-  // which is exactly what fills it here; the parts given are passed through as typed.
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- an omitted part takes its type parameter's default (no settings, no contributions), which is exactly what fills it here; the parts given pass through as typed
   return Object.freeze({
     ...manifest,
     contributes: Object.freeze(contributes),

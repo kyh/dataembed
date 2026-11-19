@@ -1,11 +1,8 @@
-// DDL takes no parameters, so every name and the password are checked before they are inlined.
 import { quoteIdent, quoteLiteral } from "../datasource/sql";
 
 const SAMPLE_NAME = /^sample_[0-9a-f]{16}$/u;
-/** A base64url HMAC (`samplePassword`): nothing a literal needs escaped. */
 const PASSWORD = /^[\w-]{32,}$/u;
 
-/** The rest is when it was built (epoch milliseconds). */
 const SAMPLE_COMMENT_PREFIX = "dataembed sample";
 
 const SAMPLE_CONNECTION_LIMIT = 4;
@@ -14,19 +11,15 @@ const checkedName = (name: string) => {
   if (!SAMPLE_NAME.test(name)) {
     throw new Error(`"${name}" is not a sample name.`);
   }
+
   return name;
 };
 
-/** 5 s at most: other builds and drops of this sample hold the same lock until they end. */
 const lockStatements = (name: string) => [
   "SET LOCAL lock_timeout = '5s'",
   `SELECT pg_advisory_xact_lock(hashtext(${quoteLiteral(name)}))`,
 ];
 
-/**
- * A sample's tables are too small for autovacuum to analyze, and unanalyzed they have no row
- * estimate to show. Only this schema's: a bare ANALYZE walks every table on the shared server.
- */
 const analyzeStatement = (name: string) => `DO $$
 DECLARE
   sample_table record;
@@ -52,11 +45,14 @@ export interface SampleBuild {
  */
 export const buildSampleStatements = (build: SampleBuild) => {
   const name = checkedName(build.name);
+
   if (!PASSWORD.test(build.password)) {
     throw new Error("A sample password is a base64url HMAC.");
   }
+
   const role = quoteIdent(name);
   const options = `LOGIN NOINHERIT CONNECTION LIMIT ${String(SAMPLE_CONNECTION_LIMIT)} PASSWORD ${quoteLiteral(build.password)}`;
+
   return [
     ...lockStatements(name),
     "REVOKE ALL ON SCHEMA public FROM PUBLIC",
@@ -89,6 +85,7 @@ export const dropSampleStatements = (sampleName: string, builtBy: Date) => {
   const name = checkedName(sampleName);
   const role = quoteIdent(name);
   const builtAt = `substring(obj_description(oid, 'pg_namespace') FROM ${quoteLiteral(`^${SAMPLE_COMMENT_PREFIX} ([0-9]+)$`)})::int8`;
+
   return [
     ...lockStatements(name),
     `DO $$ BEGIN

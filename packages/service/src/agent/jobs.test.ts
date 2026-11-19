@@ -23,14 +23,14 @@ import { hasCode } from "../testing/errors";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
 import { eveAuthOf, replyLines } from "../testing/fake-agent-platform";
 import { routerClientFor } from "../testing/router-client";
-import type { TestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   addMember,
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
   testKeyWorkspace,
-} from "../testing/workspace-fixture";
+} from "../testing/workspace.fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
 import { FILL_BUDGET_MAX_CENTS, IMPORT_BUDGET_CENTS, jobBudgetCents } from "./budgets";
@@ -44,18 +44,19 @@ import { BUDGET_HOOK } from "./thread-events";
 const rowOf = async (id: string) => {
   const row = await db.query.agentSession.findFirst({ where: { id } });
   assert.ok(row, `job ${id} has a row`);
+
   return row;
 };
 
 const eveSessionOf = async (id: string) => {
   const row = await rowOf(id);
   assert.ok(row.eveSessionId, "the job runs on an eve session");
+
   return row.eveSessionId;
 };
 
-const settles = (outcome: "cancelled" | "completed" | "failed"): Fact[] => [
-  { data: { outcome, turnId: "turn_job" }, type: "turn.settled" },
-];
+const settles = (outcome: "cancelled" | "completed" | "failed") =>
+  [{ data: { outcome, turnId: "turn_job" }, type: "turn.settled" }] satisfies Fact[];
 
 const stoppedAtBudget: Fact[] = [
   {
@@ -132,9 +133,11 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     fixture = await createTestWorkspace("Jo");
     memberId = await addMember(fixture.organizationId, "member", "Mo");
     await connectSalesSample(fixture.organizationId);
+
     const object = await db.query.crmObject.findFirst({
       where: { organizationId: fixture.organizationId, slug: "companies" },
     });
+
     assert.ok(object);
     companies = object.id;
   });
@@ -198,6 +201,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       task: "Find companies",
       title: "Import",
     });
+
     const row = await rowOf(job.id);
     assert.deepEqual(row.principal, { kind: "person", scope: "write", userId: fixture.userId });
     assert.equal(job.budgetCents, IMPORT_BUDGET_CENTS);
@@ -205,10 +209,13 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
   test("a running job offers cancel only to a call jobs_cancel would take: never a read key", async () => {
     const job = await started();
+
     const offered = async (workspace: WorkspaceContext) => {
       const seen = await getJob(workspace, { job: job.id, waitSeconds: 0 });
+
       return seen.status === "running" ? seen.canCancel : assert.fail(seen.status);
     };
+
     assert.equal(await offered(testKeyWorkspace(fixture, "read")), false);
     assert.equal(await offered(testKeyWorkspace(fixture, "write")), true);
     assert.equal(await offered(memberWorkspace()), false);
@@ -223,6 +230,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       sessionKind: "fill",
       userId: fixture.userId,
     });
+
     const request = { kind: "fill", task: "Fill", title: "Fill" } as const;
     await assert.rejects(startJob(runtime, inJob, request), hasCode("FORBIDDEN"));
     await assert.rejects(
@@ -237,8 +245,10 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
         .select({ id: agentSession.id })
         .from(agentSession)
         .where(eq(agentSession.organizationId, fixture.organizationId));
+
     const existing = await rows();
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "ai-enrich" });
+
     try {
       await assert.rejects(
         started(),
@@ -247,6 +257,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     } finally {
       await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "ai-enrich" });
     }
+
     assert.deepEqual(await rows(), existing);
   });
 
@@ -260,6 +271,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
   test("a plugin action answers with the job it started", async () => {
     const registry = createPluginRegistry([jobManifest], { "job-kit": jobKit });
+
     const result = await runPluginAction(
       fixture.workspace,
       {
@@ -271,6 +283,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       jobStarter(runtime, fixture.workspace),
       { registry },
     );
+
     assert.ok(result.kind === "job");
     assert.equal(result.message, "Started");
     assert.deepEqual(
@@ -281,21 +294,21 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
   test("its progress counts the records its session created or changed; the list is by object", async () => {
     const job = await started();
-    const entry = (
-      recordId: string,
-      kind: "comment" | "record_updated",
-    ): typeof activity.$inferInsert => ({
-      actor: { id: fixture.userId, name: "AI fill", type: "agent" },
-      agentSessionId: job.id,
-      kind,
-      objectId: companies,
-      organizationId: fixture.organizationId,
-      payload:
-        kind === "comment"
-          ? { message: "Source: example.com" }
-          : { changes: [{ after: "Fintech", attributeId: "industry", before: null }] },
-      recordId,
-    });
+
+    const entry = (recordId: string, kind: "comment" | "record_updated") =>
+      ({
+        actor: { id: fixture.userId, name: "AI fill", type: "agent" },
+        agentSessionId: job.id,
+        kind,
+        objectId: companies,
+        organizationId: fixture.organizationId,
+        payload:
+          kind === "comment"
+            ? { message: "Source: example.com" }
+            : { changes: [{ after: "Fintech", attributeId: "industry", before: null }] },
+        recordId,
+      }) satisfies typeof activity.$inferInsert;
+
     await db
       .insert(activity)
       .values([
@@ -316,6 +329,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
   test("what its session writes through the router counts as its progress", async () => {
     const job = await started();
+
     const asJob = routerClientFor({
       agentSessionId: job.id,
       kind: "agent",
@@ -324,13 +338,16 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       sessionKind: "fill",
       userId: fixture.userId,
     });
+
     const { attributes } = await getObject(fixture.workspace, "companies");
     const nameId = attributes.find((attribute) => attribute.slug === "name")?.id ?? "";
+
     const { records } = await asJob.records.create({
       object: "companies",
       records: [{ values: { [nameId]: "Filled Co" } }, { values: { [nameId]: "Found Co" } }],
       workspace: fixture.slug,
     });
+
     const [filled] = records;
     assert.ok(filled);
     await asJob.records.update({
@@ -378,9 +395,11 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     await fake.record(await eveSessionOf(failing.id), settles("failed"));
     const gone = await started();
     await fake.expire(await eveSessionOf(gone.id));
+
     const [outOfBudget, failed, vanished] = await Promise.all(
       [spent, failing, gone].map((job) => read(job)),
     );
+
     assert.deepEqual(
       [outOfBudget?.status, failed?.status, vanished?.status],
       ["outOfBudget", "failed", "failed"],
@@ -428,6 +447,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
         ...fake,
         createSession: async (caller, message) => {
           midStart.push(await cancelJob(runtime, fixture.workspace, caller.agentSessionId));
+
           return fake.createSession(caller, message);
         },
       },
@@ -466,6 +486,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
   test("another workspace's job is not found", async () => {
     const job = await started();
     const other = await createTestWorkspace("Ollie");
+
     try {
       await assert.rejects(
         getJob(other.workspace, { job: job.id, waitSeconds: 0 }),

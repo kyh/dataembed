@@ -41,6 +41,7 @@ const NavLinkView = ({
 const ActiveNavLink = ({ matchPrefix, ...props }: NavLinkProps) => {
   const pathname = usePathname();
   const active = matchPrefix === true ? isAtOrBelow(pathname, props.href) : pathname === props.href;
+
   return <NavLinkView active={active} {...props} />;
 };
 

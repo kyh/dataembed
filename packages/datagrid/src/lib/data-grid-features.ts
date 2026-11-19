@@ -96,16 +96,6 @@ import {
   toJsonValue,
 } from "./data-grid-values";
 
-/**
- * The data grid as TanStack Table v9 features. All grid state (focus, the edit session,
- * clipboard, …) lives in each table instance's atoms, so grids never share state.
- *
- * Writes go through one path: `table.updateCells(updates)` → `options.onCellsUpdate(updates)`,
- * keyed by row id. The grid never mutates `data`; the caller persists the updates and feeds the
- * new rows back (optimistically, for a snappy grid). It keeps no undo history either: undo is the
- * caller's (`onUndo`), which can refuse a value changed since and a hand-rolled inverse can't.
- */
-
 const DEFAULT_ROW_HEIGHT: RowHeight = "short";
 const DEFAULT_PAGE_SIZE = 10;
 const HORIZONTAL_PAGE_SIZE = 5;
@@ -395,11 +385,13 @@ declare module "@tanstack/react-table" {
 }
 
 type DataGridTable = Table<DataGridFeatures, RowData>;
+
 type DataGridColumn = Column<DataGridFeatures, RowData>;
+
 type DataGridCell = Cell<DataGridFeatures, RowData>;
+
 type DataGridRow = Row<DataGridFeatures, RowData>;
 
-/** True when a table was built with `dataGridFeatures` (feature hooks see a generic table). */
 const isDataGridTable = <TFeatures extends TableFeatures, TData extends RowData>(
   table: Table<TFeatures, TData>,
 ): table is DataGridTable & Table<TFeatures, TData> =>
@@ -407,34 +399,38 @@ const isDataGridTable = <TFeatures extends TableFeatures, TData extends RowData>
 
 const asDataGrid = <TFeatures extends TableFeatures, TData extends RowData>(
   table: Table<TFeatures, TData>,
-): DataGridTable => {
+) => {
   if (!isDataGridTable(table)) {
     throw new Error("Data grid features must be installed together through `dataGridFeatures`");
   }
+
   return table;
 };
 
-const getIsTableReadOnly = (table: DataGridTable): boolean =>
+const getIsTableReadOnly = (table: DataGridTable) =>
   Boolean(table.options.readOnly) || !table.options.onCellsUpdate;
 
 const getColumnVariant = (table: DataGridTable, columnId: string) =>
   table.getAllFlatColumnsById()[columnId]?.columnDef.meta?.cell?.variant;
 
-const getEmptyValueForColumn = (table: DataGridTable, columnId: string): JsonValue =>
+const getEmptyValueForColumn = (table: DataGridTable, columnId: string) =>
   getEmptyCellValue(getColumnVariant(table, columnId));
 
-const getCanEditColumn = (column: DataGridColumn): boolean => {
+const getCanEditColumn = (column: DataGridColumn) => {
   const { table } = column;
+
   if (getIsTableReadOnly(table) || table.options.enableCellEditing === false) {
     return false;
   }
+
   return getHasCustomCell(column)
     ? column.columnDef.enableCellEditing === true
     : column.columnDef.enableCellEditing !== false;
 };
 
-const getCanEditCell = (table: DataGridTable, columnId: string): boolean => {
+const getCanEditCell = (table: DataGridTable, columnId: string) => {
   const column = table.getAllFlatColumnsById()[columnId];
+
   return column ? getCanEditColumn(column) : false;
 };
 
@@ -452,19 +448,23 @@ const dataGridRowHeightFeature: TableFeature = {
     const options: TableOptions_DataGridRowHeight = {
       onRowHeightChange: makeStateUpdater("rowHeight", table),
     };
+
     return options;
   },
   getInitialState: (initialState) => ({ rowHeight: DEFAULT_ROW_HEIGHT, ...initialState }),
 };
 
-const getEditAccess = (column: DataGridColumn): EditAccess => {
+const getEditAccess = (column: DataGridColumn) => {
   if (!getCanEditColumn(column)) {
-    return "read-only";
+    return "read-only" satisfies EditAccess;
   }
-  return column.columnDef.meta?.cell?.variant === "checkbox" ? "no-editor" : "editable";
+
+  return (
+    column.columnDef.meta?.cell?.variant === "checkbox" ? "no-editor" : "editable"
+  ) satisfies EditAccess;
 };
 
-const getCellPosition = (cell: DataGridCell): CellPosition => ({
+const getCellPosition = (cell: DataGridCell) => ({
   columnId: cell.column.id,
   rowId: cell.row.id,
 });
@@ -473,64 +473,62 @@ const STARTED: EditOutcome = { kind: "started" };
 const DRAFTED: EditOutcome = { kind: "drafted" };
 const CANCELLED: EditOutcome = { kind: "cancelled" };
 
-/**
- * Applies a step. An end clears the session before it writes or moves: the focus move would
- * otherwise trip the selection guard into ending it again, and a trailing blur or popover close
- * finds no session and is refused, so every session ends exactly once.
- */
-const applyEditStep = (table: DataGridTable, step: EditStep): EditOutcome => {
+const applyEditStep = (table: DataGridTable, step: EditStep) => {
   switch (step.kind) {
     case "refuse": {
-      return { kind: "refused", reason: step.reason };
+      return { kind: "refused", reason: step.reason } satisfies EditOutcome;
     }
+
     case "open": {
       table.select({ anchor: step.session.cell, type: "range" });
       setStateSlice(table, "editSession", step.session);
+
       return STARTED;
     }
+
     case "draft": {
       setStateSlice(table, "editSession", step.session);
+
       return DRAFTED;
     }
+
     case "cancel": {
       setStateSlice(table, "editSession", null);
+
       return CANCELLED;
     }
+
     case "commit": {
       setStateSlice(table, "editSession", null);
       const [written = null] = step.write ? table.updateCells(step.write) : [];
+
       if (step.move) {
         table.navigate(step.move);
       }
-      return { kind: "committed", written };
+
+      return { kind: "committed", written } satisfies EditOutcome;
     }
+
     case "drop": {
       setStateSlice(table, "editSession", null);
       table.notify({ message: step.problem, variant: "error" });
+
       if (step.move) {
         table.navigate(step.move);
       }
-      return { kind: "committed", written: null };
+
+      return { kind: "committed", written: null } satisfies EditOutcome;
     }
+
     default: {
       return step satisfies never;
     }
   }
 };
 
-const runEdit = (table: DataGridTable, event: EditEvent): EditOutcome =>
+const runEdit = (table: DataGridTable, event: EditEvent) =>
   applyEditStep(table, transitionEdit(table.atoms.editSession.get(), event));
 
-/**
- * The cell edit session: one at a time, on the focused cell alone. Editors push drafts as the
- * person types; an end writes the pick or the draft through `updateCells` (read-only check,
- * no-op skip), so an editor closed untouched writes nothing.
- *
- * A focus move, a new range or a checked row commits the open edit: a guard on the selection's
- * slices ends the session once the selection is anything but its lone focused cell, so callers
- * that move focus never end sessions by hand. The guard holds because both slices are the grid's
- * own: `useDataGrid` takes neither as state.
- */
 const dataGridCellEditingFeature: TableFeature = {
   assignCellPrototype: (prototype, table) => {
     assignPrototypeAPIs("dataGridCellEditingFeature", prototype, table, {
@@ -542,6 +540,7 @@ const dataGridCellEditingFeature: TableFeature = {
       cell_getEditSession: {
         fn: (cell: DataGridCell) => {
           const session = cell.table.atoms.editSession.get();
+
           return getIsSameCell(session?.cell, getCellPosition(cell)) ? session : null;
         },
       },
@@ -594,22 +593,27 @@ const dataGridCellEditingFeature: TableFeature = {
     const options: TableOptions_DataGridCellEditing = {
       onEditSessionChange: makeStateUpdater("editSession", table),
     };
+
     return options;
   },
   getInitialState: (initialState) => ({ editSession: null, ...initialState }),
   initTableInstanceData: (table) => {
     const instance = asDataGrid(table);
+
     const endOffSelection = () => {
       const session = instance.atoms.editSession.get();
+
       if (!session) {
         return;
       }
+
       const selection = instance.getSelection();
+
       if (selection.kind !== "none" || !getIsSameCell(selection.focus, session.cell)) {
         runEdit(instance, { cell: null, end: COMMIT, kind: "end" });
       }
     };
-    // Live as long as the table: the atoms belong to it.
+
     instance.atoms.cellSelection.subscribe(endOffSelection);
     instance.atoms.rowSelection.subscribe(endOffSelection);
   },
@@ -629,8 +633,9 @@ const notify = (table: DataGridTable, notice: DataGridNotice) => {
   table.options.onNotice?.(notice);
 };
 
-const updateCells = (table: DataGridTable, updates: CellUpdate | CellUpdate[]): CellUpdate[] => {
+const updateCells = (table: DataGridTable, updates: CellUpdate | CellUpdate[]) => {
   const updateList = Array.isArray(updates) ? updates : [updates];
+
   if (getIsTableReadOnly(table) || updateList.length === 0) {
     return [];
   }
@@ -638,45 +643,54 @@ const updateCells = (table: DataGridTable, updates: CellUpdate | CellUpdate[]): 
   const { rowsById } = table.getCoreRowModel();
   const accepted: CellUpdate[] = [];
   const seen = new Set<string>();
+
   for (const { columnId, rowId, value } of updateList) {
     const row = rowsById[rowId];
     const key = getCellKey(rowId, columnId);
+
     if (!row || seen.has(key) || !getCanEditCell(table, columnId)) {
       continue;
     }
+
     seen.add(key);
     const previous = toJsonValue(getRowCellValue(row, columnId));
+
     if (!getIsSameCellValue(previous, value, getColumnVariant(table, columnId))) {
       accepted.push({ columnId, rowId, value });
     }
   }
+
   if (accepted.length > 0) {
     table.options.onCellsUpdate?.(accepted);
   }
+
   return accepted;
 };
 
 const getDeleteFocusTarget = (table: DataGridTable, rows: DataGridRow[], rowIds: Set<string>) => {
   const firstDeletedIndex = rows.findIndex((row) => rowIds.has(row.id));
+
   const nextRow =
     rows.slice(firstDeletedIndex + 1).find((row) => !rowIds.has(row.id)) ??
     rows[firstDeletedIndex - 1];
+
   const focusedColumn = table.getFocusedCell()?.column;
+
   const columnId =
     focusedColumn && !getIsDataColumn(focusedColumn)
       ? getDataColumnIds(table)[0]
       : focusedColumn?.id;
+
   return nextRow && columnId ? { columnId, rowId: nextRow.id } : null;
 };
 
-const getCanDeleteRows = (table: DataGridTable): boolean => Boolean(table.options.onRowsDelete);
+const getCanDeleteRows = (table: DataGridTable) => Boolean(table.options.onRowsDelete);
 
-/** `onRowsDelete`'s answer; a throw keeps the rows, with an error notice. */
 const askToDeleteRows = async (
   table: DataGridTable,
   onRowsDelete: NonNullable<DataGridTable["options"]["onRowsDelete"]>,
   rows: readonly DataGridRow[],
-): Promise<RowsDeleteOutcome> => {
+) => {
   try {
     return await onRowsDelete(
       rows.map((row) => row.id),
@@ -687,35 +701,44 @@ const askToDeleteRows = async (
       message: `Couldn't delete ${pluralize(rows.length, "row")}`,
       variant: "error",
     });
-    return "kept";
+
+    return "kept" satisfies RowsDeleteOutcome;
   }
 };
 
-const deleteRows = async (table: DataGridTable, rowIds: string[]): Promise<RowsDeleteOutcome> => {
+const deleteRows = async (table: DataGridTable, rowIds: string[]) => {
   const { onRowsDelete } = table.options;
+
   if (!onRowsDelete || rowIds.length === 0) {
-    return "kept";
+    return "kept" satisfies RowsDeleteOutcome;
   }
+
   const rowIdSet = new Set(rowIds);
   const { rows } = table.getRowModel();
   const deletedRows = rows.filter((row) => rowIdSet.has(row.id));
+
   if (deletedRows.length === 0) {
-    return "kept";
+    return "kept" satisfies RowsDeleteOutcome;
   }
+
   const focusTarget = getDeleteFocusTarget(table, rows, rowIdSet);
   const session = table.atoms.editSession.get();
+
   if (session) {
     table.endEdit(rowIdSet.has(session.cell.rowId) ? CANCEL : COMMIT);
   }
 
   const outcome = await askToDeleteRows(table, onRowsDelete, deletedRows);
+
   if (outcome === "deleted") {
     table.select({ type: "clear" });
     table.select({ cell: focusTarget, type: "focus" });
+
     if (focusTarget) {
       table.options.onCellFocus?.(focusTarget);
     }
   }
+
   return outcome;
 };
 
@@ -724,38 +747,32 @@ const UNAVAILABLE_ROW_ADD: RowAddStatus = { kind: "unavailable" };
 
 type RowAddRun<T> = { kind: "done"; value: T } | { kind: "refused" };
 
-/**
- * Holds the grid's one row add while `add` runs, or refuses while another holds it. The slot is
- * taken before the first await, so two presses in one tick start one add.
- */
-const runRowAdd = async <T>(
-  table: DataGridTable,
-  count: number,
-  add: () => Promise<T> | T,
-): Promise<RowAddRun<T>> => {
+const runRowAdd = async <T>(table: DataGridTable, count: number, add: () => Promise<T> | T) => {
   if (table.atoms.rowAdd.get().kind === "adding") {
-    return { kind: "refused" };
+    return { kind: "refused" } satisfies RowAddRun<T>;
   }
+
   setStateSlice(table, "rowAdd", { count, kind: "adding" });
+
   try {
-    return { kind: "done", value: await add() };
+    return { kind: "done", value: await add() } satisfies RowAddRun<T>;
   } finally {
     setStateSlice(table, "rowAdd", IDLE_ROW_ADD);
   }
 };
 
-const getRowAddStatus = (table: DataGridTable): RowAddStatus =>
+const getRowAddStatus = (table: DataGridTable) =>
   table.options.onRowAdd && !getIsTableReadOnly(table)
     ? table.atoms.rowAdd.get()
     : UNAVAILABLE_ROW_ADD;
 
-/** The row `onRowAdd` added; null when refused, kept put, or failed (the handler reports why). */
 const addOneRow = async (
   table: DataGridTable,
   onRowAdd: NonNullable<DataGridTable["options"]["onRowAdd"]>,
-): Promise<RowAddResult | null> => {
+) => {
   try {
     const run = await runRowAdd(table, 1, onRowAdd);
+
     return run.kind === "done" ? run.value : null;
   } catch {
     return null;
@@ -764,12 +781,14 @@ const addOneRow = async (
 
 const addRow = async (table: DataGridTable, options: { columnId?: string } = {}) => {
   const { onRowAdd } = table.options;
+
   if (!onRowAdd || getIsTableReadOnly(table)) {
     return;
   }
+
   const pressedAt = table.getSelection().focus;
   const added = await addOneRow(table, onRowAdd);
-  // Nothing focused counts as the same: an outside Add button blurs the grid as it's pressed.
+
   if (
     !added ||
     table.atoms.editSession.get() ||
@@ -777,10 +796,13 @@ const addRow = async (table: DataGridTable, options: { columnId?: string } = {})
   ) {
     return;
   }
+
   const columnId = options.columnId ?? added.columnId ?? getDataColumnIds(table)[0];
+
   if (!columnId) {
     return;
   }
+
   const cell = { columnId, rowId: added.rowId };
   table.select({ anchor: cell, type: "range" });
   table.options.onCellFocus?.(cell);
@@ -814,6 +836,7 @@ const dataGridDataFeature: TableFeature = {
     const options: Pick<TableOptions_DataGridData<RowData>, "onRowAddChange"> = {
       onRowAddChange: makeStateUpdater("rowAdd", table),
     };
+
     return options;
   },
   getInitialState: (initialState) => ({
@@ -822,23 +845,25 @@ const dataGridDataFeature: TableFeature = {
   }),
 };
 
-const getSteppedColumnId = (ids: string[], from: CellPosition, step: number): string => {
+const getSteppedColumnId = (ids: string[], from: CellPosition, step: number) => {
   const columnIndex = ids.indexOf(from.columnId);
+
   if (columnIndex === -1) {
     return from.columnId;
   }
+
   const nextIndex = Math.min(ids.length - 1, Math.max(0, columnIndex + step));
+
   return ids[nextIndex] ?? from.columnId;
 };
 
-/** Row index and column id a navigation key moves to, before resolving the row id. */
 const getNavigationIndexes = (
   table: DataGridTable,
   from: CellPosition,
   rowIndex: number,
   direction: NavigationDirection,
   options: NavigateOptions,
-): { columnId: string; rowIndex: number } | null => {
+) => {
   const rowCount = table.getRowModel().rows.length;
   const lastRowIndex = rowCount - 1;
   const columnIds = getDisplayColumns(table).map((column) => column.id);
@@ -851,28 +876,40 @@ const getNavigationIndexes = (
     case "left":
     case "right": {
       const ids = options.extend ? dataColumnIds : columnIds;
+
       return { ...stay, columnId: getSteppedColumnId(ids, from, direction === "right" ? 1 : -1) };
     }
+
     case "home": {
       return { ...stay, columnId: firstDataColumnId };
     }
+
     case "end": {
       return { ...stay, columnId: lastDataColumnId };
     }
+
     case "ctrl+home": {
-      return { columnId: firstDataColumnId, rowIndex: 0 };
+      return { columnId: firstDataColumnId, rowIndex: 0 } satisfies {
+        columnId: string;
+        rowIndex: number;
+      } | null;
     }
+
     case "ctrl+end": {
       return { columnId: lastDataColumnId, rowIndex: lastRowIndex };
     }
+
     case "pageleft":
     case "pageright": {
       const step = direction === "pageright" ? HORIZONTAL_PAGE_SIZE : -HORIZONTAL_PAGE_SIZE;
+
       return { ...stay, columnId: getSteppedColumnId(dataColumnIds, from, step) };
     }
+
     case "tab":
     case "shift+tab": {
       const tabbable = new Set(dataColumnIds);
+
       return getTabTargetCell({
         columnId: from.columnId,
         columnIds,
@@ -882,8 +919,10 @@ const getNavigationIndexes = (
         rowIndex,
       });
     }
+
     default: {
       const pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
+
       const steps: Record<typeof direction, number> = {
         "ctrl+down": lastRowIndex,
         "ctrl+up": -rowIndex,
@@ -892,6 +931,7 @@ const getNavigationIndexes = (
         pageup: -pageSize,
         up: -1,
       };
+
       return {
         ...stay,
         rowIndex: Math.min(lastRowIndex, Math.max(0, rowIndex + steps[direction])),
@@ -905,16 +945,20 @@ const getNavigationTarget = (
   from: CellPosition,
   direction: NavigationDirection,
   options: NavigateOptions = {},
-): CellPosition | null => {
+) => {
   const rowIndex = getRowIndexById(table, from.rowId);
+
   if (rowIndex === -1) {
     return null;
   }
+
   const target = getNavigationIndexes(table, from, rowIndex, direction, options);
   const nextRow = target ? table.getRowModel().rows[target.rowIndex] : undefined;
+
   if (!target || !nextRow || (nextRow.id === from.rowId && target.columnId === from.columnId)) {
     return null;
   }
+
   return { columnId: target.columnId, rowId: nextRow.id };
 };
 
@@ -922,8 +966,9 @@ const navigate = (
   table: DataGridTable,
   direction: NavigationDirection,
   options: NavigateOptions = {},
-): CellPosition | null => {
+) => {
   const selection = table.getSelection();
+
   if (!selection.focus) {
     return null;
   }
@@ -931,15 +976,19 @@ const navigate = (
   if (!options.extend) {
     const target = getNavigationTarget(table, selection.focus, direction, options);
     table.select(target ? { anchor: target, type: "range" } : { type: "clear" });
+
     return target;
   }
 
   const from =
     selection.kind === "cells" ? getSelectionEdgePosition(selection.ranges) : selection.focus;
+
   const target = from && getNavigationTarget(table, from, direction, options);
+
   if (target) {
     table.select({ to: target, type: "extend" });
   }
+
   return target;
 };
 
@@ -960,24 +1009,21 @@ const dataGridNavigationFeature: TableFeature = {
   },
 };
 
-/** The clipboard a copy, cut or paste uses; read at call time (no `navigator` on the server). */
-const getClipboard = (table: DataGridTable): Pick<Clipboard, "readText" | "writeText"> =>
-  table.options.clipboard ?? navigator.clipboard;
+const getClipboard = (table: DataGridTable) => table.options.clipboard ?? navigator.clipboard;
 
-/** Ends a pending cut; whether there was one. */
-const endCut = (table: DataGridTable): boolean => {
+const endCut = (table: DataGridTable) => {
   if (!table.atoms.pendingCut.get()) {
     return false;
   }
+
   setStateSlice(table, "pendingCut", null);
+
   return true;
 };
 
-/** The selection as TSV, with the cells and values a cut keeps to move them on paste. */
-const serializeSelectedCells = (
-  table: DataGridTable,
-): { cellCount: number; cut: PendingCut } | null => {
+const serializeSelectedCells = (table: DataGridTable) => {
   const selected = getSelectionTargetCells(table);
+
   if (selected.length === 0) {
     return null;
   }
@@ -986,6 +1032,7 @@ const serializeSelectedCells = (
   const rowIds = new Set(selected.map((cell) => cell.rowId));
   const selectedColumnIds = new Set(selected.map((cell) => cell.columnId));
   const rows = table.getRowModel().rows.filter((row) => rowIds.has(row.id));
+
   const columns = getDisplayColumns(table).filter(
     (column) => getIsDataColumn(column) && selectedColumnIds.has(column.id),
   );
@@ -995,20 +1042,28 @@ const serializeSelectedCells = (
       if (!cellKeys.has(getCellKey(row.id, column.id))) {
         return null;
       }
+
       const value = getRowCellValue(row, column.id);
+
       return {
         cell: { columnId: column.id, rowId: row.id, value: toJsonValue(value) },
         field: serializeCellValue(value, column.columnDef.meta?.cell?.variant),
       };
     }),
   );
+
   const cells = lines.map((line) => line.map((entry) => entry?.cell ?? null));
+
   const columnIdsByRow = new Map(
-    cells.map((line, index): [string, ReadonlySet<string>] => [
-      rows[index]?.id ?? "",
-      new Set(line.flatMap((cell) => (cell ? [cell.columnId] : []))),
-    ]),
+    cells.map(
+      (line, index) =>
+        [
+          rows[index]?.id ?? "",
+          new Set(line.flatMap((cell) => (cell ? [cell.columnId] : []))),
+        ] satisfies [string, ReadonlySet<string>],
+    ),
   );
+
   const text = formatTsv(lines.map((line) => line.map((entry) => entry?.field ?? "")));
 
   return { cellCount: selected.length, cut: { cells, columnIdsByRow, text } };
@@ -1018,19 +1073,24 @@ const writeSelectedCells = async (table: DataGridTable, isCut: boolean) => {
   if (isCut && getIsTableReadOnly(table)) {
     return;
   }
+
   const serialized = serializeSelectedCells(table);
+
   if (!serialized) {
     return;
   }
 
   const cells = pluralize(serialized.cellCount, "cell");
+
   try {
     await getClipboard(table).writeText(serialized.cut.text);
+
     if (isCut) {
       setStateSlice(table, "pendingCut", serialized.cut);
     } else {
       endCut(table);
     }
+
     notify(table, {
       message: isCut ? `${cells} cut: paste to move, Esc to cancel` : `${cells} copied`,
       variant: "success",
@@ -1045,9 +1105,11 @@ const writeSelectedCells = async (table: DataGridTable, isCut: boolean) => {
 
 const clearSelectedCells = (table: DataGridTable) => {
   const cells = getSelectionTargetCells(table);
+
   if (cells.length === 0 || getIsTableReadOnly(table)) {
     return;
   }
+
   const cleared = updateCells(
     table,
     cells.map(({ columnId, rowId }) => ({
@@ -1056,14 +1118,15 @@ const clearSelectedCells = (table: DataGridTable) => {
       value: getEmptyValueForColumn(table, columnId),
     })),
   );
+
   table.select({ type: "clear" });
   endCut(table);
+
   if (cleared.length > 0) {
     notify(table, { message: `${pluralize(cleared.length, "cell")} cleared`, variant: "success" });
   }
 };
 
-/** Waits until the added rows are in the core model, or the run stops being current. */
 const waitForRows = async (
   table: DataGridTable,
   rowIds: readonly string[],
@@ -1071,8 +1134,10 @@ const waitForRows = async (
 ) => {
   const getIsLoaded = () => {
     const { rowsById } = table.getCoreRowModel();
+
     return rowIds.every((rowId) => rowsById[rowId] !== undefined);
   };
+
   for (
     let attempt = 0;
     attempt < ROWS_ADD_POLL_ATTEMPTS && isCurrent() && !getIsLoaded();
@@ -1092,24 +1157,22 @@ interface PasteTarget {
   values: string[][];
 }
 
-/**
- * Where a paste lands. A single value pasted over a multi-cell selection fills the whole
- * selection; anything else pastes from the anchor cell down and to the right.
- */
 const getPasteTarget = (
   table: DataGridTable,
   anchor: CellPosition,
   clipboardRows: string[][],
   dataColumnIds: string[],
-): PasteTarget => {
+) => {
   const target = {
     columnIndex: dataColumnIds.indexOf(anchor.columnId),
     isFill: false,
     rowIndex: getRowIndexById(table, anchor.rowId),
     values: clipboardRows,
   };
+
   const singleValue = clipboardRows.length === 1 ? clipboardRows[0] : undefined;
   const selectedCells = getSelectionTargetCells(table);
+
   if (singleValue?.length !== 1 || singleValue[0] === undefined || selectedCells.length < 2) {
     return target;
   }
@@ -1117,11 +1180,14 @@ const getPasteTarget = (
   const positions = selectedCells.flatMap(({ columnId, rowId }) => {
     const rowIndex = getRowIndexById(table, rowId);
     const columnIndex = dataColumnIds.indexOf(columnId);
+
     return rowIndex === -1 || columnIndex === -1 ? [] : [{ columnIndex, rowIndex }];
   });
+
   if (positions.length === 0) {
     return target;
   }
+
   const rowIndexes = positions.map((position) => position.rowIndex);
   const columnIndexes = positions.map((position) => position.columnIndex);
   const minRow = Math.min(...rowIndexes);
@@ -1135,11 +1201,10 @@ const getPasteTarget = (
     values: Array.from({ length: Math.max(...rowIndexes) - minRow + 1 }, () =>
       Array.from({ length: Math.max(...columnIndexes) - minColumn + 1 }, () => fill),
     ),
-  };
+  } satisfies PasteTarget;
 };
 
 interface PastePlan {
-  /** Cut cells the move empties: unwritten by this paste, and still holding their cut value. */
   clears: CellUpdate[];
   endColumnIndex: number;
   endRowIndex: number;
@@ -1148,19 +1213,20 @@ interface PastePlan {
   updates: CellUpdate[];
 }
 
-const countFields = (rows: readonly (readonly string[])[]): number =>
+const countFields = (rows: readonly (readonly string[])[]) =>
   rows.reduce((count, row) => count + row.length, 0);
 
-/** Cut sources a move clears: each one this paste didn't write, unchanged since the cut. */
 const getMovedSourceClears = (
   table: DataGridTable,
   sources: readonly CutCell[],
   updates: readonly CellUpdate[],
-): CellUpdate[] => {
+) => {
   const written = new Set(updates.map((update) => getCellKey(update.rowId, update.columnId)));
   const { rowsById } = table.getCoreRowModel();
+
   return sources.flatMap((source) => {
     const row = rowsById[source.rowId];
+
     const isUnchanged =
       row !== undefined &&
       getIsSameCellValue(
@@ -1168,6 +1234,7 @@ const getMovedSourceClears = (
         source.value,
         getColumnVariant(table, source.columnId),
       );
+
     return isUnchanged && !written.has(getCellKey(source.rowId, source.columnId))
       ? [
           {
@@ -1180,19 +1247,16 @@ const getMovedSourceClears = (
   });
 };
 
-/**
- * Parses each pasted field for its target column; fields a column can't take are skipped, fields
- * past the last row or column are unplaced. A move takes its sources by position from the cut.
- */
 const planPaste = (
   table: DataGridTable,
   target: PasteTarget,
   dataColumnIds: string[],
   moving: PendingCut | null,
-): PastePlan => {
+) => {
   const { rows } = table.getRowModel();
   const columnsById = table.getAllFlatColumnsById();
   const sources: CutCell[] = [];
+
   const plan: PastePlan = {
     clears: [],
     endColumnIndex: target.columnIndex,
@@ -1205,62 +1269,61 @@ const planPaste = (
   for (const [pasteRowIndex, pasteRow] of target.values.entries()) {
     const rowIndex = target.rowIndex + pasteRowIndex;
     const rowId = rows[rowIndex]?.id;
+
     if (!rowId) {
       plan.unplacedCount += countFields(target.values.slice(pasteRowIndex));
       break;
     }
+
     for (const [pasteColumnIndex, text] of pasteRow.entries()) {
       const columnIndex = target.columnIndex + pasteColumnIndex;
       const columnId = dataColumnIds[columnIndex];
+
       if (!columnId) {
         plan.unplacedCount += pasteRow.length - pasteColumnIndex;
         break;
       }
+
       plan.endRowIndex = Math.max(plan.endRowIndex, rowIndex);
       plan.endColumnIndex = Math.max(plan.endColumnIndex, columnIndex);
 
       const column = columnsById[columnId];
+
       const parsed =
         column && column.getCanEdit() && !getHasCustomCell(column)
           ? parsePastedCellValue(text, column.columnDef.meta?.cell)
           : null;
+
       if (!parsed) {
         plan.skippedCount += 1;
         continue;
       }
+
       plan.updates.push({ columnId, rowId, value: parsed.value });
+
       const source = target.isFill
         ? moving?.cells[0]?.[0]
         : moving?.cells[pasteRowIndex]?.[pasteColumnIndex];
+
       if (source) {
         sources.push(source);
       }
     }
   }
+
   plan.clears = getMovedSourceClears(table, sources, plan.updates);
+
   return plan;
 };
 
-/** Where `text` lands from `anchor`; null when the anchor's row or column is gone. */
-const getAnchoredTarget = (
-  table: DataGridTable,
-  anchor: CellPosition,
-  text: string,
-): PasteTarget | null => {
+const getAnchoredTarget = (table: DataGridTable, anchor: CellPosition, text: string) => {
   const dataColumnIds = getDataColumnIds(table);
   const target = getPasteTarget(table, anchor, parseTsv(text), dataColumnIds);
+
   return target.rowIndex === -1 || target.columnIndex === -1 ? null : target;
 };
 
-/**
- * Writes the paste and a move's cleared sources in one `updateCells`, so it is one write, then
- * selects what it covered and ends the cut.
- */
-const applyPaste = (
-  table: DataGridTable,
-  target: PasteTarget,
-  text: string,
-): Extract<PasteOutcome, { kind: "applied" }> => {
+const applyPaste = (table: DataGridTable, target: PasteTarget, text: string) => {
   const dataColumnIds = getDataColumnIds(table);
   const cut = table.atoms.pendingCut.get();
   const moving = cut?.text === text.replaceAll("\r\n", "\n") ? cut : null;
@@ -1274,6 +1337,7 @@ const applyPaste = (
     const anchorColumnId = dataColumnIds[target.columnIndex];
     const focusRowId = rows[plan.endRowIndex]?.id;
     const focusColumnId = dataColumnIds[plan.endColumnIndex];
+
     if (anchorRowId && anchorColumnId && focusRowId && focusColumnId) {
       table.select({
         anchor: { columnId: anchorColumnId, rowId: anchorRowId },
@@ -1282,13 +1346,14 @@ const applyPaste = (
       });
     }
   }
+
   return {
     kind: "applied",
     moved: moving !== null,
     pastedCount: plan.updates.length,
     skippedCount: plan.skippedCount,
     unplacedCount: plan.unplacedCount,
-  };
+  } satisfies Extract<PasteOutcome, { kind: "applied" }>;
 };
 
 type PasteEvent =
@@ -1309,112 +1374,142 @@ type PasteStep = { kind: "ok"; next: PasteState } | { kind: "refused"; reason: P
 
 const IDLE_PASTE: PasteState = { status: "idle" };
 
-const okStep = (next: PasteState): PasteStep => ({ kind: "ok", next });
-const refusedStep = (reason: PasteRefusal): PasteStep => ({ kind: "refused", reason });
+const okStep = (next: PasteState) => ({ kind: "ok", next }) satisfies PasteStep;
+const refusedStep = (reason: PasteRefusal) => ({ kind: "refused", reason }) satisfies PasteStep;
 
-/** The paste's one transition function: every legal move, and why the rest are refused. */
-const stepPaste = (state: PasteState, event: PasteEvent): PasteStep => {
+const stepPaste = (state: PasteState, event: PasteEvent) => {
   switch (event.kind) {
     case "start": {
       return state.status === "idle" ? okStep(state) : refusedStep("busy");
     }
+
     case "ask": {
       const { anchor, rowsNeeded, rowsToAdd, text } = event;
+
       return state.status === "idle"
         ? okStep({ anchor, rowsNeeded, rowsToAdd, status: "confirming", text })
         : refusedStep("busy");
     }
+
     case "add-rows":
     case "keep-rows": {
       if (state.status !== "confirming") {
         return refusedStep(state.status === "idle" ? "nothing-waiting" : "busy");
       }
+
       return okStep(
         event.kind === "add-rows"
           ? { ...state, run: event.run, status: "adding-rows" }
           : IDLE_PASTE,
       );
     }
+
     case "cancel": {
       return okStep(IDLE_PASTE);
     }
+
     case "settle": {
       return state.status === "adding-rows" && state.run === event.run
         ? okStep(IDLE_PASTE)
         : refusedStep("nothing-waiting");
     }
+
     default: {
       return event satisfies never;
     }
   }
 };
 
-/** Steps the paste; only a step's result is ever written to the slice. */
-const runPasteStep = (table: DataGridTable, event: PasteEvent): PasteStep => {
+const runPasteStep = (table: DataGridTable, event: PasteEvent) => {
   const state = table.atoms.paste.get();
   const step = stepPaste(state, event);
+
   if (step.kind === "ok" && step.next !== state) {
     setStateSlice(table, "paste", step.next);
   }
+
   return step;
 };
 
-/** Every paste toast; null for an ending that needs none. */
-const getPasteNotice = (outcome: PasteOutcome): DataGridNotice | null => {
+const getPasteNotice = (outcome: PasteOutcome) => {
   switch (outcome.kind) {
     case "applied": {
       const { moved, pastedCount, skippedCount, unplacedCount } = outcome;
+
       const extra = [
         skippedCount > 0 && pastedCount > 0 ? `${skippedCount} skipped` : null,
         unplacedCount > 0 ? `${unplacedCount} didn't fit` : null,
       ].filter((part) => part !== null);
+
       if (pastedCount > 0) {
         const done = `${pluralize(pastedCount, "cell")} ${moved ? "moved" : "pasted"}`;
-        return { message: [done, ...extra].join(", "), variant: "success" };
+
+        return {
+          message: [done, ...extra].join(", "),
+          variant: "success",
+        } satisfies DataGridNotice | null;
       }
+
       if (skippedCount === 0) {
         return null;
       }
+
       const skipped = `${pluralize(skippedCount, "cell")} skipped: values don't fit the columns`;
-      return { message: [skipped, ...extra].join(", "), variant: "error" };
+
+      return {
+        message: [skipped, ...extra].join(", "),
+        variant: "error",
+      } satisfies DataGridNotice | null;
     }
+
     case "confirming": {
       return null;
     }
+
     case "cancelled": {
-      return outcome.addedRowCount > 0
-        ? {
-            message: `Paste cancelled; ${pluralize(outcome.addedRowCount, "new row")} left empty`,
-            variant: "error",
-          }
-        : null;
+      return (
+        outcome.addedRowCount > 0
+          ? {
+              message: `Paste cancelled; ${pluralize(outcome.addedRowCount, "new row")} left empty`,
+              variant: "error",
+            }
+          : null
+      ) satisfies DataGridNotice | null;
     }
+
     case "refused": {
-      return outcome.reason === "empty-clipboard"
-        ? { message: "The clipboard has no text to paste", variant: "error" }
-        : null;
+      return (
+        outcome.reason === "empty-clipboard"
+          ? { message: "The clipboard has no text to paste", variant: "error" }
+          : null
+      ) satisfies DataGridNotice | null;
     }
+
     case "failed": {
-      // The host's own error toast reports a failed row add.
-      return outcome.step === "add-rows" ? null : { message: outcome.message, variant: "error" };
+      return (
+        outcome.step === "add-rows" ? null : { message: outcome.message, variant: "error" }
+      ) satisfies DataGridNotice | null;
     }
+
     default: {
       return outcome satisfies never;
     }
   }
 };
 
-const finishPaste = (table: DataGridTable, outcome: PasteOutcome): PasteOutcome => {
+const finishPaste = (table: DataGridTable, outcome: PasteOutcome) => {
   const notice = getPasteNotice(outcome);
+
   if (notice) {
     notify(table, notice);
   }
+
   return outcome;
 };
 
-/** The focused data cell of an editable grid: where a paste lands. */
-const getPasteAnchor = (table: DataGridTable): CellPosition | null => {
+const getPasteAnchor = (table: DataGridTable) => {
   const { focus } = table.getSelection();
+
   return focus &&
     !getIsTableReadOnly(table) &&
     getIsDataColumn(table.getAllFlatColumnsById()[focus.columnId])
@@ -1422,17 +1517,21 @@ const getPasteAnchor = (table: DataGridTable): CellPosition | null => {
     : null;
 };
 
-const pasteCells = async (table: DataGridTable): Promise<PasteOutcome> => {
+const pasteCells = async (table: DataGridTable) => {
   const anchor = getPasteAnchor(table);
+
   if (!anchor) {
     return finishPaste(table, { kind: "refused", reason: "no-target" });
   }
+
   const started = runPasteStep(table, { kind: "start" });
+
   if (started.kind === "refused") {
     return finishPaste(table, started);
   }
 
   let text: string;
+
   try {
     text = await getClipboard(table).readText();
   } catch (error) {
@@ -1442,111 +1541,122 @@ const pasteCells = async (table: DataGridTable): Promise<PasteOutcome> => {
       step: "read-clipboard",
     });
   }
+
   if (!text) {
     return finishPaste(table, { kind: "refused", reason: "empty-clipboard" });
   }
-  // Another paste may have started while the clipboard was read.
+
   const resumed = runPasteStep(table, { kind: "start" });
+
   if (resumed.kind === "refused") {
     return finishPaste(table, resumed);
   }
 
   const target = getAnchoredTarget(table, anchor, text);
+
   if (!target) {
     return finishPaste(table, { kind: "refused", reason: "no-target" });
   }
+
   const { maxRowsAdd, onRowsAdd } = table.options;
   const rowsNeeded = target.rowIndex + target.values.length - table.getRowModel().rows.length;
   const rowsToAdd = Math.min(rowsNeeded, maxRowsAdd ?? rowsNeeded);
+
   if (rowsToAdd > 0 && onRowsAdd) {
     const asked = runPasteStep(table, { anchor, kind: "ask", rowsNeeded, rowsToAdd, text });
+
     return finishPaste(
       table,
       asked.kind === "refused" ? asked : { kind: "confirming", rowsNeeded, rowsToAdd },
     );
   }
+
   return finishPaste(table, applyPaste(table, target, text));
 };
 
-/** The paste of `text` from `anchor` once the rows are in: gone anchors paste nothing. */
-const pasteAt = (table: DataGridTable, anchor: CellPosition, text: string): PasteOutcome => {
-  // New rows that land above the anchor shift it down: it is found again by id.
+const pasteAt = (table: DataGridTable, anchor: CellPosition, text: string) => {
   const target = getAnchoredTarget(table, anchor, text);
-  return target
-    ? applyPaste(table, target, text)
-    : { kind: "failed", message: "The row this paste started from is gone", step: "find-anchor" };
+
+  return (
+    target
+      ? applyPaste(table, target, text)
+      : { kind: "failed", message: "The row this paste started from is gone", step: "find-anchor" }
+  ) satisfies PasteOutcome;
 };
 
-const getIsCurrentRun = (table: DataGridTable, run: symbol): boolean => {
+const getIsCurrentRun = (table: DataGridTable, run: symbol) => {
   const paste = table.atoms.paste.get();
+
   return paste.status === "adding-rows" && paste.run === run;
 };
 
-/**
- * Adds the rows the paste asked for, holding the grid's one row add, then pastes once they load.
- * A run cancelled meanwhile writes nothing and leaves the paste alone.
- */
 const addRowsAndPaste = async (
   table: DataGridTable,
   onRowsAdd: (count: number) => Promise<readonly string[]>,
   { anchor, rowsToAdd, text }: Extract<PasteState, { status: "confirming" }>,
   run: symbol,
-): Promise<PasteOutcome> => {
+) => {
   const isCurrent = () => getIsCurrentRun(table, run);
   let added: RowAddRun<readonly string[]>;
+
   try {
     added = await runRowAdd(table, rowsToAdd, async () => {
       const rowIds = await onRowsAdd(rowsToAdd);
       await waitForRows(table, rowIds, isCurrent);
+
       return rowIds;
     });
   } catch (error) {
     if (!isCurrent()) {
       return finishPaste(table, { addedRowCount: 0, kind: "cancelled" });
     }
+
     runPasteStep(table, { kind: "settle", run });
+
     return finishPaste(table, {
       kind: "failed",
       message: error instanceof Error ? error.message : "Couldn't add rows",
       step: "add-rows",
     });
   }
+
   if (!isCurrent()) {
     const addedRowCount = added.kind === "done" ? added.value.length : 0;
+
     return finishPaste(table, { addedRowCount, kind: "cancelled" });
   }
+
   runPasteStep(table, { kind: "settle", run });
+
   return finishPaste(
     table,
     added.kind === "done" ? pasteAt(table, anchor, text) : { kind: "refused", reason: "busy" },
   );
 };
 
-const confirmPaste = async (table: DataGridTable, choice: PasteChoice): Promise<PasteOutcome> => {
+const confirmPaste = async (table: DataGridTable, choice: PasteChoice) => {
   const asked = table.atoms.paste.get();
   const onRowsAdd = choice === "add-rows" ? table.options.onRowsAdd : undefined;
-  // A row add already running holds the grid's one add: Continue waits for it.
+
   if (onRowsAdd && asked.status === "confirming" && table.atoms.rowAdd.get().kind === "adding") {
     return finishPaste(table, { kind: "refused", reason: "busy" });
   }
+
   const run = Symbol("paste");
   const step = runPasteStep(table, onRowsAdd ? { kind: "add-rows", run } : { kind: "keep-rows" });
-  // Only a confirming paste takes a choice; the check narrows `asked`.
+
   if (step.kind === "refused" || asked.status !== "confirming") {
     return finishPaste(table, {
       kind: "refused",
       reason: step.kind === "refused" ? step.reason : "nothing-waiting",
     });
   }
+
   return onRowsAdd
     ? await addRowsAndPaste(table, onRowsAdd, asked, run)
     : finishPaste(table, pasteAt(table, asked.anchor, asked.text));
 };
 
-/**
- * Copy, cut, clear and paste. A cut is a `PendingCut` until a paste, copy, clear or Escape ends
- * it; a paste that needs rows asks first (`paste` is `confirming`), then adds them once.
- */
 const dataGridClipboardFeature: TableFeature = {
   constructTableAPIs: (table) => {
     const instance = asDataGrid(table);
@@ -1572,6 +1682,7 @@ const dataGridClipboardFeature: TableFeature = {
       onPasteChange: makeStateUpdater("paste", table),
       onPendingCutChange: makeStateUpdater("pendingCut", table),
     };
+
     return options;
   },
   getInitialState: (initialState) => ({
@@ -1581,53 +1692,56 @@ const dataGridClipboardFeature: TableFeature = {
   }),
 };
 
-const select = (table: DataGridTable, event: SelectionEvent): GridSelection => {
+const select = (table: DataGridTable, event: SelectionEvent) => {
   const before = table.getSelection();
   const state = { anchorRowId: table.atoms.anchorRowId.get(), selection: before };
   const next = transitionSelection(state, event, getSelectionContext(table));
+
   if (next === state) {
     return before;
   }
+
   const { cellSelection, rowSelection } = serializeSelection(next.selection);
   table._reactivity.batch(() => {
     setStateSlice(table, "anchorRowId", next.anchorRowId);
     setStateSlice(table, "cellSelection", cellSelection);
     setStateSlice(table, "rowSelection", rowSelection);
   });
+
   return table.getSelection();
 };
 
-const getIsSelected = (table: DataGridTable, rowId: string, columnId?: string): boolean => {
+const getIsSelected = (table: DataGridTable, rowId: string, columnId?: string) => {
   const selection = table.getSelection();
+
   switch (selection.kind) {
     case "none": {
       return false;
     }
+
     case "rows": {
       const isChecked = table.getRowModel().rowsById[rowId]?.getIsSelected() ?? false;
+
       return columnId === undefined
         ? isChecked
         : isChecked && getIsDataColumn(table.getAllFlatColumnsById()[columnId]);
     }
+
     case "cells": {
       const cell =
         columnId === undefined
           ? undefined
           : table.getRowModel().rowsById[rowId]?.getAllCellsByColumnId()[columnId];
+
       return cell?.getIsSelected() ?? false;
     }
+
     default: {
       return selection satisfies never;
     }
   }
 };
 
-/**
- * The grid's selection (`lib/data-grid-selection.ts`): TanStack's checked rows and cell ranges,
- * read as one `GridSelection` in which checked loaded rows win, plus the Shift-click run's anchor.
- * Raw cell selection writes can't make it lie: ranges are ignored while rows are checked, and the
- * next `select` overwrites them.
- */
 const dataGridSelectionFeature: TableFeature = {
   constructTableAPIs: (table) => {
     const instance = asDataGrid(table);
@@ -1679,6 +1793,7 @@ const dataGridSelectionFeature: TableFeature = {
       onCellDragAnchorChange: makeStateUpdater("cellDragAnchor", table),
       onContextMenuChange: makeStateUpdater("contextMenu", table),
     };
+
     return options;
   },
   getInitialState: (initialState) => ({

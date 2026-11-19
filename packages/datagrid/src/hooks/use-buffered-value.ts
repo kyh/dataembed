@@ -1,7 +1,6 @@
 import { useDebouncer } from "@tanstack/react-pacer";
 import * as React from "react";
 
-/** An edit shown but not yet sent. */
 type Pending<T> = { kind: "idle" } | { kind: "pending"; value: T };
 
 const IDLE: Pending<never> = { kind: "idle" };
@@ -21,21 +20,19 @@ export interface BufferedValue<T> {
  * `value` with typing held back until it pauses for `delayMs`, then sent once: last write wins.
  * What is held is sent on unmount too, so no edit is dropped.
  */
-export const useBufferedValue = <T>(
-  value: T,
-  onChange: (next: T) => void,
-  delayMs: number,
-): BufferedValue<T> => {
+export const useBufferedValue = <T>(value: T, onChange: (next: T) => void, delayMs: number) => {
   const [pending, setPending] = React.useState<Pending<T>>(IDLE);
+
   const send = (next: T) => {
     onChange(next);
-    // After `onChange`, so a controlled input never shows the old value in between.
     setPending(IDLE);
   };
+
   const debouncer = useDebouncer(send, {
     onUnmount: (held) => held.flush(),
     wait: delayMs,
   });
+
   return {
     commit: (next) => {
       debouncer.cancel();
@@ -47,5 +44,5 @@ export const useBufferedValue = <T>(
       debouncer.maybeExecute(next);
     },
     value: pending.kind === "pending" ? pending.value : value,
-  };
+  } satisfies BufferedValue<T>;
 };

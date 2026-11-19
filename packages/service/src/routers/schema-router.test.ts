@@ -1,4 +1,3 @@
-// Must stay the first import: env.ts reads the environment once, when first loaded.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -27,8 +26,8 @@ import type { PgProxy } from "../testing/pg-proxy";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { routerClientFor, sessionClientFor } from "../testing/router-client";
 import { until } from "../testing/timing";
-import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace.fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 
 const FIXTURE = (S: string) => `
   CREATE TABLE ${S}.companies (id int4 PRIMARY KEY, name text);
@@ -38,27 +37,30 @@ const FIXTURE = (S: string) => `
 `;
 
 type Change = z.input<typeof schemaChangeInput>;
+
 type Column = z.input<typeof newColumnSchema>;
 
 const refusedWith = async (call: Promise<unknown>, code: string) => {
   await assert.rejects(call, (error: Error) => {
     assert.ok(error instanceof ORPCError, String(error));
     assert.equal(error.code, code, error.message);
+
     return true;
   });
 };
 
-const toDeals = (...columns: Column[]): Change => ({
-  columns,
-  target: { kind: "object", object: "deals" },
-});
+const toDeals = (...columns: Column[]) =>
+  ({
+    columns,
+    target: { kind: "object", object: "deals" },
+  }) satisfies Change;
 
-/** Its SQL ran: a client reads the objects again and doesn't repeat it. */
 const ranButNotSetUp = (error: Error) => {
   assert.ok(error instanceof ORPCError, String(error));
   assert.equal(error.code, "PRECONDITION_FAILED", error.message);
   assert.equal(refusalReasonOf(error), "schema-ran", JSON.stringify(error.data));
   assert.match(error.message, /Don't make this change again\./u);
+
   return true;
 };
 
@@ -66,6 +68,7 @@ const schemaChangesOn = async (organizationId: string, column: string) => {
   const logged = await db.query.activity.findMany({
     where: { kind: "schema_changed", organizationId },
   });
+
   return logged.filter((entry) => JSON.stringify(entry.payload).includes(column));
 };
 
@@ -81,6 +84,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     const { attributes, object } = await apply(change);
     const [field, ...more] = attributes;
     assert.ok(field && more.length === 0);
+
     return { field, object };
   };
 
@@ -92,11 +96,13 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
       "SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2 ORDER BY ordinal_position",
       [fixture.schema, table],
     );
+
     return rows.map((row) => String(row.column_name));
   };
 
   const hasColumn = async (table: string, name: string) => {
     const columns = await columnsOf(table);
+
     return columns.includes(name);
   };
 
@@ -104,6 +110,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     const { attributes } = await owner().objects.get({ object, workspace: workspace() });
     const found = attributes.find((one) => one.slug === slug);
     assert.ok(found, `${object}.${slug}`);
+
     return found;
   };
 
@@ -111,6 +118,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     const { objects } = await owner().objects.list({ workspace: workspace() });
     const found = objects.find((object) => object.sourceTable === table);
     assert.ok(found, table);
+
     return found;
   };
 
@@ -144,6 +152,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
       ...toDeals({ name: "amount", type: "currency" }, { name: "won", type: "checkbox" }),
       workspace: workspace(),
     });
+
     assert.deepEqual(preview, {
       refusal: null,
       statements: [
@@ -167,6 +176,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
         type: "select",
       }),
     );
+
     assert.equal(object.slug, "deals");
     assert.equal(field.type, "select");
     assert.equal(field.label, "Deal stage");
@@ -178,7 +188,6 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
       ],
     );
     await assert.rejects(fixture.customer.unsafe(`UPDATE ${fixture.S}.deals SET stage = 'lost'`));
-    // The next sync keeps it all.
     await fixture.sync();
     const stage = await fieldOf("deals", "stage");
     assert.equal(stage.label, "Deal stage");
@@ -195,6 +204,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
         { config: { max: 3 }, name: "score", type: "rating" },
       ),
     );
+
     assert.deepEqual(
       attributes.map((one) => [one.columnName, one.type, one.label]),
       [
@@ -214,6 +224,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
       added(toDeals({ name: "website", type: "url" })),
       added(toDeals({ config: { max: 4 }, name: "stars", type: "rating" })),
     ]);
+
     assert.deepEqual(
       [website.field.type, stars.field.type, stars.field.config.max],
       ["url", "rating", 4],
@@ -233,13 +244,16 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
       kind: "syncFailed",
       startedAt: attempt.startedAt,
     });
+
     const stateNow = async () => {
       const got = await owner().dataSources.get({
         dataSource: fixture.dataSourceId,
         workspace: workspace(),
       });
+
       return got.dataSource.health.state;
     };
+
     assert.equal(await stateNow(), "sync_failed");
     await added(toDeals({ name: "next_step", type: "text" }));
     assert.equal(await stateNow(), "ok");
@@ -254,10 +268,12 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
         type: "record_reference",
       }),
     );
+
     const { object: companies } = await owner().objects.get({
       object: "companies",
       workspace: workspace(),
     });
+
     assert.equal(field.type, "record_reference");
     assert.deepEqual(field.config.reference, {
       columns: ["company_id"],
@@ -285,16 +301,19 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
         table: "tickets",
       },
     });
+
     assert.deepEqual(
       made.map((one) => one.columnName),
       ["title", "priority"],
     );
     assert.equal(object.labelPlural, "Support tickets");
     assert.deepEqual(await columnsOf("tickets"), ["id", "created_at", "title", "priority"]);
+
     const { attributes, views } = await owner().objects.get({
       object: object.id,
       workspace: workspace(),
     });
+
     assert.deepEqual(
       attributes.map((one) => [one.columnName, one.type, one.label]),
       [
@@ -308,9 +327,11 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
       views.map((one) => one.name),
       ["All support tickets"],
     );
+
     const logged = await db.query.activity.findMany({
       where: { kind: "schema_changed", organizationId: fixture.owner.organizationId },
     });
+
     const created = logged.find((entry) => entry.objectId === object.id);
     assert.ok(created);
     assert.match(JSON.stringify(created.payload), /CREATE TABLE/u);
@@ -322,6 +343,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
       fixture.owner.userId,
       "owner",
     );
+
     const ran = await approvedRun(
       owner(),
       workspace(),
@@ -330,10 +352,13 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
         workspace: workspace(),
       }),
     );
+
     assert.deepEqual(ran.run, { outcome: null, state: "succeeded" });
+
     const logged = await db.query.activity.findMany({
       where: { agentSessionId: copilot.agentSessionId, kind: "schema_changed" },
     });
+
     assert.equal(logged.length, 1);
     assert.match(JSON.stringify(logged[0]?.payload), /by_copilot/u);
   });
@@ -344,12 +369,12 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
       assert.ok(error instanceof ORPCError, String(error));
       assert.equal(error.code, "CONFLICT", error.message);
       assert.match(error.message, /nothing ran/u);
+
       return true;
     });
   });
 
   test("fields that can't be set up once the SQL ran: schema-ran, all or none, logged on the object", async () => {
-    // The sync names this unsynced column first, so the new one can't take its name.
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.deals ADD COLUMN deal_notes text`);
     await assert.rejects(
       apply(toDeals({ label: "Deal notes", name: "remarks", type: "email" })),
@@ -360,10 +385,12 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     assert.deepEqual([remarks.label, remarks.type], ["Remarks", "text"]);
     const dealNotes = await fieldOf("deals", "deal_notes");
     assert.equal(dealNotes.label, "Deal notes");
+
     const { object: deals } = await owner().objects.get({
       object: "deals",
       workspace: workspace(),
     });
+
     const logged = await schemaChangesOn(fixture.owner.organizationId, "remarks");
     assert.deepEqual(
       logged.map((entry) => entry.objectId),
@@ -371,6 +398,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     );
     await until(async () => {
       const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+
       return row?.syncClaimedAt === null;
     }, "the sync it started ends");
   });
@@ -401,7 +429,6 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     test("it is schema-ran, logged on the object, and the sync it started finds the column", async () => {
       const client = sessionClientFor(proxied.owner.userId);
       const { slug } = proxied.owner;
-      // The introspection query, never the DDL.
       proxy.addRule({ action: { kind: "kill" }, match: /pg_relation_is_updatable/u, once: true });
       await assert.rejects(
         client.schema.change({
@@ -410,10 +437,12 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
         }),
         ranButNotSetUp,
       );
+
       const columns = await proxied.customer.unsafe(
         "SELECT 1 FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'deals' AND column_name = 'contact_email'",
         [proxied.schema],
       );
+
       assert.equal(columns.length, 1);
       const { object: deals } = await client.objects.get({ object: "deals", workspace: slug });
       const logged = await schemaChangesOn(proxied.owner.organizationId, "contact_email");
@@ -423,6 +452,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
       );
       await until(async () => {
         const { attributes } = await client.objects.get({ object: "deals", workspace: slug });
+
         return attributes.some((one) => one.columnName === "contact_email");
       }, "the sync it started finds the column");
     });
@@ -451,6 +481,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
 
   test("without schema_write the preview says why, and an apply is refused", async () => {
     await setAccess("read_write");
+
     try {
       const change = toDeals({ name: "refused", type: "text" });
       const preview = await owner().schema.preview({ ...change, workspace: workspace() });

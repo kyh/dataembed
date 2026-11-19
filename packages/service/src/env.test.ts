@@ -6,9 +6,7 @@ import { z } from "zod";
 
 import { ENV_KEYS, parseEnv } from "./env";
 
-/** `@repo/db` reads POSTGRES_URL raw, and the platform sets PORT. */
 const TURBO_ONLY = ["POSTGRES_URL", "PORT"];
-/** Read by `@repo/db` and drizzle-kit, outside env.ts. */
 const EXAMPLE_ONLY = ["POSTGRES_URL", "POSTGRES_URL_NON_POOLING"];
 
 const turboSchema = z.object({ globalEnv: z.array(z.string()) });
@@ -19,6 +17,7 @@ const repoFile = (name: string) =>
 const exampleKeys = (text: string) =>
   text.split("\n").flatMap((line) => {
     const key = /^(?:# )?(?<key>[A-Z][A-Z\d_]*)=/u.exec(line)?.groups?.key;
+
     return key === undefined ? [] : [key];
   });
 
@@ -43,8 +42,6 @@ describe("env", () => {
     assert.equal(BETTER_AUTH_URL, "https://app.example.com");
   });
 
-  // turbo passes a key set in the real environment (CI, Vercel) to a task only when globalEnv
-  // lists it, and .env.example is the one list of keys a deployer reads.
   test("turbo.json's globalEnv and .env.example name every key env.ts reads, and nothing else", () => {
     const { globalEnv } = turboSchema.parse(JSON.parse(repoFile("turbo.json")));
     assert.deepEqual(globalEnv.toSorted(), [...ENV_KEYS, ...TURBO_ONLY].toSorted());
