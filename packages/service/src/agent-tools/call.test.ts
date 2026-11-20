@@ -455,9 +455,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     );
     assert.match(
       await refused(testKeyPrincipal(fixture, "read"), "layouts_update", {
-        audience: "me",
         ops: [{ op: "reset" }],
-        revision: 0,
         surface: "shell",
       }),
       /^This key doesn't have the Write scope \(write\)\./u,

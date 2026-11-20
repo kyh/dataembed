@@ -76,7 +76,7 @@ const writeOnlyPaths: (schema: JsonValue | undefined, prefix?: string) => string
   ]),
 ];
 
-const RETIRED_NAMESPACES = ["agent", "ai", "runs"];
+const RETIRED_NAMESPACES = ["runs"];
 
 const NAMESPACES = [
   ...new Set([

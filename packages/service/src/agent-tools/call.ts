@@ -18,7 +18,6 @@ const NARROWING_INPUTS = new Map([
   ["limit", "a smaller limit"],
   ["object", "one object (object)"],
   ["search", "a search"],
-  ["tables", "fewer tables (tables)"],
 ]);
 
 const tooLarge = (tool: AgentTool, length: number) => {
