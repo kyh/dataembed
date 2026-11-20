@@ -232,6 +232,36 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     ]);
   });
 
+  test("a thread deleted as a message starts its next eve session leaves that session ended", async () => {
+    const row = await startedRow("First");
+    await fake.expire(row.eveSessionId);
+    let made = "";
+    runtime = {
+      ...runtime,
+      platform: {
+        ...fake,
+        createSession: async (caller, message) => {
+          const created = await fake.createSession(caller, message);
+          made = created.sessionId;
+          await db
+            .update(agentSession)
+            .set({ deletedAt: new Date() })
+            .where(eq(agentSession.id, caller.agentSessionId));
+
+          return created;
+        },
+      },
+    };
+
+    assert.equal(
+      await codeOf(
+        sendThreadMessage(runtime, fixture.workspace, { message: "Second", thread: row.id }),
+      ),
+      "NOT_FOUND",
+    );
+    assert.equal(fake.session(made).ended, true);
+  });
+
   test("a thread on a week-old eve session goes on in the next between turns, and the old one ends", async () => {
     const row = await startedRow("First");
 

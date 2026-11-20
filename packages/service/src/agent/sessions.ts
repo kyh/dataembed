@@ -14,7 +14,7 @@ import { retireSessions } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { requireCaller, requireRuntime } from "./runtime";
 import { sessionPluginOff } from "./session-principal";
-import { markRotated } from "./session-state";
+import { endUnrecorded, markRotated } from "./session-state";
 import { threadEntityId } from "./thread-events";
 
 const MAX_TITLE_CHARS = 80;
@@ -113,6 +113,7 @@ const rotate = (runtime: AgentRuntime, superseded: AgentSessionRow, message: Age
     const rotated = await markRotated(row, sessionId);
 
     if (rotated === null) {
+      await endUnrecorded(runtime, next, sessionId);
       throw notFound("No such thread.");
     }
 

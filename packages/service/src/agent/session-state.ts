@@ -164,7 +164,11 @@ const finish = async (
   return finished.row;
 };
 
-const endUnrecorded = async (runtime: AgentRuntime, row: AgentSessionRow, eveSessionId: string) => {
+export const endUnrecorded = async (
+  runtime: AgentRuntime,
+  row: AgentSessionRow,
+  eveSessionId: string,
+) => {
   const caller = callerOf(row);
 
   try {
