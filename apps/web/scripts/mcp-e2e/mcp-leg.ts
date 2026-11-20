@@ -1009,7 +1009,7 @@ const deleteWhatWasMade = async (
   await callApproved(approver, owner, "data_sources_delete", { dataSource: SOURCE });
 };
 
-/** Step 2 of the MCP leg, up to the deletes (the leaves and the workspace's deletion come last). */
+/** The MCP leg up to the deletes (the leaves and the workspace's deletion come last). */
 export const runScenario = async (leg: McpLeg, invitee: string) => {
   const owner = leg.ownerKey.agent;
   const approver = approverOf(leg);
@@ -1064,7 +1064,7 @@ export const runNegatives = async (leg: McpLeg) => {
   );
 };
 
-/** Step 11: the last owner can't leave, the admin's key leaves, the workspace is deleted. */
+/** The last owner can't leave, the admin's key leaves, the workspace is deleted. */
 export const leaveAndDelete = async (leg: McpLeg) => {
   const approver = approverOf(leg);
   const { leave } = leaveOf.parse(await callOk(leg.ownerKey.agent, "workspace_members"));
