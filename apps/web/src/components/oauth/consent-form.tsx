@@ -5,6 +5,7 @@ import { Button } from "@repo/ui/components/button";
 
 import type { Scope } from "@repo/contract/access";
 import { roleCeiling, SCOPE_INFOS, scopeReaches, scopesUpTo } from "@repo/contract/access";
+import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import type { AppIdentity as ConnectingApp } from "@repo/contract/oauth/connected-apps-schema";
 import { ScopePicker } from "@/components/scopes/scope-picker";
@@ -82,7 +83,7 @@ export const ConsentForm = ({
         ) : null}
         {offlineAccess ? (
           <p className="text-xs text-muted-foreground">
-            It stays connected until you disconnect it in Settings → AI &amp; agents.
+            It stays connected until you disconnect it in {AI_SETTINGS_LOCATION}.
           </p>
         ) : null}
       </div>
