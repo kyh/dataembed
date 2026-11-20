@@ -19,9 +19,9 @@ import type {
   ReferenceLabels,
   RelatedRecords,
 } from "@repo/contract/record/record-schema";
-import { and, eq, sql } from "@repo/db";
+import { and, asc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute } from "@repo/db/drizzle-schema";
+import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
 import { DataSourceError } from "../datasource/errors";
 import type { SourceHandle } from "../datasource/handle";
@@ -1078,18 +1078,36 @@ export const searchRecords = async (
   return skipped.length > 0 ? { results, skipped } : { results };
 };
 
-const inverseReferences = (organizationId: string, objectId: string) =>
-  db
-    .select()
+const inverseReferences = async (organizationId: string, objectId: string) => {
+  const rows = await db
+    .select({ attribute })
     .from(attribute)
+    .innerJoin(
+      crmObject,
+      and(
+        eq(crmObject.organizationId, attribute.organizationId),
+        eq(crmObject.id, attribute.objectId),
+      ),
+    )
     .where(
       and(
         eq(attribute.organizationId, organizationId),
         eq(attribute.type, "record_reference"),
+        eq(attribute.drift, "ok"),
+        eq(crmObject.drift, "ok"),
         sql`${attribute.config} -> 'reference' ->> 'targetObjectId' = ${objectId}`,
       ),
     )
+    .orderBy(
+      asc(crmObject.position),
+      asc(crmObject.createdAt),
+      asc(attribute.position),
+      asc(attribute.createdAt),
+    )
     .limit(RELATED_REFERENCE_LIMIT);
+
+  return rows.map((row) => row.attribute);
+};
 
 export const relatedRecords = async (
   workspace: WorkspaceContext,

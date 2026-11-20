@@ -168,6 +168,46 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         .where(eq(attribute.id, attributeOf(accounts, "code").id));
       await syncDataSourceRef(workspace(), fixture.dataSourceId);
     });
+
+    test("related records keep the first twenty live references, in order", async () => {
+      const linkColumns = (prefix: string, count: number) =>
+        Array.from(
+          { length: count },
+          (_, index) =>
+            `${prefix}_${String(index + 1).padStart(2, "0")} int REFERENCES ${fixture.S}.accounts (id)`,
+        ).join(", ");
+
+      await fixture.customer.unsafe(
+        `CREATE TABLE ${fixture.S}.gone_links (id int PRIMARY KEY, ${linkColumns("gone", 3)})`,
+      );
+      await syncDataSourceRef(workspace(), fixture.dataSourceId);
+      await fixture.customer.unsafe(`DROP TABLE ${fixture.S}.gone_links`);
+      await fixture.customer.unsafe(
+        `CREATE TABLE ${fixture.S}.ties (id int PRIMARY KEY, ${linkColumns("tie", 20)})`,
+      );
+      await syncDataSourceRef(workspace(), fixture.dataSourceId);
+
+      try {
+        const { related } = await relatedRecords(workspace(), {
+          object: "accounts",
+          recordId: "1",
+        });
+
+        assert.deepEqual(
+          related.map((group) => group.attribute.columnName),
+          [
+            "account_id",
+            ...Array.from(
+              { length: 19 },
+              (_, index) => `tie_${String(index + 1).padStart(2, "0")}`,
+            ),
+          ],
+        );
+      } finally {
+        await fixture.customer.unsafe(`DROP TABLE ${fixture.S}.ties`);
+        await syncDataSourceRef(workspace(), fixture.dataSourceId);
+      }
+    });
   });
 
   describe("updates", () => {
