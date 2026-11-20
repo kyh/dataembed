@@ -266,6 +266,7 @@ const FieldTypeName = ({ type }: { type: string }) => {
 const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
   const [editing, setEditing] = useState<Attribute | null>(null);
+  const offerUndo = useUndo();
   const reorder = useMutation(orpc.attributes.reorder.mutationOptions());
   const stored = attributes.toSorted((a, b) => a.position - b.position);
 
@@ -306,7 +307,13 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
                     index={index}
                     label={attribute.label}
                     onMove={(order) =>
-                      reorder.mutate({ attributes: order, object: object.id, workspace })
+                      reorder.mutate(
+                        { attributes: order, object: object.id, workspace },
+                        {
+                          onSuccess: ({ activityIds }) =>
+                            offerUndo("Fields reordered", activityIds),
+                        },
+                      )
                     }
                     pending={reorder.isPending}
                   />

@@ -15,6 +15,7 @@ import { EmptyNote } from "@/components/settings/settings-table";
 import { formatCount } from "@repo/contract/text";
 import { objectSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
@@ -28,6 +29,7 @@ export const ObjectList = () => {
   const mayCreateTable = useMayCall(["schema", "change"]);
   const [creatingTable, setCreatingTable] = useState(false);
 
+  const offerUndo = useUndo();
   const reorder = useMutation(orpc.objects.reorder.mutationOptions());
 
   const list =
@@ -76,7 +78,15 @@ export const ObjectList = () => {
                       ids={ids}
                       index={index}
                       label={object.labelPlural}
-                      onMove={(order) => reorder.mutate({ objects: order, workspace })}
+                      onMove={(order) =>
+                        reorder.mutate(
+                          { objects: order, workspace },
+                          {
+                            onSuccess: ({ activityIds }) =>
+                              offerUndo("Objects reordered", activityIds),
+                          },
+                        )
+                      }
                       pending={reorder.isPending}
                     />
                   </td>

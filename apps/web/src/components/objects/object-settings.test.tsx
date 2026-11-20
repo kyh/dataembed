@@ -9,6 +9,7 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { Toaster } from "@repo/ui/components/sonner";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";
@@ -25,7 +26,10 @@ const DEALS = makeObject({
   slug: "deals",
 });
 
-const ATTRIBUTES = [makeAttribute({ slug: "name" })];
+const ATTRIBUTES = [
+  makeAttribute({ label: "Name", position: 0, slug: "name" }),
+  makeAttribute({ label: "Stage", position: 1, slug: "stage" }),
+];
 
 const ADMIN: WorkspaceSummary = {
   dataSourceCount: 1,
@@ -46,6 +50,8 @@ const stubServer = (t: TestContext, reads: "answered" | "failed", saves: unknown
   const sent: string[] = [];
 
   const answers = new Map<string, object>([
+    ["/api/orpc/activity/undo", { activityIds: ["undid-a1"] }],
+    ["/api/orpc/attributes/reorder", { activityIds: ["a1"], ok: true }],
     ["/api/orpc/objects/update", { activityIds: [], object: SAVED }],
   ]);
 
@@ -58,7 +64,7 @@ const stubServer = (t: TestContext, reads: "answered" | "failed", saves: unknown
     const { pathname } = new URL(url);
     sent.push(pathname);
 
-    if (pathname === "/api/orpc/objects/update") {
+    if (pathname === "/api/orpc/objects/update" || pathname === "/api/orpc/activity/undo") {
       saves.push(JSON.parse(String(init?.body)));
     }
 
@@ -219,5 +225,24 @@ describe("an object's settings", () => {
     await settledUntil(() => sent.includes("/api/orpc/objects/get"));
     await settledUntil(() => queryClient.isMutating() === 0);
     assert.equal(description().value, "Every open opportunity");
+  });
+});
+
+describe("an object's fields", () => {
+  test("a reorder offers Undo of the entries it logged", async (t) => {
+    const bodies: unknown[] = [];
+    const sent = stubServer(t, "answered", bodies);
+    const toaster = await mount(<Toaster />);
+    t.after(toaster.unmount);
+    const { queryClient } = await mountSettings(t);
+    await settled(() =>
+      document.querySelector<HTMLElement>('[aria-label="Move Stage up"]')?.click(),
+    );
+    await settledUntil(() => buttonNamed("Undo", toaster.container) !== undefined);
+
+    await settled(() => buttonNamed("Undo", toaster.container)?.click());
+    await settledUntil(() => sent.includes("/api/orpc/activity/undo"));
+    await settledUntil(() => queryClient.isMutating() === 0);
+    assert.deepEqual(bodies, [{ json: { activityIds: ["a1"], workspace } }]);
   });
 });
