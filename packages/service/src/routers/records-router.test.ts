@@ -3,8 +3,6 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { Scope } from "@repo/contract/access";
-
 import { getObject } from "../crm/objects";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { asKey } from "../testing/people";
@@ -16,15 +14,9 @@ import {
   insertTestKey,
 } from "../testing/workspace.fixture";
 
-describe("record writes through the router, by scope", { skip: dbSuiteSkip }, () => {
+describe("record writes through the router", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let nameId = "";
-
-  const clientWithScope = async (scope: Scope) => {
-    const { token } = await insertTestKey(fixture, scope, { name: "Importer" });
-
-    return asKey(token);
-  };
 
   before(async () => {
     fixture = await createTestWorkspace();
@@ -39,7 +31,8 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
   });
 
   test("a write key gets the records back as stored", async () => {
-    const client = await clientWithScope("write");
+    const { token } = await insertTestKey(fixture, "write", { name: "Importer" });
+    const client = asKey(token);
 
     const {
       records: [created],
