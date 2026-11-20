@@ -97,6 +97,10 @@ describe("a workspace plugin's manifest", () => {
     assert.deepEqual(storedPanelSchema.parse(panel).when, panel.when);
   });
 
+  test("reads a stored panel whose icon a later build dropped, as the plug", () => {
+    assert.equal(storedPanelSchema.parse({ ...SPEC_PANEL, icon: "no-such-icon" }).icon, "plug");
+  });
+
   test("checked from plain JSON, names each problem where it is", () => {
     const checked = checkWorkspacePluginManifest(
       jsonValueSchema.parse(manifestOf([SPEC_PANEL, FRAME_PANEL])),

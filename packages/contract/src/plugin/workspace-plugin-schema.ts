@@ -3,7 +3,7 @@ import { z } from "zod";
 import { activityIdsSchema } from "../activity/activity-schema";
 import type { JsonValue } from "../crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
-import { iconNameSchema } from "../icon";
+import { iconNameSchema, storedIconSchema } from "../icon";
 import type { LayerFields, Layers } from "../layer/layer-schema";
 import { liveMine } from "../layer/layers";
 import type { PanelAccessAt } from "./frame-bridge";
@@ -88,7 +88,11 @@ const panelInfoFields = {
   when: storedWhenSchema.optional(),
 };
 
-export const storedPanelSchema = z.object({ ...panelInfoFields, body: storedBodySchema });
+export const storedPanelSchema = z.object({
+  ...panelInfoFields,
+  body: storedBodySchema,
+  icon: storedIconSchema,
+});
 
 export type StoredPanel = z.infer<typeof storedPanelSchema>;
 

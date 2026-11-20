@@ -78,6 +78,9 @@ export const ICON_NAMES = [
 
 export const iconNameSchema = z.enum(ICON_NAMES);
 
+/** Reads an icon kept in stored config: one a later build no longer has shows as the plug. */
+export const storedIconSchema = iconNameSchema.catch("plug");
+
 export type IconName = z.infer<typeof iconNameSchema>;
 
 export type ObjectIconName = (typeof OBJECT_ICON_NAMES)[number];

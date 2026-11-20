@@ -1,7 +1,7 @@
 import { accessAt } from "@repo/contract";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
-import { iconNameSchema } from "@repo/contract/icon";
+import { storedIconSchema } from "@repo/contract/icon";
 import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
 import { promote, withMine } from "@repo/contract/layer/layers";
 import type {
@@ -43,7 +43,7 @@ interface StoredManifest {
 
 const storedIdentitySchema = z.object({
   description: z.string(),
-  icon: iconNameSchema,
+  icon: storedIconSchema,
   name: z.string(),
   panels: z.array(jsonValueSchema),
 });
