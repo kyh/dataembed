@@ -108,7 +108,7 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
   let customer: postgres.Sql;
 
   const tableNamed = async (name: string) => {
-    const tables = await sourceWith("read_only").reader.introspect([schema]);
+    const { tables } = await sourceWith("read_only").reader.introspect([schema]);
     const found = tables.find((table) => table.name === name);
     assert.ok(found, name);
 

@@ -8,7 +8,9 @@ sidebar, home and command menu (`isListed`); it stays readable, writable and in 
 re-reads its tables after the response (`syncSoon`) when listed over 5 minutes stale, or when a
 call finds a table or column vanished (it is refused, or a search skips the object); a vanished
 table's object is flagged
-`missing`, never deleted, and a field is deleted only once its column is gone. `crm/drift.ts`
+`missing`, never deleted, and a field is deleted only once its column is gone. Past the 2,000-table
+cap introspection says it was cut (`truncated`), and a sync leaves an absent table's object as it
+was: it may only sort past the cut. `crm/drift.ts`
 refuses a missing table's records up front, and a vanished table or column is PRECONDITION_FAILED
 with the `table-changed` reason (`refusalReasonOf`). The sync is one state, never a guessed wait:
 its claim on `sync_claimed_at` is taken before the answer that started it (`requireWorkspace`

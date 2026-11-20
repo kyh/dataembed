@@ -56,18 +56,21 @@ const objectTableKey = (object: ObjectRow) => tableKey(object.sourceSchema, obje
 
 const tableSnapshot = async (source: DataSourceRow) => {
   const handle = await openSource(source);
-  const tables = await handle.reader.introspect(source.schemas);
+  const { tables, truncated } = await handle.reader.introspect(source.schemas);
 
-  return tables.map((table) => ({
-    ...table,
-    columns: table.columns.map((column) => ({
-      ...column,
-      plainType:
-        column.attributeType === "record_reference"
-          ? attributeTypeOf(column)
-          : column.attributeType,
+  return {
+    tables: tables.map((table) => ({
+      ...table,
+      columns: table.columns.map((column) => ({
+        ...column,
+        plainType:
+          column.attributeType === "record_reference"
+            ? attributeTypeOf(column)
+            : column.attributeType,
+      })),
     })),
-  }));
+    truncated,
+  };
 };
 
 const configOf = (column: ImportColumn, type: AttributeType) => {
@@ -471,7 +474,12 @@ export const syncDataSource = async (
   applies?: (tx: DbTransaction) => Promise<boolean>,
 ) => {
   const snapshot = await tableSnapshot(source);
-  const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
+
+  const tables = new Map(
+    snapshot.tables.map((table) => [tableKey(table.schema, table.name), table]),
+  );
+
+  const isRead = (object: ObjectRow) => !snapshot.truncated || tables.has(objectTableKey(object));
 
   return await inNamingTransaction(async (tx) => {
     if (applies !== undefined && !(await applies(tx))) {
@@ -482,7 +490,11 @@ export const syncDataSource = async (
     const synced: ObjectRow[] = [];
 
     for (const object of existing) {
-      synced.push(await syncObjectRow(tx, object, tables.get(objectTableKey(object))));
+      synced.push(
+        isRead(object)
+          ? await syncObjectRow(tx, object, tables.get(objectTableKey(object)))
+          : object,
+      );
     }
 
     const byTable = new Map(synced.map((object) => [objectTableKey(object), object]));
@@ -507,7 +519,7 @@ export const syncDataSource = async (
     let added = 0;
     let missing = 0;
 
-    for (const object of synced) {
+    for (const object of synced.filter(isRead)) {
       const result = await syncFields(
         tx,
         object,

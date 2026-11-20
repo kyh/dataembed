@@ -1,7 +1,7 @@
 ---
 title: Data sources
 description: Connect your Postgres or use the sample. What Dataembed does to your database, and what it stores.
-modified: 2026-11-14
+modified: 2026-11-20
 ---
 
 A data source is a **Postgres** database a workspace works on: your own, or the **sample**. Every table of it is an object, its rows records and its columns fields. Connecting, changing and disconnecting are for owners and admins, in **Settings → Data sources**.
@@ -90,5 +90,5 @@ The copilot is the exception: rows it reads are part of the thread, kept no long
 ## Limits
 
 - **Public hosts only.** Hosts that resolve to private or reserved addresses are refused; self-hosted development can lift this with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`. Dataembed's own database is refused.
-- **PostgreSQL 12+.** At most 20 schemas, 2,000 tables and 500 columns per table.
+- **PostgreSQL 12+.** At most 20 schemas, 2,000 tables and 500 columns per table. Past 2,000 tables, the rest (by schema, then name) aren't added, and while a source is past it no table is flagged **Missing in source**.
 - **Connection attempts** (testing, connecting, changing a connection): 30 per person per minute.

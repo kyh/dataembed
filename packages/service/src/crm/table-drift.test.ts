@@ -436,6 +436,30 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     assert.deepEqual(await groupsOf(), []);
   });
 
+  test("a synced table pushed past the cap by tables before it isn't flagged missing", async () => {
+    const capped = await createConnectedFixture(
+      (S) => `CREATE TABLE ${S}.zz_kept (id int PRIMARY KEY, name text);`,
+    );
+
+    try {
+      await capped.customer.unsafe(
+        `DO $$ BEGIN FOR i IN 1..2000 LOOP
+          EXECUTE format('CREATE TABLE %I.%I ()', '${capped.schema}', 'a' || lpad(i::text, 4, '0'));
+        END LOOP; END $$`,
+      );
+      await syncDataSourceRef(capped.owner.workspace, capped.dataSourceId);
+
+      const kept = await getObject(capped.owner.workspace, "zz_kept");
+      assert.equal(kept.object.missing, false);
+      assert.deepEqual(
+        kept.attributes.map((attribute) => attribute.drift),
+        ["ok", "ok"],
+      );
+    } finally {
+      await capped.remove();
+    }
+  });
+
   test("a background sync that fails is recorded in the source's health; one that works clears it", async () => {
     const sourceRow = async () => {
       const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });

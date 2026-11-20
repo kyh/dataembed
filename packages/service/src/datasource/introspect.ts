@@ -3,7 +3,7 @@ import type { IntrospectedTable } from "@repo/contract/data-source/data-source-s
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { z } from "zod";
 
-import type { IntrospectedColumnDetail } from "./source";
+import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "./source";
 import { queryError, validationError } from "./errors";
 import { rowEstimatesSql } from "./compile";
 import type { TransactionScope } from "./transaction";
@@ -127,7 +127,7 @@ const fetchRows = async <T>(scope: TransactionScope, query: SqlQuery, schema: z.
 };
 
 const relationsQuery = (schemas: readonly string[]) => ({
-  params: [arrayLiteral(schemas), String(MAX_RELATIONS)],
+  params: [arrayLiteral(schemas), String(MAX_RELATIONS + 1)],
   text: jsonRows(`
     SELECT c.oid::int8 AS oid, n.nspname::text AS schema, c.relname::text AS name,
       c.relkind::text AS relkind, obj_description(c.oid, 'pg_class') AS comment,
@@ -508,14 +508,16 @@ export const introspectSchemas = async (scope: TransactionScope, schemas: readon
   const names = validSchemas(schemas);
 
   if (names.length === 0) {
-    return [];
+    return { tables: [], truncated: false };
   }
 
-  const relations = await fetchRows(scope, relationsQuery(names), relationSchema);
+  const fetched = await fetchRows(scope, relationsQuery(names), relationSchema);
+  const truncated = fetched.length > MAX_RELATIONS;
+  const relations = fetched.slice(0, MAX_RELATIONS);
   const relids = relations.map((relation) => relation.oid);
 
   if (relids.length === 0) {
-    return [];
+    return { tables: [], truncated };
   }
 
   const [details] = await scope.query(relationDetailsQuery(relids));
@@ -546,7 +548,7 @@ export const introspectSchemas = async (scope: TransactionScope, schemas: readon
   const columnsByRelation = Map.groupBy(columns, (row) => row.relid);
   const enumLabels = new Map(enums.map((row) => [row.type_oid, row.labels]));
 
-  return relations.map((relation) => {
+  const tables = relations.map((relation) => {
     const key = chooseKey(keys.get(relation.oid) ?? []);
 
     const context: ColumnContext = {
@@ -575,6 +577,8 @@ export const introspectSchemas = async (scope: TransactionScope, schemas: readon
         update: relation.can_update && hasBit(relation.updatable, UPDATABLE_UPDATE),
       },
       schema: relation.schema,
-    };
+    } satisfies IntrospectedTableDetail;
   });
+
+  return { tables, truncated };
 };

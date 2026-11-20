@@ -143,7 +143,10 @@ export interface SourceReader {
   /** An estimate without a filter; past `timeoutMs` (or the source's own, if shorter), a `timeout`. */
   count: (query: CountQuery, options: { cap: number; timeoutMs: number }) => Promise<RecordTotal>;
   getMany: (object: ObjectBinding, recordIds: string[], select: string[]) => Promise<SourceRow[]>;
-  introspect: (schemas: string[]) => Promise<IntrospectedTableDetail[]>;
+  /** `truncated`: the schemas hold more tables than it reads, so a table it left out may still be there. */
+  introspect: (
+    schemas: string[],
+  ) => Promise<{ tables: IntrospectedTableDetail[]; truncated: boolean }>;
   /** `offset` is where the page starts when it pages by offset (a keyless table), else 0. */
   list: (
     query: ListQuery,

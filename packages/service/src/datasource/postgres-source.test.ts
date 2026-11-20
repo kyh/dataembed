@@ -326,7 +326,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
     await admin.unsafe(`CREATE SCHEMA ${S}`);
     await admin.unsafe(FIXTURE);
     hasCitext = await addCitextColumn();
-    tables = await source.reader.introspect([schema]);
+    ({ tables } = await source.reader.introspect([schema]));
   });
 
   after(async () => {
@@ -1053,7 +1053,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
          );
          INSERT INTO ${S}.guarded (id, note) VALUES (1, 'one'), (2, 'two');`,
       );
-      const introspected = await source.reader.introspect([schema]);
+      const { tables: introspected } = await source.reader.introspect([schema]);
       const table = introspected.find((candidate) => candidate.name === "guarded");
       assert.ok(table);
 
