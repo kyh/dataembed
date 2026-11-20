@@ -46,12 +46,7 @@ interface SessionEvent {
   event: ThreadEvent;
 }
 
-const sessionEvents: (
-  platform: AgentPlatform,
-  row: LiveRow & { eveSessionId: string },
-  startIndex: number,
-  stop: AbortSignal,
-) => AsyncGenerator<SessionEvent> = async function* sessionEvents(
+const sessionEvents = async function* sessionEvents(
   platform: AgentPlatform,
   row: LiveRow & { eveSessionId: string },
   startIndex: number,
@@ -70,10 +65,10 @@ const sessionEvents: (
 
       if (event === null) {
         for (const live of streamText(recorded)) {
-          yield { at: null, event: live };
+          yield { at: null, event: live } satisfies SessionEvent;
         }
       } else {
-        yield { at, event };
+        yield { at, event } satisfies SessionEvent;
       }
     }
   } catch (error) {
@@ -89,11 +84,7 @@ export interface RelayOptions {
   signal?: AbortSignal | undefined;
 }
 
-export const relayThread: (
-  platform: AgentPlatform,
-  agentSessionId: string,
-  arg2?: RelayOptions,
-) => AsyncGenerator<ThreadStreamEvent> = async function* relayThread(
+export const relayThread = async function* relayThread(
   platform: AgentPlatform,
   agentSessionId: string,
   { lastEventId, pollMs = NEXT_SESSION_POLL_MS, signal }: RelayOptions = {},
@@ -110,7 +101,7 @@ export const relayThread: (
       }
     }
 
-    yield withEventMeta({ kind: "caughtUp" }, { retry: RECONNECT_MS });
+    yield withEventMeta({ kind: "caughtUp" } satisfies ThreadStreamEvent, { retry: RECONNECT_MS });
     let followed: string | null = null;
 
     while (!stop.aborted) {

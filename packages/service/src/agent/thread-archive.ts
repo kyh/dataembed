@@ -70,14 +70,18 @@ const transcriptRole = (role: "agent" | "person") =>
   (role === "person" ? "user" : "assistant") satisfies TranscriptEntry["role"];
 
 /** What a thread's new eve session reads first: its messages so far, as user and assistant turns. */
-export const threadTranscript: (agentSessionId: string) => Promise<TranscriptEntry[]> = async (
-  agentSessionId: string,
-) => {
+export const threadTranscript = async (agentSessionId: string) => {
   const history = await threadHistory(agentSessionId, null);
 
   return history.flatMap(({ event }) =>
     event.kind === "message" && event.text.trim() !== ""
-      ? [{ id: event.id, role: transcriptRole(event.role), text: event.text }]
+      ? [
+          {
+            id: event.id,
+            role: transcriptRole(event.role),
+            text: event.text,
+          } satisfies TranscriptEntry,
+        ]
       : [],
   );
 };
