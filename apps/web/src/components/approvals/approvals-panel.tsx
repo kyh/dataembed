@@ -15,11 +15,11 @@ import type { Approval } from "@repo/contract/approval/approval-schema";
 import { approvalRefInput, approveInput } from "@repo/contract/approval/approval-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { EmptyNote } from "@/components/settings/settings-table";
-import { applyAgentCalls } from "@/orpc/agent-calls";
 import { orpc } from "@/orpc/client";
 
 import type { Responding } from "./approval-card";
 import { ApprovalCard } from "./approval-card";
+import { applyApprovedCall } from "./approved-call";
 
 const POLL_MS = 5000;
 
@@ -94,9 +94,7 @@ export const ApprovalsPanel = () => {
         const path = agentToolAt(approval.procedure)?.path;
 
         if (path) {
-          await applyAgentCalls(queryClient, [{ failed: run.state === "failed", path }], () =>
-            router.refresh(),
-          );
+          await applyApprovedCall(queryClient, { failed: run.state === "failed", path }, router);
         }
       },
     }),
