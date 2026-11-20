@@ -40,12 +40,6 @@ import { createPortal } from "react-dom";
 
 import { cn } from "cn";
 
-/**
- * A drag-and-drop reorderable list (dnd-kit) with keyboard support, a column unless `orientation`
- * says otherwise. Controlled: `value`
- * is the list, `getItemValue` names each item by a unique, non-empty string, and `onValueChange`
- * receives the reordered list and the move that made it.
- */
 type Orientation = "horizontal" | "vertical";
 
 /** One drag: the item at `from` in the list as it was went to `to`, where another item lay. */
@@ -94,6 +88,11 @@ interface SortableProps<TItem> {
   value: TItem[];
 }
 
+/**
+ * A drag-and-drop reorderable list (dnd-kit) with keyboard support, a column unless `orientation`
+ * says otherwise. Controlled: `value` is the list, `getItemValue` names each item by a unique,
+ * non-empty string, and `onValueChange` receives the reordered list and the move that made it.
+ */
 const Sortable = <TItem,>({
   children,
   getItemValue,
