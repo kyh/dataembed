@@ -41,7 +41,13 @@ import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 
 import type { ToolCall } from "./thread-state";
-import { alwaysAllowNote, approvalGroups, describeToolCall, heldOutcome } from "./tool-display";
+import {
+  alwaysAllowNote,
+  approvalGroups,
+  describeToolCall,
+  heldOutcome,
+  heldRefetchMs,
+} from "./tool-display";
 import type { ApprovalValue, ToolIcon, ToolLabel, ToolStatus } from "./tool-display";
 
 const IRREVERSIBLE_NOTE = "It can't be undone. Allowed, it runs at once as the copilot.";
@@ -221,19 +227,13 @@ const ProposedValues = ({ call }: { call: ToolCall }) => {
   );
 };
 
-const POLL_MS = 5000;
-
 const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) => {
   const { applyAgentCalls, orpc, showError, slug } = useHost();
 
   const held = readStateOf(
     useQuery({
       ...orpc.approvals.get.queryOptions({ input: { approval: approvalId, workspace: slug } }),
-      refetchInterval: (query) => {
-        const shown = query.state.data?.approval;
-
-        return shown?.status === "approved" && shown.run.state === "running" ? POLL_MS : false;
-      },
+      refetchInterval: (query) => heldRefetchMs(query.state.data?.approval),
     }),
   );
 

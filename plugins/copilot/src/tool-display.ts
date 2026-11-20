@@ -264,6 +264,24 @@ const approvedOutcome = (approval: Extract<Approval, { status: "approved" }>) =>
   }
 };
 
+const RUNNING_POLL_MS = 5000;
+
+const WAITING_POLL_MS = 30_000;
+
+/**
+ * How often a held call asks again: while it waits, someone may decide it elsewhere or it may
+ * expire; while it runs, it may finish.
+ */
+export const heldRefetchMs = (approval: Approval | undefined) => {
+  if (approval?.status === "pending") {
+    return WAITING_POLL_MS;
+  }
+
+  return approval?.status === "approved" && approval.run.state === "running"
+    ? RUNNING_POLL_MS
+    : false;
+};
+
 /** What became of a held call: its row's status and the line under it. */
 export const heldOutcome = (approval: Approval) => {
   switch (approval.status) {

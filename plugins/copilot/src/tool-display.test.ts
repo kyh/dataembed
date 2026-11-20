@@ -12,7 +12,13 @@ import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 
-import { alwaysAllowNote, approvalGroups, describeToolCall, heldOutcome } from "./tool-display";
+import {
+  alwaysAllowNote,
+  approvalGroups,
+  describeToolCall,
+  heldOutcome,
+  heldRefetchMs,
+} from "./tool-display";
 import type { ApprovalValue } from "./tool-display";
 
 const shownAs = (text: string) => ({ kind: "text", text });
@@ -597,6 +603,33 @@ describe("heldOutcome", () => {
 
     for (const [approval, expected] of cases) {
       assert.deepEqual(heldOutcome(approval), expected, JSON.stringify(approval));
+    }
+  });
+
+  test("a held call keeps asking while a decision or its run may still change elsewhere", () => {
+    const cases: [Approval | undefined, number | false][] = [
+      [undefined, false],
+      [
+        {
+          ...asked,
+          decide: { approve: { ok: true }, reject: { ok: true } },
+          expiresAt: "2026-11-10T10:00:00Z",
+          status: "pending",
+        },
+        30_000,
+      ],
+      [{ ...asked, ...allowed, run: { state: "running" }, status: "approved" }, 5000],
+      [
+        { ...asked, ...allowed, run: { outcome: null, state: "succeeded" }, status: "approved" },
+        false,
+      ],
+      [{ ...asked, ...allowed, run: { state: "unknown" }, status: "approved" }, false],
+      [{ ...asked, ...decided, status: "rejected" }, false],
+      [{ ...asked, expiresAt: "2026-11-10T10:00:00Z", status: "expired" }, false],
+    ];
+
+    for (const [approval, expected] of cases) {
+      assert.equal(heldRefetchMs(approval), expected, JSON.stringify(approval));
     }
   });
 
