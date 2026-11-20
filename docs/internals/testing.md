@@ -73,7 +73,7 @@ MCP_E2E_ORIGIN=http://localhost:3000 pnpm -F web mcp:e2e
 ```
 
 Each run signs up from a client address of its own, connects a scratch schema of the dev
-database (`mcp_e2e`, dropped at the end) and deletes the workspace it built.
+database (`mcp_e2e`, dropped at the end) and deletes the workspaces it built.
 
 **What a real model covers.** Nothing in CI calls a model. Tests use the fake platform
 (`packages/service/src/testing/fake-agent-platform.ts`); the e2e and the runtime suite hold the

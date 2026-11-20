@@ -133,6 +133,9 @@ try {
   step("MCP: leave and delete the workspace");
   await leaveAndDelete(leg);
 
+  step("Delete the second workspace");
+  await api(owner).workspace.delete({ confirmName: second.name, workspace: second.slug });
+
   step("Every tool was called");
   const uncalled = AGENT_TOOLS.map((tool) => tool.name).filter((name) => !calledTools.has(name));
   assert.deepEqual(uncalled, [], "tools no e2e agent called");
