@@ -11,7 +11,7 @@ import { member, organization, user } from "@repo/db/drizzle-schema-auth";
 import { apiKeyAuth } from "../auth/api-keys";
 import { createDataSource } from "../crm/data-sources";
 import { applyFieldDisplays, applySamplePresets } from "../crm/sample-presets";
-import { syncDataSource } from "../crm/table-sync";
+import { syncRecorded } from "../crm/table-sync";
 import { randomSlugSuffix, workspaceSlug } from "../crm/workspace-slug";
 import { closeExternalPools } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/sql";
@@ -142,7 +142,7 @@ export const alterSalesSample = async (
     throw new Error("The workspace has no Sales sample: connectSalesSample first.");
   }
 
-  const synced = await syncDataSource(source);
+  const synced = await syncRecorded(source);
   await applyFieldDisplays(db, source, fields);
 
   return synced;

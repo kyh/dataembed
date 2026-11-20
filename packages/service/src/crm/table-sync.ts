@@ -464,14 +464,9 @@ const syncFields = async (
 
 const NOTHING_FOUND: DataSourceSync = { added: 0, missing: 0, tables: 0 };
 
-/**
- * `applies` runs as the transaction's first statement, before any name is taken, and says whether
- * this sync's tables are still news: a sync under a claim records its outcome there, so its tables
- * and its outcome commit together or not at all.
- */
-export const syncDataSource = async (
+const syncDataSource = async (
   source: DataSourceRow,
-  applies?: (tx: DbTransaction) => Promise<boolean>,
+  applies: (tx: DbTransaction) => Promise<boolean>,
 ) => {
   const snapshot = await tableSnapshot(source);
 
@@ -482,7 +477,7 @@ export const syncDataSource = async (
   const isRead = (object: ObjectRow) => !snapshot.truncated || tables.has(objectTableKey(object));
 
   return await inNamingTransaction(async (tx) => {
-    if (applies !== undefined && !(await applies(tx))) {
+    if (!(await applies(tx))) {
       return NOTHING_FOUND;
     }
 
@@ -566,6 +561,8 @@ const assertSameSource = async (tx: DbTransaction, source: DataSourceRow) => {
  * with the statement that locks the source's row, and only while no sync claimed after it has
  * committed (`recordHealth`). One that reads its tables slower than a later one is skipped, not
  * refused: its caller asked for the tables as they were then or later, and the later sync's are.
+ * The outcome is its transaction's first statement, before any name is taken, so its tables and
+ * its outcome commit together or not at all.
  */
 export const syncUnderClaim = async ({ source, startedAt }: SyncAttempt) => {
   try {

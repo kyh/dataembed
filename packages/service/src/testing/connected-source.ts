@@ -4,7 +4,7 @@ import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
 import { createDataSource } from "../crm/data-sources";
-import { syncDataSource } from "../crm/table-sync";
+import { syncRecorded } from "../crm/table-sync";
 import { customerConnection, customerDatabaseUrl } from "./customer-database";
 import type { TestWorkspace } from "./workspace.fixture";
 import { connectSalesSample, createTestWorkspace } from "./workspace.fixture";
@@ -104,7 +104,7 @@ export const createConnectedFixture = async (
         throw new Error("The fixture's data source is gone.");
       }
 
-      await syncDataSource(row);
+      await syncRecorded(row);
     };
 
     return { S, customer, dataSourceId: dataSource.id, owner: created, remove, schema, sync };
