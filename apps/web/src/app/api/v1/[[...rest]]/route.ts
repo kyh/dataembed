@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { appRouter, createORPCContext } from "@repo/service";
 import { ERROR_STATUS_MAP, orpcErrorResponse } from "@repo/service/error-status";
-import { countCredentialRequest, RATE_LIMITS } from "@repo/service/rate-limit";
+import { countCredentialRequests, RATE_LIMITS } from "@repo/service/rate-limit";
 import { onError } from "@orpc/server";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 
@@ -28,7 +28,7 @@ const handleRequest = async (req: NextRequest) => {
 
   if (
     context.principal.kind === "api_key" &&
-    !(await countCredentialRequest(context.principal.key.id))
+    !(await countCredentialRequests(context.principal.key.id))
   ) {
     return orpcErrorResponse("TOO_MANY_REQUESTS", RATE_LIMITS.credential.message);
   }

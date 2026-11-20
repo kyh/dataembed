@@ -34,7 +34,7 @@ import {
   OAUTH_SCOPES,
 } from "../oauth/oauth-auth";
 import type { CredentialPrincipal } from "../orpc-context";
-import { countCredentialRequest, RATE_LIMITS } from "../rate-limit";
+import { countCredentialRequests, RATE_LIMITS } from "../rate-limit";
 import type { CredentialWorkspace } from "../workspace/workspace-context";
 import { credentialWorkspace } from "../workspace/workspace-context";
 import { agentInstructions } from "./instructions";
@@ -72,8 +72,13 @@ const toolResultOf = (outcome: AgentCallOutcome) => {
   }
 };
 
-const limitRefusing = async (workspace: CredentialWorkspace) =>
-  (await countCredentialRequest(workspace.actor.id)) ? null : RATE_LIMITS.credential;
+const requestsIn = (body: JSONValue) =>
+  Math.max(1, [body].flat().filter((message) => isJSONRPCRequest(message)).length);
+
+const limitRefusing = async (workspace: CredentialWorkspace, body: JSONValue) =>
+  (await countCredentialRequests(workspace.actor.id, requestsIn(body)))
+    ? null
+    : RATE_LIMITS.credential;
 
 interface Serving {
   instructions: string | undefined;
@@ -305,14 +310,6 @@ export const handleMcpRequest: (request: Request) => Promise<Response> = async (
     });
   }
 
-  const { principal } = authenticated;
-  const workspace = credentialWorkspace(principal);
-  const limited = await limitRefusing(workspace);
-
-  if (limited) {
-    return jsonRpcError(429, limited.message, { headers: { "retry-after": "60" } });
-  }
-
   if (!isJsonContentType(request.headers.get("content-type"))) {
     return jsonRpcError(415, "Unsupported Media Type: Content-Type must be application/json");
   }
@@ -324,6 +321,13 @@ export const handleMcpRequest: (request: Request) => Promise<Response> = async (
   }
 
   const { body } = read;
+  const { principal } = authenticated;
+  const workspace = credentialWorkspace(principal);
+  const limited = await limitRefusing(workspace, body);
+
+  if (limited) {
+    return jsonRpcError(429, limited.message, { headers: { "retry-after": "60" } });
+  }
 
   const serving: Serving = {
     instructions: opensConnection(body) ? await agentInstructions(workspace) : undefined,

@@ -79,16 +79,16 @@ export const RATE_LIMITS = {
   },
 } as const satisfies Record<string, RateLimit>;
 
-const count = async (limit: RateLimit, key: string, now: number) => {
+const count = async (limit: RateLimit, key: string, now: number, requests = 1) => {
   const windowStartedBefore = now - limit.windowMs;
   const expired = sql`${rateLimit.lastRequest} <= ${windowStartedBefore}`;
 
   const [counted] = await db
     .insert(rateLimit)
-    .values({ count: 1, id: randomUUID(), key, lastRequest: now })
+    .values({ count: requests, id: randomUUID(), key, lastRequest: now })
     .onConflictDoUpdate({
       set: {
-        count: sql`CASE WHEN ${expired} THEN 1 ELSE ${rateLimit.count} + 1 END`,
+        count: sql`CASE WHEN ${expired} THEN ${requests} ELSE ${rateLimit.count} + ${requests} END`,
         lastRequest: sql`CASE WHEN ${expired} THEN ${now} ELSE ${rateLimit.lastRequest} END`,
       },
       target: rateLimit.key,
@@ -113,8 +113,8 @@ export const takeClientRateLimit = (limit: RateLimit, ip: string, now = Date.now
 export const credentialLimitKey = (credentialId: string) =>
   `credential:${credentialId}|${RATE_LIMITS.credential.id}`;
 
-export const countCredentialRequest = (credentialId: string, now = Date.now()) =>
-  count(RATE_LIMITS.credential, credentialLimitKey(credentialId), now);
+export const countCredentialRequests = (credentialId: string, requests = 1, now = Date.now()) =>
+  count(RATE_LIMITS.credential, credentialLimitKey(credentialId), now, requests);
 
 export const agentSessionLimitKey = (agentSessionId: string) =>
   `agent-session:${agentSessionId}|${RATE_LIMITS.agentSession.id}`;

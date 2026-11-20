@@ -1,7 +1,7 @@
 ---
 title: Agents
 description: The copilot and the model it runs on, approvals for what can't be undone, and connecting your own agent over MCP.
-modified: 2026-11-15
+modified: 2026-11-20
 ---
 
 Every agent works on a workspace the same way: through Dataembed's **MCP server**, with the tools its scope and its person's role allow, logged under its name, undoable where the change is. That includes the copilot.
@@ -108,4 +108,4 @@ These are for people signed in, in the app: they act outside one workspace, wide
 - An agent never grants more than it holds: a key made by a key gets no higher scope, expires no later and is revoked with it.
 - Nobody changes their own role, and only an owner makes or changes owners.
 - The current role always applies: demote a key's creator and its admin tools stop at once.
-- `/api/mcp` and `/api/v1` refuse browser requests from other sites; each credential makes at most 300 requests a minute.
+- `/api/mcp` and `/api/v1` refuse browser requests from other sites; each credential makes at most 300 requests a minute, each request in a batch counted.

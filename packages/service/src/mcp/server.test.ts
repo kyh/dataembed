@@ -546,6 +546,33 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     }
   });
 
+  test("a batch counts each request in it against the key's limit", async () => {
+    const { apiKey, token } = await keyWith("Batching script", "read");
+    const key = credentialLimitKey(apiKey.id);
+    await db.insert(rateLimit).values({
+      count: RATE_LIMITS.credential.max - 5,
+      id: randomUUID(),
+      key,
+      lastRequest: Date.now(),
+    });
+
+    try {
+      const batch = await handleMcpRequest(
+        new Request(ENDPOINT, {
+          body: JSON.stringify(
+            Array.from({ length: 10 }, (_, id) => ({ id, jsonrpc: "2.0", method: "ping" })),
+          ),
+          headers: { ...JSON_RPC_HEADERS, authorization: `Bearer ${token}` },
+          method: "POST",
+        }),
+      );
+
+      assert.equal(batch.status, 429);
+    } finally {
+      await db.delete(rateLimit).where(eq(rateLimit.key, key));
+    }
+  });
+
   test("an irreversible tool waits for approval: the tool error says so, and approvals_get tells", async () => {
     const client = await clientWith("Cleaner", "admin");
 
