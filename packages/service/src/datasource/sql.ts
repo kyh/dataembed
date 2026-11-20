@@ -39,13 +39,18 @@ const quoteArrayElement = (element: string) =>
 export const arrayLiteral = (elements: readonly SqlParam[]) =>
   `{${elements.map((element) => (element === null ? "NULL" : quoteArrayElement(element))).join(",")}}`;
 
-/** A text read as `cast`: `text` needs no cast, and a list reads as an array of it. */
+/**
+ * A text read as `cast`: `text` needs no cast, and a list reads as an array of it. A `timestamp`
+ * reads through `timestamptz`, so a value's UTC offset counts, as it does when the column is read.
+ */
 export const textAs = (text: string, cast: string, isArray: boolean) => {
-  if (isArray) {
-    return `${text}::${cast}[]`;
+  const list = isArray ? "[]" : "";
+
+  if (cast === "timestamp") {
+    return `${text}::timestamptz${list}::timestamp${list}`;
   }
 
-  return cast === "text" ? text : `${text}::${cast}`;
+  return cast === "text" && !isArray ? text : `${text}::${cast}${list}`;
 };
 
 export interface ParamList {

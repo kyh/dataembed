@@ -640,6 +640,17 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         condition("local_at", "isBetween", ["2024-03-10", "2024-03-10"]),
         "local_at::date = '2024-03-10'",
       ],
+      [
+        condition("local_at", "gt", "2024-03-10T07:00:00+02:00"),
+        "local_at > '2024-03-10 05:00:00'",
+      ],
+      [
+        condition("local_at", "isBetween", [
+          "2024-03-10T02:00:00+02:00",
+          "2024-03-10T08:00:00+02:00",
+        ]),
+        "local_at BETWEEN '2024-03-10 00:00:00' AND '2024-03-10 06:00:00'",
+      ],
       [condition("stages", "inArray", ["won"]), `stages && ARRAY['won']::${S}.stage[]`],
       [condition("ip", "eq", "10.0.0.1/32"), "ip IS NOT NULL"],
     ];
@@ -802,6 +813,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         closed_at: "2024-05-01T09:30:00+02:00",
         due: "2024-05-01",
         ip: "192.168.0.1",
+        local_at: "2024-05-01T09:30:00+02:00",
         meta: { a: [1, null] },
         stages: ["won", "lost"],
         tags: ['quote"d', "back\\slash"],
@@ -814,6 +826,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       assert.equal(row.values.amount, "12345678901234567.25");
       assert.equal(row.values.total, "24691357802469134.50");
       assert.equal(row.values.closed_at, "2024-05-01T07:30:00Z");
+      assert.equal(row.values.local_at, "2024-05-01T07:30:00Z");
       assert.deepEqual(row.values.stages, ["won", "lost"]);
       assert.deepEqual(row.values.tags, ['quote"d', "back\\slash"]);
       assert.deepEqual(row.values.meta, { a: [1, null] });
