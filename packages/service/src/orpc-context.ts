@@ -12,7 +12,8 @@ import { isOAuthToken } from "./oauth/oauth-auth";
 
 /**
  * A bearer credential wins over a session cookie and never falls back to it, so a script's key
- * never inherits a browser's cookie. `agent` and `oauth` come only from the MCP server.
+ * never inherits a browser's cookie. `oauth` comes only from the MCP server; `agent` only from an
+ * eve tool call (`agent/session-principal.ts`, via `agent/eve-agent.ts`) or an approval's replay.
  */
 export type RequestPrincipal =
   | { kind: "anonymous" }
