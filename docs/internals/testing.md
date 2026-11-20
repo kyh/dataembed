@@ -38,7 +38,7 @@ be driven headless. What it shows is the web app, covered here; the shell's own 
 navigations stay in the window, the update state's wire shape) is unit-tested beside it in Rust,
 and `pnpm dev:desktop` opens it for a person to look at.
 
-**The runtime suite.** `apps/web/scripts/runtime-checks.ts` runs 28 Playwright checks: plugins and
+**The runtime suite.** `apps/web/scripts/runtime-checks.ts` runs 29 Playwright checks: plugins and
 workspace plugins, the command menu, views, layers and boards, layouts, fields, CSV import, the
 record peek, charts, the SQL console, data sources, the copilot, the waitlist, open pages taking
 outside changes and mobile. A console error or hydration warning fails a check. Start `next dev`,
@@ -55,8 +55,8 @@ operators set, it signs up the first, verifies it in the database and lets its p
 runs `$ <command>` in the sandbox and `fan out <n>` across n copies, and a job finishes on its
 first answer. Production refuses data-source TLS off: CI's `runtime` job runs the suite on
 `next start` invite-only, its `runtime-dev` job runs the MCP e2e on `next dev`, then restarts it
-invite-only on the mock model for checks 12, 11, 31 and 13 (data sources, AI, the waitlist,
-the main workspace pages and every settings section once).
+invite-only on the mock model for checks 12, 32, 11, 31 and 13 (data sources, the numbers a
+connected one shows, AI, the waitlist, the main workspace pages and every settings section once).
 `RUNTIME_ARTIFACTS` names a folder for a failed check's screenshots and aria snapshots.
 
 **Every agent tool.** `apps/web/scripts/mcp-e2e.ts` calls every MCP tool against a dev server the

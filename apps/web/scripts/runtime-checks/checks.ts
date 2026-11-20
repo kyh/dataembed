@@ -2,6 +2,7 @@ import { commandMenu } from "./command-menu";
 import { ai } from "./copilot";
 import { dataSources } from "./data-sources";
 import {
+  connectedNumbers,
   exactNumbers,
   fieldEditor,
   multiSelectWithRemovedOption,
@@ -46,6 +47,7 @@ export const CHECKS: readonly Check[] = [
   multiSelectWithRemovedOption,
   relatedInViewersZone,
   exactNumbers,
+  connectedNumbers,
   mobile,
   consoleIconsHydration,
 ];

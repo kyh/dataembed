@@ -303,8 +303,8 @@ const runtimeDevJob = async (runner: Runner) => {
   await waitFor(runner, "/auth/login");
   await step(
     runner,
-    "Data sources, AI, the waitlist and the pages once",
-    ["-F", "@repo/web", "runtime:checks", "--only=12,11,31,13"],
+    "Data sources, their numbers, AI, the waitlist and the pages once",
+    ["-F", "@repo/web", "runtime:checks", "--only=12,32,11,31,13"],
     inviteOnly,
   );
 };

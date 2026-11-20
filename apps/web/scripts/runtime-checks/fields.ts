@@ -486,60 +486,68 @@ const cutCell = async (page: Page, cell: Locator) => {
   await shown(page.locator("[data-cut]"));
 };
 
-const connectedNumbers = async (
-  run: Run,
-  { client, person, slug }: Awaited<ReturnType<typeof fieldWorkspace>>,
-) => {
-  await createScratchDatabase();
+export const connectedNumbers: Check = {
+  id: 32,
+  run: async (run) => {
+    if (run.mode === "production") {
+      return;
+    }
 
-  if (!run.atEnd.includes(dropScratchDatabase)) {
-    run.atEnd.push(dropScratchDatabase);
-  }
+    const person = run.owner;
+    const client = api(person);
+    const { workspace } = await client.workspace.create({ name: "Measures" });
+    const { slug } = workspace;
+    await createScratchDatabase();
 
-  await client.dataSources.create({
-    accessMode: "read_write",
-    connection: scratchConnection(),
-    name: "Measures",
-    schemas: [SCRATCH_SCHEMA],
-    workspace: slug,
-  });
-  const object = "measures";
-  const { attributes } = await client.objects.get({ object, workspace: slug });
+    if (!run.atEnd.includes(dropScratchDatabase)) {
+      run.atEnd.push(dropScratchDatabase);
+    }
 
-  const column = (name: string) => {
-    const attribute = attributes.find(({ slug: field }) => field === name);
-    assert.ok(attribute, `${name} is a field`);
+    await client.dataSources.create({
+      accessMode: "read_write",
+      connection: scratchConnection(),
+      name: "Measures",
+      schemas: [SCRATCH_SCHEMA],
+      workspace: slug,
+    });
+    const object = "measures";
+    const { attributes } = await client.objects.get({ object, workspace: slug });
 
-    return attribute.id;
-  };
+    const column = (name: string) => {
+      const attribute = attributes.find(({ slug: field }) => field === name);
+      assert.ok(attribute, `${name} is a field`);
 
-  const [count, ratio, amount] = [column("count"), column("ratio"), column("amount")];
-  const [long, tiny, noisy] = ["1", "2", "3"];
+      return attribute.id;
+    };
 
-  const { context, page } = await open(run, person, `/${slug}/objects/${object}`, EVERY_COLUMN);
-  await context.grantPermissions(CLIPBOARD);
+    const [count, ratio, amount] = [column("count"), column("ratio"), column("amount")];
+    const [long, tiny, noisy] = ["1", "2", "3"];
 
-  const shows = (recordId: string, attribute: string, text: string) =>
-    shown(gridCell(page, recordId, attribute).getByText(text, { exact: true }));
+    const { context, page } = await open(run, person, `/${slug}/objects/${object}`, EVERY_COLUMN);
+    await context.grantPermissions(CLIPBOARD);
 
-  await shows(long, count, "1,234,567,890,123,456");
-  await shows(tiny, count, "9,007,199,254,740,993");
-  await shows(long, ratio, "123,456,789.1234567");
-  await shows(tiny, ratio, "0.00000012345678901234566");
-  await shows(noisy, ratio, "0.30000000000000004");
-  await shows(long, amount, "$1,234,567,890.123456");
+    const shows = (recordId: string, attribute: string, text: string) =>
+      shown(gridCell(page, recordId, attribute).getByText(text, { exact: true }));
 
-  const writes = gridWrites(page);
-  await pasteOverItself(page, gridCell(page, long, count), gridCell(page, long, amount));
-  await pasteOverItself(page, gridCell(page, noisy, ratio), gridCell(page, noisy, ratio));
-  assert.deepEqual(writes, [], "a value pasted over itself writes nothing");
+    await shows(long, count, "1,234,567,890,123,456");
+    await shows(tiny, count, "9,007,199,254,740,993");
+    await shows(long, ratio, "123,456,789.1234567");
+    await shows(tiny, ratio, "0.00000012345678901234566");
+    await shows(noisy, ratio, "0.30000000000000004");
+    await shows(long, amount, "$1,234,567,890.123456");
+
+    const writes = gridWrites(page);
+    await pasteOverItself(page, gridCell(page, long, count), gridCell(page, long, amount));
+    await pasteOverItself(page, gridCell(page, noisy, ratio), gridCell(page, noisy, ratio));
+    assert.deepEqual(writes, [], "a value pasted over itself writes nothing");
+  },
+  title: "Exact numbers from a connected source",
 };
 
 export const exactNumbers: Check = {
   id: 23,
   run: async (run) => {
-    const workspace = await fieldWorkspace(run, "Numbers");
-    const { addField, client, person, rowsIn, sample, slug } = workspace;
+    const { addField, client, person, rowsIn, sample, slug } = await fieldWorkspace(run, "Numbers");
     const shares = await addField("companies", "shares numeric");
     const units = await addField("companies", "units numeric");
     const rate = await addField("companies", "rate numeric");
@@ -712,10 +720,6 @@ export const exactNumbers: Check = {
     await cutCell(page, cellOf(rate));
     await page.keyboard.press("Escape");
     await gone(page.locator("[data-cut]"));
-
-    if (run.mode === "development") {
-      await connectedNumbers(run, workspace);
-    }
   },
   title: "Exact numbers past what a double holds",
 };
