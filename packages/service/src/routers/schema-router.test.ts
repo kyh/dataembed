@@ -337,6 +337,47 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     assert.match(JSON.stringify(created.payload), /CREATE TABLE/u);
   });
 
+  test("a column gone under its field is added again as that field", async () => {
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.deals ADD COLUMN nickname text`);
+    await fixture.sync();
+    const synced = await fieldOf("deals", "nickname");
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.deals DROP COLUMN nickname`);
+    await fixture.sync();
+    const gone = await fieldOf("deals", "nickname");
+    assert.equal(gone.drift, "missing");
+
+    const { field } = await added(toDeals({ name: "nickname", type: "text" }));
+
+    assert.equal(field.id, synced.id);
+    assert.equal(field.drift, "ok");
+    assert.equal(await hasColumn("deals", "nickname"), true);
+  });
+
+  test("a table gone under its object is created again as that object", async () => {
+    await fixture.customer.unsafe(`CREATE TABLE ${fixture.S}.archive (id int4 PRIMARY KEY)`);
+    await fixture.sync();
+    const synced = await objectOf("archive");
+    await fixture.customer.unsafe(`DROP TABLE ${fixture.S}.archive`);
+    await fixture.sync();
+    const gone = await objectOf("archive");
+    assert.equal(gone.missing, true);
+
+    const { object } = await apply({
+      columns: [{ name: "reason", type: "text" }],
+      target: {
+        dataSource: fixture.dataSourceId,
+        kind: "newTable",
+        label: synced.labelPlural,
+        schema: fixture.schema,
+        table: "archive",
+      },
+    });
+
+    assert.equal(object.id, synced.id);
+    assert.equal(object.missing, false);
+    assert.deepEqual(await columnsOf("archive"), ["id", "created_at", "reason"]);
+  });
+
   test("an agent's change waits for approval, and is logged as its session's once it runs", async () => {
     const copilot = await agentPrincipal(
       fixture.owner.organizationId,

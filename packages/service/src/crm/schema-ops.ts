@@ -1,4 +1,5 @@
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
+import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import { ACCESS_MODE_LABELS, canChangeSchema } from "@repo/contract/data-source/data-source-schema";
 import type {
   NewColumn,
@@ -193,6 +194,23 @@ const planColumns = async (
   return planned;
 };
 
+const takenBy = (attributes: readonly AttributeRow[], adding: readonly string[]) => {
+  const added = new Set(adding);
+  const labels = new Set<string>();
+  const names = new Set<string>();
+
+  for (const row of attributes) {
+    if (hasLiveColumn(row)) {
+      names.add(row.columnName);
+      labels.add(row.labelKey);
+    } else if (!added.has(row.columnName)) {
+      labels.add(row.labelKey);
+    }
+  }
+
+  return { labels, names };
+};
+
 const accessRefusal = (source: DataSourceRow) =>
   `${source.name} doesn't allow schema changes: an admin sets its access to "${ACCESS_MODE_LABELS.schema_write}" in Settings → Data sources.`;
 
@@ -236,8 +254,10 @@ const planAddColumns = async (
   const refusal = addColumnsRefusal(object, source);
 
   const planned = await planColumns(workspace, source, columns, {
-    labels: new Set(attributes.map((row) => row.labelKey)),
-    names: new Set(attributes.map((row) => row.columnName)),
+    ...takenBy(
+      attributes,
+      columns.map((column) => column.name),
+    ),
     objectLabel: object.labelPlural,
   });
 
@@ -287,7 +307,7 @@ const planCreateTable = async (
   const table = { schema: target.schema, table: target.table };
   const existing = await syncedObject(workspace, { source, table });
 
-  if (existing) {
+  if (existing && existing.drift !== "missing") {
     throw conflict(`${table.schema}.${table.table} is already ${existing.labelPlural}.`);
   }
 
@@ -298,15 +318,25 @@ const planCreateTable = async (
       where: { nameKey: nameKey(label), organizationId: workspace.organizationId },
     });
 
-    if (named) {
+    if (named && named.id !== existing?.id) {
       throw objectNameTaken(label);
     }
   }
 
+  const revived = existing
+    ? takenBy(await loadAttributeRows(db, workspace.organizationId, existing.id), [
+        ...NEW_TABLE_COLUMNS,
+        ...columns.map((column) => column.name),
+      ])
+    : null;
+
   const planned = await planColumns(workspace, source, columns, {
-    labels: new Set(NEW_TABLE_COLUMNS.map((name) => nameKey(humanize(name)))),
+    labels: new Set([
+      ...NEW_TABLE_COLUMNS.map((name) => nameKey(humanize(name))),
+      ...(revived?.labels ?? []),
+    ]),
     names: new Set(NEW_TABLE_COLUMNS),
-    objectLabel: label ?? humanize(table.table),
+    objectLabel: label ?? existing?.labelPlural ?? humanize(table.table),
   });
 
   return {
