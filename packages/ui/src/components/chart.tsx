@@ -7,6 +7,8 @@ import { z } from "zod";
 
 const INITIAL_DIMENSION = { height: 200, width: 320 } as const;
 
+const tooltipNumber = z.number();
+
 /** Each series' color and label, by its data key. */
 export type ChartConfig = Record<string, { color: string; label: React.ReactNode }>;
 
@@ -80,7 +82,7 @@ const ChartTooltipContent = ({
         {payload
           .filter((item) => item.type !== "none")
           .map((item, index) => {
-            const number = z.number().safeParse(item.value).data;
+            const number = tooltipNumber.safeParse(item.value).data;
 
             return (
               <div key={index} className="flex w-full flex-wrap items-center gap-2">
