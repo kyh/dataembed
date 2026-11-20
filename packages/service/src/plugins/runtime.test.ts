@@ -15,14 +15,12 @@ import type { AgentApi } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
 import { describeWorkspace } from "../crm/describe";
-import { createPluginApis } from "../crm/plugin-apis";
 import { getObject } from "../crm/objects";
 import { listRecords } from "../crm/records";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
-  addSalesColumn,
   testKeyWorkspace,
   closeTestPools,
   connectSalesSample,
@@ -40,7 +38,6 @@ import {
   updatePluginSettings,
 } from "./runtime";
 import { createRecord } from "../testing/records";
-import { pluginWorkspace } from "../workspace/workspace-context";
 
 const refusedAs = (title: string) => (error: Error) =>
   hasCode("BAD_REQUEST")(error) && error.message.startsWith(`${title}: `);
@@ -582,22 +579,5 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "test-kit" }, options);
     assert.equal(await collectPluginInstructions(fixture.workspace, options), "");
     await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "test-kit" }, options);
-  });
-
-  test("a context loads an object once", async () => {
-    const plugin = registry.plugins.get("test-kit");
-    assert.ok(plugin);
-    const ctx = createPluginApis(pluginWorkspace(plugin.manifest, fixture.workspace));
-
-    const fields = async () => {
-      const { rows } = await ctx.records.list({ limit: 1, object: "people" });
-
-      return Object.keys(rows[0]?.values ?? {});
-    };
-
-    const loaded = await fields();
-    assert.ok(loaded.length > 0);
-    await addSalesColumn(fixture.organizationId, "people", "added_elsewhere text");
-    assert.deepEqual(await fields(), loaded);
   });
 });

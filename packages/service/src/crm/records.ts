@@ -47,7 +47,7 @@ import type { ColumnAttribute } from "./errors";
 import { badRequest, badValue, databaseUnavailable, notFound, toClientError } from "./errors";
 import { parseFieldValue, registeredFieldType } from "./field-types";
 import { assertConditionAllowed } from "./filter-operators";
-import type { LoadObjectRows, ObjectSchemaRows } from "./metadata";
+import type { ObjectSchemaRows } from "./metadata";
 import {
   bindingOf,
   loadObjectSchema,
@@ -105,30 +105,24 @@ const scopeOf: (workspace: ActingContext, arg1: ObjectSchemaRows) => Promise<Rec
   };
 };
 
-const objectRows = (workspace: ActingContext, ref: string, load?: LoadObjectRows) =>
-  load ? load(ref) : loadObjectSchema(db, workspace.organizationId, ref);
-
 /** Every record operation opens its object here: a gone table is refused before its source opens. */
-export const openScope = async (workspace: ActingContext, ref: string, load?: LoadObjectRows) => {
-  const rows = await objectRows(workspace, ref, load);
+export const openScope = async (workspace: ActingContext, ref: string) => {
+  const rows = await loadObjectSchema(db, workspace.organizationId, ref);
   assertTablePresent(rows);
 
   return await scopeOf(workspace, rows);
 };
 
-const loadScope = async (workspace: ActingContext, ref: string, load?: LoadObjectRows) =>
-  await scopeOf(workspace, await objectRows(workspace, ref, load));
+const loadScope = async (workspace: ActingContext, ref: string) =>
+  await scopeOf(workspace, await loadObjectSchema(db, workspace.organizationId, ref));
 
 type OpenReached = (objectId: string) => Promise<RecordScope>;
 
-const reachedScopes: (scope: RecordScope, load?: LoadObjectRows) => OpenReached = (
-  scope: RecordScope,
-  load?: LoadObjectRows,
-) => {
+const reachedScopes: (scope: RecordScope) => OpenReached = (scope: RecordScope) => {
   const opened = new Map([[scope.object.id, Promise.resolve(scope)]]);
 
   return (objectId) => {
-    const opening = opened.get(objectId) ?? loadScope(scope.workspace, objectId, load);
+    const opening = opened.get(objectId) ?? loadScope(scope.workspace, objectId);
     opened.set(objectId, opening);
 
     return opening;
@@ -281,12 +275,8 @@ const referencesByTarget = (requested: readonly AttributeRow[]) => {
   return byTarget;
 };
 
-const openReferenceTargets = (
-  scope: RecordScope,
-  requested: readonly AttributeRow[],
-  load?: LoadObjectRows,
-) => {
-  const open = reachedScopes(scope, load);
+const openReferenceTargets = (scope: RecordScope, requested: readonly AttributeRow[]) => {
+  const open = reachedScopes(scope);
   void Promise.allSettled([...referencesByTarget(requested).keys()].map((id) => open(id)));
 
   return open;
@@ -433,14 +423,10 @@ const groupConditionOf = (scope: RecordScope, group: NonNullable<ListRecordsInpu
 const bothFilters = (first: SourceFilter | null, second: SourceFilter | null) =>
   first && second ? { conditions: [first, second], join: "and" as const } : (first ?? second);
 
-export const listRecords = async (
-  workspace: ActingContext,
-  input: ListRecordsOptions,
-  load?: LoadObjectRows,
-) => {
-  const scope = await openScope(workspace, input.object, load);
+export const listRecords = async (workspace: ActingContext, input: ListRecordsOptions) => {
+  const scope = await openScope(workspace, input.object);
   const requested = requestedAttributes(scope, input.attributeIds);
-  const targets = openReferenceTargets(scope, requested, load);
+  const targets = openReferenceTargets(scope, requested);
 
   const view = input.viewId
     ? await viewConfigFor(workspace, input.viewId, scope.object.id, scope.attributes)

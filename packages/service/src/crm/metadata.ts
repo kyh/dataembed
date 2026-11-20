@@ -194,9 +194,6 @@ export interface ObjectSchemaRows {
   object: ObjectRow;
 }
 
-/** A plugin context keeps its own memo of them (`plugin-apis.ts`). */
-export type LoadObjectRows = (ref: string) => Promise<ObjectSchemaRows>;
-
 /** One round trip: the object with its source, beside its fields found by the same name. */
 export const loadObjectSchema = async (
   executor: DbExecutor,
