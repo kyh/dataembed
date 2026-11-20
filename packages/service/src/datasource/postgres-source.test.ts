@@ -867,8 +867,31 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         ["Batch one", "Batch two"],
       );
       assert.equal(await dealCount(), initial + 2);
+
+      const many = await source.writer.insert(
+        deals,
+        Array.from({ length: 60 }, (_, index) => ({ title: `Many ${index}` })),
+      );
+
+      assert.deepEqual(
+        many.map((row) => row.values.title),
+        Array.from({ length: 60 }, (_, index) => `Many ${index}`),
+      );
+      assert.ok(
+        many.every((row, index) => index === 0 || Number(row.id) > Number(many[index - 1]?.id)),
+      );
+      await admin.unsafe(`DELETE FROM ${S}.deals WHERE title LIKE 'Many %'`);
       await assert.rejects(
         source.writer.insert(deals, [{ title: "Rolled back" }, { title: null }]),
+        hasCode("constraint"),
+      );
+      await assert.rejects(
+        source.writer.insert(deals, [
+          { title: "Before" },
+          { title: null },
+          { title: "After" },
+          { title: "Later" },
+        ]),
         hasCode("constraint"),
       );
       await assert.rejects(

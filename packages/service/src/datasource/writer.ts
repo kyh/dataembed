@@ -432,20 +432,32 @@ const planInsert = (object: ObjectBinding, rows: readonly InsertRow[]) => {
     }
 
     const inserted: SourceRow[] = [];
+    let queued: number[] = [];
+
+    const insertOne = async (index: number) => {
+      const statement = statements[index];
+      const text = statement ? await firstRow(scope, statement) : undefined;
+
+      if (!statement || !text) {
+        throw notFoundError("The database did not return the inserted record.");
+      }
+
+      inserted[index] = insertedRow(statement.plan, text);
+    };
+
+    const insertQueued = async () => {
+      const indexes = queued;
+      queued = [];
+      await Promise.all(indexes.map(insertOne));
+    };
 
     for (const step of mode === "batched" ? batched : oneByOne) {
       if (step.kind === "row") {
-        const statement = statements[step.index];
-        const text = statement ? await firstRow(scope, statement) : undefined;
-
-        if (!statement || !text) {
-          throw notFoundError("The database did not return the inserted record.");
-        }
-
-        inserted[step.index] = insertedRow(statement.plan, text);
+        queued.push(step.index);
         continue;
       }
 
+      await insertQueued();
       const { members, statement } = step;
 
       const result = await steppingDown(stepDown, "locked", isBatchRefused, () =>
@@ -470,6 +482,8 @@ const planInsert = (object: ObjectBinding, rows: readonly InsertRow[]) => {
         throw unmatchedBatch(stepDown);
       }
     }
+
+    await insertQueued();
 
     return inserted;
   };
