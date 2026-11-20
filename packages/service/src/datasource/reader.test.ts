@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
+import postgres from "postgres";
 
+import { toDataSourceError } from "./driver-error";
 import { connectionError, permissionError, queryError, replicaError, timeoutError } from "./errors";
 import type { Operations } from "./operation";
 import { createPostgresReader } from "./reader";
@@ -66,6 +68,22 @@ describe("test()", () => {
     for (const [cause, kind, message] of cases) {
       const result = await createPostgresReader(failing(cause)).test();
       assert.deepEqual(result, { kind, message, ok: false });
+    }
+  });
+
+  test("a server older than PostgreSQL 12 is named as unsupported", async () => {
+    const unknownSetting = Object.assign(
+      new postgres.PostgresError('unrecognized configuration parameter "tcp_user_timeout"'),
+      { code: "42704" },
+    );
+
+    for (const cause of [unknownSetting, toDataSourceError(unknownSetting)]) {
+      const result = await createPostgresReader(failing(cause)).test();
+      assert.deepEqual(result, {
+        kind: "unknown",
+        message: "Dataembed needs PostgreSQL 12 or later.",
+        ok: false,
+      });
     }
   });
 

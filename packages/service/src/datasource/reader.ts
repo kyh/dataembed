@@ -4,6 +4,7 @@ import type {
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
 import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
+import postgres from "postgres";
 
 import { CONNECTION_ERROR_MESSAGES } from "./errors";
 import type { ConnectionCode, DataSourceErrorCode } from "./errors";
@@ -20,7 +21,7 @@ import {
   readRow,
 } from "./compile";
 import { compileAggregate, readAggregate } from "./compile-aggregate";
-import { toDataSourceError } from "./driver-error";
+import { causesOf, toDataSourceError } from "./driver-error";
 import { introspectSchemas } from "./introspect";
 import type { Operations } from "./operation";
 import { firstNumber, firstRow, matchIn } from "./operation";
@@ -45,7 +46,22 @@ const TEST_FAILURE_KINDS: Record<
   validation: "unknown",
 };
 
+const UNDEFINED_OBJECT = "42704";
+
+const isBeforePostgres12 = (cause: unknown) =>
+  causesOf(cause).some(
+    (error) => error instanceof postgres.PostgresError && error.code === UNDEFINED_OBJECT,
+  );
+
 const failedTest = (cause: unknown) => {
+  if (isBeforePostgres12(cause)) {
+    return {
+      kind: "unknown",
+      message: "Dataembed needs PostgreSQL 12 or later.",
+      ok: false,
+    } satisfies TestConnectionResult;
+  }
+
   const error = toDataSourceError(cause);
 
   if ("connectionKind" in error.failure) {
