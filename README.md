@@ -128,11 +128,13 @@ workspaces there connect their own Postgres.
 
 ### The production schema
 
-A deploy doesn't touch the database. A person pushes the schema with `pnpm db:push-remote`, never
-an agent or CI: it reads `POSTGRES_URL` (or `POSTGRES_URL_NON_POOLING`) from
-`.env.production.local` and brings that database to the schema in the code. There are no
-migrations: onto an older schema the push is destructive. Read the plan first with
-`pnpm db:push-remote --explain`, which runs nothing.
+A deploy doesn't touch the database. `pnpm db:push-remote` brings production's schema to the code's,
+before the deploy that needs it: it reads `POSTGRES_URL` (or `POSTGRES_URL_NON_POOLING`) from
+`.env.production.local` and pushes only additions, so an agent may run it. A drop, a rename or a
+changed column it refuses, for the owner's `pnpm db:push-remote --unguarded`, which pushes only
+from a terminal, never an agent's shell or CI. There are no migrations: onto an older schema an
+unguarded push is destructive. Read its plan first with `--unguarded --dry-run`, which runs
+nothing.
 
 ## License
 

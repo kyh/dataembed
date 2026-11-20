@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { planOf, reportOf } from "./push-plan.ts";
+import type { MissingHint } from "drizzle-kit/cli";
+
+import type { PushMode } from "./push-plan.ts";
+import { planOf } from "./push-plan.ts";
 
 interface ColumnFill {
   default?: string;
@@ -20,27 +23,36 @@ const column = (fill: ColumnFill = {}) => ({
   ...fill,
 });
 
-interface PrintedStatement {
+interface ExplainedStatement {
   column?: ReturnType<typeof column>;
   index?: { name: string; table: string };
   table?: { name: string };
   type: string;
 }
 
-interface PrintedQuestion {
-  entity: string[];
-  kind: string;
-  type: string;
-}
+const explained = (statements: ExplainedStatement[], mode: PushMode = "guarded") => {
+  const result = { dialect: "postgresql", statements, status: "ok" as const };
 
-type Printed =
-  | { status: "no_changes" }
-  | { statements: PrintedStatement[]; status: "ok" }
-  | { status: "missing_hints"; unresolved: PrintedQuestion[] };
+  return planOf(result, mode);
+};
 
-const plan = (printed: Printed) => planOf(reportOf(JSON.stringify(printed)));
+const ok = (...statements: ExplainedStatement[]) => explained(statements);
 
-const ok = (...statements: PrintedStatement[]) => plan({ statements, status: "ok" });
+const asked = (unresolved: MissingHint[], mode: PushMode = "guarded") =>
+  planOf({ status: "missing_hints", unresolved }, mode);
+
+const create: MissingHint = {
+  entity: ["public", "thread_event"],
+  kind: "table",
+  type: "rename_or_create",
+};
+
+const loss: MissingHint = {
+  entity: ["public", "legacy"],
+  kind: "table",
+  reason: "non_empty",
+  type: "confirm_data_loss",
+};
 
 test("a push that only adds is applied, named statement by statement", () => {
   assert.deepEqual(
@@ -60,7 +72,9 @@ test("a push that only adds is applied, named statement by statement", () => {
       ],
     },
   );
-  assert.deepEqual(plan({ status: "no_changes" }), { kind: "unchanged" });
+  assert.deepEqual(planOf({ dialect: "postgresql", status: "no_changes" }, "guarded"), {
+    kind: "unchanged",
+  });
 });
 
 test("anything that drops, renames or changes is the owner's", () => {
@@ -95,22 +109,66 @@ test("a NOT NULL column with nothing to fill existing rows is refused", () => {
 });
 
 test("a create-or-rename question is answered create; a data loss is refused", () => {
-  const table = { entity: ["public", "thread_event"], kind: "table", type: "rename_or_create" };
-  assert.deepEqual(plan({ status: "missing_hints", unresolved: [table] }), {
+  assert.deepEqual(asked([create]), {
+    created: ["table public.thread_event"],
     hints: [{ entity: ["public", "thread_event"], kind: "table", type: "create" }],
     kind: "answer",
+    losses: [],
   });
-  const loss = { entity: ["public", "legacy"], kind: "table", type: "confirm_data_loss" };
-  assert.deepEqual(plan({ status: "missing_hints", unresolved: [table, loss] }), {
+  assert.deepEqual(asked([create, loss]), {
     kind: "refuse",
     reasons: ["confirm_data_loss table public.legacy"],
   });
 });
 
-test("a dry run that answered nothing readable is refused", () => {
-  assert.equal(planOf(reportOf("Error: connect ECONNREFUSED")).kind, "refuse");
-  assert.equal(planOf(reportOf('noise\n{"status":"ok","statements":"?"}')).kind, "refuse");
-  assert.deepEqual(planOf(reportOf('Reading config\n{"status":"no_changes"}\n')), {
-    kind: "unchanged",
+test("unguarded, the owner's push takes it all, naming what a guarded one refuses", () => {
+  const statements = [
+    { table: { name: "legacy" }, type: "drop_table" },
+    { column: column({ notNull: true }), type: "add_column" },
+    { table: { name: "thread_event" }, type: "create_table" },
+  ];
+
+  assert.deepEqual(explained(statements, "unguarded"), {
+    kind: "apply",
+    statements: [
+      "drop_table legacy: not an addition",
+      "add_column agent_session.started_at: NOT NULL with no default",
+      "create_table thread_event",
+    ],
   });
+});
+
+test("unguarded, a data loss is confirmed with only the question's own fields, and named", () => {
+  const retyped: MissingHint = {
+    entity: ["public", "thread", "title"],
+    kind: "column",
+    reason: "type_change",
+    reason_details: { from: "text", to: "integer" },
+    type: "confirm_data_loss",
+  };
+
+  assert.deepEqual(asked([create, loss, retyped], "unguarded"), {
+    created: ["table public.thread_event"],
+    hints: [
+      { entity: ["public", "thread_event"], kind: "table", type: "create" },
+      { entity: ["public", "legacy"], kind: "table", type: "confirm_data_loss" },
+      { entity: ["public", "thread", "title"], kind: "column", type: "confirm_data_loss" },
+    ],
+    kind: "answer",
+    losses: ["table public.legacy (it has rows)", "column public.thread.title (text to integer)"],
+  });
+});
+
+test("a dry run that failed or listed nothing it can read fails in both modes", () => {
+  for (const mode of ["guarded", "unguarded"] as const) {
+    const refused = { error: { code: "connection_refused", message: "ECONNREFUSED" } };
+    assert.deepEqual(planOf({ ...refused, status: "error" }, mode), {
+      kind: "fail",
+      reason: "ECONNREFUSED",
+    });
+    assert.deepEqual(planOf({ dialect: "postgresql", status: "ok" }, mode), {
+      kind: "fail",
+      reason: "drizzle-kit's dry run listed no statements",
+    });
+  }
 });

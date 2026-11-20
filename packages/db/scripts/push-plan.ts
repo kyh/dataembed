@@ -1,10 +1,7 @@
+import type { Hint, MissingHint, push } from "drizzle-kit/cli";
 import { z } from "zod";
 
-const unresolvedSchema = z.looseObject({
-  entity: z.array(z.string()),
-  kind: z.string(),
-  type: z.string(),
-});
+type PushResult = Awaited<ReturnType<typeof push>>;
 
 const columnSchema = z.looseObject({
   default: z.unknown(),
@@ -17,28 +14,18 @@ const columnSchema = z.looseObject({
 
 const statementSchema = z.looseObject({ column: columnSchema.optional(), type: z.string() });
 
-const reportSchema = z.discriminatedUnion("status", [
-  z.looseObject({ status: z.literal("no_changes") }),
-  z.looseObject({ status: z.literal("missing_hints"), unresolved: z.array(unresolvedSchema) }),
-  z.looseObject({ statements: z.array(statementSchema), status: z.literal("ok") }),
-]);
-
-type DryRun = z.infer<typeof reportSchema>;
+const explainedSchema = z.looseObject({ statements: z.array(statementSchema) });
 
 type Statement = z.infer<typeof statementSchema>;
 
-/** drizzle-kit's answer to a create-or-rename question: always create, never guess a rename. */
-export interface CreateHint {
-  entity: string[];
-  kind: string;
-  type: "create";
-}
+export type PushMode = "guarded" | "unguarded";
 
 type PushPlan =
   | { kind: "unchanged" }
-  | { hints: CreateHint[]; kind: "answer" }
+  | { created: string[]; hints: Hint[]; kind: "answer"; losses: string[] }
   | { kind: "apply"; statements: string[] }
-  | { kind: "refuse"; reasons: string[] };
+  | { kind: "refuse"; reasons: string[] }
+  | { kind: "fail"; reason: string };
 
 const ADDITIVE = new Set([
   "add_check",
@@ -89,67 +76,119 @@ const refusalOf = (statement: Statement) => {
   return fillsNoRows(statement) ? `${described(statement)}: NOT NULL with no default` : null;
 };
 
-/** The dry run's report, its last JSON line; null when there is none or drizzle-kit's shape moved. */
-export const reportOf = (output: string) => {
-  const line = output
-    .split("\n")
-    .map((text) => text.trim())
-    .findLast((text) => text.startsWith("{"));
+const entityOf = ({ entity, kind }: MissingHint) => `${kind} ${entity.join(".")}`;
 
-  if (line === undefined) {
-    return null satisfies DryRun | null;
-  }
+const lossOf = (question: Extract<MissingHint, { type: "confirm_data_loss" }>) => {
+  switch (question.reason) {
+    case "non_empty": {
+      return `${entityOf(question)} (it has rows)`;
+    }
 
-  try {
-    const parsed = reportSchema.safeParse(JSON.parse(line));
+    case "table_recreate": {
+      return `${entityOf(question)} (recreated)`;
+    }
 
-    return (parsed.success ? parsed.data : null) satisfies DryRun | null;
-  } catch {
-    return null satisfies DryRun | null;
+    case "type_change": {
+      const { from, to } = question.reason_details;
+
+      return `${entityOf(question)} (${from} to ${to})`;
+    }
+
+    default: {
+      throw question satisfies never;
+    }
   }
 };
 
-export const planOf = (report: DryRun | null) => {
-  if (report === null) {
-    return {
-      kind: "refuse",
-      reasons: ["drizzle-kit's dry run answered nothing readable"],
-    } satisfies PushPlan;
-  }
+const answerOf = (question: MissingHint, mode: PushMode) => {
+  switch (question.type) {
+    case "rename_or_create": {
+      return { ...question, type: "create" } satisfies Hint;
+    }
 
-  switch (report.status) {
+    case "confirm_data_loss": {
+      if (mode === "guarded") {
+        return null;
+      }
+
+      if (question.reason === "type_change") {
+        const { reason: _reason, reason_details: _details, ...asked } = question;
+
+        return { ...asked, type: "confirm_data_loss" } satisfies Hint;
+      }
+
+      const { reason: _reason, ...asked } = question;
+
+      return { ...asked, type: "confirm_data_loss" } satisfies Hint;
+    }
+
+    default: {
+      throw question satisfies never;
+    }
+  }
+};
+
+export const planOf = (result: PushResult, mode: PushMode) => {
+  switch (result.status) {
+    case "error": {
+      return {
+        kind: "fail",
+        reason: result.error.message ?? result.error.code,
+      } satisfies PushPlan;
+    }
+
     case "no_changes": {
       return { kind: "unchanged" } satisfies PushPlan;
     }
 
     case "missing_hints": {
-      const losses = report.unresolved.filter(({ type }) => type !== "rename_or_create");
+      const unanswered = result.unresolved.filter((question) => answerOf(question, mode) === null);
 
-      if (losses.length > 0) {
+      if (unanswered.length > 0) {
         return {
           kind: "refuse",
-          reasons: losses.map(({ entity, kind, type }) => `${type} ${kind} ${entity.join(".")}`),
+          reasons: unanswered.map((q) => `${q.type} ${entityOf(q)}`),
         } satisfies PushPlan;
       }
 
       return {
-        hints: report.unresolved.map(({ entity, kind }) => ({ entity, kind, type: "create" })),
+        created: result.unresolved.filter((q) => q.type === "rename_or_create").map(entityOf),
+        hints: result.unresolved.flatMap((question) => answerOf(question, mode) ?? []),
         kind: "answer",
+        losses: result.unresolved.flatMap((q) => (q.type === "confirm_data_loss" ? lossOf(q) : [])),
       } satisfies PushPlan;
     }
 
     case "ok": {
-      const reasons = report.statements.flatMap((statement) => refusalOf(statement) ?? []);
+      const explained = explainedSchema.safeParse(result);
+
+      if (!explained.success) {
+        return {
+          kind: "fail",
+          reason: "drizzle-kit's dry run listed no statements",
+        } satisfies PushPlan;
+      }
+
+      const { statements } = explained.data;
+
+      if (mode === "unguarded") {
+        return {
+          kind: "apply",
+          statements: statements.map((s) => refusalOf(s) ?? described(s)),
+        } satisfies PushPlan;
+      }
+
+      const reasons = statements.flatMap((statement) => refusalOf(statement) ?? []);
 
       return (
         reasons.length > 0
           ? { kind: "refuse", reasons }
-          : { kind: "apply", statements: report.statements.map(described) }
+          : { kind: "apply", statements: statements.map(described) }
       ) satisfies PushPlan;
     }
 
     default: {
-      throw report satisfies never;
+      throw result satisfies never;
     }
   }
 };

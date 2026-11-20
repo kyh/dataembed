@@ -131,8 +131,8 @@ pnpm db:reset         # rebuild it empty, push, seed
 pnpm db:push          # push Drizzle schema
 pnpm db:seed          # the dev user (dev@dataembed.local / password123) and its sample
 pnpm db:studio        # drizzle studio
-pnpm db:push-prod     # push what prod's schema lacks when it only adds (--dry-run plans); refuses the rest
-pnpm db:push-remote   # push any schema change to prod (reads .env.production.local) — never from an agent
+pnpm db:push-remote   # push prod's missing additions (from .env.production.local); --dry-run plans,
+                      # --unguarded pushes drops and changes too — the owner's, from a terminal
 
 # UI: add a shadcn component (base-vega, Base UI); never let it overwrite a file we changed
 # (button.tsx adds `loading`, input-group.tsx focuses a textarea too)

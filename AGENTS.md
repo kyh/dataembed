@@ -106,15 +106,15 @@ calling work done, walk this list and say which entries applied.
   once, each in a worktree of HEAD on throwaway databases. A push to main deploys; `pnpm deploy:check` waits for
   it and asks production whether it answers.
 - **A schema change reaches production before its code does**: code that reads a new column fails
-  until the column exists. `pnpm db:push-prod --dry-run` lists what production lacks, and
-  `pnpm db:push-prod` pushes it when every statement only adds. A drop, a rename, a changed column
-  or a NOT NULL column with no default it refuses: those are the owner's `pnpm db:push-remote`.
+  until the column exists. `pnpm db:push-remote --dry-run` lists what production lacks, and
+  `pnpm db:push-remote` pushes it when every statement only adds. A drop, a rename, a changed column
+  or a NOT NULL column with no default it refuses: those are the owner's `--unguarded`.
 - **Never call a real model.** Tests use the fake platform; `next dev` with
   `AGENT_MOCK_MODEL=true` runs eve's mock. `pnpm agent:smoke` is the owner's.
-- **Never** `pnpm db:push-remote` (it targets production), never run `pnpm desktop:release`
-  beyond `--check` or commit a change to `apps/web/src/lib/desktop-release.json` (its push updates
-  every installed Mac app: releases are the owner's), and never skip or weaken a test to get to
-  green.
+- **Never** `pnpm db:push-remote --unguarded` (nothing undoes its drops), never run
+  `pnpm desktop:release` beyond `--check` or commit a change to
+  `apps/web/src/lib/desktop-release.json` (its push updates every installed Mac app: releases are
+  the owner's), and never skip or weaken a test to get to green.
 
 [docs/internals/testing.md](docs/internals/testing.md) has the suites in full and the rules for
 writing tests.

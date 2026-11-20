@@ -14,7 +14,6 @@
     "db:stop": "pnpm -F db stop",
     "db:reset": "pnpm -F db reset && pnpm db:seed",
     "db:push": "pnpm -F db push",
-    "db:push-prod": "pnpm -F db push:prod",
     "db:push-remote": "pnpm -F db push:remote",
     "db:studio": "pnpm -F db studio",
     "db:seed": "pnpm -F @repo/service seed",

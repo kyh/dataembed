@@ -8,11 +8,12 @@
       "Bash(pnpm lint:*)",
       "Bash(pnpm dev:web:*)",
       "Bash(pnpm db:push)",
-      "Bash(pnpm db:push-prod:*)",
+      "Bash(pnpm db:push-remote)",
+      "Bash(pnpm db:push-remote --dry-run)",
+      "Bash(pnpm db:push-remote --unguarded --dry-run)",
       "Bash(pnpm db:studio)",
       "Bash(agent-browser:*)"
-    ],
-    "deny": ["Bash(pnpm db:push-remote:*)"]
+    ]
   },
   "hooks": {
     "SessionStart": [
