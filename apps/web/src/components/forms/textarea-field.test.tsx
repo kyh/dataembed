@@ -1,0 +1,78 @@
+import { mount, settled } from "@/test/client-render";
+
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import type { TestContext } from "node:test";
+
+import { useAppForm } from "@repo/ui/lib/form";
+
+const NoteForm = ({
+  onSubmit,
+  submitOnModEnter,
+}: {
+  onSubmit: () => void;
+  submitOnModEnter: boolean;
+}) => {
+  const form = useAppForm({ defaultValues: { note: "" }, onSubmit });
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <form.AppField name="note">
+        {(field) => <field.TextareaField label="Note" submitOnModEnter={submitOnModEnter} />}
+      </form.AppField>
+    </form>
+  );
+};
+
+const show = async (t: TestContext, submitOnModEnter: boolean) => {
+  const submits: string[] = [];
+
+  const { container, unmount } = await mount(
+    <NoteForm submitOnModEnter={submitOnModEnter} onSubmit={() => submits.push("submit")} />,
+  );
+
+  document.body.replaceChildren(container);
+  t.after(unmount);
+
+  const textarea = container.querySelector("textarea");
+  assert.ok(textarea instanceof HTMLTextAreaElement, "the textarea");
+
+  const press = (modifier: boolean) => {
+    const mac = /Mac/u.test(navigator.platform);
+
+    return settled(() =>
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          ctrlKey: modifier && !mac,
+          key: "Enter",
+          metaKey: modifier && mac,
+        }),
+      ),
+    );
+  };
+
+  return { press, submits };
+};
+
+describe("TextareaField", () => {
+  test("⌘↵ or Ctrl+↵ submits its form once; Enter alone doesn't", async (t) => {
+    const { press, submits } = await show(t, true);
+    await press(false);
+    assert.deepEqual(submits, []);
+    await press(true);
+    assert.deepEqual(submits, ["submit"]);
+  });
+
+  test("submits nothing on ⌘↵ or Ctrl+↵ unless asked to", async (t) => {
+    const { press, submits } = await show(t, false);
+    await press(true);
+    assert.deepEqual(submits, []);
+  });
+});
