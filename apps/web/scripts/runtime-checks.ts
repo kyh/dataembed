@@ -18,7 +18,14 @@ const origin = process.env.RUNTIME_ORIGIN ?? "http://localhost:3000";
 const artifacts = process.env.RUNTIME_ARTIFACTS;
 
 const onlyFlag = process.argv.find((argument) => argument.startsWith("--only="));
-const only = onlyFlag ? new Set(onlyFlag.slice("--only=".length).split(",").map(Number)) : null;
+const requested = onlyFlag?.slice("--only=".length).split(",") ?? null;
+const unknown = requested?.filter((id) => !CHECKS.some((check) => String(check.id) === id)) ?? [];
+
+if (unknown.length > 0) {
+  throw new Error(`--only names no check: ${unknown.join(", ")}.`);
+}
+
+const only = requested ? new Set(requested.map(Number)) : null;
 
 const modeOf = async (run: Run) => {
   const { close, page } = await open(run, run.owner, "/auth/login");
