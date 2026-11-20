@@ -25,7 +25,9 @@ const limitFits = (text: string, max: number) => {
 const requestOf = ({ limit, query }: { limit: string; query: string }, max: number) => {
   const request = findRecordsActionInput.safeParse({ limit: limitOf(limit), query });
 
-  return request.success && limitFits(limit, max) ? request.data : null;
+  return request.success && (request.data.limit === undefined || request.data.limit <= max)
+    ? request.data
+    : null;
 };
 
 const limitRule = (max: number) => `Enter a whole number from 1 to ${max}.`;
