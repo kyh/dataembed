@@ -15,7 +15,6 @@ export interface PgProxyConnection {
 type PgProxyAction =
   | { kind: "delay"; ms: number }
   | { kind: "kill" }
-  | { kind: "killClient" }
   | { kind: "observe" }
   | { kind: "stall" }
   | { kind: "blackhole" }
@@ -71,7 +70,7 @@ export const startPgProxy = async (target: { host: string; port: number }) => {
       );
 
       let holdMs = 0;
-      let cut: "both" | "client" | null = null;
+      let kill = false;
       let stall = false;
 
       for (const rule of fired) {
@@ -84,9 +83,7 @@ export const startPgProxy = async (target: { host: string; port: number }) => {
         if (rule.action.kind === "delay") {
           holdMs = Math.max(holdMs, rule.action.ms);
         } else if (rule.action.kind === "kill") {
-          cut = "both";
-        } else if (rule.action.kind === "killClient") {
-          cut ??= "client";
+          kill = true;
         } else if (rule.action.kind === "stall") {
           stall = true;
         } else if (rule.action.kind === "blackhole") {
@@ -105,12 +102,9 @@ export const startPgProxy = async (target: { host: string; port: number }) => {
         return;
       }
 
-      if (cut) {
+      if (kill) {
         client.resetAndDestroy();
-
-        if (cut === "both") {
-          upstream.destroy();
-        }
+        upstream.destroy();
 
         return;
       }
