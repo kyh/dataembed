@@ -270,6 +270,17 @@ export const agentSession = pgTable.withRLS(
     index("agent_session_user_idx").on(table.userId),
     index("agent_session_object_idx").on(table.objectId),
     uniqueIndex("agent_session_org_id_idx").on(table.organizationId, table.id),
+    index("agent_session_starting_idx")
+      .on(table.createdAt)
+      .where(sql`${table.status} = 'starting' and ${table.deletedAt} is null`),
+    index("agent_session_retired_idx")
+      .on(table.deletedAt)
+      .where(sql`${table.deletedAt} is not null`),
+    index("agent_session_releasable_idx")
+      .on(table.endedAt)
+      .where(
+        sql`${table.kind} <> 'thread' and ${table.status} in ('ended', 'failed') and ${table.eveSessionId} is not null and ${table.deletedAt} is null`,
+      ),
     // WARNING: push never alters an existing check: a changed check needs a new name.
     check(
       "agent_session_ended_check",
