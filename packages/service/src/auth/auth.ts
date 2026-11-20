@@ -105,9 +105,6 @@ const createAuth = () =>
           }, "auth");
         },
       },
-      defaultCookieAttributes: {
-        sameSite: "lax",
-      },
       ipAddress: clientIp.ipAddress,
     },
     baseURL: APP_URL,

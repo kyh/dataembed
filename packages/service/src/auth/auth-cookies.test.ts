@@ -5,18 +5,19 @@ import { db } from "@repo/db/drizzle-client";
 
 import { getAuth } from "./auth";
 
-describe("session cookie", () => {
+describe("auth cookies", () => {
   after(async () => {
     await db.$client.end({ timeout: 2 });
   });
 
-  test("is SameSite Lax or Strict, never None", async () => {
+  test("are SameSite Lax or Strict, never None", async () => {
     const { authCookies } = await getAuth().$context;
-    const sameSite = String(authCookies.sessionToken.attributes.sameSite).toLowerCase();
+    const cookies = Object.entries(authCookies);
+    assert.ok(cookies.length > 0);
 
-    assert.ok(
-      sameSite === "lax" || sameSite === "strict",
-      `session cookie sameSite must be lax or strict, got ${sameSite}`,
-    );
+    for (const [name, cookie] of cookies) {
+      const sameSite = String(cookie.attributes.sameSite).toLowerCase();
+      assert.ok(sameSite === "lax" || sameSite === "strict", `${name}'s sameSite is ${sameSite}`);
+    }
   });
 });
