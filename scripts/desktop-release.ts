@@ -417,22 +417,38 @@ const notarizeDmg = ({ dmg }: Bundle, notarization: Notarization) => {
   run(`Staple ${name}`, "xcrun", ["stapler", "staple", dmg]);
 };
 
-const minisignPayload = (wrapped: string) => {
-  const [, line] = Buffer.from(wrapped, "base64").toString("utf-8").split("\n");
+const TRUSTED_COMMENT = "trusted comment: ";
 
-  return line === undefined ? Buffer.alloc(0) : Buffer.from(line, "base64");
-};
+const ANOTHER_KEY =
+  "The update's signature doesn't verify with plugins.updater.pubkey: " +
+  "TAURI_SIGNING_PRIVATE_KEY is another key.";
 
-const updateVerifies = async ({ archive }: Bundle, pubkey: string) => {
-  const key = minisignPayload(pubkey);
-  const signature = minisignPayload(fs.readFileSync(`${archive}.sig`, "utf-8").trim());
+const minisignLines = (wrapped: string) =>
+  Buffer.from(wrapped, "base64").toString("utf-8").split("\n");
+
+const decoded = (line: string | undefined) =>
+  line === undefined ? Buffer.alloc(0) : Buffer.from(line, "base64");
+
+const signedVersionOf = (comment: string) =>
+  comment
+    .split("\t")
+    .find((field) => field.startsWith("version:"))
+    ?.slice("version:".length)
+    .replace(/^v+/u, "");
+
+const updateProblem = async ({ archive }: Bundle, { pubkey, version }: Plan) => {
+  const [, keyLine] = minisignLines(pubkey);
+  const sig = fs.readFileSync(`${archive}.sig`, "utf-8").trim();
+  const [, signatureLine, commentLine = "", globalLine] = minisignLines(sig);
+  const key = decoded(keyLine);
+  const signature = decoded(signatureLine);
 
   if (
     key.length !== 42 ||
     signature.length !== 74 ||
     !key.subarray(2, 10).equals(signature.subarray(2, 10))
   ) {
-    return false;
+    return ANOTHER_KEY;
   }
 
   const data = await fs.promises.readFile(archive);
@@ -447,7 +463,31 @@ const updateVerifies = async ({ archive }: Bundle, pubkey: string) => {
     key: { crv: "Ed25519", kty: "OKP", x: key.subarray(10).toString("base64url") },
   });
 
-  return crypto.verify(null, signed, publicKey, signature.subarray(10));
+  if (!crypto.verify(null, signed, publicKey, signature.subarray(10))) {
+    return ANOTHER_KEY;
+  }
+
+  const comment = commentLine.slice(TRUSTED_COMMENT.length);
+  const global = decoded(globalLine);
+  const commented = Buffer.concat([signature.subarray(10), Buffer.from(comment)]);
+
+  if (
+    !commentLine.startsWith(TRUSTED_COMMENT) ||
+    global.length !== 64 ||
+    !crypto.verify(null, commented, publicKey, global)
+  ) {
+    return "The update's trusted comment doesn't verify: its .sig changed after it was signed.";
+  }
+
+  const signedVersion = signedVersionOf(comment);
+
+  if (signedVersion === undefined) {
+    return "The update's signature carries no version, and every copy requires one (requireSignedVersion).";
+  }
+
+  return signedVersion === version
+    ? null
+    : `The update is signed for version ${signedVersion}, not ${version}: no copy would install it.`;
 };
 
 const verifySigned = (what: string, file: string) => {
@@ -475,14 +515,15 @@ const verify = async (bundle: Bundle, plan: Plan) => {
     bundle.dmg,
   ]);
 
-  if (!(await updateVerifies(bundle, plan.pubkey))) {
-    throw new Error(
-      "The update's signature doesn't verify with plugins.updater.pubkey: " +
-        "TAURI_SIGNING_PRIVATE_KEY is another key.",
-    );
+  const problem = await updateProblem(bundle, plan);
+
+  if (problem !== null) {
+    throw new Error(problem);
   }
 
-  console.log("\n✓ The update's signature verifies with plugins.updater.pubkey");
+  console.log(
+    `\n✓ The update's signature verifies with plugins.updater.pubkey, for version ${plan.version}`,
+  );
 };
 
 const megabytes = new Intl.NumberFormat("en", {

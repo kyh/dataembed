@@ -107,7 +107,8 @@ the host's: `rustup target add aarch64-apple-darwin x86_64-apple-darwin` in `app
 3. **Build and publish.** `pnpm desktop:release --publish --notes="…"`, with
    `BLOB_READ_WRITE_TOKEN` set, builds the universal app, signs it, notarizes and staples it,
    verifies it (`codesign --verify --deep --strict`, `stapler validate`, `spctl`) and checks the
-   update's signature against the public key. Then it uploads the DMG and the updater archive to
+   update's signature against the public key, and that it is signed for this version, as
+   `requireSignedVersion` demands. Then it uploads the DMG and the updater archive to
    `desktop/<version>/` on the store (never over a file already there), writes
    `apps/web/src/lib/desktop-release.json` and prints the commit and push. It never commits or
    pushes itself. The notes go into the feed; the app doesn't show them yet. Without `--publish`
