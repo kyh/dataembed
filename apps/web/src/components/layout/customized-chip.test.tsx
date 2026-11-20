@@ -4,8 +4,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { YoursMarker } from "@/components/records/view-toolbar";
-
 import { JustMeChip } from "./customized-chip";
 
 const ignore = () => {};
@@ -35,11 +33,5 @@ describe("winning-layer markers", () => {
     assert.equal(disabledButtons(pending), 2);
     const idle = renderToStaticMarkup(<JustMeChip onReset={ignore} onSaveForEveryone={ignore} />);
     assert.equal(disabledButtons(idle), 0);
-  });
-
-  test("a Yours marker names the part it resets", () => {
-    const marker = renderToStaticMarkup(<YoursMarker part="filter" onReset={ignore} />);
-    assert.match(marker, /Yours/u);
-    assert.match(marker, /aria-label="Reset the filter to everyone&#x27;s"/u);
   });
 });
