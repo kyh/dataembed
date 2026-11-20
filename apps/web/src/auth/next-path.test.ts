@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { authPageHref, DEFAULT_NEXT_PATH, firstSearchParam, safeNextPath } from "./next-path";
+import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+
+import { authPageHref, firstSearchParam, safeNextPath } from "./next-path";
 
 describe("safeNextPath", () => {
   test("keeps a same-origin path with its query and hash", () => {
@@ -30,19 +32,19 @@ describe("safeNextPath", () => {
     ];
 
     for (const payload of payloads) {
-      assert.equal(safeNextPath(payload), DEFAULT_NEXT_PATH, payload);
+      assert.equal(safeNextPath(payload), APP_ENTRY_PATH, payload);
     }
   });
 
   test("falls back to the app's entry (the workspace used last) without a usable value", () => {
-    assert.equal(DEFAULT_NEXT_PATH, "/workspaces");
-    assert.equal(safeNextPath(""), DEFAULT_NEXT_PATH);
-    assert.equal(safeNextPath(null), DEFAULT_NEXT_PATH);
-    assert.equal(safeNextPath([]), DEFAULT_NEXT_PATH);
+    assert.equal(APP_ENTRY_PATH, "/workspaces");
+    assert.equal(safeNextPath(""), APP_ENTRY_PATH);
+    assert.equal(safeNextPath(null), APP_ENTRY_PATH);
+    assert.equal(safeNextPath([]), APP_ENTRY_PATH);
   });
 
   test("reads only the first of a repeated key", () => {
-    assert.equal(safeNextPath(["//evil.com", "/acme-k3x9q0/objects/deals"]), DEFAULT_NEXT_PATH);
+    assert.equal(safeNextPath(["//evil.com", "/acme-k3x9q0/objects/deals"]), APP_ENTRY_PATH);
     assert.equal(
       safeNextPath(["/acme-k3x9q0/objects/deals", "//evil.com"]),
       "/acme-k3x9q0/objects/deals",
@@ -73,7 +75,7 @@ describe("authPageHref", () => {
 
   test("is the plain page without a next, or with the default or an unsafe one", () => {
     assert.equal(authPageHref("/auth/register", null), "/auth/register");
-    assert.equal(authPageHref("/auth/login", DEFAULT_NEXT_PATH), "/auth/login");
+    assert.equal(authPageHref("/auth/login", APP_ENTRY_PATH), "/auth/login");
     assert.equal(authPageHref("/auth/login", "/.//evil.com"), "/auth/login");
   });
 

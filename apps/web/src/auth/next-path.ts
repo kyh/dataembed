@@ -1,7 +1,5 @@
 import { APP_ENTRY_PATH, sameOriginPath } from "@repo/contract/workspace/workspace-paths";
 
-export const DEFAULT_NEXT_PATH = APP_ENTRY_PATH;
-
 /** A repeated key (`?next=/a&next=/b`) arrives as an array. */
 export type SearchParamValue = string | string[] | null | undefined;
 
@@ -10,7 +8,7 @@ export const firstSearchParam = (value: SearchParamValue) =>
 
 /** An untrusted `?next=` narrowed to a same-origin path, else the home page. */
 export const safeNextPath = (value: SearchParamValue) =>
-  sameOriginPath(firstSearchParam(value) ?? "") ?? DEFAULT_NEXT_PATH;
+  sameOriginPath(firstSearchParam(value) ?? "") ?? APP_ENTRY_PATH;
 
 const valuesOf = (value: SearchParamValue) => {
   if (Array.isArray(value)) {
@@ -47,5 +45,5 @@ export const authPageHref = (
 
   const nextPath = safeNextPath(next);
 
-  return nextPath === DEFAULT_NEXT_PATH ? page : `${page}?next=${encodeURIComponent(nextPath)}`;
+  return nextPath === APP_ENTRY_PATH ? page : `${page}?next=${encodeURIComponent(nextPath)}`;
 };
