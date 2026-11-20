@@ -1150,12 +1150,9 @@ const waitForRows = async (
   }
 };
 
-interface PasteTarget {
-  columnIndex: number;
-  isFill: boolean;
-  rowIndex: number;
-  values: string[][];
-}
+type PasteTarget =
+  | { columnIndex: number; kind: "block"; rowIndex: number; values: string[][] }
+  | { cells: CellPosition[]; kind: "fill"; text: string };
 
 const getPasteTarget = (
   table: DataGridTable,
@@ -1163,51 +1160,31 @@ const getPasteTarget = (
   clipboardRows: string[][],
   dataColumnIds: string[],
 ) => {
-  const target = {
+  const block = {
     columnIndex: dataColumnIds.indexOf(anchor.columnId),
-    isFill: false,
+    kind: "block",
     rowIndex: getRowIndexById(table, anchor.rowId),
     values: clipboardRows,
-  };
+  } satisfies PasteTarget;
 
   const singleValue = clipboardRows.length === 1 ? clipboardRows[0] : undefined;
-  const selectedCells = getSelectionTargetCells(table);
+  const text = singleValue?.length === 1 ? singleValue[0] : undefined;
 
-  if (singleValue?.length !== 1 || singleValue[0] === undefined || selectedCells.length < 2) {
-    return target;
+  if (text === undefined) {
+    return block;
   }
 
-  const positions = selectedCells.flatMap(({ columnId, rowId }) => {
-    const rowIndex = getRowIndexById(table, rowId);
-    const columnIndex = dataColumnIds.indexOf(columnId);
+  const cells = getSelectionTargetCells(table).filter(
+    ({ columnId, rowId }) =>
+      getRowIndexById(table, rowId) !== -1 && dataColumnIds.includes(columnId),
+  );
 
-    return rowIndex === -1 || columnIndex === -1 ? [] : [{ columnIndex, rowIndex }];
-  });
-
-  if (positions.length === 0) {
-    return target;
-  }
-
-  const rowIndexes = positions.map((position) => position.rowIndex);
-  const columnIndexes = positions.map((position) => position.columnIndex);
-  const minRow = Math.min(...rowIndexes);
-  const minColumn = Math.min(...columnIndexes);
-  const [fill] = singleValue;
-
-  return {
-    columnIndex: minColumn,
-    isFill: true,
-    rowIndex: minRow,
-    values: Array.from({ length: Math.max(...rowIndexes) - minRow + 1 }, () =>
-      Array.from({ length: Math.max(...columnIndexes) - minColumn + 1 }, () => fill),
-    ),
-  } satisfies PasteTarget;
+  return cells.length < 2 ? block : ({ cells, kind: "fill", text } satisfies PasteTarget);
 };
 
 interface PastePlan {
   clears: CellUpdate[];
-  endColumnIndex: number;
-  endRowIndex: number;
+  range: { anchor: CellPosition; focus: CellPosition } | null;
   skippedCount: number;
   unplacedCount: number;
   updates: CellUpdate[];
@@ -1247,31 +1224,62 @@ const getMovedSourceClears = (
   });
 };
 
-const planPaste = (
+const parsePasteFor = (column: DataGridColumn | undefined, text: string) =>
+  column && column.getCanEdit() && !getHasCustomCell(column)
+    ? parsePastedCellValue(text, column.columnDef.meta?.cell)
+    : null;
+
+const planFill = (
   table: DataGridTable,
-  target: PasteTarget,
+  target: Extract<PasteTarget, { kind: "fill" }>,
+  moving: PendingCut | null,
+) => {
+  const columnsById = table.getAllFlatColumnsById();
+  const updates: CellUpdate[] = [];
+  let skippedCount = 0;
+
+  for (const { columnId, rowId } of target.cells) {
+    const parsed = parsePasteFor(columnsById[columnId], target.text);
+
+    if (parsed) {
+      updates.push({ columnId, rowId, value: parsed.value });
+    } else {
+      skippedCount += 1;
+    }
+  }
+
+  const source = updates.length > 0 ? moving?.cells[0]?.[0] : undefined;
+
+  return {
+    clears: getMovedSourceClears(table, source ? [source] : [], updates),
+    range: null,
+    skippedCount,
+    unplacedCount: 0,
+    updates,
+  } satisfies PastePlan;
+};
+
+const planBlock = (
+  table: DataGridTable,
+  target: Extract<PasteTarget, { kind: "block" }>,
   dataColumnIds: string[],
   moving: PendingCut | null,
 ) => {
   const { rows } = table.getRowModel();
   const columnsById = table.getAllFlatColumnsById();
   const sources: CutCell[] = [];
-
-  const plan: PastePlan = {
-    clears: [],
-    endColumnIndex: target.columnIndex,
-    endRowIndex: target.rowIndex,
-    skippedCount: 0,
-    unplacedCount: 0,
-    updates: [],
-  };
+  const updates: CellUpdate[] = [];
+  let endColumnIndex = target.columnIndex;
+  let endRowIndex = target.rowIndex;
+  let skippedCount = 0;
+  let unplacedCount = 0;
 
   for (const [pasteRowIndex, pasteRow] of target.values.entries()) {
     const rowIndex = target.rowIndex + pasteRowIndex;
     const rowId = rows[rowIndex]?.id;
 
     if (!rowId) {
-      plan.unplacedCount += countFields(target.values.slice(pasteRowIndex));
+      unplacedCount += countFields(target.values.slice(pasteRowIndex));
       break;
     }
 
@@ -1280,30 +1288,23 @@ const planPaste = (
       const columnId = dataColumnIds[columnIndex];
 
       if (!columnId) {
-        plan.unplacedCount += pasteRow.length - pasteColumnIndex;
+        unplacedCount += pasteRow.length - pasteColumnIndex;
         break;
       }
 
-      plan.endRowIndex = Math.max(plan.endRowIndex, rowIndex);
-      plan.endColumnIndex = Math.max(plan.endColumnIndex, columnIndex);
+      endRowIndex = Math.max(endRowIndex, rowIndex);
+      endColumnIndex = Math.max(endColumnIndex, columnIndex);
 
-      const column = columnsById[columnId];
-
-      const parsed =
-        column && column.getCanEdit() && !getHasCustomCell(column)
-          ? parsePastedCellValue(text, column.columnDef.meta?.cell)
-          : null;
+      const parsed = parsePasteFor(columnsById[columnId], text);
 
       if (!parsed) {
-        plan.skippedCount += 1;
+        skippedCount += 1;
         continue;
       }
 
-      plan.updates.push({ columnId, rowId, value: parsed.value });
+      updates.push({ columnId, rowId, value: parsed.value });
 
-      const source = target.isFill
-        ? moving?.cells[0]?.[0]
-        : moving?.cells[pasteRowIndex]?.[pasteColumnIndex];
+      const source = moving?.cells[pasteRowIndex]?.[pasteColumnIndex];
 
       if (source) {
         sources.push(source);
@@ -1311,39 +1312,50 @@ const planPaste = (
     }
   }
 
-  plan.clears = getMovedSourceClears(table, sources, plan.updates);
+  const anchorRowId = rows[target.rowIndex]?.id;
+  const anchorColumnId = dataColumnIds[target.columnIndex];
+  const focusRowId = rows[endRowIndex]?.id;
+  const focusColumnId = dataColumnIds[endColumnIndex];
 
-  return plan;
+  return {
+    clears: getMovedSourceClears(table, sources, updates),
+    range:
+      anchorRowId && anchorColumnId && focusRowId && focusColumnId
+        ? {
+            anchor: { columnId: anchorColumnId, rowId: anchorRowId },
+            focus: { columnId: focusColumnId, rowId: focusRowId },
+          }
+        : null,
+    skippedCount,
+    unplacedCount,
+    updates,
+  } satisfies PastePlan;
 };
 
 const getAnchoredTarget = (table: DataGridTable, anchor: CellPosition, text: string) => {
-  const dataColumnIds = getDataColumnIds(table);
-  const target = getPasteTarget(table, anchor, parseTsv(text), dataColumnIds);
+  const target = getPasteTarget(table, anchor, parseTsv(text), getDataColumnIds(table));
 
-  return target.rowIndex === -1 || target.columnIndex === -1 ? null : target;
+  return target.kind === "block" && (target.rowIndex === -1 || target.columnIndex === -1)
+    ? null
+    : target;
 };
 
 const applyPaste = (table: DataGridTable, target: PasteTarget, text: string) => {
-  const dataColumnIds = getDataColumnIds(table);
   const cut = table.atoms.pendingCut.get();
   const moving = cut?.text === text.replaceAll("\r\n", "\n") ? cut : null;
-  const plan = planPaste(table, target, dataColumnIds, moving);
+
+  const plan: PastePlan =
+    target.kind === "fill"
+      ? planFill(table, target, moving)
+      : planBlock(table, target, getDataColumnIds(table), moving);
+
   endCut(table);
 
   if (plan.updates.length > 0) {
     updateCells(table, [...plan.updates, ...plan.clears]);
-    const { rows } = table.getRowModel();
-    const anchorRowId = rows[target.rowIndex]?.id;
-    const anchorColumnId = dataColumnIds[target.columnIndex];
-    const focusRowId = rows[plan.endRowIndex]?.id;
-    const focusColumnId = dataColumnIds[plan.endColumnIndex];
 
-    if (anchorRowId && anchorColumnId && focusRowId && focusColumnId) {
-      table.select({
-        anchor: { columnId: anchorColumnId, rowId: anchorRowId },
-        focus: { columnId: focusColumnId, rowId: focusRowId },
-        type: "range",
-      });
+    if (plan.range) {
+      table.select({ ...plan.range, type: "range" });
     }
   }
 
@@ -1559,7 +1571,12 @@ const pasteCells = async (table: DataGridTable) => {
   }
 
   const { maxRowsAdd, onRowsAdd } = table.options;
-  const rowsNeeded = target.rowIndex + target.values.length - table.getRowModel().rows.length;
+
+  const rowsNeeded =
+    target.kind === "block"
+      ? target.rowIndex + target.values.length - table.getRowModel().rows.length
+      : 0;
+
   const rowsToAdd = Math.min(rowsNeeded, maxRowsAdd ?? rowsNeeded);
 
   if (rowsToAdd > 0 && onRowsAdd) {

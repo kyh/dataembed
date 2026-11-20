@@ -817,6 +817,55 @@ describe("data grid selection", () => {
     assert.deepEqual(cleared(writes), ["r2:stage"]);
   });
 
+  it("fills exactly what it highlights, leaving the cells between untouched and the selection put", async () => {
+    const cases: [string, (table: SelectionTable) => void, string[]][] = [
+      [
+        "a Ctrl-click pair",
+        (table) => {
+          table.select({ anchor: at("r1"), type: "range" });
+          table.select({ cell: at("r3"), type: "toggle-cell" });
+        },
+        ["r1:name", "r3:name"],
+      ],
+      [
+        "a range with a cell taken out",
+        (table) => {
+          table.select({ anchor: at("r1"), focus: at("r3"), type: "range" });
+          table.select({ cell: at("r2"), type: "toggle-cell" });
+        },
+        ["r1:name", "r3:name"],
+      ],
+      [
+        "checked rows apart",
+        (table) => {
+          checkRow(table, "r1");
+          checkRow(table, "r4");
+          table.select({ cell: at("r2"), type: "focus" });
+        },
+        ["r1:name", "r4:name"],
+      ],
+      [
+        "a range",
+        (table) => table.select({ anchor: at("r1"), focus: at("r3"), type: "range" }),
+        ["r1:name", "r2:name", "r3:name"],
+      ],
+    ];
+
+    for (const [name, setUp, filled] of cases) {
+      const grid = createSelectionGrid();
+      setUp(grid.table);
+      const shown = highlighted(grid.table);
+      grid.clipboard.text = "Initech";
+      await grid.table.pasteCells();
+      assert.deepEqual(cleared(grid.writes), filled, name);
+      assert.ok(
+        grid.writes.flat().every((update) => update.value === "Initech"),
+        name,
+      );
+      assert.deepEqual(highlighted(grid.table), shown, name);
+    }
+  });
+
   it("keeps checked rows while focus moves or leaves; a range or a clear unchecks them", () => {
     const { table } = createSelectionGrid();
     checkRow(table, "r1");
