@@ -177,15 +177,20 @@ export const ranOf = async (
   return { outcome, sealed, state: "succeeded" } satisfies Ran;
 };
 
+/** Best effort: the change has already run, so failing to record it must not report it failed. */
 export const recordRun = async ({ id, organizationId }: RunningApproval, ran: Ran) => {
-  await db
-    .update(pendingApproval)
-    .set(
-      ran.state === "succeeded"
-        ? { error: null, outcome: ran.outcome, result: ran.sealed }
-        : { error: ran.error, outcome: null, result: null },
-    )
-    .where(and(eq(pendingApproval.organizationId, organizationId), eq(pendingApproval.id, id)));
+  try {
+    await db
+      .update(pendingApproval)
+      .set(
+        ran.state === "succeeded"
+          ? { error: null, outcome: ran.outcome, result: ran.sealed }
+          : { error: ran.error, outcome: null, result: null },
+      )
+      .where(and(eq(pendingApproval.organizationId, organizationId), eq(pendingApproval.id, id)));
+  } catch (error) {
+    console.error(`[approvals] approval ${id} ran but went unrecorded`, error);
+  }
 };
 
 /** What the procedure answers past the gate: oRPC's `next()`, its output beside its context. */
@@ -209,7 +214,7 @@ const runAllowed = async <T extends { output: unknown }>(
   try {
     await recordRun(approval, await ranOf(approval, settled));
   } catch (error) {
-    console.error("[approvals] an allowed change went unrecorded", error);
+    console.error("[approvals] an allowed change's answer couldn't be sealed", error);
   }
 
   return running;
