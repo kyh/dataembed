@@ -1,6 +1,12 @@
 import { siteConfig } from "@/lib/site-config";
 
-import { agentEndpoints, siteIntroParagraphs, siteSummary, whenToUse } from "./site-overview";
+import {
+  agentEndpoints,
+  markdownVersions,
+  siteIntroParagraphs,
+  siteSummary,
+  whenToUse,
+} from "./site-overview";
 
 /**
  * Agent-facing documents link to the deployment serving them: a preview must not send agents, and
@@ -111,6 +117,8 @@ export const renderHomeMarkdown = ({ docs, pages }: SitePages, origin: string) =
       "## Machine-readable endpoints",
       "",
       renderList(agentEndpoints, origin),
+      "",
+      markdownVersions,
       "",
       "## Pages",
       "",

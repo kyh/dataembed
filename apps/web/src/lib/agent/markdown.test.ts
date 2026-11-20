@@ -29,6 +29,11 @@ describe("renderHomeMarkdown", () => {
     assert.ok(body.includes(`${ORIGIN}/api/mcp`));
     assert.doesNotMatch(body, /www\.dataembed\.com/u);
   });
+
+  test("offers Markdown only for the pages that answer with it", () => {
+    assert.doesNotMatch(body, /any page URL/u);
+    assert.match(body, /app pages are HTML only/u);
+  });
 });
 
 describe("renderProsePageMarkdown", () => {

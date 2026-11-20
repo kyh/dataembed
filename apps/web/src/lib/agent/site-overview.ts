@@ -40,8 +40,9 @@ export const whenToUse = (origin: string) =>
     },
   ] satisfies ProseListItem[];
 
-export const agentEndpoints: ProseListItem[] = [
+export const agentEndpoints = [
   {
+    href: "/api/mcp",
     label: "/api/mcp",
     text: "MCP server (Streamable HTTP, stateless) with a tool for each operation of the app an agent can do (`workspace_describe`, `records_list`, `records_update`, …), the same tools the app's own agent uses, limited to the credential's scope and its person's role — authenticated by signing in (OAuth 2.1, discovered from `/.well-known/oauth-protected-resource/api/mcp`) or with an API key (`Authorization: Bearer de_…`)",
   },
@@ -51,6 +52,7 @@ export const agentEndpoints: ProseListItem[] = [
     text: "OpenAPI 3 spec for the JSON API: objects, fields, records, views, layouts, data sources, SQL, schema changes, plugins, activity, jobs, approvals, API keys and the team",
   },
   {
+    href: "/api/v1",
     label: "/api/v1/<namespace>/<operation>",
     text: `the JSON API itself; every operation is a POST with a JSON body, and one in a workspace names it by slug (\`workspace\`; an API key names its own); errors are JSON with \`code\` and \`message\`, and API keys have one scope, each including the one before (${SCOPES.map((scope) => `\`${scope}\``).join(", ")})`,
   },
@@ -65,8 +67,7 @@ export const agentEndpoints: ProseListItem[] = [
     text: "authentication, scopes and worked curl examples",
   },
   { href: "/sitemap.xml", label: "/sitemap.xml", text: "every indexable URL" },
-  {
-    label: "Markdown for any page",
-    text: "send `Accept: text/markdown` to any page URL and the same content comes back as Markdown",
-  },
-];
+] satisfies { href: string; label: string; text: string }[];
+
+export const markdownVersions =
+  "The home page, the docs, About, Contact, Privacy and Terms also answer `Accept: text/markdown` with a Markdown version of themselves; app pages are HTML only.";

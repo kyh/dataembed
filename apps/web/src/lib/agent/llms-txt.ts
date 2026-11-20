@@ -2,7 +2,13 @@ import { siteConfig } from "@/lib/site-config";
 
 import type { SitePages } from "./markdown";
 import { pageLinks, renderList, withTrailingNewline } from "./markdown";
-import { agentEndpoints, siteIntroParagraphs, siteSummary, whenToUse } from "./site-overview";
+import {
+  agentEndpoints,
+  markdownVersions,
+  siteIntroParagraphs,
+  siteSummary,
+  whenToUse,
+} from "./site-overview";
 
 /**
  * `/llms.txt`, to the llmstxt.org format: an H1, a blockquote summary, then
@@ -22,7 +28,7 @@ export const renderLlmsTxt = ({ docs, pages }: SitePages, origin: string) =>
       "",
       renderList(whenToUse(origin), origin),
       "",
-      "The home page, the docs and every page under Pages below also answer `Accept: text/markdown` with a Markdown version of themselves.",
+      markdownVersions,
       "",
       "## Docs",
       "",

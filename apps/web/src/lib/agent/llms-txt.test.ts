@@ -53,6 +53,21 @@ describe("renderLlmsTxt", () => {
     assert.doesNotMatch(body, /dataembed\.com/u);
   });
 
+  test("lists only links under ## API, per the llmstxt.org file-list format", () => {
+    const api = body.slice(body.indexOf("\n## API\n") + 1, body.indexOf("\n## Pages\n"));
+    const items = api.split("\n").filter((line) => line !== "" && !line.startsWith("## "));
+    assert.ok(items.length > 0);
+
+    for (const item of items) {
+      assert.match(item, /^- \[/u);
+    }
+  });
+
+  test("offers Markdown only for the pages that answer with it", () => {
+    assert.doesNotMatch(body, /any page URL/u);
+    assert.match(body, /app pages are HTML only/u);
+  });
+
   test("makes no source-availability claims, since the repository is private", () => {
     assert.doesNotMatch(body, /github\.com\/kyh\/dataembed|open[ -]source|self-host|\bMIT\b/iu);
   });
