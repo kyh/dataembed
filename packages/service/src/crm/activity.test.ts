@@ -479,11 +479,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
       .update(activity)
       .set({ createdAt: new Date(Date.now() - 91 * DAY_MS) })
       .where(inArray(activity.id, [old, created.id]));
-    assert.equal(
-      await clearOldActivityValues(new Date(), 0),
-      0,
-      "a run out of time clears nothing",
-    );
+    assert.equal(await clearOldActivityValues(0), 0, "a run out of time clears nothing");
     assert.ok((await clearOldActivityValues()) >= 1);
     const cleared = await entryOf(record.id, old);
     assert.ok(cleared.kind === "record_updated" && cleared.cleared === true);

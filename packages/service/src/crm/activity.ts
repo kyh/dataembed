@@ -775,11 +775,8 @@ const clearedPayload = sql`(case ${activity.kind}
 end) || '{"cleared": true}'::jsonb`;
 
 /** A filter can quote a customer's values. A cleared entry is no longer undoable. */
-export const clearOldActivityValues = async (
-  now: Date = new Date(),
-  budgetMs: number = PRUNE_BUDGET_MS,
-) => {
-  const cutoff = new Date(now.getTime() - ACTIVITY_VALUES_KEPT_DAYS * 24 * 60 * 60 * 1000);
+export const clearOldActivityValues = async (budgetMs = PRUNE_BUDGET_MS) => {
+  const cutoff = new Date(Date.now() - ACTIVITY_VALUES_KEPT_DAYS * 24 * 60 * 60 * 1000);
   const deadline = Date.now() + budgetMs;
   let cleared = 0;
 
