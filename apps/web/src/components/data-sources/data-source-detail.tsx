@@ -125,7 +125,7 @@ const useSourceActions = (source: DataSource) => {
         toast.success(
           added === 0 && missing === 0 && tables === 0
             ? "Already up to date"
-            : `${pluralize(tables, "new table")}, ${pluralize(added, "new column")}, ${missing} missing`,
+            : `${pluralize(tables, "new table")}, ${pluralize(added, "new column")}, ${pluralize(missing, "missing column")}`,
         );
       },
     }),
