@@ -100,7 +100,7 @@ export const dataSource = pgTable.withRLS(
       .notNull(),
     /** Bumped on every connection change and part of the pool cache key, so no edit reuses a pool. */
     secretVersion: integer("secret_version").default(1).notNull(),
-    /** AES-256-GCM envelope of its credentials, bound to the row (`dataSourceSecretAad`). */
+    /** Its credentials, sealed by `crypto/secret-box.ts` and bound to the row (`dataSourceSecretAad`). */
     secrets: text("secrets"),
     /** The sync under way: the background-sync lease, cleared by its outcome. */
     syncClaimedAt: timestamp("sync_claimed_at", { withTimezone: true }),
@@ -340,7 +340,7 @@ export const pendingApproval = pgTable.withRLS(
     error: text("error"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
-    /** Sealed (AES-256-GCM, bound to the row): it may carry customer data. */
+    /** Sealed like `data_source.secrets`, bound to the row: it may carry customer data. */
     input: text("input").notNull(),
     /** sha256 of the input, hex: an approved replay must carry the same input. */
     inputHash: text("input_hash").notNull(),
