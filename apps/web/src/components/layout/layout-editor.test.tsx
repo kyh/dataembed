@@ -477,6 +477,7 @@ describe("a layout's edit mode", () => {
     server.answer(0, layoutOf("home"), ["reset-1"]);
     await undoReady();
     assert.equal(undoButton().disabled, false);
+    await settledUntil(() => buttonNamed("Undo", toaster.container) !== undefined);
 
     await click(buttonNamed("Undo", toaster.container));
     await settledUntil(() => server.received().length === 2);
