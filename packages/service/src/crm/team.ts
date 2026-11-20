@@ -457,6 +457,14 @@ const MAX_MEMBERS = 100;
 
 const newInvitationId = () => randomBytes(24).toString("base64url");
 
+const assertRoomForMember = async (tx: DbTransaction, organizationId: string) => {
+  const members = await tx.$count(member, eq(member.organizationId, organizationId));
+
+  if (members >= MAX_MEMBERS) {
+    throw badRequest(`A workspace can have at most ${MAX_MEMBERS} members.`);
+  }
+};
+
 const insertInvitation = async (
   tx: DbTransaction,
   values: Omit<typeof invitation.$inferInsert, "createdAt" | "id" | "status">,
@@ -496,6 +504,7 @@ export const inviteMember: (
       throw badRequest(`${email} is already a member of this workspace.`);
     }
 
+    await assertRoomForMember(tx, workspace.organizationId);
     const now = new Date();
 
     const awaiting = await tx
@@ -676,12 +685,7 @@ export const acceptInvitation = async (person: SignedInPerson, invitationId: str
       throw badRequest("You're already a member of this workspace.");
     }
 
-    const members = await tx.$count(member, eq(member.organizationId, organizationId));
-
-    if (members >= MAX_MEMBERS) {
-      throw badRequest(`A workspace can have at most ${MAX_MEMBERS} members.`);
-    }
-
+    await assertRoomForMember(tx, organizationId);
     const role = invitedRole(accepted.role);
     await tx.insert(member).values({
       createdAt: new Date(),

@@ -9,7 +9,7 @@ import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
 import { and, eq, inArray, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKeyIssuer } from "@repo/db/drizzle-schema";
-import { invitation, member, rateLimit } from "@repo/db/drizzle-schema-auth";
+import { invitation, member, rateLimit, user } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { createApiKey } from "../api-keys/api-keys";
@@ -799,6 +799,30 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       }),
       refused("BAD_REQUEST", /at most 100 open invitations/u),
     );
+  });
+
+  test("a full workspace sends no invitation its recipient couldn't accept", async () => {
+    const host = await newPerson("Flo Full");
+    const crowd = Array.from({ length: 99 }, () => randomUUID());
+    await db.insert(user).values(crowd.map((id) => ({ email: `${id}@example.com`, id, name: id })));
+    await db.insert(member).values(
+      crowd.map((userId) => ({
+        createdAt: new Date(),
+        id: randomUUID(),
+        organizationId: host.organizationId,
+        role: "member",
+        userId,
+      })),
+    );
+    const email = `one-more-${randomUUID()}@example.com`;
+
+    await assert.rejects(
+      asPerson(host).workspace.invite({ email, role: "member", workspace: host.slug }),
+      refused("BAD_REQUEST", /at most 100 members/u),
+    );
+    const sent = await db.query.invitation.findFirst({ where: { email } });
+    assert.equal(sent, undefined);
+    await db.delete(user).where(inArray(user.id, crowd));
   });
 
   test("every better-auth organization endpoint answers 404", async () => {
