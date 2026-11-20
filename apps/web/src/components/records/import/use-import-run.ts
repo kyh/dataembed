@@ -1,13 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { mutationOptions, useMutation } from "@tanstack/react-query";
 
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-import type { ImportRequest, ImportRun } from "./import-run";
+import type { ImportIo, ImportRequest, ImportRun, SettledImportRun } from "./import-run";
 import { runImport } from "./import-run";
+
+/**
+ * A whole import as one `records.import` mutation, so the reads it changes are read again once, as
+ * it settles, rather than after every batch.
+ */
+export const importMutationOptions = ({ call, onProgress }: Omit<ImportIo, "signal">) =>
+  mutationOptions<SettledImportRun, Error, { request: ImportRequest; signal: AbortSignal }>({
+    meta: { errorToast: false },
+    mutationFn: ({ request, signal }) => runImport(request, { call, onProgress, signal }),
+    mutationKey: orpc.records.import.mutationKey(),
+  });
 
 /**
  * One run at a time: `start` answers null while one is going. `stop` drops a check at once, ends an
@@ -15,13 +26,19 @@ import { runImport } from "./import-run";
  */
 export const useImportRun = () => {
   const workspace = useWorkspaceSlug();
-  const write = useMutation(orpc.records.import.mutationOptions({ meta: { errorToast: false } }));
+  const [run, setRun] = useState<ImportRun>({ phase: "idle" });
 
   const check = useMutation(
     orpc.records.import.mutationOptions({ meta: { errorToast: false, writesNothing: true } }),
   );
 
-  const [run, setRun] = useState<ImportRun>({ phase: "idle" });
+  const write = useMutation(
+    importMutationOptions({
+      call: (input) => orpc.records.import.call({ ...input, workspace }),
+      onProgress: setRun,
+    }),
+  );
+
   const going = useRef<AbortController | null>(null);
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the run under way (its AbortController): leaving the page stops it, which only a cleanup sees
@@ -35,11 +52,15 @@ export const useImportRun = () => {
     const controller = new AbortController();
     going.current = controller;
 
-    const settled = await runImport(request, {
-      call: (input) => (input.dryRun ? check : write).mutateAsync({ ...input, workspace }),
-      onProgress: setRun,
-      signal: controller.signal,
-    }).finally(() => {
+    const settled = await (
+      request.mode === "check"
+        ? runImport(request, {
+            call: (input) => check.mutateAsync({ ...input, workspace }),
+            onProgress: setRun,
+            signal: controller.signal,
+          })
+        : write.mutateAsync({ request, signal: controller.signal })
+    ).finally(() => {
       going.current = null;
     });
 

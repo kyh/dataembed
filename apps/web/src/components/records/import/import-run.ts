@@ -85,7 +85,7 @@ export type PartialImport = Extract<
   { phase: "importFailed" | "importStopped" | "importUnconfirmed" }
 >;
 
-interface ImportIo {
+export interface ImportIo {
   call: (input: ImportRecordsInput) => Promise<ImportResult>;
   onProgress: (run: ImportRun) => void;
   signal: AbortSignal;
