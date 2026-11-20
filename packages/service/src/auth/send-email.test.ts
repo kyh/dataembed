@@ -67,6 +67,7 @@ describe("the boot warning", () => {
     assert.match(warning ?? "", /resend\.dev/u);
     const named = { EMAIL_FROM: "Acme <onboarding@resend.dev>", RESEND_API_KEY: "re_test" };
     assert.equal(warningOf(named), warning);
+    assert.equal(warningOf({ EMAIL_FROM: "  ", RESEND_API_KEY: "re_test" }), warning, "blank");
   });
 
   test("a sender of your own and a development log need none; production without a key does", () => {
