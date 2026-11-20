@@ -86,7 +86,6 @@ const PluginSettings = ({ plugin, readOnly }: { plugin: BundledPluginInfo; readO
       schema={plugin.settings.schema}
       values={plugin.settings.values}
       readOnly={readOnly}
-      blank="reset"
       submitLabel="Save"
       submitting={update.isPending}
       error={update.error?.message ?? null}

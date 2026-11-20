@@ -238,7 +238,7 @@ const jsonValueOf: (field: SchemaField, value: FormValue | undefined) => JsonVal
 };
 
 /** `omit`: the server applies its default (action inputs); `reset`: null resets stored settings. */
-export type BlankValues = "omit" | "reset";
+type BlankValues = "omit" | "reset";
 
 export const submittableValues: (
   fields: SchemaField[],

@@ -83,7 +83,6 @@ export const ConfigureSectionSheet = <S extends Exclude<SlotId, "shell.aside">>(
           <div className="px-4 pb-4">
             <JsonSchemaForm
               attributes={attributes}
-              blank="reset"
               schema={editor.schema}
               values={section.options}
               submitLabel="Apply"

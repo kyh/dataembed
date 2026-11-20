@@ -24,7 +24,6 @@ const mountForm = async (values?: JsonObject) => {
       schema={SCHEMA}
       submitLabel="Save"
       values={values}
-      blank={values === undefined ? "omit" : "reset"}
       onSubmit={(changes) => submitted.push(changes)}
     />,
   );

@@ -35,7 +35,7 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { changedEntries } from "@repo/contract/layer/layers";
 
-import type { BlankValues, FormValues, SchemaField } from "./json-schema";
+import type { FormValues, SchemaField } from "./json-schema";
 import {
   fieldProblems,
   initialValuesOf,
@@ -206,8 +206,6 @@ export const SchemaFieldInput = ({ attributes, disabled, field }: SchemaFieldInp
 
 interface JsonSchemaFormProps {
   attributes?: readonly Attribute[];
-  /** What a cleared field submits (`json-schema.ts`); `omit` by default. */
-  blank?: BlankValues;
   /** Shown beside the button, for a caller that turned its toast off. */
   error?: string | null;
   onCancel?: () => void;
@@ -216,7 +214,10 @@ interface JsonSchemaFormProps {
   schema: JsonObject;
   submitLabel: string;
   submitting?: boolean;
-  /** Given, only what changed is submitted; else the schema's defaults and every value. */
+  /**
+   * Given, only what changed is submitted, and a cleared field submits null to reset it; else the
+   * schema's defaults and every value, a cleared field left to the server's default.
+   */
   values?: JsonObject;
 }
 
@@ -224,7 +225,6 @@ const NO_ATTRIBUTES: readonly Attribute[] = [];
 
 export const JsonSchemaForm = ({
   attributes = NO_ATTRIBUTES,
-  blank = "omit",
   error,
   onCancel,
   onSubmit,
@@ -237,6 +237,7 @@ export const JsonSchemaForm = ({
   const { fields, unsupported } = useMemo(() => parseObjectSchema(schema), [schema]);
   const validator = useMemo(() => zodOfJsonSchema(schema), [schema]);
   const initial = useMemo(() => initialValuesOf(fields, stored), [fields, stored]);
+  const blank = stored === undefined ? "omit" : "reset";
 
   const unchanged = useMemo(
     () => submittableValues(fields, initial, blank),
