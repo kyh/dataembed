@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
-import { and, eq, isNull, like, or } from "@repo/db";
+import { and, eq, inArray, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKeyIssuer } from "@repo/db/drizzle-schema";
 import { invitation, member, rateLimit } from "@repo/db/drizzle-schema-auth";
@@ -14,7 +14,7 @@ import { z } from "zod";
 
 import { createApiKey } from "../api-keys/api-keys";
 import { DISABLED_ORGANIZATION_PATHS, getAuth } from "../auth/auth";
-import { RATE_LIMITS } from "../rate-limit";
+import { personLimitKey, RATE_LIMITS } from "../rate-limit";
 import { answerOf, approvedRun, failureOf } from "../testing/approvals";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
@@ -132,9 +132,12 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
 
   after(async () => {
     const userIds = people.map((person) => person.id);
-    await db
-      .delete(rateLimit)
-      .where(or(...userIds.map((id) => like(rateLimit.key, `person:${id}|%`))));
+
+    const limitKeys = Object.values(RATE_LIMITS).flatMap((limit) =>
+      userIds.map((id) => personLimitKey(id, limit)),
+    );
+
+    await db.delete(rateLimit).where(inArray(rateLimit.key, limitKeys));
     await removePeople(userIds);
     await closeTestPools();
   });
@@ -726,7 +729,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       await db.insert(rateLimit).values({
         count: limit.max,
         id: randomUUID(),
-        key: `person:${busy.id}|${limit.id}`,
+        key: personLimitKey(busy.id, limit),
         lastRequest: Date.now(),
       });
     };

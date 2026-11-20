@@ -16,7 +16,7 @@ import { z } from "zod";
 import { callAgentTool } from "../agent-tools/call";
 import { LIST_TEXT_LIMIT, MAX_READ_RESULT_CHARS } from "../agent-tools/compact";
 import { findAgentTool } from "../agent-tools/registry";
-import { RATE_LIMITS } from "../rate-limit";
+import { personLimitKey, RATE_LIMITS } from "../rate-limit";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -191,7 +191,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
   });
 
   test("a person past the limit is refused until the minute is up", async () => {
-    const key = `person:${fixture.owner.userId}|${RATE_LIMITS.sqlQuery.id}`;
+    const key = personLimitKey(fixture.owner.userId, RATE_LIMITS.sqlQuery);
     await db.insert(rateLimit).values({
       count: RATE_LIMITS.sqlQuery.max,
       id: randomUUID(),

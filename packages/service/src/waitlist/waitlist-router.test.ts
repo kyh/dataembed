@@ -11,7 +11,7 @@ import { rateLimit, user } from "@repo/db/drizzle-schema-auth";
 
 import { OPERATOR_REFUSALS } from "../auth/operators";
 import { env } from "../env";
-import { RATE_LIMITS } from "../rate-limit";
+import { clientLimitKey, RATE_LIMITS } from "../rate-limit";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { violatesCheck } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
@@ -21,7 +21,7 @@ import { approveAddress, joinWaitlist } from "./waitlist";
 
 const ADDRESSES = { join: "198.51.100.21", limited: "198.51.100.22", other: "198.51.100.23" };
 
-const counterOf = (ip: string) => `ip:${ip}|${RATE_LIMITS.waitlistJoin.id}`;
+const counterOf = (ip: string) => clientLimitKey(ip, RATE_LIMITS.waitlistJoin);
 
 const visitor = (ip: string) =>
   routerClientFor({ kind: "anonymous" }, new Headers({ "x-forwarded-for": ip }));

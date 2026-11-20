@@ -104,11 +104,16 @@ const take = async (limit: RateLimit, key: string, now: number) => {
   }
 };
 
+export const personLimitKey = (personId: string, limit: RateLimit) =>
+  `person:${personId}|${limit.id}`;
+
 export const takeRateLimit = (limit: RateLimit, personId: string, now = Date.now()) =>
-  take(limit, `person:${personId}|${limit.id}`, now);
+  take(limit, personLimitKey(personId, limit), now);
+
+export const clientLimitKey = (ip: string, limit: RateLimit) => `ip:${ip}|${limit.id}`;
 
 export const takeClientRateLimit = (limit: RateLimit, ip: string, now = Date.now()) =>
-  take(limit, `ip:${ip}|${limit.id}`, now);
+  take(limit, clientLimitKey(ip, limit), now);
 
 export const credentialLimitKey = (credentialId: string) =>
   `credential:${credentialId}|${RATE_LIMITS.credential.id}`;
