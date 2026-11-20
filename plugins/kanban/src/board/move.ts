@@ -169,7 +169,7 @@ export const cardsOf: (data: ColumnPages | undefined) => RecordRow[] = (
 };
 
 export interface CardMove {
-  /** The sorts the columns' cards follow; null when their fields aren't loaded (lands first). */
+  /** The sorts the columns' cards follow; null when the view has none (the card lands first). */
   compare: ((a: RecordRow, b: RecordRow) => number) | null;
   from: ColumnPages | undefined;
   row: RecordRow;

@@ -395,11 +395,9 @@ const Board = ({
     [object, objects, references],
   );
 
-  const sortsLoaded = query.sorts.length > 0;
-
   const move = useMoveCard({
     columns: loaded,
-    compare: sortsLoaded ? compareRows(query.sorts) : null,
+    compare: query.sorts.length > 0 ? compareRows(query.sorts) : null,
     groupBy,
     object,
     onMoved: moveFocus.moved,
