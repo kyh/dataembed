@@ -41,7 +41,7 @@ import { insertActivityRow, recordActivity } from "./activity-log";
 import type { WriteMode } from "./capabilities";
 import { assertCan, isSortable, valueWriteRefusal } from "./capabilities";
 import { assertTablePresent, liveColumnOf, resyncAfterRefusal } from "./drift";
-import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
+import type { AttributeRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
 import type { ColumnAttribute } from "./errors";
 import { badRequest, badValue, databaseUnavailable, notFound, toClientError } from "./errors";
@@ -82,7 +82,6 @@ export interface RecordScope {
   handle: SourceHandle;
   label: AttributeRow | null;
   object: ObjectRow;
-  source: DataSourceRow;
   workspace: ActingContext;
 }
 
@@ -102,7 +101,6 @@ const scopeOf: (workspace: ActingContext, arg1: ObjectSchemaRows) => Promise<Rec
     handle: await openSource(source),
     label: object.labelAttributeId ? (byId.get(object.labelAttributeId) ?? null) : null,
     object,
-    source,
     workspace,
   };
 };

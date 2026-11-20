@@ -8,7 +8,6 @@ import { attributeConfigSchema, CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { valueRefusalText } from "@repo/contract/crm/value-text";
-import type { IconName } from "@repo/contract/icon";
 import type { z } from "zod";
 
 import type { DdlColumnType } from "@repo/contract/crm/field-type-schema";
@@ -20,9 +19,7 @@ export interface RegisteredFieldType {
   /** A written "" is a value (text types), not a clear. */
   blankIsValue: boolean;
   config: z.ZodType<AttributeConfig>;
-  description: string;
   filterVariant: FilterVariant;
-  icon: IconName;
   label: string;
   ddlColumn: DdlColumnType;
   /** Offered when a person adds a field (json is import-only). */
@@ -47,9 +44,7 @@ const FIELD_TYPE_OF = new Map<string, RegisteredFieldType>(
         blankIsValue: binding.blankIsValue === true,
         config: binding.config ?? noConfig,
         ddlColumn: declaration.storage.column,
-        description: declaration.description,
         filterVariant: declaration.filterVariant,
-        icon: declaration.icon,
         label: declaration.label,
         offered: declaration.offered ?? true,
         sortable: declaration.sortable ?? true,
