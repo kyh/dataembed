@@ -57,7 +57,6 @@ export interface PluginContext<TSettings extends object = Readonly<Record<string
   records: RecordsApi;
   /** The workspace's settings parsed with the manifest's schema (defaults applied; bad keys fall back). */
   settings: Readonly<TSettings>;
-  signal: AbortSignal;
 }
 
 /** What the host resolved and checked before `execute`: exactly the action's target kind. */

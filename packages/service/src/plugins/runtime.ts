@@ -52,13 +52,11 @@ const requestContext = (
   workspace: WorkspaceContext,
   { manifest }: LoadedPlugin,
   installation: InstallationState,
-  timeoutMs: number,
   agent: AgentApi,
 ) => ({
   agent,
   ...createPluginApis(pluginWorkspace(manifest, workspace)),
   settings: effectiveSettings(manifest, installation.settings),
-  signal: AbortSignal.timeout(timeoutMs),
 });
 
 export const listPlugins = async (workspace: WorkspaceContext, options: RegistryOptions = {}) => {
@@ -148,7 +146,7 @@ export const runPluginAction = async (
   const installation = await requireUsable(workspace, plugin);
   const execute = action.prepare(input.input);
   const target = await resolveActionTarget(workspace, action, input.target);
-  const ctx = requestContext(workspace, plugin, installation, ACTION_TIMEOUT_MS, agent);
+  const ctx = requestContext(workspace, plugin, installation, agent);
 
   try {
     const outcome = await pTimeout(execute({ ctx, target }), {
@@ -225,13 +223,7 @@ export const collectPluginInstructions = async (
       }
 
       try {
-        const ctx = requestContext(
-          workspace,
-          plugin,
-          installation,
-          INSTRUCTIONS_TIMEOUT_MS,
-          NO_JOBS,
-        );
+        const ctx = requestContext(workspace, plugin, installation, NO_JOBS);
 
         const written = await pTimeout(plugin.instructions({ ctx }), {
           milliseconds: INSTRUCTIONS_TIMEOUT_MS,
