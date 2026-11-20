@@ -107,11 +107,12 @@ export const openViewTakesChanges: Check = {
     });
 
     const { page } = await open(run, person, viewHref(slug, "deals", view.id));
+    await page.clock.install();
     const saves = savesOf(page);
     await rowsAre(page, [ACME, GLOBEX, INITECH], "the view starts with every deal");
 
     await outside("Globex");
-    await setTimeout(STALE_MS, 0);
+    await page.clock.fastForward(STALE_MS);
     await windowRefocused(page);
     await rowsAre(page, [GLOBEX], "the open view takes the outside filter");
     assert.deepEqual(saves, [], "taking it saves nothing");
@@ -136,7 +137,7 @@ export const openViewTakesChanges: Check = {
     await rowsAre(page, [ACME], "and its answer brings that change");
 
     await outside("Initech");
-    await setTimeout(STALE_MS, 0);
+    await page.clock.fastForward(STALE_MS);
     await viewSaved(page, async () => {
       await chooseRowHeight(page, "Tall");
       await windowRefocused(page);
@@ -166,11 +167,12 @@ export const openBoardTakesChanges: Check = {
     assert.ok(won, "deals have a Won stage");
 
     const { page } = await open(run, person, viewHref(slug, "deals", view.id));
+    await page.clock.install();
     const saves = savesOf(page);
     await shown(card(page, INITECH));
 
     await changeView(person, slug, view.id, { options: { hiddenGroups: [won.value] } });
-    await setTimeout(STALE_MS, 0);
+    await page.clock.fastForward(STALE_MS);
     await windowRefocused(page);
     await gone(card(page, INITECH));
     assert.deepEqual(saves, [], "taking it saves nothing");
