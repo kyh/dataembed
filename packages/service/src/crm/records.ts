@@ -51,6 +51,7 @@ import type { ObjectSchemaRows } from "./metadata";
 import {
   bindingOf,
   loadObjectSchema,
+  loadObjectSchemas,
   resolveAttribute,
   resolveAttributes,
   resolveKeyedAttributes,
@@ -105,13 +106,15 @@ const scopeOf: (workspace: ActingContext, arg1: ObjectSchemaRows) => Promise<Rec
   };
 };
 
-/** Every record operation opens its object here: a gone table is refused before its source opens. */
-export const openScope = async (workspace: ActingContext, ref: string) => {
-  const rows = await loadObjectSchema(db, workspace.organizationId, ref);
+const presentScope = async (workspace: ActingContext, rows: ObjectSchemaRows) => {
   assertTablePresent(rows);
 
   return await scopeOf(workspace, rows);
 };
+
+/** Every record operation opens its object here: a gone table is refused before its source opens. */
+export const openScope = async (workspace: ActingContext, ref: string) =>
+  await presentScope(workspace, await loadObjectSchema(db, workspace.organizationId, ref));
 
 const loadScope = async (workspace: ActingContext, ref: string) =>
   await scopeOf(workspace, await loadObjectSchema(db, workspace.organizationId, ref));
@@ -1005,13 +1008,7 @@ export const deleteRecords = (
     return { activityIds, deleted: removed.count };
   });
 
-const searchObject = async (
-  workspace: WorkspaceContext,
-  object: string,
-  query: string,
-  limit: number,
-) => {
-  const scope = await openScope(workspace, object);
+const searchObject = async (scope: RecordScope, query: string, limit: number) => {
   requireKey(scope.object);
   const { label } = scope;
   const labelColumn = label && hasLiveColumn(label) ? label.columnName : null;
@@ -1054,24 +1051,33 @@ export const searchRecords = async (
   const query = input.query.trim();
 
   if (input.object) {
-    return { results: await searchObject(workspace, input.object, query, input.limit) };
+    const scope = await openScope(workspace, input.object);
+
+    return { results: await searchObject(scope, query, input.limit) };
   }
 
   const { objects } = await listObjects(workspace);
 
-  const searched = objects
-    .filter((object) => isListed(object) && object.primaryKey !== null)
-    .slice(0, SEARCHED_OBJECTS);
+  const searched = await loadObjectSchemas(
+    db,
+    workspace.organizationId,
+    objects
+      .filter((object) => isListed(object) && object.primaryKey !== null)
+      .slice(0, SEARCHED_OBJECTS)
+      .map((object) => object.id),
+  );
 
   const settled = await Promise.allSettled(
-    searched.map((object) => searchObject(workspace, object.id, query, input.limit)),
+    searched.map(async (rows) =>
+      searchObject(await presentScope(workspace, rows), query, input.limit),
+    ),
   );
 
   const results = settled.flatMap((found) => (found.status === "fulfilled" ? found.value : []));
 
   const skipped = searched
     .filter((_, index) => settled[index]?.status === "rejected")
-    .map((object) => object.slug);
+    .map((rows) => rows.object.slug);
 
   const failures = settled.flatMap((found) => (found.status === "rejected" ? [found.reason] : []));
   await resyncAfterRefusal(workspace.organizationId, failures);

@@ -237,6 +237,42 @@ export const loadObjectSchema = async (
   return { attributes, dataSource: found.dataSource, object: found.object };
 };
 
+/** In the order of `objectIds`; an object deleted meanwhile is left out. */
+export const loadObjectSchemas = async (
+  executor: DbExecutor,
+  organizationId: string,
+  objectIds: readonly string[],
+) => {
+  if (objectIds.length === 0) {
+    return [];
+  }
+
+  const [found, attributesOf] = await Promise.all([
+    executor
+      .select({ dataSource, object: crmObject })
+      .from(crmObject)
+      .innerJoin(
+        dataSource,
+        and(
+          eq(dataSource.organizationId, crmObject.organizationId),
+          eq(dataSource.id, crmObject.dataSourceId),
+        ),
+      )
+      .where(and(eq(crmObject.organizationId, organizationId), inArray(crmObject.id, objectIds))),
+    loadAttributeRowsByObject(executor, organizationId, objectIds),
+  ]);
+
+  const byId = new Map(found.map((row) => [row.object.id, row]));
+
+  return objectIds.flatMap((id) => {
+    const row = byId.get(id);
+
+    return row
+      ? [{ attributes: attributesOf.get(id) ?? [], dataSource: row.dataSource, object: row.object }]
+      : [];
+  });
+};
+
 export const sameColumns = (key: readonly string[] | null, columns: readonly string[]) =>
   key !== null &&
   key.length === columns.length &&
