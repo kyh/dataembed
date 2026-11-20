@@ -247,13 +247,19 @@ const deciderRefusal = (reader: WorkspaceContext, access: Access, action: string
   return admin === null ? null : forbidden(admin);
 };
 
+const approverRefusal = (reader: WorkspaceContext) =>
+  deciderRefusal(reader, APPROVE_ACCESS, "approve changes agents ask for");
+
+/** Whether the reader may approve at all, before anything about one approval is read. */
+export const mayApprove = (reader: WorkspaceContext) => approverRefusal(reader) === null;
+
 const approvabilityOf = (
   reader: WorkspaceContext,
   row: StoredApproval,
   { input, tool }: Held,
   askerGone: AskerGone,
 ) => {
-  const decider = deciderRefusal(reader, APPROVE_ACCESS, "approve changes agents ask for");
+  const decider = approverRefusal(reader);
 
   if (decider !== null) {
     return { ok: false, ...decider } satisfies Verdict<{ input: JsonObject; tool: AgentToolInfo }>;

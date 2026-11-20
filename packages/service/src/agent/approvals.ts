@@ -22,6 +22,7 @@ import {
   approvalStateAt,
   approvalView,
   approvedView,
+  mayApprove,
   refusalOf,
   rejectability,
   rejectedView,
@@ -124,12 +125,13 @@ const whyGone = async (row: StoredApproval) => {
   return requester.ok ? null : requester.message;
 };
 
-const askersGone = (rows: readonly StoredApproval[], now: Date) => {
+const askersGone = (reader: WorkspaceContext, rows: readonly StoredApproval[], now: Date) => {
   const reads = new Map<string, Promise<AskerGone>>();
+  const approves = mayApprove(reader);
 
   return Promise.all(
     rows.map((row) => {
-      if (approvalStateAt(row, now).status !== "pending") {
+      if (!approves || approvalStateAt(row, now).status !== "pending") {
         return null;
       }
 
@@ -155,7 +157,7 @@ export const listApprovals = async (workspace: WorkspaceContext, status?: Approv
     .orderBy(waitingFirst(now), desc(pendingApproval.createdAt), desc(pendingApproval.id))
     .limit(LIST_LIMIT);
 
-  const gone = await askersGone(rows, now);
+  const gone = await askersGone(workspace, rows, now);
 
   return {
     approvals: await Promise.all(
@@ -167,7 +169,7 @@ export const listApprovals = async (workspace: WorkspaceContext, status?: Approv
 export const getApproval = async (workspace: WorkspaceContext, approvalId: string) => {
   const now = new Date();
   const row = await loadApproval(workspace.organizationId, approvalId);
-  const [gone = null] = await askersGone([row], now);
+  const [gone = null] = await askersGone(workspace, [row], now);
 
   return { approval: await approvalView(workspace, row, now, gone) };
 };
