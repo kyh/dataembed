@@ -30,7 +30,6 @@ export const compactItem = ({ hidden, options, slot }: LayoutItem) => ({
   ...(slot !== undefined && { slot }),
 });
 
-/** No version field: a later format reads a missing one as the first. */
 export const layoutDocSchema = z
   .strictObject({
     items: z.record(sectionIdSchema, layoutItemSchema),

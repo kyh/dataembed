@@ -68,7 +68,7 @@ export const apiKeyContract = {
     .meta(
       openapi({
         description:
-          "The workspace's API keys: name, prefix (never the token), scope, status (active; dead once its creator leaves or with no scope; expired; revoked), creator, issuer (key, app or agent), and last use.",
+          "The workspace's API keys: name, prefix (never the token), scope, status (active; dead once its creator leaves; expired; revoked), creator, issuer (key, app or agent), and last use.",
         summary: "List API keys",
       }),
       access({
