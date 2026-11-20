@@ -14,7 +14,6 @@
     "./error-status": "./src/error-status.ts",
     "./mcp/*": "./src/mcp/*.ts",
     "./oauth/*": "./src/oauth/*.ts",
-    "./orpc-context": "./src/orpc-context.ts",
     "./rate-limit": "./src/rate-limit.ts",
     "./sample/*": "./src/sample/*.ts",
     "./testing/*": "./src/testing/*.ts",
