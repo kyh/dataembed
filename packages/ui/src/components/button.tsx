@@ -9,12 +9,16 @@ const buttonClasses = cva(
   "group/button relative inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     compoundVariants: [
-      { className: "[&>:first-child]:bg-primary", loading: true, variant: "default" },
-      { className: "[&>:first-child]:bg-destructive/10", loading: true, variant: "destructive" },
-      { className: "[&>:first-child]:bg-background", loading: true, variant: "outline" },
-      { className: "[&>:first-child]:bg-secondary", loading: true, variant: "secondary" },
-      { className: "[&>:first-child]:bg-background", loading: true, variant: "ghost" },
-      { className: "[&>:first-child]:bg-background", loading: true, variant: "link" },
+      { className: "[&>:first-child]:text-primary-foreground", loading: true, variant: "default" },
+      { className: "[&>:first-child]:text-destructive", loading: true, variant: "destructive" },
+      { className: "[&>:first-child]:text-foreground", loading: true, variant: "outline" },
+      {
+        className: "[&>:first-child]:text-secondary-foreground",
+        loading: true,
+        variant: "secondary",
+      },
+      { className: "[&>:first-child]:text-foreground", loading: true, variant: "ghost" },
+      { className: "[&>:first-child]:text-primary", loading: true, variant: "link" },
     ],
     defaultVariants: {
       size: "default",
@@ -22,7 +26,7 @@ const buttonClasses = cva(
     },
     variants: {
       loading: {
-        true: "disabled:opacity-100 data-disabled:opacity-100",
+        true: "text-transparent! disabled:opacity-100 data-disabled:opacity-100 [&>:not(:first-child)]:invisible",
       },
       size: {
         default:
