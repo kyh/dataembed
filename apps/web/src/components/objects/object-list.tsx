@@ -26,6 +26,11 @@ export const ObjectList = () => {
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const sourceNames = new Map(sources.data.dataSources.map((source) => [source.id, source.name]));
+
+  const schemaSources = sources.data.dataSources.filter((source) =>
+    canChangeSchema(source.accessMode),
+  );
+
   const mayCreateTable = useMayCall(["schema", "change"]);
   const [creatingTable, setCreatingTable] = useState(false);
 
@@ -44,8 +49,7 @@ export const ObjectList = () => {
       title="Objects"
       description="Every table of your connected databases, in the order the sidebar and home show them. A sync of a data source adds the tables made since."
       actions={
-        mayCreateTable &&
-        sources.data.dataSources.some((source) => canChangeSchema(source.accessMode)) ? (
+        mayCreateTable && schemaSources.length > 0 ? (
           <Button size="sm" onClick={() => setCreatingTable(true)}>
             <PlusIcon />
             New table
@@ -134,7 +138,11 @@ export const ObjectList = () => {
           </p>
         </EmptyNote>
       )}
-      <CreateTableDialog open={creatingTable} onOpenChange={setCreatingTable} />
+      <CreateTableDialog
+        open={creatingTable}
+        onOpenChange={setCreatingTable}
+        sources={schemaSources}
+      />
     </SettingsSection>
   );
 };

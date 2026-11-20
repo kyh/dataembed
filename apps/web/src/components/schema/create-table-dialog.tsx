@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
 import { useStore } from "@tanstack/react-form";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -14,12 +13,11 @@ import {
   DialogTitle,
 } from "@repo/ui/components/dialog";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
-import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import { ACCESS_MODE_LABELS, canChangeSchema } from "@repo/contract/data-source/data-source-schema";
+import { ACCESS_MODE_LABELS } from "@repo/contract/data-source/data-source-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { NewColumn } from "@repo/contract/schema/schema-op-schema";
 import { MAX_NEW_COLUMNS, sqlNameSchema, toSqlName } from "@repo/contract/schema/schema-op-schema";
@@ -33,7 +31,6 @@ import { rowsOf } from "@/components/records/import/map-columns";
 import type { SettledImportRun } from "@/components/records/import/import-run";
 import { rowOf, rowSpanText } from "@/components/records/import/import-run";
 import { useImportRun } from "@/components/records/import/use-import-run";
-import { orpc } from "@/orpc/client";
 
 import { SchemaPreviewPanel, useSchemaChange, useSchemaPreview } from "./schema-change";
 import type { ReadySchemaPreview, SchemaChange } from "./schema-change-state";
@@ -396,20 +393,15 @@ const CreateTableForm = ({
   );
 };
 
-const CreateTableBody = ({ creating }: { creating: CreateTable }) => {
-  const workspace = useWorkspaceSlug();
-  const sources = useQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
-
-  const [first, ...rest] = (sources.data?.dataSources ?? []).filter((source) =>
-    canChangeSchema(source.accessMode),
-  );
-
+const CreateTableBody = ({
+  creating,
+  sources: [first, ...rest],
+}: {
+  creating: CreateTable;
+  sources: readonly DataSource[];
+}) => {
   if (first) {
     return <CreateTableForm creating={creating} sources={[first, ...rest]} />;
-  }
-
-  if (sources.isPending) {
-    return <Skeleton className="h-48 w-full" />;
   }
 
   return (
@@ -422,13 +414,15 @@ const CreateTableBody = ({ creating }: { creating: CreateTable }) => {
 interface CreateTableDialogProps {
   onOpenChange: (open: boolean) => void;
   open: boolean;
+  /** The sources that allow schema changes. */
+  sources: readonly DataSource[];
 }
 
 /**
  * Offers only sources that allow schema changes; one changed since it was read is still refused
  * in the preview.
  */
-export const CreateTableDialog = ({ onOpenChange, open }: CreateTableDialogProps) => {
+export const CreateTableDialog = ({ onOpenChange, open, sources }: CreateTableDialogProps) => {
   const creating = useCreateTable(() => onOpenChange(false));
 
   return (
@@ -443,7 +437,7 @@ export const CreateTableDialog = ({ onOpenChange, open }: CreateTableDialogProps
       }}
     >
       <DialogContent showCloseButton={!creating.busy}>
-        {open ? <CreateTableBody creating={creating} /> : null}
+        {open ? <CreateTableBody creating={creating} sources={sources} /> : null}
       </DialogContent>
     </Dialog>
   );
