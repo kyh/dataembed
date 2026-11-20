@@ -21,7 +21,7 @@
     "push:check": "pnpm with-env node scripts/check-push.ts",
     "push:remote": "dotenv -o -e ../../.env.production.local -- node scripts/push-remote.ts",
     "studio": "pnpm with-env drizzle-kit studio",
-    "test": "node --test 'scripts/*.test.ts'",
+    "test": "node --import tsx --test '{scripts,src}/**/*.test.ts'",
     "with-env": "dotenv -e ../../.env.local -e ../../.env --"
   },
   "dependencies": {
@@ -35,6 +35,7 @@
     "dotenv-cli": "catalog:",
     "drizzle-kit": "catalog:",
     "supabase": "catalog:",
+    "tsx": "catalog:",
     "typescript": "catalog:",
     "zod": "catalog:"
   }
