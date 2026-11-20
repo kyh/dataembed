@@ -38,7 +38,6 @@ import { inputJsonSchema } from "./json-schema";
 
 export interface RegisteredContributionBase {
   id: string;
-  localId: string;
   pluginId: string;
   pluginName: string;
   rank: number;
@@ -241,7 +240,6 @@ const loadPlugin = (
 
 const baseOf = (plugin: LoadedPlugin, kind: ContributionKind, localId: string) => ({
   id: contributionId(plugin.manifest, kind, localId),
-  localId,
   pluginId: plugin.manifest.id,
   pluginName: plugin.manifest.name,
   rank: plugin.rank,
@@ -398,11 +396,11 @@ class RegistryBuilder {
   checkFieldTypeNames() {
     const named = [...this.panels.values(), ...this.viewTypes.values()];
 
-    for (const { attributeRefs, declaration, localId, pluginId } of named) {
-      requireFieldTypes(pluginId, `"${localId}"`, declaration.when?.attributeTypes ?? []);
+    for (const { attributeRefs, declaration, pluginId } of named) {
+      requireFieldTypes(pluginId, `"${declaration.id}"`, declaration.when?.attributeTypes ?? []);
 
       for (const [key, field] of attributeRefs) {
-        requireFieldTypes(pluginId, `"${localId}" option "${key}"`, field.types);
+        requireFieldTypes(pluginId, `"${declaration.id}" option "${key}"`, field.types);
       }
     }
   }

@@ -109,9 +109,8 @@ const resolvedOf = (id: string, { createdAt, layers, updatedAt }: PluginLayers) 
 
 export const resolveWorkspacePlugins = async (
   reader: Pick<WorkspaceContext, "organizationId" | "userId">,
-  executor: DbExecutor = db,
 ) => {
-  const stored = await readPluginLayers(executor, reader);
+  const stored = await readPluginLayers(db, reader);
 
   return [...stored]
     .flatMap(([id, layers]) => resolvedOf(id, layers) ?? [])
