@@ -14,7 +14,7 @@ export const toActionInfo = (action: RegisteredAction) => ({
   description: action.description,
   icon: action.icon,
   id: action.id,
-  input: inputJsonSchema(action.input, { unrepresentable: "any" }),
+  input: inputJsonSchema(action.input),
   pluginId: action.pluginId,
   requires: [...action.requires],
   target: action.target,

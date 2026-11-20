@@ -181,6 +181,32 @@ describe("plugin load errors", () => {
     );
   });
 
+  test("bad_action_input: an action input JSON Schema can't express", () => {
+    const manifest = testManifest("zz-action", {});
+
+    const withInput = (input: z.ZodObject) =>
+      registryWith([
+        {
+          manifest,
+          server: definePluginServer(manifest, {
+            actions: {
+              stamp: {
+                description: "Stamps a date.",
+                execute: () => Promise.resolve({ kind: "result" }),
+                icon: "calendar-clock",
+                input,
+                target: "workspace",
+                title: "Stamp",
+              },
+            },
+          }),
+        },
+      ]);
+
+    assert.doesNotThrow(() => withInput(z.object({ at: z.iso.date() })));
+    refuses("bad_action_input", () => withInput(z.object({ at: z.date() })));
+  });
+
   test("unknown_field_type: a `when` or a reference naming no registered type", () => {
     const tab = { icon: "box", id: "tab", slot: "record.tabs", title: "Tab" } as const;
     refuses("unknown_field_type", () =>

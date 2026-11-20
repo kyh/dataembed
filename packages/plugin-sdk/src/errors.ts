@@ -2,6 +2,7 @@ const PLUGIN_LOAD_ERROR_CODES = [
   "invalid_manifest",
   "bad_settings_schema",
   "bad_options_schema",
+  "bad_action_input",
   "duplicate_id",
   "unbound_contribution",
   "unknown_field_type",

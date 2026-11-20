@@ -172,6 +172,18 @@ const checkSettings = (manifest: PluginManifest) => {
   }
 };
 
+const checkActionInput = (pluginId: string, actionId: string, input: z.ZodObject) => {
+  try {
+    inputJsonSchema(input);
+  } catch (error) {
+    throw loadError(
+      "bad_action_input",
+      pluginId,
+      `action "${actionId}" input has no JSON Schema (${String(error)})`,
+    );
+  }
+};
+
 interface Collected {
   definition: PluginServerDefinition | null;
   plugin: LoadedPlugin;
@@ -184,39 +196,40 @@ const loadPlugin = (
 ) => {
   const pluginId = manifest.id;
 
-  const actions = Object.entries(definition?.actions ?? {}).map(
-    ([id, action]) =>
-      [
-        id,
-        {
-          description: action.description,
-          icon: action.icon,
-          id,
-          input: action.input,
-          pluginId,
-          prepare: (input) => {
-            const parsed = action.input.safeParse(input);
+  const actions = Object.entries(definition?.actions ?? {}).map(([id, action]) => {
+    checkActionInput(pluginId, id, action.input);
 
-            if (!parsed.success) {
-              throw invalidActionInput(action.title, parsed.error);
+    return [
+      id,
+      {
+        description: action.description,
+        icon: action.icon,
+        id,
+        input: action.input,
+        pluginId,
+        prepare: (input) => {
+          const parsed = action.input.safeParse(input);
+
+          if (!parsed.success) {
+            throw invalidActionInput(action.title, parsed.error);
+          }
+
+          return ({ ctx, target }) => {
+            if (target.kind !== action.target) {
+              throw new Error(
+                `"${action.title}" runs on a ${action.target} target, not a ${target.kind} one.`,
+              );
             }
 
-            return ({ ctx, target }) => {
-              if (target.kind !== action.target) {
-                throw new Error(
-                  `"${action.title}" runs on a ${action.target} target, not a ${target.kind} one.`,
-                );
-              }
-
-              return action.execute({ ctx, input: parsed.data, target });
-            };
-          },
-          requires: action.requires ?? [],
-          target: action.target,
-          title: action.title,
+            return action.execute({ ctx, input: parsed.data, target });
+          };
         },
-      ] satisfies [string, RegisteredAction],
-  );
+        requires: action.requires ?? [],
+        target: action.target,
+        title: action.title,
+      },
+    ] satisfies [string, RegisteredAction];
+  });
 
   return {
     actions: new Map(actions),
