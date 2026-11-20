@@ -99,11 +99,13 @@ export const aiFillConfigSchema = z.object({
     .describe("What AI writes into the field for each record"),
 });
 
+export const SELECT_OPTIONS_MAX = 200;
+
 const attributeConfigParts = {
   ai: aiFillConfigSchema.optional(),
   currency: currencyCodeSchema.optional(),
   max: z.number(RATING_MAX).int(RATING_MAX).min(1, RATING_MAX).max(10, RATING_MAX).optional(),
-  options: z.array(selectOptionSchema).max(200).optional(),
+  options: z.array(selectOptionSchema).max(SELECT_OPTIONS_MAX).optional(),
 };
 
 /** One flat object of optional parts keeps it a closed type at the boundary. */

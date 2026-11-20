@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { SELECT_OPTIONS_MAX } from "@repo/contract/crm/attribute-schema";
 import type { ViewColumn } from "@repo/contract/crm/view-schema";
 import { makeAttribute } from "@repo/plugin-sdk/testing";
 
 import { boardOptions } from "../manifest";
 import {
+  allColumnsOf,
   boardColumnsOf,
   cardFieldChoices,
   cardFieldsOf,
@@ -61,6 +63,28 @@ describe("board columns", () => {
       boardColumnsOf(stage, shownAgain).columns.map((column) => column.value),
       ["lead", "proposal", "won"],
     );
+  });
+
+  test("can all be hidden, however many options the field holds", () => {
+    const widest = attribute("region", {
+      config: {
+        options: Array.from({ length: SELECT_OPTIONS_MAX }, (_, index) => ({
+          color: "gray" as const,
+          label: `Region ${index}`,
+          value: `region-${index}`,
+        })),
+      },
+      type: "select",
+    });
+
+    let allHidden = boardOptions.parse({ groupBy: "region" });
+
+    for (const column of allColumnsOf(widest)) {
+      allHidden = withGroupHidden(allHidden, column.value, true);
+    }
+
+    assert.equal(allHidden.hiddenGroups.length, SELECT_OPTIONS_MAX + 1);
+    assert.ok(boardOptions.safeParse(allHidden).success);
   });
 
   test("start all shown on a new group-by field, whichever way it was picked", () => {

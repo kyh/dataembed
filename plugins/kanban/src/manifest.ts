@@ -1,4 +1,5 @@
 import { attributeRef } from "@repo/contract/crm/attribute-ref";
+import { SELECT_OPTIONS_MAX } from "@repo/contract/crm/attribute-schema";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
@@ -8,7 +9,7 @@ export const boardOptions = z.object({
   ),
   hiddenGroups: z
     .array(z.string().min(1).max(200).nullable())
-    .max(100)
+    .max(SELECT_OPTIONS_MAX + 1)
     .default([])
     .describe("Columns to hide, by option value; null hides the No <field> column"),
   hideEmptyGroups: z.boolean().default(false).describe("Hide columns with no cards"),
