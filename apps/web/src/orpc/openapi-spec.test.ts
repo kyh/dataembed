@@ -151,6 +151,7 @@ describe("OpenAPI spec", async () => {
     assert.match(spec.info.description, /names it in its body: `workspace`/u);
     assert.match(spec.components.securitySchemes.apiKey?.description ?? "", /`write` \(Write\)/u);
     assert.doesNotMatch(spec.info.description, /there are no API keys/u);
+    assert.doesNotMatch(spec.info.description, /name no workspace/u);
   });
 
   test("says what each operation needs, and the scopes a key can hold", () => {
