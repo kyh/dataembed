@@ -15,24 +15,6 @@
     "dev": {
       "cache": false,
       "persistent": true
-    },
-    // the bundle is signed with whatever the environment holds, so it is never replayed
-    "package": {
-      "cache": false,
-      "outputs": ["src-tauri/target/release/bundle/**"],
-      "passThroughEnv": [
-        "APPLE_API_ISSUER",
-        "APPLE_API_KEY",
-        "APPLE_API_KEY_PATH",
-        "APPLE_CERTIFICATE",
-        "APPLE_CERTIFICATE_PASSWORD",
-        "APPLE_ID",
-        "APPLE_PASSWORD",
-        "APPLE_SIGNING_IDENTITY",
-        "APPLE_TEAM_ID",
-        "TAURI_SIGNING_PRIVATE_KEY",
-        "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"
-      ]
     }
   }
 }
