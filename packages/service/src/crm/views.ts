@@ -295,7 +295,7 @@ interface InsertViewOptions {
   organizationId: string;
 }
 
-export type ViewFromInput = Pick<CreateViewInput, "config" | "name" | "options" | "type">;
+type ViewFromInput = Pick<CreateViewInput, "config" | "name" | "options" | "type">;
 
 /** Whether the type's plugin is on is the caller's to check. */
 export const insertViewFromInput = async (
