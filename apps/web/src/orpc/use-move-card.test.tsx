@@ -52,7 +52,7 @@ const createServer = (stored: Record<string, string[]>) => {
   };
 
   const write = ({ recordId, values }: z.infer<typeof updateInput>) => {
-    const answer = Promise.withResolvers<{ record: RecordRow }>();
+    const answer = Promise.withResolvers<{ activityIds: string[]; record: RecordRow }>();
     answers.set(recordId, {
       fail: () => answer.reject(new ORPCError("SERVICE_UNAVAILABLE")),
       saved: () => {
@@ -61,7 +61,7 @@ const createServer = (stored: Record<string, string[]>) => {
             value === values.stage ? [...ids, recordId] : ids.filter((id) => id !== recordId);
         }
 
-        answer.resolve({ record: cardIn(recordId, values.stage) });
+        answer.resolve({ activityIds: [], record: cardIn(recordId, values.stage) });
       },
     });
 
@@ -111,7 +111,7 @@ const openBoards = (orpc: ReturnType<typeof createServer>["orpc"]) => {
           columns: loaded,
           compare: null,
           groupBy: params.groupBy,
-          object: params.object,
+          object: { ...params.object, labelPlural: "Deals", labelSingular: "Deal" },
           onMoved: () => null,
         }),
       );

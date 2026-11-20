@@ -249,6 +249,11 @@ export interface PluginHost {
     type: (type: string) => { icon: IconName; label: string; multiline: boolean } | null;
   };
   navigate: (href: `/${string}`, options?: { replace?: boolean }) => void;
+  /**
+   * Toasts a write's success with Undo, which undoes every activity entry it logged in one call;
+   * a write that logged nothing toasts nothing.
+   */
+  offerUndo: (message: string, activityIds: readonly string[]) => void;
   /** Writes go through `mutationOptions()`, so their invalidations apply: there is no raw `call`. */
   orpc: WithoutRawCall<RouterUtils<ContractClient>>;
   showError: (problem: Error | string) => void;

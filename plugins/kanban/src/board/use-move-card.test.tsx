@@ -112,7 +112,7 @@ const openBoard = async (
   const saves: Save[] = [];
 
   const save = (input: Save["input"]) => {
-    const answer = Promise.withResolvers<{ record: RecordRow }>();
+    const answer = Promise.withResolvers<{ activityIds: string[]; record: RecordRow }>();
     saves.push({
       fail: () => answer.reject(new Error("503")),
       input,
@@ -124,7 +124,10 @@ const openBoard = async (
             value === stage ? [...ids, input.recordId] : ids.filter((id) => id !== input.recordId);
         }
 
-        answer.resolve({ record: cardIn(input.recordId, stage) });
+        answer.resolve({
+          activityIds: [`activity-${input.recordId}`],
+          record: cardIn(input.recordId, stage),
+        });
       },
     });
 
@@ -147,6 +150,11 @@ const openBoard = async (
   });
 
   const moves: ReturnType<typeof useMoveCard>[] = [];
+  const offered: { activityIds: readonly string[]; message: string }[] = [];
+
+  const offerUndo = (message: string, activityIds: readonly string[]) => {
+    offered.push({ activityIds, message });
+  };
 
   const Probe = () => {
     moves.push(
@@ -154,7 +162,7 @@ const openBoard = async (
         columns,
         compare,
         groupBy: { id: "stage" },
-        object: { id: "deals" },
+        object: { id: "deals", labelPlural: "Deals", labelSingular: "Deal" },
         onMoved: () => null,
       }),
     );
@@ -165,7 +173,7 @@ const openBoard = async (
   const show = () => {
     renderToString(
       <QueryClientProvider client={queryClient}>
-        <PluginHostContext value={fakeHost({ orpc })}>
+        <PluginHostContext value={fakeHost({ offerUndo, orpc })}>
           <Probe />
         </PluginHostContext>
       </QueryClientProvider>,
@@ -207,6 +215,7 @@ const openBoard = async (
     },
     fetches: (value: string) => fetches.get(value) ?? 0,
     move: show(),
+    offered,
     saves,
     settle: async (answer: () => void) => {
       answer();
@@ -230,6 +239,18 @@ const answerOf = (board: { saves: Save[] }, recordId: string) => {
 
   return save;
 };
+
+describe("a saved move", () => {
+  test("offers Undo for what it logged, once the write answers", async () => {
+    const board = await openBoard({ lead: ["c1"], won: [] });
+    await board.move("c1", "won");
+    assert.deepEqual(board.offered, []);
+
+    await board.settle(answerOf(board, "c1").saved);
+    assert.deepEqual(board.offered, [{ activityIds: ["activity-c1"], message: "Deal updated" }]);
+    board.close();
+  });
+});
 
 describe("a failed move", () => {
   test("puts a lone card back at its place, with both totals", async () => {

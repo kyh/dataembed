@@ -20,6 +20,7 @@ import { NavLink as SidebarNavLink } from "@/components/app/nav-link";
 import { ReadFallback } from "@/components/app/read-fallback";
 import { SidebarNavigate } from "@/components/app/sidebar-navigate";
 import { ActivityUndo } from "@/components/activity/activity-undo";
+import { useUndo } from "@/components/activity/use-undo";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { FieldInput } from "@/components/fields/field-input";
@@ -87,6 +88,7 @@ export const PluginHostProvider = ({ children }: { children: ReactNode }) => {
   const slug = useWorkspaceSlug();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const offerUndo = useUndo();
 
   const host = useMemo<PluginHost>(
     () => ({
@@ -101,11 +103,12 @@ export const PluginHostProvider = ({ children }: { children: ReactNode }) => {
           router.push(href);
         }
       },
+      offerUndo,
       orpc,
       showError,
       slug,
     }),
-    [queryClient, router, slug],
+    [offerUndo, queryClient, router, slug],
   );
 
   return <PluginHostContext value={host}>{children}</PluginHostContext>;

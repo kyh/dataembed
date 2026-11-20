@@ -6,7 +6,8 @@ import type { QueryKey } from "@tanstack/react-query";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { CrmObject, RecordNouns } from "@repo/contract/object/object-schema";
+import { recordsChanged } from "@repo/contract/object/object-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 
 import type { BoardColumn } from "./columns";
@@ -51,10 +52,11 @@ export const useMoveCard = ({
   onMoved,
 }: BoardWriteTargets & {
   compare: ((a: RecordRow, b: RecordRow) => number) | null;
+  object: RecordNouns;
   /** Runs once the move is in the cache (focus follows a Move to). */
   onMoved: (recordId: string, shown: boolean) => void;
 }) => {
-  const { orpc, slug } = useHost();
+  const { offerUndo, orpc, slug } = useHost();
   const queryClient = useQueryClient();
   const pagesOf = (key: QueryKey) => queryClient.getQueryData<ColumnPages>(key);
 
@@ -108,12 +110,14 @@ export const useMoveCard = ({
           undo: moved.undo && { from: source.key, moved: moved.undo, to: target.key },
         };
       },
-      onSuccess: ({ record }, { values }) => {
+      onSuccess: ({ activityIds, record }, { values }) => {
         const target = columnWith(columns, values, groupBy.id);
 
         if (target) {
           queryClient.setQueryData<ColumnPages>(target.key, (data) => withStoredCard(data, record));
         }
+
+        offerUndo(recordsChanged(object, 1, "updated"), activityIds);
       },
     }),
   );
