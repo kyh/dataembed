@@ -222,8 +222,8 @@ view schema keeps. Without `view` the grid keeps its layout, sorts and row heigh
   caller's, so it can refuse a value changed since (the app's goes through `activity.undo`); a
   grid that replayed old values would overwrite it.
 - **Server mode.** The grid never sorts, filters or searches locally: a header-menu sort writes
-  the view's sorts (or the `sorting` state) for the caller's query to apply, and the grid has no
-  filter or search feature (Ctrl/Cmd+F is the browser's).
+  the view's sorts for the caller's query to apply (a grid without a view should turn sorting
+  off), and the grid has no filter or search feature (Ctrl/Cmd+F is the browser's).
 - **Load status.** `status` (`lib/data-grid-rows-status`) is the grid's and the row count's one
   load input: `loading` (skeleton rows), `failed` (why, with Try again only for a retryable
   failure), `replacing` (the previous query's rows, dimmed, never paged) or `ready` with `more`:

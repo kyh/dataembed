@@ -23,7 +23,7 @@ import type { DataGridFeatures } from "../lib/data-grid-features";
 import { getIsSameCell } from "../lib/data-grid-layout";
 import type { CellPosition, DataGridNotice } from "../lib/data-grid-types";
 import { getViewHandlers, getViewState } from "../lib/view-layout";
-import type { GridView, ViewHandlers, ViewState } from "../lib/view-layout";
+import type { GridView, ViewHandlers } from "../lib/view-layout";
 import type { DataGridController, PendingFocus, RevealCellOptions } from "./data-grid-controller";
 import { useDataGridFocus } from "./use-data-grid-focus";
 import { useDataGridKeyboard } from "./use-data-grid-keyboard";
@@ -47,28 +47,13 @@ const selectGridLayoutState = (state: TableState<DataGridFeatures>) => ({
   sorting: state.sorting,
 });
 
-/**
- * The grid owns its selection (read it with `table.getSelection()`, change it with
- * `table.select()`), its one row add (`table.getRowAddStatus()`, `table.addRow()`), and its
- * pending cut and paste (`table.pasteCells()`, `table.confirmPaste()`, `table.cancelCut()`).
- */
-type GridOwnedState =
-  | "anchorRowId"
-  | "cellSelection"
-  | "paste"
-  | "pendingCut"
-  | "rowAdd"
-  | "rowSelection";
-
-/** What `view` controls: pass a view, or leave them to the grid. */
-type ViewOwnedState = keyof ViewState;
-
 export interface UseDataGridProps<TData extends RowData> extends Omit<
   TableOptions<DataGridFeatures, TData>,
   | "autoResetCellSelection"
   | "features"
   | "getRowId"
   | "onAnchorRowIdChange"
+  | "onCellFocus"
   | "onCellSelectionChange"
   | "onNotice"
   | "onPasteChange"
@@ -85,10 +70,6 @@ export interface UseDataGridProps<TData extends RowData> extends Omit<
   getRowId: (row: TData, index: number) => string;
   /** The grid's resizes, reorders, pins, hides, sorts and row height, as updates to `view`. */
   onViewChange?: OnChangeFn<GridView>;
-  state?: Omit<
-    NonNullable<TableOptions<DataGridFeatures, TData>["state"]>,
-    GridOwnedState | ViewOwnedState
-  >;
   /**
    * A saved view the grid lays out by: its columns by data column id (the utility columns before
    * the first data column stay first, pinned), its sorts and its row height. Without it the grid
@@ -149,13 +130,14 @@ const getViewColumnIds = <TData extends RowData>(
  * Creates a data grid: a TanStack table with the grid features plus the focus, keyboard and
  * pointer behavior. Spread the result into `<DataGrid {...grid} />`. Pass a saved `view` (with
  * `onViewChange`) for the layout it persists. The grid never sorts locally: the caller's query
- * applies the view's sorts.
+ * applies the view's sorts. The grid owns its selection (`table.getSelection()`,
+ * `table.select()`), its one row add (`table.getRowAddStatus()`, `table.addRow()`), and its
+ * pending cut and paste (`table.pasteCells()`, `table.confirmPaste()`, `table.cancelCut()`).
  */
 export const useDataGrid = <TData extends RowData>({
   columns,
   data,
   onViewChange,
-  state,
   view,
   ...props
 }: UseDataGridProps<TData>) => {
@@ -343,7 +325,7 @@ export const useDataGrid = <TData extends RowData>({
       features: dataGridFeatures,
       onCellFocus: (cell) => focusCellElement(cell),
       onNotice: showNoticeToast,
-      state: { ...state, ...viewState },
+      state: { ...viewState },
     },
     selectGridLayoutState,
   );

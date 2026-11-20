@@ -23,7 +23,6 @@ export interface ViewColumnIds {
   leadingColumnIds: readonly string[];
 }
 
-/** The column-layout slices of grid state a saved view owns. */
 interface GridColumnLayout {
   columnOrder: ColumnOrderState;
   columnPinning: ColumnPinningState;
@@ -31,10 +30,7 @@ interface GridColumnLayout {
   columnVisibility: ColumnVisibilityState;
 }
 
-/** The grid state a view controls. */
-export type ViewState = GridColumnLayout & { rowHeight: RowHeight; sorting: SortingState };
-
-/** The grid's changes to `ViewState`. */
+/** The grid's changes to the state a view controls. */
 export interface ViewHandlers {
   onColumnOrderChange: OnChangeFn<ColumnOrderState>;
   onColumnPinningChange: OnChangeFn<ColumnPinningState>;

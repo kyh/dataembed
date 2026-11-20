@@ -120,8 +120,6 @@ interface TableState_DataGridCellEditing {
 }
 
 interface TableOptions_DataGridCellEditing {
-  /** Set to `false` to make every cell read-only while keeping selection and copy. */
-  enableCellEditing?: boolean;
   onEditSessionChange?: OnChangeFn<EditSession | null>;
 }
 
@@ -414,7 +412,7 @@ const getEmptyValueForColumn = (table: DataGridTable, columnId: string) =>
 const getCanEditColumn = (column: DataGridColumn) => {
   const { table } = column;
 
-  if (getIsTableReadOnly(table) || table.options.enableCellEditing === false) {
+  if (getIsTableReadOnly(table)) {
     return false;
   }
 
