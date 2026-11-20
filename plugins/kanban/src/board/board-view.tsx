@@ -40,6 +40,7 @@ import {
   MAX_CARD_FIELDS,
   shownColumns,
   withFieldHidden,
+  withGroupBy,
   withGroupHidden,
 } from "./columns";
 import { cardsOf, compareRows } from "./move";
@@ -457,9 +458,7 @@ const Board = ({
       <Toolbar>
         <GroupBySelect
           attributes={attributes}
-          onPick={(groupById) =>
-            onOptionsChange({ ...options, groupBy: groupById, hiddenGroups: [] })
-          }
+          onPick={(groupById) => onOptionsChange(withGroupBy(options, groupById))}
           value={groupBy.id}
         />
         <DropdownMenu>
@@ -612,7 +611,7 @@ export const BoardView = (props: BoardViewProps) => {
         notice={
           <MissingGroupBy
             attributes={attributes}
-            onPick={(groupById) => onOptionsChange({ ...options, groupBy: groupById })}
+            onPick={(groupById) => onOptionsChange(withGroupBy(options, groupById))}
           />
         }
       />

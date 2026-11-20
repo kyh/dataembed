@@ -14,6 +14,7 @@ import {
   MAX_BOARD_COLUMNS,
   shownColumns,
   withFieldHidden,
+  withGroupBy,
   withGroupHidden,
 } from "./columns";
 
@@ -60,6 +61,16 @@ describe("board columns", () => {
       boardColumnsOf(stage, shownAgain).columns.map((column) => column.value),
       ["lead", "proposal", "won"],
     );
+  });
+
+  test("start all shown on a new group-by field, whichever way it was picked", () => {
+    const hidden = { ...withGroupHidden(options, null, true), hideEmptyGroups: true };
+    assert.deepEqual(withGroupBy(hidden, "status"), {
+      groupBy: "status",
+      hiddenGroups: [],
+      hideEmptyGroups: true,
+    });
+    assert.deepEqual(withGroupBy(null, "status"), { groupBy: "status", hiddenGroups: [] });
   });
 
   test("hide empty columns only once their totals say so", () => {

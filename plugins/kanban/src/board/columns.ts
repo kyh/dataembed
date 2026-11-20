@@ -57,6 +57,13 @@ export const shownColumns = (
 export const columnKeyOf = (column: Pick<BoardColumn, "value">) =>
   column.value === null ? "\u0000none" : `option:${column.value}`;
 
+/** The columns hidden were the old field's values, so the new field starts with all shown. */
+export const withGroupBy = (options: BoardOptions | null, groupBy: string) => ({
+  ...options,
+  groupBy,
+  hiddenGroups: [],
+});
+
 export const withGroupHidden = (options: BoardOptions, value: string | null, hidden: boolean) => {
   const others = options.hiddenGroups.filter((candidate) => candidate !== value);
 
