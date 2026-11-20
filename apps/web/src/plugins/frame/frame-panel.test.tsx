@@ -185,7 +185,7 @@ describe("a frame panel", () => {
     viewer.focused = iframe;
     viewer.isActive = true;
     port.postMessage({ to: { object: "deals", view: "Pipeline" }, type: "navigate" });
-    port.postMessage({ object: "people", recordId: "7", type: "openRecord" });
+    port.postMessage({ to: { object: "people", recordId: "7" }, type: "navigate" });
     await settledUntil(() => navigated.length === 2);
     assert.deepEqual(navigated, [
       `/${WORKSPACE}/objects/deals?view=Pipeline`,

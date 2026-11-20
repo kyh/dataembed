@@ -94,7 +94,6 @@ describe("frame messages", () => {
       { height: 240, type: "resize" },
       { to: { object: "deals", view: "Pipeline" }, type: "navigate" },
       { to: { object: "deals", recordId: "42" }, type: "navigate" },
-      { object: "people", recordId: "7", type: "openRecord" },
       { message: "Saved", tone: "success", type: "toast" },
     ];
 
@@ -399,9 +398,8 @@ describe("the bootstrap", () => {
           type: "navigate",
         });
         assert.deepEqual(await host.next(), {
-          object: "people",
-          recordId: "7",
-          type: "openRecord",
+          to: { object: "people", recordId: "7" },
+          type: "navigate",
         });
         assert.deepEqual(await host.next(), { message: "Saved", tone: "info", type: "toast" });
       } finally {

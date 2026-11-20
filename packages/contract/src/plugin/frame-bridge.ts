@@ -74,11 +74,6 @@ export const frameMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ height: z.number().min(0), type: z.literal("resize") }),
   z.strictObject({ to: navigateTargetSchema, type: z.literal("navigate") }),
   z.strictObject({
-    object: objectRefSchema,
-    recordId: recordIdSchema,
-    type: z.literal("openRecord"),
-  }),
-  z.strictObject({
     message: z.string().trim().min(1).max(300),
     tone: toastToneSchema.default("info"),
     type: z.literal("toast"),
@@ -185,7 +180,7 @@ const frameBootstrap = (nonce: string) => `(() => {
       handlers[event].add(handler);
       return () => handlers[event].delete(handler);
     },
-    openRecord: (object, recordId) => send({ object, recordId, type: "openRecord" }),
+    openRecord: (object, recordId) => send({ to: { object, recordId }, type: "navigate" }),
     toast: (message, tone) => send({ message, tone: tone || "info", type: "toast" }),
   };
 })();`;

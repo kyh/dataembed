@@ -155,7 +155,6 @@ const FrameDocument = ({
         context: () => contextMessage(),
         frame: () => iframeRef.current?.contentWindow ?? null,
         navigate: (to) => host.navigate(hrefOf(host.slug, to)),
-        openRecord: (target, id) => host.navigate(recordHref(host.slug, target, id)),
         queryClient,
         resize: (next) => setHeight(clampHeight(next)),
         toast: (message, tone) => toast[tone](message),

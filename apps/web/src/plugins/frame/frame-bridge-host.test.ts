@@ -61,7 +61,6 @@ const answering =
 interface Heard {
   asked: [string, JsonObject][];
   navigated: FrameNavigateTarget[];
-  opened: [string, string][];
   resized: number[];
   toasts: [string, FrameToastTone][];
 }
@@ -89,7 +88,7 @@ const frameWindow = (t: TestContext) => {
 };
 
 const optionsFor = (t: TestContext, calls: readonly string[], viewer = AGREEING) => {
-  const heard: Heard = { asked: [], navigated: [], opened: [], resized: [], toasts: [] };
+  const heard: Heard = { asked: [], navigated: [], resized: [], toasts: [] };
   const queryClient = queryClientForTest();
   t.after(() => queryClient.clear());
   const iframe = { window: frameWindow(t) };
@@ -104,7 +103,6 @@ const optionsFor = (t: TestContext, calls: readonly string[], viewer = AGREEING)
     context: () => CONTEXT,
     frame: () => iframe.window,
     navigate: (to) => heard.navigated.push(to),
-    openRecord: (object, recordId) => heard.opened.push([object, recordId]),
     queryClient,
     resize: (height) => heard.resized.push(height),
     toast: (message, tone) => heard.toasts.push([message, tone]),
@@ -401,15 +399,17 @@ describe("a frame's bridge", () => {
     const { frame, heard } = await bridged(t, []);
     frame.post({ height: 240.5, type: "resize" });
     frame.post({ to: { object: "deals", view: "Pipeline" }, type: "navigate" });
-    frame.post({ object: "people", recordId: "7", type: "openRecord" });
+    frame.post({ to: { object: "people", recordId: "7" }, type: "navigate" });
     frame.post({ message: "Saved", tone: "success", type: "toast" });
     frame.post({ type: "fetch", url: "https://example.com" });
     frame.post({ id: -1, path: "records.list", type: "call" });
     await setTimeout(20);
     assert.deepEqual(heard, {
       asked: [],
-      navigated: [{ object: "deals", view: "Pipeline" }],
-      opened: [["people", "7"]],
+      navigated: [
+        { object: "deals", view: "Pipeline" },
+        { object: "people", recordId: "7" },
+      ],
       resized: [240.5],
       toasts: [["Saved", "success"]],
     });
@@ -421,7 +421,7 @@ describe("a frame's bridge", () => {
     const viewer: Viewer = { ...AGREEING, acting: false };
     const { frame, heard } = await bridged(t, ["records.create"], viewer);
     frame.post({ to: { object: "deals" }, type: "navigate" });
-    frame.post({ object: "people", recordId: "7", type: "openRecord" });
+    frame.post({ to: { object: "people", recordId: "7" }, type: "navigate" });
     frame.post({
       id: 1,
       input: { object: "deals", values: {} },
@@ -434,10 +434,10 @@ describe("a frame's bridge", () => {
       ok: false,
       type: "result",
     });
-    assert.deepEqual([heard.navigated, heard.opened, sent.length], [[], [], 0]);
+    assert.deepEqual([heard.navigated, sent.length], [[], 0]);
 
     viewer.acting = true;
-    frame.post({ object: "people", recordId: "7", type: "openRecord" });
+    frame.post({ to: { object: "people", recordId: "7" }, type: "navigate" });
     frame.post({
       id: 2,
       input: { object: "deals", values: {} },
@@ -450,7 +450,7 @@ describe("a frame's bridge", () => {
       ok: true,
       type: "result",
     });
-    assert.deepEqual(heard.opened, [["people", "7"]]);
+    assert.deepEqual(heard.navigated, [{ object: "people", recordId: "7" }]);
     assert.deepEqual(heard.asked, [], "a write that only adds doesn't ask");
   });
 

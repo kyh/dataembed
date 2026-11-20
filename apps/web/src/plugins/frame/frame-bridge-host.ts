@@ -32,7 +32,6 @@ export interface FrameBridgeOptions {
   /** The iframe's window now, whose first connect is the frame's end of the bridge. */
   frame: () => MessageEventSource | null;
   navigate: (to: FrameNavigateTarget) => void;
-  openRecord: (object: string, recordId: string) => void;
   queryClient: QueryClient;
   resize: (height: number) => void;
   toast: (message: string, tone: FrameToastTone) => void;
@@ -224,14 +223,6 @@ const frameServing = (options: FrameBridgeOptions, post: (message: HostMessage) 
         case "navigate": {
           if (options.viewerActing()) {
             options.navigate(message.to);
-          }
-
-          return;
-        }
-
-        case "openRecord": {
-          if (options.viewerActing()) {
-            options.openRecord(message.object, message.recordId);
           }
 
           return;
