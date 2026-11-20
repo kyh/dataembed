@@ -348,7 +348,20 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
   return (
     <>
       <ToolRow call={call} status={outcome.status} />
-      <p className="text-xs text-muted-foreground">{outcome.note}</p>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <p className="mr-auto text-xs text-muted-foreground">{outcome.note}</p>
+        {approval.status === "pending" && approval.decide.reject.ok ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            loading={reject.isPending}
+            onClick={() => reject.mutate({ approval: approval.id, workspace: slug })}
+          >
+            Deny
+          </Button>
+        ) : null}
+      </div>
     </>
   );
 };
