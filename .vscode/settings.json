@@ -1,8 +1,5 @@
 {
-  "tailwindCSS.experimental.classRegex": [
-    ["cva\\(([^)]*)\\)", "[\"'`]([^\"'`]*).*?[\"'`]"],
-    ["cx\\(([^)]*)\\)", "(?:'|\"|`)([^']*)(?:'|\"|`)"]
-  ],
+  "tailwindCSS.experimental.classRegex": [["cva\\(([^)]*)\\)", "[\"'`]([^\"'`]*).*?[\"'`]"]],
   "tailwindCSS.experimental.configFile": "./apps/web/src/app/styles/globals.css",
   "typescript.preferences.autoImportFileExcludePatterns": [
     "next/router.d.ts",
