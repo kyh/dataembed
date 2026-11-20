@@ -1,5 +1,6 @@
 "use client";
 
+import { valueRefusalText } from "@repo/contract/crm/value-text";
 import type { Cell, RowData } from "@tanstack/react-table";
 import * as React from "react";
 
@@ -37,7 +38,7 @@ const NumberEditor = <TData extends RowData>({
   const draft = cell.getEditSession()?.draft;
   const shown = draft?.kind === "value" ? getNumberCellValue(draft.value) : value;
   const label = getColumnLabel(cell.column);
-  const problem = `${label}: ${numberOpts?.expected ?? "enter a number"}`;
+  const problem = valueRefusalText(label, numberOpts?.expected ?? "enter a number");
 
   const reportDraft = (text: string) => {
     const next = parseNumberCellText(text, numberOpts);
