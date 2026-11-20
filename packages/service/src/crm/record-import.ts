@@ -183,6 +183,9 @@ const lookUp = async (scope: RecordScope, match: Match, rows: readonly ParsedRow
 
 const matchName = (match: Match) => (match.kind === "value" ? match.attribute.label : "the key");
 
+const matchNoun = (match: Match) =>
+  match.kind === "value" ? match.attribute.label.toLowerCase() : "key";
+
 const failed = (message: string, attribute: AttributeRow | null) =>
   ({
     attributeId: attribute?.id ?? null,
@@ -232,7 +235,12 @@ const rowOutcome = (
   const matchAttribute = match.kind === "value" ? match.attribute : (match.attributes[0] ?? null);
 
   if (repeated) {
-    return failed("It matches the same record as an earlier row.", matchAttribute);
+    return failed(
+      found.length === 0
+        ? `An earlier row has the same ${matchNoun(match)}, and one import can't create two ${rules.object.labelPlural.toLowerCase()} with it.`
+        : "It matches the same record as an earlier row.",
+      matchAttribute,
+    );
   }
 
   const [record, ...others] = found;

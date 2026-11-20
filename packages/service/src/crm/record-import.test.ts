@@ -131,6 +131,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
         { email: "shared@example.com", name: "Shared" },
         { email: "cy@example.com", name: "Cy again" },
         {},
+        { email: "ann@example.com", name: "Ann again" },
       ],
       { dryRun: true, match: ["email"], onConflict: "skip" },
     );
@@ -140,16 +141,21 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
       { inserted: 1, skipped: 1, updated: 0 },
     );
     assert.ok(result.dryRun);
-    assert.equal(result.failed, 4);
+    assert.equal(result.failed, 5);
     assert.deepEqual(
       result.failures.map((failure) => failure.index),
-      [2, 3, 4, 5],
+      [2, 3, 4, 5, 6],
     );
-    const [required, several, repeated, empty] = result.failures.map((failure) => failure.message);
+
+    const [required, several, repeatedNew, empty, repeatedRecord] = result.failures.map(
+      (failure) => failure.message,
+    );
+
     assert.match(required ?? "", /Name is required/u);
     assert.match(several ?? "", /matches several people by Email/u);
-    assert.match(repeated ?? "", /same record as an earlier row/u);
+    assert.match(repeatedNew ?? "", /earlier row has the same email.+can't create two people/u);
     assert.match(empty ?? "", /no values/u);
+    assert.match(repeatedRecord ?? "", /same record as an earlier row/u);
     assert.ok(!("activityIds" in result), "a dry run has nothing to undo");
     assert.deepEqual(await people(), stored);
     assert.deepEqual(await importEntries(), []);
