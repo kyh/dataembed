@@ -29,6 +29,7 @@ import { resolveLayout } from "@repo/contract/layout/resolve-layout";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
+import { Toaster } from "@repo/ui/components/sonner";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";
@@ -462,6 +463,30 @@ describe("a layout's edit mode", () => {
     server.answer(3, layoutOf("home"), ["undid-one"]);
     await undoReady();
     assert.equal(undoButton().disabled, true, "an undo's own entries aren't undone in turn");
+  });
+
+  test("a reset undone from its toast leaves the toolbar nothing of it to undo again", async (t) => {
+    const server = holdCalls(t);
+    const toaster = await mount(<Toaster />);
+    t.after(toaster.unmount);
+    const { page, queryClient } = await mountWorkspace(t, { home: CHANGED });
+    const undoReady = () => settledUntil(() => queryClient.isMutating() === 0 && !page().undoing);
+    await settled(() => page().dispatch({ type: "start" }));
+    await settled(() => page().resetMine());
+    await settledUntil(() => server.received().length === 1);
+    server.answer(0, layoutOf("home"), ["reset-1"]);
+    await undoReady();
+    assert.equal(undoButton().disabled, false);
+
+    await click(buttonNamed("Undo", toaster.container));
+    await settledUntil(() => server.received().length === 2);
+    assert.deepEqual(server.received()[1], {
+      input: { activityIds: ["reset-1"], workspace },
+      procedure: "activity.undo",
+    });
+    server.answer(1, CHANGED, ["undid-reset"]);
+    await undoReady();
+    assert.equal(undoButton().disabled, true, "the reset was undone already");
   });
 
   test("Undo is disabled until the viewer changes the page", async (t) => {

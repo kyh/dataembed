@@ -196,7 +196,12 @@ export const useLayoutEditor = (target: LayoutTarget, parseOptions: OptionsParse
     resetMine: () =>
       change.mutate(
         { ...target, ops: [{ op: "reset" }], workspace },
-        { onSuccess: ({ activityIds }) => offerUndo("Layout reset", activityIds) },
+        {
+          onSuccess: ({ activityIds }) =>
+            offerUndo("Layout reset", activityIds, () =>
+              setUndoable((stack) => stack.filter((ids) => ids !== activityIds)),
+            ),
+        },
       ),
     ...(mayShare && {
       resetForEveryone: (sectionId?: string) => {
