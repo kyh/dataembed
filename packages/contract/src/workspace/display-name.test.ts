@@ -9,7 +9,7 @@ import {
   hasVisibleText,
   WORKSPACE_NAME_MAX_LENGTH,
   workspaceNameProblem,
-} from "@repo/contract/workspace/display-name";
+} from "./display-name";
 
 describe("collapseDisplayText", () => {
   test("keeps the joiners scripts and emoji sequences are spelled with", () => {
