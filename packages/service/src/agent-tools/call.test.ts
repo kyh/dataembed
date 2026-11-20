@@ -1073,6 +1073,40 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     }
   });
 
+  test("approvals_list shortens what each change asked and says so; approvals_get reads it whole", async () => {
+    const heldDeletes = await Promise.all(
+      Array.from({ length: 3 }, () =>
+        held(copilot, "records_delete", {
+          object: "deals",
+          recordIds: Array.from({ length: 500 }, () => randomUUID()),
+        }),
+      ),
+    );
+
+    const { approvals } = z
+      .object({ approvals: z.array(z.object({ id: z.string() }).loose()) })
+      .parse(await ok(copilot, "approvals_list", { status: "pending" }));
+
+    const shortened = z.object({
+      input: z.object({ recordIds: z.array(z.string()) }),
+      truncated: z.object({ input: z.number() }),
+    });
+
+    for (const id of heldDeletes) {
+      const approval = shortened.parse(approvals.find((one) => one.id === id));
+      assert.equal(approval.input.recordIds.at(-1), "… 475 more");
+      assert.ok(approval.truncated.input > 500 * 36);
+    }
+
+    const [first = ""] = heldDeletes;
+
+    const whole = z
+      .object({ approval: z.object({ input: z.object({ recordIds: z.array(z.uuid()) }) }) })
+      .parse(await ok(copilot, "approvals_get", { approval: first }));
+
+    assert.equal(whole.approval.input.recordIds.length, 500);
+  });
+
   test("objects_list names each object by slug, name and data source", async () => {
     const listed = z
       .object({

@@ -72,7 +72,7 @@ export const approvalContract = {
     .meta(
       openapi({
         description:
-          "The workspace's approvals, newest first (the last 100): irreversible changes agents asked for (deletes, schema changes, credentials, the team, the workspace), each waiting for an owner or admin, approved (with how it went: run.state), rejected or expired. A pending one expires after 24 hours.",
+          "The workspace's approvals, those still waiting first, then the newest (at most 100): irreversible changes agents asked for (deletes, schema changes, credentials, the team, the workspace), each waiting for an owner or admin, approved (with how it went: run.state), rejected or expired. A pending one expires after 24 hours. Long inputs and results are shortened (named in truncated): approvals_get reads one whole.",
         summary: "List approvals",
       }),
       access(AGENT_READ),

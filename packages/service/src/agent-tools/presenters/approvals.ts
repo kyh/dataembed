@@ -1,30 +1,63 @@
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import { approvalRefInput, listApprovalsInput } from "@repo/contract/approval/approval-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { call } from "@orpc/server";
 
 import { appRouter } from "../../root-router";
+import { LIST_TEXT_LIMIT, shortenedValue } from "../compact";
 import type { Presenters } from "./presenter";
 import { presenter, toJson } from "./presenter";
 
-const presentApproval = (approval: Approval) => {
+const withoutDecide = (approval: Approval) => {
   if (approval.status === "pending") {
     const { decide: _decide, ...waiting } = approval;
 
-    return toJson(waiting);
+    return waiting;
   }
 
-  return toJson(approval);
+  return approval;
+};
+
+const listedApproval = (approval: Approval) => {
+  const truncated: JsonObject = {};
+
+  const shorten = (key: string, value: JsonValue) => {
+    const short = shortenedValue(value, LIST_TEXT_LIMIT);
+
+    if (short.cutFrom !== null) {
+      truncated[key] = short.cutFrom;
+    }
+
+    return short.value;
+  };
+
+  const input = shorten("input", approval.input);
+
+  const listed: Approval =
+    approval.status === "approved" &&
+    approval.run.state === "succeeded" &&
+    approval.run.result !== undefined
+      ? {
+          ...approval,
+          input,
+          run: { ...approval.run, result: shorten("run.result", approval.run.result) },
+        }
+      : { ...approval, input };
+
+  const presented = withoutDecide(listed);
+
+  return toJson(Object.keys(truncated).length > 0 ? { ...presented, truncated } : presented);
 };
 
 export const approvalPresenters = {
   "approvals.get": presenter(approvalRefInput, async (input, { context }) => {
     const { approval } = await call(appRouter.approvals.get, input, { context });
 
-    return { approval: presentApproval(approval) };
+    return { approval: toJson(withoutDecide(approval)) };
   }),
   "approvals.list": presenter(listApprovalsInput, async (input, { context }) => {
     const { approvals } = await call(appRouter.approvals.list, input, { context });
 
-    return { approvals: approvals.map(presentApproval) };
+    return { approvals: approvals.map(listedApproval) };
   }),
 } satisfies Presenters;
