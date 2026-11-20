@@ -144,7 +144,10 @@ export interface SourceReader {
   count: (query: CountQuery, options: { cap: number; timeoutMs: number }) => Promise<RecordTotal>;
   getMany: (object: ObjectBinding, recordIds: string[], select: string[]) => Promise<SourceRow[]>;
   introspect: (schemas: string[]) => Promise<IntrospectedTableDetail[]>;
-  list: (query: ListQuery) => Promise<{ nextCursor: string | null; rows: SourceRow[] }>;
+  /** `offset` is where the page starts when it pages by offset (a keyless table), else 0. */
+  list: (
+    query: ListQuery,
+  ) => Promise<{ nextCursor: string | null; offset: number; rows: SourceRow[] }>;
   /** One statement for any number of ids, compared as the source compares the key ("01" finds 1). */
   matchIds: (object: ObjectBinding, recordIds: string[], select: string[]) => Promise<MatchedId[]>;
   /** One statement for any number of values, however many rows hold one. */

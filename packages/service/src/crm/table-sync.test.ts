@@ -336,6 +336,30 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     assert.equal(described !== undefined && "note" in described, false);
   });
 
+  test("identical keyless rows on two pages keep apart ids", async () => {
+    await customer.unsafe(
+      `INSERT INTO ${S}.audit_log SELECT * FROM ${S}.audit_log WHERE message = 'imported'`,
+    );
+
+    try {
+      const first = await listRecords(fixture.workspace, { limit: 1, object: "audit_log" });
+      assert.ok(first.nextCursor);
+
+      const second = await listRecords(fixture.workspace, {
+        cursor: first.nextCursor,
+        limit: 1,
+        object: "audit_log",
+      });
+
+      assert.deepEqual(second.rows[0]?.values, first.rows[0]?.values);
+      assert.notEqual(second.rows[0]?.id, first.rows[0]?.id);
+    } finally {
+      await customer.unsafe(
+        `DELETE FROM ${S}.audit_log WHERE ctid IN (SELECT ctid FROM ${S}.audit_log WHERE message = 'imported' LIMIT 1)`,
+      );
+    }
+  });
+
   test("designating a key makes a keyless table addressable", async () => {
     const auditLog = await getObject(fixture.workspace, "audit_log");
     await assert.rejects(

@@ -204,6 +204,7 @@ export const createPostgresReader = (operations: Operations) => {
 
       return {
         nextCursor: nextCursorOf(compiled, rows),
+        offset: compiled.position?.kind === "offset" ? compiled.position.offset : 0,
         rows: rows.slice(0, compiled.limit).map((row) => readRow(compiled.plan, row)),
       };
     },

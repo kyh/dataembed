@@ -197,16 +197,16 @@ export const run = async <T>(scope: RecordScope, work: () => Promise<T>) => {
   }
 };
 
-const keylessIds = (rows: readonly SourceRow[]) => {
-  const seen = new Map<string, number>();
+const keylessIds = (rows: readonly SourceRow[], offset: number) => {
+  const seen = new Set<string>();
 
-  return rows.map((row) => {
+  return rows.map((row, index) => {
     const hash = createHash("sha256").update(JSON.stringify(row.values)).digest("base64url");
     const base = `~${hash.slice(0, 16)}`;
-    const count = seen.get(base) ?? 0;
-    seen.set(base, count + 1);
+    const repeated = seen.has(base);
+    seen.add(base);
 
-    return count === 0 ? base : `${base}.${count}`;
+    return offset === 0 && !repeated ? base : `${base}.${offset + index}`;
   });
 };
 
@@ -214,9 +214,10 @@ const toRecordRows = (
   scope: RecordScope,
   rows: readonly SourceRow[],
   requested: readonly AttributeRow[],
+  offset = 0,
 ) => {
   const ids =
-    scope.binding.primaryKey === null ? keylessIds(rows) : rows.map((row) => row.id ?? "");
+    scope.binding.primaryKey === null ? keylessIds(rows, offset) : rows.map((row) => row.id ?? "");
 
   const live = liveAttributes(requested);
 
@@ -451,7 +452,7 @@ export const listRecords = async (workspace: ActingContext, input: ListRecordsOp
       ? await pageAndCount(scope, query, pageQuery)
       : [await pageOf(scope, query, pageQuery), null];
 
-  const rows = toRecordRows(scope, page.rows, requested);
+  const rows = toRecordRows(scope, page.rows, requested, page.offset);
 
   return {
     nextCursor: page.nextCursor,
