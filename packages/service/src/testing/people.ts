@@ -9,7 +9,7 @@ import { createRouterClient } from "@orpc/server";
 import { getAuth } from "../auth/auth";
 import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";
-import { connectSalesSample, dropSalesSample } from "./workspace.fixture";
+import { dropSalesSample } from "./workspace.fixture";
 
 export interface SignedUpPerson {
   email: string;
@@ -53,8 +53,6 @@ export const signUp = async (name: string, email = `${randomUUID()}@example.com`
   if (!workspace) {
     throw new Error(`Signing up ${email} made no workspace.`);
   }
-
-  await connectSalesSample(workspace.id);
 
   return {
     email,

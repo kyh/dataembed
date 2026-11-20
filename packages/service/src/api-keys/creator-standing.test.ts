@@ -14,7 +14,7 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
 import { asPerson, removePeople, signUp } from "../testing/people";
 import { routerClientFor } from "../testing/router-client";
-import { closeTestPools } from "../testing/workspace.fixture";
+import { closeTestPools, connectSalesSample } from "../testing/workspace.fixture";
 import { resolveWorkspace } from "../workspace/resolve-workspace";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { apiKeyPrincipalById } from "./api-key-auth";
@@ -74,6 +74,7 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     bob = await signUp("Bob");
     people.push(owner.id, bob.id);
     ({ organizationId } = owner);
+    await connectSalesSample(organizationId);
   });
 
   after(async () => {

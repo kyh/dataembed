@@ -41,7 +41,7 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("makes the person's own workspace, set up and owned by them, where the app opens", async () => {
+  test("makes the person's own workspace, owned by them and empty, where the app opens", async () => {
     const person = await newPerson("Ada Lovelace");
 
     const workspace = await db.query.organization.findFirst({
@@ -55,11 +55,7 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
     assert.equal(membership?.role, "owner");
     assert.equal(await landingWorkspace(await sessionOf(person)), person.slug);
     const { objects } = await asPerson(person).objects.list({ workspace: person.slug });
-    assert.deepEqual(objects.map((object) => object.slug).toSorted(), [
-      "companies",
-      "deals",
-      "people",
-    ]);
+    assert.deepEqual(objects, [], "nothing is connected until the person connects it");
   });
 
   test("the app opens the workspace used last while the person belongs to it, else the oldest", async () => {
@@ -93,10 +89,6 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
     const none = await db.query.member.findFirst({ where: { userId: session.user.id } });
     assert.equal(none, undefined, "no workspace was made at sign-up");
     assert.equal(await landingWorkspace(session), null);
-    assert.equal(
-      await db.query.member.findFirst({ where: { userId: session.user.id } }),
-      undefined,
-    );
   });
 
   test("a very long or multi-line name still signs up, cut to fit", async () => {
