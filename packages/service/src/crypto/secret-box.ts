@@ -71,7 +71,7 @@ const keysOf = ({ authSecret, dataEncryptionKey }: SecretBoxKeys) => {
     );
   }
 
-  const derived = hkdfSecret(authSecret, "data-encryption", KEY_BYTES).toString("base64");
+  const derived = hkdfSecret(authSecret, "data-encryption").toString("base64");
 
   return { currentVersion: 1, keys: new Map([[1, derived]]) } satisfies SecretConfig;
 };
