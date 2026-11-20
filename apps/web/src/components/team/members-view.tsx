@@ -56,7 +56,7 @@ const RemoveButton = ({
         variant: "destructive",
       },
       description:
-        "They lose access at once, and API keys they made and apps they connected stop working. Records they changed keep their changes. You can invite them again later.",
+        "They lose access at once, API keys they made and apps they connected stop working, and their Just me changes and copilot threads are deleted. Records they changed keep their changes. You can invite them again later.",
       finalFocus: headingRef,
     });
 

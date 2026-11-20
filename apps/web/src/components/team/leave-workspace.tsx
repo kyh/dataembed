@@ -46,7 +46,7 @@ export const LeaveWorkspace = ({
         variant: "destructive",
       },
       description:
-        "You lose access to its records and settings, and API keys you made and apps you connected here stop working. Someone will have to invite you to come back.",
+        "You lose access to its records and settings, API keys you made and apps you connected here stop working, and your Just me changes and copilot threads are deleted. Someone will have to invite you to come back.",
     });
 
   return (
