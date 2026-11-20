@@ -209,6 +209,7 @@ export const markRotated = async (row: AgentSessionRow, eveSessionId: string) =>
   const [rotated] = await db
     .update(agentSession)
     .set({
+      copyCostCents: {},
       eveSessionCostCents: 0,
       eveSessionId,
       eveSessionNumber: row.eveSessionNumber + 1,
@@ -301,27 +302,63 @@ export const applyEveTransition = async (
   }
 };
 
+const spentColumns = {
+  budgetCents: agentSession.budgetCents,
+  copiesCents:
+    sql`(SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(${agentSession.copyCostCents}))`.mapWith(
+      Number,
+    ),
+  costCents: agentSession.costCents,
+};
+
+const atBudget = (
+  row: { budgetCents: number; copiesCents: number; costCents: number } | undefined,
+) => row !== undefined && row.costCents + row.copiesCents >= row.budgetCents;
+
+const onEveSession = (agentSessionId: string, eveSessionNumber: number) =>
+  and(eq(agentSession.id, agentSessionId), eq(agentSession.eveSessionNumber, eveSessionNumber));
+
 /**
  * Counts what the eve session has cost so far, which only grows, so a hook run twice counts once.
- * True once the session is at or over its budget.
+ * Once it grows past its copies' work, eve has counted their cost in it, so theirs is dropped.
+ * True once the session and its copies are at or over its budget.
  */
 export const recordEveSessionCost = async (
   agentSessionId: string,
   eveSessionNumber: number,
   costCents: number,
 ) => {
-  const counted = sql`greatest(${agentSession.eveSessionCostCents}, ${costCents})`;
+  const counted = sql`greatest(${agentSession.eveSessionCostCents}, ${costCents}::int)`;
 
   const [row] = await db
     .update(agentSession)
     .set({
+      copyCostCents: sql`CASE WHEN ${costCents}::int > ${agentSession.eveSessionCostCents} THEN '{}'::jsonb ELSE ${agentSession.copyCostCents} END`,
       costCents: sql`${agentSession.costCents} - ${agentSession.eveSessionCostCents} + ${counted}`,
       eveSessionCostCents: counted,
     })
-    .where(
-      and(eq(agentSession.id, agentSessionId), eq(agentSession.eveSessionNumber, eveSessionNumber)),
-    )
-    .returning({ budgetCents: agentSession.budgetCents, costCents: agentSession.costCents });
+    .where(onEveSession(agentSessionId, eveSessionNumber))
+    .returning(spentColumns);
 
-  return row !== undefined && row.costCents >= row.budgetCents;
+  return atBudget(row);
+};
+
+/** Counts what one copy `fan_out` runs has cost so far, as the eve session's own cost is counted. */
+export const recordCopyCost = async (
+  agentSessionId: string,
+  eveSessionNumber: number,
+  copySessionId: string,
+  costCents: number,
+) => {
+  const prior = sql`coalesce((${agentSession.copyCostCents} ->> ${copySessionId}::text)::int, 0)`;
+
+  const [row] = await db
+    .update(agentSession)
+    .set({
+      copyCostCents: sql`jsonb_set(${agentSession.copyCostCents}, array[${copySessionId}::text], to_jsonb(greatest(${prior}, ${costCents}::int)))`,
+    })
+    .where(onEveSession(agentSessionId, eveSessionNumber))
+    .returning(spentColumns);
+
+  return atBudget(row);
 };

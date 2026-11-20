@@ -31,6 +31,7 @@ import {
   agentCallModelOutput,
   agentToolNamesFor,
   budgetSpent,
+  copyBudgetSpent,
   recordEveFact,
   runAgentTool,
   sessionContext,
@@ -287,6 +288,28 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     assert.equal(await budgetSpent(authOf(thread, fixture.userId, 2), 0.6), true);
     const row = await agentSessionRow(thread);
     assert.equal(row?.costCents, 100);
+  });
+
+  test("the copies fan_out runs count against the session's budget together, once each", async () => {
+    const job = await createAgentSession(fixture.organizationId, fixture.userId, "fill");
+    const auth = authOf(job);
+    assert.equal(await budgetSpent(auth, 0.1), false);
+    assert.equal(await copyBudgetSpent(auth, "copy_a", 0.4), false);
+    assert.equal(
+      await copyBudgetSpent(auth, "copy_a", 0.3),
+      false,
+      "a lower report counts nothing",
+    );
+    assert.equal(await copyBudgetSpent(auth, "copy_b", 0.4), false);
+    assert.equal(await copyBudgetSpent(auth, "copy_b", 0.5), true, "neither alone, both together");
+    assert.equal(
+      await copyBudgetSpent(authOf(job, fixture.userId, 2), "copy_c", 5),
+      false,
+      "stale",
+    );
+    assert.equal(await budgetSpent(auth, 0.95), false, "the session's own cost now holds theirs");
+    const row = await agentSessionRow(job);
+    assert.equal(row?.costCents, 95);
   });
 
   test("a thread's facts join its history and move it; a job's settle ends it; a retired one's are dropped", async () => {

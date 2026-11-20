@@ -232,6 +232,11 @@ export const agentSession = pgTable.withRLS(
     budgetCents: integer("budget_cents").notNull(),
     /** A job a person cancelled: its tools are refused from then on. */
     cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
+    /**
+     * What each copy `fan_out` runs has cost so far, by its eve session id: counted against the
+     * budget beside `costCents` until the eve session's own cost includes theirs.
+     */
+    copyCostCents: jsonb("copy_cost_cents").$type<Record<string, number>>().default({}).notNull(),
     costCents: integer("cost_cents").default(0).notNull(),
     createdAt: createdAt(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),

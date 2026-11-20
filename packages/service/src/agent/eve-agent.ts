@@ -17,7 +17,7 @@ import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { deploymentAgentRuntime } from "./runtime";
 import { agentSessionPrincipal } from "./session-principal";
 import type { EveTransition } from "./session-state";
-import { applyEveTransition, recordEveSessionCost } from "./session-state";
+import { applyEveTransition, recordCopyCost, recordEveSessionCost } from "./session-state";
 import { archiveThreadEvents, threadTranscript } from "./thread-archive";
 import { cancelledForBudget, recordedThreadEvent } from "./thread-events";
 
@@ -249,13 +249,22 @@ export const recordEveFact = async (
   }
 };
 
+const centsOf = (costUsd: number | undefined) => Math.round((costUsd ?? 0) * 100);
+
 /** Counts what the eve session has cost so far; true once the session spent its budget. */
 export const budgetSpent = (auth: EveAuth, sessionCostUsd: number | undefined) => {
   const { agentSessionId, eveSessionNumber } = eveCallerOf(auth);
 
-  return recordEveSessionCost(
-    agentSessionId,
-    eveSessionNumber,
-    Math.round((sessionCostUsd ?? 0) * 100),
-  );
+  return recordEveSessionCost(agentSessionId, eveSessionNumber, centsOf(sessionCostUsd));
+};
+
+/** Counts what one copy `fan_out` runs has cost so far; true once the session spent its budget. */
+export const copyBudgetSpent = (
+  auth: EveAuth,
+  copySessionId: string,
+  copyCostUsd: number | undefined,
+) => {
+  const { agentSessionId, eveSessionNumber } = eveCallerOf(auth);
+
+  return recordCopyCost(agentSessionId, eveSessionNumber, copySessionId, centsOf(copyCostUsd));
 };

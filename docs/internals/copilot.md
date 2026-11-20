@@ -24,7 +24,9 @@ only through its dataembed tools, built in process from the agent catalog
 irreversible call waits as an approval (`agent/approval-requests.ts`) whoever asks. eve's own tools
 are the sandbox (`apps/web/agent/sandbox.ts`), fetch, the model's own web search and `fan_out`. A
 plugin action starts a job with `ctx.agent.startJob` and answers `{ kind: "job" }`; the host sets
-its budget (`agent/budgets.ts`, checked by `hooks/budget.ts` against the model spend eve records),
+its budget (`agent/budgets.ts`, checked by `hooks/budget.ts` against the model spend eve records;
+eve adds a `fan_out` copy's spend to its session only when `fan_out` returns, so each copy's own
+counts beside the session's until then: `copy_cost_cents`),
 and it acts as the person who ran the action with that call's scope. Its progress is the records
 its session's activity entries name. The model is the workspace's (`ai.setModel`, read on every
 call: `agent/models.ts`). eve's hooks move the row as turns start and settle
