@@ -78,7 +78,7 @@ export interface AlertOptions {
  * action threw (and reported why). `dismissed`: it went before its action began (Cancel, Escape,
  * another dialog opened over it, or its handle's `close()`).
  */
-export type AlertOutcome = "confirmed" | "failed" | "dismissed";
+type AlertOutcome = "confirmed" | "failed" | "dismissed";
 
 export interface AlertHandle {
   /**

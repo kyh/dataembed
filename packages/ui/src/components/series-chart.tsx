@@ -23,9 +23,9 @@ import {
   ChartTooltipContent,
 } from "./chart";
 
-export type SeriesChartKind = "area" | "bar" | "line" | "pie";
+type SeriesChartKind = "area" | "bar" | "line" | "pie";
 
-export interface SeriesChartProps {
+interface SeriesChartProps {
   className?: string;
   /** A value as the tooltip shows it (currency, decimals). */
   formatValue: (value: number) => string;

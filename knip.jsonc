@@ -25,8 +25,13 @@
     },
     "packages/ui": {
       // shadcn's registry files export a component's whole family, used or not: `shadcn add`
-      // writes them, so they stay as it writes them.
-      "includeEntryExports": false,
+      // writes them, so they stay as it writes them. Our own modules beside them are checked.
+      "ignoreIssues": {
+        "src/components/{action-bar,alert-dialog,badge,bubble,button,calendar,chart,checkbox,collapsible,command,dialog,dropdown-menu,faceted,field,input,input-group,item,kanban,kbd,label,message,message-scroller,popover,progress,radio-group,select,separator,sheet,skeleton,sonner,sortable,spinner,switch,tabs,textarea,tooltip,trace}.tsx": [
+          "exports",
+          "types",
+        ],
+      },
     },
     "packages/datagrid": {
       // Vendored from tablecn: kept close to upstream.

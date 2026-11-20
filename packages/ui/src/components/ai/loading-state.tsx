@@ -10,7 +10,7 @@ const CELLS = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map((id, index) => (
   style: { animationDelay: `${((index % 3) + Math.abs(Math.floor(index / 3) - 1)) * 90}ms` },
 }));
 
-export const LoaderGrid = ({ className }: { className?: string }) => (
+const LoaderGrid = ({ className }: { className?: string }) => (
   <span
     aria-hidden="true"
     className={cn("grid shrink-0 grid-cols-[repeat(3,4px)] gap-[1.5px]", className)}

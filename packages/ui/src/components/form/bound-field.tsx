@@ -18,7 +18,7 @@ export const showsError = (meta: { isTouched: boolean; isValid: boolean }) =>
   meta.isTouched && !meta.isValid;
 
 /** What the control spreads to point at its label and at the hint or error under it. */
-export interface BoundControlProps {
+interface BoundControlProps {
   "aria-describedby": string | undefined;
   "aria-invalid": boolean;
   id: string;
