@@ -23,22 +23,7 @@ export interface ExternalConnection {
   username: string;
 }
 
-const DATE_OID = 1082;
-const TIMESTAMP_OID = 1114;
-const TIMESTAMPTZ_OID = 1184;
-
-const rawDateTimeTypes = {
-  rawDateTime: {
-    from: [DATE_OID, TIMESTAMP_OID, TIMESTAMPTZ_OID],
-    parse: (raw: string) => raw,
-    serialize: (value: string) => value,
-    to: TIMESTAMPTZ_OID,
-  },
-};
-
-type RawDateTimeTypes = typeof rawDateTimeTypes;
-
-export type DataSourceSql = postgres.Sql<{ rawDateTime: string }>;
+export type DataSourceSql = postgres.Sql;
 
 const MAX_EXTERNAL_POOLS = 50;
 const MAX_POOL_CONNECTIONS = 10;
@@ -74,7 +59,7 @@ const createExternalSql = (
   assertBetween(connection.port, 1, 65_535, "Port");
   const side = sizing === "side";
 
-  const options: postgres.Options<RawDateTimeTypes> = {
+  const options: postgres.Options<Record<string, never>> = {
     backoff: reconnectBackoff,
     connect_timeout: side ? SIDE_CONNECT_TIMEOUT_S : CONNECT_TIMEOUT_S,
     connection: { application_name: APPLICATION_NAME },
@@ -93,7 +78,6 @@ const createExternalSql = (
     prepare: false,
     publications: "alltables",
     ssl: tlsOptionsFor(connection.sslMode, target, connection.ca, connection.trust),
-    types: rawDateTimeTypes,
     user: requireText(connection.username, "User"),
   };
 
