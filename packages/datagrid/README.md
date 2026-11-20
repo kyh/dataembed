@@ -294,8 +294,8 @@ rows.
   session's states, transitions and editor keys (`data-grid-edit`), column helpers
   (`data-grid-columns`), selection and layout helpers (`data-grid-layout`), DOM focus, scroll and
   measuring helpers (`data-grid-dom`), filter AST helpers (`filter-utils`), view ⇄ grid state
-  mapping (`view-layout`), select option colors (`select-option-colors`) and badge overflow
-  (`badge-overflow`). Tested with `node:test` (`pnpm -F @repo/datagrid test`).
+  mapping (`view-layout`) and badge overflow (`badge-overflow`). Tested with `node:test`
+  (`pnpm -F @repo/datagrid test`).
 - `src/hooks/` — `useDataGrid` and the focus, keyboard and pointer controllers, plus small
   shared hooks (buffered values, list keys). Shortcuts, the grid's and its menus', are TanStack
   Hotkeys: `matchesKeyboardEvent` and `useHotkey`.
