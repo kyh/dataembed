@@ -20,6 +20,7 @@ const resultColumns = (result: SqlResult) =>
   result.columns.map((column, index) => ({
     accessorFn: (row) => row[index] ?? null,
     enableCellEditing: false,
+    enableHiding: false,
     enableSorting: false,
     id: `c${index}`,
     meta: { label: column.name },
