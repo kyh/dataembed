@@ -52,9 +52,10 @@ const mountDialog = async (
 };
 
 describe("a new record", () => {
-  test("asks for every field its table takes no row without", () => {
+  test("asks for every field its table takes no row without, hidden ones too", () => {
     const asked = fieldsToAskOnCreate([
       NAME,
+      makeAttribute({ isHidden: true, isNullable: false, slug: "region" }),
       makeAttribute({ hasDefault: true, isNullable: false, isPrimaryKey: true, slug: "id" }),
       makeAttribute({ slug: "notes" }),
       makeAttribute({
@@ -66,7 +67,7 @@ describe("a new record", () => {
 
     assert.deepEqual(
       asked.map((attribute) => attribute.slug),
-      ["name"],
+      ["name", "region"],
     );
   });
 

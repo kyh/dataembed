@@ -51,6 +51,7 @@ type TableViewProps = Omit<HostViewTypeProps, "onOptionsChange" | "options"> & {
  * board shows as a table"). Columns, column menus and record actions come from the page.
  */
 export const TableView = ({
+  attributes,
   config,
   Header,
   notice,
@@ -84,7 +85,8 @@ export const TableView = ({
 
   const createRecord = list.create;
   const canAdd = object.writeAccess.insert.allowed && object.writeAccess.update.allowed;
-  const toAsk = fieldsToAskOnCreate(attributesById.values());
+  const toAsk = fieldsToAskOnCreate(attributes);
+  const allRowsLoaded = list.status.kind === "ready" && list.status.more.kind === "none";
   const [asking, setAsking] = useState<RecordAsk | null>(null);
 
   const focusColumnId =
@@ -158,7 +160,7 @@ export const TableView = ({
     onRedo: list.redo,
     onRowAdd: canAdd ? addOne : undefined,
     onRowsAdd:
-      canAdd && toAsk.length === 0
+      canAdd && toAsk.length === 0 && allRowsLoaded
         ? async (count) => {
             const { records } = await createRecord({
               at: "end",
