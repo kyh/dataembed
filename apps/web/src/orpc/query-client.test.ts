@@ -11,6 +11,7 @@ import type { ImportResult } from "@repo/contract/record/import-schema";
 
 import { orpc } from "./client";
 import { createQueryClient, shouldRetryQuery } from "./query-client";
+import { showRead } from "./query-client.test-utils";
 
 const options = createQueryClient().getDefaultOptions();
 const { serializeData } = options.dehydrate ?? {};
@@ -80,40 +81,6 @@ describe("query retries", () => {
     assert.equal(createQueryClient("server").getDefaultOptions().queries?.retry, false);
   });
 });
-
-const showRead = async (queryClient: QueryClient, queryKey: QueryKey, held = false) => {
-  let fetches = 0;
-  const waiting: (() => void)[] = [];
-
-  const observer = new QueryObserver(queryClient, {
-    queryFn: () => {
-      fetches += 1;
-
-      return fetches === 1 || !held
-        ? {}
-        : // oxlint-disable-next-line promise/avoid-new -- a read the test answers when it chooses
-          new Promise((resolve) => {
-            waiting.push(() => resolve({}));
-          });
-    },
-    queryKey,
-  });
-
-  observer.subscribe(() => null);
-  await settle();
-
-  return {
-    fetches: () => fetches - 1,
-    query: () => queryClient.getQueryCache().find({ exact: true, queryKey }),
-    release: async () => {
-      for (const answerRead of waiting.splice(0)) {
-        answerRead();
-      }
-
-      await settle();
-    },
-  };
-};
 
 const firstLoading = async (queryClient: QueryClient, queryKey: QueryKey) => {
   let loads = 0;

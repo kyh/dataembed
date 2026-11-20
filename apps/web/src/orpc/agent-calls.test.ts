@@ -1,9 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { setImmediate as settle } from "node:timers/promises";
-
-import { QueryObserver } from "@tanstack/react-query";
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 import type { AgentCall } from "@repo/contract/agent-catalog";
 import type { ProcedurePath } from "@repo/contract/procedure-path";
@@ -11,26 +7,9 @@ import type { ProcedurePath } from "@repo/contract/procedure-path";
 import { applyAgentCalls } from "./agent-calls";
 import { orpc } from "./client";
 import { createQueryClient } from "./query-client";
+import { showRead } from "./query-client.test-utils";
 
 const workspace = "acme-k3x9q0";
-
-const showRead = async (queryClient: QueryClient, queryKey: QueryKey) => {
-  let fetches = 0;
-
-  const observer = new QueryObserver(queryClient, {
-    queryFn: () => {
-      fetches += 1;
-
-      return {};
-    },
-    queryKey,
-  });
-
-  observer.subscribe(() => null);
-  await settle();
-
-  return () => fetches - 1;
-};
 
 const stay = () => {
   throw new Error("Nothing here leaves the workspace");
@@ -59,16 +38,16 @@ describe("applyAgentCalls", () => {
     );
 
     await applyAgentCalls(queryClient, ran(["records", "list"]), stay);
-    assert.deepEqual([list(), summary(), schema()], [0, 0, 0]);
+    assert.deepEqual([list.fetches(), summary.fetches(), schema.fetches()], [0, 0, 0]);
 
     await applyAgentCalls(queryClient, ran(["records", "update"]), stay);
-    assert.deepEqual([list(), summary(), schema()], [1, 0, 0]);
+    assert.deepEqual([list.fetches(), summary.fetches(), schema.fetches()], [1, 0, 0]);
 
     await applyAgentCalls(queryClient, ran(["attributes", "update"]), stay);
-    assert.deepEqual([list(), summary(), schema()], [2, 0, 1]);
+    assert.deepEqual([list.fetches(), summary.fetches(), schema.fetches()], [2, 0, 1]);
 
     await applyAgentCalls(queryClient, ran(["records", "update"], ["records", "create"]), stay);
-    assert.deepEqual([list(), summary(), schema()], [3, 0, 1]);
+    assert.deepEqual([list.fetches(), summary.fetches(), schema.fetches()], [3, 0, 1]);
   });
 
   test("a call that left the workspace leaves it, and refreshes nothing", async () => {
@@ -83,7 +62,7 @@ describe("applyAgentCalls", () => {
     await applyAgentCalls(queryClient, ran(["records", "update"], ["workspace", "leave"]), () => {
       left += 1;
     });
-    assert.deepEqual([left, list()], [1, 0]);
+    assert.deepEqual([left, list.fetches()], [1, 0]);
   });
 
   test("a failed call stays in the workspace, whatever it would have done, and refreshes what it declares", async () => {
@@ -102,6 +81,6 @@ describe("applyAgentCalls", () => {
       ],
       stay,
     );
-    assert.equal(summary(), 1);
+    assert.equal(summary.fetches(), 1);
   });
 });
