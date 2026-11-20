@@ -135,14 +135,14 @@ const textSchema = z.string().max(TEXT_MAX);
 const longTextSchema = z.string().max(LONG_TEXT_MAX);
 const referenceSchema = z.union([z.string().trim().min(1).max(1000), z.number()]);
 
-/** Every member optional: what a type leaves out takes the record service's default. */
+/** A type's rules; what it leaves out of the optional ones takes the record service's default. */
 export interface FieldTypeServerBinding {
   /** A written "" is a value (text types), not a clear. */
   blankIsValue?: true;
   /** Normalizes the parsed attribute.config (defaults, refusals); default: the type takes none. */
   config?: z.ZodType<AttributeConfig>;
-  /** Validates one written non-null value from the field's config; its output is stored. Default: any JSON. */
-  value?: (config: AttributeConfig) => z.ZodType<JsonValue>;
+  /** Validates one written non-null value from the field's config; its output is stored. */
+  value: (config: AttributeConfig) => z.ZodType<JsonValue>;
 }
 
 /** The rules the record service checks; the record editor checks a draft by the same ones. */

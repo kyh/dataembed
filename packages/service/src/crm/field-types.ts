@@ -6,7 +6,6 @@ import { FIELD_TYPES, SERVER_BINDINGS } from "@repo/bundled-plugins/field-types"
 import type { AttributeConfig, FilterVariant } from "@repo/contract/crm/attribute-schema";
 import { attributeConfigSchema, CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { valueRefusalText } from "@repo/contract/crm/value-text";
 import type { z } from "zod";
 
@@ -31,8 +30,6 @@ export interface RegisteredFieldType {
 
 const noConfig = attributeConfigSchema.transform(() => ({}));
 
-const anyValue = () => jsonValueSchema;
-
 const FIELD_TYPE_OF = new Map<string, RegisteredFieldType>(
   CORE_ATTRIBUTE_TYPES.map((type) => {
     const declaration: FieldTypeDeclaration = FIELD_TYPES[type];
@@ -49,7 +46,7 @@ const FIELD_TYPE_OF = new Map<string, RegisteredFieldType>(
         offered: declaration.offered ?? true,
         sortable: declaration.sortable ?? true,
         type,
-        value: binding.value ?? anyValue,
+        value: binding.value,
       },
     ];
   }),

@@ -11,9 +11,7 @@ const bindingOf: (type: AttributeType) => FieldTypeServerBinding = (type: Attrib
   SERVER_BINDINGS[type];
 
 const parse = (type: AttributeType, value: JsonValue, config: AttributeConfig = {}) => {
-  const schema = bindingOf(type).value?.(config);
-  assert.ok(schema, `${type} validates its values`);
-  const parsed = schema.safeParse(value);
+  const parsed = bindingOf(type).value(config).safeParse(value);
 
   return parsed.success ? { stored: parsed.data } : { refused: parsed.error.issues[0]?.message };
 };
