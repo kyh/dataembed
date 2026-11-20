@@ -14,22 +14,22 @@ import { utf8Length } from "@repo/contract/text";
 
 export type ImportMode = "check" | "import";
 
-/** `index`: the row's place in the file, so a failure names the file's line, subsets too. */
+/** `index`: the row's place among the file's rows, so a failure names its row, subsets too. */
 export interface ImportRow {
   index: number;
   values: JsonObject;
 }
 
-/** A row's line in the file, whose first line is the header. */
-export const lineOf = (index: number) => index + 2;
+/** A row's number in the file, whose header is row 1, as a parse error numbers it. */
+export const rowOf = (index: number) => index + 2;
 
-export interface LineSpan {
+export interface RowSpan {
   from: number;
   to: number;
 }
 
-export const lineSpanText = ({ from, to }: LineSpan) =>
-  from === to ? `Line ${from}` : `Lines ${from}–${to}`;
+export const rowSpanText = ({ from, to }: RowSpan) =>
+  from === to ? `Row ${from}` : `Rows ${from}–${to}`;
 
 interface ImportOptions {
   /** The fields a row finds its record by; the object's key when left out. */
@@ -71,9 +71,9 @@ export type ImportRun =
       written: ImportWritten;
     }
   | {
-      lines: LineSpan;
       phase: "importUnconfirmed";
       rest: ImportRequest<"check"> | null;
+      rows: RowSpan;
       written: ImportWritten;
     };
 
@@ -177,9 +177,9 @@ const foldWrite = (written: ImportWritten, result: Extract<ImportResult, { dryRu
   activityIds: [...written.activityIds, ...result.activityIds],
 });
 
-const linesOf = ([first, ...more]: Batch) => ({
-  from: lineOf(first.index),
-  to: lineOf((more.at(-1) ?? first).index),
+const rowSpanOf = ([first, ...more]: Batch) => ({
+  from: rowOf(first.index),
+  to: rowOf((more.at(-1) ?? first).index),
 });
 
 const nextOf = (request: ImportRequest, checked: Checked) => {
@@ -207,9 +207,9 @@ const failedAt = (cause: unknown, { at, batch, batches, request, written }: Fail
     const rest = restOf(request, batches, at + 1);
 
     return {
-      lines: linesOf(batch),
       phase: "importUnconfirmed",
       rest: rest.rows.length > 0 ? rest : null,
+      rows: rowSpanOf(batch),
       written,
     } satisfies PartialImport;
   }

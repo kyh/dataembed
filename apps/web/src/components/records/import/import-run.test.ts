@@ -13,7 +13,7 @@ import type {
 import { MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
 
 import type { ImportMode, ImportRequest, ImportRow, ImportRun } from "./import-run";
-import { lineOf, rowsSentBy, runImport } from "./import-run";
+import { rowOf, rowsSentBy, runImport } from "./import-run";
 
 const rowsOf = (count: number) =>
   Array.from({ length: count }, (_, index) => ({
@@ -151,7 +151,7 @@ describe("runImport", () => {
     );
   });
 
-  test("a check says it is checking before it calls, and folds its batches by file line", async () => {
+  test("a check says it is checking before it calls, and folds its batches by file row", async () => {
     const rows = rowsOf(MAX_IMPORT_ROWS * 2);
     const server = fakeServer((input) => checked(input, [failure(3)]));
     const answer = server.run(requestOf("check", rows));
@@ -247,7 +247,7 @@ describe("runImport", () => {
     assert.equal(run.phase, "imported");
   });
 
-  test("a refused import batch names the file's line, keeps what it wrote, and the rest", async () => {
+  test("a refused import batch names the file's row, keeps what it wrote, and the rest", async () => {
     const rows = rowsOf(MAX_IMPORT_ROWS * 2 + 3).filter((row) => row.index > 2 || row.index === 0);
 
     const server = fakeServer((input, at) =>
@@ -282,9 +282,9 @@ describe("runImport", () => {
     );
 
     assert.ok(run.phase === "importUnconfirmed");
-    assert.deepEqual(run.lines, {
-      from: lineOf(MAX_IMPORT_ROWS),
-      to: lineOf(MAX_IMPORT_ROWS * 2 - 1),
+    assert.deepEqual(run.rows, {
+      from: rowOf(MAX_IMPORT_ROWS),
+      to: rowOf(MAX_IMPORT_ROWS * 2 - 1),
     });
     assert.deepEqual(run.rest, requestOf("check", rows.slice(MAX_IMPORT_ROWS * 2)));
     assert.deepEqual(
@@ -298,7 +298,7 @@ describe("runImport", () => {
     const request = requestOf("import", rowsOf(2));
     const run = await fakeServer(() => lostCommit()).run(request);
     assert.ok(run.phase === "importUnconfirmed");
-    assert.deepEqual(run.lines, { from: 2, to: 3 });
+    assert.deepEqual(run.rows, { from: 2, to: 3 });
     assert.equal(run.rest, null);
     assert.deepEqual(rowsSentBy(request, run), [0, 1]);
   });

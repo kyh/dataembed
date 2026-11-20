@@ -31,7 +31,7 @@ import { useUndo } from "@/components/activity/use-undo";
 import type { CsvFile } from "./csv-file-input";
 import { CsvFileInput } from "./csv-file-input";
 import type { ImportMode, ImportRequest, ImportRun, SettledImportRun } from "./import-run";
-import { lineOf, lineSpanText, rowsSentBy } from "./import-run";
+import { rowOf, rowSpanText, rowsSentBy } from "./import-run";
 import type { ColumnMapping } from "./map-columns";
 import { autoMapColumns, importTargets, rowsOf } from "./map-columns";
 import { useImportRun } from "./use-import-run";
@@ -103,7 +103,7 @@ const Failures = ({ failures, total }: { failures: readonly ImportFailure[]; tot
       {failures.map((failure) => (
         <li key={failure.index} className="flex gap-2 border-b px-3 py-1.5 last:border-b-0">
           <span className="shrink-0 text-muted-foreground tabular-nums">
-            Line {lineOf(failure.index)}
+            Row {rowOf(failure.index)}
           </span>
           <span className="min-w-0">{failure.message}</span>
         </li>
@@ -238,7 +238,7 @@ const RunStatus = ({ object, run, sent }: { object: CrmObject; run: ImportRun; s
 
       return (
         <FieldError>
-          {run.index === null ? "" : `Line ${lineOf(run.index)}: `}
+          {run.index === null ? "" : `Row ${rowOf(run.index)}: `}
           {run.message}{" "}
           {wrote
             ? `Before it stopped, ${summaryOf(object, run.written, "import").toLowerCase()}`
@@ -250,7 +250,7 @@ const RunStatus = ({ object, run, sent }: { object: CrmObject; run: ImportRun; s
     case "importUnconfirmed": {
       return (
         <FieldError>
-          {lineSpanText(run.lines)} may have been saved: the database didn&apos;t confirm them. Look
+          {rowSpanText(run.rows)} may have been saved: the database didn&apos;t confirm them. Look
           in the table before importing them again.{" "}
           {anyLanded(run.written)
             ? `Before them, ${summaryOf(object, run.written, "import").toLowerCase()}`
