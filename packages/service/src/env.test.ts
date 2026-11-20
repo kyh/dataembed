@@ -21,6 +21,11 @@ const exampleKeys = (text: string) =>
     return key === undefined ? [] : [key];
   });
 
+const clientIpHeader = (value: string) =>
+  parseEnv({ AUTH_CLIENT_IP_HEADER: value }).AUTH_CLIENT_IP_HEADER;
+
+const parseAuthUrl = (value: string) => parseEnv({ BETTER_AUTH_URL: value }).BETTER_AUTH_URL;
+
 describe("env", () => {
   test("OPERATOR_EMAILS: a lower-cased set, empty when unset, anything not an email refused", () => {
     const operators = parseEnv({ OPERATOR_EMAILS: " Ada@Example.com, bo@example.com ,," });
@@ -37,9 +42,23 @@ describe("env", () => {
     assert.equal(parseEnv({ CRON_SECRET: "s3cret" }).CRON_SECRET, "s3cret");
   });
 
-  test("BETTER_AUTH_URL is an origin", () => {
-    const { BETTER_AUTH_URL } = parseEnv({ BETTER_AUTH_URL: "https://app.example.com/api/" });
-    assert.equal(BETTER_AUTH_URL, "https://app.example.com");
+  test("AUTH_CLIENT_IP_HEADER: blank is unset, a name is lowercased, anything else is refused", () => {
+    assert.equal(clientIpHeader(""), undefined);
+    assert.equal(clientIpHeader("   "), undefined);
+    assert.equal(parseEnv({}).AUTH_CLIENT_IP_HEADER, undefined);
+    assert.equal(clientIpHeader("X-Real-IP"), "x-real-ip");
+    assert.equal(clientIpHeader(" cf-connecting-ip "), "cf-connecting-ip");
+    assert.throws(() => clientIpHeader("a b"), /one header name/u);
+  });
+
+  test("BETTER_AUTH_URL: blank is unset, a URL is its origin, anything else is refused", () => {
+    assert.equal(parseEnv({}).BETTER_AUTH_URL, undefined);
+    assert.equal(parseAuthUrl(""), undefined);
+    assert.equal(parseAuthUrl("  "), undefined);
+    assert.equal(parseAuthUrl("http://localhost:3300/"), "http://localhost:3300");
+    assert.equal(parseAuthUrl(" https://CRM.example.com:443/api/auth "), "https://crm.example.com");
+    assert.throws(() => parseAuthUrl("ftp://crm.example.com"), /Invalid URL/u);
+    assert.throws(() => parseAuthUrl("crm.example.com"), /Invalid URL/u);
   });
 
   test("turbo.json's globalEnv and .env.example name every key env.ts reads, and nothing else", () => {

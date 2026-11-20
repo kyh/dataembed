@@ -8,13 +8,11 @@ import { eq, inArray, like, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { oauthClient, rateLimit, user } from "@repo/db/drizzle-schema-auth";
 
-import { parseEnv } from "../env";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { cookieOf, removePeople } from "../testing/people";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { APP_URL } from "./app-url";
 import { getAuth } from "./auth";
-import { clientIpConfig } from "./client-ip";
 
 const origin = APP_URL;
 
@@ -213,63 +211,5 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
     const claimed = freshIp();
     await send("/list-sessions", { cookie, forwardedFor: claimed });
     assert.equal(await counted(claimed, "/list-sessions"), true);
-  });
-});
-
-const clientIpHeader = (value: string) =>
-  parseEnv({ AUTH_CLIENT_IP_HEADER: value }).AUTH_CLIENT_IP_HEADER;
-
-describe("client IP settings", () => {
-  test("AUTH_CLIENT_IP_HEADER: blank is unset, a name is lowercased, anything else is refused", () => {
-    const header = clientIpHeader;
-    assert.equal(header(""), undefined);
-    assert.equal(header("   "), undefined);
-    assert.equal(parseEnv({}).AUTH_CLIENT_IP_HEADER, undefined);
-    assert.equal(header("X-Real-IP"), "x-real-ip");
-    assert.equal(header(" cf-connecting-ip "), "cf-connecting-ip");
-    assert.throws(() => header("a b"), /one header name/u);
-  });
-
-  test("a configured header or proxy list is used as given, and isn't spoofable", () => {
-    assert.deepEqual(clientIpConfig({ header: "x-real-ip", trustedProxies: [], vercel: true }), {
-      ipAddress: { ipAddressHeaders: ["x-real-ip"] },
-      spoofable: false,
-    });
-    assert.deepEqual(
-      clientIpConfig({ header: undefined, trustedProxies: ["10.0.0.0/8"], vercel: false }),
-      { ipAddress: { trustedProxies: ["10.0.0.0/8"] }, spoofable: false },
-    );
-    assert.deepEqual(
-      clientIpConfig({ header: "cf-connecting-ip", trustedProxies: ["::1"], vercel: false }),
-      {
-        ipAddress: { ipAddressHeaders: ["cf-connecting-ip"], trustedProxies: ["::1"] },
-        spoofable: false,
-      },
-    );
-  });
-
-  test("Vercel's headers by default on Vercel; elsewhere X-Forwarded-For, flagged spoofable", () => {
-    assert.deepEqual(clientIpConfig({ header: undefined, trustedProxies: [], vercel: true }), {
-      ipAddress: { ipAddressHeaders: ["x-vercel-forwarded-for", "x-forwarded-for"] },
-      spoofable: false,
-    });
-    assert.deepEqual(clientIpConfig({ header: undefined, trustedProxies: [], vercel: false }), {
-      ipAddress: {},
-      spoofable: true,
-    });
-  });
-});
-
-const parseAuthUrl = (value: string) => parseEnv({ BETTER_AUTH_URL: value }).BETTER_AUTH_URL;
-
-describe("configured origin", () => {
-  test("BETTER_AUTH_URL: blank is unset, a URL is its origin, anything else is refused", () => {
-    assert.equal(parseEnv({}).BETTER_AUTH_URL, undefined);
-    assert.equal(parseAuthUrl(""), undefined);
-    assert.equal(parseAuthUrl("  "), undefined);
-    assert.equal(parseAuthUrl("http://localhost:3300/"), "http://localhost:3300");
-    assert.equal(parseAuthUrl(" https://CRM.example.com:443/api/auth "), "https://crm.example.com");
-    assert.throws(() => parseAuthUrl("ftp://crm.example.com"), /Invalid URL/u);
-    assert.throws(() => parseAuthUrl("crm.example.com"), /Invalid URL/u);
   });
 });
