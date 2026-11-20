@@ -148,7 +148,8 @@ const getViewColumnIds = <TData extends RowData>(
 /**
  * Creates a data grid: a TanStack table with the grid features plus the focus, keyboard and
  * pointer behavior. Spread the result into `<DataGrid {...grid} />`. Pass a saved `view` (with
- * `onViewChange`) for the layout it persists, and `manualSorting` when the server sorts.
+ * `onViewChange`) for the layout it persists. The grid never sorts locally: the caller's query
+ * applies the view's sorts.
  */
 export const useDataGrid = <TData extends RowData>({
   columns,

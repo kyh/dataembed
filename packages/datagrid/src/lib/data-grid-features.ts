@@ -10,16 +10,11 @@ import {
   columnResizingFeature,
   columnSizingFeature,
   columnVisibilityFeature,
-  createSortedRowModel,
   makeStateUpdater,
   metaHelper,
   rowSelectionFeature,
   rowSortingFeature,
   setStateSlice,
-  sortFn_alphanumeric,
-  sortFn_basic,
-  sortFn_datetime,
-  sortFn_text,
   tableFeatures,
 } from "@tanstack/react-table";
 import type {
@@ -1838,13 +1833,6 @@ export const dataGridFeatures = tableFeatures({
   dataGridSelectionFeature,
   rowSelectionFeature,
   rowSortingFeature,
-  sortFns: {
-    alphanumeric: sortFn_alphanumeric,
-    basic: sortFn_basic,
-    datetime: sortFn_datetime,
-    text: sortFn_text,
-  },
-  sortedRowModel: createSortedRowModel(),
 });
 
 export type DataGridFeatures = typeof dataGridFeatures;

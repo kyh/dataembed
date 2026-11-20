@@ -136,7 +136,6 @@ export const TableView = ({
     columns,
     data: list.rows,
     getRowId: (row) => row.id,
-    manualSorting: true,
     maxRowsAdd: MAX_PASTE_ROWS,
     onCellsUpdate: (cells) => {
       const { unreadable, updates } = groupCellUpdates(cells, attributesById);

@@ -127,8 +127,6 @@ export const RecordsGrid = ({ savedView }: { savedView: GridView }) => {
     columns,
     data: rows,
     getRowId: (row) => row.id,
-    // The server sorts; header-menu sorts flow into the view's sorts.
-    manualSorting: true,
     // Persist edits (edit, paste, fill, clear, cut). Update the cache
     // optimistically so the grid shows the new value right away.
     onCellsUpdate: (updates: CellUpdate[]) => updateCells(updates),
@@ -223,9 +221,9 @@ view schema keeps. Without `view` the grid keeps its layout, sorts and row heigh
   Ctrl/Cmd+Y call `onRedo`, on an editable grid, and do nothing without them. Undo is the
   caller's, so it can refuse a value changed since (the app's goes through `activity.undo`); a
   grid that replayed old values would overwrite it.
-- **Server mode.** Pass `manualSorting: true` so the grid never sorts locally; filtering and
-  search always happen outside the grid (it has no filter or search feature, and Ctrl/Cmd+F is
-  the browser's).
+- **Server mode.** The grid never sorts, filters or searches locally: a header-menu sort writes
+  the view's sorts (or the `sorting` state) for the caller's query to apply, and the grid has no
+  filter or search feature (Ctrl/Cmd+F is the browser's).
 - **Load status.** `status` (`lib/data-grid-rows-status`) is the grid's and the row count's one
   load input: `loading` (skeleton rows), `failed` (why, with Try again only for a retryable
   failure), `replacing` (the previous query's rows, dimmed, never paged) or `ready` with `more`:
