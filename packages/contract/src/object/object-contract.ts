@@ -24,9 +24,7 @@ import {
 /** Record pages' layouts follow an object's fields too: `when`, and the fields options name. */
 export const SCHEMA_READS = [
   "objects",
-  "records.list",
-  "records.get",
-  "records.related",
+  "records",
   "layouts",
 ] as const satisfies readonly ReadTarget[];
 
@@ -170,7 +168,7 @@ export const attributeContract = {
     .meta(
       openapi({
         description:
-          "Renames, describes, hides (isHidden) or reconfigures a field. config is merged into the stored config: give only what changes ({ plugin: { prompt } } keeps an AI field's other settings; a list such as options replaces the whole list).",
+          "Renames, describes, hides (isHidden) or reconfigures a field. config is merged into the stored config: give only what changes ({ ai: { prompt } } keeps an AI field's other settings; a list such as options replaces the whole list).",
         summary: "Update a field",
       }),
       access({

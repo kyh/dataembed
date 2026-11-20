@@ -53,6 +53,14 @@ const WRITE_ACCESS_CHANGES = [
   "schema.change",
 ];
 
+const SCHEMA_WRITES = [
+  "objects.update",
+  "objects.setKey",
+  "attributes.update",
+  "schema.change",
+  "dataSources.sync",
+];
+
 const refetches = (targets: readonly string[], read: string) => {
   const [namespace] = read.split(".");
 
@@ -189,6 +197,21 @@ describe("access", () => {
       const targets = invalidationsOf(path.split("."));
       assert.ok(targets.length > 0, `${path} is gone: update the list`);
       assert.ok(refetches(targets, "plugins.listActions"), path);
+    }
+  });
+
+  test("what changes how an object's records read refetches every records read", () => {
+    const recordReads = declared.filter(
+      ({ access, path }) => access.kind === "read" && path.startsWith("records."),
+    );
+
+    for (const path of SCHEMA_WRITES) {
+      const targets = invalidationsOf(path.split("."));
+      assert.ok(targets.length > 0, `${path} is gone: update the list`);
+
+      for (const read of recordReads) {
+        assert.ok(refetches(targets, read.path), `${path} misses ${read.path}`);
+      }
     }
   });
 
