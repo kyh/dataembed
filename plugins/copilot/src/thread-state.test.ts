@@ -121,13 +121,13 @@ const sendFailed = (key: string) =>
 const phaseOf = (actions: readonly ThreadAction[]) => threadPhase(fold(actions));
 
 const isStreaming = (state: ThreadState) =>
-  state.items.some((item) => item.kind === "message" && item.streaming !== null);
+  state.items.some((item) => item.kind === "message" && item.streaming);
 
 describe("a thread as the panel shows it", () => {
   test("deltas build the agent's message; the message replaces them", () => {
     const streaming = fold([start, delta("Ber"), delta("lin"), delta("!")]);
     assert.deepEqual(streaming.items, [
-      { id: "m1", kind: "message", role: "agent", streaming: "Berlin!", text: "Berlin!" },
+      { id: "m1", kind: "message", role: "agent", streaming: true, text: "Berlin!" },
     ]);
 
     const final = fold([
@@ -139,7 +139,7 @@ describe("a thread as the panel shows it", () => {
     ]);
 
     assert.deepEqual(final.items, [
-      { id: "m1", kind: "message", role: "agent", streaming: null, text: "Berlin." },
+      { id: "m1", kind: "message", role: "agent", streaming: false, text: "Berlin." },
     ]);
   });
 
@@ -193,7 +193,7 @@ describe("a thread as the panel shows it", () => {
       id: "m1",
       kind: "message",
       role: "agent",
-      streaming: null,
+      streaming: false,
       text: "",
     });
   });
@@ -212,7 +212,7 @@ describe("a thread as the panel shows it", () => {
 
     assert.deepEqual(threadPhase(resumed), { kind: "working", showing: "thinking" });
     assert.deepEqual(resumed.items, [
-      { id: "m1", kind: "message", role: "agent", streaming: null, text: "" },
+      { id: "m1", kind: "message", role: "agent", streaming: false, text: "" },
     ]);
 
     const final = threadReducer(resumed, {
@@ -227,7 +227,7 @@ describe("a thread as the panel shows it", () => {
         id: "m1",
         kind: "message",
         role: "agent",
-        streaming: null,
+        streaming: false,
         text: "Berlin has 3 open deals.",
       },
     ]);
@@ -248,7 +248,7 @@ describe("a thread as the panel shows it", () => {
       assert.deepEqual(threadPhase(midReply), { kind: "working", showing: "thinking" }, when);
       assert.deepEqual(
         threadReducer(midReply, message).items,
-        [{ id: "m1", kind: "message", role: "agent", streaming: null, text: "All of it." }],
+        [{ id: "m1", kind: "message", role: "agent", streaming: false, text: "All of it." }],
         when,
       );
     }
@@ -369,7 +369,7 @@ describe("a thread as the panel shows it", () => {
       id: "m1",
       kind: "message",
       role: "agent",
-      streaming: "Hello",
+      streaming: true,
       text: "Hello",
     });
   });

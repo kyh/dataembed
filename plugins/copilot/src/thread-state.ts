@@ -27,8 +27,8 @@ export type ThreadItem =
       id: string;
       kind: "message";
       role: "agent" | "person";
-      /** The agent's message as it is written; the message replaces it. */
-      streaming: string | null;
+      /** The agent's message is still being written; the message replaces it. */
+      streaming: boolean;
       text: string;
     }
   | { call: ToolCall; id: string; kind: "tool" };
@@ -179,7 +179,7 @@ const withStart: (state: ThreadState, messageId: string) => ThreadState = (
     id: messageId,
     kind: "message",
     role: "agent",
-    streaming: "",
+    streaming: true,
     text: "",
   };
 
@@ -195,15 +195,16 @@ const withDelta: (
 ) => {
   const current = state.items.find((item) => item.id === messageId);
 
-  if (current?.kind !== "message" || current.streaming === null) {
+  if (current?.kind !== "message" || !current.streaming) {
     return state;
   }
 
-  const streaming = `${current.streaming}${text}`;
-
   return {
     ...state,
-    items: replaced(state.items, messageId, () => ({ ...current, streaming, text: streaming })),
+    items: replaced(state.items, messageId, () => ({
+      ...current,
+      text: `${current.text}${text}`,
+    })),
   };
 };
 
@@ -237,9 +238,7 @@ const stepAfter: (
 
 const settled = (items: readonly ThreadItem[]) =>
   items.map((item) =>
-    item.kind === "message" && item.streaming !== null
-      ? { ...item, streaming: null, text: "" }
-      : item,
+    item.kind === "message" && item.streaming ? { ...item, streaming: false, text: "" } : item,
   );
 
 const afterDrop: (state: ThreadState, stream: Stream) => ThreadState = (
@@ -297,7 +296,7 @@ const withMessage: (
     id: event.id,
     kind: "message",
     role: event.role,
-    streaming: null,
+    streaming: false,
     text: event.text,
   };
 
@@ -507,7 +506,7 @@ export const hasText = (item: Extract<ThreadItem, { kind: "message" }>) =>
 const showingWhileWorking = ({ items, stream }: ThreadState) => {
   const last = items.at(-1);
 
-  if (last?.kind === "message" && last.streaming !== null && hasText(last)) {
+  if (last?.kind === "message" && last.streaming && hasText(last)) {
     return "reply";
   }
 

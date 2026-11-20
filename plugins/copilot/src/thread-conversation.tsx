@@ -61,7 +61,7 @@ const ThreadMessage = ({ item }: { item: MessageItem }) =>
   ) : (
     <Message>
       <MessageContent className="leading-relaxed">
-        <CopilotMarkdown streaming={item.streaming !== null}>{item.text}</CopilotMarkdown>
+        <CopilotMarkdown streaming={item.streaming}>{item.text}</CopilotMarkdown>
       </MessageContent>
     </Message>
   );
