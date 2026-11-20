@@ -49,11 +49,14 @@ export const agentCallOutcomeSchema = z.discriminatedUnion("kind", [
 
 export type AgentCallOutcome = z.infer<typeof agentCallOutcomeSchema>;
 
+const isOutputSlip = (cause: ORPCError<string, unknown>) =>
+  cause.cause instanceof ValidationError && cause.code !== "BAD_REQUEST";
+
 export const outcomeOfError: (
   toolName: string,
   cause: unknown,
 ) => Exclude<AgentCallOutcome, { kind: "ran" }> = (toolName: string, cause: unknown) => {
-  if (cause instanceof ORPCError) {
+  if (cause instanceof ORPCError && !isOutputSlip(cause)) {
     const pending = pendingApprovalData.safeParse(cause.data);
 
     if (cause.code === PENDING_APPROVAL && pending.success) {
