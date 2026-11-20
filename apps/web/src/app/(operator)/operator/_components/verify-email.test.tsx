@@ -1,0 +1,50 @@
+import { buttonNamed, mount, settled, settledUntil } from "@/test/client-render";
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+const EMAIL = "operator@example.com";
+
+test("a resend that fails still shows the link already sent", async (t) => {
+  let sends = 0;
+  t.mock.method(globalThis, "fetch", () => {
+    sends += 1;
+
+    return Promise.resolve(
+      sends === 1
+        ? Response.json({ status: true })
+        : Response.json({ code: "TOO_MANY_REQUESTS", message: "Slow down" }, { status: 429 }),
+    );
+  });
+
+  // WARNING: better-auth's client keeps the fetch it finds on import: import it after mocking fetch.
+  const { VerifyEmail } = await import("./verify-email");
+
+  const client = new QueryClient({
+    defaultOptions: { mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false } },
+  });
+
+  const page = await mount(
+    <QueryClientProvider client={client}>
+      <VerifyEmail email={EMAIL} />
+    </QueryClientProvider>,
+  );
+
+  t.after(async () => {
+    await page.unmount();
+    client.clear();
+  });
+
+  const sentShown = () => page.container.textContent?.includes(`Sent to ${EMAIL}`) === true;
+
+  await settled(() => buttonNamed("Email me a verification link", page.container)?.click());
+  await settledUntil(sentShown);
+
+  await settled(() => buttonNamed("Send another link", page.container)?.click());
+  await settledUntil(() => client.getMutationCache().getAll().at(-1)?.state.status === "error");
+
+  assert.equal(sends, 2);
+  assert.ok(sentShown());
+  assert.equal(buttonNamed("Email me a verification link", page.container), undefined);
+});

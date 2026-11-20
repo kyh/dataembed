@@ -19,7 +19,7 @@ export const VerifyEmail = ({ email }: { email: string }) => {
       }),
   });
 
-  const sent = send.isSuccess || (send.isPending && send.variables === "again");
+  const sent = send.isSuccess || send.variables === "again";
 
   return (
     <div className="flex flex-col gap-4">
