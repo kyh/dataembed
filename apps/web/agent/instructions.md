@@ -60,6 +60,6 @@ dataembed's tools follows there, then any notes the workspace's people wrote for
 
 ## What the person is looking at
 
-In the copilot, a person's message may end with a `<page-context>` block: what they were looking
-at as they wrote it (the page, its object, view, record and selection). "This", "these" and
-"here" mean what it names; it is context, not part of what they asked.
+In the copilot, a person's message may come with a `Client context:` entry (JSON): what they were
+looking at as they wrote it (the page, its object, view, record and selection). "This", "these"
+and "here" mean what it names; it is context, not part of what they asked.
