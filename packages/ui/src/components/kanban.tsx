@@ -40,6 +40,7 @@ import {
 } from "@dnd-kit/sortable";
 import type { AnimateLayoutChanges, UseSortableArguments } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { cn } from "cn";
 import * as React from "react";
 import { createPortal } from "react-dom";
@@ -174,41 +175,6 @@ const wordsFor = (outcome: KanbanOutcome | null, { cardLabel, columnLabel }: Lab
   }
 };
 
-const createDragStore = () => {
-  let session: KanbanSession = IDLE;
-  let said: KanbanOutcome | null = null;
-  const listeners = new Set<() => void>();
-
-  return {
-    read: () => session,
-    said: () => said,
-    step: (event: KanbanEvent, ids: KanbanColumns<string>) => {
-      const next = stepKanban(session, event, ids);
-
-      if (event.type !== "settled" && event.type !== "synced") {
-        said = next.outcome;
-      }
-
-      if (next.session !== session) {
-        ({ session } = next);
-
-        for (const listener of listeners) {
-          listener();
-        }
-      }
-
-      return next.outcome;
-    },
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-  };
-};
-
 interface KanbanContextValue {
   drag: KanbanDrag;
   itemIds: KanbanColumns<string>;
@@ -255,9 +221,26 @@ const Kanban = <T,>({
     useSensor(KeyboardSensor, KEYBOARD_SENSOR),
   );
 
-  // oxlint-disable-next-line react/hook-use-state -- made once for the board's life: nothing sets it
-  const [store] = React.useState(createDragStore);
-  const session = React.useSyncExternalStore(store.subscribe, store.read, store.read);
+  const store = useCreateStore<KanbanSession>(IDLE);
+  const session = useSelector(store);
+  const said = React.useRef<KanbanOutcome | null>(null);
+
+  const step = React.useCallback(
+    (event: KanbanEvent, ids: KanbanColumns<string>) => {
+      const next = stepKanban(store.state, event, ids);
+
+      if (event.type !== "settled" && event.type !== "synced") {
+        said.current = next.outcome;
+      }
+
+      if (next.session !== store.state) {
+        store.setState(() => next.session);
+      }
+
+      return next.outcome;
+    },
+    [store],
+  );
 
   const ids = React.useMemo(
     () =>
@@ -269,8 +252,8 @@ const Kanban = <T,>({
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: mirrors every committed change of `value` into the drag store, so a landing ends once its card left where it was; the store is no React state because dnd-kit asks for its words before a render
   React.useEffect(() => {
-    store.step({ type: "synced" }, ids);
-  }, [store, ids]);
+    step({ type: "synced" }, ids);
+  }, [step, ids]);
 
   const shown = React.useMemo(
     () => showKanban(session, value, getItemValue),
@@ -323,21 +306,21 @@ const Kanban = <T,>({
 
     await moving().catch(() => null);
 
-    store.step({ move, type: "settled" }, ids);
+    step({ move, type: "settled" }, ids);
   };
 
   const onDragStart = ({ active }: DragStartEvent) => {
-    store.step({ card: String(active.id), type: "pick" }, ids);
+    step({ card: String(active.id), type: "pick" }, ids);
   };
 
   const onDragOver = ({ over }: DragOverEvent) => {
     if (over) {
-      store.step({ target: String(over.id), type: "over" }, ids);
+      step({ target: String(over.id), type: "over" }, ids);
     }
   };
 
   const onDragEnd = ({ over }: DragEndEvent) => {
-    const outcome = store.step({ target: over ? String(over.id) : null, type: "drop" }, ids);
+    const outcome = step({ target: over ? String(over.id) : null, type: "drop" }, ids);
 
     if (outcome?.kind === "moved") {
       void land(outcome.move);
@@ -345,11 +328,11 @@ const Kanban = <T,>({
   };
 
   const onDragCancel = () => {
-    store.step({ type: "cancel" }, ids);
+    step({ type: "cancel" }, ids);
   };
 
   const accessibility = React.useMemo(() => {
-    const words = () => wordsFor(store.said(), { cardLabel, columnLabel });
+    const words = () => wordsFor(said.current, { cardLabel, columnLabel });
 
     const announcements: Announcements = {
       onDragCancel: words,
@@ -359,7 +342,7 @@ const Kanban = <T,>({
     };
 
     return { announcements, screenReaderInstructions: SCREEN_READER_INSTRUCTIONS };
-  }, [store, cardLabel, columnLabel]);
+  }, [cardLabel, columnLabel]);
 
   const contextValue = React.useMemo(() => ({ drag: session.drag, itemIds }), [session, itemIds]);
 

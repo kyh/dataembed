@@ -963,6 +963,9 @@ importers:
       '@tanstack/react-hotkeys':
         specifier: 'catalog:'
         version: 0.17.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-store':
+        specifier: 'catalog:'
+        version: 0.11.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
