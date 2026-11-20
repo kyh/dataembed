@@ -4,6 +4,7 @@ import { attributeConfigPatchSchema, attributeSchema } from "../crm/attribute-sc
 import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
 import { objectIconSchema } from "../icon";
 import { viewSchema } from "../crm/view-schema";
+import { formatCount } from "../text";
 
 export const objectCapabilitySchema = z.enum(["insert", "update", "delete"]);
 
@@ -121,7 +122,7 @@ export const isListed = (object: Pick<CrmObject, "isHidden" | "missing">) =>
 export type RecordNouns = Pick<CrmObject, "labelPlural" | "labelSingular">;
 
 export const recordCount = (object: RecordNouns, count: number) =>
-  `${count} ${(count === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}`;
+  `${formatCount(count)} ${(count === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}`;
 
 /** A record write's toast, from the grid or a record's page: "Deal updated", "3 deals deleted". */
 export const recordsChanged = (object: RecordNouns, count: number, verb: "deleted" | "updated") =>

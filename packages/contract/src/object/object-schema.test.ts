@@ -15,6 +15,7 @@ describe("recordCount", () => {
   test("counts records in the object's own words", () => {
     assert.equal(recordCount(companies, 1), "1 company");
     assert.equal(recordCount(companies, 3), "3 companies");
+    assert.equal(recordCount(companies, 1200), "1,200 companies");
   });
 
   test("words a write the same for one record or several", () => {
