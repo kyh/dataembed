@@ -627,6 +627,20 @@ describe("date-time cells", () => {
       value: "2026-03-10",
     });
   });
+
+  it("skips a plain number or a date with no day rather than inventing one", () => {
+    for (const text of ["1", "42", "3.5", "-7", " 12 ", "2024", "2024-05"]) {
+      assert.equal(parsePastedCellValue(text, { variant: "date" }), null, text);
+      assert.equal(parsePastedCellValue(text, TIMESTAMP), null, text);
+    }
+
+    assert.deepEqual(parsePastedCellValue("5/5/2024", { variant: "date" }), {
+      value: "2024-05-05",
+    });
+    assert.deepEqual(parsePastedCellValue("May 5 2024", { variant: "date" }), {
+      value: "2024-05-05",
+    });
+  });
 });
 
 describe("getTimestampDraft", () => {

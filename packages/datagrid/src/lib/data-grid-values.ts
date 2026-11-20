@@ -15,6 +15,7 @@ import {
 import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-grid-types";
 
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/u;
+const DAYLESS_DATE_PATTERN = /^(?:[+-]?\d+(?:[.,]\d+)?|\d{4}-\d{2})$/u;
 const TIME_OF_DAY_PATTERN = /^(?<hours>\d{2}):(?<minutes>\d{2})(?::\d{2}(?:\.\d+)?)?$/u;
 const NEEDS_QUOTES_PATTERN = /^"|[\t\n\r]/u;
 const QUOTE_LED_FIELD_PATTERN = /(?<=^|[\t\n])"(?:(?<quoted>(?:[^"]|"")*"(?=[\t\n]|$))|[^\t\n]*)/gu;
@@ -566,6 +567,10 @@ const parsePastedBoolean = (text: string) => {
 const parsePastedDate = (text: string, withTime: boolean | undefined) => {
   if (text === "") {
     return { value: null };
+  }
+
+  if (DAYLESS_DATE_PATTERN.test(text.trim())) {
+    return null;
   }
 
   const date = parseLocalDate(text) ?? new Date(text);
