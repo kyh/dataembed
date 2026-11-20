@@ -52,8 +52,9 @@ the owner: say so before you do.
 - **Invalidation is declared on the contract**: the MutationCache and the copilot apply the same
   `invalidates`, so no mutation hand-picks what to refetch.
 - **Tenancy by composite foreign keys**: `(organization_id, id)` between workspace tables, and no
-  organization id from input, so a row can't point across workspaces. The four `set null` links
-  are single-column (overview.md, Our database) and are written only from resolved rows.
+  organization id from input, so a row can't point across workspaces. The `set null` links
+  between workspace tables are single-column (overview.md, Our database) and are written only
+  from resolved rows.
 - **Production's schema takes only additions without the owner** (`pnpm db:push-remote`,
   `packages/db/scripts/push-plan.ts`): drizzle-kit pushes one statement at a time in no
   transaction, and nothing undoes a drop, a rename or a changed column, so those wait for the
