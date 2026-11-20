@@ -224,7 +224,7 @@ export const nextCursorOf = (compiled: CompiledList, rows: readonly TextRow[]) =
 
   return encodeCursor(
     {
-      key: keyAliases.map((alias) => textOf(last, alias) ?? ""),
+      key: keyAliases.map((alias) => textOf(last, alias)),
       kind: "keyset",
       sorts: sortAliases.map((alias) => textOf(last, alias)),
     },

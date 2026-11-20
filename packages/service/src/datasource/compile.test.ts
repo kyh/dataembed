@@ -634,6 +634,27 @@ describe("keyset paging", () => {
     );
   });
 
+  test("a NULL key part pages like an ascending sort, after which nothing orders", () => {
+    const first = compileList(listQuery({ limit: 1, object: notes, select: ["body"] }));
+
+    const cursor = nextCursorOf(first, [
+      { k0: "1", k1: null, v0: "a", v1: "1", v2: null },
+      { k0: "2", k1: "2024-01-02", v0: "b", v1: "2", v2: "2024-01-02" },
+    ]);
+
+    const next = compileList(listQuery({ cursor, limit: 1, object: notes, select: ["body"] }));
+    assert.match(
+      next.text,
+      / WHERE \("deal_id" > \$1::text::int8 OR "deal_id" IS NULL\) ORDER BY/u,
+    );
+
+    const alone = nextCursorOf(compileList(listQuery({ limit: 1 })), [{ k0: null }, { k0: "2" }]);
+    assert.match(
+      compileList(listQuery({ cursor: alone, limit: 1 })).text,
+      / WHERE FALSE ORDER BY/u,
+    );
+  });
+
   test("rejects tampered, foreign or oversized cursors", () => {
     const cursor = cursorAfter(["10", "b"], ["5"]);
     assert.ok(cursor);

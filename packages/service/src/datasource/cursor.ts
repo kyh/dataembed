@@ -11,7 +11,7 @@ const MAX_CURSOR_LENGTH = 8192;
 export const MAX_CURSOR_OFFSET = 100_000;
 
 export type CursorPosition =
-  | { key: string[]; kind: "keyset"; sorts: (string | null)[] }
+  | { key: (string | null)[]; kind: "keyset"; sorts: (string | null)[] }
   | { kind: "offset"; offset: number };
 
 export interface SortTerm extends Comparable {
@@ -21,7 +21,7 @@ export interface SortTerm extends Comparable {
 const cursorSchema = z.union([
   z.object({
     h: z.string(),
-    k: z.array(z.string()),
+    k: z.array(z.string().nullable()),
     s: z.array(z.string().nullable()),
     v: z.literal(1),
   }),
@@ -95,17 +95,16 @@ export const decodeCursor = (
 const bindComparable = (params: ParamList, comparable: Comparable, text: string) =>
   params.bind(text, comparable.cast, comparable.isArray);
 
-export const keysetPredicate = (
-  params: ParamList,
-  sorts: readonly SortTerm[],
-  key: readonly Comparable[],
-  position: Extract<CursorPosition, { kind: "keyset" }>,
-) => {
+interface OrderedValue {
+  sort: SortTerm;
+  text: string | null;
+}
+
+const termsAfter = (params: ParamList, ordered: readonly OrderedValue[]) => {
   const equalities: string[] = [];
   const terms: string[] = [];
 
-  for (const [index, sort] of sorts.entries()) {
-    const text = position.sorts[index] ?? null;
+  for (const { sort, text } of ordered) {
     const value = text === null ? null : bindComparable(params, sort, text);
     let after: string | null = null;
 
@@ -125,10 +124,38 @@ export const keysetPredicate = (
     );
   }
 
-  const keyValues = key.map((part, index) =>
-    bindComparable(params, part, position.key[index] ?? ""),
-  );
+  return { equalities, terms };
+};
 
+const anyOf = (terms: readonly string[]) => {
+  if (terms.length === 0) {
+    return "FALSE";
+  }
+
+  return terms.length === 1 ? terms.join("") : `(${terms.join(" OR ")})`;
+};
+
+/** A key with a NULL part pages as an ascending sort: rows sharing that NULL can't be told apart. */
+export const keysetPredicate = (
+  params: ParamList,
+  sorts: readonly SortTerm[],
+  key: readonly Comparable[],
+  position: Extract<CursorPosition, { kind: "keyset" }>,
+) => {
+  const sorted = sorts.map((sort, index) => ({ sort, text: position.sorts[index] ?? null }));
+  const keyTexts = position.key.flatMap((text) => (text === null ? [] : [text]));
+
+  if (keyTexts.length < key.length) {
+    const keyed = key.map((part, index) => ({
+      sort: { ...part, direction: "asc" as const },
+      text: position.key[index] ?? null,
+    }));
+
+    return anyOf(termsAfter(params, [...sorted, ...keyed]).terms);
+  }
+
+  const { equalities, terms } = termsAfter(params, sorted);
+  const keyValues = key.map((part, index) => bindComparable(params, part, keyTexts[index] ?? ""));
   const keyExpressions = key.map((part) => part.expression);
 
   const keyAfter =
@@ -138,5 +165,5 @@ export const keysetPredicate = (
 
   terms.push(equalities.length === 0 ? keyAfter : `(${[...equalities, keyAfter].join(" AND ")})`);
 
-  return terms.length === 1 ? terms.join("") : `(${terms.join(" OR ")})`;
+  return anyOf(terms);
 };

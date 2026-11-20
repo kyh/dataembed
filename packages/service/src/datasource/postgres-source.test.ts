@@ -710,6 +710,18 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       });
     }
 
+    test("a page ending on a NULL key goes on past it", async () => {
+      const { ids } = await listAll(
+        {
+          object: { ...bindingOf("flags"), primaryKey: ["done"] },
+          sorts: [{ column: "id", direction: "desc" }],
+        },
+        1,
+      );
+
+      assert.deepEqual(ids, ["null", "false", "true"]);
+    });
+
     test("normalizes values", async () => {
       const page = await source.reader.list({
         cursor: null,
