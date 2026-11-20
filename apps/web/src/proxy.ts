@@ -44,7 +44,9 @@ export const proxy = (request: NextRequest) => {
   }
 
   if (isProtectedPath(pathname) && !getSessionCookie(request)) {
-    return NextResponse.redirect(new URL(authPageHref("/auth/login", pathname), request.url));
+    return NextResponse.redirect(
+      new URL(authPageHref("/auth/login", `${pathname}${request.nextUrl.search}`), request.url),
+    );
   }
 
   return negotiated ? applyVary(NextResponse.next()) : NextResponse.next();

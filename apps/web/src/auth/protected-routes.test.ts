@@ -90,4 +90,11 @@ describe("protected routes", () => {
     );
     assert.equal(redirectOf("/workspaces"), "http://localhost/auth/login");
   });
+
+  it("keeps a shared link's query in next, so sign-in lands on the view or tab it names", () => {
+    assert.equal(
+      redirectOf("/acme-k3x9q0/objects/deals?view=v1"),
+      "http://localhost/auth/login?next=%2Facme-k3x9q0%2Fobjects%2Fdeals%3Fview%3Dv1",
+    );
+  });
 });
