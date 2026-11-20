@@ -13,10 +13,9 @@ import {
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { useAppForm } from "@repo/ui/lib/form";
-import { useWorkspaceRole } from "@repo/plugin-sdk/app";
 
 import type { Scope } from "@repo/contract/access";
-import { DEFAULT_KEY_SCOPE, roleCeiling, SCOPE_INFOS, scopeReaches } from "@repo/contract/access";
+import { DEFAULT_KEY_SCOPE, SCOPE_INFOS } from "@repo/contract/access";
 import { createApiKeyInput } from "@repo/contract/ai/ai-schema";
 import { contractRule } from "@/components/forms/contract-rule";
 import { ScopePicker } from "@/components/scopes/scope-picker";
@@ -76,8 +75,6 @@ interface CreateApiKeyDialogProps {
 /** Name a key, pick its scope and expiry; then show its token once. */
 export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyDialogProps) => {
   const workspace = useWorkspaceSlug();
-  const role = useWorkspaceRole();
-  const offered = SCOPE_INFOS.filter((info) => scopeReaches(roleCeiling(role), info.id));
   const create = useMutation(orpc.apiKeys.create.mutationOptions({ meta: { errorToast: false } }));
 
   const form = useAppForm({
@@ -143,7 +140,7 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
               <ScopePicker
                 legend="What it can do"
                 disabled={create.isPending}
-                offered={offered}
+                offered={SCOPE_INFOS}
                 scope={field.state.value}
                 onChange={field.handleChange}
               />
