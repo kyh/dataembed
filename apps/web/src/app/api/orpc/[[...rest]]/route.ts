@@ -1,8 +1,6 @@
 import { rpcRoute } from "@/orpc/rpc-route";
 
-const handleRequest = rpcRoute({ streamMs: 80_000 });
-
-export { handleRequest as GET, handleRequest as POST };
+export const POST = rpcRoute({ streamMs: 80_000 });
 
 /**
  * A record write can run about 35 s at worst (its source transaction at the default statement

@@ -54,10 +54,8 @@ describe("rpc endpoint", () => {
     assert.match(await response.text(), /\/api\/v1/u);
   });
 
-  test("refuses GET, the one method a cookie-bearing navigation can reach", async () => {
-    const response = await route.GET(new NextRequest(url, { method: "GET" }));
-
-    assert.strictEqual(response.status, 404);
+  test("exports no GET handler, the one method a cookie-bearing navigation can reach", () => {
+    assert.ok(!("GET" in route));
   });
 
   test("serves no CORS headers", async () => {
