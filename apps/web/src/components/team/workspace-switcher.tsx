@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { CheckIcon, ChevronsUpDownIcon, PlusIcon } from "lucide-react";
 import {
   DropdownMenu,
@@ -46,7 +46,11 @@ const MenuNote = ({ children }: { children: ReactNode }) => (
 
 const WorkspaceItems = ({ onNavigate }: { onNavigate?: () => void }) => {
   const current = useWorkspaceSlug();
-  const list = useQuery(orpc.workspace.list.queryOptions({ input: {} }));
+
+  const list = useQuery({
+    ...orpc.workspace.list.queryOptions({ input: {} }),
+    refetchOnMount: "always",
+  });
 
   if (list.isPending) {
     return (
@@ -99,19 +103,12 @@ interface WorkspaceSwitcherProps {
 
 /** The list is read again each time the menu opens, so it never offers a stale choice. */
 export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) => {
-  const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
 
   return (
     <>
       <div className="flex h-12 items-center px-1.5">
-        <DropdownMenu
-          onOpenChange={(open) => {
-            if (open) {
-              void queryClient.invalidateQueries({ queryKey: orpc.workspace.list.key() });
-            }
-          }}
-        >
+        <DropdownMenu>
           <DropdownMenuTrigger className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-sidebar-accent">
             <WorkspaceInitial name={name} />
             <span className="min-w-0 flex-1 truncate text-sm font-semibold">{name}</span>
