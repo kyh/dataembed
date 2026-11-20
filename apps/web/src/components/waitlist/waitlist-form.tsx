@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
+import { Button } from "@repo/ui/components/button";
 import { useAppForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
 
@@ -21,15 +22,8 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
 
   const form = useAppForm({
     defaultValues: { email: defaultEmail },
-    onSubmit: async ({ value }) => {
-      const added = await join
-        .mutateAsync(value)
-        .then(() => true)
-        .catch(() => false);
-
-      if (added) {
-        setJoined(value.email.trim());
-      }
+    onSubmit: ({ value }) => {
+      join.mutate(value, { onSuccess: () => setJoined(value.email.trim()) });
     },
     validators: { onSubmit: waitlistEmailInput },
   });
@@ -47,7 +41,10 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
       className={cn("flex items-start gap-2", className)}
       onSubmit={(event) => {
         event.preventDefault();
-        void form.handleSubmit();
+
+        if (!join.isPending) {
+          void form.handleSubmit();
+        }
       }}
     >
       <form.AppField name="email" validators={{ onBlur: waitlistEmailInput.shape.email }}>
@@ -65,9 +62,9 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
           />
         )}
       </form.AppField>
-      <form.AppForm>
-        <form.SubmitButton>Join the waitlist</form.SubmitButton>
-      </form.AppForm>
+      <Button type="submit" loading={join.isPending}>
+        Join the waitlist
+      </Button>
     </form>
   );
 };

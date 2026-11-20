@@ -124,15 +124,8 @@ const LetInForm = () => {
 
   const form = useAppForm({
     defaultValues: { email: "" },
-    onSubmit: async ({ value, formApi }) => {
-      const approved = await approve
-        .mutateAsync(value)
-        .then(() => true)
-        .catch(() => false);
-
-      if (approved) {
-        formApi.reset();
-      }
+    onSubmit: ({ formApi, value }) => {
+      approve.mutate(value, { onSuccess: () => formApi.reset() });
     },
     validators: { onSubmit: waitlistEmailInput },
   });
@@ -142,7 +135,10 @@ const LetInForm = () => {
       className="flex items-start gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        void form.handleSubmit();
+
+        if (!approve.isPending) {
+          void form.handleSubmit();
+        }
       }}
     >
       <form.AppField name="email" validators={{ onBlur: waitlistEmailInput.shape.email }}>
@@ -160,9 +156,9 @@ const LetInForm = () => {
           />
         )}
       </form.AppField>
-      <form.AppForm>
-        <form.SubmitButton>Let in</form.SubmitButton>
-      </form.AppForm>
+      <Button type="submit" loading={approve.isPending}>
+        Let in
+      </Button>
     </form>
   );
 };
