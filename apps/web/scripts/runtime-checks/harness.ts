@@ -14,6 +14,9 @@ const EVENTUALLY_TIMEOUT_MS = 30_000;
 const STAYS_ABSENT_MS = 500;
 const NETWORK_QUIET_MS = 500;
 
+/** The sample's Globex, in `companies`. */
+export const GLOBEX_ID = "10000000-0000-4000-8000-000000000002";
+
 export const DESKTOP = { height: 800, width: 1280 };
 export const PHONE = { height: 844, width: 390 };
 
@@ -244,6 +247,10 @@ export const drag = async (page: Page, from: Locator, to: Locator) => {
   });
   await page.mouse.up();
 };
+
+/** A record page's row for the field labelled `label`. */
+export const fieldRow = (page: Page, label: string) =>
+  page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
 
 export const gridRowId = async (page: Page, row: string) => {
   const name = page.getByRole("gridcell").filter({ hasText: row }).first();

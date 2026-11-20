@@ -18,6 +18,7 @@ import {
   changeSample,
   DESKTOP,
   eventually,
+  fieldRow,
   gone,
   gridRowId,
   open,
@@ -31,9 +32,6 @@ import {
 const CLIPBOARD = ["clipboard-read", "clipboard-write"];
 const EVERY_COLUMN = { height: 800, width: 3200 };
 const LEFT_MS = 400;
-
-const fieldRow = (page: Page, label: string) =>
-  page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
 
 const refusal = (page: Page, label: string, reason: string) =>
   fieldRow(page, label).getByRole("alert").getByText(reason, { exact: true });
@@ -104,8 +102,7 @@ export const fieldEditor: Check = {
     await visit(run, page, `/${slug}/objects/companies`);
     const globex = await gridRowId(page, "Globex");
 
-    const cellOf = (label: string) =>
-      page.locator(`[role="gridcell"][data-row-id="${globex}"][data-column-id="${idOf(label)}"]`);
+    const cellOf = (label: string) => gridCell(page, globex, idOf(label));
 
     const revenue = cellOf("Revenue");
     await revenue.click();

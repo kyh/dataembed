@@ -12,6 +12,7 @@ import type { Check } from "./harness";
 import {
   absent,
   eventually,
+  GLOBEX_ID,
   gone,
   open,
   ownWorkspace,
@@ -21,8 +22,6 @@ import {
   takeExpected,
   toast,
 } from "./harness";
-
-const GLOBEX_ID = "10000000-0000-4000-8000-000000000002";
 
 const homePlugin = (id: string, title: string, body: JsonObject) =>
   ({

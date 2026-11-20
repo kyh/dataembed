@@ -13,14 +13,22 @@ import type { Person } from "../mcp-e2e/people";
 import { api, join } from "../mcp-e2e/people";
 import { openCommandMenu } from "./command-menu";
 import type { Check, Run } from "./harness";
-import { absent, eventually, gone, open, reload, settled, shown, toast, visit } from "./harness";
+import {
+  absent,
+  eventually,
+  fieldRow,
+  gone,
+  open,
+  reload,
+  settled,
+  shown,
+  toast,
+  visit,
+} from "./harness";
 import { homeObjects, sidebarObjects } from "./layouts";
 
 const SOURCE = "Scratch";
 const TLS_REFUSED = "TLS cannot be disabled for data sources in production.";
-
-const detail = (page: Page, label: string) =>
-  page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
 
 const fillConnection = async (dialog: Locator) => {
   const connection = scratchConnection();
@@ -159,8 +167,8 @@ export const dataSources: Check = {
     await page.waitForURL(new RegExp(`${list}/.`, "u"));
     await settled(page);
     await shown(toast(page, `${SOURCE} connected`));
-    await shown(detail(page, "Password").getByText("Set (encrypted)"));
-    await shown(detail(page, "Encryption").getByText("Off", { exact: true }));
+    await shown(fieldRow(page, "Password").getByText("Set (encrypted)"));
+    await shown(fieldRow(page, "Encryption").getByText("Off", { exact: true }));
     const source = new URL(page.url()).pathname;
     run.visited.add(source);
 
@@ -173,7 +181,7 @@ export const dataSources: Check = {
     await shown(member.page.getByText("Only workspace admins can edit"));
 
     for (const label of ["Password", "Encryption", "Host", "User"]) {
-      await absent(detail(member.page, label));
+      await absent(fieldRow(member.page, label));
     }
 
     await absent(member.page.getByRole("button", { exact: true, name: "Edit" }));

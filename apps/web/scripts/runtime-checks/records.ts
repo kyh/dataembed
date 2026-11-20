@@ -8,6 +8,7 @@ import type { Check } from "./harness";
 import {
   absent,
   eventually,
+  GLOBEX_ID,
   gone,
   open,
   ownWorkspace,
@@ -17,7 +18,6 @@ import {
   toast,
 } from "./harness";
 
-const GLOBEX_ID = "10000000-0000-4000-8000-000000000002";
 const NEWCO = "Runtime Imports Inc";
 
 const importWire = z.object({ json: z.object({ match: z.unknown().optional() }) });
