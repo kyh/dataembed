@@ -1344,18 +1344,21 @@ const applyPaste = (table: DataGridTable, target: PasteTarget, text: string) => 
 
   endCut(table);
 
-  if (plan.updates.length > 0) {
-    updateCells(table, [...plan.updates, ...plan.clears]);
+  const clearKeys = new Set(plan.clears.map((clear) => getCellKey(clear.rowId, clear.columnId)));
 
-    if (plan.range) {
-      table.select({ ...plan.range, type: "range" });
-    }
+  const written =
+    plan.updates.length > 0 ? updateCells(table, [...plan.updates, ...plan.clears]) : [];
+
+  if (plan.updates.length > 0 && plan.range) {
+    table.select({ ...plan.range, type: "range" });
   }
 
   return {
     kind: "applied",
     moved: moving !== null,
-    pastedCount: plan.updates.length,
+    pastedCount: written.filter(
+      (update) => !clearKeys.has(getCellKey(update.rowId, update.columnId)),
+    ).length,
     skippedCount: plan.skippedCount,
     unplacedCount: plan.unplacedCount,
   } satisfies Extract<PasteOutcome, { kind: "applied" }>;

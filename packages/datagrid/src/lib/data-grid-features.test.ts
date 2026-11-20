@@ -499,9 +499,10 @@ const pasteInto = async (rowId: string, columnId: string, text: string) => {
 };
 
 describe("paste over a number", () => {
-  it("writes nothing for that number written another way", async () => {
-    const { writes } = await pasteInto("r2", "amount", "1234567890.1234560");
+  it("writes nothing for that number written another way, and says nothing was pasted", async () => {
+    const { notices, writes } = await pasteInto("r2", "amount", "1234567890.1234560");
     assert.deepEqual(writes, []);
+    assert.deepEqual(notices, []);
   });
 
   it("writes a number one digit away, past what a double holds", async () => {
