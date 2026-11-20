@@ -17,7 +17,6 @@ export const MAX_RECORD_IDS = 5000;
 const MAX_LIST_VALUES = 1000;
 const MAX_SEARCH_LENGTH = 1000;
 
-const TIME_ZONE_PATTERN = /^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/u;
 const INT8_TEXT = /^[+-]?\d{1,19}$/u;
 const INT8_MIN = -(2n ** 63n);
 const INT8_MAX = 2n ** 63n - 1n;
@@ -73,7 +72,7 @@ export const createFilterContext = (
 };
 
 export const assertTimeZone = (timeZone: string) => {
-  if (!TIME_ZONE_PATTERN.test(timeZone) || !isKnownTimeZone(timeZone)) {
+  if (!isKnownTimeZone(timeZone)) {
     throw validationError(`Unknown time zone "${timeZone}".`);
   }
 

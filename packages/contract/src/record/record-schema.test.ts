@@ -28,6 +28,12 @@ describe("isKnownTimeZone", () => {
     assert.equal(isKnownTimeZone("UTC"), true);
     assert.equal(isKnownTimeZone("Mars/Olympus_Mons"), false);
     assert.equal(isKnownTimeZone(""), false);
+    assert.equal(isKnownTimeZone("Etc/GMT+5"), true);
+  });
+
+  test("refuses a UTC offset, which Postgres would read as a POSIX zone with its sign flipped", () => {
+    assert.equal(isKnownTimeZone("+05:30"), false);
+    assert.equal(isKnownTimeZone("-08:00"), false);
   });
 
   test("a list's time zone is checked by it", () => {
@@ -37,6 +43,10 @@ describe("isKnownTimeZone", () => {
     );
     assert.equal(
       listRecordsInput.safeParse({ object: "people", timeZone: "Nowhere" }).success,
+      false,
+    );
+    assert.equal(
+      listRecordsInput.safeParse({ object: "people", timeZone: "+05:30" }).success,
       false,
     );
   });

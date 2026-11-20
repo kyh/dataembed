@@ -18,7 +18,13 @@ const attributeIds = z
   .optional()
   .describe("Only these fields (default: all); the label field always comes back");
 
+const TIME_ZONE_PATTERN = /^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/u;
+
 export const isKnownTimeZone = (timeZone: string) => {
+  if (!TIME_ZONE_PATTERN.test(timeZone)) {
+    return false;
+  }
+
   try {
     return new Intl.DateTimeFormat("en-US", { timeZone }).resolvedOptions().timeZone !== "";
   } catch {
