@@ -5,12 +5,14 @@ import { Icon } from "@repo/ui/components/icon";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
-import { formatCount } from "@repo/contract/text";
+import { countLabel, pluralNoun } from "@repo/contract/text";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { Link, useHost, useObjects } from "@repo/plugin-sdk/app";
 
 const objectSubtitle = (object: CrmObject) =>
-  object.approxRows === null ? "Connected database" : `~${formatCount(object.approxRows)} records`;
+  object.approxRows === null
+    ? "Connected database"
+    : `${countLabel({ count: object.approxRows, kind: "estimate" })} ${pluralNoun(object.approxRows, "record")}`;
 
 const NoObjects = ({ href, text }: { href: string; text: string }) => (
   <Link
