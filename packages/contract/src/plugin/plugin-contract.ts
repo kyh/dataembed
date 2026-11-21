@@ -190,7 +190,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Replaces a workspace plugin's whole manifest (plugins_get gives it) for the person only: over everyone's version, theirs shows instead (mine_over_everyone) until plugins_reset. Checked as plugins_create checks it.",
+          "Replaces a workspace plugin's whole manifest (plugins_get's plugin without origin, version, updatedAt and diagnostics) for the person only: over everyone's version, theirs shows instead (mine_over_everyone) until plugins_reset. Checked as plugins_create checks it.",
         summary: "Change a workspace plugin",
       }),
       access({
