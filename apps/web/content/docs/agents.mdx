@@ -25,7 +25,7 @@ Long work runs unattended as a **job** with its own budget: **Fill with AI** fil
 
 ## Approvals
 
-A change that can't be undone (deleting records, fields, plugins or a data source, a schema change, an object's key, a connection, API keys, the team, the workspace's name) doesn't run when an agent calls it, whichever agent and whatever its scope. It's held:
+A change that can't be undone (deleting records, fields, plugins, a data source or the workspace, a schema change, an object's key, a connection, API keys and connected apps, the team, the workspace's name) doesn't run when an agent calls it, whichever agent and whatever its scope. It's held:
 
 - the call fails with `PENDING_APPROVAL` (HTTP 403) and an approval id, summary and expiry;
 - any **owner or admin** answers it in one click, **Allow once**, **Always allow** or **Deny**: in **Settings → AI & agents → Approvals** (the sidebar counts those waiting), or on the copilot's card;
@@ -93,7 +93,7 @@ One tool per operation of the API, named after it (`records_update_many` is `rec
 - `schema_preview` shows the SQL `schema_change` would run.
 - `views_update` and `layouts_update` change things for the person only; `views_save_for_everyone` and `layouts_save_for_everyone` for everyone.
 - `plugins_manifest_schema`, then `plugins_create` / `plugins_update`, build [workspace plugins](./plugins.mdx#build-a-plugin-by-asking); `plugins_run_action` runs a bundled plugin's action, which may start a job.
-- Every write returns the `activityIds` that `activity_undo` takes.
+- Every write that can be undone returns the `activityIds` that `activity_undo` takes.
 
 <AgentTools />
 
