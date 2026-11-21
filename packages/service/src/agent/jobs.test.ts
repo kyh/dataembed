@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
 
 import type { Job } from "@repo/contract/job/job-schema";
-import { eq } from "@repo/db";
+import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity, agentSession } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
@@ -109,6 +109,7 @@ describe("budgets", () => {
 describe("jobs", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let memberId = "";
+  let adminId = "";
   let companies = "";
   let fake: FakeAgentPlatform;
   let runtime: AgentRuntime;
@@ -132,6 +133,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
   before(async () => {
     fixture = await createTestWorkspace("Jo");
     memberId = await addMember(fixture.organizationId, "member", "Mo");
+    adminId = await addMember(fixture.organizationId, "admin", "Al");
     await connectSalesSample(fixture.organizationId);
 
     const object = await db.query.crmObject.findFirst({
@@ -149,7 +151,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
   after(async () => {
     await fixture.remove();
-    await db.delete(user).where(eq(user.id, memberId));
+    await db.delete(user).where(inArray(user.id, [memberId, adminId]));
     await closeTestPools();
   });
 
@@ -219,6 +221,18 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     assert.equal(await offered(testKeyWorkspace(fixture, "read")), false);
     assert.equal(await offered(testKeyWorkspace(fixture, "write")), true);
     assert.equal(await offered(memberWorkspace()), false);
+  });
+
+  test("another person's job is cancelled only with an admin's role and the admin scope", async () => {
+    const job = await started();
+    const admin = { organizationId: fixture.organizationId, userId: adminId };
+    const adminWriteKey = testKeyWorkspace(admin, "write", "admin");
+    const seen = await getJob(adminWriteKey, { job: job.id, waitSeconds: 0 });
+    assert.ok(seen.status === "running" && !seen.canCancel, seen.status);
+    await assert.rejects(cancelJob(runtime, adminWriteKey, job.id), hasCode("FORBIDDEN"));
+
+    const cancelled = await cancelJob(runtime, testKeyWorkspace(admin, "admin", "admin"), job.id);
+    assert.equal(cancelled.status, "cancelled");
   });
 
   test("a job can't start from another job, or with AI off", async () => {

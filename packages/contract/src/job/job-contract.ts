@@ -12,7 +12,7 @@ export const jobContract = {
     .meta(
       openapi({
         description:
-          "Stops a running job: it can't change anything from now on, and is stopping until its next step. What it changed stays (undo it from the activity log). Stopping or ended, it is answered as is. Whoever started it, or an owner or admin.",
+          "Stops a running job: it can't change anything from now on, and is stopping until its next step. What it changed stays (undo it from the activity log). Stopping or ended, it is answered as is. Whoever started it, or an owner or admin with the admin scope.",
         summary: "Cancel a job",
       }),
       access({

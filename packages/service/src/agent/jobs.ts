@@ -1,6 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { roleReaches } from "@repo/contract/access";
 import type { ActivityKind } from "@repo/contract/activity/activity-schema";
 import type { AgentSessionEnding } from "@repo/contract/agent/agent-schema";
 import type { EndedJobStatus, Job } from "@repo/contract/job/job-schema";
@@ -14,7 +13,7 @@ import type { AgentApi, JobRequest } from "@repo/plugin-sdk/server";
 
 import { forbidden, notFound } from "../crm/errors";
 import { requireObjectRow } from "../crm/metadata";
-import { accessRefusal, procedureAccess } from "../workspace/procedure-access";
+import { accessRefusal, adminRefusal, procedureAccess } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { jobBudgetCents } from "./budgets";
 import { launchSession } from "./launch";
@@ -41,11 +40,11 @@ const ENDED_AS: Record<AgentSessionEnding, EndedJobStatus> = {
 
 const CANCEL_ACCESS = procedureAccess("jobs", "cancel");
 
-const mayCancel = (workspace: WorkspaceContext, row: AgentSessionRow) =>
-  workspace.userId === row.userId || roleReaches(workspace.role, "admin");
+const cancelRefusal = (workspace: WorkspaceContext, row: AgentSessionRow) =>
+  workspace.userId === row.userId ? null : adminRefusal(workspace, "cancel another person's job");
 
 const offersCancel = (workspace: WorkspaceContext, row: AgentSessionRow) =>
-  mayCancel(workspace, row) && accessRefusal(workspace, CANCEL_ACCESS) === null;
+  cancelRefusal(workspace, row) === null && accessRefusal(workspace, CANCEL_ACCESS) === null;
 
 const kindOf = (row: AgentSessionRow) => jobKindSchema.parse(row.kind);
 
@@ -197,8 +196,10 @@ export const cancelJob = async (
     return presentJob(workspace, row);
   }
 
-  if (!mayCancel(workspace, row)) {
-    throw forbidden("Only whoever started a job, or an owner or admin, can cancel it.");
+  const refusal = cancelRefusal(workspace, row);
+
+  if (refusal !== null) {
+    throw forbidden(refusal);
   }
 
   const cancelled = await requestCancel(runtime, row);
