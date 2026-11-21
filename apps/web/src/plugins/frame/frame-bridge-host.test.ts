@@ -457,10 +457,15 @@ describe("a frame's bridge", () => {
   test("asks before a write that may overwrite, one question at a time, and writes nothing on a no", async (t) => {
     const sent = fakeServer(t, answering({ record: { id: "7", values: {} } }));
     const answer = Promise.withResolvers<boolean>();
+    const asking = Promise.withResolvers<null>();
 
     const { frame, heard } = await bridged(t, ["records.update"], {
       acting: true,
-      answer: () => answer.promise,
+      answer: () => {
+        asking.resolve(null);
+
+        return answer.promise;
+      },
     });
 
     const update = (id: number) =>
@@ -472,7 +477,7 @@ describe("a frame's bridge", () => {
       });
 
     update(1);
-    await setTimeout(20);
+    await asking.promise;
     update(2);
     assert.deepEqual(await frame.next(), {
       error: {
@@ -548,7 +553,12 @@ describe("a frame's bridge", () => {
 
   test("answers a call that started before the page hid: it ran", async (t) => {
     const server = Promise.withResolvers<Response>();
-    t.mock.method(globalThis, "fetch", () => server.promise);
+    const fetching = Promise.withResolvers<null>();
+    t.mock.method(globalThis, "fetch", () => {
+      fetching.resolve(null);
+
+      return server.promise;
+    });
     const { frame, hide } = await bridged(t, ["records.create"]);
     frame.post({
       id: 0,
@@ -556,7 +566,7 @@ describe("a frame's bridge", () => {
       path: "records.create",
       type: "call",
     });
-    await setTimeout(20);
+    await fetching.promise;
     hide();
     const record = { record: { id: "8", values: {} } };
     server.resolve(Response.json({ json: record }));
@@ -616,11 +626,16 @@ describe("a frame's connection", () => {
 
   test("a document in a new window, as React moves the iframe, connects anew; the old one hears nothing", async (t) => {
     const server = Promise.withResolvers<Response>();
-    t.mock.method(globalThis, "fetch", () => server.promise);
+    const fetching = Promise.withResolvers<null>();
+    t.mock.method(globalThis, "fetch", () => {
+      fetching.resolve(null);
+
+      return server.promise;
+    });
     const { connection, frame, hide, iframe, options } = await bridged(t, ["records.list"]);
     assert.equal(connection.loaded(iframe.window), "first");
     frame.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
-    await setTimeout(20);
+    await fetching.promise;
     hide();
 
     iframe.window = frameWindow(t);

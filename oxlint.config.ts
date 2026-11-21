@@ -78,7 +78,7 @@ export default defineConfig({
       {
         allow: {
           "apps/web/src/components/records/filter-menu.test.tsx": 1,
-          "apps/web/src/plugins/frame/frame-bridge-host.test.ts": 13,
+          "apps/web/src/plugins/frame/frame-bridge-host.test.ts": 10,
           "packages/service/src/datasource/driver-patch.test.ts": 1,
           "packages/service/src/testing/pg-proxy.test.ts": 3,
         },
