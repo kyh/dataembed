@@ -73,7 +73,7 @@ const recordListOf = z.object({
   records: z.array(recordRef.extend({ values: z.record(z.string(), z.unknown()) })),
 });
 
-const searchOf = z.object({ results: z.array(z.object({ id: z.string(), label: z.string() })) });
+const searchOf = z.object({ results: z.array(recordRef) });
 
 const aggregateOf = z.object({
   groups: z.array(z.record(z.string(), z.unknown())),
@@ -675,9 +675,10 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
     ],
   });
   const found = searchOf.parse(await callOk(owner, "records_search", { object, query: "Alpha" }));
-  assert.ok(
-    found.results.some((result) => result.id === alpha.id),
-    `search finds Alpha: ${JSON.stringify(found)}`,
+  assert.equal(
+    found.results.find((result) => result.id === alpha.id)?.url,
+    alpha.url,
+    `search finds Alpha, with its link: ${JSON.stringify(found)}`,
   );
 
   const won = recordListOf.parse(

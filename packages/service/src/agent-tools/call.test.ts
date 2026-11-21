@@ -1145,6 +1145,33 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     assert.equal(listing.parse(await ok(copilot, "objects_list")).syncing, undefined);
   });
 
+  test("records_search finds a record by name, with its absolute link", async () => {
+    const globex = await idOf("companies", "Globex");
+
+    const found = z
+      .object({
+        results: z.array(
+          z.strictObject({
+            id: z.string(),
+            label: z.string(),
+            object: z.string(),
+            url: z.string(),
+          }),
+        ),
+        skipped: z.array(z.string()).optional(),
+      })
+      .parse(await ok(copilot, "records_search", { object: "companies", query: "Globex" }));
+
+    assert.deepEqual(found.results, [
+      {
+        id: globex,
+        label: "Globex",
+        object: "companies",
+        url: `${ORIGIN}/${fixture.slug}/objects/companies/${encodeURIComponent(globex)}`,
+      },
+    ]);
+  });
+
   test("records filter by the record a reference points at", async () => {
     const globex = await idOf("companies", "Globex");
 

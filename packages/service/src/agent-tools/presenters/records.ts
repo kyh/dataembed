@@ -10,9 +10,11 @@ import {
   getRecordInput,
   listRecordsInput,
   recordRefInput,
+  searchRecordsInput,
   updateRecordInput,
   updateRecordsInput,
 } from "@repo/contract/record/record-schema";
+import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { call, ORPCError } from "@orpc/server";
 
 import { resolveAttribute, resolveAttributes } from "../../crm/metadata";
@@ -124,6 +126,21 @@ const presentRelated = async (
       })),
       total: group.total,
       via: group.attribute.slug,
+    })),
+  };
+};
+
+const presentSearch = async (
+  input: CheckedInput<typeof searchRecordsInput>,
+  { context, view }: PresenterCall,
+) => {
+  const found = await call(appRouter.records.search, input, { context });
+
+  return {
+    ...found,
+    results: found.results.map((result) => ({
+      ...result,
+      url: `${view.origin}${recordHref(view.workspace, result.object, result.id)}`,
     })),
   };
 };
@@ -329,6 +346,7 @@ export const recordPresenters = {
     presentRecordList,
   ),
   "records.related": presenter(recordRefInput, presentRelated),
+  "records.search": presenter(searchRecordsInput, presentSearch),
   "records.update": presenter(updateRecordInput, presentUpdated),
   "records.updateMany": presenter(updateRecordsInput, presentUpdatedMany),
 } satisfies Presenters;
