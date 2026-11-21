@@ -18,7 +18,6 @@ import type { SourceRow } from "../postgres/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { NewObjectActivity } from "../activity/activity-log";
 import { recordActivity } from "../activity/activity-log";
-import { automateAfterWrite } from "../automation/automation-runs";
 import { assertCan, capabilitiesOf } from "../crm/capabilities";
 import { liveColumnOf } from "../data-source/drift";
 import type { AttributeRow, ObjectRow } from "../crm/dto";
@@ -414,18 +413,14 @@ export const importRecords = (workspace: WorkspaceContext, input: ImportRecordsI
         ? [{ body: { kind: "records_imported", ...counts }, recordId: null }]
         : [];
 
-    const logged = await recordActivity(workspace, scope.object, [...edits, ...batch]);
-    const activityIds = logged.slice(0, edits.length);
-
-    automateAfterWrite(
-      workspace,
-      scope.object.id,
-      written.inserted.flatMap((row) =>
-        row.id === null
-          ? []
-          : [{ body: { changes: [], kind: "record_created" as const }, recordId: row.id }],
-      ),
+    const inserted = written.inserted.flatMap((row) =>
+      row.id === null
+        ? []
+        : [{ body: { changes: [], kind: "record_created" as const }, recordId: row.id }],
     );
+
+    const logged = await recordActivity(workspace, scope.object, [...edits, ...batch], inserted);
+    const activityIds = logged.slice(0, edits.length);
 
     return { ...counts, activityIds, dryRun: false } satisfies ImportResult;
   });

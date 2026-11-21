@@ -11,6 +11,7 @@ import pTimeout from "p-timeout";
 
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { DbExecutor } from "../crm/db-executor";
+import type { LoggedRecordChange } from "../automation/automation-runs";
 import { automateAfterWrite } from "../automation/automation-runs";
 import { causeOf, objectLogName } from "../crm/write-failures";
 
@@ -127,11 +128,16 @@ const recordChangesOf = (entries: readonly NewObjectActivity[]) =>
       : [{ body: entry.body, recordId: entry.recordId }],
   );
 
-/** Then wakes the automations that watch the object: a write never waits for them. */
+/**
+ * Then wakes the automations that watch the object, with `unlogged` changes too (an import's
+ * inserts, which log as one summary): one hand-off, so one write is one run. A write never waits
+ * for them.
+ */
 export const recordActivity = async (
   workspace: ActingContext,
   object: { id: string; labelPlural: string },
   entries: readonly NewObjectActivity[],
+  unlogged: readonly LoggedRecordChange[] = [],
 ) => {
   const ids = await logBestEffort(
     workspace,
@@ -139,7 +145,7 @@ export const recordActivity = async (
     `a write to ${objectLogName(object)}`,
   );
 
-  automateAfterWrite(workspace, object.id, recordChangesOf(entries));
+  automateAfterWrite(workspace, object.id, [...recordChangesOf(entries), ...unlogged]);
 
   return ids;
 };
