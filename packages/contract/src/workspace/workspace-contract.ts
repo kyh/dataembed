@@ -153,7 +153,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Invitations to the workspace waiting for an answer: open, with its link (whoever opens it joins with its role), or expired, with none (workspace_invite gives that address a new one).",
+          "Invitations to the workspace waiting for an answer: open, with its link (the invited address signs in with it to join with its role), or expired, with none (workspace_invite gives that address a new one).",
         summary: "List pending invitations",
       }),
       access({
