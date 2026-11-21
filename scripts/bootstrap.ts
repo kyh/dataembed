@@ -2,14 +2,10 @@ import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { styleText } from "node:util";
 
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
 const DRY_RUN = process.argv.includes("--dry-run");
-
-const DIM = "\u001B[2m";
-const CYAN = "\u001B[36m";
-const GREEN = "\u001B[32m";
-const RESET = "\u001B[0m";
 
 const exec = (cmd: string) => {
   if (DRY_RUN) {
@@ -64,9 +60,10 @@ const startPostgres = () => {
     exec("pnpm db:start");
   } catch (error) {
     console.log(
-      `\n  ${DIM}✗ Local Supabase didn't start.${RESET} Its native runtime needs macOS 14+ on ` +
-        "Apple silicon or Linux (glibc 2.35+). Elsewhere, run your own Postgres (15+) and set " +
-        "POSTGRES_URL in .env.local, then `pnpm db:push && pnpm db:seed`.",
+      `\n  ${styleText("dim", "✗ Local Supabase didn't start.")} ` +
+        "Its native runtime needs macOS 14+ on Apple silicon or Linux (glibc 2.35+). " +
+        "Elsewhere, run your own Postgres (15+) and set POSTGRES_URL in .env.local, " +
+        "then `pnpm db:push && pnpm db:seed`.",
     );
     throw error;
   }
@@ -87,8 +84,9 @@ const runSeed = () => {
     exec("pnpm db:seed");
   } catch (error) {
     console.log(
-      `\n  ${DIM}✗ Seeding failed.${RESET} If the local database has a leftover or conflicting ` +
-        "schema, run `pnpm db:reset` to rebuild it, then re-run `pnpm bootstrap`.",
+      `\n  ${styleText("dim", "✗ Seeding failed.")} ` +
+        "If the local database has a leftover or conflicting schema, " +
+        "run `pnpm db:reset` to rebuild it, then re-run `pnpm bootstrap`.",
     );
     throw error;
   }
@@ -101,8 +99,8 @@ const installRust = () => {
 
   if (!commandExists("rustup")) {
     console.log(
-      `  ${DIM}○ rustup not found${RESET} (apps/desktop/rust-toolchain.toml pins the toolchain, ` +
-        "and only rustup reads it)",
+      `  ${styleText("dim", "○ rustup not found")} ` +
+        "(apps/desktop/rust-toolchain.toml pins the toolchain, and only rustup reads it)",
     );
     console.log("    Install: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh");
 
@@ -113,8 +111,8 @@ const installRust = () => {
     exec("pnpm -F @repo/desktop exec rustup toolchain install");
   } catch {
     console.log(
-      `  ${DIM}✗ The pinned toolchain didn't install.${RESET} Run \`rustup toolchain install\` ` +
-        "in apps/desktop before `pnpm verify`.",
+      `  ${styleText("dim", "✗ The pinned toolchain didn't install.")} ` +
+        "Run `rustup toolchain install` in apps/desktop before `pnpm verify`.",
     );
 
     return;
@@ -139,7 +137,7 @@ const checkAgentTooling = () => {
   }
 
   console.log(
-    `  ${DIM}○ agent-browser not found${RESET} (optional: drives the web app end-to-end)`,
+    `  ${styleText("dim", "○ agent-browser not found")} (optional: drives the web app end-to-end)`,
   );
   console.log("    Install: npm i -g agent-browser && agent-browser install");
 };
@@ -154,14 +152,17 @@ const main = () => {
   installRust();
   checkAgentTooling();
 
-  console.log(`\n  ${GREEN}Setup complete!${RESET}\n`);
-  console.log(`  Start:  ${CYAN}pnpm dev:web${RESET}   (→ http://localhost:3000)`);
-  console.log(`  Mac:    ${CYAN}pnpm dev:desktop${RESET} (the web app in the Mac app)`);
-  console.log(`  Verify: ${CYAN}pnpm verify${RESET}    (typecheck · lint · format · knip · test)`);
+  console.log(`\n  ${styleText("green", "Setup complete!")}\n`);
+  console.log(`  Start:  ${styleText("cyan", "pnpm dev:web")}   (→ http://localhost:3000)`);
+  console.log(`  Mac:    ${styleText("cyan", "pnpm dev:desktop")} (the web app in the Mac app)`);
   console.log(
-    `  Login:  ${CYAN}dev@dataembed.local${RESET} / ${CYAN}password123${RESET}  (seeded)`,
+    `  Verify: ${styleText("cyan", "pnpm verify")}    (typecheck · lint · format · knip · test)`,
   );
-  console.log(`  Agents: read ${CYAN}AGENTS.md${RESET}\n`);
+  console.log(
+    `  Login:  ${styleText("cyan", "dev@dataembed.local")} / ` +
+      `${styleText("cyan", "password123")}  (seeded)`,
+  );
+  console.log(`  Agents: read ${styleText("cyan", "AGENTS.md")}\n`);
 };
 
 try {
