@@ -1,23 +1,17 @@
 "use client";
 
-import {
-  useMutation,
-  useMutationState,
-  useQueryClient,
-  useSuspenseQuery,
-} from "@tanstack/react-query";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { ShieldCheckIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "@repo/ui/components/sonner";
 
 import { agentToolAt } from "@repo/contract/agent-catalog";
 import type { Approval } from "@repo/contract/approval/approval-schema";
-import { approvalRefInput, approveInput } from "@repo/contract/approval/approval-schema";
+import { useApprovalDecisions } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { EmptyNote } from "@/components/settings/settings-table";
 import { orpc } from "@/orpc/client";
 
-import type { Responding } from "./approval-card";
 import { ApprovalCard } from "./approval-card";
 import { applyApprovedCall } from "./approved-call";
 
@@ -27,30 +21,6 @@ const WAITING_POLL_MS = 30_000;
 
 const isRunning = (approval: Approval) =>
   approval.status === "approved" && approval.run.state === "running";
-
-type Decision = Exclude<Responding, null>;
-
-const useResponding = () => {
-  const allowing = useMutationState({
-    filters: { mutationKey: orpc.approvals.approve.mutationKey(), status: "pending" },
-    select: (mutation) => approveInput.safeParse(mutation.state.variables),
-  }).flatMap(
-    (input) =>
-      (input.success
-        ? [[input.data.approval, input.data.always ? "alwaysAllow" : "allowOnce"]]
-        : []) satisfies [string, Decision][],
-  );
-
-  const denying = useMutationState({
-    filters: { mutationKey: orpc.approvals.reject.mutationKey(), status: "pending" },
-    select: (mutation) => approvalRefInput.safeParse(mutation.state.variables),
-  }).flatMap(
-    (input) =>
-      (input.success ? [[input.data.approval, "deny"]] : []) satisfies [string, Decision][],
-  );
-
-  return new Map([...denying, ...allowing]) satisfies ReadonlyMap<string, Decision>;
-};
 
 /**
  * The changes agents asked for that can't be undone: those waiting for an owner or admin first,
@@ -108,7 +78,7 @@ export const ApprovalsPanel = () => {
     }),
   );
 
-  const responding = useResponding();
+  const responding = useApprovalDecisions();
 
   const { approvals } = data;
 

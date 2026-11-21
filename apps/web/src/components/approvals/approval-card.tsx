@@ -13,6 +13,7 @@ import type {
 } from "@repo/contract/approval/approval-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { schemaChangeInput } from "@repo/contract/schema/schema-op-schema";
+import type { ApprovalDecision } from "@repo/plugin-sdk/app";
 import { TimeAgo } from "@/components/app/time-ago";
 import { SchemaPreviewPanel, useSchemaPreview } from "@/components/schema/schema-change";
 import type { SchemaChange } from "@/components/schema/schema-change-state";
@@ -149,7 +150,7 @@ const CallDetails = ({ approval }: { approval: Approval }) => {
 };
 
 /** The decision on its way: its button shows it, and none can be pressed twice. */
-export type Responding = "allowOnce" | "alwaysAllow" | "deny" | null;
+export type Responding = ApprovalDecision | null;
 
 interface Respond {
   onAllowOnce: () => void;

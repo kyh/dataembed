@@ -37,7 +37,7 @@ import {
 
 import { agentToolNamed } from "@repo/contract/agent-catalog";
 import { jsonText } from "@repo/contract/crm/value-text";
-import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
+import { ReadFallback, useApprovalDecisions, useHost } from "@repo/plugin-sdk/app";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 
 import type { ToolCall } from "./thread-state";
@@ -256,6 +256,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
   );
 
   const reject = useMutation(orpc.approvals.reject.mutationOptions());
+  const decisions = useApprovalDecisions();
 
   if (held.kind !== "ready") {
     return (
@@ -267,16 +268,9 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
   }
 
   const { approval } = held.data;
+  const responding = decisions.get(approval.id) ?? null;
 
   if (approval.status === "pending" && approval.decide.approve.ok) {
-    let responding: "allowOnce" | "alwaysAllow" | "deny" | null = null;
-
-    if (approve.isPending) {
-      responding = approve.variables.always === true ? "alwaysAllow" : "allowOnce";
-    } else if (reject.isPending) {
-      responding = "deny";
-    }
-
     const answering = responding !== null;
 
     const decide = (always: boolean) =>
@@ -355,7 +349,8 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
             type="button"
             variant="outline"
             size="sm"
-            loading={reject.isPending}
+            disabled={responding !== null}
+            loading={responding === "deny"}
             onClick={() => reject.mutate({ approval: approval.id, workspace: slug })}
           >
             Deny

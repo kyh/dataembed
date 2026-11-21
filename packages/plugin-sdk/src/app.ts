@@ -2,13 +2,14 @@
 
 import { createContext, createElement, use, useCallback, useMemo, useState } from "react";
 import type { ComponentType, Context, ReactNode } from "react";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutationState, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 import type { RouterUtils, SharedUtils } from "@orpc/tanstack-query";
 
 import type { ContractClient, ContractPath } from "@repo/contract";
 import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import type { AgentCall } from "@repo/contract/agent-catalog";
+import { approvalRefInput, approveInput } from "@repo/contract/approval/approval-schema";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import type { IconName } from "@repo/contract/icon";
@@ -339,6 +340,36 @@ export const useMayCallOnceKnown = (path: ContractPath) => {
   }).data;
 
   return role !== undefined && mayCall(path, role);
+};
+
+export type ApprovalDecision = "allowOnce" | "alwaysAllow" | "deny";
+
+/**
+ * The decision on its way for each approval, from whichever card sent it (Settings or a held call
+ * in the copilot), so every card of that approval locks until it lands.
+ */
+export const useApprovalDecisions = () => {
+  const { orpc } = useHost();
+
+  const allowing = useMutationState({
+    filters: { mutationKey: orpc.approvals.approve.mutationKey(), status: "pending" },
+    select: (mutation) => approveInput.safeParse(mutation.state.variables),
+  }).flatMap(
+    (input) =>
+      (input.success
+        ? [[input.data.approval, input.data.always ? "alwaysAllow" : "allowOnce"]]
+        : []) satisfies [string, ApprovalDecision][],
+  );
+
+  const denying = useMutationState({
+    filters: { mutationKey: orpc.approvals.reject.mutationKey(), status: "pending" },
+    select: (mutation) => approvalRefInput.safeParse(mutation.state.variables),
+  }).flatMap(
+    (input) =>
+      (input.success ? [[input.data.approval, "deny"]] : []) satisfies [string, ApprovalDecision][],
+  );
+
+  return new Map([...denying, ...allowing]) satisfies ReadonlyMap<string, ApprovalDecision>;
 };
 
 export const ActivityUndo = (props: ActivityUndoProps) =>

@@ -12,6 +12,8 @@ import { CallBlock } from "./thread-items";
 
 const HELD_KEY = ["approvals", "get", "a1"];
 
+const APPROVE_KEY = ["approvals", "approve"];
+
 const pendingWith = (decide: Extract<Approval, { status: "pending" }>["decide"]) =>
   ({
     agentSessionId: "s1",
@@ -36,15 +38,18 @@ const orpc = new Proxy(fakeHost().orpc, {
   get: (_utils, namespace) =>
     namespace === "approvals"
       ? {
-          approve: { mutationOptions: mutation },
+          approve: {
+            mutationKey: () => APPROVE_KEY,
+            mutationOptions: (options: MutationOptions = {}) =>
+              mutation({ ...options, mutationKey: APPROVE_KEY }),
+          },
           get: { queryOptions: () => ({ queryFn: () => null, queryKey: HELD_KEY }) },
-          reject: { mutationOptions: mutation },
+          reject: { mutationKey: () => ["approvals", "reject"], mutationOptions: mutation },
         }
       : undefined,
 });
 
-const buttonsOn = (approval: Approval) => {
-  const queryClient = new QueryClient();
+const buttonsOn = (approval: Approval, queryClient = new QueryClient()) => {
   queryClient.setQueryData(HELD_KEY, { approval });
 
   const html = renderToString(
@@ -63,7 +68,15 @@ const buttonsOn = (approval: Approval) => {
     </QueryClientProvider>,
   );
 
-  return [...html.matchAll(/<button[^>]*>(?<label>[^<]*)/gu)].map((match) => match.groups?.label);
+  return [...html.matchAll(/<button(?<attributes>[^>]*)>(?<inner>.*?)<\/button>/gu)].map(
+    (match) => {
+      const label = match.groups?.inner?.replaceAll(/<[^>]*>/gu, "") ?? "";
+
+      const locked = /\s(?:disabled=""|aria-disabled="true")/u.test(match.groups?.attributes ?? "");
+
+      return locked ? `${label} (locked)` : label;
+    },
+  );
 };
 
 const REFUSED = { ok: false, reason: "Only a workspace owner can do this." } as const;
@@ -77,5 +90,34 @@ describe("a held call", () => {
     ]);
     assert.deepEqual(buttonsOn(pendingWith({ approve: REFUSED, reject: { ok: true } })), ["Deny"]);
     assert.deepEqual(buttonsOn(pendingWith({ approve: REFUSED, reject: REFUSED })), []);
+  });
+
+  test("locks while a decision on it sent from elsewhere is on its way", () => {
+    const approval = "0b5f8f4e-6c1a-4d8e-9a57-3f1f2b6c9d10";
+    const queryClient = new QueryClient();
+
+    queryClient.getMutationCache().build(
+      queryClient,
+      { mutationKey: APPROVE_KEY },
+      {
+        context: undefined,
+        data: undefined,
+        error: null,
+        failureCount: 0,
+        failureReason: null,
+        isPaused: false,
+        status: "pending",
+        submittedAt: 0,
+        variables: { always: false, approval, workspace: "workspace" },
+      },
+    );
+
+    const held = { ...pendingWith({ approve: { ok: true }, reject: { ok: true } }), id: approval };
+
+    assert.deepEqual(buttonsOn(held, queryClient), [
+      "Deny (locked)",
+      "Always allow (locked)",
+      "Allow once (locked)",
+    ]);
   });
 });
