@@ -7,17 +7,17 @@ import { register } from "fumadocs-mdx/node";
 import { z } from "zod";
 
 import { renderLlmsTxt } from "./llms-txt";
-import { renderHomeMarkdown, renderProsePageMarkdown } from "./markdown";
-import { hasMarkdownVersion, PROSE_PAGE_PATHS } from "./prose-paths";
+import { renderHomeMarkdown, renderSitePageMarkdown } from "./markdown";
+import { hasMarkdownVersion, SITE_PAGE_PATHS } from "./site-pages";
 
 const ORIGIN = "http://127.0.0.1:3000";
 
 register();
 
-const { getSitePages, prosePages } = await import("../source");
+const { getPageIndex, sitePages } = await import("../source");
 
 const pages = await Promise.all(
-  prosePages
+  sitePages
     .getPages()
     .toSorted((a, b) => a.url.localeCompare(b.url))
     .map(async (page) => {
@@ -28,7 +28,7 @@ const pages = await Promise.all(
         anchors: toc.map((item) => item.url),
         content,
         data: page.data,
-        markdown: renderProsePageMarkdown(page.data, await page.data.getText("processed"), ORIGIN),
+        markdown: renderSitePageMarkdown(page.data, await page.data.getText("processed"), ORIGIN),
         path: page.url,
         sections: toc.flatMap((item) =>
           item.depth === 2 ? [[z.string().parse(item.title), item.url]] : [],
@@ -65,7 +65,7 @@ const tables = (content: string) =>
     );
 
 describe("hasMarkdownVersion", () => {
-  test("knows every prose page's path, and only those", () => {
+  test("knows every site page's path, and only those", () => {
     const files = readdirSync(new URL("../../../content/pages/", import.meta.url))
       .map((file) => `/${file.replace(/\.mdx$/u, "")}`)
       .toSorted();
@@ -75,10 +75,10 @@ describe("hasMarkdownVersion", () => {
       files,
       "content/pages differs from the generated source: run fumadocs-mdx",
     );
-    assert.deepEqual(files, [...PROSE_PAGE_PATHS]);
+    assert.deepEqual(files, [...SITE_PAGE_PATHS]);
   });
 
-  test("covers the home page, the prose pages and the docs", () => {
+  test("covers the home page, the site pages and the docs", () => {
     for (const path of ["/", "/about", "/contact", "/privacy", "/terms", "/docs", "/docs/api"]) {
       assert.equal(hasMarkdownVersion(path), true, path);
     }
@@ -98,7 +98,7 @@ describe("hasMarkdownVersion", () => {
   });
 });
 
-describe("prose pages", () => {
+describe("site pages", () => {
   test("hold no MDX expression or element, which agents would read as written", () => {
     for (const page of pages) {
       assert.doesNotMatch(page.content, /[{}<>]/u, page.path);
@@ -131,14 +131,14 @@ describe("prose pages", () => {
     }
   });
 
-  test("link on-site only to a prose page or the docs", () => {
+  test("link on-site only to a site page or the docs", () => {
     for (const page of pages) {
       for (const match of page.content.matchAll(LINK)) {
         const [path = ""] = (match.groups?.href ?? "").split("#");
 
         if (path.startsWith("/")) {
           assert.ok(
-            PROSE_PAGE_PATHS.some((prose) => prose === path) || path.startsWith("/docs"),
+            SITE_PAGE_PATHS.some((sitePath) => sitePath === path) || path.startsWith("/docs"),
             `${page.path} links ${path}`,
           );
         }
@@ -147,7 +147,7 @@ describe("prose pages", () => {
   });
 });
 
-describe("prose pages' Markdown", () => {
+describe("site pages' Markdown", () => {
   test("gives no heading an explicit id, which agents would read as written", () => {
     for (const page of pages) {
       assert.doesNotMatch(page.markdown, /^#.*\[#[^\]]+\]\s*$/mu, page.path);
@@ -156,12 +156,12 @@ describe("prose pages' Markdown", () => {
 
   test("is listed on the Markdown home page and in llms.txt", () => {
     const listings = [
-      renderHomeMarkdown(getSitePages(), ORIGIN),
-      renderLlmsTxt(getSitePages(), ORIGIN),
+      renderHomeMarkdown(getPageIndex(), ORIGIN),
+      renderLlmsTxt(getPageIndex(), ORIGIN),
     ];
 
     for (const listing of listings) {
-      for (const path of PROSE_PAGE_PATHS) {
+      for (const path of SITE_PAGE_PATHS) {
         assert.ok(listing.includes(`](${ORIGIN}${path})`), path);
       }
     }

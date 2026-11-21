@@ -5,7 +5,7 @@ import {
   renderDocMarkdown,
   renderHomeMarkdown,
   renderNotFoundMarkdown,
-  renderProsePageMarkdown,
+  renderSitePageMarkdown,
 } from "./markdown";
 
 const ORIGIN = "http://127.0.0.1:3000";
@@ -36,16 +36,16 @@ describe("renderHomeMarkdown", () => {
   });
 });
 
-describe("renderProsePageMarkdown", () => {
+describe("renderSitePageMarkdown", () => {
   test("heads the body with the page, its summary and its date", () => {
     const page = { description: "d", heading: "H" };
-    assert.match(renderProsePageMarkdown(page, "body", ORIGIN), /^# H\n\n> d\n\nbody\n/u);
+    assert.match(renderSitePageMarkdown(page, "body", ORIGIN), /^# H\n\n> d\n\nbody\n/u);
     assert.match(
-      renderProsePageMarkdown({ ...page, dateline: { text: "Since today." } }, "body", ORIGIN),
+      renderSitePageMarkdown({ ...page, dateline: { text: "Since today." } }, "body", ORIGIN),
       /^# H\n\n> d\n\nSince today\.\n\nbody\n/u,
     );
     assert.match(
-      renderProsePageMarkdown(
+      renderSitePageMarkdown(
         { ...page, dateline: { label: "Revised:", text: "today" } },
         "body",
         ORIGIN,
@@ -55,7 +55,7 @@ describe("renderProsePageMarkdown", () => {
   });
 
   test("keeps strong text and anchors, and makes on-site links absolute", () => {
-    const body = renderProsePageMarkdown(
+    const body = renderSitePageMarkdown(
       { description: "d", heading: "H" },
       "See **this**, [the terms](/terms), [below](#index) and [mail](mailto:a@b.co).",
       ORIGIN,

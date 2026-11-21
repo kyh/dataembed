@@ -1,7 +1,7 @@
-import { ProsePageView, prosePageMetadata } from "../_components/prose-page";
+import { SitePageView, sitePageMetadata } from "../_components/site-page-view";
 
-export const metadata = prosePageMetadata("/about");
+export const metadata = sitePageMetadata("/about");
 
-const Page = () => <ProsePageView path="/about" />;
+const Page = () => <SitePageView path="/about" />;
 
 export default Page;

@@ -365,7 +365,7 @@ home (a workspace without sources sends whoever may connect one to `settings/dat
 CodeMirror, loaded with `next/dynamic`), and `settings/*` (AI holds the agents' model, API keys,
 connected apps and approvals). Each page gates itself with `requireMember`. `app/(auth)` has
 sign-in, invitations and OAuth consent, `app/(operator)` the operator's waitlist; `lib/agent`
-serves the site to agents (Markdown, `llms.txt`, JSON-LD). About, contact, privacy and terms are
+serves the site to agents (Markdown, `llms.txt`, JSON-LD). The site pages (about, contact, privacy, terms) are
 Markdown in `apps/web/content/pages`, through the docs' fumadocs-mdx pipeline.
 
 **The cache.** Server components prefetch through the router in-process (`orpc/server.tsx`,

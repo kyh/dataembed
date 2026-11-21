@@ -16,7 +16,7 @@ export const siteCard: PageCard = {
 };
 
 /** Under `/og/`, which the proxy skips. */
-export const prosePageCard = (page: { url: string; data: { title: string } }) =>
+export const sitePageCard = (page: { url: string; data: { title: string } }) =>
   ({
     alt: `${page.data.title} — ${siteConfig.name}`,
     url: `/og/pages${page.url}/image.png`,

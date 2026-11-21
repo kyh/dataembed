@@ -4,16 +4,16 @@ import { cn } from "cn";
 
 import { Text } from "@/components/site/text";
 import { JsonLd } from "@/lib/agent/json-ld";
-import type { ProsePagePath } from "@/lib/agent/prose-paths";
-import { buildProsePageGraph } from "@/lib/agent/structured-data";
-import { pageMetadata, prosePageCard } from "@/lib/page-metadata";
+import type { SitePagePath } from "@/lib/agent/site-pages";
+import { buildSitePageGraph } from "@/lib/agent/structured-data";
+import { pageMetadata, sitePageCard } from "@/lib/page-metadata";
 import { SiteLink } from "@/lib/site-link";
-import { getProsePage } from "@/lib/source";
+import { getSitePage } from "@/lib/source";
 
 import { Grid } from "./grid";
 import { Wrapper } from "./wrapper";
 
-const LEGAL_PAGES = [getProsePage("/privacy"), getProsePage("/terms")];
+const LEGAL_PAGES = [getSitePage("/privacy"), getSitePage("/terms")];
 
 const PROSE_LINK = "text-foreground hover:text-muted-foreground duration-200";
 
@@ -64,11 +64,11 @@ const proseComponents: MDXComponents = {
   ),
 };
 
-export const prosePageMetadata = (path: ProsePagePath) => {
-  const page = getProsePage(path);
+export const sitePageMetadata = (path: SitePagePath) => {
+  const page = getSitePage(path);
 
   return pageMetadata({
-    card: prosePageCard(page),
+    card: sitePageCard(page),
     description: page.data.description,
     path: page.url,
     title: page.data.title,
@@ -100,8 +100,8 @@ const LegalSwitcher = ({ path }: { path: string }) => (
   </nav>
 );
 
-export const ProsePageView = ({ path }: { path: ProsePagePath }) => {
-  const page = getProsePage(path);
+export const SitePageView = ({ path }: { path: SitePagePath }) => {
+  const page = getSitePage(path);
   const { body: Body, dateline } = page.data;
   const sections = page.data.toc.filter((item) => item.depth === 2);
   const legal = LEGAL_PAGES.some((legalPage) => legalPage.url === page.url);
@@ -109,7 +109,7 @@ export const ProsePageView = ({ path }: { path: ProsePagePath }) => {
   return (
     <>
       <JsonLd
-        node={buildProsePageGraph({
+        node={buildSitePageGraph({
           description: page.data.description,
           schemaType: page.data.schemaType,
           title: page.data.title,

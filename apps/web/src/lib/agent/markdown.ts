@@ -49,7 +49,7 @@ export const withTrailingNewline = (body: string) => `${body.trimEnd()}\n`;
 const footerLine = (origin: string) =>
   `[${siteConfig.name}](${origin}) · [All pages](${absoluteUrl("/sitemap.xml", origin)}) · [llms.txt](${absoluteUrl("/llms.txt", origin)})`;
 
-/** A docs page or a prose page, as a list links it. */
+/** A docs page or a site page, as a list links it. */
 export interface DocPage {
   title: string;
   description?: string;
@@ -57,7 +57,7 @@ export interface DocPage {
 }
 
 /** The docs, then About, Contact, Privacy and Terms. */
-export interface SitePages {
+export interface PageIndex {
   docs: DocPage[];
   pages: DocPage[];
 }
@@ -79,15 +79,15 @@ export const renderDocMarkdown = (doc: Omit<DocPage, "url">, body: string, origi
     ].join("\n"),
   );
 
-interface ProsePageMarkdown {
+interface SitePageMarkdown {
   heading: string;
   description: string;
   dateline?: { label?: string; text: string };
 }
 
 /** `body` is the page's processed Markdown, whose on-site links are relative as written. */
-export const renderProsePageMarkdown = (
-  { heading, description, dateline }: ProsePageMarkdown,
+export const renderSitePageMarkdown = (
+  { heading, description, dateline }: SitePageMarkdown,
   body: string,
   origin: string,
 ) => {
@@ -102,7 +102,7 @@ export const renderProsePageMarkdown = (
   );
 };
 
-export const renderHomeMarkdown = ({ docs, pages }: SitePages, origin: string) =>
+export const renderHomeMarkdown = ({ docs, pages }: PageIndex, origin: string) =>
   withTrailingNewline(
     [
       `# ${siteConfig.name} — ${siteConfig.description}`,

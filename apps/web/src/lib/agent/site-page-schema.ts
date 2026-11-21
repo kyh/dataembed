@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** The frontmatter of a page in `content/pages`. */
-export const prosePageSchema = z.object({
+export const sitePageSchema = z.object({
   /** Under the hero; `label` is set in bold before `text`. */
   dateline: z.object({ label: z.string().optional(), text: z.string() }).optional(),
   description: z.string(),

@@ -4,10 +4,10 @@ import {
   renderDocMarkdown,
   renderHomeMarkdown,
   renderNotFoundMarkdown,
-  renderProsePageMarkdown,
+  renderSitePageMarkdown,
 } from "@/lib/agent/markdown";
 import { renderCatalogPlaceholders } from "@/lib/docs/catalog-tables";
-import { findProsePage, getSitePages, source } from "@/lib/source";
+import { findSitePage, getPageIndex, source } from "@/lib/source";
 
 const estimateTokens = (text: string) => Math.ceil(text.length / 4);
 
@@ -25,17 +25,13 @@ const markdownResponse = (body: string, status: number) =>
 
 const renderPage = async (segments: string[], origin: string) => {
   if (segments.length === 0) {
-    return renderHomeMarkdown(getSitePages(), origin);
+    return renderHomeMarkdown(getPageIndex(), origin);
   }
 
-  const prosePage = findProsePage(`/${segments.join("/")}`);
+  const sitePage = findSitePage(`/${segments.join("/")}`);
 
-  if (prosePage) {
-    return renderProsePageMarkdown(
-      prosePage.data,
-      await prosePage.data.getText("processed"),
-      origin,
-    );
+  if (sitePage) {
+    return renderSitePageMarkdown(sitePage.data, await sitePage.data.getText("processed"), origin);
   }
 
   const [first, ...docSlug] = segments;

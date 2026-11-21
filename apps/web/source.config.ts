@@ -2,7 +2,7 @@ import { remarkStructureDefaultOptions } from "fumadocs-core/mdx-plugins";
 import { defineConfig, defineDocs, frontmatterSchema } from "fumadocs-mdx/config";
 import { z } from "zod";
 
-import { prosePageSchema } from "./src/lib/agent/prose-page-schema";
+import { sitePageSchema } from "./src/lib/agent/site-page-schema";
 import { CATALOG_COMPONENTS } from "./src/lib/docs/catalog-components";
 
 export const docs = defineDocs({
@@ -19,7 +19,7 @@ export const pages = defineDocs({
   dir: "content/pages",
   docs: {
     postprocess: { includeProcessedMarkdown: { headingIds: false } },
-    schema: prosePageSchema,
+    schema: sitePageSchema,
   },
 });
 

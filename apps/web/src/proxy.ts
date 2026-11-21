@@ -6,7 +6,7 @@ import type { NextRequest } from "next/server";
 import { authPageHref } from "@/auth/next-path";
 import { isProtectedPath } from "@/auth/protected-routes";
 import { negotiateMediaType, notAcceptableBody, withVaryAccept } from "@/lib/agent/accept";
-import { hasMarkdownVersion } from "@/lib/agent/prose-paths";
+import { hasMarkdownVersion } from "@/lib/agent/site-pages";
 
 const MARKDOWN_ROUTE_PREFIX = "/api/markdown";
 

@@ -1,6 +1,6 @@
 import { loader } from "fumadocs-core/source";
 
-import type { ProsePagePath } from "@/lib/agent/prose-paths";
+import type { SitePagePath } from "@/lib/agent/site-pages";
 
 import { docs, pages } from "../../.source/server";
 
@@ -10,7 +10,7 @@ export const source = loader({
 });
 
 /** About, Contact, Privacy and Terms, from `content/pages`. */
-export const prosePages = loader({ baseUrl: "/", source: pages.toFumadocsSource() });
+export const sitePages = loader({ baseUrl: "/", source: pages.toFumadocsSource() });
 
 const linksOf = (pageList: { url: string; data: { title: string; description?: string } }[]) =>
   pageList.map((page) => ({
@@ -20,17 +20,17 @@ const linksOf = (pageList: { url: string; data: { title: string; description?: s
   }));
 
 /** What the Markdown home page and `/llms.txt` list. */
-export const getSitePages = () => ({
+export const getPageIndex = () => ({
   docs: linksOf(source.getPages()),
-  pages: linksOf(prosePages.getPages()),
+  pages: linksOf(sitePages.getPages()),
 });
 
-export const findProsePage = (pathname: string) =>
-  prosePages.getPage(pathname.split("/").filter(Boolean));
+export const findSitePage = (pathname: string) =>
+  sitePages.getPage(pathname.split("/").filter(Boolean));
 
 /** For a page's own route, which exists because its file does. */
-export const getProsePage = (path: ProsePagePath) => {
-  const page = findProsePage(path);
+export const getSitePage = (path: SitePagePath) => {
+  const page = findSitePage(path);
 
   if (!page) {
     throw new Error(`No content/pages file for ${path}`);

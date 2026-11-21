@@ -98,14 +98,14 @@ export const HOME_GRAPH = {
   "@graph": [ORGANIZATION, WEBSITE, SOFTWARE_APPLICATION],
 } satisfies Graph;
 
-interface ProsePageInput {
+interface SitePageInput {
   title: string;
   description: string;
   url: string;
   schemaType: WebPage["@type"];
 }
 
-export const buildProsePageGraph = (page: ProsePageInput) => {
+export const buildSitePageGraph = (page: SitePageInput) => {
   const url = absoluteUrl(page.url, siteConfig.url);
 
   return {

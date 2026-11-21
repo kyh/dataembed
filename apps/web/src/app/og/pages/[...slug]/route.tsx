@@ -3,14 +3,14 @@ import { ImageResponse } from "next/og";
 
 import { OgCard } from "@/lib/og-card";
 import { OG_IMAGE_SIZE } from "@/lib/page-metadata";
-import { findProsePage, prosePages } from "@/lib/source";
+import { findSitePage, sitePages } from "@/lib/source";
 
-/** A prose page's 1200×630 social card (`prosePageCard`): its heading and description. */
+/** A site page's 1200×630 social card (`sitePageCard`): its heading and description. */
 export const GET = async (_request: Request, { params }: RouteContext<"/og/pages/[...slug]">) => {
   const { slug } = await params;
 
   const page =
-    slug.at(-1) === "image.png" ? findProsePage(`/${slug.slice(0, -1).join("/")}`) : undefined;
+    slug.at(-1) === "image.png" ? findSitePage(`/${slug.slice(0, -1).join("/")}`) : undefined;
 
   if (!page) {
     notFound();
@@ -23,4 +23,4 @@ export const GET = async (_request: Request, { params }: RouteContext<"/og/pages
 };
 
 export const generateStaticParams = () =>
-  prosePages.getPages().map((page) => ({ slug: [...page.slugs, "image.png"] }));
+  sitePages.getPages().map((page) => ({ slug: [...page.slugs, "image.png"] }));

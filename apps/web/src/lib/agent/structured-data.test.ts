@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import {
   buildDocBreadcrumbs,
   buildDocPageGraph,
-  buildProsePageGraph,
+  buildSitePageGraph,
   buildTechArticle,
   HOME_GRAPH,
   ORGANIZATION,
@@ -46,8 +46,8 @@ describe("graphs", () => {
     assert.deepEqual(types, ["Organization", "WebSite", "SoftwareApplication"]);
   });
 
-  test("a prose page graph uses the page's schema type", () => {
-    const [, page] = buildProsePageGraph({
+  test("a site page graph uses the page's schema type", () => {
+    const [, page] = buildSitePageGraph({
       description: "What it is.",
       schemaType: "AboutPage",
       title: "About",

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { PROSE_PAGE_PATHS } from "./agent/prose-paths";
-import { docPageCard, pageMetadata, prosePageCard, titleFromRead } from "./page-metadata";
+import { SITE_PAGE_PATHS } from "./agent/site-pages";
+import { docPageCard, pageMetadata, sitePageCard, titleFromRead } from "./page-metadata";
 
 describe("pageMetadata", () => {
   const metadata = pageMetadata({ description: "About us.", path: "/about", title: "About" });
@@ -38,10 +38,10 @@ describe("pageMetadata", () => {
 });
 
 describe("cards", () => {
-  test("every prose page gets its own card under /og/, which the proxy skips", () => {
-    for (const path of PROSE_PAGE_PATHS) {
+  test("every site page gets its own card under /og/, which the proxy skips", () => {
+    for (const path of SITE_PAGE_PATHS) {
       assert.equal(
-        prosePageCard({ data: { title: "T" }, url: path }).url,
+        sitePageCard({ data: { title: "T" }, url: path }).url,
         `/og/pages${path}/image.png`,
       );
     }

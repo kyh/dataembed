@@ -1,6 +1,6 @@
 import { siteConfig } from "@/lib/site-config";
 
-import type { SitePages } from "./markdown";
+import type { PageIndex } from "./markdown";
 import { pageLinks, renderList, withTrailingNewline } from "./markdown";
 import {
   agentEndpoints,
@@ -17,7 +17,7 @@ import {
  * guidance sits in the prose block because the spec reserves H2 sections for
  * link lists.
  */
-export const renderLlmsTxt = ({ docs, pages }: SitePages, origin: string) =>
+export const renderLlmsTxt = ({ docs, pages }: PageIndex, origin: string) =>
   withTrailingNewline(
     [
       `# ${siteConfig.name}`,
