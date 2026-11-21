@@ -214,6 +214,7 @@ export const attribute = pgTable.withRLS(
     uniqueIndex("attribute_object_slug_idx").on(table.objectId, table.slug),
     uniqueIndex("attribute_object_label_idx").on(table.objectId, table.labelKey),
     uniqueIndex("attribute_object_column_idx").on(table.objectId, table.columnName),
+    index("attribute_org_object_idx").on(table.organizationId, table.objectId),
     foreignKey({
       columns: [table.organizationId, table.objectId],
       foreignColumns: [crmObject.organizationId, crmObject.id],
