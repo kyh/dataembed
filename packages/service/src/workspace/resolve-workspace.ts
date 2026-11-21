@@ -5,8 +5,7 @@ import type { RefusalData } from "@repo/contract/error-data";
 import { ORPCError } from "@orpc/server";
 
 import type { Session } from "../auth/auth";
-import type { RequestPrincipal } from "../orpc-context";
-import type { WorkspaceContext } from "./workspace-context";
+import type { CredentialPrincipal, RequestPrincipal } from "../orpc-context";
 import { credentialWorkspace, sessionWorkspace, strongestRole } from "./workspace-context";
 
 /** The answer doesn't tell "removed" from "doesn't exist". */
@@ -88,8 +87,18 @@ export const slugOf = async (organizationId: string) => {
   return row.slug;
 };
 
-const boundTo = async (workspace: WorkspaceContext, requested: string) => {
-  const own = await slugOf(workspace.organizationId);
+const ownSlugs = new WeakMap<CredentialPrincipal, Promise<string>>();
+
+/** Read once per principal: an agent tool call's view and its procedure's check share it. */
+export const ownSlugOf = (principal: CredentialPrincipal) => {
+  const known = ownSlugs.get(principal) ?? slugOf(credentialWorkspace(principal).organizationId);
+  ownSlugs.set(principal, known);
+
+  return known;
+};
+
+const boundTo = async (principal: CredentialPrincipal, requested: string) => {
+  const own = await ownSlugOf(principal);
 
   if (requested !== own) {
     throw new ORPCError("FORBIDDEN", {
@@ -97,7 +106,7 @@ const boundTo = async (workspace: WorkspaceContext, requested: string) => {
     });
   }
 
-  return workspace;
+  return credentialWorkspace(principal);
 };
 
 /** Anonymous and refused credentials are UNAUTHORIZED before anything about the call is read. */
@@ -116,5 +125,5 @@ export const resolveWorkspace = async (principal: RequestPrincipal, requested: s
     return await fromSession(principal.session, requested);
   }
 
-  return await boundTo(credentialWorkspace(principal), requested);
+  return await boundTo(principal, requested);
 };

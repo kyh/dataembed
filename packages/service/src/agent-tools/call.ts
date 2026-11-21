@@ -1,16 +1,16 @@
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
-import { slugOf } from "../workspace/resolve-workspace";
+import { ownSlugOf } from "../workspace/resolve-workspace";
 import { credentialWorkspace } from "../workspace/workspace-context";
 import { MAX_READ_RESULT_CHARS } from "./compact";
 import type { AgentCallOutcome } from "./call-outcome";
 import { invalidInputMessage, outcomeOfError } from "./call-outcome";
 import type { AgentTool, AgentToolInput } from "./registry";
 
-const viewOf = async (principal: CredentialPrincipal, origin: string) => {
-  const { organizationId } = credentialWorkspace(principal);
-
-  return { organizationId, origin, workspace: await slugOf(organizationId) };
-};
+const viewOf = async (principal: CredentialPrincipal, origin: string) => ({
+  organizationId: credentialWorkspace(principal).organizationId,
+  origin,
+  workspace: await ownSlugOf(principal),
+});
 
 const NARROWING_INPUTS = new Map([
   ["attributeIds", "fewer fields (attributeIds)"],
