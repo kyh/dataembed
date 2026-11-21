@@ -12,9 +12,10 @@ import {
 
 /**
  * `/llms.txt`, to the llmstxt.org format: an H1, a blockquote summary, then
- * free-form prose with no headings, then H2-delimited link lists. The
- * when-to-use guidance sits in the prose block because the spec reserves H2
- * sections for link lists.
+ * free-form prose with no headings, then H2-delimited link lists, the last
+ * `Optional` (what an agent short of context may skip). The when-to-use
+ * guidance sits in the prose block because the spec reserves H2 sections for
+ * link lists.
  */
 export const renderLlmsTxt = ({ docs, pages }: SitePages, origin: string) =>
   withTrailingNewline(
@@ -38,7 +39,7 @@ export const renderLlmsTxt = ({ docs, pages }: SitePages, origin: string) =>
       "",
       renderList(agentEndpoints, origin),
       "",
-      "## Pages",
+      "## Optional",
       "",
       renderList(pageLinks(pages), origin),
     ].join("\n"),

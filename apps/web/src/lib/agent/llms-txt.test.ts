@@ -54,12 +54,21 @@ describe("renderLlmsTxt", () => {
   });
 
   test("lists only links under ## API, per the llmstxt.org file-list format", () => {
-    const api = body.slice(body.indexOf("\n## API\n") + 1, body.indexOf("\n## Pages\n"));
+    const api = body.slice(body.indexOf("\n## API\n") + 1, body.indexOf("\n## Optional\n"));
     const items = api.split("\n").filter((line) => line !== "" && !line.startsWith("## "));
     assert.ok(items.length > 0);
 
     for (const item of items) {
       assert.match(item, /^- \[/u);
+    }
+  });
+
+  test("ends with the trust pages under ## Optional, which an agent short of context may skip", () => {
+    const optional = body.indexOf("\n## Optional\n");
+    assert.equal(body.lastIndexOf("\n## "), optional);
+
+    for (const path of ["/about", "/contact", "/privacy", "/terms"]) {
+      assert.ok(body.includes(`](${ORIGIN}${path})`, optional), path);
     }
   });
 
