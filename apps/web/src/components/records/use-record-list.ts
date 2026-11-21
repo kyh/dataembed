@@ -20,8 +20,7 @@ import { toastUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-import type { WriteInFlight } from "./optimistic-writes";
-import { listRows, optimisticWrites } from "./optimistic-writes";
+import { listRows, storeRecords, usePendingValues, withPendingValues } from "./optimistic-writes";
 import { rowsStatusOf } from "./rows-status";
 import type { ActivityIds, UndoDirection, UndoStep } from "./undo-steps";
 import { undoSteps } from "./undo-steps";
@@ -146,8 +145,14 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
   const meta = { updated: [queryKey] };
   const undo = useUndoSteps(workspace);
 
+  const pending = usePendingValues({ object: params.object, workspace });
   const pages = useMemo(() => query.data?.pages ?? [], [query.data]);
-  const loadedRows = useMemo(() => pages.flatMap((page) => page.rows), [pages]);
+
+  const loadedRows = useMemo(
+    () => pages.flatMap((page) => page.rows.map((row) => withPendingValues(row, pending))),
+    [pages, pending],
+  );
+
   const referenceLabels = useMemo(() => mergeReferenceLabels(pages), [pages]);
   const total = pages[0]?.total ?? null;
   const status = rowsStatusOf(query, total);
@@ -156,14 +161,18 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
   const setList = (update: (data: ListData | undefined) => ListData | undefined) =>
     queryClient.setQueryData(queryKey, update);
 
-  const writes = optimisticWrites(queryClient, queryKey, listRows);
-
   const save = useMutation(
-    orpc.records.updateMany.mutationOptions<WriteInFlight>({
+    orpc.records.updateMany.mutationOptions<typeof queryKey>({
       meta,
-      onError: (_failure, _input, write) => writes.refused(write),
-      onMutate: ({ updates }) => writes.start(updates),
-      onSuccess: ({ records }, _input, write) => writes.stored(write, records),
+      onMutate: async () => {
+        await queryClient.cancelQueries({ queryKey });
+
+        return queryKey;
+      },
+      onSuccess: ({ records }, _input, startedOn) => {
+        storeRecords(queryClient, startedOn, listRows, records);
+        storeRecords(queryClient, queryKey, listRows, records);
+      },
     }),
   );
 

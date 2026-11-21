@@ -72,8 +72,8 @@ agent's writes: the copilot calls it when a dataembed tool call finishes
 (`plugins/copilot/src/copilot-writes.ts`). A failure is an error toast unless the mutation shows
 it itself (`meta: { errorToast: false }`). A dry run says it writes nothing
 (`meta: { writesNothing: true }`) and reads nothing again. So a mutation's own options declare
-only what is its own (navigation, its toast, optimistic values through `optimisticWrites` with
-their read in `meta.updated`, dropping a deleted entity's reads its page still shows) and never
+only what is its own (navigation, its toast, a stored record put into the read that shows it with
+that read in `meta.updated`, dropping a deleted entity's reads its page still shows) and never
 call `invalidateQueries`; only a refresh that no write causes is made where it happens. Keys are
 always the partial-match `.key()` (a family, or one data source's reads:
 `.key({ input: { dataSource } })`), never `queryKey({ input })` and never everything. Every write

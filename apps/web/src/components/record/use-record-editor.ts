@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import type { AlertHandle } from "@repo/ui/components/alert-dialog";
@@ -15,8 +15,12 @@ import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import type { WriteInFlight } from "@/components/records/optimistic-writes";
-import { optimisticWrites, recordRow } from "@/components/records/optimistic-writes";
+import {
+  recordRow,
+  storeRecords,
+  usePendingValues,
+  withPendingValues,
+} from "@/components/records/optimistic-writes";
 import { orpc } from "@/orpc/client";
 
 const NO_LABELS: ReferenceLabels = {};
@@ -40,17 +44,22 @@ export const useRecordEditor = ({
     input: { object: object.id, recordId, workspace },
   });
 
+  const { queryKey } = recordOptions;
   const query = useQuery(recordOptions);
+  const pending = usePendingValues({ object: object.id, workspace });
+
+  const shown = useMemo(
+    () => query.data && { ...query.data, record: withPendingValues(query.data.record, pending) },
+    [pending, query.data],
+  );
 
   const offerUndo = useUndo();
-  const writes = optimisticWrites(queryClient, recordOptions.queryKey, recordRow);
 
   const update = useMutation(
-    orpc.records.update.mutationOptions<WriteInFlight>({
-      onError: (_error, _variables, write) => writes.refused(write),
-      onMutate: ({ recordId: id, values }) => writes.start([{ recordId: id, values }]),
-      onSuccess: ({ activityIds, record: saved }, _variables, write) => {
-        writes.stored(write, [saved]);
+    orpc.records.update.mutationOptions({
+      onMutate: () => queryClient.cancelQueries({ queryKey }),
+      onSuccess: ({ activityIds, record: saved }) => {
+        storeRecords(queryClient, queryKey, recordRow, [saved]);
         offerUndo(recordsChanged(object, 1, "updated"), activityIds);
       },
     }),
@@ -110,8 +119,8 @@ export const useRecordEditor = ({
     confirmDelete,
     deleted,
     deleting: remove.isPending,
-    record: readStateOf(query),
-    referenceLabels: query.data?.referenceLabels ?? NO_LABELS,
+    record: readStateOf({ data: shown, error: query.error, refetch: query.refetch }),
+    referenceLabels: shown?.referenceLabels ?? NO_LABELS,
     save,
   };
 };
