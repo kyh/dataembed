@@ -6,6 +6,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -13,6 +14,7 @@ import {
   DialogTitle,
 } from "@repo/ui/components/dialog";
 import { FieldGroup } from "@repo/ui/components/field";
+import { busyClose } from "@repo/ui/lib/busy-close";
 import { useAppForm } from "@repo/ui/lib/form";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -44,19 +46,26 @@ interface NewViewDialogProps {
   attributes: readonly Attribute[];
   flush: () => Promise<ViewSaveOutcome>;
   object: CrmObject;
+  /** A view changed its type: what the change logged, to undo it. */
+  onChanged: (changed: { activityIds: string[] }) => void;
+  onClose: () => void;
   onDone: (viewId: string) => void;
-  onOpenChange: (open: boolean) => void;
-  target: NewViewTarget | null;
+  target: NewViewTarget;
 }
 
-const DialogBody = ({
+/**
+ * Also for a view switching to a type it has no options stored for ("Change to → Board"). Render it
+ * only while open, keyed on its target: each type starts from its own defaults.
+ */
+export const NewViewDialog = ({
   attributes,
   flush,
   object,
+  onChanged,
+  onClose,
   onDone,
-  onOpenChange,
   target,
-}: NewViewDialogProps & { target: NewViewTarget }) => {
+}: NewViewDialogProps) => {
   const { viewType } = target;
   const workspace = useWorkspaceSlug();
 
@@ -67,7 +76,6 @@ const DialogBody = ({
 
   const create = useMutation(orpc.views.create.mutationOptions());
   const change = useMutation(orpc.views.update.mutationOptions());
-  const pending = create.isPending || change.isPending;
 
   const save = async (name: string, options: JsonObject) => {
     if (target.kind === "change") {
@@ -75,13 +83,17 @@ const DialogBody = ({
         return null;
       }
 
-      return change.mutateAsync({
+      const changed = await change.mutateAsync({
         object: object.id,
         options,
         type: viewType.type,
         view: target.view.id,
         workspace,
       });
+
+      onChanged(changed);
+
+      return changed;
     }
 
     return create.mutateAsync({
@@ -102,7 +114,7 @@ const DialogBody = ({
 
       if (saved) {
         onDone(saved.view.id);
-        onOpenChange(false);
+        onClose();
       }
     },
     validationLogic: revalidateLogic(),
@@ -124,66 +136,60 @@ const DialogBody = ({
   });
 
   const attempted = useStore(form.store, (state) => state.submissionAttempts > 0);
+  const busy = useStore(form.store, (state) => state.isSubmitting);
+  const close = busyClose({ busy, onClose });
 
   const { title } = viewType.declaration;
 
   return (
-    <form
-      className="grid gap-6"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
-      noValidate
-    >
-      <DialogHeader>
-        <DialogTitle>
-          {target.kind === "create"
-            ? `New ${title.toLowerCase()}`
-            : `Change to ${title.toLowerCase()}`}
-        </DialogTitle>
-        <DialogDescription>{viewType.declaration.description}</DialogDescription>
-      </DialogHeader>
-      <FieldGroup className="gap-4">
-        {target.kind === "create" ? (
-          <form.AppField name="name" validators={{ onChange: viewName }}>
-            {(field) => (
-              <field.TextField label="Name" autoFocus maxLength={80} disabled={pending} />
-            )}
-          </form.AppField>
-        ) : null}
-        {fields.map((field) => (
-          <form.AppField key={field.key} name={`options.${field.key}`}>
-            {() => <SchemaFieldInput attributes={attributes} disabled={pending} field={field} />}
-          </form.AppField>
-        ))}
-      </FieldGroup>
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-          Cancel
-        </Button>
-        <form.Subscribe selector={(state) => state.canSubmit}>
-          {(canSubmit) => (
-            <Button type="submit" loading={pending} disabled={attempted && !canSubmit}>
-              {target.kind === "create" ? `Create ${title.toLowerCase()}` : "Change"}
-            </Button>
-          )}
-        </form.Subscribe>
-      </DialogFooter>
-    </form>
-  );
-};
-
-/** Also for a view switching to a type it has no options stored for ("Change to → Board"). */
-export const NewViewDialog = (props: NewViewDialogProps) => {
-  const { onOpenChange, target } = props;
-
-  return (
-    <Dialog open={target !== null} onOpenChange={onOpenChange}>
-      <DialogContent>
-        {target ? (
-          <DialogBody key={`${target.kind}:${target.viewType.type}`} {...props} target={target} />
-        ) : null}
+    <Dialog open {...close.root}>
+      <DialogContent {...close.content}>
+        <form
+          className="grid gap-6"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void form.handleSubmit();
+          }}
+          noValidate
+        >
+          <DialogHeader>
+            <DialogTitle>
+              {target.kind === "create"
+                ? `New ${title.toLowerCase()}`
+                : `Change to ${title.toLowerCase()}`}
+            </DialogTitle>
+            <DialogDescription>{viewType.declaration.description}</DialogDescription>
+          </DialogHeader>
+          <FieldGroup className="gap-4">
+            {target.kind === "create" ? (
+              <form.AppField name="name" validators={{ onChange: viewName }}>
+                {(field) => (
+                  <field.TextField label="Name" autoFocus maxLength={80} disabled={busy} />
+                )}
+              </form.AppField>
+            ) : null}
+            {fields.map((field) => (
+              <form.AppField key={field.key} name={`options.${field.key}`}>
+                {() => <SchemaFieldInput attributes={attributes} disabled={busy} field={field} />}
+              </form.AppField>
+            ))}
+          </FieldGroup>
+          <DialogFooter>
+            <DialogClose
+              disabled={close.closeDisabled}
+              render={<Button type="button" variant="ghost" />}
+            >
+              Cancel
+            </DialogClose>
+            <form.Subscribe selector={(state) => state.canSubmit}>
+              {(canSubmit) => (
+                <Button type="submit" loading={busy} disabled={attempted && !canSubmit}>
+                  {target.kind === "create" ? `Create ${title.toLowerCase()}` : "Change"}
+                </Button>
+              )}
+            </form.Subscribe>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

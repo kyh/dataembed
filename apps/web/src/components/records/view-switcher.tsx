@@ -203,6 +203,9 @@ export const ViewSwitcher = ({
     );
   };
 
+  const offerShownAs = (viewType: ClientViewType, { activityIds }: { activityIds: string[] }) =>
+    offerUndo(`Shown as ${viewType.declaration.title}`, activityIds);
+
   const changeTo = async (view: View, viewType: ClientViewType) => {
     if (!hasOptionsFor(config, viewType)) {
       setDialog({ kind: "change", view, viewType });
@@ -216,10 +219,7 @@ export const ViewSwitcher = ({
 
     update.mutate(
       { object: object.id, type: viewType.type, view: view.id, workspace: slug },
-      {
-        onSuccess: ({ activityIds }) =>
-          offerUndo(`Shown as ${viewType.declaration.title}`, activityIds),
-      },
+      { onSuccess: (changed) => offerShownAs(viewType, changed) },
     );
   };
 
@@ -515,18 +515,18 @@ export const ViewSwitcher = ({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
-      <NewViewDialog
-        attributes={attributes}
-        flush={flush}
-        object={object}
-        onDone={onSelect}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDialog(null);
-          }
-        }}
-        target={dialog}
-      />
+      {dialog ? (
+        <NewViewDialog
+          key={`${dialog.kind}:${dialog.viewType.type}`}
+          attributes={attributes}
+          flush={flush}
+          object={object}
+          onChanged={(changed) => offerShownAs(dialog.viewType, changed)}
+          onClose={() => setDialog(null)}
+          onDone={onSelect}
+          target={dialog}
+        />
+      ) : null}
     </Tabs>
   );
 };
