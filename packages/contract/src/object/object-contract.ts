@@ -62,7 +62,7 @@ export const objectContract = {
       access({
         callers: "agents",
         idempotent: true,
-        invalidates: ["objects", "activity"],
+        invalidates: ["objects", "records.search", "activity"],
         kind: "write",
         scope: "write",
       }),

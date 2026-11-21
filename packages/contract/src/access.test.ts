@@ -215,6 +215,10 @@ describe("access", () => {
     }
   });
 
+  test("reordering objects refetches the search, which reads the first objects in that order", () => {
+    assert.ok(refetches(invalidationsOf(["objects", "reorder"]), "records.search"));
+  });
+
   test("an undo refetches every read an undoable write does: it writes their before back", () => {
     const undo = invalidationsOf(["activity", "undo"]);
 
