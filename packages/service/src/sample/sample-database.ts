@@ -94,13 +94,11 @@ export const buildSample = async (organizationId: string, sql: string) => {
   const { database } = server.connection;
   const name = sampleName(organizationId);
   const password = samplePassword(organizationId);
-  await runAll(
-    server,
-    buildSampleStatements({ builtAt: new Date(), database, name, password, sql }),
-  );
+  const builtAt = new Date();
+  await runAll(server, buildSampleStatements({ builtAt, database, name, password, sql }));
   const connection: PostgresConnection = { ...server.connection, username: name };
 
-  return { connection, password, schema: name };
+  return { builtAt, connection, password, schema: name };
 };
 
 export const dropSample = async (organizationId: string, builtBy = new Date()) => {

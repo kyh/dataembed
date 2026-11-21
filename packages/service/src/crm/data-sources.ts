@@ -10,7 +10,7 @@ import type {
 import type { ConnectionInput } from "@repo/contract/data-source/postgres-connection";
 import { storedPartsOf } from "@repo/contract/data-source/postgres-connection";
 import { nameKey } from "@repo/contract/workspace/display-name";
-import { and, count, eq, sql } from "@repo/db";
+import { and, count, eq, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
@@ -176,6 +176,16 @@ const sampleRowOf = (organizationId: string) =>
     where: { organizationId, sampleBuiltAt: { isNotNull: true } },
   });
 
+const coverRebuild = async (organizationId: string, builtAt: Date) => {
+  const [raced] = await db
+    .update(dataSource)
+    .set({ sampleBuiltAt: sql`greatest(${dataSource.sampleBuiltAt}, ${builtAt})` })
+    .where(and(eq(dataSource.organizationId, organizationId), isNotNull(dataSource.sampleBuiltAt)))
+    .returning();
+
+  return raced ?? null;
+};
+
 /**
  * One per workspace: asking again, or racing another call, returns the one it has. Its presets
  * come with the sync that creates its objects (`prepareFirstObjects`), whichever sync that is.
@@ -213,12 +223,14 @@ export const createSample = async (workspace: WorkspaceContext) => {
         accessMode: "schema_write",
         connection: { ...built.connection, password: built.password },
         name,
-        sampleBuiltAt: new Date(),
+        sampleBuiltAt: built.builtAt,
         schemas: [built.schema],
       }),
     );
   } catch (error) {
-    const raced = violatesIndex(error, SAMPLE_INDEX) ? await sampleRowOf(organizationId) : null;
+    const raced = violatesIndex(error, SAMPLE_INDEX)
+      ? await coverRebuild(organizationId, built.builtAt)
+      : null;
 
     if (raced) {
       return { dataSource: await dto(raced, workspace) };

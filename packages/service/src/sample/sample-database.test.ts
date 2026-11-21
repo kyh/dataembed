@@ -287,6 +287,43 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
     }
   });
 
+  test("two racing createSample calls leave one sample that deleting drops, though both built it", async () => {
+    const owner = await createTestWorkspace();
+    const name = sampleName(owner.organizationId);
+    const admin = loginAs(server.admin.username, server.admin.password);
+    const holder = loginAs(server.admin.username, server.admin.password);
+
+    try {
+      const raced = await holder.begin(async (tx) => {
+        await tx`SELECT pg_advisory_xact_lock(hashtext(${name}))`;
+
+        const waiting = (count: number) => async () => {
+          const [locks] = await tx`SELECT count(*)::int AS n FROM pg_locks
+            WHERE locktype = 'advisory' AND NOT granted`;
+
+          return locks?.n === count;
+        };
+
+        const first = createSample(owner.workspace);
+        await until(waiting(1), "the first build waits for the sample's lock");
+        const second = createSample(owner.workspace);
+        await until(waiting(2), "the second build, which found no sample, waits too");
+
+        return { first, second };
+      });
+
+      const [first, second] = await Promise.all([raced.first, raced.second]);
+      assert.equal(first.dataSource.id, second.dataSource.id);
+      await deleteDataSource(owner.workspace, first.dataSource.id);
+      await until(() => dropped(admin, name), "the rebuilt sample's schema and role are dropped");
+    } finally {
+      await holder.end({ timeout: 1 });
+      await admin.end({ timeout: 1 });
+      await dropSample(owner.organizationId);
+      await owner.remove();
+    }
+  });
+
   test("a drop for a deleted sample leaves the one built since", async () => {
     const organizationId = randomUUID();
     const name = sampleName(organizationId);
