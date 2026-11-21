@@ -44,12 +44,12 @@ const SCOPE_INFO: Record<Scope, Omit<ScopeInfo, "id">> = {
   },
   read: {
     description:
-      "Read records, their activity and related records, and the schema: objects, fields, views, page layouts, data sources and plugins; run read-only SQL against the workspace's databases, on any table their connections can read.",
+      "Read records, their activity and related records, and the schema: objects, fields, views, page layouts, data sources and plugins; the team (names, emails and roles), jobs, approvals and the models agents can run on; run read-only SQL against the workspace's databases, on any table their connections can read.",
     label: "Read",
   },
   write: {
     description:
-      "Everything Read allows, plus create, change and delete records and add notes to them; change objects and fields; change views and page layouts for yourself; run plugin actions; see and disconnect your own connected apps; leave the workspace.",
+      "Everything Read allows, plus create, import, change and delete records and add notes to them; undo your own changes; change objects and fields and their order; change views and page layouts, and make and change workspace plugins, for yourself; run plugin actions and cancel the jobs you started; see and disconnect your own connected apps; leave the workspace.",
     label: "Write",
   },
 };
