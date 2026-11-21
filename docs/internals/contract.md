@@ -102,7 +102,10 @@ that calls `mutation.mutate` (`handleSubmit` rethrows). A form drawn from a JSON
 options) holds each value as its control does (`FormValues`) and checks it with zod
 (`z.fromJSONSchema`, or the view type's own schema). Other JSON-valued drafts (a field's config, a
 plugin's own options form) stay in `useState` beside the form: form paths can't be typed over
-`JsonValue`. A form dialog that must refuse to close while its mutation runs is `FormDialog`
-(`@repo/ui/components/form/form-dialog`): its form and mutation live above the popup, and its
-`onClose` resets them. Any other keys the form's body inside `DialogContent`, so a close resets it
-(`NewViewDialog`).
+`JsonValue`. A dialog or sheet that saves closes only through `busyClose`
+(`@repo/ui/lib/busy-close`; `FormDialog` is built on it): while its save is out it refuses every
+close, so the form stays to show a refusal, and a mutate-level `onSuccess` (an Undo offer) still
+runs, which TanStack skips once its observer unmounts. Busy must be known where the popup is: lift
+the mutation beside it and reset it on close (`FormDialog`, the field sheets), mount the dialog only
+while open, keyed on its target (`NewViewDialog`), or, around a plugin's form, read the mutation
+cache (`ConnectSourceDialog`).
