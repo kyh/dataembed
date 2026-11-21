@@ -5,6 +5,7 @@ import { truncate } from "@repo/contract/text";
 import {
   conflictError,
   DataSourceError,
+  missingRecordError,
   notFoundError,
   queryError,
   staleError,
@@ -18,7 +19,7 @@ import {
   compileGetMany,
   compileInsert,
   compileInsertBatch,
-  compileLockRows,
+  compileLockMatches,
   compileMatchIds,
   compilePlainDelete,
   compileUpdate,
@@ -43,6 +44,8 @@ interface RowUpdate {
 export interface UpdatedRows {
   /** Read under a row lock where the relation allows one: exactly the values the updates replaced. */
   before: ReadonlyMap<string, SourceRow>;
+  /** Each update's record as `before` keys it: "01" asked for the row whose id is 1 is "1". */
+  recordIds: string[];
   rows: SourceRow[];
 }
 
@@ -201,7 +204,7 @@ const batchSteps = <T>(
 
 const writesNothing = (update: RowUpdate) => Object.keys(update.values).length === 0;
 
-const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
+const writeStepsOf = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
   const everyColumn = object.columns.map((column) => column.column);
 
   const statements = updates.map((update) =>
@@ -226,24 +229,6 @@ const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
     },
   );
 
-  const ids = [...new Set(updates.map((update) => update.recordId))];
-
-  const written = [
-    ...new Set(
-      updates.flatMap((update) => [
-        ...Object.keys(update.values),
-        ...Object.keys(update.expect ?? {}),
-      ]),
-    ),
-  ];
-
-  const readOf = (lock: boolean, recordIds: readonly string[]) =>
-    lock
-      ? compileLockRows(object, recordIds, written, "FOR NO KEY UPDATE")
-      : compileGetMany(object, recordIds, written);
-
-  const inOrder = rowSteps<RowUpdate>(updates.keys());
-
   const byRecord = rowSteps<RowUpdate>(
     [...updates.keys()].toSorted((a, b) => {
       const left = updates[a]?.recordId ?? "";
@@ -257,112 +242,146 @@ const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
     }),
   );
 
-  const readBefore = async (scope: TransactionScope, lock: boolean) => {
-    const before = new Map<string, SourceRow>();
+  const steps = {
+    batched,
+    locked: rowSteps<RowUpdate>(updates.keys()),
+    unlocked: byRecord,
+  } satisfies Record<WriteMode, readonly WriteStep<RowUpdate>[]>;
 
-    const readInto = async (recordIds: readonly string[]) => {
-      const read = readOf(lock, recordIds);
+  return { statements, steps };
+};
 
-      for (const text of await scope.query(read)) {
-        const row = readRow(read.plan, text);
+const writeSteps = async (
+  scope: TransactionScope,
+  updates: readonly RowUpdate[],
+  statements: readonly PlannedQuery[],
+  steps: readonly WriteStep<RowUpdate>[],
+  stepDown: StepDown,
+) => {
+  const rows: SourceRow[] = [];
 
-        if (row.id && before.has(row.id)) {
+  for (const step of steps) {
+    if (step.kind === "row") {
+      const compiled = statements[step.index];
+      const result = compiled ? await scope.query(compiled) : [];
+      const [row] = result;
+
+      if (result.length > 1) {
+        throw keyNotUnique("Updating");
+      }
+
+      if (!compiled || !row) {
+        throw missingRecordError(updates[step.index]?.recordId ?? "");
+      }
+
+      rows[step.index] = readRow(compiled.plan, row);
+      continue;
+    }
+
+    const { members, statement } = step;
+
+    const result = await steppingDown(stepDown, "locked", isBatchRefused, () =>
+      scope.query(statement),
+    );
+
+    const byRequested = new Map<string, SourceRow>();
+
+    for (const text of result) {
+      const requested = text[REQUESTED_ALIAS];
+
+      if (requested !== undefined && requested !== null) {
+        if (byRequested.has(requested)) {
           throw keyNotUnique("Updating");
         }
 
-        if (row.id) {
+        byRequested.set(requested, readRow(statement.plan, text));
+      }
+    }
+
+    for (const { index, item } of members) {
+      const row = byRequested.get(item.recordId);
+
+      if (!row) {
+        throw missingRecordError(item.recordId);
+      }
+
+      rows[index] = row;
+    }
+  }
+
+  return rows;
+};
+
+const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
+  const ids = [...new Set(updates.map((update) => update.recordId))];
+
+  const written = [
+    ...new Set(
+      updates.flatMap((update) => [
+        ...Object.keys(update.values),
+        ...Object.keys(update.expect ?? {}),
+      ]),
+    ),
+  ];
+
+  const readBefore = async (scope: TransactionScope, lock: boolean) => {
+    const before = new Map<string, SourceRow>();
+    const canonical = new Map<string, string>();
+
+    const readInto = async (recordIds: readonly string[]) => {
+      const read = lock
+        ? compileLockMatches(object, recordIds, written)
+        : compileMatchIds(object, recordIds, written);
+
+      for (const text of await scope.query(read)) {
+        const requested = text[REQUESTED_ALIAS];
+        const row = readRow(read.plan, text);
+
+        if (requested !== undefined && requested !== null && row.id !== null) {
+          if (canonical.has(requested)) {
+            throw keyNotUnique("Updating");
+          }
+
+          canonical.set(requested, row.id);
           before.set(row.id, row);
         }
       }
 
-      return recordIds.filter((id) => !before.has(id));
+      return recordIds.filter((id) => !canonical.has(id));
     };
 
     const missing = ids.length > 0 ? await readInto(ids) : [];
     const [gone] = missing.length > 0 ? await readInto(missing) : [];
 
     if (gone !== undefined) {
-      throw notFoundError(`Record ${gone} not found.`);
+      throw missingRecordError(gone);
     }
 
-    return before;
+    return {
+      before,
+      updates: updates.map((update) => ({
+        ...update,
+        recordId: canonical.get(update.recordId) ?? update.recordId,
+      })),
+    };
   };
-
-  const write = async (
-    scope: TransactionScope,
-    steps: readonly WriteStep<RowUpdate>[],
-    stepDown: StepDown,
-  ) => {
-    const rows: SourceRow[] = [];
-
-    for (const step of steps) {
-      if (step.kind === "row") {
-        const compiled = statements[step.index];
-        const result = compiled ? await scope.query(compiled) : [];
-        const [row] = result;
-
-        if (result.length > 1) {
-          throw keyNotUnique("Updating");
-        }
-
-        if (!compiled || !row) {
-          throw notFoundError(`Record ${updates[step.index]?.recordId ?? ""} not found.`);
-        }
-
-        rows[step.index] = readRow(compiled.plan, row);
-        continue;
-      }
-
-      const { members, statement } = step;
-
-      const result = await steppingDown(stepDown, "locked", isBatchRefused, () =>
-        scope.query(statement),
-      );
-
-      const byRequested = new Map<string, SourceRow>();
-
-      for (const text of result) {
-        const requested = text[REQUESTED_ALIAS];
-
-        if (requested !== undefined && requested !== null) {
-          if (byRequested.has(requested)) {
-            throw keyNotUnique("Updating");
-          }
-
-          byRequested.set(requested, readRow(statement.plan, text));
-        }
-      }
-
-      for (const { index, item } of members) {
-        const row = byRequested.get(item.recordId);
-
-        if (!row) {
-          throw notFoundError(`Record ${item.recordId} not found.`);
-        }
-
-        rows[index] = row;
-      }
-    }
-
-    return rows;
-  };
-
-  const stepsIn = { batched, locked: inOrder, unlocked: byRecord } satisfies Record<
-    WriteMode,
-    readonly WriteStep<RowUpdate>[]
-  >;
 
   return async (scope: TransactionScope, mode: WriteMode, stepDown: StepDown) => {
-    const before =
+    const read =
       mode === "unlocked"
         ? await readBefore(scope, false)
         : await steppingDown(stepDown, "unlocked", isLockUnsupported, () =>
             readBefore(scope, true),
           );
 
-    assertExpected(updates, before);
+    assertExpected(read.updates, read.before);
+    const { statements, steps } = writeStepsOf(object, read.updates);
 
-    return { before, rows: await write(scope, stepsIn[mode], stepDown) };
+    return {
+      before: read.before,
+      recordIds: read.updates.map((update) => update.recordId),
+      rows: await writeSteps(scope, read.updates, statements, steps[mode], stepDown),
+    } satisfies UpdatedRows;
   };
 };
 

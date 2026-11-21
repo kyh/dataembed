@@ -1057,6 +1057,28 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         ],
         "before holds every updated row, in key order",
       );
+
+      const respelled = await source.writer.updateMany(deals, [
+        { recordId: "04", values: { title: "Four again" } },
+        { recordId: "4", values: {} },
+      ]);
+
+      assert.deepEqual(respelled.recordIds, ["4", "4"], "each update's record as before keys it");
+      assert.deepEqual([...respelled.before.keys()], ["4"]);
+      assert.deepEqual(
+        respelled.rows.map((row) => [row.id, row.values.title]),
+        [
+          ["4", "Four again"],
+          ["4", "Four again"],
+        ],
+      );
+      await assert.rejects(
+        source.writer.updateMany(deals, [{ recordId: "100000", values: { title: "Nobody" } }]),
+        (error: Error) =>
+          error instanceof DataSourceError &&
+          error.code === "not_found" &&
+          error.missingRecordId === "100000",
+      );
       await assert.rejects(
         source.writer.updateMany(deals, [
           { recordId: "4", values: { title: "Rolled back" } },

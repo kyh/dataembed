@@ -36,12 +36,14 @@ interface DataSourceErrorDetails {
   cause?: Error;
   column?: string | null;
   conflict?: IdConflict | null;
+  missingRecordId?: string | null;
 }
 
 export class DataSourceError extends Error {
   readonly failure: DataSourceFailure;
   readonly column: string | null;
   readonly conflict: IdConflict | null;
+  readonly missingRecordId: string | null;
 
   constructor(failure: DataSourceFailure, message: string, details: DataSourceErrorDetails = {}) {
     super(message, details.cause ? { cause: details.cause } : undefined);
@@ -49,6 +51,7 @@ export class DataSourceError extends Error {
     this.failure = failure;
     this.column = details.column ?? null;
     this.conflict = details.conflict ?? null;
+    this.missingRecordId = details.missingRecordId ?? null;
   }
 
   get code() {
@@ -99,8 +102,13 @@ export const assertBetween = (value: number, min: number, max: number, what: str
   }
 };
 
-export const notFoundError = (message = "Record not found.") =>
+export const notFoundError = (message: string) =>
   new DataSourceError({ code: "not_found" }, message);
+
+export const missingRecordError = (recordId: string) =>
+  new DataSourceError({ code: "not_found" }, `Record ${recordId} not found.`, {
+    missingRecordId: recordId,
+  });
 
 export const staleError = (message: string, column: string) =>
   new DataSourceError({ code: "stale" }, message, { column });

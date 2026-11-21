@@ -3,7 +3,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { desc, eq } from "@repo/db";
+import { desc, eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
@@ -245,7 +245,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
   });
 
   test("a canonical and a non-canonical id of one record both resolve to it", async () => {
-    const { records } = await updateRecords(fixture.owner.workspace, {
+    const { activityIds, records } = await updateRecords(fixture.owner.workspace, {
       object: "people",
       updates: [
         { recordId: "1", values: { [nameId]: "Ann A" } },
@@ -258,6 +258,17 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
       ["1", "1"],
     );
     assert.equal(await nameOf(1), "Ann B");
+
+    const [entry, ...others] = await db
+      .select({ payload: activity.payload, recordId: activity.recordId })
+      .from(activity)
+      .where(inArray(activity.id, activityIds));
+
+    assert.equal(others.length, 0, "one entry for the one record");
+    assert.equal(entry?.recordId, "1");
+    assert.deepEqual(entry?.payload, {
+      changes: [{ after: "Ann B", attributeId: nameId, before: "Ann" }],
+    });
     assert.deepEqual(
       await canonicalRecordIds(fixture.owner.workspace, "people", ["1", "01", "001", "2"]),
       ["1", "2"],
@@ -270,7 +281,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
           { recordId: "999", values: { [nameId]: "Nobody" } },
         ],
       }),
-      hasCode("NOT_FOUND"),
+      hasCode("NOT_FOUND", "No person with id 999."),
     );
     assert.equal(await nameOf(2), "Bob");
   });

@@ -278,13 +278,11 @@ export const compileGetMany = (
   } satisfies PlannedQuery;
 };
 
-export const compileLockRows = (
+const lockedInKeyOrder = (
   object: ObjectBinding,
-  recordIds: readonly string[],
-  select: readonly string[],
+  compiled: PlannedQuery,
   strength: "FOR NO KEY UPDATE" | "FOR UPDATE",
 ) => {
-  const compiled = compileGetMany(object, recordIds, select);
   const key = (keyColumnsOf(object) ?? []).map(keyComparableOf);
 
   return {
@@ -343,6 +341,13 @@ export const compileMatchIds = (
     text: `SELECT ${matchColumn("requested")} AS ${quoteIdent(REQUESTED_ALIAS)}, ${list} FROM ${unnestAs(ids.columns)} JOIN ${tableOf(object)} ON ${ids.on}`,
   } satisfies PlannedQuery;
 };
+
+/** An update's before-read: each id beside the row it names, locked in key order. */
+export const compileLockMatches = (
+  object: ObjectBinding,
+  recordIds: readonly string[],
+  select: readonly string[],
+) => lockedInKeyOrder(object, compileMatchIds(object, recordIds, select), "FOR NO KEY UPDATE");
 
 export const MATCHED_AT_ALIAS = "at";
 
@@ -565,7 +570,7 @@ export const compileDelete = (object: ObjectBinding, recordIds: readonly string[
 
   return {
     check: compileGetMany(object, recordIds, []),
-    lockRows: compileLockRows(object, recordIds, [], "FOR UPDATE"),
+    lockRows: lockedInKeyOrder(object, compileGetMany(object, recordIds, []), "FOR UPDATE"),
     plainRemove,
     remove: { ...plainRemove, plan, text: `${plainRemove.text} RETURNING ${list}` },
   } satisfies CompiledDelete;

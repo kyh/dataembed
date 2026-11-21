@@ -10,7 +10,7 @@ import {
   compileInsert,
   compileInsertBatch,
   compileList,
-  compileLockRows,
+  compileLockMatches,
   compileMatchIds,
   compileUpdate,
   compileUpdateBatch,
@@ -816,15 +816,15 @@ describe("other statements", () => {
     );
   });
 
-  test("an update's before-read locks the rows it reads, in key order", () => {
-    const locked = compileLockRows(deals, ["1", "2"], ["title"], "FOR NO KEY UPDATE");
+  test("an update's before-read matches each id to its row and locks the rows, in key order", () => {
+    const locked = compileLockMatches(deals, ["01", "2"], ["title"]);
     assert.equal(
       locked.text,
-      `SELECT "title"::text AS "v0", "id"::text AS "v1", ("id")::text AS "k0" FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[]) ORDER BY "id" ASC FOR NO KEY UPDATE`,
+      `SELECT "~match"."~requested" AS "requested", "title"::text AS "v0", "id"::text AS "v1", ("id")::text AS "k0" FROM unnest($1::text::text[], $2::text::text[]) AS "~match"("~requested", "~k0") JOIN "crm"."deals" ON "id" = "~match"."~k0"::int8 ORDER BY "id" ASC FOR NO KEY UPDATE`,
     );
-    assert.deepEqual(locked.params, ['{"1","2"}']);
+    assert.deepEqual(locked.params, ['{"01","2"}', '{"01","2"}']);
     assert.match(
-      compileLockRows(notes, ['["1","2024-01-01"]'], [], "FOR NO KEY UPDATE").text,
+      compileLockMatches(notes, ['["1","2024-01-01"]'], []).text,
       / ORDER BY "deal_id" ASC, "day" ASC FOR NO KEY UPDATE$/u,
     );
   });

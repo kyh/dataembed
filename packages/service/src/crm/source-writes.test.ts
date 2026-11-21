@@ -279,6 +279,14 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
 
     assert.equal(codeOf(edit), "BAD_REQUEST", String(edit.error));
     assert.match(String(edit.error?.message), /this object's key isn't unique/u);
+    await assert.rejects(
+      updateRecord(write(), {
+        object: "loose",
+        recordId: "07",
+        values: valuesOf("loose", { name: "edited" }),
+      }),
+      hasCode("BAD_REQUEST", /this object's key isn't unique/u),
+    );
     const removal = await timed(deleteRecords(write(), { object: "loose", recordIds: ["7"] }));
     assert.equal(codeOf(removal), "BAD_REQUEST", String(removal.error));
     assert.match(String(removal.error?.message), /this object's key isn't unique/u);

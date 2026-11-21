@@ -174,8 +174,15 @@ const selectColumns = (scope: RecordScope, rows: readonly AttributeRow[]) => [
   ]),
 ];
 
-const createConflictOf = (scope: RecordScope, cause: unknown) => {
-  if (cause instanceof DataSourceError && cause.conflict) {
+const missingRecord = (scope: RecordScope, recordId: string) =>
+  notFound(`No ${scope.object.labelSingular.toLowerCase()} with id ${recordId}.`);
+
+const recordErrorOf = (scope: RecordScope, cause: unknown) => {
+  if (!(cause instanceof DataSourceError)) {
+    return cause;
+  }
+
+  if (cause.conflict) {
     const { id, repeated } = cause.conflict;
 
     return new ORPCError("CONFLICT", {
@@ -186,11 +193,11 @@ const createConflictOf = (scope: RecordScope, cause: unknown) => {
     });
   }
 
-  return cause;
+  return cause.missingRecordId === null ? cause : missingRecord(scope, cause.missingRecordId);
 };
 
 const clientErrorOf = (scope: RecordScope, cause: unknown) =>
-  toClientError(createConflictOf(scope, cause), scope.attributeOf);
+  toClientError(recordErrorOf(scope, cause), scope.attributeOf);
 
 export const run = async <T>(scope: RecordScope, work: () => Promise<T>) => {
   try {
@@ -520,9 +527,6 @@ export const lookUpRows = async (
   return addMatches(found, matches);
 };
 
-const missingRecord = (scope: RecordScope, recordId: string) =>
-  notFound(`No ${scope.object.labelSingular.toLowerCase()} with id ${recordId}.`);
-
 const requireRows = async (
   scope: RecordScope,
   recordIds: readonly string[],
@@ -835,26 +839,18 @@ const updateAll = async (scope: RecordScope, updates: readonly RecordUpdate[]) =
     assertCan(scope.dto, "update");
   }
 
-  const rowOf = await requireRows(
-    scope,
-    planned.map((update) => update.recordId),
-    writing ? [] : selectColumns(scope, scope.attributes),
-  );
-
-  const located = planned.map((update) => {
-    const row = rowOf(update.recordId);
-
-    return { row, update: { ...update, recordId: row.id } satisfies CanonicalUpdate };
-  });
-
-  const canonical = located.map(({ update }) => update);
-
   if (!writing) {
+    const rowOf = await requireRows(
+      scope,
+      planned.map((update) => update.recordId),
+      selectColumns(scope, scope.attributes),
+    );
+
     return {
       activityIds: [],
       records: toRecordRows(
         scope,
-        located.map(({ row }) => row),
+        planned.map((update) => rowOf(update.recordId)),
         scope.attributes,
       ),
     };
@@ -863,11 +859,19 @@ const updateAll = async (scope: RecordScope, updates: readonly RecordUpdate[]) =
   const written = await run(scope, () =>
     scope.handle.writer.updateMany(
       scope.binding,
-      canonical.map((update) => ({
+      planned.map((update) => ({
         recordId: update.recordId,
         values: columnValues(update.writes),
       })),
     ),
+  );
+
+  const canonical = planned.map(
+    (update, index) =>
+      ({
+        ...update,
+        recordId: written.recordIds[index] ?? update.recordId,
+      }) satisfies CanonicalUpdate,
   );
 
   const activityIds = await recordActivity(
@@ -981,23 +985,15 @@ export const deleteRecords = (
 ) =>
   loggedWrite("delete", workspace, input.object, async (scope) => {
     assertCan(scope.dto, "delete");
-    const key = requireKey(scope.object);
+    requireKey(scope.object);
 
     for (const recordId of input.recordIds) {
       checkRecordId(scope, recordId);
     }
 
-    const existing = await run(scope, () =>
-      scope.handle.reader.getMany(scope.binding, [...new Set(input.recordIds)], key),
+    const removed = await run(scope, () =>
+      scope.handle.writer.delete(scope.binding, [...new Set(input.recordIds)]),
     );
-
-    const recordIds = existing.flatMap((row) => (row.id ? [row.id] : []));
-
-    if (recordIds.length === 0) {
-      return { activityIds: [], deleted: 0 };
-    }
-
-    const removed = await run(scope, () => scope.handle.writer.delete(scope.binding, recordIds));
 
     const activityIds = await recordActivity(
       scope.workspace,

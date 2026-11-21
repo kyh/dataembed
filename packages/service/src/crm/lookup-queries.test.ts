@@ -14,7 +14,7 @@ import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { createDataSource } from "./data-sources";
 import { getObject } from "./objects";
-import { canonicalRecordIds, updateRecords } from "./records";
+import { canonicalRecordIds, deleteRecords, updateRecords } from "./records";
 
 describe("record lookups by id", { skip: dbSuiteSkip }, () => {
   const database = `crm_it_${randomBytes(4).toString("hex")}`;
@@ -44,12 +44,12 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
     return count;
   };
 
-  const countTransactions = async (work: () => Promise<void>) => {
+  const countTransactions = async (work: (run: number) => Promise<void>) => {
     const costs: number[] = [];
 
     for (let run = 0; run < 3; run += 1) {
       const start = await transactions();
-      await work();
+      await work(run);
       costs.push((await transactions()) - start);
     }
 
@@ -108,18 +108,51 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
       }),
       canonical + 1,
     );
+    assert.deepEqual(await canonicalRecordIds(ws, "people", ["01", "002", "3"]), ["1", "2", "3"]);
+  });
+
+  test("an update or a delete runs one transaction on the source, however its ids are spelled", async () => {
+    const ws = owner.workspace;
+    const missing = Array.from({ length: 500 }, (_, index) => String(100_000 + index));
+
+    const canonical = await countTransactions(async () => {
+      await canonicalRecordIds(ws, "people", ["1"]);
+    });
+
+    const update = (recordIds: readonly string[]) =>
+      updateRecords(ws, {
+        object: "people",
+        updates: recordIds.map((recordId) => ({ recordId, values: { [nameId]: "x" } })),
+      });
+
     assert.equal(
       await countTransactions(async () => {
-        await assert.rejects(
-          updateRecords(ws, {
-            object: "people",
-            updates: missing.map((recordId) => ({ recordId, values: { [nameId]: "x" } })),
-          }),
-          { code: "NOT_FOUND" },
-        );
+        await update(["1"]);
       }),
-      canonical + 1,
+      canonical,
     );
-    assert.deepEqual(await canonicalRecordIds(ws, "people", ["01", "002", "3"]), ["1", "2", "3"]);
+    assert.equal(
+      await countTransactions(async () => {
+        await update(["01", "002"]);
+      }),
+      canonical,
+    );
+    assert.equal(
+      await countTransactions(async () => {
+        await assert.rejects(update(missing), { code: "NOT_FOUND" });
+      }),
+      canonical,
+    );
+    assert.equal(
+      await countTransactions(async (run) => {
+        const { deleted } = await deleteRecords(ws, {
+          object: "people",
+          recordIds: [`0${11 + run}`],
+        });
+
+        assert.equal(deleted, 1);
+      }),
+      canonical,
+    );
   });
 });
