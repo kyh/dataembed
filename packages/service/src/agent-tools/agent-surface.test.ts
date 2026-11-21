@@ -172,6 +172,7 @@ describe("the agent surface", () => {
       "approvals.approve",
       "approvals.reject",
       "approvals.allowances",
+      "approvals.pendingCount",
       "approvals.revokeAllowance",
       "agent.delete",
       "agent.get",
@@ -184,7 +185,7 @@ describe("the agent surface", () => {
       assert.ok(excluded.has(path), path);
     }
 
-    assert.equal(excluded.size, 19);
+    assert.equal(excluded.size, 20);
     assert.equal(AGENT_TOOLS.length, 77);
 
     for (const operation of excludedOperations()) {

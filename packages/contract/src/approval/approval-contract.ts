@@ -80,6 +80,21 @@ export const approvalContract = {
     .input(listApprovalsInput)
     .output(z.object({ approvals: z.array(approvalSchema) })),
 
+  pendingCount: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "How many approvals are waiting for an owner or admin, as list with status pending counts them, with no cap.",
+        summary: "Count waiting approvals",
+      }),
+      access({
+        callers: "people",
+        kind: "read",
+        reason: REASON,
+      }),
+    )
+    .output(z.object({ count: z.number().int().nonnegative() })),
+
   reject: workspaceBase
     .meta(
       openapi({

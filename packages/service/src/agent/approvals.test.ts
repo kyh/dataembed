@@ -505,6 +505,10 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       "the ones waiting lead the list, however old",
     );
 
+    assert.deepEqual(await client.approvals.pendingCount({ workspace: fixture.slug }), {
+      count: approvals.filter((one) => one.status === "pending").length,
+    });
+
     for (const status of APPROVAL_STATUSES) {
       const filtered = await client.approvals.list({ status, workspace: fixture.slug });
       assert.deepEqual(

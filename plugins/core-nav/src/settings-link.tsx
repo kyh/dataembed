@@ -14,9 +14,9 @@ const WaitingApprovals = () => {
   const { orpc, slug } = useHost();
 
   const waiting = useQuery({
-    ...orpc.approvals.list.queryOptions({ input: { status: "pending", workspace: slug } }),
+    ...orpc.approvals.pendingCount.queryOptions({ input: { workspace: slug } }),
     refetchInterval: APPROVALS_POLL_MS,
-    select: ({ approvals }) => approvals.length,
+    select: ({ count }) => count,
   }).data;
 
   return waiting ? (

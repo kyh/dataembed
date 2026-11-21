@@ -1,6 +1,6 @@
 import type { ApprovalStatus, ApproveInput } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { and, desc, eq } from "@repo/db";
+import { and, count, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { pendingApproval } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
@@ -164,6 +164,20 @@ export const listApprovals = async (workspace: WorkspaceContext, status?: Approv
       rows.map((row, at) => approvalView(workspace, row, now, gone[at] ?? null)),
     ),
   };
+};
+
+export const countPendingApprovals = async (workspace: WorkspaceContext) => {
+  const [row] = await db
+    .select({ count: count() })
+    .from(pendingApproval)
+    .where(
+      and(
+        eq(pendingApproval.organizationId, workspace.organizationId),
+        STATUS_FILTERS.pending(new Date()),
+      ),
+    );
+
+  return { count: row?.count ?? 0 };
 };
 
 export const getApproval = async (workspace: WorkspaceContext, approvalId: string) => {
