@@ -6,7 +6,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import { asc, eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession, automation } from "@repo/db/drizzle-schema";
-import { user } from "@repo/db/drizzle-schema-auth";
+import { member, user } from "@repo/db/drizzle-schema-auth";
 
 import { getObject } from "../object/objects";
 import { fakeEveRuntime } from "../testing/agent-sessions";
@@ -288,6 +288,65 @@ describe("automations", { skip: dbSuiteSkip }, () => {
     assert.equal(runs.length, 1);
     assert.ok(runs[0]?.eveSessionId);
     assert.match(fake.session(runs[0].eveSessionId).sent[0]?.text ?? "", /scheduled run, due/u);
+  });
+
+  test("a run that fails to start puts its changes back for the next drain", async () => {
+    const { automation: made } = await watchingIndustry();
+    fake.failNext("unavailable");
+
+    await assert.rejects(
+      queueRecordChanges(runtime, fixture.organizationId, companies, [updated(industryId, "1")]),
+    );
+
+    assert.equal(await queuedOf(fixture.workspace, made.id), 1);
+    await sweepAutomations(runtime, new Date(), fixture.organizationId);
+    const runs = await runsOf(made.id);
+    assert.ok(runs.some((run) => run.eveSessionId !== null));
+    assert.equal(await queuedOf(fixture.workspace, made.id), 0);
+  });
+
+  test("an automation whose maker left pauses rather than waiting for ever", async () => {
+    const { automation: made } = await createAutomation(memberWorkspace(), {
+      connections: [],
+      name: "Mo's watch",
+      prompt: "Tag industries.",
+      trigger: { fields: [], kind: "records", object: "companies", on: ["created"] },
+    });
+
+    await db.delete(member).where(eq(member.userId, memberId));
+    await queueRecordChanges(runtime, fixture.organizationId, companies, [
+      { body: { changes: [], kind: "record_created" }, recordId: "9" },
+    ]);
+    assert.equal(await runCount(made.id), 0);
+    const { automation: seen } = await getAutomation(fixture.workspace, made.id);
+    assert.equal(seen.status, "paused");
+    assert.equal(seen.queued, 0);
+  });
+
+  test("a run starts without its object when the object is gone", async () => {
+    const { automation: made } = await watchingIndustry();
+    await db
+      .update(automation)
+      .set({
+        trigger: {
+          attributeIds: [],
+          kind: "records",
+          objectId: "00000000-0000-4000-8000-000000000000",
+          on: ["updated"],
+        },
+      })
+      .where(eq(automation.id, made.id));
+
+    await db
+      .update(automation)
+      .set({ queue: [{ attributeIds: [], change: "updated", kind: "record", recordId: "1" }] })
+      .where(eq(automation.id, made.id));
+
+    await sweepAutomations(runtime, new Date(), fixture.organizationId);
+    const [run] = await runsOf(made.id);
+    assert.ok(run?.eveSessionId);
+    assert.equal(run.objectId, null);
+    assert.match(fake.session(run.eveSessionId).sent[0]?.text ?? "", /deleted since/u);
   });
 
   test("only its maker or an admin changes or deletes it", async () => {

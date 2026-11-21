@@ -20,8 +20,8 @@ const followKey = (workspace: string) => ["follow-activity", workspace] as const
 
 /**
  * What others change (teammates, automations, outside agents) reaches this page: while it is in
- * view, the newest data change is read every few seconds, and a new one reads records, activity
- * and jobs again. A frame panel gets that as its `invalidate`.
+ * view, the newest data change is read every few seconds, and a new one reads records, objects,
+ * activity and jobs again. A frame panel gets that as its `invalidate`.
  */
 export const FollowActivity = () => {
   const workspace = useWorkspaceSlug();
@@ -35,9 +35,13 @@ export const FollowActivity = () => {
 
       if (known !== undefined && known !== newest) {
         await Promise.all(
-          [orpc.records.key(), orpc.activity.key(), orpc.jobs.key(), orpc.automations.key()].map(
-            (queryKey) => queryClient.invalidateQueries({ queryKey }),
-          ),
+          [
+            orpc.records.key(),
+            orpc.objects.key(),
+            orpc.activity.key(),
+            orpc.jobs.key(),
+            orpc.automations.key(),
+          ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
         );
       }
 

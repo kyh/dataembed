@@ -105,6 +105,31 @@ const append = (automationId: string, changes: readonly QueuedChange[]) =>
     return true;
   });
 
+const requeue = (automationId: string, claimed: readonly QueuedChange[], overflow: number) =>
+  db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(automation)
+      .where(and(eq(automation.id, automationId), isNull(automation.pausedAt)))
+      .for("update");
+
+    if (!row) {
+      return;
+    }
+
+    const queue = [...claimed, ...queueOf(row)];
+    const kept = queue.slice(0, MAX_QUEUED_CHANGES);
+
+    await tx
+      .update(automation)
+      .set({
+        queue: kept,
+        queueOverflow: row.queueOverflow + overflow + queue.length - kept.length,
+        updatedAt: row.updatedAt,
+      })
+      .where(eq(automation.id, automationId));
+  });
+
 const queueAndDrain = async (
   runtime: AgentRuntime | null,
   automationId: string,
@@ -285,15 +310,31 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
       return null;
     }
 
+    if (!(await isMember(row.organizationId, row.userId))) {
+      await tx
+        .update(automation)
+        .set({ pausedAt: new Date(), queue: [], queueOverflow: 0 })
+        .where(eq(automation.id, automationId));
+
+      return null;
+    }
+
     if (
       (await runIsLive(tx, automationId)) ||
-      (await sessionPluginOff(row.organizationId, "automation")) !== null ||
-      !(await isMember(row.organizationId, row.userId))
+      (await sessionPluginOff(row.organizationId, "automation")) !== null
     ) {
       return null;
     }
 
     const trigger = triggerOf(row);
+
+    const object =
+      trigger.kind === "records"
+        ? await tx.query.crmObject.findFirst({
+            columns: { id: true },
+            where: { id: trigger.objectId, organizationId: row.organizationId },
+          })
+        : undefined;
 
     const [session] = await tx
       .insert(agentSession)
@@ -301,7 +342,7 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
         automationId,
         budgetCents: jobBudgetCents("automation", null),
         kind: "automation",
-        objectId: trigger.kind === "records" ? trigger.objectId : null,
+        objectId: object?.id ?? null,
         organizationId: row.organizationId,
         principal: { kind: "person", scope: row.scope, userId: row.userId },
         progressTotal: null,
@@ -326,7 +367,12 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
 
   const message = await runMessage(claimed.row, claimed.queue, claimed.overflow);
 
-  return startInsertedSession(runtime, claimed.session, message);
+  try {
+    return await startInsertedSession(runtime, claimed.session, message);
+  } catch (error) {
+    await requeue(automationId, claimed.queue, claimed.overflow);
+    throw error;
+  }
 };
 
 /** Due schedules get a tick, then every queue that waits is drained: what a hook or a drain missed. */
