@@ -64,8 +64,7 @@ way agents reach it: keys at each scope (the owner's and an admin's with admin, 
 read) and an app over OAuth that signs in three times (write as a 2025 client; read as a
 2026-07-28 client, its writes refused; admin with a DPoP-bound token that mints a key). It needs
 no model key. It fails when a tool goes uncalled, so a new procedure needs a step in
-`scripts/mcp-e2e/mcp-leg.ts`. Use `pnpm -F web dev`, not `pnpm dev:web`: turbo passes a task only
-the env `turbo.json` declares.
+`scripts/mcp-e2e/mcp-leg.ts`.
 
 ```sh
 DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true pnpm -F web dev
