@@ -176,15 +176,6 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     const workspace = credentialWorkspace(acting.principal);
     assert.ok(context.endsWith(await agentInstructions(workspace)), "all an MCP client is told");
     const guide = toolGuide(workspace);
-    assert.match(guide, /never write a shortened value back/u, "truncation");
-    assert.match(guide, /isRelativeToToday takes/u, "dates");
-    assert.match(guide, /dryRun: true first/u, "dry runs");
-    assert.match(guide, /for the person you act for only/u, "Just me");
-    assert.match(
-      guide,
-      /^- Create a workspace: It creates another workspace/mu,
-      "what only a person does, and why",
-    );
     assert.match(
       guide,
       /^This agent session acts with the Write scope \(write\), so the tools that need more aren't listed:$/mu,

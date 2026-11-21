@@ -189,6 +189,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       const instructions = client.getInstructions() ?? "";
       assert.match(instructions, /Start with workspace_describe/u);
       assert.match(instructions, /isRelativeToToday takes/u);
+      assert.match(instructions, /never write a shortened value back/u);
       assert.match(
         instructions,
         /views_update and layouts_update change a view or a page's sections \([^)]*\) for the person you act for only/u,
