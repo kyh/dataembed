@@ -346,6 +346,13 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     );
   });
 
+  test("a misnamed key is refused with the inputs the tool takes, never dropped to run another query", async () => {
+    assert.match(
+      await refused(copilot, "records_list", { filters: { conditions: [] }, object: "people" }),
+      /^Invalid input for records_list: Unrecognized key: "filters"\. It takes .*\bfilter\b/u,
+    );
+  });
+
   test("a condition without its value is refused, by a read and a view alike: nothing lists every record", async () => {
     const forgotten = { attributeId: "industry", operator: "eq" };
     const blank = { attributeId: "name", operator: "iLike", value: "" };

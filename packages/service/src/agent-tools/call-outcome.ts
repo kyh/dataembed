@@ -8,6 +8,7 @@ import { databaseUnavailable } from "../crm/errors";
 import { isDatabaseUnavailable } from "../postgres/driver-error";
 
 interface Issue {
+  code?: string;
   message: string;
   path?: readonly (PropertyKey | { key: PropertyKey })[];
 }
@@ -18,14 +19,23 @@ const isKeyed = (part: PropertyKey | { key: PropertyKey }): part is { key: Prope
 const segment = (part: PropertyKey | { key: PropertyKey }) =>
   String(isKeyed(part) ? part.key : part);
 
-export const invalidInputMessage = (toolName: string, issues: readonly Issue[]) => {
+export const invalidInputMessage = (
+  toolName: string,
+  issues: readonly Issue[],
+  inputs?: readonly string[],
+) => {
   const described = issues.map((issue) => {
     const path = issue.path?.map(segment).join(".") ?? "";
 
     return path ? `${path}: ${issue.message}` : issue.message;
   });
 
-  return `Invalid input for ${toolName}: ${described.join("; ")}`;
+  const takes =
+    inputs && issues.some((issue) => issue.code === "unrecognized_keys")
+      ? `. It takes ${inputs.length > 0 ? inputs.join(", ") : "no input"}`
+      : "";
+
+  return `Invalid input for ${toolName}: ${described.join("; ")}${takes}`;
 };
 
 const APPROVALS_GET = toolNameOf(["approvals", "get"]);
