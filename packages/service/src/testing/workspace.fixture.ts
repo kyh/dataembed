@@ -16,6 +16,7 @@ import { randomSlugSuffix, workspaceSlug } from "../crm/workspace-slug";
 import { closeExternalPools } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/sql";
 import { getPluginRegistry } from "../plugins/registry";
+import { dropSample } from "../sample/sample-database";
 import type { CredentialPrincipal } from "../orpc-context";
 import { membershipIdOf } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -64,6 +65,15 @@ export const createTestWorkspace = async (name = "Test User") => {
     organizationId,
     remove: async () => {
       await dropSalesSample(organizationId);
+
+      const sample = await db.query.dataSource.findFirst({
+        where: { organizationId, sampleBuiltAt: { isNotNull: true } },
+      });
+
+      if (sample) {
+        await dropSample(organizationId);
+      }
+
       await db.delete(organization).where(eq(organization.id, organizationId));
       await db.delete(user).where(eq(user.id, userId));
     },

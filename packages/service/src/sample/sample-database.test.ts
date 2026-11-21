@@ -171,7 +171,6 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
         [null, null, null],
       );
     } finally {
-      await dropSample(owner.organizationId);
       await owner.remove();
     }
   });
@@ -189,7 +188,6 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       await syncDataSourceRef(owner.workspace, dataSource.id);
       await assertPresets(owner.workspace);
     } finally {
-      await dropSample(owner.organizationId);
       await owner.remove();
     }
   });
@@ -254,7 +252,6 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       await until(() => dropped(admin, name), "the sample's schema and role are dropped");
     } finally {
       await admin.end({ timeout: 1 });
-      await dropSample(owner.organizationId);
       await owner.remove();
     }
   });
@@ -272,8 +269,21 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
       );
     } finally {
       await admin.end({ timeout: 1 });
-      await dropSample(owner.organizationId);
       await owner.remove();
+    }
+  });
+
+  test("a test workspace's remove drops its sample's schema and role, as deleting it does", async () => {
+    const owner = await createTestWorkspace();
+    const admin = loginAs(server.admin.username, server.admin.password);
+
+    try {
+      await createSample(owner.workspace);
+      await owner.remove();
+      assert.equal(await dropped(admin, sampleName(owner.organizationId)), true);
+    } finally {
+      await admin.end({ timeout: 1 });
+      await dropSample(owner.organizationId);
     }
   });
 
