@@ -109,8 +109,8 @@ jobs:
         run: pnpm build
 
   # What only a running server shows: `next start`, production's refusals, real timing, and
-  # sign-up invite-only as on Vercel (the build bakes it into the landing page). No check runs a
-  # model, so this job has no key.
+  # sign-up invite-only as on Vercel (the server reads OPERATOR_EMAILS as it starts). No check runs
+  # a model, so this job has no key.
   runtime:
     runs-on: ubuntu-latest
     timeout-minutes: 30
