@@ -123,6 +123,8 @@ export const dataSourceSchema = z.object({
   name: z.string(),
   objectCount: z.number(),
   sample: z.object({ builtAt: z.string() }).nullable(),
+  /** When the last sync that changed its objects or fields started. */
+  schemaChangedAt: z.string().nullable(),
   schemas: z.array(z.string()),
   secretsSet: z.boolean(),
 });

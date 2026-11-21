@@ -50,7 +50,14 @@ export const objectContract = {
       }),
       access(AGENT_READ),
     )
-    .output(z.object({ objects: z.array(listedObjectSchema), syncing: z.boolean() })),
+    .output(
+      z.object({
+        objects: z.array(listedObjectSchema),
+        /** Moves when a sync changes an object or a field: compared, never read for its parts. */
+        schemaVersion: z.string(),
+        syncing: z.boolean(),
+      }),
+    ),
 
   reorder: workspaceBase
     .meta(

@@ -41,6 +41,7 @@ const STORED: DataSource = {
   name: "Production",
   objectCount: 3,
   sample: null,
+  schemaChangedAt: null,
   schemas: ["public", "sales"],
   secretsSet: true,
 };

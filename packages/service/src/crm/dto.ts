@@ -106,6 +106,7 @@ export const toDataSource = async (
   name: row.name,
   objectCount: counts.objects,
   sample: row.sampleBuiltAt === null ? null : { builtAt: row.sampleBuiltAt.toISOString() },
+  schemaChangedAt: row.schemaChangedAt?.toISOString() ?? null,
   schemas: row.schemas,
   secretsSet: row.secrets !== null,
 });

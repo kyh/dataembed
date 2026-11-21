@@ -16,7 +16,9 @@ with the `table-changed` reason (`refusalReasonOf`). The sync is one state, neve
 its claim on `sync_claimed_at` is taken before the answer that started it (`requireWorkspace`
 claims after a `table-changed` refusal), `objects.list` says `syncing` while a claim is live, and
 the query client reads it again until it lands, then everything a sync changes (`followTableSync`,
-`query-client.ts`).
+`query-client.ts`). Only the sources, when it changed no object or field: a sync that does stamps
+its claim on `schema_changed_at` in the same transaction, and a read that said `syncing` compares
+what it said then (`schemaVersion`, a source's `schemaChangedAt`) with what it says once landed.
 The claim is also the sync's version, from our database's clock: syncs of one source commit one
 at a time on its row, and one commits its tables only while no sync claimed after it has
 (`recordHealth`), so the later of two stands whichever reads its tables faster. The earlier one is

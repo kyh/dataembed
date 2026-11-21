@@ -82,6 +82,12 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
 
   const connection = customerConnection(schema);
 
+  const schemaChangedAt = async () => {
+    const { dataSources } = await listDataSources(fixture.workspace);
+
+    return dataSources.find((source) => source.id === dataSourceId)?.schemaChangedAt;
+  };
+
   before(async () => {
     await customer.unsafe(FIXTURE);
     fixture = await createTestWorkspace();
@@ -154,13 +160,18 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       });
 
     const synced = await writtenAt();
+    const changedAt = await schemaChangedAt();
+    const { schemaVersion } = await listObjects(fixture.workspace);
+    assert.notEqual(changedAt, null, "the first sync changed the objects");
     assert.deepEqual(await syncDataSourceRef(fixture.workspace, dataSourceId), {
       added: 0,
       missing: 0,
       tables: 0,
     });
     assert.deepEqual(await writtenAt(), synced, "a sync that changes nothing writes no object");
+    assert.equal(await schemaChangedAt(), changedAt, "nor says it changed them");
     const again = await listObjects(fixture.workspace);
+    assert.equal(again.schemaVersion, schemaVersion);
     assert.deepEqual(
       again.objects.filter((object) => object.dataSourceId === dataSourceId).map(({ id }) => id),
       ofSource.map(({ id }) => id),
@@ -421,6 +432,8 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
   });
 
   test("sync adds new columns and flags vanished ones", async () => {
+    const unchangedAt = await schemaChangedAt();
+    const { schemaVersion } = await listObjects(fixture.workspace);
     await customer.unsafe(
       `ALTER TABLE ${S}.contacts ADD COLUMN phone text; ALTER TABLE ${S}.contacts DROP COLUMN tags`,
     );
@@ -429,6 +442,10 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       missing: 1,
       tables: 0,
     });
+    const changedAt = await schemaChangedAt();
+    assert.notEqual(changedAt, unchangedAt, "the sync says it changed the fields");
+    const listed = await listObjects(fixture.workspace);
+    assert.notEqual(listed.schemaVersion, schemaVersion);
     const synced = await getObject(fixture.workspace, "contacts");
     assert.equal(attributeOf(synced, "tags").drift, "missing");
     assert.equal(attributeOf(synced, "phone").type, "phone");
@@ -439,6 +456,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       { added: 0, missing: 0, tables: 0 },
       "a field already flagged isn't counted again",
     );
+    assert.equal(await schemaChangedAt(), changedAt, "nor changed again");
   });
 
   test("sync relinks a foreign key moved to another table and links a new one", async () => {

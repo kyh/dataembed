@@ -77,14 +77,22 @@ export const TABLE_SYNC_POLL_MS = 2000;
 
 const syncingSource = z.object({ health: z.object({ state: z.literal("syncing") }) });
 
+const sourceSchemaMark = z
+  .object({ id: z.string(), schemaChangedAt: z.string().nullable() })
+  .transform((source) => `${source.id}@${source.schemaChangedAt ?? ""}`);
+
 const SYNC_SIGNALS = [
   {
     key: operationKey(["objects", "list"]),
     saysSo: z.object({ syncing: z.literal(true) }),
+    schemaMark: z.object({ schemaVersion: z.string() }).transform((read) => read.schemaVersion),
   },
   {
     key: operationKey(["dataSources", "get"]),
     saysSo: z.object({ dataSource: syncingSource }),
+    schemaMark: z
+      .object({ dataSource: z.object({ schemaChangedAt: z.string().nullable() }) })
+      .transform((read) => read.dataSource.schemaChangedAt ?? ""),
   },
   {
     key: operationKey(["dataSources", "list"]),
@@ -93,14 +101,20 @@ const SYNC_SIGNALS = [
         .array(z.unknown())
         .refine((sources) => sources.some((source) => syncingSource.safeParse(source).success)),
     }),
+    schemaMark: z
+      .object({ dataSources: z.array(sourceSchemaMark) })
+      .transform((read) => read.dataSources.join(",")),
   },
 ];
 
+const signalOf = (query: Pick<Query, "queryKey">) =>
+  SYNC_SIGNALS.find(({ key }) => partialMatchKey(query.queryKey, key));
+
 const saysSyncing = (query: Pick<Query, "queryKey" | "state">) =>
-  SYNC_SIGNALS.some(
-    ({ key, saysSo }) =>
-      partialMatchKey(query.queryKey, key) && saysSo.safeParse(query.state.data).success,
-  );
+  signalOf(query)?.saysSo.safeParse(query.state.data).success === true;
+
+const schemaMarkOf = (query: Pick<Query, "queryKey" | "state">) =>
+  signalOf(query)?.schemaMark.safeParse(query.state.data).data ?? null;
 
 const SYNCED_READS = invalidationsOf(["dataSources", "sync"]);
 
@@ -112,7 +126,7 @@ const followTableSync = (queryClient: QueryClient) => {
     });
   }
 
-  const syncing = new Set<Query>();
+  const syncing = new Map<Query, string | null>();
   const judged = new WeakMap<Query, number>();
   queryClient.getQueryCache().subscribe(({ query, type }) => {
     if (type === "removed") {
@@ -128,11 +142,28 @@ const followTableSync = (queryClient: QueryClient) => {
     judged.set(query, query.state.dataUpdateCount);
 
     if (saysSyncing(query)) {
-      syncing.add(query);
-    } else if (syncing.delete(query)) {
-      syncing.clear();
-      void invalidateReads(queryClient, SYNCED_READS, [query.queryKey]);
+      if (!syncing.has(query)) {
+        syncing.set(query, schemaMarkOf(query));
+      }
+
+      return;
     }
+
+    if (!syncing.has(query)) {
+      return;
+    }
+
+    const markThen = syncing.get(query) ?? null;
+    syncing.delete(query);
+
+    if (markThen !== null && markThen === schemaMarkOf(query)) {
+      void invalidateReads(queryClient, ["dataSources"], [query.queryKey]);
+
+      return;
+    }
+
+    syncing.clear();
+    void invalidateReads(queryClient, SYNCED_READS, [query.queryKey]);
   });
 };
 
