@@ -13,6 +13,7 @@ import {
 import { FieldError } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
 import { Spinner } from "@repo/ui/components/spinner";
+import { busyClose } from "@repo/ui/lib/busy-close";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { isRequiredOnCreate } from "@repo/contract/crm/attribute-schema";
@@ -93,6 +94,7 @@ export const NewRecordDialog = ({
   const creating = step === "creating";
   const missing = fields.filter((field) => !isGiven(draft[field.id]));
   const noun = object.labelSingular.toLowerCase();
+  const close = busyClose({ busy: creating, onClose });
 
   const create = async () => {
     if (missing.length > 0) {
@@ -111,15 +113,8 @@ export const NewRecordDialog = ({
   };
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !creating) {
-          onClose();
-        }
-      }}
-    >
-      <DialogContent className="sm:max-w-md" showCloseButton={!creating}>
+    <Dialog open {...close.root}>
+      <DialogContent className="sm:max-w-md" {...close.content}>
         <DialogHeader>
           <DialogTitle>New {noun}</DialogTitle>
           <DialogDescription>
@@ -141,7 +136,7 @@ export const NewRecordDialog = ({
           <FieldError>Fill in {missing.map((field) => field.label).join(", ")} first.</FieldError>
         ) : null}
         <DialogFooter>
-          <Button variant="ghost" disabled={creating} onClick={onClose}>
+          <Button variant="ghost" disabled={close.closeDisabled} onClick={onClose}>
             Cancel
           </Button>
           <Button

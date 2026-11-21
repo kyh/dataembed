@@ -13,9 +13,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@repo/ui/components/dialog";
+import { busyClose } from "@repo/ui/lib/busy-close";
 
 interface FormDialogProps {
-  /** While true it refuses to close: its close button goes and Cancel is off. */
+  /** While true it refuses to close (`busyClose`): its close button goes and Cancel is off. */
   busy?: boolean;
   /** The form's fields, between its title and its buttons. */
   children: ReactNode;
@@ -37,48 +38,47 @@ interface FormDialogProps {
 }
 
 /** A dialog that is one form: its title, its fields, Cancel and a submit. */
-export const FormDialog = ({ busy = false, onClose, onOpenChange, ...props }: FormDialogProps) => (
-  <Dialog
-    open={props.open}
-    onOpenChange={(next) => {
-      if (next) {
-        onOpenChange(true);
-      } else if (!busy) {
-        onOpenChange(false);
-        onClose();
-      }
-    }}
-  >
-    <DialogContent
-      className={props.className}
-      finalFocus={props.finalFocus}
-      showCloseButton={!busy}
-    >
-      {props.done ?? (
-        <form
-          className={cn("grid min-w-0 gap-6 *:min-w-0", props.formClassName)}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void props.onSubmit();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle className="pr-6">{props.title}</DialogTitle>
-            <DialogDescription>{props.description}</DialogDescription>
-          </DialogHeader>
-          {props.children}
-          <DialogFooter>
-            {props.footer ?? (
-              <>
-                <DialogClose disabled={busy} render={<Button type="button" variant="ghost" />}>
-                  Cancel
-                </DialogClose>
-                {props.submit}
-              </>
-            )}
-          </DialogFooter>
-        </form>
-      )}
-    </DialogContent>
-  </Dialog>
-);
+export const FormDialog = ({ busy = false, onClose, onOpenChange, ...props }: FormDialogProps) => {
+  const close = busyClose({
+    busy,
+    onClose: () => {
+      onOpenChange(false);
+      onClose();
+    },
+  });
+
+  return (
+    <Dialog open={props.open} {...close.root}>
+      <DialogContent className={props.className} finalFocus={props.finalFocus} {...close.content}>
+        {props.done ?? (
+          <form
+            className={cn("grid min-w-0 gap-6 *:min-w-0", props.formClassName)}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void props.onSubmit();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle className="pr-6">{props.title}</DialogTitle>
+              <DialogDescription>{props.description}</DialogDescription>
+            </DialogHeader>
+            {props.children}
+            <DialogFooter>
+              {props.footer ?? (
+                <>
+                  <DialogClose
+                    disabled={close.closeDisabled}
+                    render={<Button type="button" variant="ghost" />}
+                  >
+                    Cancel
+                  </DialogClose>
+                  {props.submit}
+                </>
+              )}
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+};

@@ -15,6 +15,7 @@ import { ItemSelect } from "@repo/ui/components/item-select";
 import { Progress, ProgressLabel } from "@repo/ui/components/progress";
 import { toast } from "@repo/ui/components/sonner";
 import { Spinner } from "@repo/ui/components/spinner";
+import { busyClose } from "@repo/ui/lib/busy-close";
 
 import { MAX_UNDO_ENTRIES } from "@repo/contract/activity/activity-schema";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -549,18 +550,11 @@ export const ImportDialog = ({ attributes, object, onOpenChange, open }: ImportD
     onOpenChange(false);
   };
 
+  const close = busyClose({ busy: importing, onClose: finish });
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (next) {
-          onOpenChange(true);
-        } else if (!importing) {
-          finish();
-        }
-      }}
-    >
-      <DialogContent className="sm:max-w-2xl" showCloseButton={!importing}>
+    <Dialog open={open} {...close.root}>
+      <DialogContent className="sm:max-w-2xl" {...close.content}>
         {file ? (
           <ImportFlow
             attributes={attributes}

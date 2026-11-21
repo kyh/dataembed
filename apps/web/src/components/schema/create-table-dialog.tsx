@@ -14,6 +14,7 @@ import {
 } from "@repo/ui/components/dialog";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { toast } from "@repo/ui/components/sonner";
+import { busyClose } from "@repo/ui/lib/busy-close";
 import { useAppForm } from "@repo/ui/lib/form";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
@@ -424,19 +425,11 @@ interface CreateTableDialogProps {
  */
 export const CreateTableDialog = ({ onOpenChange, open, sources }: CreateTableDialogProps) => {
   const creating = useCreateTable(() => onOpenChange(false));
+  const close = busyClose({ busy: creating.busy, onClose: creating.finish });
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (next) {
-          onOpenChange(true);
-        } else if (!creating.busy) {
-          creating.finish();
-        }
-      }}
-    >
-      <DialogContent showCloseButton={!creating.busy}>
+    <Dialog open={open} {...close.root}>
+      <DialogContent {...close.content}>
         {open ? <CreateTableBody creating={creating} sources={sources} /> : null}
       </DialogContent>
     </Dialog>
