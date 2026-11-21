@@ -14,6 +14,7 @@ import { toCrmObject } from "../crm/dto";
 import { badRequest, forbidden, notFound, preconditionFailed } from "../crm/errors";
 import { loadObjectSchema } from "../crm/metadata";
 import { createPluginApis } from "../crm/plugin-apis";
+import { hasScope } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { pluginWorkspace } from "../workspace/workspace-context";
 import { resolveActionTarget } from "./action-target";
@@ -108,6 +109,10 @@ export const listPluginActions = async (
   input: { object?: string },
   options: RegistryOptions = {},
 ) => {
+  if (!hasScope(workspace, "write")) {
+    return [];
+  }
+
   const schema = input.object
     ? await loadObjectSchema(db, workspace.organizationId, input.object)
     : null;

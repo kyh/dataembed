@@ -475,15 +475,17 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("lists actions per object or workspace, for enabled and ready plugins", async () => {
-    const ids = async (object?: string) => {
-      const actions = await listPluginActions(fixture.workspace, { object }, options);
+  test("lists actions per object or workspace, for enabled and ready plugins, to who may run them", async () => {
+    const ids = async (object?: string, workspace = fixture.workspace) => {
+      const actions = await listPluginActions(workspace, { object }, options);
 
       return actions.map((action) => action.id);
     };
 
     assert.deepEqual(await ids(), ["echo", "explode"]);
     assert.deepEqual(await ids("companies"), ["column-tool", "first", "score"]);
+    assert.deepEqual(await ids("companies", testKeyWorkspace(fixture, "read")), []);
+    assert.deepEqual(await ids(undefined, testKeyWorkspace(fixture, "read")), []);
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "test-kit" }, options);
     assert.deepEqual(await ids("companies"), []);
     await assert.rejects(

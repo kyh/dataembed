@@ -213,7 +213,7 @@ export const checkToolLists = async (keys: readonly KeyAgent[]) => {
   }
 };
 
-const readTheWorkspace = async (owner: Agent) => {
+const readTheWorkspace = async (owner: Agent, reader: Agent) => {
   await callOk(owner, "workspace_describe");
   workspaceOf.parse(await callOk(owner, "workspace_get"));
   await callOk(owner, "workspace_members");
@@ -240,6 +240,11 @@ const readTheWorkspace = async (owner: Agent) => {
   assert.deepEqual(boardOptions.properties.groupBy["x-dataembed-attribute"].types, ["select"]);
   assert.ok(boardOptions.required.includes("groupBy"), "a board needs its group-by field");
   await callOk(owner, "plugins_list_actions");
+  assert.deepEqual(
+    await callOk(reader, "plugins_list_actions"),
+    { actions: [] },
+    "a read key is offered no action it can't run",
+  );
   await callOk(owner, "jobs_list");
   const noJob = { job: "00000000-0000-4000-8000-000000000000" };
   await callFails(owner, "jobs_get", noJob, /no such job/u);
@@ -1014,7 +1019,7 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   const owner = leg.ownerKey.agent;
   const approver = approverOf(leg);
   console.log("  read the workspace");
-  await readTheWorkspace(owner);
+  await readTheWorkspace(owner, leg.readKey.agent);
   console.log("  connect a data source");
   await connectDataSource(owner, leg.defaultKey.agent, approver);
   console.log("  build a schema");
