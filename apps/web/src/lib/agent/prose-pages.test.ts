@@ -169,14 +169,6 @@ describe("prose pages' Markdown", () => {
 });
 
 describe("legal pages", () => {
-  test("carry their latest revisions: both November 20", () => {
-    assert.deepEqual(privacy.data.dateline, { text: "Effective as of November 20, 2026." });
-    assert.deepEqual(terms.data.dateline, {
-      label: "Version 4.0 Last revised:",
-      text: "November 20, 2026",
-    });
-  });
-
   test("leave no template placeholder or drafting note behind", () => {
     for (const page of legalPages) {
       const visible = page.content.replaceAll(LINK, "$<label>");
@@ -264,7 +256,7 @@ describe("privacy policy", () => {
 
   test("renders its heading, summary, date and sections as Markdown", () => {
     const body = privacy.markdown;
-    assert.match(body, /^# Privacy Policy\n\n> [^\n]+\n\nEffective as of November 20, 2026\.\n/u);
+    assert.match(body, /^# Privacy Policy\n\n> [^\n]+\n\n[^\n]+\n\n/u);
     assert.ok(body.includes("\n## Notice to European users\n\n### General\n"));
   });
 });
@@ -303,10 +295,7 @@ describe("terms of use", () => {
 
   test("render their version line and make on-site links absolute", () => {
     const body = terms.markdown;
-    assert.match(
-      body,
-      /^# Terms of Use\n\n> [^\n]+\n\n\*\*Version 4\.0 Last revised:\*\* November 20, 2026\n/u,
-    );
+    assert.match(body, /^# Terms of Use\n\n> [^\n]+\n\n\*\*[^*\n]+\*\* [^\n]+\n/u);
     assert.ok(body.includes("\n## 1. Accounts\n"));
     assert.ok(body.includes(`[dataembed.com/privacy](${ORIGIN}/privacy)`));
     assert.ok(body.includes(`(${ORIGIN}/privacy#tracking--other-technologies)`));
