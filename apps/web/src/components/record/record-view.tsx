@@ -136,7 +136,7 @@ const RecordPage = ({ attributes, frame, object, recordId, slug }: RecordPagePro
   const deleteButton = object.writeAccess.delete.allowed ? (
     <Button variant="ghost" size="sm" onClick={confirmDelete} loading={deleting}>
       <Trash2Icon />
-      <span className="hidden sm:inline">Delete</span>
+      <span className="max-sm:sr-only">Delete</span>
     </Button>
   ) : null;
 

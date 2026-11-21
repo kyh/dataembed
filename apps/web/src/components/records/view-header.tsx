@@ -95,7 +95,7 @@ const SetKeyLink = ({ object }: { object: CrmObject }) => {
       className={buttonVariants({ size: "sm", variant: "outline" })}
     >
       <KeyRoundIcon />
-      <span className="hidden sm:inline">Set key</span>
+      <span className="max-sm:sr-only">Set key</span>
     </Link>
   ) : null;
 };
@@ -148,19 +148,19 @@ export const ViewHeader = ({
               onClick={() => onRunAction(action)}
             >
               <Icon name={action.icon} />
-              <span className="hidden sm:inline">{action.title}</span>
+              <span className="max-sm:sr-only">{action.title}</span>
             </Button>
           ))}
           {onImport ? (
             <Button variant="outline" size="sm" onClick={onImport}>
               <UploadIcon />
-              <span className="hidden sm:inline">Import</span>
+              <span className="max-sm:sr-only">Import</span>
             </Button>
           ) : null}
           {add ? (
             <Button size="sm" loading={add.pending} onClick={() => add.onClick()}>
               <PlusIcon />
-              <span className="hidden sm:inline">Add {object.labelSingular.toLowerCase()}</span>
+              <span className="max-sm:sr-only">Add {object.labelSingular.toLowerCase()}</span>
             </Button>
           ) : null}
         </>
