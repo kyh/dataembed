@@ -412,7 +412,9 @@ release. Paths here are in `apps/desktop/src-tauri`.
   `open-settings`, which opens the workspace's settings from inside one). The bridge parses every
   frame with zod against `UpdateState` (`src/updater.rs`). `capabilities/web-app.json` grants
   exactly those, and only to the app URL, so a sign-in provider's page gets no IPC; every command is
-  named in `build.rs`, and `removeUnusedCommands` drops the rest from the binary. Installed copies
+  named in `build.rs`, and `removeUnusedCommands` drops the rest from the binary. Neither compiler
+  sees the other side's strings, so `desktop-bridge.test.ts` reads the Rust and the capability as
+  text and fails when a name differs. Installed copies
   lag the deployed web app: its side must keep working with every shell still in use, and renaming a
   command or an event breaks them.
 - **Updates.** Off under `tauri dev` and until `plugins.updater` in `tauri.conf.json` holds the

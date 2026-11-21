@@ -13,7 +13,19 @@ const updateStateSchema = z.discriminatedUnion("status", [
 
 export type DesktopUpdateState = z.infer<typeof updateStateSchema>;
 
-const menuActionSchema = z.enum(["open-settings"]);
+/** The shell's names for what the web app invokes and hears: Rust declares the same strings. */
+export const DESKTOP_COMMANDS = {
+  checkForUpdates: "check_for_updates",
+  downloadUpdate: "download_update",
+  installUpdate: "install_update",
+  updateState: "update_state",
+} as const;
+
+export const DESKTOP_EVENTS = { menuAction: "menu-action", updateState: "update-state" } as const;
+
+export const DESKTOP_MENU_ACTIONS = ["open-settings"] as const;
+
+const menuActionSchema = z.enum(DESKTOP_MENU_ACTIONS);
 
 type DesktopMenuAction = z.infer<typeof menuActionSchema>;
 
@@ -54,7 +66,7 @@ const subscribe = <T>(event: string, schema: z.ZodType<T>, listener: (value: T) 
   };
 };
 
-const ask = async (command: string) => {
+const ask = async (command: (typeof DESKTOP_COMMANDS)[keyof typeof DESKTOP_COMMANDS]) => {
   try {
     return updateStateSchema.parse(await invoke<unknown>(command));
   } catch {
@@ -66,12 +78,12 @@ const ask = async (command: string) => {
 };
 
 const tauriBridge: DesktopBridge = {
-  checkForUpdates: async () => await ask("check_for_updates"),
-  downloadUpdate: async () => await ask("download_update"),
-  installUpdate: async () => await ask("install_update"),
-  onMenuAction: (listener) => subscribe("menu-action", menuActionSchema, listener),
-  onUpdateState: (listener) => subscribe("update-state", updateStateSchema, listener),
-  updateState: async () => await ask("update_state"),
+  checkForUpdates: async () => await ask(DESKTOP_COMMANDS.checkForUpdates),
+  downloadUpdate: async () => await ask(DESKTOP_COMMANDS.downloadUpdate),
+  installUpdate: async () => await ask(DESKTOP_COMMANDS.installUpdate),
+  onMenuAction: (listener) => subscribe(DESKTOP_EVENTS.menuAction, menuActionSchema, listener),
+  onUpdateState: (listener) => subscribe(DESKTOP_EVENTS.updateState, updateStateSchema, listener),
+  updateState: async () => await ask(DESKTOP_COMMANDS.updateState),
 };
 
 /** The Mac app, or null in a browser tab. */
