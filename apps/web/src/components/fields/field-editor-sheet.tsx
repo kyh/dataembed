@@ -22,6 +22,7 @@ import {
 } from "@repo/ui/components/sheet";
 import { toast } from "@repo/ui/components/sonner";
 import { Switch } from "@repo/ui/components/switch";
+import { busyClose } from "@repo/ui/lib/busy-close";
 import { useAppForm } from "@repo/ui/lib/form";
 
 import type {
@@ -117,17 +118,26 @@ const TypeHeading = ({ fieldType, type }: { fieldType: ClientFieldType | null; t
   </SheetDescription>
 );
 
+const useSaveField = () =>
+  useMutation(orpc.attributes.update.mutationOptions({ meta: { errorToast: false } }));
+
 interface FieldSettingsFormProps {
   attribute: Attribute;
   attributes: Attribute[];
   object: CrmObject;
   onDone: () => void;
+  save: ReturnType<typeof useSaveField>;
 }
 
-const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSettingsFormProps) => {
+const FieldSettingsForm = ({
+  attribute,
+  attributes,
+  object,
+  onDone,
+  save,
+}: FieldSettingsFormProps) => {
   const workspace = useWorkspaceSlug();
   const id = useId();
-  const save = useMutation(orpc.attributes.update.mutationOptions({ meta: { errorToast: false } }));
   const offerUndo = useUndo();
   const confirmDelete = useDeleteAttribute(attribute);
   const [config, setConfig] = useState<AttributeConfigInput>(() => draftConfigOf(attribute));
@@ -292,28 +302,33 @@ export const FieldEditorSheet = ({
   attributes,
   object,
   onClose,
-}: FieldEditorSheetProps) => (
-  <Sheet
-    open={attribute !== null}
-    onOpenChange={(open) => {
-      if (!open) {
-        onClose();
-      }
-    }}
-  >
-    <SheetContent className="w-full gap-0 sm:max-w-md">
-      {attribute ? (
-        <FieldSettingsForm
-          key={attribute.id}
-          attribute={attribute}
-          attributes={attributes}
-          object={object}
-          onDone={onClose}
-        />
-      ) : null}
-    </SheetContent>
-  </Sheet>
-);
+}: FieldEditorSheetProps) => {
+  const save = useSaveField();
+
+  const finish = () => {
+    save.reset();
+    onClose();
+  };
+
+  const close = busyClose({ busy: save.isPending, onClose: finish });
+
+  return (
+    <Sheet open={attribute !== null} {...close.root}>
+      <SheetContent className="w-full gap-0 sm:max-w-md" {...close.content}>
+        {attribute ? (
+          <FieldSettingsForm
+            key={attribute.id}
+            attribute={attribute}
+            attributes={attributes}
+            object={object}
+            onDone={finish}
+            save={save}
+          />
+        ) : null}
+      </SheetContent>
+    </Sheet>
+  );
+};
 
 interface NewFieldDraft {
   label: string;
@@ -349,12 +364,17 @@ const AddFieldForm = ({
   attributes,
   object,
   onDone,
-}: Omit<FieldSettingsFormProps, "attribute">) => {
+  schemaChange,
+}: {
+  attributes: Attribute[];
+  object: CrmObject;
+  onDone: () => void;
+  schemaChange: ReturnType<typeof useSchemaChange>;
+}) => {
   const typeOptions = appRegistry.fieldTypes
     .filter((fieldType) => fieldType.declaration.offered !== false)
     .map((fieldType) => ({ label: fieldType.declaration.label, value: fieldType.type }));
 
-  const schemaChange = useSchemaChange();
   const [config, setConfig] = useState<AttributeConfigInput>({});
 
   const form = useAppForm({
@@ -495,12 +515,28 @@ interface AddFieldSheetProps {
   open: boolean;
 }
 
-export const AddFieldSheet = ({ attributes, object, onOpenChange, open }: AddFieldSheetProps) => (
-  <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetContent className="w-full gap-0 sm:max-w-md">
-      {open ? (
-        <AddFieldForm attributes={attributes} object={object} onDone={() => onOpenChange(false)} />
-      ) : null}
-    </SheetContent>
-  </Sheet>
-);
+export const AddFieldSheet = ({ attributes, object, onOpenChange, open }: AddFieldSheetProps) => {
+  const schemaChange = useSchemaChange();
+
+  const finish = () => {
+    schemaChange.reset();
+    onOpenChange(false);
+  };
+
+  const close = busyClose({ busy: schemaChange.applying, onClose: finish });
+
+  return (
+    <Sheet open={open} {...close.root}>
+      <SheetContent className="w-full gap-0 sm:max-w-md" {...close.content}>
+        {open ? (
+          <AddFieldForm
+            attributes={attributes}
+            object={object}
+            onDone={finish}
+            schemaChange={schemaChange}
+          />
+        ) : null}
+      </SheetContent>
+    </Sheet>
+  );
+};
