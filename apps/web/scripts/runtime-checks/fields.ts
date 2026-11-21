@@ -472,8 +472,12 @@ const pasteOverItself = async (page: Page, first: Locator, last: Locator) => {
   await page.keyboard.press("ControlOrMeta+c");
   await shown(toast(page, / copied$/u));
   await page.keyboard.press("ControlOrMeta+v");
-  await shown(toast(page, / pasted$/u));
   await setTimeout(LEFT_MS, 0);
+  assert.equal(
+    await toast(page, / pasted$/u).count(),
+    0,
+    "a paste that changes nothing toasts nothing",
+  );
 };
 
 const cutCell = async (page: Page, cell: Locator) => {
