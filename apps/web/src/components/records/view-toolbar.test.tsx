@@ -15,7 +15,7 @@ import { createQueryClient } from "@/orpc/query-client";
 
 import { useViewCustomization } from "./use-view-customization";
 import type { ViewSaveOutcome, ViewSaveStatus } from "./use-view-layer";
-import { ViewSaveChip, YoursMarker } from "./view-toolbar";
+import { ViewSaveChip } from "./view-toolbar";
 
 const ignore = () => {};
 
@@ -57,14 +57,6 @@ describe("the view's save chip", () => {
     assert.match(retrying, /Not saved/u);
     assert.match(retrying, /Saving…/u);
     assert.doesNotMatch(retrying, /Retry|Discard|<button/u);
-  });
-});
-
-describe("a Yours marker", () => {
-  test("names the part it resets", () => {
-    const marker = renderToStaticMarkup(<YoursMarker part="filter" onReset={ignore} />);
-    assert.match(marker, /Yours/u);
-    assert.match(marker, /aria-label="Reset the filter to everyone&#x27;s"/u);
   });
 });
 

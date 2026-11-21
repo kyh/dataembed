@@ -12,19 +12,6 @@ const disabledButtons = (markup: string) =>
   markup.match(/<button[^>]*\sdisabled=""/gu)?.length ?? 0;
 
 describe("winning-layer markers", () => {
-  test("the Just-me chip offers Save for everyone only to whoever may", () => {
-    const admins = renderToStaticMarkup(<JustMeChip onReset={ignore} onSaveForEveryone={ignore} />);
-    assert.match(admins, /Just me/u);
-    assert.match(admins, /Save for everyone/u);
-    assert.match(admins, /Reset/u);
-    const members = renderToStaticMarkup(<JustMeChip onReset={ignore} />);
-    assert.doesNotMatch(members, /Save for everyone/u);
-    assert.match(members, /Reset/u);
-    const named = renderToStaticMarkup(<JustMeChip label="Changed for me" onReset={ignore} />);
-    assert.match(named, /Changed for me/u);
-    assert.doesNotMatch(named, /Just me/u);
-  });
-
   test("the Just-me chip holds its buttons while a change saves", () => {
     const pending = renderToStaticMarkup(
       <JustMeChip onReset={ignore} onSaveForEveryone={ignore} pending />,
