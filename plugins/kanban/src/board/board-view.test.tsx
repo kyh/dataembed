@@ -227,3 +227,17 @@ describe("a column hidden for being empty", () => {
     assert.deepEqual(read(), []);
   });
 });
+
+describe("a new card", () => {
+  test("isn't offered while the table asks for a field a card can't give, which the board names", () => {
+    const amount = makeAttribute({ isNullable: false, label: "Amount", slug: "amount" });
+    const asking = render(new QueryClient(), [makeSelect(), NAME, amount], onStage);
+    assert.match(asking, /No new cards/u);
+    assert.match(asking, /Amount/u);
+    assert.doesNotMatch(asking, /New<\/button>/u);
+
+    const free = render(new QueryClient(), [makeSelect(), NAME], onStage);
+    assert.doesNotMatch(free, /No new cards/u);
+    assert.match(free, /New<\/button>/u);
+  });
+});

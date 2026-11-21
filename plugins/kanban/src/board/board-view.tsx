@@ -46,7 +46,7 @@ import {
 import { cardsOf, compareRows } from "./move";
 import type { BoardMoveFocus } from "./move-focus";
 import { createBoardMoveFocus } from "./move-focus";
-import { NewCard, useAddCard } from "./new-card";
+import { fieldsCardCantGive, NewCard, useAddCard } from "./new-card";
 import type { ColumnListParams, ColumnPhase } from "./use-board-column";
 import {
   columnListOptions,
@@ -440,7 +440,8 @@ const Board = ({
   );
 
   const movable = groupBy.writable.update;
-  const canAdd = groupBy.writable.create && label?.writable.create === true;
+  const asked = fieldsCardCantGive(attributes, groupBy.id, labelId);
+  const canAdd = groupBy.writable.create && label?.writable.create === true && asked.length === 0;
   const firstKey = shown[0] ? columnKeyOf(shown[0]) : null;
   const fieldChoices = cardFieldChoices(attributes, fields, groupBy.id, label?.id ?? null);
 
@@ -525,6 +526,15 @@ const Board = ({
           </Tooltip>
         )}
       </Toolbar>
+      {asked.length > 0 ? (
+        <p className="px-4 pb-2 text-xs text-muted-foreground">
+          No new cards: a new {object.labelSingular.toLowerCase()} needs{" "}
+          {new Intl.ListFormat("en", { type: "conjunction" }).format(
+            asked.map((attribute) => attribute.label),
+          )}
+          , which a card can&apos;t give. Add one from the table.
+        </p>
+      ) : null}
       {capped ? (
         <p className="px-4 pb-2 text-xs text-muted-foreground">
           {groupBy.label} has more than {MAX_BOARD_COLUMNS} options: the board shows the first{" "}
