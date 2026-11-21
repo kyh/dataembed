@@ -284,6 +284,11 @@ export const agentSession = pgTable.withRLS(
       .where(
         sql`${table.kind} <> 'thread' and ${table.status} in ('ended', 'failed') and ${table.eveSessionId} is not null and ${table.deletedAt} is null`,
       ),
+    index("agent_session_silent_idx")
+      .on(table.updatedAt)
+      .where(
+        sql`${table.kind} <> 'thread' and ${table.status} = 'running' and ${table.deletedAt} is null`,
+      ),
     // WARNING: push never alters an existing check: a changed check needs a new name.
     check(
       "agent_session_ended_check",

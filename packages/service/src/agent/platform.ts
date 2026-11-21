@@ -95,6 +95,8 @@ export interface AgentPlatform {
   compact: (caller: AgentCaller, sessionId: string) => Promise<void>;
   /** Retires the eve session for good, stopping whatever it runs: "gone" when it already was. */
   end: (caller: AgentCaller, sessionId: string) => Promise<"ended" | "gone">;
+  /** What the session recorded through its tail, read once: what its hooks were handed. */
+  snapshot: (caller: AgentCaller, sessionId: string) => Promise<readonly AgentStreamEvent[]>;
   stream: (
     caller: AgentCaller,
     sessionId: string,
@@ -243,6 +245,13 @@ export const deploymentAgentPlatform = () =>
         const { deliveryId } = await session.send(message.text, pageContextOf(message));
 
         return deliveryId;
+      }),
+
+    snapshot: (caller, sessionId) =>
+      calling(async () => {
+        const { events } = await clientFor(caller, sessionId).sessions.attach(sessionId).snapshot();
+
+        return events;
       }),
 
     stream: (caller, sessionId, { signal, startIndex = 0 } = {}) => ({

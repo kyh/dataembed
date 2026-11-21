@@ -1,6 +1,5 @@
-import type { AgentSessionEnding } from "@repo/contract/agent/agent-schema";
 import { db } from "@repo/db/drizzle-client";
-import type { Fact, Progress, TurnSettled } from "eve/events";
+import type { Fact, Progress } from "eve/events";
 import type { ToolModelOutput } from "eve/tools";
 
 import type { AgentTool, AgentToolInput } from "../agent-tools/registry";
@@ -16,10 +15,14 @@ import { eveCallerOf } from "./eve-admission";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { deploymentAgentRuntime } from "./runtime";
 import { agentSessionPrincipal } from "./session-principal";
-import type { EveTransition } from "./session-state";
-import { applyEveTransition, recordCopyCost, recordEveSessionCost } from "./session-state";
+import {
+  applyEveTransition,
+  eveTransitionOf,
+  recordCopyCost,
+  recordEveSessionCost,
+} from "./session-state";
 import { archiveThreadEvents, threadTranscript } from "./thread-archive";
-import { cancelledForBudget, recordedThreadEvent } from "./thread-events";
+import { recordedThreadEvent } from "./thread-events";
 
 /** The session's caller as eve hands it back: `ctx.session.auth.current`. */
 export type EveAuth = Parameters<typeof eveCallerOf>[0];
@@ -154,28 +157,6 @@ export const agentCallModelOutput = ({ kind, text }: AgentCallOutcome) =>
     ? { type: "text", value: text }
     : { type: "error-text", value: text }) satisfies ToolModelOutput;
 
-const jobEndingOf = (settled: TurnSettled) => {
-  switch (settled.data.outcome) {
-    case "completed": {
-      return "endTurn" satisfies AgentSessionEnding;
-    }
-
-    case "cancelled": {
-      return (
-        cancelledForBudget(settled) ? "budgetReached" : "cancelled"
-      ) satisfies AgentSessionEnding;
-    }
-
-    case "failed": {
-      return "retriesExhausted" satisfies AgentSessionEnding;
-    }
-
-    default: {
-      return "other" satisfies AgentSessionEnding;
-    }
-  }
-};
-
 const CONTEXT_OVERFLOW = "The request exceeds the model's context window.";
 
 const outgrewContext = (event: Fact | Progress) =>
@@ -183,26 +164,6 @@ const outgrewContext = (event: Fact | Progress) =>
   event.data.outcome === "failed" &&
   event.data.error?.code === "MODEL_CALL_FAILED" &&
   event.data.error.message === CONTEXT_OVERFLOW;
-
-const transitionOf = (event: Fact | Progress) => {
-  switch (event.type) {
-    case "turn.started": {
-      return { kind: "turnStarted" } satisfies EveTransition | null;
-    }
-
-    case "turn.settled": {
-      return { ending: jobEndingOf(event), kind: "turnSettled" } satisfies EveTransition | null;
-    }
-
-    case "session.ended": {
-      return { kind: "sessionEnded" } satisfies EveTransition | null;
-    }
-
-    default: {
-      return null;
-    }
-  }
-};
 
 export interface RecordedFact {
   auth: EveAuth;
@@ -223,7 +184,7 @@ export const recordEveFact = async (
 ) => {
   const at = { ...position, session: eveCallerOf(auth).eveSessionNumber };
   const shown = recordedThreadEvent(event, at);
-  const transition = transitionOf(event);
+  const transition = eveTransitionOf(event);
 
   if (shown === null && transition === null) {
     return;

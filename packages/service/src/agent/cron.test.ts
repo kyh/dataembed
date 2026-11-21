@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
 
 import { ACTIVITY_VALUES_KEPT_DAYS } from "@repo/contract/activity/activity-schema";
-import { and, eq } from "@repo/db";
+import { and, eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession, pendingApproval, threadEvent } from "@repo/db/drizzle-schema";
 import { z } from "zod";
@@ -16,7 +16,7 @@ import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
 import { replyLines } from "../testing/fake-agent-platform";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { runAgentCron, serveAgentCron, STRANDED_START_MS } from "./cron";
+import { JOB_SILENT_MS, runAgentCron, serveAgentCron, STRANDED_START_MS } from "./cron";
 import { startJob } from "./jobs";
 import { retireSessions } from "./retire";
 import type { AgentRuntime } from "./runtime";
@@ -35,6 +35,7 @@ const summarySchema = z.object({
   pruned: z.number(),
   prunedApprovals: z.number(),
   purged: z.number(),
+  reconciled: z.number(),
   released: z.number(),
   retired: z.number(),
 });
@@ -101,6 +102,42 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     const atWork = await agentSessionRow(working.id);
     assert.equal(atWork?.eveSessionId, working.eveSessionId);
     assert.equal(fake.session(working.eveSessionId).ended, false);
+  });
+
+  test("finishes a job whose hook lost its ending, as its eve session recorded it, and leaves one still at work", async () => {
+    const [settled, expired, working] = [
+      await startedJob(),
+      await startedJob(),
+      await startedJob(),
+    ];
+
+    fake.onFact(() => Promise.resolve());
+    await fake.record(settled.eveSessionId, [
+      { data: { outcome: "completed", turnId: "turn_lost" }, type: "turn.settled" },
+    ]);
+    await fake.expire(expired.eveSessionId);
+    await db
+      .update(agentSession)
+      .set({ updatedAt: new Date(Date.now() - JOB_SILENT_MS - 60_000) })
+      .where(inArray(agentSession.id, [settled.id, expired.id, working.id]));
+    const stuck = await agentSessionRow(settled.id);
+    assert.equal(stuck?.status, "running", "the lost hook left it at work");
+
+    const summary = await run();
+    assert.equal(summary.failed, 0);
+
+    const rows = await Promise.all(
+      [settled.id, expired.id, working.id].map((id) => agentSessionRow(id)),
+    );
+
+    assert.deepEqual(
+      rows.map((row) => [row?.status, row?.stopReason]),
+      [
+        ["ended", "endTurn"],
+        ["failed", "gone"],
+        ["running", null],
+      ],
+    );
   });
 
   test("retires a start that died with its process, then deletes it", async () => {

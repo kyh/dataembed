@@ -8,20 +8,25 @@ import { pruneApprovals } from "./approval-state";
 import { purgeAgentSession, retiredColumns } from "./retire";
 import type { AgentRuntime } from "./runtime";
 import { deploymentAgentRuntime } from "./runtime";
-import { releaseJobSession } from "./session-state";
+import { reconcileJob, releaseJobSession } from "./session-state";
 import { pruneThreadEvents } from "./thread-archive";
 
 const PURGE_BATCH = 10;
 const RELEASE_BATCH = 25;
+const RECONCILE_BATCH = 25;
 
 /** A session still starting this long after it began never will: its start died with its process. */
 export const STRANDED_START_MS = 10 * 60_000;
+
+/** A job at work with nothing written this long (a model step counts its cost) may have lost the hook that ends it. */
+export const JOB_SILENT_MS = 30 * 60_000;
 
 interface AgentCronSummary {
   failed: number;
   pruned: number;
   prunedApprovals: number;
   purged: number;
+  reconciled: number;
   released: number;
   retired: number;
 }
@@ -109,6 +114,29 @@ const releaseEndedJobs = async (runtime: AgentRuntime, sweep: Sweep) => {
   );
 };
 
+const reconcileSilentJobs = async (runtime: AgentRuntime, sweep: Sweep) => {
+  const rows = await db
+    .select()
+    .from(agentSession)
+    .where(
+      and(
+        sessionsOf(sweep),
+        ne(agentSession.kind, "thread"),
+        eq(agentSession.status, "running"),
+        lt(agentSession.updatedAt, new Date(sweep.now.getTime() - JOB_SILENT_MS)),
+        isNull(agentSession.deletedAt),
+      ),
+    )
+    .orderBy(asc(agentSession.updatedAt))
+    .limit(RECONCILE_BATCH);
+
+  return settleEach(
+    rows,
+    (row) => `reconcile job ${row.id} with its eve session`,
+    (row) => reconcileJob(runtime, row),
+  );
+};
+
 export const runAgentCron = async (
   runtime: AgentRuntime | null,
   { now = new Date(), organizationId }: Partial<Sweep> = {},
@@ -125,6 +153,7 @@ export const runAgentCron = async (
       : Promise.all([
           retiring.then(() => purgeRetiredSessions(runtime, sweep)),
           releaseEndedJobs(runtime, sweep),
+          reconcileSilentJobs(runtime, sweep),
         ]),
   ]);
 
@@ -134,21 +163,23 @@ export const runAgentCron = async (
       pruned,
       prunedApprovals,
       purged: 0,
+      reconciled: 0,
       released: 0,
       retired,
     } satisfies AgentCronSummary;
   }
 
-  const [purged, released] = swept;
+  const [purged, released, reconciled] = swept;
 
   return {
-    failed: purged.failed + released.failed,
+    failed: purged.failed + released.failed + reconciled.failed,
     pruned,
     prunedApprovals,
     purged: purged.done,
+    reconciled: reconciled.done,
     released: released.done,
     retired,
-  };
+  } satisfies AgentCronSummary;
 };
 
 export interface AgentCronOptions {

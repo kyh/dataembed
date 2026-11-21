@@ -3,11 +3,14 @@ import { and, eq, inArray, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
+import type { Fact, Progress, TurnSettled } from "eve/events";
 
 import { conflict } from "../crm/errors";
 import type { AgentPlatform } from "./platform";
+import { isSessionEnded } from "./platform";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { callerOf, RETIRED_WHILE_STARTING } from "./runtime";
+import { cancelledForBudget } from "./thread-events";
 
 type SessionPhase =
   | { cancelling: boolean; phase: "starting" }
@@ -250,6 +253,49 @@ export type EveTransition =
   | { ending: AgentSessionEnding; kind: "turnSettled" }
   | { kind: "sessionEnded" };
 
+const jobEndingOf = (settled: TurnSettled) => {
+  switch (settled.data.outcome) {
+    case "completed": {
+      return "endTurn" satisfies AgentSessionEnding;
+    }
+
+    case "cancelled": {
+      return (
+        cancelledForBudget(settled) ? "budgetReached" : "cancelled"
+      ) satisfies AgentSessionEnding;
+    }
+
+    case "failed": {
+      return "retriesExhausted" satisfies AgentSessionEnding;
+    }
+
+    default: {
+      return "other" satisfies AgentSessionEnding;
+    }
+  }
+};
+
+/** The transition an event of eve's records, if any. */
+export const eveTransitionOf = (event: Fact | Progress) => {
+  switch (event.type) {
+    case "turn.started": {
+      return { kind: "turnStarted" } satisfies EveTransition | null;
+    }
+
+    case "turn.settled": {
+      return { ending: jobEndingOf(event), kind: "turnSettled" } satisfies EveTransition | null;
+    }
+
+    case "session.ended": {
+      return { kind: "sessionEnded" } satisfies EveTransition | null;
+    }
+
+    default: {
+      return null;
+    }
+  }
+};
+
 /**
  * Its eve session is known from its first hook, which may beat the start's own write: a job that
  * ends first keeps it, so its release ends that eve session.
@@ -299,6 +345,49 @@ export const applyEveTransition = async (
     default: {
       throw transition satisfies never;
     }
+  }
+};
+
+const lastRecorded = async (
+  platform: AgentPlatform,
+  row: AgentSessionRow,
+  eveSessionId: string,
+) => {
+  const caller = callerOf(row);
+
+  if (caller === null) {
+    return null;
+  }
+
+  try {
+    const events = await platform.snapshot(caller, eveSessionId);
+
+    return events.map(eveTransitionOf).findLast((transition) => transition !== null) ?? null;
+  } catch (error) {
+    if (isSessionEnded(error)) {
+      return { kind: "sessionEnded" } satisfies EveTransition;
+    }
+
+    throw error;
+  }
+};
+
+/**
+ * eve runs a hook once, so a job whose ending its hook failed to write stays at work. What its eve
+ * session recorded last moves it instead, as that hook would have: a settled turn or an ended
+ * session finishes it, and a turn still running leaves it.
+ */
+export const reconcileJob = async (runtime: AgentRuntime, row: AgentSessionRow) => {
+  const { eveSessionId } = row;
+
+  if (row.kind === "thread" || eveSessionId === null || phaseOf(row).phase !== "working") {
+    return;
+  }
+
+  const recorded = await lastRecorded(runtime.platform, row, eveSessionId);
+
+  if (recorded !== null && recorded.kind !== "turnStarted") {
+    await applyEveTransition(runtime, row, eveSessionId, recorded);
   }
 };
 

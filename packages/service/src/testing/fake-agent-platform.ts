@@ -337,6 +337,12 @@ export const createFakeAgentPlatform = () => {
     sessionFor: (agentSessionId, eveSessionNumber) =>
       byOperation.get(eveOperationId(agentSessionId, eveSessionNumber))?.sessionId,
 
+    snapshot: (_caller, sessionId) => {
+      failing();
+
+      return Promise.resolve([...stateOf(sessionId).events]);
+    },
+
     stream: (_caller, sessionId, { signal, startIndex = 0 } = {}) => ({
       [Symbol.asyncIterator]: async function* events() {
         failing();
