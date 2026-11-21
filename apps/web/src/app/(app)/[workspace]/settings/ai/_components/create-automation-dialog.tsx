@@ -1,0 +1,429 @@
+"use client";
+
+import { useStore } from "@tanstack/react-form";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { TriangleAlertIcon } from "lucide-react";
+import type { z } from "zod";
+import { Button } from "@repo/ui/components/button";
+import { Checkbox } from "@repo/ui/components/checkbox";
+import {
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@repo/ui/components/dialog";
+import { FieldError, FieldGroup } from "@repo/ui/components/field";
+import { FormDialog } from "@repo/ui/components/form/form-dialog";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { useAppForm } from "@repo/ui/lib/form";
+
+import type {
+  AutomationPeriod,
+  AutomationTrigger,
+  RecordChangeKind,
+} from "@repo/contract/automation/automation-schema";
+import {
+  AUTOMATION_PERIODS,
+  createAutomationInput,
+  MAX_AUTOMATION_CONNECTIONS,
+  MAX_AUTOMATION_NAME_CHARS,
+  MAX_AUTOMATION_PROMPT_CHARS,
+  RECORD_CHANGES,
+} from "@repo/contract/automation/automation-schema";
+import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { CodeSnippet } from "@/components/app/code-snippet";
+import { ReadFallback } from "@/components/app/read-fallback";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { contractRule } from "@/components/forms/contract-rule";
+import { orpc } from "@/orpc/client";
+
+import { automationTriggerSummary } from "./automation-trigger-summary";
+
+type TriggerKind = AutomationTrigger["kind"];
+
+type TriggerInput = z.input<typeof createAutomationInput>["trigger"];
+
+interface AutomationDraft {
+  connections: string[];
+  every: AutomationPeriod;
+  fields: string[];
+  kind: TriggerKind;
+  name: string;
+  object: string | null;
+  on: RecordChangeKind[];
+  prompt: string;
+}
+
+const NO_AUTOMATION: AutomationDraft = {
+  connections: [],
+  every: "day",
+  fields: [],
+  kind: "records",
+  name: "",
+  object: null,
+  on: ["created"],
+  prompt: "",
+};
+
+const TRIGGER_KINDS = [
+  { label: "When records change", value: "records" },
+  { label: "On a schedule", value: "schedule" },
+  { label: "When its webhook is called", value: "webhook" },
+] as const satisfies readonly { label: string; value: TriggerKind }[];
+
+const PERIODS = AUTOMATION_PERIODS.map((value) => ({ label: `Every ${value}`, value }));
+
+const CHANGE_LABELS = {
+  created: "Created",
+  deleted: "Deleted",
+  updated: "Updated",
+} as const satisfies Record<RecordChangeKind, string>;
+
+const CHANGES = RECORD_CHANGES.map((value) => ({ label: CHANGE_LABELS[value], value }));
+
+const automationName = contractRule(createAutomationInput.shape.name, "Enter a name.");
+
+const automationPrompt = contractRule(
+  createAutomationInput.shape.prompt,
+  `Say what the agent does each run, in at most ${MAX_AUTOMATION_PROMPT_CHARS} characters.`,
+);
+
+const triggerOf = (draft: AutomationDraft) => {
+  switch (draft.kind) {
+    case "records": {
+      return draft.object === null || draft.on.length === 0
+        ? null
+        : ({
+            fields: draft.on.includes("updated") ? draft.fields : [],
+            kind: "records",
+            object: draft.object,
+            on: draft.on,
+          } satisfies TriggerInput);
+    }
+
+    case "schedule": {
+      return { every: draft.every, kind: "schedule" } satisfies TriggerInput;
+    }
+
+    case "webhook": {
+      return { kind: "webhook" } satisfies TriggerInput;
+    }
+
+    default: {
+      return draft.kind satisfies never;
+    }
+  }
+};
+
+const ready = (draft: AutomationDraft) =>
+  draft.name.trim() !== "" && draft.prompt.trim() !== "" && triggerOf(draft) !== null;
+
+const toggled = <Value extends string>(values: readonly Value[], value: Value, on: boolean) =>
+  on ? [...values, value] : values.filter((kept) => kept !== value);
+
+const CheckList = <Value extends string>({
+  disabled,
+  legend,
+  max,
+  note,
+  onChange,
+  options,
+  value,
+}: {
+  disabled: boolean;
+  legend: string;
+  max?: number;
+  note?: string;
+  onChange: (value: Value[]) => void;
+  options: readonly { label: string; value: Value }[];
+  value: readonly Value[];
+}) => (
+  <fieldset className="flex min-w-0 flex-col gap-2">
+    <legend className="mb-2 text-sm font-medium">{legend}</legend>
+    <div className="flex max-h-40 flex-wrap gap-x-4 gap-y-2 overflow-y-auto">
+      {options.map((option) => (
+        <label key={option.value} className="flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={value.includes(option.value)}
+            disabled={
+              disabled ||
+              (max !== undefined && value.length >= max && !value.includes(option.value))
+            }
+            onCheckedChange={(checked) => onChange(toggled(value, option.value, checked))}
+          />
+          {option.label}
+        </label>
+      ))}
+    </div>
+    {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
+  </fieldset>
+);
+
+const FieldChoices = ({
+  disabled,
+  object,
+  onChange,
+  value,
+}: {
+  disabled: boolean;
+  object: string;
+  onChange: (fields: string[]) => void;
+  value: readonly string[];
+}) => {
+  const workspace = useWorkspaceSlug();
+  const detail = useQuery(orpc.objects.get.queryOptions({ input: { object, workspace } }));
+  const read = readStateOf(detail);
+
+  if (read.kind !== "ready") {
+    return <ReadFallback read={read} loading={<Skeleton className="h-16" />} />;
+  }
+
+  const options = read.data.attributes
+    .filter((attribute) => !attribute.isHidden && hasLiveColumn(attribute))
+    .map((attribute) => ({ label: attribute.label, value: attribute.id }));
+
+  return (
+    <CheckList
+      legend="Only updates to these fields"
+      note="None ticked: an update to any field wakes it."
+      disabled={disabled}
+      options={options}
+      value={value}
+      onChange={onChange}
+    />
+  );
+};
+
+const curlOf = (url: string, secret: string) =>
+  [
+    `curl -X POST ${url} \\`,
+    `  -H "Authorization: Bearer ${secret}" \\`,
+    `  -H "Content-Type: application/json" \\`,
+    `  -d '{"event": "example"}'`,
+  ].join("\n");
+
+const CreatedHook = ({ secret, url }: { secret: string; url: string }) => (
+  <div className="flex min-w-0 flex-col gap-4">
+    <p className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
+      <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
+      Copy the secret now. It isn&apos;t shown again; if you lose it, delete the automation and make
+      another.
+    </p>
+    <div className="flex flex-col gap-1.5">
+      <p className="text-sm font-medium">Webhook URL</p>
+      <CodeSnippet code={url} label="Copy the webhook URL" />
+    </div>
+    <div className="flex flex-col gap-1.5">
+      <p className="text-sm font-medium">Secret</p>
+      <CodeSnippet code={secret} label="Copy the webhook secret" />
+    </div>
+    <div className="flex flex-col gap-1.5">
+      <p className="text-sm font-medium">Call it</p>
+      <CodeSnippet code={curlOf(url, secret)} label="Copy the curl command" />
+      <p className="text-xs text-muted-foreground">
+        What you send reaches the next run as data, with the time it came.
+      </p>
+    </div>
+  </div>
+);
+
+interface CreateAutomationDialogProps {
+  onOpenChange: (open: boolean) => void;
+  open: boolean;
+}
+
+/** Name an automation, say what it does and what wakes it; a webhook's secret shows once. */
+export const CreateAutomationDialog = ({ onOpenChange, open }: CreateAutomationDialogProps) => {
+  const workspace = useWorkspaceSlug();
+  const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
+  const servers = useQuery(orpc.mcpServers.list.queryOptions({ input: { workspace } }));
+
+  const create = useMutation(
+    orpc.automations.create.mutationOptions({ meta: { errorToast: false } }),
+  );
+
+  const form = useAppForm({
+    defaultValues: NO_AUTOMATION,
+    onSubmit: ({ value }) => {
+      const trigger = triggerOf(value);
+
+      if (trigger === null) {
+        return;
+      }
+
+      create.mutate({
+        connections: value.connections,
+        name: value.name.trim(),
+        prompt: value.prompt.trim(),
+        trigger,
+        workspace,
+      });
+    },
+  });
+
+  const draft = useStore(form.store, (state) => state.values);
+  const busy = create.isPending;
+
+  const updatedObject =
+    draft.kind === "records" && draft.on.includes("updated") ? draft.object : null;
+
+  const objectOptions = (objects.data?.objects ?? [])
+    .filter((object) => !object.missing)
+    .map((object) => ({ label: object.labelPlural, value: object.slug }));
+
+  const serverOptions = (servers.data?.servers ?? []).map((server) => ({
+    label: server.enabled ? server.name : `${server.name} (off)`,
+    value: server.id,
+  }));
+
+  const created = create.status === "success" ? create.data : null;
+
+  return (
+    <FormDialog
+      className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-lg"
+      formClassName="flex min-h-0 flex-col"
+      open={open}
+      onOpenChange={onOpenChange}
+      busy={busy}
+      onClose={() => {
+        form.reset();
+        create.reset();
+      }}
+      onSubmit={() => form.handleSubmit()}
+      title="New automation"
+      description="The agent runs its prompt each time, as you, with at most write scope. Runs are AI use the workspace pays for."
+      submit={
+        <Button type="submit" disabled={!ready(draft)} loading={busy}>
+          Create automation
+        </Button>
+      }
+      done={
+        created ? (
+          <div className="flex min-h-0 min-w-0 flex-col gap-6">
+            <DialogHeader>
+              <DialogTitle>“{created.automation.name}” is on</DialogTitle>
+              <DialogDescription>
+                {created.automation.trigger.kind === "webhook"
+                  ? "It runs each time another service calls its webhook with the secret."
+                  : `${automationTriggerSummary(created.automation.trigger)}, the agent runs its prompt.`}
+              </DialogDescription>
+            </DialogHeader>
+            {created.automation.trigger.kind === "webhook" && created.hookSecret !== null ? (
+              <div className="-mx-6 min-h-0 overflow-y-auto px-6">
+                <CreatedHook secret={created.hookSecret} url={created.automation.trigger.url} />
+              </div>
+            ) : null}
+            <DialogFooter>
+              <DialogClose render={<Button type="button" />}>Done</DialogClose>
+            </DialogFooter>
+          </div>
+        ) : null
+      }
+    >
+      <div className="-mx-6 min-h-0 overflow-y-auto px-6">
+        <FieldGroup>
+          <form.AppField name="name" validators={{ onChange: automationName }}>
+            {(field) => (
+              <field.TextField
+                label="Name"
+                maxLength={MAX_AUTOMATION_NAME_CHARS}
+                placeholder="Research new companies"
+                disabled={busy}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="prompt" validators={{ onChange: automationPrompt }}>
+            {(field) => (
+              <field.TextareaField
+                label="Prompt"
+                maxLength={MAX_AUTOMATION_PROMPT_CHARS}
+                placeholder="Look each new company up on the web and fill in its industry and size."
+                textareaClassName="min-h-28 resize-y"
+                disabled={busy}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="kind">
+            {(field) => <field.SelectField label="Runs" options={TRIGGER_KINDS} disabled={busy} />}
+          </form.AppField>
+          {draft.kind === "records" ? (
+            <>
+              <form.AppField
+                name="object"
+                listeners={{ onChange: () => form.setFieldValue("fields", []) }}
+              >
+                {(field) => (
+                  <field.SelectField
+                    label="Object"
+                    options={objectOptions}
+                    placeholder="Choose an object"
+                    disabled={busy}
+                  />
+                )}
+              </form.AppField>
+              <form.Field name="on">
+                {(field) => (
+                  <CheckList
+                    legend="When its records are"
+                    disabled={busy}
+                    options={CHANGES}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                )}
+              </form.Field>
+              {updatedObject === null ? null : (
+                <form.Field name="fields">
+                  {(field) => (
+                    <FieldChoices
+                      disabled={busy}
+                      object={updatedObject}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                    />
+                  )}
+                </form.Field>
+              )}
+            </>
+          ) : null}
+          {draft.kind === "schedule" ? (
+            <form.AppField name="every">
+              {(field) => (
+                <field.SelectField
+                  label="How often"
+                  options={PERIODS}
+                  disabled={busy}
+                  triggerClassName="w-48"
+                />
+              )}
+            </form.AppField>
+          ) : null}
+          {draft.kind === "webhook" ? (
+            <p className="text-sm text-muted-foreground">
+              Its URL and secret show once it&apos;s created. What a call sends reaches the next run
+              as data.
+            </p>
+          ) : null}
+          {serverOptions.length > 0 ? (
+            <form.Field name="connections">
+              {(field) => (
+                <CheckList
+                  legend="MCP servers it may use"
+                  note={`None ticked: only dataembed's own tools. At most ${MAX_AUTOMATION_CONNECTIONS}.`}
+                  max={MAX_AUTOMATION_CONNECTIONS}
+                  disabled={busy}
+                  options={serverOptions}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                />
+              )}
+            </form.Field>
+          ) : null}
+          {create.error ? <FieldError>{create.error.message}</FieldError> : null}
+        </FieldGroup>
+      </div>
+    </FormDialog>
+  );
+};

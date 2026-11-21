@@ -79,7 +79,7 @@ const triggerInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("webhook") }),
 ]);
 
-export const automationTriggerSchema = z.discriminatedUnion("kind", [
+const automationTriggerSchema = z.discriminatedUnion("kind", [
   z.object({
     fields: z.array(z.object({ id: z.string(), label: z.string() })),
     kind: z.literal("records"),

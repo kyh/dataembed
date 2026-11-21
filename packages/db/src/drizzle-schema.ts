@@ -224,6 +224,8 @@ export const attribute = pgTable.withRLS(
   ],
 );
 
+const automationColumn: () => AnyPgColumn = () => automation.id;
+
 /**
  * An agent session (a thread or a job), run by one eve session at a time (a thread may outlive
  * several), tombstoned (`deleted_at`) until its eve session is ended.
@@ -232,9 +234,7 @@ export const agentSession = pgTable.withRLS(
   "agent_session",
   {
     /** The automation this run is one of: its next run waits until this one settles. */
-    automationId: uuid("automation_id").references((): AnyPgColumn => automation.id, {
-      onDelete: "set null",
-    }),
+    automationId: uuid("automation_id").references(automationColumn, { onDelete: "set null" }),
     budgetCents: integer("budget_cents").notNull(),
     /** A job a person cancelled: its tools are refused from then on. */
     cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
