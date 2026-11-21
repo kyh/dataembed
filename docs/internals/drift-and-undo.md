@@ -10,7 +10,7 @@ call finds a table or column vanished (it is refused, or a search skips the obje
 table's object is flagged
 `missing`, never deleted, and a field is deleted only once its column is gone. Past the 2,000-table
 cap introspection says it was cut (`truncated`), and a sync leaves an absent table's object as it
-was: it may only sort past the cut. `crm/drift.ts`
+was: it may only sort past the cut. `data-source/drift.ts`
 refuses a missing table's records up front, and a vanished table or column is PRECONDITION_FAILED
 with the `table-changed` reason (`refusalReasonOf`). The sync is one state, never a guessed wait:
 its claim on `sync_claimed_at` is taken before the answer that started it (`requireWorkspace`
@@ -43,7 +43,7 @@ shared link or Open page (a document load) opens the full page; ⌘, Ctrl, Shift
 click does what a link does.
 
 Counts and totals are the source's: `records.aggregate` groups and measures in one read-only
-statement (`datasource/compile-aggregate.ts`), and every chart or stat reads it (the chart view,
+statement (`postgres/compile-aggregate.ts`), and every chart or stat reads it (the chart view,
 spec `chart`/`aggregateStat` nodes), never paging records to count. recharts lives only in
 `packages/ui` (`series-chart.tsx`); the app loads it with `next/dynamic`
 (`components/charts/series-chart.tsx`), since view types bind with the page.

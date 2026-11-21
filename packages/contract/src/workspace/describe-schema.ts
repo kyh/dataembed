@@ -4,7 +4,7 @@ import { filterVariantSchema } from "../crm/attribute-schema";
 import { filterOperatorSchema } from "../crm/filter-schema";
 import { objectRefSchema } from "../crm/ref-schema";
 import { jsonObjectSchema } from "../crm/value-schema";
-import { viewTypeStateSchema } from "../crm/view-schema";
+import { viewTypeStateSchema } from "../view/view-schema";
 import { accessModeSchema, sourceHealthSchema } from "../data-source/data-source-schema";
 import { WRITE_REFUSAL_REASONS } from "../object/object-schema";
 import { actionTargetKindSchema } from "../plugin/plugin-schema";

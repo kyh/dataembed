@@ -1,5 +1,5 @@
 import type { Attribute, SelectOptionColor } from "@repo/contract/crm/attribute-schema";
-import type { ViewColumn, ViewSharedConfig } from "@repo/contract/crm/view-schema";
+import type { ViewColumn, ViewSharedConfig } from "@repo/contract/view/view-schema";
 
 import type { BoardOptions } from "../manifest";
 

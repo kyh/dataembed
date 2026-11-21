@@ -8,7 +8,7 @@ import { Icon } from "@repo/ui/components/icon";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
-import { columnPath } from "@repo/contract/crm/view-layer";
+import { columnPath } from "@repo/contract/view/view-layer";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";

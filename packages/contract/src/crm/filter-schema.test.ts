@@ -15,7 +15,7 @@ import {
   parseRelativeDate,
   sortListSchema,
 } from "./filter-schema";
-import { viewConfigPatchSchema } from "./view-schema";
+import { viewConfigPatchSchema } from "../view/view-schema";
 
 const relative = (value: string) =>
   filterConditionSchema.safeParse({ attributeId: "due", operator: "isRelativeToToday", value });

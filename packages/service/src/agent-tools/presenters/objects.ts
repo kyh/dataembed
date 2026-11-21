@@ -3,7 +3,7 @@ import { objectRefInput, writeRefusalOf } from "@repo/contract/object/object-sch
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { call } from "@orpc/server";
 
-import { describeAttribute } from "../../crm/describe";
+import { describeAttribute } from "../../workspace/describe";
 import { appRouter } from "../../root-router";
 import { objectSlugs } from "../object-index";
 import type { Presenters, PresentView } from "./presenter";

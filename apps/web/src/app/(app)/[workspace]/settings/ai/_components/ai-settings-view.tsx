@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useMayCall } from "@repo/plugin-sdk/app";
 
-import { ApprovalsPanel } from "@/components/approvals/approvals-panel";
+import { ApprovalsPanel } from "./approvals-panel";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsPanel, SettingsSection } from "@/components/settings/settings-nav";
 

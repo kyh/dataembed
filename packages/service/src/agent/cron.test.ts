@@ -17,7 +17,7 @@ import { replyLines } from "../testing/fake-agent-platform";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { JOB_SILENT_MS, runAgentCron, serveAgentCron, STRANDED_START_MS } from "./cron";
-import { startJob } from "./jobs";
+import { startJob } from "../job/jobs";
 import { retireSessions } from "./retire";
 import type { AgentRuntime } from "./runtime";
 import { archiveThreadEvents } from "./thread-archive";

@@ -4,9 +4,9 @@ import postgres from "postgres";
 import type { z } from "zod";
 
 import { SecretBoxError } from "../crypto/secret-box";
-import type { DataSourceErrorCode } from "../datasource/errors";
-import { DataSourceError } from "../datasource/errors";
-import { causesOf } from "../datasource/driver-error";
+import type { DataSourceErrorCode } from "../postgres/errors";
+import { DataSourceError } from "../postgres/errors";
+import { causesOf } from "../postgres/driver-error";
 import type { ConfigValue } from "./config-patch";
 
 const UNIQUE_VIOLATION: ReadonlySet<string> = new Set(["23505"]);

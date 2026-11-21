@@ -27,8 +27,9 @@ apps/web/                  Next.js 16 (cacheComponents): the app, docs, marketin
 apps/desktop/              the Mac app: a Tauri 2 shell in Rust around the deployed web app
 packages/contract/         the oRPC contract: zod inputs and outputs, access meta, the agent
                            catalog, CRM schemas, layers, layouts, slots, UI specs
-packages/service/          implements it: routers, auth, OAuth, data sources, the record
-                           service, the plugin runtime, the agent, MCP, API keys
+packages/service/          implements it, one folder per contract domain with its router beside
+                           its service code; crm/ what every domain builds on, postgres/ the
+                           customer-database layer, agent/, agent-tools/, mcp/, auth/, oauth/
 packages/db/               Drizzle schema (ours and better-auth's) and the client
 packages/plugin-sdk/       the plugin API: manifest, server, app, contributions, read-state, testing
 packages/bundled-plugins/  the composition root: every first-party plugin's entries
@@ -57,7 +58,7 @@ fails when a second push would change anything.
 
 - `data_source`: `connection` (never a secret), sealed `secrets`, `secret_version`,
   `access_mode` (`read_only`, `read_write`, `schema_write`), `schemas[]`, health evidence (the
-  last check, sync, claim and failure, written only by `crm/source-health.ts`), and
+  last check, sync, claim and failure, written only by `data-source/source-health.ts`), and
   `sample_built_at`, set only on the workspace's sample.
 - `object`, `attribute`: a table and its columns, with keys, capabilities, `drift`, `is_hidden`,
   a field `type` and `config`.
@@ -129,7 +130,7 @@ is better-auth's api-key plugin's, on an instance never mounted (`auth/api-keys.
 the membership it was made with and who issued it. Its status is
 derived on every read (`api-keys/key-state.ts`), through that membership, so it stays dead after a
 rejoin. Who may change whose
-role, remove whom and leave is `crm/team-rules.ts`, which the members read and the writes share.
+role, remove whom and leave is `workspace/team-rules.ts`, which the members read and the writes share.
 
 Auth is better-auth (`auth/auth.ts`); a workspace is one of its organizations. Sign-up passes
 `auth/sign-up-gate.ts`: operators (`OPERATOR_EMAILS`), approved waitlist addresses and pending
@@ -140,7 +141,7 @@ credential, agent session and address, in Postgres.
 
 ## Data sources
 
-Postgres only. In `packages/service/src/datasource`, an opened source (`handle.ts`) is a `reader`,
+Postgres only. In `packages/service/src/postgres`, an opened source (`handle.ts`) is a `reader`,
 a `writer`, `sql` and `applySchema`:
 
 - **Connecting.** `connect.ts` resolves the host once, checks it against the SSRF blocklist
@@ -160,13 +161,13 @@ a `writer`, `sql` and `applySchema`:
   type lists; `introspect.ts` reads the catalogs; `errors.ts` and `driver-error.ts` keep every
   message safe.
 
-`crm/data-sources.ts` connects (test, seal the credentials, sync) and changes a connection, access
+`data-source/data-sources.ts` connects (test, seal the credentials, sync) and changes a connection, access
 mode included, only through the irreversible `dataSources.updateConnection`.
-`crm/table-sync.ts` makes every table of the source's schemas an object and each column a field
+`data-source/table-sync.ts` makes every table of the source's schemas an object and each column a field
 (keys, enum and `CHECK … IN` options, single-column foreign keys as references), records a key a
-keyless table gained (`designateKey`, `crm/object-key.ts`: never changing one), and flags a
+keyless table gained (`designateKey`, `object/object-key.ts`: never changing one), and flags a
 vanished one `missing`, never deleting it; an admin deletes a field only once its column is gone.
-The record service opens sources with `openSource` (`crm/sources.ts`); `crm/drift.ts` refuses a
+The record service opens sources with `openSource` (`data-source/sources.ts`); `data-source/drift.ts` refuses a
 table or column already known missing before any statement. A sync runs after the response
 (`syncSoon`) for a source listed over five minutes stale, or after a call that found a table or
 column changed (`resyncAfterRefusal`, at `requireWorkspace`). Its claim on `sync_claimed_at` is
@@ -176,19 +177,19 @@ only declutters the sidebar, home and command menu.
 
 ## The record service
 
-`crm/records.ts` is the one path to records for routers, plugins and agents, and a pure view. It
+`record/records.ts` is the one path to records for routers, plugins and agents, and a pure view. It
 resolves field ids to columns (`bindingOf`, `crm/metadata.ts`), validates values by field type
 (`crm/capabilities.ts` says what each allows, and an object's `writeAccess`), runs one source
 transaction and reads the result back. After commit it logs activity, best effort
-(`recordActivity` in `crm/activity-log.ts`: an entry may be missing, never a change) and returns
+(`recordActivity` in `activity/activity-log.ts`: an entry may be missing, never a change) and returns
 the entries' ids as `activityIds`. A list's total is exact, an estimate or at least its count
 (`RecordTotal`), shown only through `countLabel` (`@repo/contract/text`).
 
-Beside it: `crm/record-import.ts` (`records.import`: at most 500 rows, all or none, with a dry run;
-a matched row is skipped, updated or failed), `crm/record-aggregate.ts` (`records.aggregate`:
-grouped count, sum, avg, min, max in one read-only statement), `crm/sql.ts` (`sql.query`, read
-scope), `crm/schema-ops.ts` (`schema.preview`, `schema.change`: columns or a table on a
-`schema_write` source, then a sync), and `crm/describe.ts` (`workspace.describe`, where an agent
+Beside it: `record/record-import.ts` (`records.import`: at most 500 rows, all or none, with a dry run;
+a matched row is skipped, updated or failed), `record/record-aggregate.ts` (`records.aggregate`:
+grouped count, sum, avg, min, max in one read-only statement), `sql/sql.ts` (`sql.query`, read
+scope), `schema/schema-ops.ts` (`schema.preview`, `schema.change`: columns or a table on a
+`schema_write` source, then a sync), and `workspace/describe.ts` (`workspace.describe`, where an agent
 starts).
 
 ## Activity and undo
@@ -201,7 +202,7 @@ transaction, record writes after commit. A Just-me change is shown only to its p
 settings (a plugin's enablement and settings, a data source's name and schemas) and an object's
 key aren't logged.
 
-In `crm/activity.ts`, `verdictOf` alone gives an entry its undo state, for the list and the undo
+In `activity/activity.ts`, `verdictOf` alone gives an entry its undo state, for the list and the undo
 alike: `undoable`, `undone` (by whom) or `refused` (with a code). `activity.undo` writes an
 entry's `before` back, guarded by its `after`: a record value changed since is a CONFLICT; a
 config change puts back only what still holds its `after`, a CONFLICT when nothing does
@@ -219,12 +220,12 @@ A layer (`@repo/contract/layer`) is a sparse map from field path to value for on
 the shell, home, an object's record page or a workspace plugin. `user_id` null is Everyone, a
 member's id their Just-me layer. Resolving (defaults, Everyone, Just-me) is pure code the server,
 browser and agents share (`@repo/contract/layer/layers.ts`). Writes lock the rows they change and
-merge per path (`crm/layers.ts`): no revisions, no compare-and-set; the last write to a path wins,
+merge per path (`layer/layers.ts`): no revisions, no compare-and-set; the last write to a path wins,
 and each answers what it changed, for undo.
 
 - **Views.** The `view` row is a name and a place; type, columns, filter, sorts, row height and
-  per-type options are paths (`@repo/contract/crm/view-layer.ts`), sanitized against the object's
-  fields on every read and write (`crm/views.ts`). `views.update` changes Just-me; create, rename,
+  per-type options are paths (`@repo/contract/view/view-layer.ts`), sanitized against the object's
+  fields on every read and write (`view/views.ts`). `views.update` changes Just-me; create, rename,
   reorder, delete and `views.saveForEveryone` are admin.
 - **Layouts.** Surfaces `shell`, `home`, `record`; a closed slot catalog
   (`@repo/contract/plugin/slots.ts`); plugins declare the panels. `resolveLayout`
@@ -253,10 +254,10 @@ others in `bundled-plugins` (`manifests.ts`, `server.ts`, `app.ts`):
   declared sample (a missing or extra one doesn't compile), actions keyed by id, and instructions.
   One rule, `actionOfferProblem` (`@repo/contract/plugin/action-offer`), says where an action
   is offered and runs. Code gets a `PluginContext`: `records.list`, the service held to its
-  procedure's access (`crm/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
+  procedure's access (`plugin/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
 - `app.tsx` (`definePluginApp`): a binding for every UI contribution, or it doesn't compile.
 
-The runtime is `packages/service/src/plugins`: `registry.ts` validates them once, `runtime.ts`
+The runtime is `packages/service/src/plugin`: `registry.ts` validates them once, `runtime.ts`
 lists, configures and runs them, each call with its own context. In the browser,
 `apps/web/src/plugins/registry.ts` indexes the bindings, `ContributionBoundary` contains a crash,
 and `useHost()` gives plugin UI the oRPC utils, host components, navigation and the slug.
@@ -293,7 +294,7 @@ manifest when written and again before everyone gets it; agents read the catalog
 ## The agent
 
 `apps/web/agent` is the one agent, on eve, served by the app at `/eve/v1`. Its model is the
-workspace's (`agent.ts`, read on every call from `agent/models.ts`: an admin picks one the AI
+workspace's (`agent.ts`, read on every call from `ai/models.ts`: an admin picks one the AI
 Gateway serves, else Claude Opus 5.5). Its tools: the dataembed tools (`tools/dataembed.ts`, the
 agent catalog's, run in process as the session's person), a sandbox per session (`sandbox.ts`: a
 Vercel Sandbox once deployed, open network), eve's fetch, the model's own web search, and

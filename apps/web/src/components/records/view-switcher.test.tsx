@@ -8,8 +8,8 @@ import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { View } from "@repo/contract/crm/view-schema";
-import { emptyViewConfig } from "@repo/contract/crm/view-schema";
+import type { View } from "@repo/contract/view/view-schema";
+import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import type { BundledPluginInfo, PluginStatus } from "@repo/contract/plugin/plugin-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";

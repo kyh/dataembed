@@ -3,8 +3,8 @@ import { once } from "node:events";
 import { describe, test } from "node:test";
 import { setImmediate as settle } from "node:timers/promises";
 
-import type { ViewConfig } from "@repo/contract/crm/view-schema";
-import { emptyViewConfig } from "@repo/contract/crm/view-schema";
+import type { ViewConfig } from "@repo/contract/view/view-schema";
+import { emptyViewConfig } from "@repo/contract/view/view-schema";
 
 import type { ViewSave } from "./use-view-layer";
 import { createViewEdits, nextViewSave } from "./use-view-layer";

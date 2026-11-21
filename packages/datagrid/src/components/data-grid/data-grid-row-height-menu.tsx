@@ -1,7 +1,7 @@
 "use client";
 
-import { rowHeightSchema } from "@repo/contract/crm/view-schema";
-import type { RowHeight } from "@repo/contract/crm/view-schema";
+import { rowHeightSchema } from "@repo/contract/view/view-schema";
+import type { RowHeight } from "@repo/contract/view/view-schema";
 import { Subscribe } from "@tanstack/react-table";
 import type { RowData, Table } from "@tanstack/react-table";
 import {

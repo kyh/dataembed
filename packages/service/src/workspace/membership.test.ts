@@ -8,8 +8,8 @@ import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member } from "@repo/db/drizzle-schema-auth";
 
-import { listRecords } from "../crm/records";
-import { deleteWorkspace } from "../crm/team";
+import { listRecords } from "../record/records";
+import { deleteWorkspace } from "./team";
 import { customerAdmin } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";

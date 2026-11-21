@@ -9,7 +9,7 @@ import type { BundledId, InAppPluginId } from "@repo/bundled-plugins/manifests";
 import { attributeRefFields } from "@repo/contract/crm/attribute-ref";
 import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
 import type { AttributeType } from "@repo/contract/crm/attribute-schema";
-import type { ViewTypeSpec } from "@repo/contract/crm/view-schema";
+import type { ViewTypeSpec } from "@repo/contract/view/view-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import type { ActionFormProps, PluginAppDefinition } from "@repo/plugin-sdk/app";
 import type { ComponentBinding } from "@repo/plugin-sdk/contributions/base";

@@ -4,7 +4,7 @@ import { db } from "@repo/db/drizzle-client";
 import { invitation } from "@repo/db/drizzle-schema-auth";
 import { APIError } from "better-auth/api";
 
-import { openAt } from "../crm/invitations";
+import { openAt } from "../workspace/invitations";
 import { env } from "../env";
 import { isApprovedAddress } from "../waitlist/waitlist";
 import { isOperatorAddress } from "./operators";

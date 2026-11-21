@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { RecordRoute } from "@/components/record/record-route";
-import { RecordViewSkeleton } from "@/components/record/record-view";
+import { RecordRoute } from "@/app/(app)/[workspace]/_components/record-route";
+import { RecordViewSkeleton } from "@/app/(app)/[workspace]/_components/record-view";
 
 export const metadata: Metadata = {
   title: "Record",

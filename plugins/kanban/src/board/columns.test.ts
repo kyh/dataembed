@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { SELECT_OPTIONS_MAX } from "@repo/contract/crm/attribute-schema";
-import type { ViewColumn } from "@repo/contract/crm/view-schema";
+import type { ViewColumn } from "@repo/contract/view/view-schema";
 import { makeAttribute } from "@repo/plugin-sdk/testing";
 
 import { boardOptions } from "../manifest";

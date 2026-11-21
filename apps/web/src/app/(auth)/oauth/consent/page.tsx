@@ -7,8 +7,8 @@ import { pickOf } from "@repo/service/oauth/workspace-pick";
 
 import { oauthQueryOf } from "@/auth/next-path";
 import { requireUser } from "@/auth/require-user";
-import { ConsentForm } from "@/components/oauth/consent-form";
-import { StartAgain } from "@/components/oauth/start-again";
+import { ConsentForm } from "../_components/consent-form";
+import { StartAgain } from "../_components/start-again";
 
 export const metadata: Metadata = {
   title: "Connect an app",

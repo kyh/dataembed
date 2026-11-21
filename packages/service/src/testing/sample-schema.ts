@@ -1,6 +1,6 @@
 import postgres from "postgres";
 
-import { quoteIdent } from "../datasource/sql";
+import { quoteIdent } from "../postgres/sql";
 import { env } from "../env";
 import { sampleName } from "../sample/sample-database";
 

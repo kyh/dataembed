@@ -2,7 +2,7 @@ import { dataSourceSettingsHref, settingsHref } from "@repo/contract/workspace/w
 
 import { requireMember } from "@/auth/require-member";
 import { FailureState } from "@/components/app/error-state";
-import { DataSourceDetail } from "@/components/data-sources/data-source-detail";
+import { DataSourceDetail } from "../_components/data-source-detail";
 import { titleFromRead } from "@/lib/page-metadata";
 import { fetchQuery, fetchRead, HydrateClient, orpc, prefetch } from "@/orpc/server";
 

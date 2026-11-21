@@ -4,7 +4,7 @@ import { agentSession } from "@repo/db/drizzle-schema";
 
 import { serveCron } from "../cron";
 import { env } from "../env";
-import { pruneApprovals } from "./approval-state";
+import { pruneApprovals } from "../approval/approval-state";
 import { purgeAgentSession, retiredColumns } from "./retire";
 import type { AgentRuntime } from "./runtime";
 import { deploymentAgentRuntime } from "./runtime";

@@ -5,7 +5,7 @@ import { ORPCError, ValidationError } from "@orpc/server";
 import { z } from "zod";
 
 import { databaseUnavailable } from "../crm/errors";
-import { isDatabaseUnavailable } from "../datasource/driver-error";
+import { isDatabaseUnavailable } from "../postgres/driver-error";
 
 interface Issue {
   message: string;

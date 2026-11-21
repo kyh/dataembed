@@ -1,0 +1,70 @@
+import {
+  acceptInvitation,
+  createOwnWorkspace,
+  declineInvitation,
+  deleteWorkspace,
+  getInvitation,
+  inviteMember,
+  leaveWorkspace,
+  listMembers,
+  listPendingInvitations,
+  listWorkspaces,
+  removeMember,
+  renameWorkspace,
+  revokeInvitation,
+  updateMemberRole,
+} from "./team";
+import { describeWorkspace } from "./describe";
+import { getWorkspaceSummary } from "./workspace";
+import { os, requireSession, requireWorkspace } from "../orpc";
+import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
+
+const inWorkspace = os.workspace.use(requireWorkspace);
+const signedIn = os.workspace.use(requireSession);
+
+export const workspaceRouter = {
+  acceptInvitation: signedIn.acceptInvitation.handler(({ context, input }) =>
+    acceptInvitation(context.session.user, input.id),
+  ),
+  create: signedIn.create.handler(async ({ context, input }) => {
+    await takeRateLimit(RATE_LIMITS.workspaceCreate, context.session.user.id);
+
+    return await createOwnWorkspace(context.session.user, input.name);
+  }),
+  declineInvitation: signedIn.declineInvitation.handler(({ context, input }) =>
+    declineInvitation(context.session.user, input.id),
+  ),
+  delete: inWorkspace.delete.handler(({ context, input }) =>
+    deleteWorkspace(context.workspace, input.confirmName),
+  ),
+  describe: inWorkspace.describe.handler(({ context, input }) =>
+    describeWorkspace(context.workspace, input),
+  ),
+  get: inWorkspace.get.handler(({ context }) => getWorkspaceSummary(context.workspace)),
+  invitation: signedIn.invitation.handler(({ context, input }) =>
+    getInvitation(context.session.user, input.id),
+  ),
+  invitations: inWorkspace.invitations.handler(({ context }) =>
+    listPendingInvitations(context.workspace),
+  ),
+  invite: inWorkspace.invite.handler(async ({ context, input }) => {
+    await takeRateLimit(RATE_LIMITS.invite, context.workspace.userId);
+
+    return await inviteMember(context.workspace, input);
+  }),
+  leave: inWorkspace.leave.handler(({ context }) => leaveWorkspace(context.workspace)),
+  list: signedIn.list.handler(({ context }) => listWorkspaces(context.session.user.id)),
+  members: inWorkspace.members.handler(({ context }) => listMembers(context.workspace)),
+  removeMember: inWorkspace.removeMember.handler(({ context, input }) =>
+    removeMember(context.workspace, input.email),
+  ),
+  rename: inWorkspace.rename.handler(({ context, input }) =>
+    renameWorkspace(context.workspace, input.name),
+  ),
+  revokeInvitation: inWorkspace.revokeInvitation.handler(({ context, input }) =>
+    revokeInvitation(context.workspace, input.email),
+  ),
+  updateMemberRole: inWorkspace.updateMemberRole.handler(({ context, input }) =>
+    updateMemberRole(context.workspace, input),
+  ),
+};

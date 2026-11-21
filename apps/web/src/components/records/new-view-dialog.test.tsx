@@ -14,8 +14,8 @@ import { describe, test } from "node:test";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { z } from "zod";
 
-import type { View } from "@repo/contract/crm/view-schema";
-import { emptyViewConfig } from "@repo/contract/crm/view-schema";
+import type { View } from "@repo/contract/view/view-schema";
+import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import { makeObject } from "@repo/plugin-sdk/testing";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { createQueryClient } from "@/orpc/query-client";

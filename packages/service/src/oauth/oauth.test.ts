@@ -23,7 +23,7 @@ import { getAuth } from "../auth/auth";
 import { DISABLED_OAUTH_PATHS } from "../auth/oauth";
 import { handleMcpRequest } from "../mcp/server";
 import { agentInstructions } from "../mcp/instructions";
-import { hashApprovalInput } from "../agent/approval-requests";
+import { hashApprovalInput } from "../approval/approval-requests";
 import type { ORPCContext } from "../orpc-context";
 import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";

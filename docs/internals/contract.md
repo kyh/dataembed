@@ -32,7 +32,7 @@ session (eve's caller, in process: only its own workspace, checked against its l
 `agent_session` row) into
 `context.workspace` and enforces the declared access before input validation. Agent tools hide
 `workspace` and fill in the credential's. An `irreversible` call by anything but a session is
-held there (`agent/approval-requests.ts`): a sealed `pending_approval` row and a
+held there (`approval/approval-requests.ts`): a sealed `pending_approval` row and a
 `PENDING_APPROVAL` error; `approvals.approve` (any admin) replays it as the asker through
 `feature-routers.ts`, and only the asker (the key, the grant, or the very agent session) reads
 what it answered. With `always` it also writes an `approval_allowance` (that asker, that
@@ -42,10 +42,11 @@ procedure): the asker's later calls to it run at once, as its own call, recorded
 Every page of a workspace sits below its slug (`apps/web/src/app/(app)/[workspace]`): links are
 built with the slug (`@repo/contract/workspace/workspace-paths`), and every call passes it
 (`workspace` from the page's params, `useWorkspaceSlug()` in a component, `host.slug` in a
-plugin), a page's prefetch with the same input its components read. Mount routers in
-`feature-routers.ts` (`root-router.ts` adds only approvals, which replays the others);
-`os.router` fails to compile if a procedure is missing or mistyped. Feature routers stay plain
-objects. An agent tool that shapes its result for a model has a presenter in its namespace's own
+plugin), a page's prefetch with the same input its components read. A namespace's router sits in
+its domain's folder beside its service code (`record/record-router.ts` for the contract's
+`record/record-contract.ts`) and mounts in `feature-routers.ts` (`root-router.ts` adds only
+approvals, which replays the others); `os.router` fails to compile if a procedure is missing or
+mistyped. Feature routers stay plain objects. An agent tool that shapes its result for a model has a presenter in its namespace's own
 file (`packages/service/src/agent-tools/presenters/<namespace>.ts`); one without passes its
 result through. An irreversible one has none: `approvals_get` answers a held call's stored result
 as the procedure answered it, so what a model needs from it (an invitation's `url`) is on the
@@ -87,7 +88,7 @@ and only those the access meta admits (`bindingProblem`, `actionProblem`, `frame
 The spec catalog (`uiNodeSchema` in `@repo/contract/plugin/ui-spec`) only grows: never rename,
 remove or tighten a node or prop, since stored specs carry no version and must keep parsing. A
 workspace plugin (`ws-` id) is a layer of target `plugin` whose one path is its manifest
-(`plugins/workspace-plugins.ts`), Just me until an admin saves it for everyone; it only adds
+(`plugin/workspace-plugins.ts`), Just me until an admin saves it for everyone; it only adds
 sections, and its panels, spec and frame alike, never call admin, open-world or plugin-changing
 procedures (`panelCallVerdict`), `activity.undo` included. A frame writes or moves the viewer only
 while they use it (`navigator.userActivation` with the iframe focused; focus alone a frame can

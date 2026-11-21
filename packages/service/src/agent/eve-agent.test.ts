@@ -14,7 +14,7 @@ import type { Fact } from "eve/events";
 
 import { findAgentTool } from "../agent-tools/registry";
 import { agentInstructions, toolGuide } from "../mcp/instructions";
-import { setPluginEnabled, updatePluginSettings } from "../plugins/runtime";
+import { setPluginEnabled, updatePluginSettings } from "../plugin/runtime";
 import { agentSessionLimitKey, RATE_LIMITS } from "../rate-limit";
 import { agentSessionRow, createAgentSession } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";

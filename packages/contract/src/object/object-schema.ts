@@ -3,7 +3,7 @@ import { z } from "zod";
 import { attributeConfigPatchSchema, attributeSchema } from "../crm/attribute-schema";
 import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
 import { objectIconSchema } from "../icon";
-import { viewSchema } from "../crm/view-schema";
+import { viewSchema } from "../view/view-schema";
 import { formatCount } from "../text";
 
 export const objectCapabilitySchema = z.enum(["insert", "update", "delete"]);

@@ -6,7 +6,7 @@ import { MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
 import { roleInSentence } from "@repo/contract/workspace/workspace-schema";
 
 import { AGENT_TOOLS } from "../agent-tools/registry";
-import { collectPluginInstructions } from "../plugins/runtime";
+import { collectPluginInstructions } from "../plugin/runtime";
 import type { CredentialWorkspace } from "../workspace/workspace-context";
 import { hasScope, missingScopeHint } from "../workspace/procedure-access";
 

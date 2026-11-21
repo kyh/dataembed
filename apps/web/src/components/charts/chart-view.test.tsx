@@ -8,7 +8,7 @@ import { ORPCError } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { ChartOptions } from "@repo/bundled-plugins/core/core-views";
-import { emptyViewConfig } from "@repo/contract/crm/view-schema";
+import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import type { AggregateResult } from "@repo/contract/record/aggregate-schema";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";

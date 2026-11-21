@@ -4,7 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
-import { quoteIdent } from "../datasource/sql";
+import { quoteIdent } from "../postgres/sql";
 
 export const REFUSE_FOR_GOOD = "RAISE EXCEPTION 'refused for good' USING ERRCODE = '22P05';";
 

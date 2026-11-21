@@ -1,7 +1,7 @@
 import { refusalReasonOf } from "@repo/contract/error-data";
 import postgres from "postgres";
 
-import { causesOf } from "../datasource/driver-error";
+import { causesOf } from "../postgres/driver-error";
 
 /** `message`, when given, is matched (a RegExp) or exact (a string). */
 export const hasCode = (code: string, message?: RegExp | string) => (error: Error) =>

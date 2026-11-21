@@ -9,8 +9,8 @@ import { db } from "@repo/db/drizzle-client";
 import { organization } from "@repo/db/drizzle-schema-auth";
 import postgres from "postgres";
 
-import { connectionKindOf, DataSourceError } from "../datasource/errors";
-import { causesOf, isDatabaseUnavailable, toDataSourceError } from "../datasource/driver-error";
+import { connectionKindOf, DataSourceError } from "../postgres/errors";
+import { causesOf, isDatabaseUnavailable, toDataSourceError } from "../postgres/driver-error";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { isUniqueViolation, toClientError } from "./errors";

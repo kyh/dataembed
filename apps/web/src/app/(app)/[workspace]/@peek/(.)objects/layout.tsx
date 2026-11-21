@@ -1,4 +1,4 @@
-import { RecordPeekSheet } from "@/components/record/record-peek";
+import { RecordPeekSheet } from "@/app/(app)/[workspace]/_components/record-peek";
 
 /** Above the record's segments, so peeking another record from the sheet keeps the sheet. */
 const Layout = ({ children }: LayoutProps<"/[workspace]/objects">) => (

@@ -1,7 +1,7 @@
 "use client";
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- virtualized rows are absolutely positioned divs, so the ARIA grid can't use <table> elements */
 
-import type { RowHeight } from "@repo/contract/crm/view-schema";
+import type { RowHeight } from "@repo/contract/view/view-schema";
 import { flexRender, Subscribe } from "@tanstack/react-table";
 import type { Cell, Column, Row, RowData, Table, TableState } from "@tanstack/react-table";
 import type { VirtualItem } from "@tanstack/react-virtual";

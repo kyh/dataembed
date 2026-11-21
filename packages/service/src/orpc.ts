@@ -5,12 +5,12 @@ import { actsInWorkspace, workspaceInput } from "@repo/contract/base";
 import type { AnyProcedure } from "@orpc/server";
 import { implement, ORPCError, os as builder } from "@orpc/server";
 
-import { holdForApproval } from "./agent/approval-requests";
+import { holdForApproval } from "./approval/approval-requests";
 import { AgentPlatformError, agentPlatformClientError } from "./agent/platform";
-import { resyncAfterRefusal } from "./crm/drift";
+import { resyncAfterRefusal } from "./data-source/drift";
 import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from "./crm/errors";
-import { DataSourceError } from "./datasource/errors";
-import { isDatabaseUnavailable } from "./datasource/driver-error";
+import { DataSourceError } from "./postgres/errors";
+import { isDatabaseUnavailable } from "./postgres/driver-error";
 import type { ORPCContext, RequestPrincipal } from "./orpc-context";
 import { isCredential } from "./orpc-context";
 import { assertProcedureAccess } from "./workspace/procedure-access";

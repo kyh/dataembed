@@ -5,11 +5,12 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./activity/*": "./src/activity/*.ts",
     "./agent-tools/*": "./src/agent-tools/*.ts",
     "./agent/*": "./src/agent/*.ts",
+    "./ai/*": "./src/ai/*.ts",
     "./api-keys/*": "./src/api-keys/*.ts",
     "./auth/*": "./src/auth/*.ts",
-    "./crm/*": "./src/crm/*.ts",
     "./cron": "./src/cron.ts",
     "./error-status": "./src/error-status.ts",
     "./mcp/*": "./src/mcp/*.ts",

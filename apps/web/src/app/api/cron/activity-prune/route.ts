@@ -1,4 +1,4 @@
-import { clearOldActivityValues } from "@repo/service/crm/activity";
+import { clearOldActivityValues } from "@repo/service/activity/activity";
 import { serveCron } from "@repo/service/cron";
 
 export const GET = (request: Request) =>

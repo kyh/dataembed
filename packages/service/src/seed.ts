@@ -1,7 +1,7 @@
 import { db } from "@repo/db/drizzle-client";
 
 import { getAuth } from "./auth/auth";
-import { createSample } from "./crm/data-sources";
+import { createSample } from "./data-source/data-sources";
 import { sampleAvailable } from "./sample/sample-database";
 import { approveAddress } from "./waitlist/waitlist";
 import { sessionWorkspace } from "./workspace/workspace-context";

@@ -17,10 +17,10 @@ import {
   syncDataSourceRef,
   updateConnection,
   updateDataSource,
-} from "../crm/data-sources";
-import { getObject, listObjects, listSourceTables } from "../crm/objects";
-import { listRecords } from "../crm/records";
-import { deleteWorkspace } from "../crm/team";
+} from "../data-source/data-sources";
+import { getObject, listObjects, listSourceTables } from "../object/objects";
+import { listRecords } from "../record/records";
+import { deleteWorkspace } from "../workspace/team";
 import { env } from "../env";
 import { sampleSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";

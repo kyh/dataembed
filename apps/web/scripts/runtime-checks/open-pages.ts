@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
 import type { FilterGroup } from "@repo/contract/crm/filter-schema";
-import type { UpdateViewInput } from "@repo/contract/crm/view-schema";
+import type { UpdateViewInput } from "@repo/contract/view/view-schema";
 import { viewHref } from "@repo/contract/workspace/workspace-paths";
 import type { Page } from "playwright";
 import { z } from "zod";

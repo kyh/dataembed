@@ -7,7 +7,7 @@ import { db } from "@repo/db/drizzle-client";
 
 import { authenticateApiKey } from "../api-keys/api-key-auth";
 import { createApiKey } from "../api-keys/api-keys";
-import { getObject } from "../crm/objects";
+import { getObject } from "../object/objects";
 import { heldAs } from "../testing/approvals";
 import { customerConnection } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";

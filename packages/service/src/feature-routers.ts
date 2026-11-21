@@ -3,22 +3,22 @@ import { procedureNameOf } from "@repo/contract/procedure-path";
 import type { AnyRouter } from "@orpc/server";
 import { getRouter, Procedure } from "@orpc/server";
 
-import { activityRouter } from "./routers/activity-router";
-import { agentRouter } from "./routers/agent-router";
-import { aiRouter } from "./routers/ai-router";
-import { apiKeysRouter } from "./routers/api-keys-router";
-import { attributesRouter } from "./routers/attributes-router";
-import { connectedAppsRouter } from "./routers/connected-apps-router";
-import { dataSourcesRouter } from "./routers/data-sources-router";
-import { jobsRouter } from "./routers/jobs-router";
-import { layoutsRouter } from "./routers/layouts-router";
-import { objectsRouter } from "./routers/objects-router";
-import { pluginsRouter } from "./routers/plugins-router";
-import { recordsRouter } from "./routers/records-router";
-import { schemaRouter } from "./routers/schema-router";
-import { sqlRouter } from "./routers/sql-router";
-import { viewsRouter } from "./routers/views-router";
-import { workspaceRouter } from "./routers/workspace-router";
+import { activityRouter } from "./activity/activity-router";
+import { agentRouter } from "./agent/agent-router";
+import { aiRouter } from "./ai/ai-router";
+import { apiKeysRouter } from "./api-keys/api-keys-router";
+import { attributesRouter } from "./object/attribute-router";
+import { connectedAppsRouter } from "./oauth/connected-apps-router";
+import { dataSourcesRouter } from "./data-source/data-source-router";
+import { jobsRouter } from "./job/job-router";
+import { layoutsRouter } from "./layout/layout-router";
+import { objectsRouter } from "./object/object-router";
+import { pluginsRouter } from "./plugin/plugin-router";
+import { recordsRouter } from "./record/record-router";
+import { schemaRouter } from "./schema/schema-router";
+import { sqlRouter } from "./sql/sql-router";
+import { viewsRouter } from "./view/view-router";
+import { workspaceRouter } from "./workspace/workspace-router";
 import { waitlistRouter } from "./waitlist/waitlist-router";
 
 /** All but approvals', which replays these: importing the app router there would be a cycle. */

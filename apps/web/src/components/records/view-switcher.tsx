@@ -40,8 +40,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 import { cn } from "cn";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
-import { TABLE_VIEW_TYPE } from "@repo/contract/crm/view-schema";
+import type { View, ViewConfig } from "@repo/contract/view/view-schema";
+import { TABLE_VIEW_TYPE } from "@repo/contract/view/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";

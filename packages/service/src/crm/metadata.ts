@@ -8,7 +8,7 @@ import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, eq, inArray } from "@repo/db";
 import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
 
-import { bindColumn } from "../datasource/type-map";
+import { bindColumn } from "../postgres/type-map";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { badRequest, notFound } from "./errors";

@@ -7,8 +7,8 @@ import { landingWorkspace } from "@repo/service/workspace/resolve-workspace";
 
 import { oauthQueryOf } from "@/auth/next-path";
 import { requireUser } from "@/auth/require-user";
-import { StartAgain } from "@/components/oauth/start-again";
-import { WorkspacePicker } from "@/components/oauth/workspace-picker";
+import { StartAgain } from "../_components/start-again";
+import { WorkspacePicker } from "../_components/workspace-picker";
 import { fetchQuery, orpc } from "@/orpc/server";
 
 export const metadata: Metadata = {

@@ -19,8 +19,8 @@ import { useAppForm } from "@repo/ui/lib/form";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import type { View } from "@repo/contract/crm/view-schema";
-import { createViewInput } from "@repo/contract/crm/view-schema";
+import type { View } from "@repo/contract/view/view-schema";
+import { createViewInput } from "@repo/contract/view/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { contractRule } from "@/components/forms/contract-rule";

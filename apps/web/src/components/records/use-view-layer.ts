@@ -6,7 +6,7 @@ import { createStore, useSelector } from "@tanstack/react-store";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import type { View, ViewConfig, ViewSharedConfig } from "@repo/contract/crm/view-schema";
+import type { View, ViewConfig, ViewSharedConfig } from "@repo/contract/view/view-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugins/registry";

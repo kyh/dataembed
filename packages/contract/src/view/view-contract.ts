@@ -11,7 +11,7 @@ import {
   updateViewInput,
   viewRefInput,
   viewSchema,
-} from "../crm/view-schema";
+} from "./view-schema";
 
 /** Views are read with their object, so every view write invalidates `objects.get`. */
 export const viewContract = {

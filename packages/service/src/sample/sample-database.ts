@@ -4,9 +4,9 @@ import type { PostgresConnection } from "@repo/contract/data-source/postgres-con
 import { ORPCError } from "@orpc/server";
 
 import { deriveSecret } from "../crypto/derive-secret";
-import { DDL_STATEMENT_TIMEOUT_MS } from "../datasource/limits";
-import type { ExternalConnection } from "../datasource/pool-cache";
-import { getExternalPool } from "../datasource/pool-cache";
+import { DDL_STATEMENT_TIMEOUT_MS } from "../postgres/limits";
+import type { ExternalConnection } from "../postgres/pool-cache";
+import { getExternalPool } from "../postgres/pool-cache";
 import { env } from "../env";
 import { buildSampleStatements, dropSampleStatements } from "./sample-sql";
 

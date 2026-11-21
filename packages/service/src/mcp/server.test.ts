@@ -23,12 +23,12 @@ import { db } from "@repo/db/drizzle-client";
 import { rateLimit, user } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { approveApproval } from "../agent/approvals";
+import { approveApproval } from "../approval/approvals";
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
 import { APP_URL } from "../auth/app-url";
 import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../oauth/oauth-auth";
-import { setPluginEnabled, updatePluginSettings } from "../plugins/runtime";
+import { setPluginEnabled, updatePluginSettings } from "../plugin/runtime";
 import { credentialLimitKey, RATE_LIMITS } from "../rate-limit";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace.fixture";

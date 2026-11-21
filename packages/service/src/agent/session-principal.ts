@@ -6,7 +6,7 @@ import { db } from "@repo/db/drizzle-client";
 import { member, user } from "@repo/db/drizzle-schema-auth";
 
 import type { AgentRequestPrincipal } from "../orpc-context";
-import { loadPluginAvailability } from "../plugins/availability";
+import { loadPluginAvailability } from "../plugin/availability";
 import { grantorStanding, standingColumns } from "../workspace/standing";
 
 const SESSION_PLUGIN: Record<AgentSessionKind, BundledId> = {

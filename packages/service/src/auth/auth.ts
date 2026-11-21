@@ -14,7 +14,7 @@ import { oAuthProxy, organization } from "better-auth/plugins";
 
 import { retireSessions } from "../agent/retire";
 import { deploymentAgentRuntime } from "../agent/runtime";
-import { createPersonalWorkspace } from "../crm/team";
+import { createPersonalWorkspace } from "../workspace/team";
 import { env } from "../env";
 import { revokePersonGrants } from "../oauth/connected-apps";
 import { startBackground } from "../background";

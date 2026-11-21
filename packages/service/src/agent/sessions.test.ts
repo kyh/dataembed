@@ -10,7 +10,7 @@ import { agentSession } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
 
 import { authenticateApiKey } from "../api-keys/api-key-auth";
-import { setPluginEnabled } from "../plugins/runtime";
+import { setPluginEnabled } from "../plugin/runtime";
 import { agentSessionRow, fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode, violatesCheck } from "../testing/errors";

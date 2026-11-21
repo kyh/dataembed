@@ -1,6 +1,6 @@
 import { agentMockModelOn, MOCK_MODEL_REPLY } from "@repo/service/agent/availability";
 import { eveCallerOf } from "@repo/service/agent/eve-admission";
-import { workspaceModel } from "@repo/service/agent/models";
+import { workspaceModel } from "@repo/service/ai/models";
 import { defineAgent, defineDynamic } from "eve";
 import type { MockModelRequest, MockModelResponse } from "eve/evals";
 

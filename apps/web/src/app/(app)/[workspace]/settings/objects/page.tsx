@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
-import { ObjectList } from "@/components/objects/object-list";
+import { ObjectList } from "./_components/object-list";
 import { HydrateClient, orpc, prefetch } from "@/orpc/server";
 
 export const metadata: Metadata = {

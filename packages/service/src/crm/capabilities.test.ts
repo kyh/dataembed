@@ -21,11 +21,11 @@ import {
   valueWriteRefusal,
   writeAccessOf,
 } from "./capabilities";
-import { describeAttribute } from "./describe";
+import { describeAttribute } from "../workspace/describe";
 import type { AttributeRow } from "./dto";
 import { toAttribute } from "./dto";
-import { getObject } from "./objects";
-import { getRecord, listRecords, updateRecord } from "./records";
+import { getObject } from "../object/objects";
+import { getRecord, listRecords, updateRecord } from "../record/records";
 
 const row = (patch: Partial<AttributeRow> = {}) =>
   ({

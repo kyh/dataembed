@@ -13,7 +13,7 @@ import { cn } from "cn";
 import type { ApiKey } from "@repo/contract/ai/ai-schema";
 import type { Allowance } from "@repo/contract/approval/approval-schema";
 import { TimeAgo } from "@/components/app/time-ago";
-import { AllowanceList, useAllowancesOf } from "@/components/approvals/allowance-list";
+import { AllowanceList, useAllowancesOf } from "./allowance-list";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { ScopeBadge } from "@/components/scopes/scope-badge";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";

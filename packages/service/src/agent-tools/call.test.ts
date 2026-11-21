@@ -14,9 +14,9 @@ import { invitation as invitationTable } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { APP_URL } from "../auth/app-url";
-import { clearOldActivityValues } from "../crm/activity";
-import { updateAttribute } from "../crm/attributes";
-import { recordHealth, startSync } from "../crm/source-health";
+import { clearOldActivityValues } from "../activity/activity";
+import { updateAttribute } from "../object/attributes";
+import { recordHealth, startSync } from "../data-source/source-health";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";

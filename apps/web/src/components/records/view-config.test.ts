@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { filterGroupSchema } from "@repo/contract/crm/filter-schema";
-import type { ViewConfig } from "@repo/contract/crm/view-schema";
+import type { ViewConfig } from "@repo/contract/view/view-schema";
 import { makeAttribute } from "@repo/plugin-sdk/testing";
 
 import type { ViewTypeOf } from "./view-config";

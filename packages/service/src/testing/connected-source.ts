@@ -3,8 +3,8 @@ import { randomBytes } from "node:crypto";
 import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
-import { createDataSource } from "../crm/data-sources";
-import { syncRecorded } from "../crm/table-sync";
+import { createDataSource } from "../data-source/data-sources";
+import { syncRecorded } from "../data-source/table-sync";
 import { customerConnection, customerDatabaseUrl } from "./customer-database";
 import type { TestWorkspace } from "./workspace.fixture";
 import { connectSalesSample, createTestWorkspace } from "./workspace.fixture";

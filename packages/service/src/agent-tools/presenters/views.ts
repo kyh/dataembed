@@ -1,18 +1,18 @@
 import { presentAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { columnPath } from "@repo/contract/crm/view-layer";
-import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
+import { columnPath } from "@repo/contract/view/view-layer";
+import type { View, ViewConfig } from "@repo/contract/view/view-schema";
 import {
   createViewInput,
   saveViewForEveryoneInput,
   updateViewInput,
-} from "@repo/contract/crm/view-schema";
+} from "@repo/contract/view/view-schema";
 import { keyOf } from "@repo/contract/layer/layers";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { viewHref } from "@repo/contract/workspace/workspace-paths";
 import { call } from "@orpc/server";
 
-import { getPluginRegistry } from "../../plugins/registry";
+import { getPluginRegistry } from "../../plugin/registry";
 import { appRouter } from "../../root-router";
 import type { RecordLinks } from "../compact";
 import type { Presenters, PresentView } from "./presenter";

@@ -3,8 +3,8 @@ import type {
   SanitizeViewContext,
   ViewConfig,
   ViewSharedConfig,
-} from "@repo/contract/crm/view-schema";
-import { sanitizeViewConfig, viewSharedConfigSchema } from "@repo/contract/crm/view-schema";
+} from "@repo/contract/view/view-schema";
+import { sanitizeViewConfig, viewSharedConfigSchema } from "@repo/contract/view/view-schema";
 import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
 import { sameJson } from "@repo/contract/crm/value-text";
 import { changedEntries } from "@repo/contract/layer/layers";

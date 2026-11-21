@@ -1,4 +1,4 @@
-import type { RowHeight } from "@repo/contract/crm/view-schema";
+import type { RowHeight } from "@repo/contract/view/view-schema";
 import type { CellSelectionBounds, CellSelectionRange } from "@tanstack/react-table";
 
 import type { CellPosition, ColumnWindow } from "./data-grid-types";

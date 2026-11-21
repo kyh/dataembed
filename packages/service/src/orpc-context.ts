@@ -59,7 +59,7 @@ interface ApprovedCall {
 }
 
 export interface ORPCContext {
-  /** Set only by an approved change as it runs (`agent/approvals.ts`), never from a request. */
+  /** Set only by an approved change as it runs (`approval/approvals.ts`), never from a request. */
   approval?: ApprovedCall;
   headers: Headers;
   principal: RequestPrincipal;

@@ -12,9 +12,9 @@ import { createConnectedFixture } from "../testing/connected-source";
 import { customerConnection } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { closeTestPools } from "../testing/workspace.fixture";
-import { updateAttribute } from "./attributes";
-import { createDataSource, getDataSource, updateDataSource } from "./data-sources";
-import { getObject, listObjects, updateObject } from "./objects";
+import { updateAttribute } from "../object/attributes";
+import { createDataSource, getDataSource, updateDataSource } from "../data-source/data-sources";
+import { getObject, listObjects, updateObject } from "../object/objects";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (id int PRIMARY KEY, name text, notes text, "NOTES" text);

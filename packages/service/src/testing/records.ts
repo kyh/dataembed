@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 
-import { listActivity } from "../crm/activity";
-import { createRecords } from "../crm/records";
+import { listActivity } from "../activity/activity";
+import { createRecords } from "../record/records";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 
 export const attributeOf = (object: ObjectWithSchema, columnName: string) => {
