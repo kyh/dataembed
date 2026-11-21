@@ -22,9 +22,13 @@ import { DialogClose } from "@repo/ui/components/dialog";
 import { Icon } from "@repo/ui/components/icon";
 import { Spinner } from "@repo/ui/components/spinner";
 
+import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
 import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
 import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
+import type { ReadState } from "@repo/plugin-sdk/read-state";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { ReadFallback } from "@/components/app/read-fallback";
 import { useActionRunner } from "@/components/plugins/action-runner";
 import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
@@ -94,6 +98,37 @@ export const useOpenCommandMenu = () => {
   return useCallback(() => dispatch("open"), [dispatch]);
 };
 
+const SearchOutcome = ({
+  listed,
+  read,
+}: {
+  listed: readonly CrmObject[];
+  read: ReadState<{ skipped?: string[] }> | null;
+}) => {
+  if (read?.kind === "failed" || read?.kind === "unavailable") {
+    return (
+      <div className="px-3 py-2">
+        <ReadFallback read={read} />
+      </div>
+    );
+  }
+
+  const skipped = (read?.kind === "ready" ? (read.data.skipped ?? []) : []).map(
+    (slug) => listed.find((object) => object.slug === slug)?.labelPlural ?? slug,
+  );
+
+  return (
+    <>
+      <CommandEmpty>Nothing found</CommandEmpty>
+      {skipped.length > 0 ? (
+        <p className="px-3 py-2 text-xs text-muted-foreground">
+          Couldn&apos;t search {new Intl.ListFormat("en", { type: "conjunction" }).format(skipped)}.
+        </p>
+      ) : null}
+    </>
+  );
+};
+
 const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   const slug = useWorkspaceSlug();
   const [query, setQuery] = useState("");
@@ -117,7 +152,8 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
     }),
   );
 
-  const found = search.data && !search.isError ? search.data.results : [];
+  const read = searched === "" ? null : readStateOf(search);
+  const found = read?.kind === "ready" ? read.data.results : [];
 
   const results = listed.flatMap((object) => {
     const records = found.filter((record) => record.object === object.slug);
@@ -176,7 +212,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
             Searching records…
           </CommandLoading>
         ) : null}
-        {searching ? null : <CommandEmpty>Nothing found</CommandEmpty>}
+        {searching ? null : <SearchOutcome listed={listed} read={read} />}
         {groups.map((group) => (
           <CommandGroup key={group.heading} heading={group.heading}>
             {group.items.map((item) => (
