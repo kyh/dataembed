@@ -510,6 +510,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         entries: z.array(
           z.object({
             actor: z.string(),
+            agentSession: z.string().optional(),
             changes: z
               .record(z.string(), z.object({ after: z.json(), before: z.json().optional() }))
               .optional(),
@@ -519,11 +520,13 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       })
       .parse(await ok(copilot, "activity_list", { object: "people", recordId: samId }));
 
+    const session = copilot.kind === "agent" ? copilot.agentSessionId : null;
+
     assert.deepEqual(
-      events.entries.map((event) => [event.kind, event.actor]),
+      events.entries.map((event) => [event.kind, event.actor, event.agentSession]),
       [
-        ["record_updated", "Copilot (agent)"],
-        ["record_created", "Copilot (agent)"],
+        ["record_updated", "Copilot (agent)", session],
+        ["record_created", "Copilot (agent)", session],
       ],
     );
     assert.deepEqual(events.entries[0]?.changes?.job_title, { after: "CEO", before: "CFO" });

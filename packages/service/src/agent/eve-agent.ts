@@ -94,6 +94,7 @@ export const sessionContext = async (auth: EveAuth, now = new Date()) => {
 
   return [
     ...sessionIntro(row, forWhom),
+    `Its agent session id is ${row.id}: activity_list's agentSession filter takes it.`,
     `Today is ${now.toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`,
     instructions,
   ].join("\n\n");

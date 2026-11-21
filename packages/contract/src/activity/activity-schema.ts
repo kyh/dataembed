@@ -264,7 +264,9 @@ export const listActivityInput = z.object({
   agentSession: z
     .uuid()
     .optional()
-    .describe("Only what one agent session did (a job's, or a copilot conversation's)"),
+    .describe(
+      "Only what one agent session did: a job's id, or a copilot conversation's (it is told its own); entries carry it as agentSession",
+    ),
   cursor: z
     .uuid()
     .optional()

@@ -241,6 +241,10 @@ const presentEntry = (
     presented.reverts = entry.revertsId;
   }
 
+  if (entry.agentSessionId) {
+    presented.agentSession = entry.agentSessionId;
+  }
+
   return presented;
 };
 

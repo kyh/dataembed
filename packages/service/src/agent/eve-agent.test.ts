@@ -152,6 +152,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
       started,
     );
     assert.match(started, /Today is 2026-03-01 \(UTC\)/u);
+    assert.ok(started.includes(`Its agent session id is ${thread}`), started);
     await setMemberRole(fixture.organizationId, memberId, "admin");
     const nextWeek = await sessionContext(auth, new Date("2026-03-08T00:00:00Z"));
     assert.match(nextWeek, /with Moe \(admin of the workspace/u);
@@ -163,6 +164,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     const jobs = await sessionContext(authOf(job));
     assert.match(jobs, /a job, not a conversation: "Test session"/u);
     assert.ok(jobs.includes(`It runs for Eve (owner of the workspace "${fixture.slug}")`), jobs);
+    assert.ok(jobs.includes(`Its agent session id is ${job}`), jobs);
     assert.match(jobs, new RegExp(`Today is ${new Date().toISOString().slice(0, 4)}`, "u"));
   });
 
