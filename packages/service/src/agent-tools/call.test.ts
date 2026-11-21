@@ -607,11 +607,15 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   });
 
   test("a write whose activity can't be logged is saved all the same", async () => {
-    const created = await withAppTrigger("activity", fixture.organizationId, REFUSE_FOR_GOOD, () =>
-      ok(copilot, "records_create", {
-        object: "deals",
-        records: [{ values: { name: "Unlogged" } }],
-      }),
+    const created = await withAppTrigger(
+      activityTable,
+      fixture.organizationId,
+      REFUSE_FOR_GOOD,
+      () =>
+        ok(copilot, "records_create", {
+          object: "deals",
+          records: [{ values: { name: "Unlogged" } }],
+        }),
     );
 
     const { activityIds, record } = z

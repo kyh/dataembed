@@ -4,8 +4,11 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import { db } from "@repo/db/drizzle-client";
+import { attribute, crmObject } from "@repo/db/drizzle-schema";
+import { getTableName } from "drizzle-orm";
+import type { PgTable } from "drizzle-orm/pg-core";
 
-import { withAppTrigger } from "../testing/app-trigger";
+import { newValueOf, withAppTrigger } from "../testing/app-trigger";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -17,15 +20,18 @@ import { getObject, updateObject } from "../object/objects";
 
 const HOLD_S = 1.5;
 
-const heldWrite = (table: "attribute" | "object") =>
-  until(async () => {
+const heldWrite = (table: PgTable) => {
+  const name = getTableName(table);
+
+  return until(async () => {
     const sleeping = await db.$client.unsafe(
       "SELECT 1 FROM pg_stat_activity WHERE wait_event = 'PgSleep' AND query ILIKE $1",
-      [`update "${table}"%`],
+      [`update "${name}"%`],
     );
 
     return sleeping.length > 0;
-  }, `an update of ${table} is held in its trigger`);
+  }, `an update of ${name} is held in its trigger`);
+};
 
 describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
@@ -52,16 +58,16 @@ describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () =>
     );
 
     const [renamed, synced] = await withAppTrigger(
-      "object",
+      crmObject,
       fixture.owner.organizationId,
       `PERFORM pg_sleep(${HOLD_S});`,
       async () => {
         const renaming = updateObject(ws, { labelPlural: "Gadgets", object: things.object.id });
-        await heldWrite("object");
+        await heldWrite(crmObject);
 
         return await Promise.all([renaming, syncDataSourceRef(ws, fixture.dataSourceId)]);
       },
-      { on: "UPDATE", timing: "AFTER", when: "NEW.label_plural = 'Gadgets'" },
+      { on: "UPDATE", timing: "AFTER", when: `${newValueOf(crmObject.labelPlural)} = 'Gadgets'` },
     );
 
     assert.equal(renamed.object.labelPlural, "Gadgets");
@@ -73,12 +79,12 @@ describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () =>
   test("a sync that loses a field's label to a rename picks a free one", async () => {
     const ws = fixture.owner.workspace;
     const things = await getObject(ws, "things");
-    const name = things.attributes.find((attribute) => attribute.columnName === "name");
+    const name = things.attributes.find((field) => field.columnName === "name");
     assert.ok(name);
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.things ADD COLUMN notes text`);
 
     const [, synced] = await withAppTrigger(
-      "attribute",
+      attribute,
       fixture.owner.organizationId,
       `PERFORM pg_sleep(${HOLD_S});`,
       async () => {
@@ -88,18 +94,18 @@ describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () =>
           object: things.object.id,
         });
 
-        await heldWrite("attribute");
+        await heldWrite(attribute);
 
         return await Promise.all([renaming, syncDataSourceRef(ws, fixture.dataSourceId)]);
       },
-      { on: "UPDATE", timing: "AFTER", when: "NEW.label = 'Notes'" },
+      { on: "UPDATE", timing: "AFTER", when: `${newValueOf(attribute.label)} = 'Notes'` },
     );
 
     assert.deepEqual(synced, { added: 1, missing: 0, tables: 0 });
     const { attributes } = await getObject(ws, "things");
     assert.deepEqual(
       attributes
-        .map((attribute) => [attribute.columnName, attribute.label])
+        .map((field) => [field.columnName, field.label])
         .filter(([, label]) => /^notes/iu.test(label ?? "")),
       [
         ["name", "Notes"],

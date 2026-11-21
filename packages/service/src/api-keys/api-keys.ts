@@ -189,9 +189,9 @@ const lineageOf = (seed: SQL) => sql`
     FROM ${apiKeyIssuer}
     WHERE ${seed}
     UNION
-    SELECT child.key_id, child.organization_id FROM ${apiKeyIssuer} AS child
-    JOIN lineage ON child.issued_by_key_id = lineage.id
-      AND child.organization_id = lineage.organization_id
+    SELECT ${apiKeyIssuer.keyId}, ${apiKeyIssuer.organizationId} FROM ${apiKeyIssuer}
+    JOIN lineage ON ${apiKeyIssuer.issuedByKeyId} = lineage.id
+      AND ${apiKeyIssuer.organizationId} = lineage.organization_id
   )`;
 
 const revokeLineage = (executor: DbExecutor, seed: SQL) =>
@@ -204,11 +204,13 @@ const revokeLineage = (executor: DbExecutor, seed: SQL) =>
     `);
     await tx.execute(sql`
       ${lineageOf(seed)}, revoked AS (
-        UPDATE ${apiKeyIssuer} SET revoked_at = coalesce(${apiKeyIssuer.revokedAt}, now())
+        UPDATE ${apiKeyIssuer}
+        SET ${sql.identifier(apiKeyIssuer.revokedAt.name)} = coalesce(${apiKeyIssuer.revokedAt}, now())
         WHERE ${apiKeyIssuer.keyId} IN (SELECT id FROM lineage)
-        RETURNING ${apiKeyIssuer.keyId}
+        RETURNING ${apiKeyIssuer.keyId} AS id
       )
-      UPDATE ${apikey} SET enabled = false WHERE ${apikey.id} IN (SELECT key_id FROM revoked)
+      UPDATE ${apikey} SET ${sql.identifier(apikey.enabled.name)} = false
+      WHERE ${apikey.id} IN (SELECT id FROM revoked)
     `);
   });
 

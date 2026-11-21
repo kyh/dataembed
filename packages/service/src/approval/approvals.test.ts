@@ -20,7 +20,7 @@ import { featureRouters } from "../feature-routers";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
 import { getObject } from "../object/objects";
 import { appRouter } from "../root-router";
-import { violatesCheck } from "../testing/errors";
+import { checkNameOf, violatesCheck } from "../testing/errors";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { approvedRun, failureOf, heldAs } from "../testing/approvals";
 import { customerConnection } from "../testing/customer-database";
@@ -575,25 +575,17 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
 
   test("the store refuses rows no transition writes", async () => {
     const refused: [string, Partial<typeof pendingApproval.$inferInsert>][] = [
-      ["pending_approval_decision_check", { status: "approved" }],
-      [
-        "pending_approval_result_check",
-        { decidedAt: new Date(), error: "Boom", status: "rejected" },
-      ],
-      [
-        "pending_approval_result_check",
-        { decidedAt: new Date(), error: "Boom", result: "x", status: "approved" },
-      ],
-      [
-        "pending_approval_run_outcome_check",
-        { decidedAt: new Date(), outcome: "Renamed.", status: "approved" },
-      ],
-      ["pending_approval_requester_check", { requesterKind: "oauth" }],
-      ["pending_approval_requester_check", { requesterScope: "admin" }],
-      ["pending_approval_requester_check", { agentSessionId: randomUUID() }],
+      ["decision", { status: "approved" }],
+      ["result", { decidedAt: new Date(), error: "Boom", status: "rejected" }],
+      ["result", { decidedAt: new Date(), error: "Boom", result: "x", status: "approved" }],
+      ["run_outcome", { decidedAt: new Date(), outcome: "Renamed.", status: "approved" }],
+      ["requester", { requesterKind: "oauth" }],
+      ["requester", { requesterScope: "admin" }],
+      ["requester", { agentSessionId: randomUUID() }],
     ];
 
-    for (const [constraint, fields] of refused) {
+    for (const [purpose, fields] of refused) {
+      const constraint = checkNameOf(pendingApproval, purpose);
       await assert.rejects(heldAndStored("Refused", fields), violatesCheck(constraint), constraint);
     }
   });

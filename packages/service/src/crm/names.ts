@@ -5,14 +5,9 @@ import {
   hasVisibleText,
   nameKey,
 } from "@repo/contract/workspace/display-name";
+import type { NAME_INDEXES } from "@repo/db/drizzle-schema";
 
 import { badRequest, nameTaken, uniqueViolationOf } from "./errors";
-
-export const NAME_INDEXES = {
-  dataSource: "data_source_org_name_key_idx",
-  field: "attribute_object_label_idx",
-  object: "object_org_name_idx",
-} as const;
 
 export const storableLabel = (label: string, what: string) => {
   const collapsed = collapseDisplayText(label);

@@ -10,7 +10,7 @@ import type {
 import { isKeyColumn } from "@repo/contract/object/object-schema";
 import { and, asc, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject } from "@repo/db/drizzle-schema";
+import { attribute, crmObject, NAME_INDEXES } from "@repo/db/drizzle-schema";
 
 import { bindColumn } from "../postgres/type-map";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -30,7 +30,7 @@ import {
   resolveAttribute,
 } from "../crm/metadata";
 import { attributeLabelColumns } from "../crm/metadata-store";
-import { fieldLabelTaken, NAME_INDEXES, storableLabel, withNameIndex } from "../crm/names";
+import { fieldLabelTaken, storableLabel, withNameIndex } from "../crm/names";
 import { definitionOf } from "../record/records";
 import { planReorder, positionCase } from "../crm/reorder";
 

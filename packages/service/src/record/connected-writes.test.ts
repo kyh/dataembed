@@ -7,7 +7,7 @@ import { desc, eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
-import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
+import { newValueOf, REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -197,7 +197,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     try {
       const events = await eventCount();
       await withAppTrigger(
-        "activity",
+        activity,
         fixture.owner.organizationId,
         REFUSE_FOR_GOOD,
         async () => {
@@ -234,7 +234,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
           assert.equal(await rowCount(), 3, "the insert stands");
           assert.equal(await eventCount(), events);
         },
-        { when: `NEW.object_id = '${objectId}'` },
+        { when: `${newValueOf(activity.objectId)} = '${objectId}'` },
       );
     } finally {
       await fixture.customer.unsafe(

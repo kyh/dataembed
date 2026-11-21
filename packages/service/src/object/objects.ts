@@ -10,7 +10,7 @@ import type {
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { and, asc, count, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
+import { attribute, crmObject, dataSource, NAME_INDEXES } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 import { pluralize } from "@repo/contract/text";
 
@@ -25,7 +25,7 @@ import type { AttributeRow, DataSourceRow, ObjectRow } from "../crm/dto";
 import { toCrmObject, toObjectSchema } from "../crm/dto";
 import { badRequest, conflict, notFound } from "../crm/errors";
 import { objectNameColumns } from "../crm/metadata-store";
-import { NAME_INDEXES, objectNameTaken, storableLabel, withNameIndex } from "../crm/names";
+import { objectNameTaken, storableLabel, withNameIndex } from "../crm/names";
 import {
   bindingOf,
   loadAttributeRowsByObject,

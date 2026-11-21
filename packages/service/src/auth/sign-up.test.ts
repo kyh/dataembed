@@ -7,10 +7,10 @@ import { after, describe, test } from "node:test";
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
 import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { user } from "@repo/db/drizzle-schema-auth";
+import { organization, user } from "@repo/db/drizzle-schema-auth";
 import { APIError } from "better-auth/api";
 
-import { REFUSE_FOR_GOOD, withTrigger } from "../testing/app-trigger";
+import { newValueOf, REFUSE_FOR_GOOD, withTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
 import { asPerson, cookieOf, removePeople, sessionOf, signIn, signUp } from "../testing/people";
@@ -19,7 +19,11 @@ import { landingWorkspace } from "../workspace/resolve-workspace";
 import { createAuth, getAuth } from "./auth";
 
 const refusingWorkspaces = <T>(prefix: string, work: () => Promise<T>) =>
-  withTrigger("organization", { body: REFUSE_FOR_GOOD, when: `NEW.name LIKE '${prefix}%'` }, work);
+  withTrigger(
+    organization,
+    { body: REFUSE_FOR_GOOD, when: `${newValueOf(organization.name)} LIKE '${prefix}%'` },
+    work,
+  );
 
 describe("sign-up", { skip: dbSuiteSkip }, () => {
   const people: SignedUpPerson[] = [];

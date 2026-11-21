@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { after, describe, test } from "node:test";
 
 import { db } from "@repo/db/drizzle-client";
+import { activity } from "@repo/db/drizzle-schema";
 import { alterSharedTable, withAppTrigger } from "./app-trigger";
 import { dbSuiteSkip } from "./db-suite";
 import { closeTestPools } from "./workspace.fixture";
@@ -43,7 +44,7 @@ describe("the app-trigger harness", { skip: dbSuiteSkip }, () => {
     let ran = false;
     await assert.rejects(
       withAppTrigger(
-        "activity",
+        activity,
         randomUUID(),
         `PERFORM '${marker}';`,
         () => {
@@ -62,7 +63,7 @@ describe("the app-trigger harness", { skip: dbSuiteSkip }, () => {
   test("the trigger is gone once its work fails", async () => {
     const marker = `marker_${randomBytes(4).toString("hex")}`;
     await assert.rejects(
-      withAppTrigger("activity", randomUUID(), `PERFORM '${marker}';`, async () => {
+      withAppTrigger(activity, randomUUID(), `PERFORM '${marker}';`, async () => {
         assert.equal(await functionsMarked(marker), 1);
         throw new Error("the work failed");
       }),

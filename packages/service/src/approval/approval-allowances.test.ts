@@ -10,16 +10,15 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession, approvalAllowance, pendingApproval } from "@repo/db/drizzle-schema";
 import { oauthClient, oauthConsent, user } from "@repo/db/drizzle-schema-auth";
-import postgres from "postgres";
 
 import { authenticateApiKey } from "../api-keys/api-key-auth";
 import { createApiKey } from "../api-keys/api-keys";
-import { causesOf } from "../postgres/driver-error";
 import { revokeConnectedApp } from "../oauth/connected-apps";
 import type { RequestPrincipal } from "../orpc-context";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { heldAs } from "../testing/approvals";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { checkNameOf, violatesCheck } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace.fixture";
@@ -33,17 +32,7 @@ const sameAgent = (one: AllowanceAgent, other: AllowanceAgent) =>
   JSON.stringify(one) === JSON.stringify(other);
 
 const refusedBy = (write: () => Promise<void>, constraint: string) =>
-  assert.rejects(
-    write,
-    (error) =>
-      causesOf(error).some(
-        (cause) =>
-          cause instanceof postgres.PostgresError &&
-          cause.code === "23514" &&
-          cause.constraint_name === constraint,
-      ),
-    constraint,
-  );
+  assert.rejects(write, violatesCheck(constraint), constraint);
 
 describe("allowances", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
@@ -265,22 +254,24 @@ describe("allowances", { skip: dbSuiteSkip }, () => {
     const key = await keyWith("Checked");
     const copilot = await agentPrincipal(fixture.organizationId, fixture.userId, "owner");
     const named = { organizationId: fixture.organizationId, procedure: "workspace.rename" };
+    const agentCheck = checkNameOf(approvalAllowance, "agent");
     await refusedBy(async () => {
       await db.insert(approvalAllowance).values(named);
-    }, "approval_allowance_agent_check");
+    }, agentCheck);
     await refusedBy(async () => {
       await db.insert(approvalAllowance).values({
         ...named,
         agentSessionId: copilot.agentSessionId,
         apiKeyId: key.agent.kind === "api_key" ? key.agent.keyId : null,
       });
-    }, "approval_allowance_agent_check");
+    }, agentCheck);
     const held = await heldAs(rename(key.principal, "Still waiting"));
+    const allowanceCheck = checkNameOf(pendingApproval, "by_allowance");
     await refusedBy(async () => {
       await db
         .update(pendingApproval)
         .set({ byAllowance: true })
         .where(eq(pendingApproval.id, held.id));
-    }, "pending_approval_by_allowance_check");
+    }, allowanceCheck);
   });
 });

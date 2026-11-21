@@ -11,7 +11,7 @@ import { apikey } from "@repo/db/drizzle-schema-auth";
 
 import { apiKeyAuth } from "../auth/api-keys";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { violatesCheck } from "../testing/errors";
+import { checkNameOf, violatesCheck } from "../testing/errors";
 import { backendOf, waiterOn } from "../testing/row-locks";
 import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace.fixture";
@@ -286,7 +286,7 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
         organizationId: fixture.organizationId,
         scope: "read",
       }),
-      violatesCheck("api_key_issuer_one_issuer_check"),
+      violatesCheck(checkNameOf(apiKeyIssuer, "one_issuer")),
     );
   });
 

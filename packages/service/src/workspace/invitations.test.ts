@@ -5,12 +5,12 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { SQL } from "@repo/db";
-import { and, inArray, sql } from "@repo/db";
+import { and, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { invitation, STORED_INVITATION_STATUSES } from "@repo/db/drizzle-schema-auth";
 
 import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
+import { checkNameOf, hasCode, violatesCheck } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import {
@@ -173,9 +173,11 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
   test("the table refuses a word better-auth doesn't write", async () => {
     const id = await insert({ expiresAt: FUTURE, status: "pending" });
     await assert.rejects(
-      db.execute(sql`update invitation set status = 'expired' where id = ${id}`),
-      (error: Error) =>
-        error.cause instanceof Error && error.cause.message.includes("invitation_status_check"),
+      db
+        .update(invitation)
+        .set({ status: sql`'expired'` })
+        .where(eq(invitation.id, id)),
+      violatesCheck(checkNameOf(invitation, "status")),
     );
     assert.equal(await storedOf(id), "pending");
   });

@@ -11,7 +11,7 @@ import { db } from "@repo/db/drizzle-client";
 import { layer } from "@repo/db/drizzle-schema";
 
 import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode, violatesCheck } from "../testing/errors";
+import { checkNameOf, hasCode, violatesCheck } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
@@ -80,10 +80,11 @@ describe("layers", { skip: dbSuiteSkip }, () => {
   });
 
   test("a layer that no longer parses reads as empty", async () => {
-    await db.execute(
-      sql`INSERT INTO layer (organization_id, target, fields)
-        VALUES (${fixture.organizationId}, 'home', '{"section:a/b": {"hidden": true}}'::jsonb)`,
-    );
+    await db.insert(layer).values({
+      fields: sql`'{"section:a/b": {"hidden": true}}'::jsonb`,
+      organizationId: fixture.organizationId,
+      target: "home",
+    });
     const read = await readLayers(db, fixture.workspace, { kind: "home" });
     assert.deepEqual(read.everyone, {});
   });
@@ -196,8 +197,10 @@ describe("layers", { skip: dbSuiteSkip }, () => {
       { ...stray, target: "view" as const },
     ];
 
+    const refusedByTarget = violatesCheck(checkNameOf(layer, "target"));
+
     for (const row of refused) {
-      await assert.rejects(db.insert(layer).values(row), violatesCheck("layer_target_check"));
+      await assert.rejects(db.insert(layer).values(row), refusedByTarget);
     }
   });
 });

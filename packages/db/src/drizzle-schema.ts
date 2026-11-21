@@ -44,6 +44,16 @@ import {
 
 import { apikey, member, oauthConsent, organization, user } from "./drizzle-schema-auth";
 
+/** The unique indexes on a name: a write that breaks one is answered as the name being taken. */
+export const NAME_INDEXES = {
+  dataSource: "data_source_org_name_key_idx",
+  field: "attribute_object_label_idx",
+  object: "object_org_name_idx",
+} as const;
+
+/** One sample per workspace: an insert that breaks it lost a race to another build. */
+export const SAMPLE_INDEX = "data_source_org_sample_idx";
+
 const organizationId = () =>
   text("organization_id")
     .notNull()
@@ -110,9 +120,9 @@ export const dataSource = pgTable.withRLS(
     updatedAt: updatedAt(),
   },
   (table) => [
-    uniqueIndex("data_source_org_name_key_idx").on(table.organizationId, table.nameKey),
+    uniqueIndex(NAME_INDEXES.dataSource).on(table.organizationId, table.nameKey),
     uniqueIndex("data_source_org_id_idx").on(table.organizationId, table.id),
-    uniqueIndex("data_source_org_sample_idx")
+    uniqueIndex(SAMPLE_INDEX)
       .on(table.organizationId)
       .where(sql`${table.sampleBuiltAt} IS NOT NULL`),
     check(
@@ -165,7 +175,7 @@ export const crmObject = pgTable.withRLS(
   },
   (table) => [
     uniqueIndex("object_org_slug_idx").on(table.organizationId, table.slug),
-    uniqueIndex("object_org_name_idx").on(table.organizationId, table.nameKey),
+    uniqueIndex(NAME_INDEXES.object).on(table.organizationId, table.nameKey),
     uniqueIndex("object_org_id_idx").on(table.organizationId, table.id),
     index("object_label_attribute_idx").on(table.labelAttributeId),
     foreignKey({
@@ -212,7 +222,7 @@ export const attribute = pgTable.withRLS(
   },
   (table) => [
     uniqueIndex("attribute_object_slug_idx").on(table.objectId, table.slug),
-    uniqueIndex("attribute_object_label_idx").on(table.objectId, table.labelKey),
+    uniqueIndex(NAME_INDEXES.field).on(table.objectId, table.labelKey),
     uniqueIndex("attribute_object_column_idx").on(table.objectId, table.columnName),
     index("attribute_org_object_idx").on(table.organizationId, table.objectId),
     foreignKey({

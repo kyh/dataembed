@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/server";
+import { eq } from "@repo/db";
+import { activity } from "@repo/db/drizzle-schema";
 import { ActionRefusalError } from "@repo/plugin-sdk/server";
+import { getTableName } from "drizzle-orm";
 import { DrizzleQueryError } from "drizzle-orm/errors";
+import { QueryBuilder } from "drizzle-orm/pg-core";
 
 import { DATABASE_ERROR_MESSAGE, pluginFailureMessage, toPluginClientError } from "./plugin-errors";
 
@@ -14,12 +18,19 @@ const postgresError = (message: string) => {
   return error;
 };
 
-const failedQuery = () =>
-  new DrizzleQueryError(
-    'select "payload" from "activity" where "organization_id" = $1',
-    ["org_secret"],
+const failedQuery = () => {
+  const query = new QueryBuilder()
+    .select({ payload: activity.payload })
+    .from(activity)
+    .where(eq(activity.organizationId, "org_secret"))
+    .toSQL();
+
+  return new DrizzleQueryError(
+    query.sql,
+    query.params,
     postgresError("canceling statement due to statement timeout"),
   );
+};
 
 describe("plugin failure messages", () => {
   test("our database's errors become a fixed sentence, wherever they sit in the chain", () => {
@@ -42,7 +53,7 @@ describe("plugin failure messages", () => {
     const client = toPluginClientError(failedQuery(), "AI attributes");
     assert.equal(client.code, "INTERNAL_SERVER_ERROR");
     assert.equal(client.message, `AI attributes: ${DATABASE_ERROR_MESSAGE}`);
-    assert.ok(!client.message.includes('"activity"'));
+    assert.ok(!client.message.includes(getTableName(activity)));
   });
 
   test("a plugin's refusal is the caller's to fix: a 400 in its words, not logged", (t) => {

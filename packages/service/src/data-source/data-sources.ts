@@ -12,7 +12,7 @@ import { storedPartsOf } from "@repo/contract/data-source/postgres-connection";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, count, eq, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { crmObject, dataSource } from "@repo/db/drizzle-schema";
+import { crmObject, dataSource, NAME_INDEXES, SAMPLE_INDEX } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
 import { scheduleBackground } from "../background";
@@ -25,18 +25,10 @@ import type { DataSourceRow } from "../crm/dto";
 import { toDataSource } from "../crm/dto";
 import { badRequest, conflict, toClientError } from "../crm/errors";
 import { requireDataSourceRef } from "../crm/metadata";
-import {
-  dataSourceNameTaken,
-  freeName,
-  NAME_INDEXES,
-  violatesIndex,
-  withNameIndex,
-} from "../crm/names";
+import { dataSourceNameTaken, freeName, violatesIndex, withNameIndex } from "../crm/names";
 import { recordHealth } from "./source-health";
 import { canOpenSecrets, evictSource, openSource, sealSecrets } from "./sources";
 import { syncRecorded } from "./table-sync";
-
-const SAMPLE_INDEX = "data_source_org_sample_idx";
 
 const countsOf = async (organizationId: string, only?: string) => {
   const objects = await db

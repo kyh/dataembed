@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import { sql } from "@repo/db";
+import { eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { member } from "@repo/db/drizzle-schema-auth";
+import { member, session } from "@repo/db/drizzle-schema-auth";
 import { RPCHandler } from "@orpc/server/fetch";
 import { z } from "zod";
 
@@ -123,12 +123,13 @@ describe("the workspace a session used last", { skip: dbSuiteSkip }, () => {
   test("is recorded on the session, written only when it changes", async () => {
     const person = await signUp("Lu Lastused");
     people.push(person);
-    const { session } = await sessionOf(person);
+    const signedIn = await sessionOf(person);
 
     const versionOf = async () => {
-      const [row] = await db.execute<{ version: string }>(
-        sql`SELECT xmin::text AS "version" FROM "session" WHERE id = ${session.id}`,
-      );
+      const [row] = await db
+        .select({ version: sql<string>`xmin::text` })
+        .from(session)
+        .where(eq(session.id, signedIn.session.id));
 
       return row?.version;
     };
