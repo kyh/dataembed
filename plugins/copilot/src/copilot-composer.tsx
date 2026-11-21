@@ -25,7 +25,7 @@ import { describeTurnContext, toTurnContext } from "./turn-context";
 export type ComposerStatus =
   | { kind: "ready" }
   | { kind: "sending" }
-  | { kind: "running"; onStop: () => void; sending: boolean }
+  | { kind: "running"; onStop: () => void; sending: boolean; stopping: boolean }
   | { kind: "off"; reason: string };
 
 export const acceptsSend = (status: ComposerStatus) =>
@@ -109,8 +109,9 @@ export const CopilotComposer = ({ inputRef, onSend, status }: CopilotComposerPro
             <InputGroupButton
               size="icon-sm"
               variant="secondary"
-              aria-label="Stop"
+              aria-label={status.stopping ? "Stopping" : "Stop"}
               className="ml-auto rounded-full"
+              loading={status.stopping}
               onClick={() => status.onStop()}
             >
               <SquareIcon className="size-3 fill-current" />

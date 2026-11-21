@@ -23,7 +23,12 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
     }),
   );
 
-  const interrupt = useMutation(orpc.agent.interrupt.mutationOptions());
+  const interrupt = useMutation(
+    orpc.agent.interrupt.mutationOptions({
+      onError: () => dispatch({ kind: "stopFailed" }),
+      onMutate: () => dispatch({ kind: "stopRequested" }),
+    }),
+  );
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the thread's event stream (`agent.threadEvents`): open while this thread shows, aborted when it goes or another takes its place
   useEffect(() => {

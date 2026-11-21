@@ -33,9 +33,11 @@ export type ThreadItem =
     }
   | { call: ToolCall; id: string; kind: "tool" };
 
+/** `stopping` from a person's Stop until the turn settles, or back to `running` if it was refused. */
 type Turn =
   | { kind: "unknown" }
   | { kind: "running" }
+  | { kind: "stopping" }
   | { kind: "idle"; stopReason: ThreadStopReason };
 
 /** `opening` until the history is replayed; `lost` once the browser stopped trying. */
@@ -136,12 +138,15 @@ export type ThreadAction =
   | { key: string; kind: "sent"; messageId: string }
   | { key: string; kind: "sendFailed"; message: string }
   | { key: string; kind: "discard" }
-  | { kind: "giveUpFailed" };
+  | { kind: "giveUpFailed" }
+  | { kind: "stopRequested" }
+  | { kind: "stopFailed" };
 
 export type ThreadPhase =
   | { kind: "opening" }
   | { kind: "lost" }
   | { kind: "working"; showing: "reconnecting" | "reply" | "thinking" }
+  | { kind: "stopping"; showing: "reconnecting" | "reply" | "thinking" }
   | { kind: "ready" }
   | { kind: "failed"; message: string }
   | { kind: "outOfBudget" };
@@ -488,6 +493,14 @@ export const threadReducer: (state: ThreadState, action: ThreadAction) => Thread
       return released({ ...state, outbox });
     }
 
+    case "stopRequested": {
+      return state.turn.kind === "running" ? { ...state, turn: { kind: "stopping" } } : state;
+    }
+
+    case "stopFailed": {
+      return state.turn.kind === "stopping" ? { ...state, turn: { kind: "running" } } : state;
+    }
+
     default: {
       return withStreamed(state, action);
     }
@@ -528,6 +541,10 @@ export const threadPhase: (state: ThreadState) => ThreadPhase = (state: ThreadSt
 
     case "running": {
       return { kind: "working", showing: showingWhileWorking(state) };
+    }
+
+    case "stopping": {
+      return { kind: "stopping", showing: showingWhileWorking(state) };
     }
 
     case "idle": {

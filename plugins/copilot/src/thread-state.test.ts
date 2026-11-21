@@ -295,6 +295,22 @@ describe("a thread as the panel shows it", () => {
     });
   });
 
+  test("a stop shows at once, until the turn settles or the stop is refused", () => {
+    const stop: ThreadAction = { kind: "stopRequested" };
+    const stopping = [caughtUp, running, start, delta("Hel"), stop];
+
+    assert.deepEqual(phaseOf(stopping), { kind: "stopping", showing: "reply" });
+    assert.deepEqual(phaseOf([...stopping, idle("endTurn")]), { kind: "ready" });
+    assert.deepEqual(phaseOf([...stopping, { kind: "stopFailed" }]), {
+      kind: "working",
+      showing: "reply",
+    });
+    assert.deepEqual(phaseOf([caughtUp, idle("endTurn"), stop]), { kind: "ready" });
+    assert.deepEqual(phaseOf([caughtUp, idle("endTurn"), { kind: "stopFailed" }]), {
+      kind: "ready",
+    });
+  });
+
   test("a turn that stops drops what was still streaming", () => {
     assert.equal(
       isStreaming(fold([caughtUp, running, start, delta("Hel"), idle("endTurn")])),

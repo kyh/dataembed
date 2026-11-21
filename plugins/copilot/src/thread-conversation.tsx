@@ -95,7 +95,8 @@ const PhaseFooter = ({ onNew, onRetry, phase }: PhaseFooterProps) => {
       return <LoadingState label="Loading thread" />;
     }
 
-    case "working": {
+    case "working":
+    case "stopping": {
       if (phase.showing === "reply") {
         return null;
       }
@@ -143,8 +144,14 @@ const composerStatus = (phase: ThreadPhase, sending: boolean, stop: () => void) 
       return (sending ? { kind: "sending" } : { kind: "ready" }) satisfies ComposerStatus;
     }
 
-    case "working": {
-      return { kind: "running", onStop: stop, sending } satisfies ComposerStatus;
+    case "working":
+    case "stopping": {
+      return {
+        kind: "running",
+        onStop: stop,
+        sending,
+        stopping: phase.kind === "stopping",
+      } satisfies ComposerStatus;
     }
 
     case "lost": {
@@ -226,7 +233,9 @@ const Conversation = ({ composerRef, first, onNew, onSend, thread }: ThreadConve
       <MessageScroller className="flex-1">
         <MessageScrollerViewport>
           <MessageScrollerContent
-            aria-busy={phase.kind === "opening" || phase.kind === "working"}
+            aria-busy={
+              phase.kind === "opening" || phase.kind === "working" || phase.kind === "stopping"
+            }
             className="gap-5 px-3 py-4"
           >
             {blocks.map((block) => {
