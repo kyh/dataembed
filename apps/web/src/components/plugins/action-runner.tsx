@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@repo/ui/components/dialog";
 import { toast } from "@repo/ui/components/sonner";
+import { busyClose } from "@repo/ui/lib/busy-close";
 
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -55,11 +56,7 @@ export const useActionRunner = (object: CrmObject | null) => {
     [],
   );
 
-  const close = () => {
-    if (!isPending) {
-      setRequest(null);
-    }
-  };
+  const close = busyClose({ busy: isPending, onClose: () => setRequest(null) });
 
   const submit = (input: JsonObject) => {
     if (!request || isPending) {
@@ -88,7 +85,7 @@ export const useActionRunner = (object: CrmObject | null) => {
     form = createElement(CustomForm, {
       action: request.action,
       object,
-      onCancel: close,
+      onCancel: close.cancel,
       onSubmit: submit,
       submitting: isPending,
       target: request.target,
@@ -99,22 +96,15 @@ export const useActionRunner = (object: CrmObject | null) => {
         schema={request.action.input}
         submitLabel={request.action.title}
         submitting={isPending}
-        onCancel={close}
+        onCancel={() => close.cancel()}
         onSubmit={submit}
       />
     );
   }
 
   const dialog = (
-    <Dialog
-      open={request !== null}
-      onOpenChange={(open) => {
-        if (!open) {
-          close();
-        }
-      }}
-    >
-      <DialogContent className="sm:max-w-lg">
+    <Dialog open={request !== null} {...close.root}>
+      <DialogContent className="sm:max-w-lg" {...close.content}>
         <DialogHeader>
           <DialogTitle>{request?.action.title}</DialogTitle>
           <DialogDescription>{request?.action.description}</DialogDescription>

@@ -112,25 +112,17 @@ export const FillForm = ({
         return;
       }
 
-      const start = () =>
-        onSubmit(
-          forColumn ? { onlyEmpty: value.onlyEmpty, prompt } : { attribute: attribute.id, prompt },
-        );
-
-      if (!mayEditFields || prompt === saved) {
-        start();
-
-        return;
-      }
-
-      saving.mutate(
-        {
+      if (mayEditFields && prompt !== saved) {
+        saving.mutate({
           attribute: attribute.id,
           config: { ai: { prompt } },
           object: attribute.objectId,
           workspace: slug,
-        },
-        { onSuccess: start },
+        });
+      }
+
+      onSubmit(
+        forColumn ? { onlyEmpty: value.onlyEmpty, prompt } : { attribute: attribute.id, prompt },
       );
     },
   });

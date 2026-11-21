@@ -136,7 +136,7 @@ export const NewRecordDialog = ({
           <FieldError>Fill in {missing.map((field) => field.label).join(", ")} first.</FieldError>
         ) : null}
         <DialogFooter>
-          <Button variant="ghost" disabled={close.closeDisabled} onClick={onClose}>
+          <Button variant="ghost" disabled={close.closeDisabled} onClick={() => close.cancel()}>
             Cancel
           </Button>
           <Button

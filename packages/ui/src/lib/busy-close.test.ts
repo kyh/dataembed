@@ -14,7 +14,8 @@ describe("a dialog that saves", () => {
   test("closes while idle", () => {
     const { close, closed } = closes(false);
     close.root.onOpenChange(false);
-    assert.deepEqual(closed, ["closed"]);
+    close.cancel();
+    assert.deepEqual(closed, ["closed", "closed"]);
     assert.equal(close.closeDisabled, false);
     assert.equal(close.content.showCloseButton, true);
   });
@@ -22,6 +23,7 @@ describe("a dialog that saves", () => {
   test("refuses every close while its save is out", () => {
     const { close, closed } = closes(true);
     close.root.onOpenChange(false);
+    close.cancel();
     assert.deepEqual(closed, []);
     assert.equal(close.closeDisabled, true);
     assert.equal(close.content.showCloseButton, false);
