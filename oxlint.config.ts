@@ -1,3 +1,4 @@
+import type { OxlintOverride } from "oxlint";
 import { defineConfig } from "oxlint";
 import antiSlop from "ultracite/oxlint/anti-slop";
 import core from "ultracite/oxlint/core";
@@ -51,12 +52,12 @@ const pluginBoundary = {
       },
     ],
   },
-};
+} satisfies OxlintOverride;
 
 const eveToolSlots = {
   files: ["apps/web/agent/tools/**"],
   rules: { "unicorn/filename-case": "off" },
-};
+} satisfies OxlintOverride;
 
 export default defineConfig({
   extends: [core, react, antiSlop, landmines],
