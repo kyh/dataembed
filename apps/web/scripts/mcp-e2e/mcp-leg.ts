@@ -876,6 +876,43 @@ const runWorkspacePlugins = async (owner: Agent, approver: Approver) => {
   );
 };
 
+const automationOf = z.object({
+  automation: z.object({ id: z.string(), status: z.enum(["active", "paused"]) }),
+});
+
+const runAutomations = async (owner: Agent, object: string, approver: Approver) => {
+  await callOk(owner, "mcp_servers_list");
+  await callOk(owner, "ai_usage");
+
+  const made = automationOf.parse(
+    await callApproved(approver, owner, "automations_create", {
+      name: "E2E watch",
+      prompt: "Say which records were created.",
+      trigger: { kind: "records", object, on: ["created"] },
+    }),
+  );
+
+  const automation = made.automation.id;
+  await callOk(owner, "automations_list");
+  await callOk(owner, "automations_get", { automation });
+
+  const paused = automationOf.parse(await callOk(owner, "automations_pause", { automation }));
+  assert.equal(paused.automation.status, "paused", "a pause is the agent's to make at once");
+
+  const resumed = automationOf.parse(
+    await callApproved(approver, owner, "automations_resume", { automation }),
+  );
+
+  assert.equal(resumed.automation.status, "active");
+  await callApproved(approver, owner, "automations_update", {
+    automation,
+    trigger: { every: "week", kind: "schedule" },
+  });
+  z.object({ deleted: z.literal(true) }).parse(
+    await callApproved(approver, owner, "automations_delete", { automation }),
+  );
+};
+
 const runPlugins = async (owner: Agent, object: string, approver: Approver) => {
   await runWorkspacePlugins(owner, approver);
   await callOk(owner, "plugins_set_enabled", { enabled: false, pluginId: "web-search" });
@@ -1031,6 +1068,8 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   const records = await workWithRecords(owner, made.object, leg.workspace.slug);
   console.log("  use plugins");
   await runPlugins(owner, made.object, approver);
+  console.log("  automate");
+  await runAutomations(owner, made.object, approver);
   console.log("  manage the team");
   await manageTeam(owner, leg, invitee);
   console.log("  manage keys");

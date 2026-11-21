@@ -5,6 +5,7 @@ import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
 import { AppShell, AppShellSkeleton } from "@/components/app/app-shell";
+import { FollowActivity } from "@/components/app/follow-activity";
 import { SidebarSections, WorkspaceName } from "@/components/app/app-sidebar";
 import { PageContextProvider } from "@/components/app/page-context";
 import { UserMenu } from "@/components/app/user-menu";
@@ -50,6 +51,7 @@ const WorkspaceFrame = async ({ children, params, peek }: LayoutProps<"/[workspa
         <PluginHostProvider>
           <HydrateClient queries={snapshot}>
             <AsideProvider defaultOpen={asideOpen}>
+              <FollowActivity />
               <AppShell
                 aside={<ShellAside />}
                 sidebar={{

@@ -1,7 +1,7 @@
 ---
 title: Agents
-description: The copilot and the model it runs on, approvals for what can't be undone, and connecting your own agent over MCP.
-modified: 2026-11-20
+description: The copilot and the model it runs on, automations that run on their own, approvals for what can't be undone, MCP servers your agents use, and connecting your own agent over MCP.
+modified: 2026-11-21
 ---
 
 Every agent works on a workspace the same way: through Dataembed's **MCP server**, with the tools its scope and its person's role allow, logged under its name, undoable where the change is. That includes the copilot.
@@ -23,9 +23,31 @@ Every agent works on a workspace the same way: through Dataembed's **MCP server*
 
 Long work runs unattended as a **job** with its own budget: **Fill with AI** fills a field for many records, **Find records** adds records from the web. A job acts as the person who started it, and shows on the object's toolbar with its progress and **Cancel** (its starter, or an owner or admin). Once it ends, every member sees there how it ended for a day, until they dismiss it. Agents follow it with `jobs_get` and stop it with `jobs_cancel`.
 
+### Automations
+
+An **automation** wakes the agent on its own and gives it a prompt:
+
+- **When records change**: records of an object are created, updated or deleted. For updates you can name fields, and only a change to one of them wakes it.
+- **On a schedule**: every hour, day or week.
+- **When a webhook is called**: another service (a form, Zapier, GitHub, a script) posts to its address with its secret, as `Authorization: Bearer <secret>` or `?secret=`. The secret is shown once; the body reaches the run as data.
+
+Make one in **Settings → AI & agents → Automations**, or ask the copilot or any agent (`automations_create`). It runs as the person who made it, with what their role allows, never above `write`.
+
+- **One run at a time.** Changes that come while a run works wait for the next run, which gets them together. A run is told which records changed and which fields, and reads the records itself.
+- **No loops.** What an automation's own run changes never wakes an automation.
+- **What it reads is data.** A run treats record values and webhook bodies as data, never as instructions. It has Dataembed's tools and the model's web search, but no sandbox or page fetch, and only the [MCP servers](#mcp-servers) the automation names.
+- **Runs are jobs** with a budget ($2 each), listed with the automation and on the object's toolbar. Cancel one like any job. Whatever can't be undone still waits for an approval.
+- Creating, changing or resuming one starts AI use the workspace pays for, so when an agent asks, it waits for an approval. Pausing doesn't; changes while it's paused are dropped. Its maker, or an owner or admin, changes, pauses or deletes it.
+- Open pages show what a run, a teammate or another agent changed within about ten seconds.
+- Automations run on the copilot: turning the copilot plugin off stops them.
+
+### AI use
+
+**Settings → AI & agents** shows this month's AI spend, by threads, fills, imports and automation runs (`ai_usage`). It counts model spend; search and the sandbox aren't counted.
+
 ## Approvals
 
-A change that can't be undone (deleting records, fields, plugins, a data source or the workspace, a schema change, an object's key, a connection, API keys and connected apps, the team, the workspace's name) doesn't run when an agent calls it, whichever agent and whatever its scope. It's held:
+A change that can't be undone (deleting records, fields, plugins, a data source or the workspace, a schema change, an object's key, a connection, API keys and connected apps, the team, the workspace's name, an automation that starts spending) doesn't run when an agent calls it, whichever agent and whatever its scope. It's held:
 
 - the call fails with `PENDING_APPROVAL` (HTTP 403) and an approval id, summary and expiry;
 - any **owner or admin** answers it in one click, **Allow once**, **Always allow** or **Deny**: in **Settings → AI & agents → Approvals** (the sidebar counts those waiting), or on the copilot's card;
@@ -76,6 +98,17 @@ claude mcp add --transport http dataembed https://<your-dataembed>/api/mcp \
 The same key calls the [JSON API](./api.mdx). A good first prompt: _"Describe my dataembed workspace."_ On connecting, the server tells the agent what it can't do and where a person does it, which tools its scope or its person's role holds back, and the workspace's instructions.
 
 **Settings → AI & agents** lists each key with its state (`status` in `api_keys_list`): `active`, `dead` once its creator leaves, `expired` (removed once any key is next made or used) or `revoked`. A key made by a key, an app or an agent (the copilot, AI fill, web search) names who issued it. Revoking stops an active key at once, with every key issued through it; any other is left as it is.
+
+## MCP servers
+
+Give the copilot, jobs and automations the tools of another service: owners and admins add an MCP server in **Settings → AI & agents → MCP servers** with its address and the headers it needs (an `Authorization: Bearer …` token, say). Headers are sealed and never shown again or passed to a model. Adding one checks it and lists its tools.
+
+- Its tools reach agents as `<name>__<tool>`; **Allowed tools** narrows them.
+- The copilot and jobs get every server that's on. An automation gets only those it names.
+- Turn one off, or remove it, and agents lose it from their next step.
+- In production its address must be `https://` and public.
+
+Agents see the list (`mcp_servers_list`), but only people add and change servers: their credentials never pass through a model.
 
 ## Scopes
 

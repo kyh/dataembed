@@ -242,8 +242,7 @@ const recordLines = async (row: AutomationRow, trigger: StoredTrigger, queue: Qu
   ];
 };
 
-/** The run's first message: the prompt, then what woke it, framed as data. */
-export const runMessage = async (row: AutomationRow, queue: QueuedChange[], overflow: number) => {
+const runMessage = async (row: AutomationRow, queue: QueuedChange[], overflow: number) => {
   const trigger = triggerOf(row);
   const ticks = queue.flatMap((change) => (change.kind === "tick" ? [change] : []));
   const hooks = queue.flatMap((change) => (change.kind === "hook" ? [change] : []));
@@ -395,7 +394,7 @@ const sameSecret = (secret: string, hash: string) => {
   return given.length === stored.length && timingSafeEqual(given, stored);
 };
 
-export type HookOutcome = "accepted" | "paused" | "refused";
+type HookOutcome = "accepted" | "paused" | "refused";
 
 /** A webhook call: its body (cut to the cap) waits for the next run as data. */
 export const receiveHook = async (

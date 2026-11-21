@@ -36,7 +36,7 @@ type UpdateInput = z.infer<typeof updateAutomationInput>;
 
 type TriggerInput = CreateInput["trigger"];
 
-export const hookUrlOf = (automationId: string) =>
+const hookUrlOf = (automationId: string) =>
   new URL(`/api/hooks/automations/${automationId}`, APP_URL).toString();
 
 const editRefusal = (workspace: WorkspaceContext, row: AutomationRow) =>

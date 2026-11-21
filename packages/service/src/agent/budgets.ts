@@ -8,7 +8,7 @@ export const FILL_BUDGET_MAX_CENTS = 5000;
 
 export const IMPORT_BUDGET_CENTS = 1000;
 
-export const AUTOMATION_RUN_BUDGET_CENTS = 200;
+const AUTOMATION_RUN_BUDGET_CENTS = 200;
 
 export const jobBudgetCents = (kind: JobKind, total: number | null) => {
   switch (kind) {

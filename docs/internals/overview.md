@@ -49,8 +49,9 @@ and `datagrid` of ours (`oxlint.config.ts` enforces it); they reach the app thro
 
 `packages/db/src/drizzle-schema.ts`, every table `pgTable.withRLS`. Ours, but `waitlist`, are keyed
 by `organization_id`, and reference each other by composite `(organization_id, id)` keys, so a
-row never points into another workspace. The five `on delete set null` links between workspace
+row never points into another workspace. The six `on delete set null` links between workspace
 tables are single-column (`object.label_attribute_id`, `agent_session.object_id`,
+`agent_session.automation_id`,
 `api_key_issuer.issued_by_consent_id`, and `agent_session_id` on `pending_approval` and
 `activity`): their ids come from rows already resolved in the workspace, never from input. PostgreSQL 15+ (`layer`'s key is `NULLS NOT DISTINCT`).
 No migrations: `drizzle-kit push` brings a database to the schema, and `pnpm -F db push:check`
@@ -63,6 +64,8 @@ fails when a second push would change anything.
 - `object`, `attribute`: a table and its columns, with keys, capabilities, `drift`, `is_hidden`,
   a field `type` and `config`.
 - `view` (a name and a place) and `layer` (everything layered).
+- `automation` (a trigger, a prompt, the person and scope it runs as, its queue) and
+  `mcp_server` (a workspace's MCP server, its headers sealed).
 - `activity`; `agent_session`, `thread_event` (a thread's history), `pending_approval` and
   `approval_allowance`; `plugin_installation` (on or off, and settings); `ai_settings` (the
   workspace's model, null for the deployment's default); `api_key_issuer` (a key's scope, creator
@@ -103,13 +106,14 @@ procedure is missing or mistyped. Each feature is a `<feature>-schema.ts` and a
 
 ## Requests and principals
 
-| Route         | Speaks                    | Credential                          |
-| ------------- | ------------------------- | ----------------------------------- |
-| `/api/orpc`   | oRPC, for the web app     | the session cookie; a bearer is 401 |
-| `/api/v1`     | OpenAPI (`/openapi.json`) | API key `de_…`, or the cookie       |
-| `/api/mcp`    | MCP, stateless            | API key, OAuth `deo_…`              |
-| `/eve/v1`     | eve, for the app alone    | a token minted per call             |
-| `/api/cron/*` | Vercel Cron               | the `CRON_SECRET` bearer            |
+| Route                         | Speaks                    | Credential                          |
+| ----------------------------- | ------------------------- | ----------------------------------- |
+| `/api/orpc`                   | oRPC, for the web app     | the session cookie; a bearer is 401 |
+| `/api/v1`                     | OpenAPI (`/openapi.json`) | API key `de_…`, or the cookie       |
+| `/api/mcp`                    | MCP, stateless            | API key, OAuth `deo_…`              |
+| `/eve/v1`                     | eve, for the app alone    | a token minted per call             |
+| `/api/cron/*`                 | Vercel Cron               | the `CRON_SECRET` bearer            |
+| `/api/hooks/automations/<id>` | an automation's webhook   | its secret, bearer or `?secret=`    |
 
 Those a browser can call refuse another origin (`apps/web/src/orpc/http.ts`). `createORPCContext`
 (`orpc-context.ts`) resolves the credential once into a `RequestPrincipal`: anonymous, session,
@@ -298,7 +302,9 @@ workspace's (`agent.ts`, read on every call from `ai/models.ts`: an admin picks 
 Gateway serves, else Claude Opus 5.5). Its tools: the dataembed tools (`tools/dataembed.ts`, the
 agent catalog's, run in process as the session's person), a sandbox per session (`sandbox.ts`: a
 Vercel Sandbox once deployed, open network), eve's fetch, the model's own web search, and
-`fan_out`, which runs a big job's parts at once as copies of the session. Its channel
+`fan_out`, which runs a big job's parts at once as copies of the session, and the workspace's
+MCP servers (`connections/workspace.ts`). An automation's run gets neither sandbox nor fetch, and
+only the MCP servers its automation names. Its channel
 (`channels/eve.ts`) admits only the app; its hooks keep thread history and the session's row
 (`hooks/record.ts`) and its budget (`hooks/budget.ts`). AI is on once the gateway is reachable:
 the deployment's OIDC token on Vercel, `AI_GATEWAY_API_KEY` elsewhere.
@@ -321,7 +327,8 @@ In `packages/service/src/agent`:
   the rest of `/api/orpc`, and every route ends a stream before its `maxDuration`
   (`streamsEndAfter`), as a drop the browser reconnects from. The panel folds it in one view
   machine (`plugins/copilot/src/thread-state.ts`).
-- **Jobs** (`jobs.ts`): AI fill and web-search imports, started by `ctx.agent.startJob`. A job
+- **Jobs** (`jobs.ts`): AI fill and web-search imports, started by `ctx.agent.startJob`, and
+  automations' runs ([copilot.md](./copilot.md)), started by what their triggers match. A job
   acts as the person who ran the action, with that call's scope, under a budget by kind
   (`budgets.ts`: model spend; search and the sandbox aren't counted). Its progress is its
   session's activity entries; Cancel stops its eve session and refuses its tools at once.
@@ -368,6 +375,11 @@ connected apps and approvals). Each page gates itself with `requireMember`. `app
 sign-in, invitations and OAuth consent, `app/(operator)` the operator's waitlist; `lib/agent`
 serves the site to agents (Markdown, `llms.txt`, JSON-LD). The site pages (about, contact, privacy, terms) are
 Markdown in `apps/web/content/pages`, through the docs' fumadocs-mdx pipeline.
+
+**Others' changes.** `components/app/follow-activity.tsx`, in the workspace layout, reads the
+newest data change every ten seconds while the page is in view and, when it moved, reads records,
+activity, jobs and automations again: what a teammate, an automation or an outside agent changed
+shows up, and a frame panel gets it as its `invalidate`.
 
 **The cache.** Server components prefetch through the router in-process (`orpc/server.tsx`,
 `orpc/hydrate-queries.tsx`); the browser reads with TanStack Query and oRPC's utils

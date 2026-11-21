@@ -36,3 +36,15 @@ finish: eve runs a hook once, so a job silent past `JOB_SILENT_MS` is moved by w
 session last recorded (`reconcileJob`). A finished job's eve session is ended and its row kept; a removed member's and a leaver's are retired; a
 deleted workspace's are deleted before it is, or the delete is refused (with AI off, those left are
 logged and the delete goes on).
+
+An automation (`automation/automations.ts`, `automation/automation-runs.ts`) is a row that wakes
+the agent: a records trigger, a schedule or a webhook (`/api/hooks/automations/<id>`, its
+secret's sha256 stored). A logged record write (`recordActivity`) queues what its triggers match
+after the response; a schedule ticks from the agent cron; a webhook's body is queued as data.
+`drainAutomation` starts the next run, a job of kind `automation` with `automation_id` set, only
+while none of its runs is starting or running, claiming the queue and the run's row in one
+transaction on the automation's row; a run that settles drains it again (`session-state.ts`),
+and the cron drains whatever a drain missed. A run acts as the automation's person at most with
+write, is refused the sandbox, fetch and file tools (`sessionReachesOut`) and gets only the
+workspace MCP servers its automation names (`agent/connections/workspace.ts`, `sessionConnections`);
+the copilot and other jobs get every server that is on, its headers opened per connection.

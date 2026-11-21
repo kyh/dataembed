@@ -1,7 +1,6 @@
 import { z } from "zod";
 
-/** Its tools reach the model as `<name>__<tool>`. */
-export const MCP_SERVER_NAME = /^[a-z][a-z0-9-]{0,30}$/u;
+const MCP_SERVER_NAME = /^[a-z][a-z0-9-]{0,30}$/u;
 
 const RESERVED_NAMES: ReadonlySet<string> = new Set(["dataembed", "eve"]);
 

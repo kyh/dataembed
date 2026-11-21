@@ -33,7 +33,7 @@ const MANAGE = "manage the workspace's MCP servers";
 
 const headersSchema = z.record(z.string(), z.string());
 
-export const mcpServerSecretAad = (row: Pick<McpServerRow, "id" | "organizationId">) =>
+const mcpServerSecretAad = (row: Pick<McpServerRow, "id" | "organizationId">) =>
   `mcp_server:${row.organizationId}:${row.id}`;
 
 const isProduction = () => process.env.NODE_ENV === "production";

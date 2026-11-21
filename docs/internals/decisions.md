@@ -41,9 +41,22 @@ the owner: say so before you do.
 - **AI only through eve, its models through the AI Gateway.** One agent runs every AI job, on any
   provider's model the gateway serves (a workspace's admins pick it): no provider's agent platform
   holds our sessions, tools or history.
-- **The host sets every session's budget** (thread $5, fill ≤$50, import $10), a hook against the
-  model spend eve records (search and the sandbox aren't counted), and only a person's action
-  starts a job: the deployment pays, so nothing spends it unasked.
+- **The host sets every session's budget** (thread $5, fill ≤$50, import $10, an automation's
+  run $2), a hook against the model spend eve records (search and the sandbox aren't counted).
+  AI use is the workspace's to pay for (`ai.usage` meters it by month), so a job starts only from a
+  person's action or an automation a person set up: an agent's create, change or resume of one
+  is irreversible, held for an approval, since nothing undoes what it would spend.
+- **An automation runs one run at a time and never wakes from its own runs.** What arrives while
+  one works waits in its queue (ids and field ids, never a record's values) for the next, so a
+  bulk edit is one run, not hundreds; changes an automation's run makes wake no automation, so
+  no chain of them can loop or fan out. A run treats what it reads as data, has no sandbox or
+  fetch, and reaches only the MCP servers its automation names.
+- **A workspace MCP server's credentials never pass through a model**: people add and change
+  servers (admins), agents only list them; headers are sealed like a source's password and read
+  for each connection, never kept in a session.
+- **Others' changes reach an open page by polling**: the workspace layout reads the newest data
+  change every ten seconds while in view and reads records, activity and jobs again when it moved.
+  No socket or LISTEN: serverless functions hold no connection, and one small read is enough.
 - **Workspace plugins are data**: a UI spec of our catalog or a sandboxed frame, with no server
   code, so a workspace never runs code on our servers; bundled plugins are compiled in.
 - **The workspace slug is in the input**, never a header: one resolution path for sessions, keys,
