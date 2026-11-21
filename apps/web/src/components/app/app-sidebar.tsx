@@ -13,6 +13,7 @@ import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import type { Layout, LayoutTarget } from "@repo/contract/layout/layout-schema";
 import { byDefaultPlace } from "@repo/contract/layout/resolve-layout";
 import { CustomizeButton } from "@/components/layout/customize-button";
+import { CustomizedChip } from "@/components/layout/customized-chip";
 import {
   LayoutEditorProvider,
   LayoutEditorToolbar,
@@ -119,6 +120,9 @@ const ShellSections = () => {
   return (
     <LayoutEditorProvider editor={editor}>
       <LayoutEditorToolbar />
+      <div className="px-2 pb-2 empty:hidden">
+        <CustomizedChip />
+      </div>
       <Slot slot="shell.sidebar" context={{}} />
       <SidePanelSwitch />
       <div className="sticky bottom-0 mt-auto hidden bg-sidebar pt-4 md:block">
