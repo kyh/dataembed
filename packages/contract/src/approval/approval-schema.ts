@@ -113,7 +113,7 @@ export const listApprovalsInput = z.object({
 export const approvalRefInput = z.object({
   approval: z
     .uuid()
-    .describe("The approval's id, as a PENDING_APPROVAL error or approvals_list gives it"),
+    .describe("The approval's id, as a call held for approval or approvals_list gives it"),
 });
 
 export const approveInput = approvalRefInput.extend({

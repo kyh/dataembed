@@ -14,7 +14,7 @@ export const schemaContract = {
     .meta(
       openapi({
         description:
-          "Adds columns to an object's table, or creates a table, in its data source (whose access must allow schema changes), then reads the source again: each column becomes a field of its type, a new table an object with its default view. Nothing undoes it: show the user schema_preview's SQL first. A PRECONDITION_FAILED saying its SQL ran means it stands: don't repeat it; a sync adds its fields.",
+          "Adds columns to an object's table, or creates a table, in its data source (whose access must allow schema changes), then reads the source again: each column becomes a field of its type, a new table an object with its default view. Nothing undoes it: show the user schema_preview's SQL first. A failure saying its SQL ran means it stands: don't repeat it; a sync adds its fields.",
         summary: "Change a data source's schema",
       }),
       access({

@@ -270,7 +270,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Revokes an address's open or expired invitation: its link stops working. NOT_FOUND when there is none.",
+          "Revokes an address's open or expired invitation: its link stops working. Refused when there is none.",
         summary: "Revoke an invitation",
       }),
       access({
