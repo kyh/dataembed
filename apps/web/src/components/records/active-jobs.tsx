@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { BanIcon, CheckIcon, CircleAlertIcon, LoaderCircleIcon } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
@@ -14,6 +14,9 @@ import { formatCount } from "@repo/contract/text";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { invalidateReads } from "@/orpc/query-client";
+
+import { jobOnScreen } from "./job-on-screen";
+import { useDismissedJobs } from "./use-dismissed-jobs";
 
 const POLL_MS = 5000;
 
@@ -104,46 +107,30 @@ const JobRow = ({ job, onDismiss }: { job: Job; onDismiss: () => void }) => {
   );
 };
 
-const addAll = (set: ReadonlySet<string>, ids: readonly string[]) =>
-  new Set([...set, ...ids]) satisfies ReadonlySet<string>;
-
 const runningProgress = (jobs: readonly Job[]) =>
   new Map(
     jobs.flatMap((job) => (job.status === "running" ? [[job.id, job.progress.done]] : [])),
   ) satisfies ReadonlyMap<string, number>;
 
 /**
- * The jobs at work on an object, for its records page: a count that opens to each one's progress
- * and its Cancel, read again every few seconds while one is at work. A job seen at work here stays
- * once it ends, with how it ended, until it is dismissed. Nothing on the page writes what a job
- * changes, so its records are read again here: the object's as a running job moves on, and every
- * object's once it stops running, since its agent may have written others too.
+ * The jobs on an object, for its records page: a count that opens to each one's progress and its
+ * Cancel, read again every few seconds while one is at work, then how each ended, as
+ * `jobOnScreen` decides. Nothing on the page writes what a job changes, so its records are read
+ * again here: the object's as a running job moves on, and every object's once it stops running,
+ * since its agent may have written others too.
  */
 export const ActiveJobs = ({ object }: { object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
+  const { dismiss, dismissed } = useDismissedJobs(workspace, object.id);
 
-  const { data } = useQuery({
+  const { data, dataUpdatedAt } = useQuery({
     ...orpc.jobs.list.queryOptions({ input: { object: object.id, workspace } }),
     refetchInterval: (query) => (query.state.data?.jobs.some(isJobActive) ? POLL_MS : false),
   });
 
   const jobs = data?.jobs ?? [];
-  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
-  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
-  const newlyActive = jobs.filter((job) => isJobActive(job) && !seen.has(job.id));
-
-  if (newlyActive.length > 0) {
-    setSeen(
-      addAll(
-        seen,
-        newlyActive.map((job) => job.id),
-      ),
-    );
-  }
-
-  const watched = jobs.filter((job) => isJobActive(job) || seen.has(job.id));
-  const shown = watched.filter((job) => !dismissed.has(job.id));
+  const shown = jobs.filter((job) => jobOnScreen(job, dismissed, dataUpdatedAt) !== "hidden");
   const lastRunning = useRef<ReadonlyMap<string, number>>(new Map());
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the query cache's records: a job writes them on the server, where no client mutation's `invalidates` applies, so a poll of the jobs that shows one moved on or stopped reads them again
   useEffect(() => {
@@ -190,7 +177,12 @@ export const ActiveJobs = ({ object }: { object: CrmObject }) => {
             <JobRow
               key={job.id}
               job={job}
-              onDismiss={() => setDismissed((current) => addAll(current, [job.id]))}
+              onDismiss={() =>
+                dismiss(
+                  job.id,
+                  jobs.map((listed) => listed.id),
+                )
+              }
             />
           ))}
         </ul>
