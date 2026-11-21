@@ -62,8 +62,10 @@ fails when a second push would change anything.
 - `object`, `attribute`: a table and its columns, with keys, capabilities, `drift`, `is_hidden`,
   a field `type` and `config`.
 - `view` (a name and a place) and `layer` (everything layered).
-- `activity`; `agent_session`, `pending_approval` and `approval_allowance`; `plugin_installation`
-  (on or off, and settings); `api_key_issuer` (a key's scope, creator and issuer); `waitlist`.
+- `activity`; `agent_session`, `thread_event` (a thread's history), `pending_approval` and
+  `approval_allowance`; `plugin_installation` (on or off, and settings); `ai_settings` (the
+  workspace's model, null for the deployment's default); `api_key_issuer` (a key's scope, creator
+  and issuer); `waitlist`.
 - better-auth's (`packages/db/src/drizzle-schema-auth.ts`): users, sessions, organizations,
   members, invitations, `rate_limit`, `apikey` (the api-key plugin's, sha256 only), the `oauth_*`
   tables.
