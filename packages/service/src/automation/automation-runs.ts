@@ -442,6 +442,21 @@ const sameSecret = (secret: string, hash: string) => {
 
 type HookOutcome = "accepted" | "paused" | "refused";
 
+/** Whether `secret` is this webhook automation's, paused or not. */
+export const hookAccepts = async (automationId: string, secret: string | null) => {
+  const row = await db.query.automation.findFirst({
+    columns: { hookSecretHash: true },
+    where: { id: automationId },
+  });
+
+  return (
+    row !== undefined &&
+    row.hookSecretHash !== null &&
+    secret !== null &&
+    sameSecret(secret, row.hookSecretHash)
+  );
+};
+
 /** A webhook call: its body (cut to the cap) waits for the next run as data. */
 export const receiveHook = async (
   runtime: AgentRuntime | null,

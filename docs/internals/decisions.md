@@ -47,7 +47,8 @@ the owner: say so before you do.
   person's action or an automation a person set up: an agent's create, change or resume of one
   is irreversible, held for an approval, since nothing undoes what it would spend.
 - **An automation runs one run at a time and never wakes from its own runs.** What arrives while
-  one works waits in its queue (ids and field ids, never a record's values) for the next, so a
+  one works waits in its queue (a record change as ids and field ids, never its values; a webhook's
+  body as it came, until its run starts) for the next, so a
   bulk edit is one run, not hundreds; changes an automation's run makes wake no automation, so
   no chain of them can loop or fan out. A run treats what it reads as data, has no sandbox or
   fetch, and reaches only the MCP servers its automation names.

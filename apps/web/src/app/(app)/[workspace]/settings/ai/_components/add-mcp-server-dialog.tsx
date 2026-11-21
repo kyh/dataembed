@@ -78,8 +78,21 @@ const toolsOf = (typed: string) =>
     .map((tool) => tool.trim())
     .filter((tool) => tool !== "");
 
+const repeatedHeader = (rows: readonly HeaderDraft[]) => {
+  const names = rows.flatMap((row) => {
+    const name = row.name.trim().toLowerCase();
+
+    return name === "" ? [] : [name];
+  });
+
+  return names.find((name, index) => names.indexOf(name) !== index) ?? null;
+};
+
 const ready = (draft: McpServerDraft) =>
-  draft.name.trim() !== "" && draft.url.trim() !== "" && draft.description.trim() !== "";
+  draft.name.trim() !== "" &&
+  draft.url.trim() !== "" &&
+  draft.description.trim() !== "" &&
+  repeatedHeader(draft.headers) === null;
 
 interface AddMcpServerDialogProps {
   /** What connecting to the new server found, for its row. */
@@ -272,6 +285,13 @@ export const AddMcpServerDialog = ({ onChecked, onOpenChange, open }: AddMcpServ
               />
             )}
           </form.AppField>
+          <form.Subscribe selector={(state) => repeatedHeader(state.values.headers)}>
+            {(repeated) =>
+              repeated === null ? null : (
+                <FieldError>Each header is given once: {repeated} is there twice.</FieldError>
+              )
+            }
+          </form.Subscribe>
           {create.error ? <FieldError>{create.error.message}</FieldError> : null}
         </FieldGroup>
       </div>

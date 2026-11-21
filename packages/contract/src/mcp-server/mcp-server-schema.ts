@@ -25,6 +25,16 @@ const headersSchema = z
   .refine((headers) => Object.keys(headers).length <= MAX_HEADERS, `At most ${MAX_HEADERS} headers`)
   .describe("Headers sent with every request, such as Authorization: Bearer <token>; kept sealed");
 
+const serverUrlSchema = z
+  .url({ protocol: /^https?$/u })
+  .max(2000)
+  .refine((typed) => {
+    const parsed = new URL(typed);
+
+    return parsed.username === "" && parsed.password === "";
+  }, "Put credentials in a header, not in the address: agents can read the address")
+  .describe("Its streamable HTTP endpoint");
+
 const allowedToolsSchema = z
   .array(z.string().trim().min(1).max(200))
   .max(MAX_ALLOWED_TOOLS)
@@ -58,10 +68,7 @@ export const createMcpServerInput = z.object({
     .describe("What it reaches, for agents choosing its tools"),
   headers: headersSchema.default({}),
   name: mcpServerNameSchema,
-  url: z
-    .url({ protocol: /^https?$/u })
-    .max(2000)
-    .describe("Its streamable HTTP endpoint"),
+  url: serverUrlSchema,
 });
 
 /** `headers` replaces every header when given; leave it out to keep them. */
@@ -70,10 +77,7 @@ export const updateMcpServerInput = mcpServerRefInput.extend({
   description: z.string().trim().min(1).max(500).optional(),
   enabled: z.boolean().optional(),
   headers: headersSchema.optional(),
-  url: z
-    .url({ protocol: /^https?$/u })
-    .max(2000)
-    .optional(),
+  url: serverUrlSchema.optional(),
 });
 
 /** What connecting found: its tools by name, or why it failed. */

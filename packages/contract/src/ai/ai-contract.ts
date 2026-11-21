@@ -31,7 +31,7 @@ export const aiContract = {
     .meta(
       openapi({
         description:
-          "This calendar month's (UTC) AI spend in cents, by kind: threads, fills, imports, automation runs.",
+          "AI spend in cents of the sessions started this calendar month (UTC), by kind: threads, fills, imports, automation runs.",
         summary: "AI use this month",
       }),
       access(AGENT_READ),

@@ -24,7 +24,7 @@ export const PERIOD_MS: Record<AutomationPeriod, number> = {
 
 export const MAX_AUTOMATION_PROMPT_CHARS = 4000;
 export const MAX_AUTOMATION_NAME_CHARS = 80;
-const MAX_TRIGGER_FIELDS = 50;
+export const MAX_TRIGGER_FIELDS = 50;
 export const MAX_AUTOMATION_CONNECTIONS = 10;
 
 /** What a webhook delivers is kept, until its run, up to this. */

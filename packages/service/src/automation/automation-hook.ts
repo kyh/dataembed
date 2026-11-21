@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { deploymentAgentRuntime } from "../agent/runtime";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
-import { receiveHook } from "./automation-runs";
+import { hookAccepts, receiveHook } from "./automation-runs";
 
 const BEARER = /^Bearer\s+(?<token>\S+)$/iu;
 
@@ -15,9 +15,47 @@ const secretOf = (request: Request) => {
 
 const json = (status: number, body: Record<string, string>) => Response.json(body, { status });
 
+const MAX_HOOK_BYTES = 64 * 1024;
+
+const boundedText = async (request: Request, limit: number) => {
+  const reader = request.body?.getReader();
+
+  if (reader === undefined) {
+    return { text: "", tooLong: false };
+  }
+
+  const decoder = new TextDecoder();
+  let text = "";
+  let read = 0;
+
+  for (;;) {
+    const { done, value } = await reader.read();
+
+    if (done) {
+      return { text: text + decoder.decode(), tooLong: false };
+    }
+
+    read += value.byteLength;
+
+    if (read > limit) {
+      await reader.cancel();
+
+      return { text, tooLong: true };
+    }
+
+    text += decoder.decode(value, { stream: true });
+  }
+};
+
 /** A webhook call another service makes: 202 once its body waits for a run; any refusal reads as 404. */
 export const serveAutomationHook = async (request: Request, automationId: string) => {
   if (!z.uuid().safeParse(automationId).success) {
+    return json(404, { error: "No such webhook." });
+  }
+
+  const secret = secretOf(request);
+
+  if (!(await hookAccepts(automationId, secret))) {
     return json(404, { error: "No such webhook." });
   }
 
@@ -31,14 +69,13 @@ export const serveAutomationHook = async (request: Request, automationId: string
     throw error;
   }
 
-  const body = await request.text();
+  const body = await boundedText(request, MAX_HOOK_BYTES);
 
-  const outcome = await receiveHook(
-    deploymentAgentRuntime(),
-    automationId,
-    secretOf(request),
-    body,
-  );
+  if (body.tooLong) {
+    return json(413, { error: `A webhook body is at most ${MAX_HOOK_BYTES / 1024} KB.` });
+  }
+
+  const outcome = await receiveHook(deploymentAgentRuntime(), automationId, secret, body.text);
 
   switch (outcome) {
     case "accepted": {

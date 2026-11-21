@@ -169,11 +169,10 @@ const triggerDto = (row: AutomationRow, lookups: Lookups) => {
   switch (trigger.kind) {
     case "records": {
       return {
-        fields: trigger.attributeIds.flatMap((id) => {
-          const label = lookups.attributes.get(id);
-
-          return label === undefined ? [] : [{ id, label }];
-        }),
+        fields: trigger.attributeIds.map((id) => ({
+          id,
+          label: lookups.attributes.get(id) ?? "(deleted field)",
+        })),
         kind: "records",
         object: lookups.objects.get(trigger.objectId) ?? null,
         on: trigger.on,
@@ -384,6 +383,10 @@ export const updateAutomation = async (workspace: WorkspaceContext, input: Updat
 
   if (input.prompt !== undefined) {
     values.prompt = input.prompt;
+  }
+
+  if (Object.keys(values).length === 0) {
+    return { automation: await presentOne(workspace, row), hookSecret };
   }
 
   const [updated] = await db

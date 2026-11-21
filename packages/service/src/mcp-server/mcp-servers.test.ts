@@ -128,7 +128,12 @@ describe("workspace MCP servers", { skip: dbSuiteSkip }, () => {
     });
 
     assert.deepEqual(await namesFor(await sessionOf("automation", named.id)), ["slack"]);
-    assert.deepEqual(await namesFor(await sessionOf("automation", bare.id)), []);
+    const bareRun = await sessionOf("automation", bare.id);
+    assert.deepEqual(await namesFor(bareRun), []);
+    const servers = await listMcpServers(fixture.workspace);
+    const notes = servers.find((one) => one.name === "notes");
+    assert.ok(notes);
+    await assert.rejects(connectionHeaders(bareRun, notes.id), /may not use this MCP server/u);
 
     await updateMcpServer(fixture.workspace, { enabled: false, server: "slack" });
     assert.deepEqual(await namesFor(thread), ["notes"]);

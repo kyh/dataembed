@@ -1,12 +1,4 @@
+import { outboundTool } from "@repo/service/agent/outbound-tool";
 import definition from "eve/tools/edit_file";
-import { defineDynamic } from "eve/tools";
 
-export default defineDynamic(async (ctx) => {
-  const { sessionReachesOut } = await import("@repo/service/agent/eve-agent");
-
-  const reaches = await ctx.memo(["reaches-out", ctx.session.id], () =>
-    sessionReachesOut(ctx.session.auth.current),
-  );
-
-  return reaches ? definition : null;
-});
+export default outboundTool(definition);

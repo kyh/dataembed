@@ -29,6 +29,7 @@ import {
   MAX_AUTOMATION_CONNECTIONS,
   MAX_AUTOMATION_NAME_CHARS,
   MAX_AUTOMATION_PROMPT_CHARS,
+  MAX_TRIGGER_FIELDS,
   RECORD_CHANGES,
 } from "@repo/contract/automation/automation-schema";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
@@ -187,7 +188,8 @@ const FieldChoices = ({
   return (
     <CheckList
       legend="Only updates to these fields"
-      note="None ticked: an update to any field wakes it."
+      note={`None ticked: an update to any field wakes it. At most ${MAX_TRIGGER_FIELDS}.`}
+      max={MAX_TRIGGER_FIELDS}
       disabled={disabled}
       options={options}
       value={value}

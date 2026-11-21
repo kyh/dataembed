@@ -25,6 +25,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import type { AgentRuntime } from "../agent/runtime";
 import { applyEveTransition } from "../agent/session-state";
+import { serveAutomationHook } from "./automation-hook";
 import {
   automateAfterWrite,
   queueRecordChanges,
@@ -271,6 +272,41 @@ describe("automations", { skip: dbSuiteSkip }, () => {
 
     assert.equal(changed.hookSecret, null);
     assert.equal(await receiveHook(runtime, made.id, hookSecret, "{}"), "refused");
+  });
+
+  test("the webhook route checks the secret first and refuses an oversized body", async () => {
+    const { automation: made, hookSecret } = await createAutomation(fixture.workspace, {
+      connections: [],
+      name: "Big posts",
+      prompt: "Read it.",
+      trigger: { kind: "webhook" },
+    });
+
+    assert.ok(hookSecret);
+    const url = `http://localhost/api/hooks/automations/${made.id}`;
+
+    const refused = await serveAutomationHook(
+      new Request(url, {
+        body: "{}",
+        headers: { authorization: "Bearer deh_nope" },
+        method: "POST",
+      }),
+      made.id,
+    );
+
+    assert.equal(refused.status, 404);
+
+    const tooBig = await serveAutomationHook(
+      new Request(url, {
+        body: "x".repeat(70 * 1024),
+        headers: { authorization: `Bearer ${hookSecret}` },
+        method: "POST",
+      }),
+      made.id,
+    );
+
+    assert.equal(tooBig.status, 413);
+    assert.equal(await queuedOf(fixture.workspace, made.id), 0);
   });
 
   test("a schedule ticks once a period", async () => {

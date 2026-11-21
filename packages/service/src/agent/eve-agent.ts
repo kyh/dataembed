@@ -168,12 +168,26 @@ export const sessionConnections = async (auth: EveAuth) => {
   }));
 };
 
-/** Read for each connection attempt, never kept: a revoked or turned-off server sends nothing. */
+/** Read for each connection attempt, never kept: a removed, turned-off or no longer allowed server throws. */
 export const connectionHeaders = async (auth: EveAuth, serverId: string) => {
   const { organizationId } = eveCallerOf(auth);
-  const server = await db.query.mcpServer.findFirst({ where: { id: serverId, organizationId } });
 
-  return server === undefined || server.disabledAt !== null ? {} : serverHeaders(server);
+  const [server, row] = await Promise.all([
+    db.query.mcpServer.findFirst({ where: { id: serverId, organizationId } }),
+    sessionRow(auth),
+  ]);
+
+  if (server === undefined || server.disabledAt !== null || row === null) {
+    throw new Error("This MCP server isn't available to this session.");
+  }
+
+  const allowed = await connectionsAllowed(row);
+
+  if (allowed !== null && !allowed.includes(serverId)) {
+    throw new Error("This automation may not use this MCP server.");
+  }
+
+  return serverHeaders(server);
 };
 
 /** The tools the session's person may call now: none once it can't act. */

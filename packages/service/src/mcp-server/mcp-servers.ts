@@ -119,19 +119,13 @@ const requireServer = async (workspace: WorkspaceContext, ref: string) => {
   return row;
 };
 
-/** Its headers opened; a secret that no longer opens is no headers, and its calls are refused upstream. */
+/** Its headers opened; a secret that no longer opens throws, so no request goes out without them. */
 export const serverHeaders = async (row: McpServerRow) => {
   if (row.secrets === null) {
     return {};
   }
 
-  try {
-    return headersSchema.parse(JSON.parse(await openSecret(row.secrets, mcpServerSecretAad(row))));
-  } catch (error) {
-    console.error(`[mcp-server] couldn't open the headers of ${row.id}`, error);
-
-    return {};
-  }
+  return headersSchema.parse(JSON.parse(await openSecret(row.secrets, mcpServerSecretAad(row))));
 };
 
 const checkServer = async (url: string, headers: Record<string, string>) => {
@@ -169,7 +163,11 @@ export const checkMcpServer = async (workspace: WorkspaceContext, ref: string) =
   assertAdmin(workspace, MANAGE);
   const row = await requireServer(workspace, ref);
 
-  return checkServer(row.url, await serverHeaders(row));
+  try {
+    return await checkServer(row.url, await serverHeaders(row));
+  } catch {
+    return { message: "Its headers can't be opened: enter them again.", ok: false as const };
+  }
 };
 
 const sealedHeaders = (row: McpServerRow, headers: Record<string, string>) =>

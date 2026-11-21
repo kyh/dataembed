@@ -130,7 +130,7 @@ const pendingOn = (mutation: {
 
 const AUTOMATION_COLUMNS = [
   { label: "Automation" },
-  { label: "Runs" },
+  { label: "Trigger" },
   { label: "Status" },
   { label: "Maker" },
   { label: "Last run" },
