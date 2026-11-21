@@ -23,6 +23,7 @@ import { appRouter } from "../root-router";
 import { violatesCheck } from "../testing/errors";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { approvedRun, failureOf, heldAs } from "../testing/approvals";
+import { customerConnection } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { attributeId, createRecord } from "../testing/records";
 import { routerClientFor } from "../testing/router-client";
@@ -33,7 +34,9 @@ import {
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
+  setMemberRole,
 } from "../testing/workspace.fixture";
+import { sessionWorkspace } from "../workspace/workspace-context";
 import { hashApprovalInput, toolDeclaring } from "./approval-requests";
 
 describe("the approvals gate's lookups", () => {
@@ -407,6 +410,43 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     );
 
     assert.equal(failureOf(ran), 'No API key named "No such key" in this workspace.');
+  });
+
+  test("an asker demoted while its call waits runs it at its role now, and is refused", async () => {
+    const admin = sessionWorkspace({ id: adminId, name: "Ada" }, fixture.organizationId, "admin");
+    const { token } = await createApiKey(admin, { name: "Ada's script", scope: "admin" });
+    const found = await authenticateApiKey(token);
+    assert.ok(found.ok);
+
+    const held = await heldAs(
+      routerClientFor({ key: found.key, kind: "api_key" }).dataSources.create({
+        ...customerConnection("demoted_admin_probe"),
+        name: "Demoted admin's source",
+        workspace: fixture.slug,
+      }),
+    );
+
+    await setMemberRole(fixture.organizationId, adminId, "member");
+
+    try {
+      const { approval } = await as(fixture.userId).approvals.approve({
+        approval: held.id,
+        workspace: fixture.slug,
+      });
+
+      assert.equal(
+        failureOf(approval),
+        "Only workspace owners and admins can do this. Ask an owner or admin.",
+      );
+
+      const { dataSources } = await as(fixture.userId).dataSources.list({
+        workspace: fixture.slug,
+      });
+
+      assert.ok(dataSources.every(({ name }) => name !== "Demoted admin's source"));
+    } finally {
+      await setMemberRole(fixture.organizationId, adminId, "admin");
+    }
   });
 
   test("a held record delete names its records, and its run says what it came to", async () => {
