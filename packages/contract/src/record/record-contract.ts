@@ -19,6 +19,7 @@ import {
   recordRefInput,
   recordSearchResultSchema,
   referenceLabelsSchema,
+  RELATED_ROW_LIMIT,
   relatedRecordsSchema,
   SEARCHED_OBJECTS,
   searchRecordsInput,
@@ -132,8 +133,7 @@ export const recordContract = {
   related: workspaceBase
     .meta(
       openapi({
-        description:
-          "Records on other objects that point at this one (a company's people, its deals), grouped by the field that points, each group with its total.",
+        description: `Records on other objects that point at this one (a company's people, its deals), grouped by the field that points (via), each group with its total and first ${RELATED_ROW_LIMIT} records: for the rest, records_list on that object filtering via eq this record's id.`,
         summary: "Related records",
       }),
       access(AGENT_READ),
@@ -144,7 +144,7 @@ export const recordContract = {
   search: workspaceBase
     .meta(
       openapi({
-        description: `Finds records by label (the field naming them), best first: how to turn a name into a record id, e.g. for a reference. Without object, the first ${SEARCHED_OBJECTS} objects not hidden, missing or keyless, limit each; results name their object, skipped those that failed. Other fields: records_list.`,
+        description: `Finds records whose label (the field naming them) contains query, in label order: how to turn a name into a record id, e.g. for a reference. Many matches: raise limit, or records_list filtering the label field eq the name. Without object, the first ${SEARCHED_OBJECTS} objects not hidden, missing or keyless, limit each; results name their object, skipped those that failed. Other fields: records_list.`,
         summary: "Search records",
       }),
       access(AGENT_READ),

@@ -160,6 +160,9 @@ export const withTotal = (page: RecordPage, delta: number) => ({
     page.total === null ? null : { ...page.total, count: Math.max(0, page.total.count + delta) },
 });
 
+/** Each group of related records carries this many; its total counts them all. */
+export const RELATED_ROW_LIMIT = 20;
+
 export const relatedRecordsSchema = z.object({
   attribute: attributeSchema,
   attributes: z.array(attributeSchema),

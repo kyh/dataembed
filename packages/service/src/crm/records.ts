@@ -12,6 +12,7 @@ import { isListed } from "@repo/contract/object/object-schema";
 import {
   MAX_CREATE_RECORDS,
   referenceIdOf,
+  RELATED_ROW_LIMIT,
   SEARCHED_OBJECTS,
 } from "@repo/contract/record/record-schema";
 import type {
@@ -70,7 +71,6 @@ const COUNT_TIMEOUT_MS = 5000;
 const DEFAULT_LIMIT = 50;
 const SEARCH_COLUMN_LIMIT = 20;
 const RELATED_REFERENCE_LIMIT = 20;
-const RELATED_ROW_LIMIT = 20;
 const DEFAULT_TIME_ZONE = "UTC";
 const SEARCHABLE_VARIANTS: ReadonlySet<FilterVariant> = new Set(["select", "text"]);
 
