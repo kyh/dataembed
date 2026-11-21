@@ -113,7 +113,7 @@ export const SitePageView = ({ path }: { path: SitePagePath }) => {
           description: page.data.description,
           schemaType: page.data.schemaType,
           title: page.data.title,
-          url: page.url,
+          path: page.url,
         })}
       />
       <section>

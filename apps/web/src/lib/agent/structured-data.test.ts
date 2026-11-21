@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   buildDocBreadcrumbs,
-  buildDocPageGraph,
+  buildDocGraph,
   buildSitePageGraph,
   buildTechArticle,
   HOME_GRAPH,
@@ -37,7 +37,7 @@ const apiDoc = {
   image: "/og/docs/api/image.png",
   lastModified: new Date("2026-09-30T05:52:19Z"),
   title: "API",
-  url: "/docs/api",
+  path: "/docs/api",
 };
 
 describe("graphs", () => {
@@ -51,7 +51,7 @@ describe("graphs", () => {
       description: "What it is.",
       schemaType: "AboutPage",
       title: "About",
-      url: "/about",
+      path: "/about",
     })["@graph"];
 
     assert.equal(page?.["@type"], "AboutPage");
@@ -59,7 +59,7 @@ describe("graphs", () => {
   });
 
   test("a docs page graph is the organization, a TechArticle and its breadcrumb", () => {
-    const types = buildDocPageGraph(apiDoc)["@graph"].map((node) => node["@type"]);
+    const types = buildDocGraph(apiDoc)["@graph"].map((node) => node["@type"]);
     assert.deepEqual(types, ["Organization", "TechArticle", "BreadcrumbList"]);
   });
 });
@@ -92,7 +92,7 @@ describe("docs pages", () => {
       image: "/og/docs/image.png",
       lastModified: new Date("2026-09-29T00:00:00Z"),
       title: "Introduction",
-      url: "/docs",
+      path: "/docs",
     });
 
     assert.equal(crumbs.itemListElement.length, 2);

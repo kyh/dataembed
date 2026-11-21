@@ -101,12 +101,12 @@ export const HOME_GRAPH = {
 interface SitePageInput {
   title: string;
   description: string;
-  url: string;
+  path: string;
   schemaType: WebPage["@type"];
 }
 
 export const buildSitePageGraph = (page: SitePageInput) => {
-  const url = absoluteUrl(page.url, siteConfig.url);
+  const url = absoluteUrl(page.path, siteConfig.url);
 
   return {
     "@context": "https://schema.org",
@@ -126,10 +126,10 @@ export const buildSitePageGraph = (page: SitePageInput) => {
   } satisfies Graph;
 };
 
-interface DocPageInput {
+interface DocGraphInput {
   title: string;
   description?: string;
-  url: string;
+  path: string;
   image: string;
   /** Hand-set in the page's frontmatter. */
   lastModified: Date;
@@ -138,18 +138,18 @@ interface DocPageInput {
 const DOCS_ROOT = "/docs";
 
 /** Home › Docs › page; the docs index is the Docs crumb itself. */
-export const buildDocBreadcrumbs = (page: DocPageInput) => {
+export const buildDocBreadcrumbs = (page: DocGraphInput) => {
   const crumbs = [
     { name: siteConfig.name, path: "/" },
     { name: "Docs", path: DOCS_ROOT },
   ];
 
-  if (page.url !== DOCS_ROOT) {
-    crumbs.push({ name: page.title, path: page.url });
+  if (page.path !== DOCS_ROOT) {
+    crumbs.push({ name: page.title, path: page.path });
   }
 
   return {
-    "@id": `${absoluteUrl(page.url, siteConfig.url)}#breadcrumb`,
+    "@id": `${absoluteUrl(page.path, siteConfig.url)}#breadcrumb`,
     "@type": "BreadcrumbList",
     itemListElement: crumbs.map((crumb, index) => ({
       "@type": "ListItem",
@@ -160,8 +160,8 @@ export const buildDocBreadcrumbs = (page: DocPageInput) => {
   } satisfies BreadcrumbList;
 };
 
-export const buildTechArticle = (page: DocPageInput) => {
-  const url = absoluteUrl(page.url, siteConfig.url);
+export const buildTechArticle = (page: DocGraphInput) => {
+  const url = absoluteUrl(page.path, siteConfig.url);
 
   return {
     "@id": `${url}#article`,
@@ -184,7 +184,7 @@ export const buildTechArticle = (page: DocPageInput) => {
   } satisfies TechArticle;
 };
 
-export const buildDocPageGraph = (page: DocPageInput) =>
+export const buildDocGraph = (page: DocGraphInput) =>
   ({
     "@context": "https://schema.org",
     "@graph": [ORGANIZATION, buildTechArticle(page), buildDocBreadcrumbs(page)],

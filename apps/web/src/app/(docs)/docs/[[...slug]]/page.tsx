@@ -3,7 +3,7 @@ import { createRelativeLink } from "fumadocs-ui/mdx";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/page";
 
 import { JsonLd } from "@/lib/agent/json-ld";
-import { buildDocPageGraph } from "@/lib/agent/structured-data";
+import { buildDocGraph } from "@/lib/agent/structured-data";
 import { docPageCard, pageMetadata } from "@/lib/page-metadata";
 import { siteConfig } from "@/lib/site-config";
 import { source } from "@/lib/source";
@@ -25,12 +25,12 @@ const Page = async (props: PageProps<"/docs/[[...slug]]">) => {
   return (
     <DocsPage toc={page.data.toc} full={page.data.full}>
       <JsonLd
-        node={buildDocPageGraph({
+        node={buildDocGraph({
           description: page.data.description,
           image: docPageCard(page).url,
           lastModified: page.data.modified,
           title: page.data.title,
-          url: page.url,
+          path: page.url,
         })}
       />
       <DocsTitle>{page.data.title}</DocsTitle>
