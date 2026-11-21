@@ -21,7 +21,7 @@ const refused = (code: string, message?: string) =>
     type: "answered",
   }) satisfies SignInEvent;
 
-const answered = (data: Record<string, boolean | string>) =>
+const answered = (data: Record<string, boolean | string | null>) =>
   ({
     answer: { data, error: null },
     type: "answered",
@@ -100,6 +100,16 @@ describe("nextAttempt", () => {
       nextAttempt(byGithub, answered({ redirect: true, url: "https://github.com/login" })),
       { by: "auth-client", kind: "redirecting", via: "github" },
     );
+  });
+
+  test("an address waiting for its verification asks to open the link sent to it", () => {
+    const verifyEmail: SignInAttempt = { email: "ada@example.com", kind: "verifyEmail" };
+    assert.deepEqual(nextAttempt(byEmail, answered({ token: null })), verifyEmail);
+    assert.deepEqual(
+      nextAttempt(byEmail, refused("EMAIL_NOT_VERIFIED", "Email not verified")),
+      verifyEmail,
+    );
+    assert.deepEqual(nextAttempt(verifyEmail, startEmail), byEmail);
   });
 
   test("GitHub answering without handing off fails", () => {
