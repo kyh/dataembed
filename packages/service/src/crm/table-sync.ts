@@ -379,27 +379,22 @@ const syncObjectRow = async (
   table: ImportTable | undefined,
 ) => {
   if (!table) {
-    const vanished = object.drift !== "missing";
-
-    if (vanished) {
+    if (object.drift !== "missing") {
       await tx.update(crmObject).set({ drift: "missing" }).where(eq(crmObject.id, object.id));
     }
 
-    return { changed: vanished, object };
+    return object;
   }
 
   const facts = tableFactsOf(table);
-  const refacted = !matchesTable(object, facts);
 
-  if (refacted) {
+  if (!matchesTable(object, facts)) {
     await tx.update(crmObject).set(facts).where(eq(crmObject.id, object.id));
   }
 
-  if (object.primaryKey === null && table.primaryKey !== null) {
-    return { changed: true, object: await designateKey(tx, object, table.primaryKey) };
-  }
-
-  return { changed: refacted, object };
+  return object.primaryKey === null && table.primaryKey !== null
+    ? await designateKey(tx, object, table.primaryKey)
+    : object;
 };
 
 const syncFields = async (
@@ -411,7 +406,6 @@ const syncFields = async (
 ) => {
   const columns = new Map((table?.columns ?? []).map((column) => [column.name, column]));
   let missing = 0;
-  let rewritten = 0;
 
   for (const row of attributes) {
     const column = columns.get(row.columnName);
@@ -432,7 +426,6 @@ const syncFields = async (
       (change.type !== row.type || !isDeepStrictEqual(change.config, row.config));
 
     if (retyped || !matchesColumn(row, column)) {
-      rewritten += 1;
       await tx
         .update(attribute)
         .set({
@@ -449,7 +442,7 @@ const syncFields = async (
   }
 
   if (!table) {
-    return { added: 0, missing, rewritten };
+    return { added: 0, missing };
   }
 
   const known = new Set(attributes.map((row) => row.columnName));
@@ -466,13 +459,13 @@ const syncFields = async (
     byTable,
   );
 
-  return { added: added.length, missing, rewritten };
+  return { added: added.length, missing };
 };
 
 const NOTHING_FOUND: DataSourceSync = { added: 0, missing: 0, tables: 0 };
 
 const syncDataSource = async (
-  { source, startedAt }: SyncAttempt,
+  source: DataSourceRow,
   applies: (tx: DbTransaction) => Promise<boolean>,
 ) => {
   const snapshot = await tableSnapshot(source);
@@ -490,16 +483,13 @@ const syncDataSource = async (
 
     const existing = await lockObjectsOfSource(tx, source.organizationId, source.id);
     const synced: ObjectRow[] = [];
-    let changed = false;
 
     for (const object of existing) {
-      if (isRead(object)) {
-        const row = await syncObjectRow(tx, object, tables.get(objectTableKey(object)));
-        synced.push(row.object);
-        changed ||= row.changed;
-      } else {
-        synced.push(object);
-      }
+      synced.push(
+        isRead(object)
+          ? await syncObjectRow(tx, object, tables.get(objectTableKey(object)))
+          : object,
+      );
     }
 
     const byTable = new Map(synced.map((object) => [objectTableKey(object), object]));
@@ -535,7 +525,6 @@ const syncDataSource = async (
 
       added += result.added;
       missing += result.missing;
-      changed ||= result.rewritten > 0;
     }
 
     for (const { object, table } of created) {
@@ -544,15 +533,6 @@ const syncDataSource = async (
 
     if (existing.length === 0 && created.length > 0) {
       await prepareFirstObjects(tx, source);
-    }
-
-    if (changed || added > 0 || missing > 0 || created.length > 0) {
-      await tx
-        .update(dataSource)
-        .set({ schemaChangedAt: startedAt })
-        .where(
-          and(eq(dataSource.organizationId, source.organizationId), eq(dataSource.id, source.id)),
-        );
     }
 
     return { added, missing, tables: created.length };
@@ -586,7 +566,7 @@ const assertSameSource = async (tx: DbTransaction, source: DataSourceRow) => {
  */
 export const syncUnderClaim = async ({ source, startedAt }: SyncAttempt) => {
   try {
-    return await syncDataSource({ source, startedAt }, async (tx) => {
+    return await syncDataSource(source, async (tx) => {
       const recorded = await recordHealth(source, { kind: "synced", startedAt }, tx);
 
       if (!recorded) {

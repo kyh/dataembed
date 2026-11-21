@@ -47,13 +47,11 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       id: dataSource.id,
       introspectedAt: dataSource.introspectedAt,
       organizationId: dataSource.organizationId,
-      schemaChangedAt: dataSource.schemaChangedAt,
       syncClaimedAt: dataSource.syncClaimedAt,
       syncFailedAt: dataSource.syncFailedAt,
     })
     .from(dataSource)
-    .where(eq(dataSource.organizationId, workspace.organizationId))
-    .orderBy(asc(dataSource.id));
+    .where(eq(dataSource.organizationId, workspace.organizationId));
 
   const underWay = await Promise.all(sources.map((source) => syncSoon(source, "listed")));
   const syncing = underWay.some(Boolean);
@@ -91,9 +89,6 @@ export const listObjects = async (workspace: WorkspaceContext) => {
 
       return [listed];
     }),
-    schemaVersion: sources
-      .map((source) => `${source.id}@${source.schemaChangedAt?.toISOString() ?? ""}`)
-      .join(","),
     syncing,
   };
 };

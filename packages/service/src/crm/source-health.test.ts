@@ -40,7 +40,6 @@ const rowOf = (overrides: Partial<DataSourceRow> = {}) =>
     nameKey: "warehouse",
     organizationId: "00000000-0000-4000-8000-0000000000a1",
     sampleBuiltAt: null,
-    schemaChangedAt: null,
     schemas: ["public"],
     secretVersion: 1,
     secrets: null,

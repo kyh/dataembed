@@ -98,8 +98,6 @@ export const dataSource = pgTable.withRLS(
       .array()
       .default(sql`'{public}'::text[]`)
       .notNull(),
-    /** When the last sync that changed its objects or fields started; null until one has. */
-    schemaChangedAt: timestamp("schema_changed_at", { withTimezone: true }),
     /** Bumped on every connection change and part of the pool cache key, so no edit reuses a pool. */
     secretVersion: integer("secret_version").default(1).notNull(),
     /** Its credentials, sealed by `crypto/secret-box.ts` and bound to the row (`dataSourceSecretAad`). */

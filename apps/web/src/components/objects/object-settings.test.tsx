@@ -43,11 +43,7 @@ const SAVED: CrmObject = { ...DEALS, description: "Every open opportunity" };
 
 const readsOf = (object: CrmObject) => ({
   get: { attributes: ATTRIBUTES, object, views: [] },
-  list: {
-    objects: [{ ...object, visibleFieldCount: ATTRIBUTES.length }],
-    schemaVersion: "",
-    syncing: false,
-  },
+  list: { objects: [{ ...object, visibleFieldCount: ATTRIBUTES.length }], syncing: false },
 });
 
 const stubServer = (t: TestContext, reads: "answered" | "failed", saves: unknown[] = []) => {
