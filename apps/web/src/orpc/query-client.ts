@@ -202,12 +202,16 @@ const createMutationCache = () => {
         return;
       }
 
-      await invalidateReads(
+      const refetched = invalidateReads(
         client,
         invalidationsOf(path),
         left.failed ? undefined : mutation.meta?.updated,
         new Set(left.unread),
       );
+
+      if (error === null) {
+        await refetched;
+      }
     },
   });
 };

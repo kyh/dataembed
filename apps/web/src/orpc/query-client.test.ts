@@ -226,6 +226,33 @@ describe("a mutation's invalidations", () => {
     assert.deepEqual([members.fetches(), summary.fetches(), keys.fetches()], [1, 1, 0]);
   });
 
+  test("a failed write settles without waiting for those reads, so its pending value goes at once", async () => {
+    const queryClient = createQueryClient();
+
+    const schema = await showRead(
+      queryClient,
+      orpc.objects.get.queryKey({ input: { object: "deals", workspace } }),
+      true,
+    );
+
+    const refused = assert.rejects(
+      run(
+        queryClient,
+        orpc.attributes.reorder.mutationOptions({
+          mutationFn: () => Promise.reject(new ORPCError("FORBIDDEN")),
+        }),
+        { attributes: ["a1"], object: "deals", workspace },
+      ),
+    );
+
+    await settle();
+    assert.equal(queryClient.isMutating(), 0, "settled while its read is still out");
+
+    await schema.release();
+    await refused;
+    assert.equal(schema.fetches(), 1, "and that read still lands");
+  });
+
   test("leaving the workspace reads nothing of it again, unless it was refused", async () => {
     const queryClient = createQueryClient();
 

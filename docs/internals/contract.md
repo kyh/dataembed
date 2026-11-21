@@ -63,10 +63,12 @@ it may change, as a namespace that has reads (`"records"`) or a read procedure (
 `access.test.ts` holds it to one), and `leavesWorkspace` marks a write that takes the person out
 of the workspace. A write without `invalidates` doesn't compile. The query client's MutationCache
 (`query-client.ts`) applies them once, for every mutation, by the mutation key oRPC sets, when it
-settles, failed or not (a refusal means the caller's reads are out of date), and returns the
-refetches' promise: the mutation's own `onSuccess` runs first, and the mutation stays pending
-until its reads land (a confirm dialog awaiting it stays up meanwhile; a delete that leaves the
-page closes it in its `onSuccess`, through the handle `alertDialog.open` returns). The host's
+settles, failed or not (a refusal means the caller's reads are out of date). For a write that
+succeeded it returns the refetches' promise: the mutation's own `onSuccess` runs first, and the
+mutation stays pending until its reads land, so its pending value never gives way to the old one
+(a confirm dialog awaiting it stays up meanwhile; a delete that leaves the page closes it in its
+`onSuccess`, through the handle `alertDialog.open` returns). A refused write settles at once, so
+its pending value goes while its reads land. The host's
 `applyAgentCalls` (`orpc/agent-calls.ts`, by procedure path) applies the same declarations to an
 agent's writes: the copilot calls it when a dataembed tool call finishes
 (`plugins/copilot/src/copilot-writes.ts`). A failure is an error toast unless the mutation shows
