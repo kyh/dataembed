@@ -1,7 +1,7 @@
 import type { AgentSessionEnding, AgentSessionStatus } from "@repo/contract/agent/agent-schema";
 import { and, eq, inArray, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession } from "@repo/db/drizzle-schema";
+import { agentSession, aiSpend } from "@repo/db/drizzle-schema";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { Fact, Progress, TurnSettled } from "eve/events";
 
@@ -433,15 +433,40 @@ export const recordEveSessionCost = async (
 ) => {
   const counted = sql`greatest(${agentSession.eveSessionCostCents}, ${costCents}::int)`;
 
-  const [row] = await db
-    .update(agentSession)
-    .set({
-      copyCostCents: sql`CASE WHEN ${costCents}::int > ${agentSession.eveSessionCostCents} THEN '{}'::jsonb ELSE ${agentSession.copyCostCents} END`,
-      costCents: sql`${agentSession.costCents} - ${agentSession.eveSessionCostCents} + ${counted}`,
-      eveSessionCostCents: counted,
-    })
-    .where(onEveSession(agentSessionId, eveSessionNumber))
-    .returning(spentColumns);
+  const row = await db.transaction(async (tx) => {
+    const [before] = await tx
+      .select({
+        eveSessionCostCents: agentSession.eveSessionCostCents,
+        kind: agentSession.kind,
+        organizationId: agentSession.organizationId,
+      })
+      .from(agentSession)
+      .where(onEveSession(agentSessionId, eveSessionNumber))
+      .for("update");
+
+    const [updated] = await tx
+      .update(agentSession)
+      .set({
+        copyCostCents: sql`CASE WHEN ${costCents}::int > ${agentSession.eveSessionCostCents} THEN '{}'::jsonb ELSE ${agentSession.copyCostCents} END`,
+        costCents: sql`${agentSession.costCents} - ${agentSession.eveSessionCostCents} + ${counted}`,
+        eveSessionCostCents: counted,
+      })
+      .where(onEveSession(agentSessionId, eveSessionNumber))
+      .returning(spentColumns);
+
+    const spent = before === undefined ? 0 : costCents - before.eveSessionCostCents;
+
+    if (before !== undefined && spent > 0) {
+      await tx.insert(aiSpend).values({
+        agentSessionId,
+        cents: spent,
+        kind: before.kind,
+        organizationId: before.organizationId,
+      });
+    }
+
+    return updated;
+  });
 
   return atBudget(row);
 };

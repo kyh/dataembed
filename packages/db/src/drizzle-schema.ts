@@ -350,6 +350,27 @@ export const automation = pgTable.withRLS(
   ],
 );
 
+/**
+ * AI spend as it is recorded, one row per increase of an agent session's cost: what usage and
+ * billing count, by when it was spent. Kept when its session is purged, so `agent_session_id`
+ * names no row then.
+ */
+export const aiSpend = pgTable.withRLS(
+  "ai_spend",
+  {
+    agentSessionId: uuid("agent_session_id").notNull(),
+    cents: integer("cents").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    kind: agentSessionKindEnum("kind").notNull(),
+    organizationId: organizationId(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("ai_spend_org_recorded_idx").on(table.organizationId, table.recordedAt),
+    check("ai_spend_cents_check", sql`${table.cents} > 0`),
+  ],
+);
+
 /** An MCP server the workspace's agents may use; its headers sealed (`mcpServerSecretAad`). */
 export const mcpServer = pgTable.withRLS(
   "mcp_server",

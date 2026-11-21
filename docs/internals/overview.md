@@ -64,8 +64,10 @@ fails when a second push would change anything.
 - `object`, `attribute`: a table and its columns, with keys, capabilities, `drift`, `is_hidden`,
   a field `type` and `config`.
 - `view` (a name and a place) and `layer` (everything layered).
-- `automation` (a trigger, a prompt, the person and scope it runs as, its queue) and
-  `mcp_server` (a workspace's MCP server, its headers sealed).
+- `automation` (a trigger, a prompt, the person and scope it runs as, its queue),
+  `mcp_server` (a workspace's MCP server, its headers sealed) and `ai_spend` (each increase of an
+  agent session's model spend as it is recorded, kept after its session is purged: what
+  `ai.usage` and billing count).
 - `activity`; `agent_session`, `thread_event` (a thread's history), `pending_approval` and
   `approval_allowance`; `plugin_installation` (on or off, and settings); `ai_settings` (the
   workspace's model, null for the deployment's default); `api_key_issuer` (a key's scope, creator

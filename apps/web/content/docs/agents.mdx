@@ -27,7 +27,7 @@ Long work runs unattended as a **job** with its own budget: **Fill with AI** fil
 
 An **automation** wakes the agent on its own and gives it a prompt:
 
-- **When records change**: records of an object are created, updated or deleted. For updates you can name fields, and only a change to one of them wakes it.
+- **When records change**: records of an object are created (by hand, by an agent or by an import), updated or deleted. For updates you can name fields, and only a change to one of them wakes it.
 - **On a schedule**: every hour, day or week.
 - **When a webhook is called**: another service (a form, Zapier, GitHub, a script) posts to its address with its secret as `Authorization: Bearer <secret>` (or, for a sender that can't set a header, `?secret=`, which servers may log). Bodies over 64 KB are refused. The secret is shown once; the body reaches the run as data.
 
@@ -43,7 +43,7 @@ Make one in **Settings → AI & agents → Automations**, or ask the copilot or 
 
 ### AI use
 
-**Settings → AI & agents** shows this month's AI spend, by threads, fills, imports and automation runs (`ai_usage`). It counts model spend; search and the sandbox aren't counted.
+**Settings → AI & agents** shows the AI spend of this calendar month, counted when it was spent, by threads, fills, imports and automation runs (`ai_usage`). It counts model spend; search and the sandbox aren't counted.
 
 ## Approvals
 
