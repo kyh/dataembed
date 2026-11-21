@@ -149,6 +149,18 @@ const checkServer = async (url: string, headers: Record<string, string>) => {
   }
 };
 
+const checkStored = async (row: McpServerRow) => {
+  let headers: Record<string, string>;
+
+  try {
+    headers = await serverHeaders(row);
+  } catch {
+    return { message: "Its headers can't be opened: enter them again.", ok: false as const };
+  }
+
+  return checkServer(row.url, headers);
+};
+
 export const listMcpServers = async (workspace: WorkspaceContext) => {
   const rows = await db
     .select()
@@ -163,11 +175,7 @@ export const checkMcpServer = async (workspace: WorkspaceContext, ref: string) =
   assertAdmin(workspace, MANAGE);
   const row = await requireServer(workspace, ref);
 
-  try {
-    return await checkServer(row.url, await serverHeaders(row));
-  } catch {
-    return { message: "Its headers can't be opened: enter them again.", ok: false as const };
-  }
+  return checkStored(row);
 };
 
 const sealedHeaders = (row: McpServerRow, headers: Record<string, string>) =>
@@ -277,7 +285,7 @@ export const updateMcpServer = async (workspace: WorkspaceContext, input: Update
 
   const [server, check] = await Promise.all([
     presentOne(updated),
-    checkServer(updated.url, input.headers ?? (await serverHeaders(updated))),
+    input.headers === undefined ? checkStored(updated) : checkServer(updated.url, input.headers),
   ]);
 
   return { check, server };

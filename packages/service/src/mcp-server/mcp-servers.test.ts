@@ -3,9 +3,9 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { inArray } from "@repo/db";
+import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession } from "@repo/db/drizzle-schema";
+import { agentSession, mcpServer } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
 
 import { connectionHeaders, sessionConnections } from "../agent/eve-agent";
@@ -138,6 +138,25 @@ describe("workspace MCP servers", { skip: dbSuiteSkip }, () => {
     await updateMcpServer(fixture.workspace, { enabled: false, server: "slack" });
     assert.deepEqual(await namesFor(thread), ["notes"]);
     assert.deepEqual(await namesFor(await sessionOf("automation", named.id)), []);
+  });
+
+  test("a server whose headers no longer open still turns off, and says why it can't connect", async () => {
+    await db
+      .update(mcpServer)
+      .set({ secrets: "$ba$1$not-a-sealed-secret" })
+      .where(eq(mcpServer.name, "notes"));
+
+    const { check, server } = await updateMcpServer(fixture.workspace, {
+      enabled: false,
+      server: "notes",
+    });
+
+    assert.equal(server.enabled, false);
+    assert.deepEqual(check, {
+      message: "Its headers can't be opened: enter them again.",
+      ok: false,
+    });
+    await updateMcpServer(fixture.workspace, { enabled: true, server: "notes" });
   });
 
   test("a removed server is gone from every session", async () => {
