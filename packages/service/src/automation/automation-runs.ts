@@ -139,8 +139,14 @@ const queueAndDrain = async (
     return;
   }
 
-  if (runtime !== null) {
+  if (runtime === null) {
+    return;
+  }
+
+  try {
     await drainAutomation(runtime, automationId);
+  } catch (error) {
+    console.error(`[automation] ${automationId}'s run didn't start; its changes wait`, error);
   }
 };
 

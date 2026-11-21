@@ -326,13 +326,13 @@ describe("automations", { skip: dbSuiteSkip }, () => {
     assert.match(fake.session(runs[0].eveSessionId).sent[0]?.text ?? "", /scheduled run, due/u);
   });
 
-  test("a run that fails to start puts its changes back for the next drain", async () => {
+  test("a run that fails to start puts its changes back for the next drain, and the caller isn't told it failed", async () => {
     const { automation: made } = await watchingIndustry();
     fake.failNext("unavailable");
 
-    await assert.rejects(
-      queueRecordChanges(runtime, fixture.organizationId, companies, [updated(industryId, "1")]),
-    );
+    await queueRecordChanges(runtime, fixture.organizationId, companies, [
+      updated(industryId, "1"),
+    ]);
 
     assert.equal(await queuedOf(fixture.workspace, made.id), 1);
     await sweepAutomations(runtime, new Date(), fixture.organizationId);
