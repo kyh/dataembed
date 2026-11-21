@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -44,4 +45,19 @@ export const waiterOn = async (pid: number) => {
   assert.ok(waiter, "it waits until the row is let go");
 
   return waiter.pid;
+};
+
+/** Fails as soon as anything waits on `pid`, so work that would wait forever fails instead. */
+export const noWaiterOn = async <T>(pid: number, work: Promise<T>) => {
+  const settled = Promise.allSettled([work]).then(() => "settled" as const);
+
+  const watch = async () => {
+    while ((await Promise.race([settled, sleep(20, "running" as const)])) === "running") {
+      assert.deepEqual(await waitersOn(pid), [], "nothing waits for the row");
+    }
+  };
+
+  const [value] = await Promise.all([work, watch()]);
+
+  return value;
 };

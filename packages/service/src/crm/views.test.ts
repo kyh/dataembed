@@ -15,7 +15,7 @@ import { setPluginEnabled } from "../plugins/runtime";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode, listChanged } from "../testing/errors";
 import { attributeId } from "../testing/records";
-import { backendOf, holdObject, waiterOn } from "../testing/row-locks";
+import { backendOf, holdObject, noWaiterOn, waiterOn } from "../testing/row-locks";
 import { timed } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
@@ -743,11 +743,14 @@ describe("views", { skip: dbSuiteSkip }, () => {
         .from(organization)
         .where(eq(organization.id, fixture.organizationId))
         .for("no key update");
-      await updateView(fixture.workspace, {
-        config: { rowHeight: "tall" },
-        object: "deals",
-        view: view.id,
-      });
+      await noWaiterOn(
+        await backendOf(tx),
+        updateView(fixture.workspace, {
+          config: { rowHeight: "tall" },
+          object: "deals",
+          view: view.id,
+        }),
+      );
     });
     await deleteView(fixture.workspace, { object: "deals", view: view.id });
   });
