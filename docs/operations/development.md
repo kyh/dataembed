@@ -101,10 +101,9 @@ tools, a rename held as an approval, the owner's approve, the rename stored.
 | AI (eve, AI Gateway)                  | runs inside `pnpm dev:web` | On the mock model only; for real, the owner's smoke run |
 | Mac app (Tauri, `apps/desktop`)       | `pnpm dev:desktop`         | No — a native window; its Rust is unit-tested           |
 
-`pnpm dev:desktop` starts the web app and opens the window on `devUrl`, `http://localhost:3000`,
-signed in apart from any browser. It waits for that port: the web app must serve on 3000. Updates
-are off under it. Publishing a release is the owner's
-([desktop-release.md](./desktop-release.md)).
+`pnpm dev:desktop` starts the web app and opens the window on it, at `http://localhost:$PORT`
+(3000 when unset), signed in apart from any browser. It waits for that port. Updates are off under
+it. Publishing a release is the owner's ([desktop-release.md](./desktop-release.md)).
 
 ## Commands
 
