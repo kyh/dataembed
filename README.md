@@ -33,8 +33,8 @@ runs locally for now.
   records, CSV/JSON export, CSV import with mapping and a dry run.
 - **Query it:** a read-only SQL console, typed aggregates (count, sum, group by), and charts and
   metrics built on them.
-- **Change the schema** with typed operations (add a column, create a table): an SQL preview, then
-  approval.
+- **Change the schema** with typed operations (add a column, create a table): an SQL preview
+  first; one an agent or API key asks for waits for an owner's or admin's approval.
 - **An activity log** of writes made through dataembed (who, what, before and after), for data and
   the config people shape (views, layouts, plugins, fields and objects). It powers the activity feed
   and one-click undo. It's best effort, not exactly-once.
