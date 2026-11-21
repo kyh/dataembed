@@ -11,10 +11,6 @@
     "typecheck": {
       "cache": false,
       "outputs": []
-    },
-    "dev": {
-      "cache": false,
-      "persistent": true
     }
   }
 }
