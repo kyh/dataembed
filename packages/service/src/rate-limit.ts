@@ -23,6 +23,13 @@ export const RATE_LIMITS = {
     message: "Too many requests from this agent session. Wait a minute and try again.",
     windowMs: MINUTE_MS,
   },
+  /** Per automation: each call can start a run, which the workspace pays for. */
+  automationHook: {
+    id: "automations.hook",
+    max: 60,
+    message: "Too many calls to this webhook in the last minute. Wait a minute and try again.",
+    windowMs: MINUTE_MS,
+  },
   /** Each is a long-lived credential. */
   apiKeyCreate: {
     id: "api-keys.create",

@@ -11,6 +11,7 @@
     "./ai/*": "./src/ai/*.ts",
     "./api-keys/*": "./src/api-keys/*.ts",
     "./auth/*": "./src/auth/*.ts",
+    "./automation/*": "./src/automation/*.ts",
     "./cron": "./src/cron.ts",
     "./error-status": "./src/error-status.ts",
     "./mcp/*": "./src/mcp/*.ts",
@@ -31,6 +32,7 @@
     "@better-auth/cimd": "catalog:",
     "@better-auth/drizzle-adapter": "catalog:",
     "@better-auth/oauth-provider": "catalog:",
+    "@modelcontextprotocol/client": "catalog:",
     "@modelcontextprotocol/server": "catalog:",
     "@orpc/server": "catalog:",
     "@repo/bundled-plugins": "workspace:^",
@@ -52,7 +54,6 @@
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
-    "@modelcontextprotocol/client": "catalog:",
     "@types/node": "catalog:",
     "dotenv-cli": "catalog:",
     "tsx": "catalog:",

@@ -46,6 +46,8 @@ const ACCESS_GRANTS = new Set(["waitlist.approve"]);
 
 const APPROVALS = new Set(["approvals.approve"]);
 
+const STARTS_SPENDING = new Set(["automations.create", "automations.update", "automations.resume"]);
+
 const WRITE_ACCESS_CHANGES = [
   "objects.setKey",
   "dataSources.sync",
@@ -77,6 +79,7 @@ const irreversibleByRule = ({ access, path, takesSecret }: Declared) => {
       SCHEMA_CHANGES.has(path) ||
       ACCESS_GRANTS.has(path) ||
       APPROVALS.has(path) ||
+      STARTS_SPENDING.has(path) ||
       takesSecret)
   );
 };
@@ -150,10 +153,16 @@ describe("access", () => {
     ]);
   });
 
-  test("irreversible marks deletes, schema changes, credentials, team, workspace and letting in", () => {
+  test("irreversible marks deletes, schema changes, credentials, team, workspace, letting in and what starts AI spending on its own", () => {
     const paths = new Set(declared.map(({ path }) => path));
 
-    for (const path of [...UNDONE_DELETES, ...SCHEMA_CHANGES, ...ACCESS_GRANTS, ...APPROVALS]) {
+    for (const path of [
+      ...UNDONE_DELETES,
+      ...SCHEMA_CHANGES,
+      ...ACCESS_GRANTS,
+      ...APPROVALS,
+      ...STARTS_SPENDING,
+    ]) {
       assert.ok(paths.has(path), `${path} is gone: update the rule`);
     }
 

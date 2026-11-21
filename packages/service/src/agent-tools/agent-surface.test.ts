@@ -181,12 +181,16 @@ describe("the agent surface", () => {
       "agent.sendMessage",
       "agent.start",
       "agent.threadEvents",
+      "mcpServers.check",
+      "mcpServers.create",
+      "mcpServers.delete",
+      "mcpServers.update",
     ]) {
       assert.ok(excluded.has(path), path);
     }
 
-    assert.equal(excluded.size, 20);
-    assert.equal(AGENT_TOOLS.length, 77);
+    assert.equal(excluded.size, 24);
+    assert.equal(AGENT_TOOLS.length, 86);
 
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
@@ -355,7 +359,7 @@ describe("the agent surface", () => {
     const everything = agentToolsFor(caller("owner", "admin"));
     assert.ok(tokensOf(everything) <= 27_500, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
-    assert.equal(defaults.length, 46);
+    assert.equal(defaults.length, 55);
     assert.ok(tokensOf(defaults) <= 16_000, `default key: ${tokensOf(defaults)} tokens`);
 
     for (const tool of everything) {
@@ -390,7 +394,7 @@ describe("the agent surface", () => {
     assert.ok(owner.has("workspace_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 46);
+    assert.equal(member.size, 55);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     assert.deepEqual(member, toolNames("member", "write"));
     const read = toolNames("owner", "read");

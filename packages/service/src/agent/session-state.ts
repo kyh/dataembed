@@ -147,6 +147,19 @@ const scheduleRelease = (runtime: AgentRuntime | null, row: AgentSessionRow) => 
   );
 };
 
+const scheduleNextRun = (runtime: AgentRuntime | null, row: AgentSessionRow) => {
+  const { automationId } = row;
+
+  if (runtime === null || automationId === null) {
+    return;
+  }
+
+  runtime.background(async () => {
+    const { drainAutomation } = await import("../automation/automation-runs");
+    await drainAutomation(runtime, automationId);
+  }, `start the next run of automation ${automationId}`);
+};
+
 const finish = async (
   runtime: AgentRuntime | null,
   row: AgentSessionRow,
@@ -162,6 +175,7 @@ const finish = async (
 
   if (finished.written) {
     scheduleRelease(runtime, finished.row);
+    scheduleNextRun(runtime, finished.row);
   }
 
   return finished.row;

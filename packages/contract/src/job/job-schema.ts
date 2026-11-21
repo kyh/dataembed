@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { objectRefSchema } from "../crm/ref-schema";
 
-const JOB_KINDS = ["fill", "import"] as const;
+const JOB_KINDS = ["fill", "import", "automation"] as const;
 export const jobKindSchema = z.enum(JOB_KINDS);
 
 export type JobKind = z.infer<typeof jobKindSchema>;

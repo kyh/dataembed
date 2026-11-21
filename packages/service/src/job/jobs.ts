@@ -122,6 +122,16 @@ const factsOf = async (rows: readonly AgentSessionRow[]) => {
     }) satisfies JobFacts;
 };
 
+/** In their order, each with its progress and who started it. */
+export const presentJobRows = async (
+  workspace: WorkspaceContext,
+  rows: readonly AgentSessionRow[],
+) => {
+  const facts = await factsOf(rows);
+
+  return rows.map((row) => toJob(workspace, row, facts(row)));
+};
+
 const presentJob = async (workspace: WorkspaceContext, row: AgentSessionRow) =>
   toJob(workspace, row, (await factsOf([row]))(row));
 

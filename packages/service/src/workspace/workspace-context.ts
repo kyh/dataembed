@@ -43,6 +43,7 @@ export interface PluginWorkspace {
 export type ActingContext = WorkspaceContext | PluginWorkspace;
 
 export const AGENT_ACTOR_NAMES: Record<AgentSessionKind, string> = {
+  automation: "Automation",
   fill: "AI fill",
   import: "Web search",
   thread: "Copilot",

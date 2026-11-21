@@ -10,6 +10,7 @@ import type { AgentRuntime } from "./runtime";
 import { deploymentAgentRuntime } from "./runtime";
 import { reconcileJob, releaseJobSession } from "./session-state";
 import { pruneThreadEvents } from "./thread-archive";
+import { sweepAutomations } from "../automation/automation-runs";
 
 const PURGE_BATCH = 10;
 const RELEASE_BATCH = 25;
@@ -22,6 +23,7 @@ export const STRANDED_START_MS = 10 * 60_000;
 export const JOB_SILENT_MS = 30 * 60_000;
 
 interface AgentCronSummary {
+  automationRuns: number;
   failed: number;
   pruned: number;
   prunedApprovals: number;
@@ -144,10 +146,11 @@ export const runAgentCron = async (
   const sweep = { now, organizationId };
   const retiring = retireStrandedStarts(sweep);
 
-  const [retired, prunedApprovals, pruned, swept] = await Promise.all([
+  const [retired, prunedApprovals, pruned, automationRuns, swept] = await Promise.all([
     retiring,
     pruneApprovals(now),
     pruneThreadEvents(now),
+    retiring.then(() => sweepAutomations(runtime, now, organizationId)),
     runtime === null
       ? null
       : Promise.all([
@@ -159,6 +162,7 @@ export const runAgentCron = async (
 
   if (swept === null) {
     return {
+      automationRuns,
       failed: 0,
       pruned,
       prunedApprovals,
@@ -172,6 +176,7 @@ export const runAgentCron = async (
   const [purged, released, reconciled] = swept;
 
   return {
+    automationRuns,
     failed: purged.failed + released.failed + reconciled.failed,
     pruned,
     prunedApprovals,

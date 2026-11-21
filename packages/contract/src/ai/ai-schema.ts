@@ -87,3 +87,19 @@ export const setAgentModelInput = z.object({
     .nullable()
     .describe("An id ai_models lists; null: the default"),
 });
+
+export const AI_USAGE_KINDS = ["thread", "fill", "import", "automation"] as const;
+
+export const aiUsageSchema = z.object({
+  byKind: z.array(
+    z.object({
+      costCents: z.number().int().nonnegative(),
+      kind: z.enum(AI_USAGE_KINDS),
+      sessions: z.number().int().nonnegative(),
+    }),
+  ),
+  from: z.string(),
+  totalCents: z.number().int().nonnegative(),
+});
+
+export type AiUsage = z.infer<typeof aiUsageSchema>;

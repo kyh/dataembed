@@ -1,0 +1,318 @@
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+
+import type {
+  McpServer,
+  createMcpServerInput,
+  updateMcpServerInput,
+} from "@repo/contract/mcp-server/mcp-server-schema";
+import { MAX_MCP_SERVERS } from "@repo/contract/mcp-server/mcp-server-schema";
+import { isUuid } from "@repo/contract/crm/ref-schema";
+import { and, asc, count, eq, inArray, isNull } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { mcpServer } from "@repo/db/drizzle-schema";
+import { user } from "@repo/db/drizzle-schema-auth";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import pTimeout from "p-timeout";
+import { z } from "zod";
+
+import { openSecret, sealSecret } from "../crypto/secret-box";
+import { badRequest, nameTaken, notFound } from "../crm/errors";
+import { isBlockedAddress } from "../postgres/ip-address";
+import { assertAdmin } from "../workspace/procedure-access";
+import type { WorkspaceContext } from "../workspace/workspace-context";
+
+type McpServerRow = typeof mcpServer.$inferSelect;
+
+type CreateInput = z.infer<typeof createMcpServerInput>;
+
+type UpdateInput = z.infer<typeof updateMcpServerInput>;
+
+const CHECK_TIMEOUT_MS = 10_000;
+const MANAGE = "manage the workspace's MCP servers";
+
+const headersSchema = z.record(z.string(), z.string());
+
+export const mcpServerSecretAad = (row: Pick<McpServerRow, "id" | "organizationId">) =>
+  `mcp_server:${row.organizationId}:${row.id}`;
+
+const isProduction = () => process.env.NODE_ENV === "production";
+
+const assertReachableUrl = async (url: string) => {
+  const parsed = new URL(url);
+
+  if (!isProduction()) {
+    return;
+  }
+
+  if (parsed.protocol !== "https:") {
+    throw badRequest("An MCP server's address must start with https://.");
+  }
+
+  const host = parsed.hostname.replaceAll(/^\[|\]$/gu, "");
+  let addresses = [host];
+
+  if (isIP(host) === 0) {
+    try {
+      const found = await lookup(host, { all: true });
+      addresses = found.map((entry) => entry.address);
+    } catch {
+      throw badRequest(`Couldn't resolve ${host}.`);
+    }
+  }
+
+  if (addresses.length === 0 || addresses.some(isBlockedAddress)) {
+    throw badRequest("That address is on a private network: an MCP server must be public.");
+  }
+};
+
+const toDto = (row: McpServerRow, createdBy: string | null) =>
+  ({
+    allowedTools: row.allowedTools,
+    createdAt: row.createdAt.toISOString(),
+    createdBy,
+    description: row.description,
+    enabled: row.disabledAt === null,
+    headerNames: row.headerNames,
+    id: row.id,
+    name: row.name,
+    url: row.url,
+  }) satisfies McpServer;
+
+const present = async (rows: readonly McpServerRow[]) => {
+  const ids = [...new Set(rows.flatMap((row) => (row.createdBy === null ? [] : [row.createdBy])))];
+
+  const names =
+    ids.length === 0
+      ? []
+      : await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, ids));
+
+  const nameOf = new Map(names.map((row) => [row.id, row.name]));
+
+  return rows.map((row) =>
+    toDto(row, row.createdBy === null ? null : (nameOf.get(row.createdBy) ?? null)),
+  );
+};
+
+const presentOne = async (row: McpServerRow) => {
+  const [dto] = await present([row]);
+
+  if (dto === undefined) {
+    throw new Error("An MCP server presented nothing.");
+  }
+
+  return dto;
+};
+
+const findServer = (organizationId: string, ref: string) =>
+  db.query.mcpServer.findFirst({
+    where: isUuid(ref) ? { id: ref, organizationId } : { name: ref, organizationId },
+  });
+
+const requireServer = async (workspace: WorkspaceContext, ref: string) => {
+  const row = await findServer(workspace.organizationId, ref.trim());
+
+  if (!row) {
+    throw notFound(`No MCP server "${ref}" in this workspace.`);
+  }
+
+  return row;
+};
+
+/** Its headers opened; a secret that no longer opens is no headers, and its calls are refused upstream. */
+export const serverHeaders = async (row: McpServerRow) => {
+  if (row.secrets === null) {
+    return {};
+  }
+
+  try {
+    return headersSchema.parse(JSON.parse(await openSecret(row.secrets, mcpServerSecretAad(row))));
+  } catch (error) {
+    console.error(`[mcp-server] couldn't open the headers of ${row.id}`, error);
+
+    return {};
+  }
+};
+
+const checkServer = async (url: string, headers: Record<string, string>) => {
+  const client = new Client({ name: "dataembed", version: "1.0.0" });
+
+  const transport = new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers },
+  });
+
+  try {
+    await pTimeout(client.connect(transport), { milliseconds: CHECK_TIMEOUT_MS });
+    const { tools } = await pTimeout(client.listTools(), { milliseconds: CHECK_TIMEOUT_MS });
+
+    return { ok: true as const, tools: tools.map((tool) => tool.name) };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "It didn't answer.";
+
+    return { message: `Couldn't list its tools: ${message}`, ok: false as const };
+  } finally {
+    await client.close().catch(() => null);
+  }
+};
+
+export const listMcpServers = async (workspace: WorkspaceContext) => {
+  const rows = await db
+    .select()
+    .from(mcpServer)
+    .where(eq(mcpServer.organizationId, workspace.organizationId))
+    .orderBy(asc(mcpServer.name));
+
+  return present(rows);
+};
+
+export const checkMcpServer = async (workspace: WorkspaceContext, ref: string) => {
+  assertAdmin(workspace, MANAGE);
+  const row = await requireServer(workspace, ref);
+
+  return checkServer(row.url, await serverHeaders(row));
+};
+
+const sealedHeaders = (row: McpServerRow, headers: Record<string, string>) =>
+  Object.keys(headers).length === 0
+    ? Promise.resolve(null)
+    : sealSecret(JSON.stringify(headers), mcpServerSecretAad(row));
+
+export const createMcpServer = async (workspace: WorkspaceContext, input: CreateInput) => {
+  assertAdmin(workspace, MANAGE);
+  await assertReachableUrl(input.url);
+
+  const [counted] = await db
+    .select({ n: count() })
+    .from(mcpServer)
+    .where(eq(mcpServer.organizationId, workspace.organizationId));
+
+  if ((counted?.n ?? 0) >= MAX_MCP_SERVERS) {
+    throw badRequest(`A workspace has at most ${MAX_MCP_SERVERS} MCP servers.`);
+  }
+
+  if ((await findServer(workspace.organizationId, input.name)) !== undefined) {
+    throw nameTaken(`There's already an MCP server named ${input.name}.`);
+  }
+
+  const created = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(mcpServer)
+      .values({
+        allowedTools: input.allowedTools,
+        createdBy: workspace.userId,
+        description: input.description,
+        headerNames: Object.keys(input.headers),
+        name: input.name,
+        organizationId: workspace.organizationId,
+        url: input.url,
+      })
+      .returning();
+
+    if (!row) {
+      throw new Error("The MCP server wasn't created.");
+    }
+
+    const secrets = await sealedHeaders(row, input.headers);
+
+    const [sealed] = await tx
+      .update(mcpServer)
+      .set({ secrets })
+      .where(eq(mcpServer.id, row.id))
+      .returning();
+
+    return sealed ?? row;
+  });
+
+  const [server, check] = await Promise.all([
+    presentOne(created),
+    checkServer(created.url, input.headers),
+  ]);
+
+  return { check, server };
+};
+
+export const updateMcpServer = async (workspace: WorkspaceContext, input: UpdateInput) => {
+  assertAdmin(workspace, MANAGE);
+  const row = await requireServer(workspace, input.server);
+
+  if (input.url !== undefined) {
+    await assertReachableUrl(input.url);
+  }
+
+  const values: Partial<typeof mcpServer.$inferInsert> = {};
+  const moved = input.url !== undefined || input.headers !== undefined;
+
+  if (input.url !== undefined) {
+    values.url = input.url;
+  }
+
+  if (input.description !== undefined) {
+    values.description = input.description;
+  }
+
+  if (input.allowedTools !== undefined) {
+    values.allowedTools = input.allowedTools;
+  }
+
+  if (input.enabled !== undefined) {
+    values.disabledAt = input.enabled ? null : (row.disabledAt ?? new Date());
+  }
+
+  if (input.headers !== undefined) {
+    values.headerNames = Object.keys(input.headers);
+    values.secrets = await sealedHeaders(row, input.headers);
+  }
+
+  if (moved) {
+    values.secretVersion = row.secretVersion + 1;
+  }
+
+  const [updated] = await db
+    .update(mcpServer)
+    .set(values)
+    .where(eq(mcpServer.id, row.id))
+    .returning();
+
+  if (!updated) {
+    throw notFound(`No MCP server "${input.server}" in this workspace.`);
+  }
+
+  const [server, check] = await Promise.all([
+    presentOne(updated),
+    checkServer(updated.url, input.headers ?? (await serverHeaders(updated))),
+  ]);
+
+  return { check, server };
+};
+
+export const deleteMcpServer = async (workspace: WorkspaceContext, ref: string) => {
+  assertAdmin(workspace, MANAGE);
+  const row = await findServer(workspace.organizationId, ref.trim());
+
+  if (!row) {
+    return false;
+  }
+
+  const deleted = await db.delete(mcpServer).where(eq(mcpServer.id, row.id)).returning();
+
+  return deleted.length > 0;
+};
+
+/** The servers a session may use: all that are on, or for an automation's run only those it names. */
+export const sessionServers = (organizationId: string, only: readonly string[] | null) => {
+  if (only !== null && only.length === 0) {
+    return Promise.resolve([]);
+  }
+
+  return db
+    .select()
+    .from(mcpServer)
+    .where(
+      and(
+        eq(mcpServer.organizationId, organizationId),
+        isNull(mcpServer.disabledAt),
+        only === null ? undefined : inArray(mcpServer.id, [...only]),
+      ),
+    )
+    .orderBy(asc(mcpServer.name));
+};

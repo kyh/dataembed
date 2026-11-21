@@ -1,5 +1,6 @@
 import { gatewayCatalog, listAgentModels, setAgentModel } from "./models";
 import { os, requireWorkspace } from "../orpc";
+import { aiUsage } from "./usage";
 
 const ai = os.ai.use(requireWorkspace);
 
@@ -8,4 +9,5 @@ export const aiRouter = {
   setModel: ai.setModel.handler(({ context, input }) =>
     setAgentModel(context.workspace, input.model, gatewayCatalog),
   ),
+  usage: ai.usage.handler(({ context }) => aiUsage(context.workspace)),
 };

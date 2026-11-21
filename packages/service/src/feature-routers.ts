@@ -8,10 +8,12 @@ import { agentRouter } from "./agent/agent-router";
 import { aiRouter } from "./ai/ai-router";
 import { apiKeysRouter } from "./api-keys/api-keys-router";
 import { attributesRouter } from "./object/attribute-router";
+import { automationsRouter } from "./automation/automation-router";
 import { connectedAppsRouter } from "./oauth/connected-apps-router";
 import { dataSourcesRouter } from "./data-source/data-source-router";
 import { jobsRouter } from "./job/job-router";
 import { layoutsRouter } from "./layout/layout-router";
+import { mcpServersRouter } from "./mcp-server/mcp-server-router";
 import { objectsRouter } from "./object/object-router";
 import { pluginsRouter } from "./plugin/plugin-router";
 import { recordsRouter } from "./record/record-router";
@@ -28,10 +30,12 @@ export const featureRouters = {
   ai: aiRouter,
   apiKeys: apiKeysRouter,
   attributes: attributesRouter,
+  automations: automationsRouter,
   connectedApps: connectedAppsRouter,
   dataSources: dataSourcesRouter,
   jobs: jobsRouter,
   layouts: layoutsRouter,
+  mcpServers: mcpServersRouter,
   objects: objectsRouter,
   plugins: pluginsRouter,
   records: recordsRouter,

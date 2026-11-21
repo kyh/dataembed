@@ -6,6 +6,7 @@ import { workspaceBase } from "../base";
 import {
   agentModelChoiceSchema,
   agentModelsSchema,
+  aiUsageSchema,
   apiKeyRefInput,
   apiKeySchema,
   createApiKeyInput,
@@ -25,6 +26,17 @@ export const aiContract = {
       access(AGENT_READ),
     )
     .output(agentModelsSchema),
+
+  usage: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "This calendar month's (UTC) AI spend in cents, by kind: threads, fills, imports, automation runs.",
+        summary: "AI use this month",
+      }),
+      access(AGENT_READ),
+    )
+    .output(aiUsageSchema),
 
   setModel: workspaceBase
     .meta(

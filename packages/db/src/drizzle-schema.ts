@@ -7,6 +7,7 @@ import {
   AGENT_SESSION_STATUSES,
 } from "@repo/contract/agent/agent-schema";
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
+import type { QueuedChange, StoredTrigger } from "@repo/contract/automation/automation-schema";
 import {
   APPROVAL_REQUESTER_KINDS,
   STORED_APPROVAL_STATUSES,
@@ -230,6 +231,10 @@ export const attribute = pgTable.withRLS(
 export const agentSession = pgTable.withRLS(
   "agent_session",
   {
+    /** The automation this run is one of: its next run waits until this one settles. */
+    automationId: uuid("automation_id").references((): AnyPgColumn => automation.id, {
+      onDelete: "set null",
+    }),
     budgetCents: integer("budget_cents").notNull(),
     /** A job a person cancelled: its tools are refused from then on. */
     cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
@@ -270,6 +275,7 @@ export const agentSession = pgTable.withRLS(
     index("agent_session_org_kind_idx").on(table.organizationId, table.kind, table.createdAt),
     index("agent_session_user_idx").on(table.userId),
     index("agent_session_object_idx").on(table.objectId),
+    index("agent_session_automation_idx").on(table.automationId, table.createdAt),
     uniqueIndex("agent_session_org_id_idx").on(table.organizationId, table.id),
     index("agent_session_starting_idx")
       .on(table.createdAt)
@@ -300,6 +306,78 @@ export const agentSession = pgTable.withRLS(
       "agent_session_kind_check",
       sql`(${table.kind} = 'thread' or ${table.status} <> 'idle') and (${table.kind} <> 'thread' or ${table.cancelRequestedAt} is null)`,
     ),
+  ],
+);
+
+/**
+ * What wakes the agent on its own, and what it then does, run as `user_id` at `scope`. One run at
+ * a time: what arrives meanwhile waits in `queue` (ids only, never a record's values), cleared
+ * when the next run starts.
+ */
+export const automation = pgTable.withRLS(
+  "automation",
+  {
+    connectionIds: uuid("connection_ids")
+      .array()
+      .default(sql`'{}'::uuid[]`)
+      .notNull(),
+    createdAt: createdAt(),
+    /** sha256 of a webhook trigger's secret, hex; null for any other trigger. */
+    hookSecretHash: text("hook_secret_hash"),
+    id: uuid("id").defaultRandom().primaryKey(),
+    /** When a schedule last woke it. */
+    lastTickAt: timestamp("last_tick_at", { withTimezone: true }),
+    name: text("name").notNull(),
+    organizationId: organizationId(),
+    pausedAt: timestamp("paused_at", { withTimezone: true }),
+    prompt: text("prompt").notNull(),
+    queue: jsonb("queue").$type<QueuedChange[]>().default([]).notNull(),
+    /** Changes beyond the queue's cap, counted for the run that takes them. */
+    queueOverflow: integer("queue_overflow").default(0).notNull(),
+    scope: accessScopeEnum("scope").notNull(),
+    /** Parsed on every read (`storedTriggerSchema`). */
+    trigger: jsonb("trigger").$type<StoredTrigger>().notNull(),
+    updatedAt: updatedAt(),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+  },
+  (table) => [
+    uniqueIndex("automation_org_id_idx").on(table.organizationId, table.id),
+    index("automation_org_idx").on(table.organizationId, table.createdAt),
+    check(
+      "automation_hook_check",
+      sql`(${table.trigger}->>'kind' = 'webhook') = (${table.hookSecretHash} is not null)`,
+    ),
+  ],
+);
+
+/** An MCP server the workspace's agents may use; its headers sealed (`mcpServerSecretAad`). */
+export const mcpServer = pgTable.withRLS(
+  "mcp_server",
+  {
+    allowedTools: text("allowed_tools")
+      .array()
+      .default(sql`'{}'::text[]`)
+      .notNull(),
+    createdAt: createdAt(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    description: text("description").notNull(),
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
+    headerNames: text("header_names")
+      .array()
+      .default(sql`'{}'::text[]`)
+      .notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    organizationId: organizationId(),
+    secrets: text("secrets"),
+    /** Bumped on every change of its address or headers, so an agent's open client isn't reused. */
+    secretVersion: integer("secret_version").default(1).notNull(),
+    updatedAt: updatedAt(),
+    url: text("url").notNull(),
+  },
+  (table) => [
+    uniqueIndex("mcp_server_org_name_idx").on(table.organizationId, table.name),
+    uniqueIndex("mcp_server_org_id_idx").on(table.organizationId, table.id),
   ],
 );
 

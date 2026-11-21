@@ -11,6 +11,7 @@ import pTimeout from "p-timeout";
 
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { DbExecutor } from "../crm/db-executor";
+import { automateAfterWrite } from "../automation/automation-runs";
 import { causeOf, objectLogName } from "../crm/write-failures";
 
 const BEST_EFFORT_DEADLINE_MS = 3000;
@@ -119,13 +120,26 @@ export const logBestEffort: (
   }
 };
 
-export const recordActivity = (
+const recordChangesOf = (entries: readonly NewObjectActivity[]) =>
+  entries.flatMap((entry) =>
+    entry.body.kind === "records_imported" || entry.recordId === null
+      ? []
+      : [{ body: entry.body, recordId: entry.recordId }],
+  );
+
+/** Then wakes the automations that watch the object: a write never waits for them. */
+export const recordActivity = async (
   workspace: ActingContext,
   object: { id: string; labelPlural: string },
   entries: readonly NewObjectActivity[],
-) =>
-  logBestEffort(
+) => {
+  const ids = await logBestEffort(
     workspace,
     entries.map((entry) => ({ ...entry, objectId: object.id })),
     `a write to ${objectLogName(object)}`,
   );
+
+  automateAfterWrite(workspace, object.id, recordChangesOf(entries));
+
+  return ids;
+};

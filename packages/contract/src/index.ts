@@ -8,9 +8,11 @@ import { activityContract } from "./activity/activity-contract";
 import { agentContract } from "./agent/agent-contract";
 import { aiContract, apiKeyContract } from "./ai/ai-contract";
 import { approvalContract } from "./approval/approval-contract";
+import { automationContract } from "./automation/automation-contract";
 import { dataSourceContract } from "./data-source/data-source-contract";
 import { jobContract } from "./job/job-contract";
 import { layoutContract } from "./layout/layout-contract";
+import { mcpServerContract } from "./mcp-server/mcp-server-contract";
 import { connectedAppsContract } from "./oauth/connected-apps-contract";
 import { attributeContract, objectContract } from "./object/object-contract";
 import { pluginContract } from "./plugin/plugin-contract";
@@ -28,10 +30,12 @@ export const contract = {
   apiKeys: apiKeyContract,
   approvals: approvalContract,
   attributes: attributeContract,
+  automations: automationContract,
   connectedApps: connectedAppsContract,
   dataSources: dataSourceContract,
   jobs: jobContract,
   layouts: layoutContract,
+  mcpServers: mcpServerContract,
   objects: objectContract,
   plugins: pluginContract,
   records: recordContract,
