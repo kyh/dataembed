@@ -32,7 +32,7 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
 
   test("allows `max` calls in a window, refuses the rest until it ends", async () => {
     const person = randomUUID();
-    const start = 1_000_000_000_000;
+    const start = Date.now();
 
     for (let call = 0; call < 3; call += 1) {
       await takeRateLimit(limit, person, start + call * 1000);
