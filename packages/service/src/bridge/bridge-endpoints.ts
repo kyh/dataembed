@@ -5,6 +5,12 @@ import {
   FrameError,
   MAX_BODY_BYTES,
 } from "@repo/contract/bridge/bridge-frames";
+import {
+  BRIDGE_PROTOCOL,
+  BRIDGE_PROTOCOL_HEADER,
+  copyReportSchema,
+  OUTDATED_BRIDGE_MESSAGE,
+} from "@repo/contract/bridge/bridge-protocol";
 import type { BridgeClaim, BridgeStanding } from "@repo/contract/bridge/bridge-schema";
 import { BRIDGE_POLL_HOLD_MS } from "@repo/contract/bridge/bridge-schema";
 import { and, eq, isNotNull, sql } from "@repo/db";
@@ -14,6 +20,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
 import { clientAddressOf } from "../auth/auth";
+import { reportBridgedCopy } from "../data-source/table-copies";
 import { RATE_LIMITS, takeBridgeRateLimit, takeClientRateLimit } from "../rate-limit";
 import type { AuthenticatedBridge } from "./bridge-credential";
 import { authenticateBridge, claimPairing } from "./bridge-credential";
@@ -48,11 +55,35 @@ const limited = async (take: () => Promise<void>) => {
   }
 };
 
+const speaksProtocol = (headers: Headers) =>
+  Number(headers.get(BRIDGE_PROTOCOL_HEADER) ?? "1") === BRIDGE_PROTOCOL;
+
+const outdated = () => refused(426, OUTDATED_BRIDGE_MESSAGE);
+
+const markOutdated = async ({ row }: AuthenticatedBridge) => {
+  await db
+    .update(bridge)
+    .set({ lastSeenAt: sql`now()`, onlineUntil: null, outdatedAt: sql`now()` })
+    .where(
+      and(
+        eq(bridge.organizationId, row.organizationId),
+        eq(bridge.id, row.id),
+        isNotNull(bridge.tokenHash),
+      ),
+    );
+};
+
 const admit = async (request: Request) => {
   const authenticated = await authenticateBridge(request.headers);
 
   if (authenticated === null) {
     return refused(401, NOT_PAIRED);
+  }
+
+  if (!speaksProtocol(request.headers)) {
+    await markOutdated(authenticated);
+
+    return outdated();
   }
 
   return (await limited(() => takeBridgeRateLimit(authenticated.row.id))) ?? authenticated;
@@ -67,6 +98,10 @@ export const serveClaim = async (request: Request) => {
 
   if (tooMany !== null) {
     return tooMany;
+  }
+
+  if (!speaksProtocol(request.headers)) {
+    return outdated();
   }
 
   const body = claimBody.safeParse(await request.json().catch(() => null));
@@ -99,6 +134,7 @@ const markSeen = async (relay: RelayBridge, online: boolean) => {
     .set({
       lastSeenAt: sql`now()`,
       onlineUntil: online ? sql`now() + ${ONLINE_AFTER_POLL}` : sql`now()`,
+      outdatedAt: null,
     })
     .where(
       and(
@@ -293,4 +329,42 @@ export const serveUnpair = async (request: Request) => {
   }
 
   return new Response(null, { status: 204 });
+};
+
+/**
+ * A copy the bridge runs, reporting back (`reportBridgedCopy`): a cloud side's login, only to the
+ * bridge running it, its rows, and how it ended.
+ */
+export const serveCopy = async (request: Request) => {
+  const admitted = await admit(request);
+
+  if (admitted instanceof Response) {
+    return admitted;
+  }
+
+  const report = copyReportSchema.safeParse(await request.json().catch(() => null));
+
+  if (!report.success) {
+    return refused(400, "That isn't a copy's report.");
+  }
+
+  const answer = await reportBridgedCopy(admitted.row, report.data);
+
+  switch (answer.kind) {
+    case "refused": {
+      return refused(answer.status, answer.message);
+    }
+
+    case "login": {
+      return Response.json(answer.login, { headers: NO_STORE });
+    }
+
+    case "done": {
+      return new Response(null, { status: 204 });
+    }
+
+    default: {
+      throw answer satisfies never;
+    }
+  }
 };

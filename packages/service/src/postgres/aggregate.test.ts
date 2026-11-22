@@ -79,7 +79,6 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
     sslMode: "disable",
     statementTimeoutMs: 5000,
     trust: "private",
-    bridge: null,
   });
 
   const deals: ObjectBinding = {

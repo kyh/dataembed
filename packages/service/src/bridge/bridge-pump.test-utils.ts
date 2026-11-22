@@ -1,146 +1,125 @@
-import { once } from "node:events";
-import net from "node:net";
-
 import type { Frame } from "@repo/contract/bridge/bridge-frames";
+import { encodeFrames, frameReader } from "@repo/contract/bridge/bridge-frames";
+import type { BridgedLogin } from "@repo/contract/bridge/bridge-protocol";
 import {
-  abortFrame,
-  closeFrame,
-  dataFrames,
-  encodeFrames,
-  frameOrder,
-  frameReader,
-} from "@repo/contract/bridge/bridge-frames";
+  BRIDGE_PROTOCOL,
+  BRIDGE_PROTOCOL_HEADER,
+  remoteLoginSchema,
+} from "@repo/contract/bridge/bridge-protocol";
+import { runRelay } from "@repo/bridge/relay";
 
-import { serveFrames, servePoll, serveStop } from "./bridge-endpoints";
+import { serveCopy, serveFrames, servePoll, serveStop } from "./bridge-endpoints";
 
 const APP = "http://bridge.test";
 
-const authorized = (token: string, init: RequestInit = {}) => ({
-  ...init,
-  headers: { ...init.headers, authorization: `Bearer ${token}` },
-});
+/** A bridge's call, as today's protocol makes it; `protocol` null makes it as an old bridge does. */
+export const bridgeRequest = (
+  token: string,
+  path: string,
+  init: RequestInit = {},
+  protocol: number | null = BRIDGE_PROTOCOL,
+) => {
+  const headers = new Headers(init.headers);
+  headers.set("authorization", `Bearer ${token}`);
+
+  if (protocol !== null) {
+    headers.set(BRIDGE_PROTOCOL_HEADER, String(protocol));
+  }
+
+  return new Request(`${APP}/api/bridge/${path}`, { ...init, headers });
+};
 
 export const postFrames = async (token: string, frames: readonly Frame[]) =>
-  await serveFrames(
-    new Request(
-      `${APP}/api/bridge/frames`,
-      authorized(token, { body: encodeFrames(frames), method: "POST" }),
-    ),
-  );
+  await serveFrames(bridgeRequest(token, "frames", { body: encodeFrames(frames), method: "POST" }));
 
-interface PumpTunnel {
-  next: number;
-  order: ReturnType<typeof frameOrder>;
-  posting: Promise<void>;
-  socket: net.Socket | null;
-}
+const refusedBy = async (response: Response) =>
+  new Error(`${response.status}: ${await response.text()}`);
 
 /**
- * The bridge's computer, through the same endpoints the CLI calls: relays every tunnel the server
- * opens to `target`, counting the round trips, until `stop`, which aborts each tunnel and says
- * the bridge is offline at once, as the CLI does.
+ * The bridge's computer: the CLI's own relay, through the same endpoints it calls, its passwords
+ * from `passwordFor`. `counts.posts` is the round trips it answered; `stop` ends it as Ctrl-C does.
  */
-export const startPump = (token: string, target: { host: string; port: number }) => {
+export const startPump = (
+  token: string,
+  target: { host: string; port: number },
+  passwordFor: (login: BridgedLogin) => string | null,
+) => {
   const stopping = new AbortController();
-  const tunnels = new Map<string, PumpTunnel>();
-  const counts = { opened: 0, polls: 0, posts: 0 };
+  const counts = { polls: 0, posts: 0 };
+  const lines: string[] = [];
 
-  const send = (id: string, tunnel: PumpTunnel, frames: (next: number) => Frame[]) => {
-    const built = frames(tunnel.next);
-    tunnel.next += built.length;
-    counts.posts += 1;
-    const previous = tunnel.posting;
+  const running = runRelay(
+    {
+      bridge: { id: "pump", name: "Pump", target },
+      bypass: null,
+      token,
+      url: APP,
+      workspace: { name: "Test", slug: "test" },
+    },
+    (line) => {
+      lines.push(line);
+    },
+    stopping.signal,
+    {
+      allowPrivateRemote: true,
+      passwordFor: (login) => Promise.resolve(passwordFor(login)),
+      transport: {
+        poll: async (signal, receive, reached) => {
+          counts.polls += 1;
 
-    tunnel.posting = (async () => {
-      await previous;
-      await postFrames(token, built);
-    })();
+          const response = await servePoll(
+            bridgeRequest(token, "poll", { method: "POST", signal }),
+          );
 
-    return id;
-  };
-
-  const open = async (id: string, tunnel: PumpTunnel) => {
-    const socket = net.connect(target);
-    tunnel.socket = socket;
-    socket.on("data", (chunk: Buffer) => send(id, tunnel, (next) => dataFrames(id, next, chunk)));
-    socket.on("error", () => null);
-    socket.on("close", () => {
-      send(id, tunnel, (next) => [closeFrame(id, next)]);
-      tunnels.delete(id);
-    });
-    await once(socket, "connect");
-    counts.opened += 1;
-    send(id, tunnel, (next) => [
-      { kind: "open", payload: new Uint8Array(), seq: next, tunnel: id },
-    ]);
-  };
-
-  const receive = (frame: Frame) => {
-    let tunnel = tunnels.get(frame.tunnel);
-
-    if (tunnel === undefined) {
-      tunnel = { next: 0, order: frameOrder(), posting: Promise.resolve(), socket: null };
-      tunnels.set(frame.tunnel, tunnel);
-    }
-
-    for (const ready of tunnel.order(frame)) {
-      if (ready.kind === "open") {
-        void open(ready.tunnel, tunnel);
-      } else if (ready.kind === "data") {
-        tunnel.socket?.write(ready.payload);
-      } else {
-        tunnel.socket?.end();
-      }
-    }
-  };
-
-  const loop = async () => {
-    while (!stopping.signal.aborted) {
-      const response = await servePoll(
-        new Request(
-          `${APP}/api/bridge/poll`,
-          authorized(token, { method: "POST", signal: stopping.signal }),
-        ),
-      );
-
-      counts.polls += 1;
-
-      if (response.body === null || !response.ok) {
-        return;
-      }
-
-      const read = frameReader();
-
-      try {
-        for await (const chunk of response.body) {
-          for (const frame of read(chunk)) {
-            receive(frame);
+          if (!response.ok || response.body === null) {
+            throw await refusedBy(response);
           }
-        }
-      } catch {
-        return;
-      }
-    }
-  };
 
-  const running = loop();
+          reached();
+          const read = frameReader();
+
+          try {
+            for await (const chunk of response.body) {
+              receive(read(chunk));
+            }
+          } catch (error) {
+            if (!signal.aborted) {
+              throw error;
+            }
+          }
+        },
+        post: async (frames) => {
+          counts.posts += 1;
+          const response = await postFrames(token, frames);
+
+          if (!response.ok) {
+            throw await refusedBy(response);
+          }
+        },
+        report: async (sent) => {
+          const response = await serveCopy(
+            bridgeRequest(token, "copy", { body: JSON.stringify(sent), method: "POST" }),
+          );
+
+          if (!response.ok) {
+            throw await refusedBy(response);
+          }
+
+          return sent.kind === "login" ? remoteLoginSchema.parse(await response.json()) : null;
+        },
+        stop: async () => {
+          await serveStop(bridgeRequest(token, "stop", { method: "POST" }));
+        },
+      },
+    },
+  );
 
   return {
     counts,
+    lines,
     stop: async () => {
       stopping.abort();
       await running.catch(() => null);
-      const left = [...tunnels.keys()];
-
-      for (const tunnel of tunnels.values()) {
-        tunnel.socket?.destroy();
-      }
-
-      await postFrames(
-        token,
-        left.map((id) => abortFrame(id, { code: "STOPPED", message: "The bridge stopped." })),
-      );
-      await serveStop(new Request(`${APP}/api/bridge/stop`, authorized(token, { method: "POST" })));
     },
   };
 };

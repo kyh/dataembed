@@ -53,7 +53,6 @@ const adminOf = (server: SampleServer) =>
   ({
     ...server.connection,
     accessMode: "schema_write",
-    bridge: null,
     cacheKey: "sample-admin",
     maxConnections: 2,
     password: () => server.admin.password,

@@ -17,7 +17,7 @@ import { crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
 import { scheduleBackground } from "../background";
-import type { BridgeRoute } from "../bridge/bridge-socket";
+import type { BridgeRoute } from "../bridge/bridge-session";
 import { bridgeRoute, requireBridgeRef, sourceBridgesOf } from "../bridge/bridges";
 import { normalizeHost } from "../postgres/connect";
 import { testConnectionDetails } from "../postgres/open";
@@ -147,7 +147,7 @@ const storingName = <T>(name: string, write: () => Promise<T>) =>
 export const routeOfDetails = async (
   workspace: WorkspaceContext,
   input: Pick<TestConnectionInput, "bridge" | "connection">,
-  subject?: string,
+  source = "This database",
 ) => {
   if (input.bridge === null) {
     return null;
@@ -164,7 +164,7 @@ export const routeOfDetails = async (
     );
   }
 
-  return bridgeRoute(row, subject ?? `The bridge "${row.name}"`) satisfies BridgeRoute;
+  return bridgeRoute(row, source) satisfies BridgeRoute;
 };
 
 interface NewSource {
@@ -176,9 +176,15 @@ interface NewSource {
   schemas: string[];
 }
 
+const partsToStore = (input: ConnectionInput, bridgeId: string | null) => {
+  const { connection, credentials } = storedPartsOf(input);
+
+  return { connection, credentials: bridgeId === null ? credentials : {} };
+};
+
 const insertSource = async (organizationId: string, source: NewSource) => {
   const id = randomUUID();
-  const { connection, credentials } = storedPartsOf(source.connection);
+  const { connection, credentials } = partsToStore(source.connection, source.bridgeId);
 
   const [row] = await db
     .insert(dataSource)
@@ -220,7 +226,7 @@ export const createDataSource = async (
   input: CreateDataSourceInput,
 ) => {
   await assertNameFree(workspace.organizationId, input.name);
-  const bridge = await routeOfDetails(workspace, input, `${input.name}'s bridge`);
+  const bridge = await routeOfDetails(workspace, input, input.name);
   assertConnects(await testConnectionDetails(input, bridge));
 
   const row = await storingName(input.name, () =>
@@ -365,7 +371,7 @@ export const updateConnection = async (
 ) => {
   const row = await requireConnected(workspace, input.dataSource);
   const settings = await settingsAfter(row, input);
-  const bridge = await routeOfDetails(workspace, input, `${settings.name ?? row.name}'s bridge`);
+  const bridge = await routeOfDetails(workspace, input, settings.name ?? row.name);
 
   const checked = await testConnectionDetails(
     {
@@ -377,7 +383,7 @@ export const updateConnection = async (
   );
 
   assertConnects(checked);
-  const { connection, credentials } = storedPartsOf(input.connection);
+  const { connection, credentials } = partsToStore(input.connection, bridge?.bridge.id ?? null);
 
   const updated = await saveSource(workspace, row, {
     ...settings,

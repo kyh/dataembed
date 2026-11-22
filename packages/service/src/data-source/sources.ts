@@ -1,3 +1,4 @@
+import type { RemoteLogin } from "@repo/contract/bridge/bridge-protocol";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import {
@@ -7,6 +8,7 @@ import {
 import { ORPCError } from "@orpc/server";
 
 import { scheduleBackground } from "../background";
+import { createBridgedSource } from "../bridge/bridged-source";
 import { bridgeFor, bridgeRoute } from "../bridge/bridges";
 import { openSecret, sealSecret, SecretBoxError } from "../crypto/secret-box";
 import {
@@ -42,7 +44,16 @@ const credentialsOf = async (row: DataSourceRow) =>
         JSON.parse(await openSecret(row.secrets, dataSourceSecretAad(row.organizationId, row.id))),
       );
 
+/** A local source signs in on its bridge's computer, so the server holds no password for it. */
 export const openSource = async (row: DataSourceRow) => {
+  const settings = connectionOfStored(row.connection);
+
+  if (row.bridgeId !== null) {
+    const bridge = bridgeRoute(await bridgeFor(row.organizationId, row.bridgeId), row.name);
+
+    return createBridgedSource(bridge, settings, row.accessMode);
+  }
+
   let credentials: JsonObject;
 
   try {
@@ -53,19 +64,29 @@ export const openSource = async (row: DataSourceRow) => {
 
   const { password = "" } = postgresCredentials.partial().parse(credentials);
 
-  const bridge =
-    row.bridgeId === null
-      ? null
-      : bridgeRoute(await bridgeFor(row.organizationId, row.bridgeId), `${row.name}'s bridge`);
-
   return createExternalSource(
-    externalConnectionOf(connectionOfStored(row.connection), password, {
+    externalConnectionOf(settings, password, {
       ...poolOf(row),
       accessMode: row.accessMode,
-      bridge,
       cacheKey: cacheKeyOf(row),
     }),
   );
+};
+
+/** A cloud source's whole login, for the bridge that copies to or from it, and nothing else. */
+export const remoteLoginOf = async (row: DataSourceRow) => {
+  const settings = connectionOfStored(row.connection);
+  const { password = "" } = postgresCredentials.partial().parse(await credentialsOf(row));
+
+  return {
+    ca: settings.ca,
+    database: settings.database,
+    host: settings.host,
+    password,
+    port: settings.port,
+    sslMode: settings.sslMode,
+    user: settings.username,
+  } satisfies RemoteLogin;
 };
 
 export const canOpenSecrets = async (row: DataSourceRow) => {

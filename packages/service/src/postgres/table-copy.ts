@@ -6,6 +6,7 @@ import { toDataSourceError } from "./driver-error";
 import { validationError } from "./errors";
 import { jsonArray, parseRows } from "./introspect";
 import type { DataSourceSql } from "./pool-cache";
+import type { TransactionScope } from "./transaction";
 import { arrayLiteral, qualifiedName, quoteIdent, quoteLiteral } from "./sql";
 
 export interface CopyTable {
@@ -13,7 +14,8 @@ export interface CopyTable {
   table: string;
 }
 
-const COPY_STATEMENT_TIMEOUT_MS = 15 * 60 * 1000;
+/** How long each of a copy's statements may run, wherever it runs. */
+export const COPY_STATEMENT_TIMEOUT_MS = 15 * 60 * 1000;
 
 const IDENTITY_TYPES: ReadonlySet<string> = new Set(["smallint", "integer", "bigint"]);
 
@@ -160,14 +162,25 @@ const grouped = <T extends CopyTable>(rows: readonly T[]) => {
   return groups;
 };
 
-/** Read in the caller's transaction, so a copy's definitions and rows are one snapshot. */
-export const readTableDefinitions = async (sql: DataSourceSql, tables: readonly CopyTable[]) => {
+type ReadScope = Pick<TransactionScope, "query">;
+
+const textRowSchema = z.record(z.string(), z.string().nullable());
+
+/** A side connection's statements as a read's scope: in the snapshot `inSnapshot` holds open. */
+export const sideScope = (sql: DataSourceSql) =>
+  ({
+    query: async (query) =>
+      z.array(textRowSchema).parse([...(await sql.unsafe(query.text, query.params))]),
+  }) satisfies ReadScope;
+
+/** Read in the caller's transaction, so a copy's definitions and rows can be one snapshot. */
+export const readTableDefinitions = async (scope: ReadScope, tables: readonly CopyTable[]) => {
   const params = tableParams(tables);
 
-  const rows = await sql.unsafe(
-    `SELECT ${jsonArray(COLUMNS_SQL)} AS columns, ${jsonArray(CONSTRAINTS_SQL)} AS constraints, ${jsonArray(INDEXES_SQL)} AS indexes`,
+  const rows = await scope.query({
     params,
-  );
+    text: `SELECT ${jsonArray(COLUMNS_SQL)} AS columns, ${jsonArray(CONSTRAINTS_SQL)} AS constraints, ${jsonArray(INDEXES_SQL)} AS indexes`,
+  });
 
   const [row] = z.array(definitionsSchema).parse(rows);
   const columns = grouped(parseRows(row?.columns, columnSchema));
@@ -195,27 +208,23 @@ export const readTableDefinitions = async (sql: DataSourceSql, tables: readonly 
 
 /** The copied set's tables the target has now, in its schema. */
 export const existingTables = async (
-  sql: DataSourceSql,
+  scope: ReadScope,
   schema: string,
   names: readonly string[],
 ) => {
-  const rows = await sql.unsafe(
-    "SELECT c.relname AS name FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = ANY($2::text[]) AND c.relkind IN ('r', 'p', 'v', 'm', 'f')",
-    [schema, arrayLiteral(names)],
-  );
+  const rows = await scope.query({
+    params: [schema, arrayLiteral(names)],
+    text: "SELECT c.relname::text AS name FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = ANY($2::text[]) AND c.relkind IN ('r', 'p', 'v', 'm', 'f')",
+  });
 
   return new Set(rows.map((one) => String(one.name)));
 };
 
-export const existingTypes = async (
-  sql: DataSourceSql,
-  schema: string,
-  names: readonly string[],
-) => {
-  const rows = await sql.unsafe(
-    "SELECT t.typname AS name FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace WHERE n.nspname = $1 AND t.typname = ANY($2::text[])",
-    [schema, arrayLiteral(names)],
-  );
+export const existingTypes = async (scope: ReadScope, schema: string, names: readonly string[]) => {
+  const rows = await scope.query({
+    params: [schema, arrayLiteral(names)],
+    text: "SELECT t.typname::text AS name FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace WHERE n.nspname = $1 AND t.typname = ANY($2::text[])",
+  });
 
   return new Set(rows.map((one) => String(one.name)));
 };
@@ -429,6 +438,17 @@ const counted = (onRows: (rows: number) => Promise<void>) =>
     }
   };
 
+/** A table's rows out of its source and into its target, as COPY statements. */
+export const copyCommandsOf = ({ definition, target }: CopyMapping) => {
+  const columns = copiedColumns(definition).join(", ");
+  const from = qualifiedName(definition.source.schema, definition.source.table);
+
+  return {
+    into: `COPY ${qualifiedName(target.schema, target.table)} (${columns}) FROM STDIN`,
+    out: `COPY (SELECT ${columns} FROM ${from}) TO STDOUT`,
+  };
+};
+
 export interface CopyRun {
   mappings: CopyMapping[];
   onRows: (table: number, rows: number) => Promise<void>;
@@ -446,10 +466,7 @@ export const runCopy = async (source: DataSourceSql, target: DataSourceSql, run:
       }
 
       for (const [index, { definition, target: to }] of run.mappings.entries()) {
-        const columns = copiedColumns(definition).join(", ");
-        const from = qualifiedName(definition.source.schema, definition.source.table);
-        const out = `COPY (SELECT ${columns} FROM ${from}) TO STDOUT`;
-        const into = `COPY ${qualifiedName(to.schema, to.table)} (${columns}) FROM STDIN`;
+        const { into, out } = copyCommandsOf({ definition, target: to });
         const reading = await source.unsafe(out).readable();
         const writing = await tx.unsafe(into).writable();
         await run.onRows(index, 0);

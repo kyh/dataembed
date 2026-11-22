@@ -15,7 +15,7 @@ import {
   compileKeyCheck,
   compileList,
   compileMatchValues,
-  compileRowEstimate,
+  compileUnfilteredCount,
   MATCHED_AT_ALIAS,
   nextCursorOf,
   readRow,
@@ -143,11 +143,18 @@ export const createPostgresReader = (operations: Operations) => {
     return await read(
       async (scope) => {
         if (unfiltered) {
-          const estimate = await firstNumber(scope, compileRowEstimate(query.object), "n", -1);
+          const row = await firstRow(scope, compileUnfilteredCount(query.object, cap));
+          const estimate = Number(row?.estimate ?? -1);
 
           if (estimate > cap) {
             return { count: Math.round(estimate), kind: "estimate" };
           }
+
+          const counted = Number(row?.n ?? 0);
+
+          return counted > cap
+            ? { count: cap, kind: "at_least" }
+            : { count: counted, kind: "exact" };
         }
 
         const counted = await withSqlConditions(scope, query, () =>

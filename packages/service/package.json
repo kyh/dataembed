@@ -57,6 +57,7 @@
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
+    "@repo/bridge": "workspace:^",
     "@types/node": "catalog:",
     "dotenv-cli": "catalog:",
     "tsx": "catalog:",

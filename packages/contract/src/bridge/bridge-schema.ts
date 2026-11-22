@@ -23,6 +23,7 @@ const bridgeStatusSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("expired") }),
   z.object({ lastSeenAt: z.string(), state: z.literal("online") }),
   z.object({ lastSeenAt: z.string().nullable(), state: z.literal("offline") }),
+  z.object({ lastSeenAt: z.string(), state: z.literal("outdated") }),
   z.object({ at: z.string(), state: z.literal("revoked") }),
   z.object({ state: z.literal("owner_left") }),
 ]);

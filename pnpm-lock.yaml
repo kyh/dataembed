@@ -388,6 +388,9 @@ importers:
       ipaddr.js:
         specifier: 'catalog:'
         version: 2.5.0
+      postgres:
+        specifier: 'catalog:'
+        version: 3.4.9(patch_hash=242c7bdbcead2768349b3c380da219dda7186e9d2845e675612af6e0d14828f7)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -982,6 +985,9 @@ importers:
       '@kyh/tsconfig':
         specifier: 'catalog:'
         version: 1.3.0
+      '@repo/bridge':
+        specifier: workspace:^
+        version: link:../../apps/bridge
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2

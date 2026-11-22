@@ -256,11 +256,22 @@ FROM tree t JOIN pg_catalog.pg_class c ON c.oid = t.relid
 WHERE c.relkind IN ('r', 'm', 'f')
 GROUP BY t.root`;
 
-export const compileRowEstimate = (object: ObjectBinding) =>
-  ({
-    params: [],
-    text: `SELECT estimate.rows::text AS "n" FROM (${rowEstimatesSql(`SELECT to_regclass(${quoteLiteral(tableOf(object))})`)}) AS estimate`,
-  }) satisfies SqlQuery;
+/**
+ * An unfiltered count in one statement: the planner's estimate, and only when that is within
+ * `cap`, the rows counted up to it (a CASE never runs the subquery of a branch it doesn't take).
+ */
+export const compileUnfilteredCount = (object: ObjectBinding, cap: number) => {
+  assertBetween(cap, 1, MAX_COUNT_CAP, "Count cap");
+  const params = createParamList();
+  const within = params.bind(String(cap), "float8");
+  const limit = params.bind(String(cap + 1), "int8");
+  const estimate = `(SELECT estimate.rows FROM (${rowEstimatesSql(`SELECT to_regclass(${quoteLiteral(tableOf(object))})`)}) AS estimate)`;
+
+  return {
+    params: params.values,
+    text: `SELECT known.rows::text AS "estimate", CASE WHEN known.rows > ${within} THEN NULL ELSE (SELECT count(*)::text FROM (SELECT 1 FROM ${tableOf(object)} LIMIT ${limit}) AS capped) END AS "n" FROM (SELECT coalesce(${estimate}, -1) AS rows) AS known`,
+  } satisfies SqlQuery;
+};
 
 export const compileGetMany = (
   object: ObjectBinding,

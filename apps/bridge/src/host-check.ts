@@ -65,3 +65,33 @@ export const resolveTarget = async (host: string) => {
 
   return first;
 };
+
+/**
+ * A copy's other side, a cloud source the server names: a public address only, so the server can
+ * never point this computer at its own network. `allowPrivate` (this computer's owner's
+ * `DATAEMBED_BRIDGE_ALLOW_PRIVATE_HOSTS`, for development) lets any `addressProblem` passes.
+ */
+export const resolveRemote = async (host: string, allowPrivate: boolean) => {
+  const addresses = isIP(host) === 0 ? await lookupAll(host) : [host];
+  const [first] = addresses;
+
+  const problem = addresses
+    .map((address) => {
+      const general = addressProblem(address);
+
+      return general === null && !allowPrivate && judged(address).range() !== "unicast"
+        ? `${address} isn't a public address, which a copy's cloud side must be.`
+        : general;
+    })
+    .find((found) => found !== null);
+
+  if (problem !== undefined && problem !== null) {
+    throw new TargetRefusedError(problem);
+  }
+
+  if (first === undefined) {
+    throw new TargetRefusedError(`${host} resolves to no address.`);
+  }
+
+  return first;
+};

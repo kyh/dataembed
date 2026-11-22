@@ -9,7 +9,7 @@ import { normalizeHost } from "../postgres/connect";
 import { forbidden, nameTaken, notFound, uniqueViolationOf } from "../crm/errors";
 import { membershipIdOf } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import type { BridgeRoute } from "./bridge-socket";
+import type { BridgeRoute } from "./bridge-session";
 import type { BridgeRow } from "./bridge-status";
 import { bridgeRefusalOf, bridgeStatusOf } from "./bridge-status";
 import { mintPairing } from "./bridge-credential";
@@ -248,20 +248,24 @@ export const bridgeFor = async (organizationId: string, ref: string) => {
   return row;
 };
 
-/** How a source reaches its database through `bridgeId`, refusing whenever it isn't online. */
+/**
+ * How `source` reaches its database through the bridge `row`, on the computer it names, refusing
+ * whenever that computer isn't online.
+ */
 export const bridgeRoute = (
-  row: Pick<BridgeRow, "id" | "organizationId" | "targetHost" | "targetPort">,
-  subject: string,
+  row: Pick<BridgeRow, "id" | "name" | "organizationId" | "targetHost" | "targetPort">,
+  source: string,
 ) =>
   ({
     bridge: { id: row.id, organizationId: row.organizationId },
+    computer: row.name,
     refusal: async () => {
       const [read] = await readBridges(row.organizationId, row.id);
 
       return read
-        ? bridgeRefusalOf(subject, statusOf(read))
-        : `${subject} no longer exists: connect through another.`;
+        ? bridgeRefusalOf({ computer: row.name, source }, statusOf(read))
+        : `${source} is on ${row.name}, whose bridge no longer exists: connect through another.`;
     },
-    subject,
+    source,
     target: { host: row.targetHost, port: row.targetPort },
   }) satisfies BridgeRoute;

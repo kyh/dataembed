@@ -29,7 +29,7 @@ import type { ExternalConnection } from "./pool-cache";
 import { closeExternalPools, evictExternalPool, getExternalPool } from "./pool-cache";
 import { createPostgresReader } from "./reader";
 import type { TransactionScope } from "./transaction";
-import { runTransaction } from "./transaction";
+import { postgresDriver, runTransaction } from "./transaction";
 import { bindColumn } from "./type-map";
 
 const schema = `ds_it_${randomBytes(4).toString("hex")}`;
@@ -43,7 +43,6 @@ const connection = (overrides: Partial<ExternalConnection> = {}) => {
   return {
     ...endpoint,
     accessMode: "read_write",
-    bridge: null,
     ca: null,
     cacheKey: `test:${randomUUID()}`,
     maxConnections: 2,
@@ -406,7 +405,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
           forget: () => {
             void evictExternalPool(settings.cacheKey);
           },
-          pool: () => getExternalPool(settings),
+          driver: async () => postgresDriver(await getExternalPool(settings)),
         },
         { accessMode: settings.accessMode, statementTimeoutMs: settings.statementTimeoutMs },
       );
@@ -1785,8 +1784,10 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       await assert.rejects(readOnly.writer.delete(deals, ["1"]), hasCode("read_only"));
       const sql = await getExternalPool(connection());
       await assert.rejects(
-        runTransaction(sql, { accessMode: "read_only", statementTimeoutMs: 5000 }, (scope) =>
-          scope.execute({ params: [], text: `DELETE FROM ${S}.deals WHERE id = 1` }),
+        runTransaction(
+          postgresDriver(sql),
+          { accessMode: "read_only", statementTimeoutMs: 5000 },
+          (scope) => scope.execute({ params: [], text: `DELETE FROM ${S}.deals WHERE id = 1` }),
         ),
         hasCode("read_only"),
       );

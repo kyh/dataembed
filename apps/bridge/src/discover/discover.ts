@@ -97,7 +97,8 @@ const docker: Look = async () => {
 const fileLook = (file: string, parse: (text: string) => Found[]) =>
   (async () => parse(await readFile(file, "utf-8"))) satisfies Look;
 
-const pgpassFile =
+/** `PGPASSFILE`, else libpq's own place for it on this system. */
+export const pgpassFile =
   env.PGPASSFILE ??
   (platform === "win32"
     ? path.join(appData, "postgresql", "pgpass.conf")
