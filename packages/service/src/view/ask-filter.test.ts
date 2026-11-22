@@ -3,14 +3,14 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { askFilterInput } from "@repo/contract/view/view-schema";
 
 import { undoActivity } from "../activity/activity";
 import type { OneShotRuntime } from "../ai/one-shot";
 import { aiUsage } from "../ai/usage";
 import { getObject } from "../object/objects";
-import { setPluginEnabled } from "../plugin/runtime";
+import { setPluginEnabled } from "../plugin/plugins";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -33,18 +33,18 @@ INSERT INTO ${S}.deals VALUES (1, 'Secret Corp renewal', 500, 'won'), (2, 'Hidde
 
 const ANSWER = JSON.stringify({
   conditions: [
-    { attributeId: "stage", operator: "eq", value: "won" },
-    { attributeId: "amount", operator: "gte", value: "100" },
+    { field: "stage", operator: "eq", value: "won" },
+    { field: "amount", operator: "gte", value: "100" },
   ],
   join: "and",
-  sorts: [{ attributeId: "amount", direction: "desc" }],
+  sorts: [{ field: "amount", direction: "desc" }],
 });
 
 const UNANSWERABLE = JSON.stringify({ conditions: [], unanswerable: "Not in this test." });
 
 describe("Ask AI filter", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
-  let deals: ObjectWithSchema;
+  let deals: ObjectDetail;
   const models = oneShotModels();
 
   const workspace = () => fixture.owner.workspace;
@@ -93,13 +93,13 @@ describe("Ask AI filter", { skip: dbSuiteSkip }, () => {
   test("its answer replaces the view's filter and sort for the asker alone, and one undo puts them back", async () => {
     models.respond(() => `Here you go:\n${ANSWER}`);
     const { activityIds, view } = await ask("won deals over 100, biggest first");
-    const stage = deals.attributes.find((attribute) => attribute.slug === "stage")?.id;
+    const stage = deals.fields.find((field) => field.slug === "stage")?.id;
 
     assert.deepEqual(
       view.config.filter.conditions.map((condition) =>
-        "attributeId" in condition ? condition.attributeId : null,
+        "field" in condition ? condition.field : null,
       ),
-      [stage, deals.attributes.find((attribute) => attribute.slug === "amount")?.id],
+      [stage, deals.fields.find((field) => field.slug === "amount")?.id],
     );
     assert.deepEqual(view.mine.toSorted(), ["filter", "sorts"], "Just me");
     assert.ok(activityIds.length > 0);
@@ -153,7 +153,7 @@ describe("Ask AI filter", { skip: dbSuiteSkip }, () => {
 test("an answer parses from the reply's JSON, its sorts optional", () => {
   assert.equal(parseFilterAnswer('{"conditions":[]}').kind, "answer");
   assert.equal(parseFilterAnswer("no json here").kind, "unreadable");
-  assert.equal(parseFilterAnswer('{"conditions":[{"attributeId":"a"}]}').kind, "unreadable");
+  assert.equal(parseFilterAnswer('{"conditions":[{"field":"a"}]}').kind, "unreadable");
   assert.deepEqual(parseFilterAnswer('{"conditions":[],"unanswerable":"No."}'), {
     kind: "unanswerable",
     reason: "No.",

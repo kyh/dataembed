@@ -1,69 +1,32 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import type { ReadTarget } from "../access";
+import type { InvalidationTarget } from "../access";
 import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
 import { SCHEMA_READS } from "../object/object-contract";
 import {
-  createDataSourceInput,
+  connectDataSourceInput,
   dataSourceRefInput,
   dataSourceSchema,
   dataSourceSyncSchema,
-  savePasswordInput,
+  setPasswordInput,
+  sourceTablesSchema,
   testConnectionInput,
   testConnectionResultSchema,
   updateConnectionInput,
   updateDataSourceInput,
 } from "./data-source-schema";
-import {
-  copyTablesInput,
-  plannedCopySchema,
-  tableCopyRefInput,
-  tableCopySchema,
-} from "./table-copy-schema";
 
-const SOURCE_READS = [
+export const SOURCE_READS = [
   "dataSources",
   ...SCHEMA_READS,
-  "plugins.listActions",
-  "workspace.get",
-] as const satisfies readonly ReadTarget[];
+  "actions.list",
+  "workspaces.get",
+] as const satisfies readonly InvalidationTarget[];
 
 export const dataSourceContract = {
-  copyStatus: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "A table copy as it stands: running with the rows copied so far per table, succeeded, failed with why (nothing of it stays), or interrupted.",
-        summary: "Follow a table copy",
-      }),
-      access(AGENT_READ),
-    )
-    .input(tableCopyRefInput)
-    .output(z.object({ copy: tableCopySchema })),
-
-  copyTables: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Copies tables, or a whole schema, from one data source to another Postgres data source of the workspace (or another schema of the same): their columns, keys, indexes and the foreign keys among them, then every row, all in one transaction on the target, which must allow schema changes. Answers at once with the copy running: data_sources_copy_status follows it. Nothing undoes it, and replace drops the target's tables of those names first: show the user data_sources_plan_copy first.",
-        summary: "Copy tables to another data source",
-      }),
-      access({
-        callers: "agents",
-        destructive: true,
-        invalidates: [...SOURCE_READS, "activity"],
-        irreversible: true,
-        kind: "write",
-        openWorld: true,
-        scope: "admin",
-      }),
-    )
-    .input(copyTablesInput)
-    .output(z.object({ copy: tableCopySchema })),
-
-  create: workspaceBase
+  connect: workspaceBase
     .meta(
       openapi({
         description:
@@ -79,10 +42,10 @@ export const dataSourceContract = {
         scope: "admin",
       }),
     )
-    .input(createDataSourceInput)
+    .input(connectDataSourceInput)
     .output(z.object({ dataSource: dataSourceSchema })),
 
-  createSample: workspaceBase
+  connectSample: workspaceBase
     .meta(
       openapi({
         description:
@@ -99,7 +62,7 @@ export const dataSourceContract = {
     )
     .output(z.object({ dataSource: dataSourceSchema })),
 
-  delete: workspaceBase
+  disconnect: workspaceBase
     .meta(
       openapi({
         description:
@@ -118,18 +81,6 @@ export const dataSourceContract = {
     )
     .input(dataSourceRefInput)
     .output(z.object({ deleted: z.boolean() })),
-
-  planCopy: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "What data_sources_copy_tables would copy for the same input, without copying: each table, the table it becomes, whether the target has one of that name already, and why the copy would be refused now, else null.",
-        summary: "Plan a table copy",
-      }),
-      access(AGENT_READ),
-    )
-    .input(copyTablesInput)
-    .output(plannedCopySchema),
 
   get: workspaceBase
     .meta(
@@ -158,7 +109,7 @@ export const dataSourceContract = {
       }),
     ),
 
-  savePassword: workspaceBase
+  setPassword: workspaceBase
     .meta(
       openapi({
         description:
@@ -174,7 +125,7 @@ export const dataSourceContract = {
         scope: "admin",
       }),
     )
-    .input(savePasswordInput)
+    .input(setPasswordInput)
     .output(z.object({ dataSource: dataSourceSchema })),
 
   sync: workspaceBase
@@ -194,6 +145,23 @@ export const dataSourceContract = {
     )
     .input(dataSourceRefInput)
     .output(dataSourceSyncSchema),
+
+  tables: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "A data source's tables as SQL names them: each object's schema, table and the columns still in it, hidden ones included, and the schema an unqualified table name is read from.",
+        summary: "List a data source's tables",
+      }),
+      access({
+        callers: "people",
+        kind: "read",
+        reason:
+          "Only the SQL console's completion reads it: workspaces_describe names every table and column.",
+      }),
+    )
+    .input(dataSourceRefInput)
+    .output(sourceTablesSchema),
 
   test: workspaceBase
     .meta(
@@ -253,7 +221,7 @@ export const dataSourceContract = {
       openapi({
         description:
           "Points a connected data source at another host, database or user, or changes its TLS or access mode (read_only: no row changes; read_write: rows; schema_write: rows and schema), and renames it or changes its schemas in the same save if given. The password is always required, even for the access mode alone; the connection is tested before anything is saved. The sample database can't be changed.",
-        summary: "Change a data source's connection",
+        summary: "Update a data source's connection",
       }),
       access({
         callers: "agents",

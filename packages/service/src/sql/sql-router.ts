@@ -1,8 +1,8 @@
 import { deploymentOneShotRuntime } from "../ai/one-shot";
-import { runSqlExecute, runSqlExplain, runSqlQuery } from "./sql";
-import { assistSql } from "./sql-assist";
 import { os, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
+import { runSqlExecute, runSqlExplain, runSqlQuery } from "./sql";
+import { assistSql } from "./sql-assist";
 
 const sql = os.sql.use(requireWorkspace);
 

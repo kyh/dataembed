@@ -1,25 +1,12 @@
 import { z } from "zod";
 
-import { emailDeliverySchema } from "../email-delivery";
+import { memberRoleSchema } from "../member/member-schema";
 import type { WorkspaceNameProblem } from "./display-name";
 import {
   collapseDisplayText,
   WORKSPACE_NAME_MAX_LENGTH,
   workspaceNameProblem,
 } from "./display-name";
-
-/** A stored role that lists several reads as its strongest. */
-export const MEMBER_ROLES = ["owner", "admin", "member", "viewer"] as const;
-export const memberRoleSchema = z.enum(MEMBER_ROLES);
-
-export type MemberRole = z.infer<typeof memberRoleSchema>;
-
-const invitedRoleSchema = memberRoleSchema.exclude(["owner"]);
-
-export type InvitedRole = z.infer<typeof invitedRoleSchema>;
-
-export const roleInSentence = (role: MemberRole) =>
-  role === "admin" || role === "owner" ? `an ${role}` : `a ${role}`;
 
 export const workspaceSchema = z.object({
   id: z.string(),
@@ -47,125 +34,6 @@ export const workspaceListSchema = z.object({
   /** Sorted by name. */
   workspaces: z.array(workspaceSchema),
 });
-
-const refusedSchema = z.object({ allowed: z.literal(false), reason: z.string() });
-
-const permitSchema = z.discriminatedUnion("allowed", [
-  z.object({ allowed: z.literal(true) }),
-  refusedSchema,
-]);
-
-export type Permit = z.infer<typeof permitSchema>;
-
-const roleChangeSchema = z.discriminatedUnion("allowed", [
-  z.object({
-    allowed: z.literal(true),
-    roles: z.array(memberRoleSchema),
-  }),
-  refusedSchema,
-]);
-
-/** What the person the call acts for may do now: by their role, not the credential's scope. */
-export const workspaceMemberSchema = z.object({
-  changeRole: roleChangeSchema,
-  email: z.string(),
-  /** The membership id. */
-  id: z.string(),
-  isYou: z.boolean(),
-  joinedAt: z.string(),
-  name: z.string(),
-  remove: permitSchema,
-  role: memberRoleSchema,
-  userId: z.string(),
-});
-
-export type WorkspaceMember = z.infer<typeof workspaceMemberSchema>;
-
-export const workspaceMembersSchema = z.object({
-  leave: permitSchema,
-  /** Owners, then admins, members and viewers; by name within each. */
-  members: z.array(workspaceMemberSchema),
-  viewerRole: memberRoleSchema,
-});
-
-export type WorkspaceMembers = z.infer<typeof workspaceMembersSchema>;
-
-/**
- * open → expired when its term ends; open → accepted or declined by the invitee; open or expired →
- * revoked (by an admin, inviting the address again after it expired, the invitee leaving or being
- * removed, or joining through another). accepted, declined and revoked are final.
- */
-export const INVITATION_STATUSES = ["open", "expired", "accepted", "declined", "revoked"] as const;
-const invitationStatusSchema = z.enum(INVITATION_STATUSES);
-
-export type InvitationStatus = z.infer<typeof invitationStatusSchema>;
-
-const invitationSchema = z.object({
-  createdAt: z.string(),
-  email: z.string(),
-  expiresAt: z.string(),
-  id: z.string(),
-  inviterName: z.string(),
-  role: invitedRoleSchema,
-});
-
-const openInvitationSchema = invitationSchema.extend({ url: z.string() });
-
-const pendingInvitationSchema = z.discriminatedUnion("status", [
-  openInvitationSchema.extend({ status: z.literal("open") }),
-  invitationSchema.extend({ status: z.literal("expired") }),
-]);
-
-export type PendingInvitation = z.infer<typeof pendingInvitationSchema>;
-
-/** Just sent, so open: it carries no status. */
-export const sentInvitationSchema = z.object({
-  emailDelivery: emailDeliverySchema,
-  invitation: openInvitationSchema,
-});
-
-export type SentInvitation = z.infer<typeof sentInvitationSchema>;
-
-export const pendingInvitationsSchema = z.object({
-  /** Newest first. */
-  invitations: z.array(pendingInvitationSchema),
-});
-
-export type PendingInvitations = z.infer<typeof pendingInvitationsSchema>;
-
-/**
- * Shown to whoever opens the link signed in, so never the full invited address or anyone's ids
- * (the workspace's slug only to someone already in it).
- */
-export const invitationDetailsSchema = z.object({
-  alreadyMember: z.boolean(),
-  expiresAt: z.string(),
-  forYou: z.boolean(),
-  id: z.string(),
-  invitedEmailHint: z.string(),
-  /** For the recipient while open, once the inviter verified it; null otherwise. */
-  inviterEmail: z.string().nullable(),
-  inviterName: z.string(),
-  role: invitedRoleSchema,
-  status: invitationStatusSchema,
-  workspaceName: z.string(),
-  workspaceSlug: z.string().nullable(),
-});
-
-export type InvitationDetails = z.infer<typeof invitationDetailsSchema>;
-
-export const invitationIdInput = z.object({ id: z.string().trim().min(1).max(200) });
-
-/** RFC 5321's path limit. */
-export const EMAIL_MAX_LENGTH = 254;
-
-export const emailSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .max(EMAIL_MAX_LENGTH)
-  .check(z.email())
-  .describe("An email address (compared case-insensitively)");
 
 const TYPED_NAME_MAX_LENGTH = 200;
 
@@ -197,24 +65,6 @@ export const deleteWorkspaceInput = z.object({
     .min(1)
     .max(TYPED_NAME_MAX_LENGTH)
     .describe(
-      "The workspace's name exactly as workspace_get shows it, to confirm the deletion (nothing is deleted when it doesn't match)",
+      "The workspace's name exactly as workspaces_get shows it, to confirm the deletion (nothing is deleted when it doesn't match)",
     ),
 });
-
-export const inviteInput = z.object({
-  email: emailSchema.describe("The address to invite"),
-  role: invitedRoleSchema.describe(
-    "The role they join with: admin, member, or viewer (reads everything, changes nothing); never owner",
-  ),
-});
-
-export type InviteInput = z.infer<typeof inviteInput>;
-
-export const memberEmailInput = z.object({ email: emailSchema });
-
-export const updateMemberRoleInput = z.object({
-  email: emailSchema.describe("The member's address"),
-  role: memberRoleSchema.describe("Their new role"),
-});
-
-export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleInput>;

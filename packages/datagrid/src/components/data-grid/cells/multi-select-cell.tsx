@@ -1,9 +1,5 @@
 "use client";
 
-import type { Cell, RowData } from "@tanstack/react-table";
-import { XIcon } from "lucide-react";
-import * as React from "react";
-
 import {
   Command,
   CommandEmpty,
@@ -14,6 +10,9 @@ import {
   CommandSeparator,
 } from "@repo/ui/components/command";
 import { Popover, PopoverContent } from "@repo/ui/components/popover";
+import type { Cell, RowData } from "@tanstack/react-table";
+import { XIcon } from "lucide-react";
+import * as React from "react";
 
 import { getColumnLabel } from "../../../lib/data-grid-columns";
 import { getEditEndForKey } from "../../../lib/data-grid-edit";

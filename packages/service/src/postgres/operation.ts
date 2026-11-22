@@ -1,10 +1,10 @@
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 
+import { compileMatchIds, readRow, REQUESTED_ALIAS } from "./compile";
 import { connectionKindOf } from "./errors";
 import type { ObjectBinding } from "./source";
-import { compileMatchIds, readRow, REQUESTED_ALIAS } from "./compile";
 import type { SqlQuery } from "./sql";
-import type { TransactionDriver, TransactionOptions, TransactionScope } from "./transaction";
+import type { Transaction, TransactionDriver, TransactionOptions } from "./transaction";
 import { runTransaction } from "./transaction";
 
 export interface SourceTarget {
@@ -20,13 +20,10 @@ export interface OperationOptions {
 export interface Operations {
   options: OperationOptions;
   /** A READ ONLY transaction whatever the source's mode: a read that returned survives a lost COMMIT. */
-  read: <T>(
-    work: (scope: TransactionScope) => Promise<T>,
-    statementTimeoutMs?: number,
-  ) => Promise<T>;
+  read: <T>(work: (tx: Transaction) => Promise<T>, statementTimeoutMs?: number) => Promise<T>;
   /** In the source's own mode: for the writer and DDL. */
   run: <T>(
-    work: (scope: TransactionScope) => Promise<T>,
+    work: (tx: Transaction) => Promise<T>,
     transactionOptions?: TransactionOptions,
   ) => Promise<T>;
   target: SourceTarget;
@@ -54,32 +51,32 @@ export const operationsOf = (target: SourceTarget, options: OperationOptions) =>
   } satisfies Operations;
 };
 
-export const firstRow = async (scope: TransactionScope, query: SqlQuery) => {
-  const [row] = await scope.query(query);
+export const firstRow = async (tx: Transaction, query: SqlQuery) => {
+  const [row] = await tx.query(query);
 
   return row;
 };
 
 export const firstNumber = async (
-  scope: TransactionScope,
+  tx: Transaction,
   query: SqlQuery,
   alias: string,
   fallback: number,
 ) => {
-  const row = await firstRow(scope, query);
+  const row = await firstRow(tx, query);
   const text = row?.[alias];
 
   return text === undefined || text === null ? fallback : Number(text);
 };
 
 export const matchIn = async (
-  scope: TransactionScope,
+  tx: Transaction,
   object: ObjectBinding,
   recordIds: string[],
   select: string[],
 ) => {
   const compiled = compileMatchIds(object, recordIds, select);
-  const rows = await scope.query(compiled);
+  const rows = await tx.query(compiled);
 
   return rows.flatMap((row) => {
     const requested = row[REQUESTED_ALIAS];

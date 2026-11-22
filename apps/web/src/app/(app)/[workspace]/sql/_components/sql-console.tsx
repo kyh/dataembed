@@ -1,21 +1,21 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
-import { SquareTerminalIcon } from "lucide-react";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { useHotkey } from "@tanstack/react-hotkeys";
+import { useIsHydrated } from "@base-ui/utils/hydration";
+import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import type { SavedQuery } from "@repo/contract/saved-query/saved-query-schema";
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { buttonVariants } from "@repo/ui/components/button";
 import { Label } from "@repo/ui/components/label";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
 import { Switch } from "@repo/ui/components/switch";
 import { readStored, writeStored } from "@repo/ui/lib/stored";
-import { useIsHydrated } from "@base-ui/utils/hydration";
+import { useHotkey } from "@tanstack/react-hotkeys";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { SquareTerminalIcon } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
 
-import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import type { SavedQuery } from "@repo/contract/sql/saved-query-schema";
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { PageHeader } from "@/components/app/page-header";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { SHORTCUTS } from "@/lib/shortcuts";
@@ -23,7 +23,7 @@ import { orpc } from "@/orpc/client";
 
 import { SqlLogSheet } from "./sql-log-sheet";
 import { SqlTabBar } from "./sql-tab-bar";
-import { EDITOR_HEIGHT, SqlTabPanel } from "./sql-tab-panel";
+import { EDITOR_HEIGHT, SqlTabBody } from "./sql-tab-body";
 import type { SqlHistoryEntry } from "./use-sql-history";
 import { useSqlHistory } from "./use-sql-history";
 import { useSqlLog } from "./use-sql-log";
@@ -71,7 +71,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
   const { clear: clearLog } = sqlLog;
 
   const aiOn =
-    useQuery(orpc.agent.list.queryOptions({ input: { workspace } })).data?.unavailable === null;
+    useQuery(orpc.threads.list.queryOptions({ input: { workspace } })).data?.unavailable === null;
 
   const activeTab = state.tabs.find((tab) => tab.id === state.active);
 
@@ -156,7 +156,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
         ) : null}
       </div>
       {state.tabs.map((tab) => (
-        <SqlTabPanel
+        <SqlTabBody
           key={tab.id}
           active={tab.id === state.active}
           aiOn={aiOn}

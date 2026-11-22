@@ -1,11 +1,10 @@
 "use client";
 
+import { Spinner } from "@repo/ui/components/spinner";
 import { CircleCheckIcon, InfoIcon, OctagonXIcon, TriangleAlertIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Toaster as Sonner } from "sonner";
 import type { ToasterProps } from "sonner";
-
-import { Spinner } from "@repo/ui/components/spinner";
 
 export { toast } from "sonner";
 

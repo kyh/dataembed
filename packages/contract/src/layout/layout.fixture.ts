@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { SlotId } from "../plugin/slots";
 import type { ContributionState } from "../plugin/when";
 import { isWorkspacePluginId } from "../plugin/workspace-plugin-schema";
-import type { LayoutContributionInfo, LayoutDoc } from "./layout-schema";
+import type { LayoutContributionSummary, LayoutDoc } from "./layout-schema";
 import type { OptionsParser } from "./resolve-layout";
 import { UNPLACED_ORDER } from "./resolve-layout";
 
@@ -31,7 +31,7 @@ export const section = (id: string, spec: SectionSpec) => {
     rank: spec.rank ?? 2,
     state: spec.state ?? "available",
     title: spec.title,
-  } satisfies LayoutContributionInfo;
+  } satisfies LayoutContributionSummary;
 };
 
 export const FIELDS = "core-record/fields";
@@ -41,8 +41,8 @@ export const NOTES = "example/notes";
 
 export const RECORD_SECTIONS = [
   section(ACTIVITY, { order: 10, slot: "record.tabs", title: "Activity" }),
-  section(RELATED, { order: 20, slot: "record.aside", title: "Related records" }),
-  section(FIELDS, { order: 10, slot: "record.aside", title: "Fields" }),
+  section(RELATED, { order: 20, slot: "record.sidebar", title: "Related records" }),
+  section(FIELDS, { order: 10, slot: "record.sidebar", title: "Fields" }),
   section(NOTES, { order: null, rank: 10, slot: "record.tabs", title: "Notes" }),
 ];
 
@@ -55,12 +55,12 @@ export const SHELL_SECTIONS = [
   section(NAV_HOME, { order: 10, rank: 4, slot: "shell.sidebar", title: "Home" }),
   section(NAV_OBJECTS, { order: 20, rank: 4, slot: "shell.sidebar", title: "Objects" }),
   section(NAV_SETTINGS, { order: 30, rank: 4, slot: "shell.sidebar", title: "Settings" }),
-  section(DOCK, { order: 10, rank: 9, slot: "shell.aside", title: "Copilot" }),
+  section(DOCK, { order: 10, rank: 9, slot: "shell.sidePanel", title: "Copilot" }),
 ];
 
-const fieldsOptions = z.strictObject({ attributes: z.array(z.string()).default([]) });
+const fieldsOptions = z.strictObject({ fields: z.array(z.string()).default([]) });
 
-/** Fields takes `{ attributes: string[] }` (default every one: `[]`); the others take nothing. */
+/** Fields takes `{ fields: string[] }` (default every one: `[]`); the others take nothing. */
 export const parseOptions: OptionsParser = (id, options) => {
   if (id !== FIELDS) {
     return { ok: true, options: {} };
@@ -70,7 +70,7 @@ export const parseOptions: OptionsParser = (id, options) => {
 
   return parsed.success
     ? { ok: true, options: parsed.data }
-    : { message: "attributes is a list of field ids", ok: false };
+    : { message: "fields is a list of field ids", ok: false };
 };
 
 /** For tests of placement only: options pass through unchecked. */

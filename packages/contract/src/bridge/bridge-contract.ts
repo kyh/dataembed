@@ -1,7 +1,7 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import type { ReadTarget } from "../access";
+import type { InvalidationTarget } from "../access";
 import { access } from "../access";
 import { workspaceBase } from "../base";
 import {
@@ -12,7 +12,7 @@ import {
   pairedBridgeSchema,
 } from "./bridge-schema";
 
-const BRIDGE_READS = ["bridges", "dataSources"] as const satisfies readonly ReadTarget[];
+const BRIDGE_READS = ["bridges", "dataSources"] as const satisfies readonly InvalidationTarget[];
 
 /**
  * A bridge is a computer that serves the databases only it reaches: it runs the statements the
@@ -23,7 +23,7 @@ export const bridgeContract = {
     .meta(
       openapi({
         description:
-          "Pairs a computer as a bridge: it then serves any database it reaches (localhost, a private, VPN or Tailscale address, a tunnel's local port), each local source naming its host and port as that computer reaches them. key: the one in the link `pnpm bridge` opened on that computer, after the person checked its code matches their terminal; left out, a one-use code (15 minutes) for the Mac app. Then data_sources_create with bridge.",
+          "Pairs a computer as a bridge: it then serves any database it reaches (localhost, a private, VPN or Tailscale address, a tunnel's local port), each local source naming its host and port as that computer reaches them. key: the one in the link `pnpm bridge` opened on that computer, after the person checked its code matches their terminal; left out, a one-use code (15 minutes) for the Mac app. Then data_sources_connect with bridge.",
         summary: "Pair a computer",
       }),
       access({

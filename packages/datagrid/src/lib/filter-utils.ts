@@ -1,5 +1,5 @@
-import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
-import type { FilterCondition, FilterOperator } from "@repo/contract/crm/filter-schema";
+import type { FilterVariant } from "@repo/contract/field/field-schema";
+import type { FilterCondition, FilterOperator } from "@repo/contract/filter/filter-schema";
 import {
   FILTER_OPERATOR_LABELS,
   filterValueSchema,
@@ -9,7 +9,7 @@ import {
   JSON_PATH_OPERATORS,
   OPERATORS_BY_VARIANT,
   parseRelativeDate,
-} from "@repo/contract/crm/filter-schema";
+} from "@repo/contract/filter/filter-schema";
 
 import type { CellSelectOption, CellValue, SvgIcon } from "./data-grid-types";
 import { formatDateToString, parseLocalDate } from "./data-grid-values";
@@ -17,7 +17,7 @@ import { formatDateToString, parseLocalDate } from "./data-grid-values";
 /** A field the filter menu can target: one of the object's, or one of a record it points to. */
 export interface FilterField {
   icon?: SvgIcon;
-  /** The field id; becomes `FilterCondition.attributeId`. */
+  /** The field id; becomes `FilterCondition.field`. */
   id: string;
   label: string;
   /** What a condition on it takes; default: its variant's. */
@@ -31,14 +31,14 @@ export interface FilterField {
   variant: FilterVariant;
 }
 
-const keyOf = (attributeId: string, related: string | undefined) =>
-  related === undefined ? attributeId : `${attributeId}>${related}`;
+const keyOf = (field: string, related: string | undefined) =>
+  related === undefined ? field : `${field}>${related}`;
 
 /** Tells a reference's related fields from it and from each other. */
 export const getFilterFieldKey = (field: FilterField) => keyOf(field.id, field.related);
 
 export const getConditionFieldKey = (condition: FilterCondition) =>
-  keyOf(condition.attributeId, condition.related);
+  keyOf(condition.field, condition.related);
 
 /** Its own on the field itself, its text's on a path. */
 export const getFilterOperators = (field: FilterField, condition: Pick<FilterCondition, "path">) =>
@@ -79,9 +79,7 @@ export const coerceFilterValue = (operator: FilterOperator, value: FilterConditi
 };
 
 const conditionOn = (field: FilterField) =>
-  field.related === undefined
-    ? { attributeId: field.id }
-    : { attributeId: field.id, related: field.related };
+  field.related === undefined ? { field: field.id } : { field: field.id, related: field.related };
 
 /** A fresh condition for a field: its first operator and an empty value. */
 export const getDefaultFilterCondition = (field: FilterField) => {

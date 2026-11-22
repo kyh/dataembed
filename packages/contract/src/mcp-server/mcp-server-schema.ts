@@ -55,7 +55,7 @@ export const mcpServerSchema = z.object({
 export type McpServer = z.infer<typeof mcpServerSchema>;
 
 export const mcpServerRefInput = z.object({
-  server: z.string().trim().min(1).max(100).describe("The server's name or id"),
+  mcpServer: z.string().trim().min(1).max(100).describe("The server's name or id"),
 });
 
 export const createMcpServerInput = z.object({

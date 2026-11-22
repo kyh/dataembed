@@ -1,11 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
-import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
-import { Skeleton } from "@repo/ui/components/skeleton";
-
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type {
   ForeignKeyAction,
@@ -17,6 +12,11 @@ import type {
 } from "@repo/contract/object/structure-schema";
 import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import type { ReactNode } from "react";
+
 import { ReadFallback } from "@/components/app/read-fallback";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import {
@@ -246,7 +246,7 @@ const securityStatus = ({ enabled, forced }: TableStructure["rowLevelSecurity"])
 };
 
 interface Altering {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   object: CrmObject;
 }
 
@@ -339,9 +339,7 @@ const StructureBody = ({
       count={structure.indexes.length}
       empty={structure.kind === "view" ? "A view has no indexes." : "No indexes."}
       action={
-        altering ? (
-          <AddIndexButton attributes={altering.attributes} object={altering.object} />
-        ) : null
+        altering ? <AddIndexButton fields={altering.fields} object={altering.object} /> : null
       }
     >
       <Rows>
@@ -359,9 +357,7 @@ const StructureBody = ({
       count={structure.constraints.length}
       empty="No constraints."
       action={
-        altering ? (
-          <AddConstraintButton attributes={altering.attributes} object={altering.object} />
-        ) : null
+        altering ? <AddConstraintButton fields={altering.fields} object={altering.object} /> : null
       }
     >
       <Rows>
@@ -436,10 +432,10 @@ const StructureSkeleton = () => (
 
 /** The table as its database defines it, read live: never for a table already known gone. */
 export const ObjectStructure = ({
-  attributes,
+  fields,
   object,
 }: {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   object: CrmObject;
 }) => {
   const workspace = useWorkspaceSlug();
@@ -473,7 +469,7 @@ export const ObjectStructure = ({
       {!object.missing && structure.kind === "ready" ? (
         <StructureBody
           structure={structure.data}
-          altering={mayAlter && structure.data.kind !== "view" ? { attributes, object } : null}
+          altering={mayAlter && structure.data.kind !== "view" ? { fields, object } : null}
         />
       ) : null}
       {!object.missing && structure.kind !== "ready" ? (

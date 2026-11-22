@@ -1,6 +1,6 @@
+import { APP_URL } from "@repo/service/auth/app-url";
 import { connection } from "next/server";
 
-import { APP_URL } from "@repo/service/auth/app-url";
 import { renderLlmsTxt } from "@/lib/agent/llms-txt";
 import { getPageIndex } from "@/lib/source";
 

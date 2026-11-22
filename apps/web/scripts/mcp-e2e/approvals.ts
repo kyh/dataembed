@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonValueSchema } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
 import type { Agent } from "./agents";
@@ -30,19 +30,19 @@ export const callHeld = async (agent: Agent, name: string, args: JsonObject = {}
 };
 
 /**
- * Approves `approval` as `approver`, which runs it: why the change failed, or null. `always` also
+ * Approves `approvalId` as `approver`, which runs it: why the change failed, or null. `always` also
  * lets the agent that asked make that call again without asking.
  */
 export const approve = async (
   approver: Approver,
-  approval: string,
+  approvalId: string,
   { always = false }: { always?: boolean } = {},
 ) => {
   const {
     approval: { run },
   } = await api(approver.person).approvals.approve({
     always,
-    approval,
+    approvalId,
     workspace: approver.workspace,
   });
 
@@ -52,10 +52,10 @@ export const approve = async (
 /** Revokes, as `approver`, every allowance the workspace has: the tools they allowed. */
 export const revokeAllowances = async ({ person, workspace }: Approver) => {
   const client = api(person);
-  const { allowances } = await client.approvals.allowances({ workspace });
+  const { allowances } = await client.allowances.list({ workspace });
 
   for (const { id } of allowances) {
-    await client.approvals.revokeAllowance({ allowance: id, workspace });
+    await client.allowances.revoke({ allowanceId: id, workspace });
   }
 
   return allowances.map(({ procedure }) => procedure);
@@ -70,7 +70,7 @@ export const callApproved = async (
   const approval = await callHeld(agent, name, args);
   const error = await approve(approver, approval);
   assert.equal(error, null, `${agent.label} ${name}, approved, failed: ${error}`);
-  const answer = answeredOf.parse(await callOk(agent, "approvals_get", { approval }));
+  const answer = answeredOf.parse(await callOk(agent, "approvals_get", { approvalId: approval }));
 
   return answer.approval.run.result ?? null;
 };

@@ -8,14 +8,14 @@ import { MAX_LAYER_PATHS } from "@repo/contract/layer/layer-schema";
 import { withEveryone, withMine } from "@repo/contract/layer/layers";
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { layer } from "@repo/db/drizzle-schema";
+import { layers as layerTable } from "@repo/db/drizzle-schema";
 
+import { listActivity, undoActivity } from "../activity/activity";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode, violatesCheck } from "../testing/errors";
+import { checkNameOf, hasCode, violatesCheck } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
-import { listActivity, undoActivity } from "../activity/activity";
 import { readLayers, writeLayers } from "./layers";
 
 describe("layers", { skip: dbSuiteSkip }, () => {
@@ -80,10 +80,11 @@ describe("layers", { skip: dbSuiteSkip }, () => {
   });
 
   test("a layer that no longer parses reads as empty", async () => {
-    await db.execute(
-      sql`INSERT INTO layer (organization_id, target, fields)
-        VALUES (${fixture.organizationId}, 'home', '{"section:a/b": {"hidden": true}}'::jsonb)`,
-    );
+    await db.insert(layerTable).values({
+      entries: sql`'{"section:a/b": {"hidden": true}}'::jsonb`,
+      targetKind: "home",
+      workspaceId: fixture.workspaceId,
+    });
     const read = await readLayers(db, fixture.workspace, { kind: "home" });
     assert.deepEqual(read.everyone, {});
   });
@@ -110,8 +111,8 @@ describe("layers", { skip: dbSuiteSkip }, () => {
   });
 
   test("a Just-me change is logged for its owner alone, and its undo puts the layer back", async () => {
-    const memberId = await addMember(fixture.organizationId, "member", "Mo");
-    const member = sessionWorkspace({ id: memberId, name: "Mo" }, fixture.organizationId, "member");
+    const memberId = await addMember(fixture.workspaceId, "member", "Mo");
+    const member = sessionWorkspace({ id: memberId, name: "Mo" }, fixture.workspaceId, "member");
     const home = { kind: "home" } as const;
 
     const { activityIds } = await writeLayers(fixture.workspace, home, ["me"], (layers) => ({
@@ -139,13 +140,9 @@ describe("layers", { skip: dbSuiteSkip }, () => {
   });
 
   test("an undo of everyone's layer is an admin's, and refused once its path changed again", async () => {
-    const memberId = await addMember(fixture.organizationId, "member", "Max");
+    const memberId = await addMember(fixture.workspaceId, "member", "Max");
 
-    const member = sessionWorkspace(
-      { id: memberId, name: "Max" },
-      fixture.organizationId,
-      "member",
-    );
+    const member = sessionWorkspace({ id: memberId, name: "Max" }, fixture.workspaceId, "member");
 
     const shell = { kind: "shell" } as const;
 
@@ -188,16 +185,18 @@ describe("layers", { skip: dbSuiteSkip }, () => {
   });
 
   test("the store refuses a layer whose ids don't fit its target", async () => {
-    const stray = { fields: {}, organizationId: fixture.organizationId };
+    const stray = { entries: {}, workspaceId: fixture.workspaceId };
 
     const refused = [
-      { ...stray, pluginId: "ws-x", target: "shell" as const },
-      { ...stray, target: "plugin" as const },
-      { ...stray, target: "view" as const },
+      { ...stray, pluginId: "ws-x", targetKind: "shell" as const },
+      { ...stray, targetKind: "plugin" as const },
+      { ...stray, targetKind: "view" as const },
     ];
 
+    const refusedByTarget = violatesCheck(checkNameOf(layerTable, "target"));
+
     for (const row of refused) {
-      await assert.rejects(db.insert(layer).values(row), violatesCheck("layer_target_check"));
+      await assert.rejects(db.insert(layerTable).values(row), refusedByTarget);
     }
   });
 });

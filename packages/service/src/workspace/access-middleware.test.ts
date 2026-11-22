@@ -4,8 +4,15 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import {
+  call,
+  getRouter,
+  ORPCError,
+  os,
+  Procedure,
+  walkProcedureContractsSync,
+} from "@orpc/server";
 import { accessAt, contract } from "@repo/contract";
-import { excludedOperations, procedureAt, toolNameOf } from "@repo/contract/agent-catalog";
 import type { Access, Scope } from "@repo/contract/access";
 import {
   access as declareAccess,
@@ -16,26 +23,20 @@ import {
   scopeInfo,
   scopeReaches,
 } from "@repo/contract/access";
+import { excludedOperations, procedureAt, toolNameOf } from "@repo/contract/agent-catalog";
 import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 import { actsInWorkspace, workspaceInput } from "@repo/contract/base";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { member, organization, user } from "@repo/db/drizzle-schema-auth";
-import {
-  call,
-  getRouter,
-  ORPCError,
-  os,
-  Procedure,
-  walkProcedureContractsSync,
-} from "@orpc/server";
+import { members, users, workspaces } from "@repo/db/drizzle-schema-auth";
 
 import { findAgentTool } from "../agent-tools/registry";
 import { allowAnyone, requireSession, requireWorkspace } from "../orpc";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
 import { appRouter } from "../root-router";
 import { createAgentSession } from "../testing/agent-sessions";
+import { connectTestApp } from "../testing/connected-apps";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { createRecord } from "../testing/records";
 import { routerClientFor } from "../testing/router-client";
@@ -43,9 +44,11 @@ import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   addMember,
-  connectSalesSample,
   closeTestPools,
+  connectSalesSample,
   createTestWorkspace,
+  insertTestKey,
+  membershipOf,
   setMemberRole,
 } from "../testing/workspace.fixture";
 import { NOT_A_MEMBER_MESSAGE } from "./resolve-workspace";
@@ -69,17 +72,16 @@ const CASES: {
     path: ["objects", "get"],
   },
   {
-    call: (client, workspace) =>
-      client.plugins.runAction({ actionId: "", pluginId: "", workspace }),
-    path: ["plugins", "runAction"],
+    call: (client, workspace) => client.actions.run({ actionId: "", pluginId: "", workspace }),
+    path: ["actions", "run"],
   },
   {
     call: (client, workspace) => client.dataSources.sync({ dataSource: "", workspace }),
     path: ["dataSources", "sync"],
   },
   {
-    call: (client, workspace) => client.workspace.invitations({ workspace }),
-    path: ["workspace", "invitations"],
+    call: (client, workspace) => client.invitations.list({ workspace }),
+    path: ["invitations", "list"],
   },
   {
     call: (client, workspace) =>
@@ -101,22 +103,22 @@ const CASES: {
     call: (client, workspace) => client.plugins.get({ pluginId: "", workspace }),
     path: ["plugins", "get"],
   },
-  { call: (client) => client.workspace.invitation({ id: "" }), path: ["workspace", "invitation"] },
+  { call: (client) => client.invitations.get({ invitationId: "" }), path: ["invitations", "get"] },
   { call: (client) => client.waitlist.join({ email: "" }), path: ["waitlist", "join"] },
   {
-    call: (client, workspace) => client.workspace.delete({ confirmName: "", workspace }),
-    path: ["workspace", "delete"],
+    call: (client, workspace) => client.workspaces.delete({ confirmName: "", workspace }),
+    path: ["workspaces", "delete"],
   },
   {
-    call: (client, workspace) => client.workspace.leave({ workspace }),
-    path: ["workspace", "leave"],
+    call: (client, workspace) => client.workspaces.leave({ workspace }),
+    path: ["workspaces", "leave"],
   },
   {
     call: (client, workspace) => client.connectedApps.revoke({ app: "", workspace }),
     path: ["connectedApps", "revoke"],
   },
   {
-    call: (client, workspace) => client.approvals.approve({ approval: "", workspace }),
+    call: (client, workspace) => client.approvals.approve({ approvalId: "", workspace }),
     path: ["approvals", "approve"],
   },
 ];
@@ -145,7 +147,7 @@ const policyClass = (path: readonly string[]) => {
 };
 
 interface Principal {
-  credential: "connection" | "key" | null;
+  credential: "connected app" | "key" | null;
   keyScope: Scope | null;
   label: string;
   person: boolean;
@@ -178,7 +180,7 @@ const refusal = (principal: Principal, access: Access) => {
 
   if (principal.keyScope !== null && !scopeReaches(principal.keyScope, access.scope)) {
     const hint =
-      principal.credential === "connection"
+      principal.credential === "connected app"
         ? "Reconnect the app and allow it."
         : "Create a key with it.";
 
@@ -209,30 +211,35 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   const people: Record<MemberRole, string> = { admin: "", member: "", owner: "", viewer: "" };
   const sessions: Record<MemberRole, string> = { admin: "", member: "", owner: "", viewer: "" };
+  const keys: Record<MemberRole, string> = { admin: "", member: "", owner: "", viewer: "" };
+  const apps: Record<MemberRole, string> = { admin: "", member: "", owner: "", viewer: "" };
+  const connectedAppsByRole = new Map<MemberRole, Awaited<ReturnType<typeof connectTestApp>>>();
   const extraUsers: string[] = [];
   const extraWorkspaces: string[] = [];
 
   const join = async (role: MemberRole) => {
-    const userId = await addMember(fixture.organizationId, role);
+    const userId = await addMember(fixture.workspaceId, role);
     extraUsers.push(userId);
 
     return userId;
   };
 
-  const keepMember = async (userId: string, role: MemberRole) => {
-    const membership = await db.query.member.findFirst({
-      where: { organizationId: fixture.organizationId, userId },
+  const keepStanding = async (userId: string, role: MemberRole) => {
+    const membership = await db.query.members.findFirst({
+      where: { userId, workspaceId: fixture.workspaceId },
     });
 
     if (!membership) {
-      await db.insert(member).values({
+      await db.insert(members).values({
         createdAt: new Date(),
         id: randomUUID(),
-        organizationId: fixture.organizationId,
         role,
         userId,
+        workspaceId: fixture.workspaceId,
       });
     }
+
+    await connectedAppsByRole.get(role)?.reconnect();
   };
 
   const keyOf = (role: MemberRole, scope: Scope) =>
@@ -245,32 +252,32 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
         key: {
           creatorId: people[role],
           creatorRole: role,
-          id: randomUUID(),
+          id: keys[role],
           name: "Script",
-          organizationId: fixture.organizationId,
           scope,
+          workspaceId: fixture.workspaceId,
         },
         kind: "api_key",
       },
       role,
     }) satisfies Principal;
 
-  const connectionOf = (role: MemberRole, scope: Scope) =>
+  const connectedAppOf = (role: MemberRole, scope: Scope) =>
     ({
-      credential: "connection",
+      credential: "connected app",
       keyScope: scope,
       label: `${role}'s connected app with ${scope}`,
       person: false,
       principal: {
         grant: {
-          consentId: randomUUID(),
+          connectedAppId: apps[role],
           name: "Claude via Someone",
-          organizationId: fixture.organizationId,
           role,
           scope,
           userId: people[role],
+          workspaceId: fixture.workspaceId,
         },
-        kind: "oauth",
+        kind: "connected_app",
       },
       role,
     }) satisfies Principal;
@@ -282,7 +289,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       label: `${role} signed in`,
       person: true,
       principal: {
-        kind: "session",
+        kind: "user",
         session: fakeSession({ userId: people[role] }),
       },
       role,
@@ -296,11 +303,12 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       person: false,
       principal: {
         agentSessionId: sessions[role],
-        kind: "agent",
-        organizationId: fixture.organizationId,
+        kind: "agent_session",
         role,
+        scope: null,
         sessionKind: "thread",
         userId: people[role],
+        workspaceId: fixture.workspaceId,
       },
       role,
     }) satisfies Principal;
@@ -308,16 +316,17 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   const adminsCopilotSync = (role: MemberRole) =>
     routerClientFor({
       agentSessionId: sessions.admin,
-      kind: "agent",
-      organizationId: fixture.organizationId,
+      kind: "agent_session",
       role,
+      scope: null,
       sessionKind: "thread",
       userId: people.admin,
+      workspaceId: fixture.workspaceId,
     }).dataSources.sync({ dataSource: "", workspace: fixture.slug });
 
   before(async () => {
     fixture = await createTestWorkspace("Owner");
-    await connectSalesSample(fixture.organizationId);
+    await connectSalesSample(fixture.workspaceId);
     people.owner = fixture.userId;
     people.admin = await join("admin");
     people.member = await join("member");
@@ -325,17 +334,27 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     const roles: readonly MemberRole[] = ["admin", "member", "owner", "viewer"];
 
     for (const role of roles) {
-      sessions[role] = await createAgentSession(fixture.organizationId, people[role]);
+      const userId = people[role];
+      const { workspaceId } = fixture;
+      sessions[role] = await createAgentSession(workspaceId, userId);
+      const memberId = await membershipOf(workspaceId, userId);
+      const key = await insertTestKey({ memberId, userId, workspaceId }, "read");
+      keys[role] = key.id;
+      const app = await connectTestApp({ userId, workspaceId }, "Claude via Someone");
+      apps[role] = app.connectedAppId;
+      connectedAppsByRole.set(role, app);
     }
   });
 
   after(async () => {
+    await Promise.all([...connectedAppsByRole.values()].map((app) => app.remove()));
+
     if (extraWorkspaces.length > 0) {
-      await db.delete(organization).where(inArray(organization.id, extraWorkspaces));
+      await db.delete(workspaces).where(inArray(workspaces.id, extraWorkspaces));
     }
 
     for (const userId of extraUsers) {
-      await db.delete(user).where(eq(user.id, userId));
+      await db.delete(users).where(eq(users.id, userId));
     }
 
     await fixture.remove();
@@ -360,9 +379,9 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       keyOf(role, "read"),
       keyOf(role, DEFAULT_KEY_SCOPE),
       keyOf(role, "admin"),
-      connectionOf(role, "read"),
-      connectionOf(role, roleCeiling(role)),
-      connectionOf(role, "admin"),
+      connectedAppOf(role, "read"),
+      connectedAppOf(role, roleCeiling(role)),
+      connectedAppOf(role, "admin"),
     ]);
 
     for (const principal of principals) {
@@ -373,7 +392,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
         const access = declared(testCase.path);
         const expected = refusal(principal, access);
         const result = await outcome(testCase.call(client, fixture.slug));
-        await keepMember(people[principal.role], principal.role);
+        await keepStanding(people[principal.role], principal.role);
 
         if (expected === null) {
           const runs = principal.person || !isIrreversible(access) ? "ok" : PENDING_APPROVAL;
@@ -387,41 +406,41 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
 
   test("a signed-in person acts only in a workspace they belong to; nothing is made for them", async () => {
     const userId = randomUUID();
-    await db.insert(user).values({ email: `${userId}@example.com`, id: userId, name: "Nomad" });
+    await db.insert(users).values({ email: `${userId}@example.com`, id: userId, name: "Nomad" });
     extraUsers.push(userId);
 
     const nomad: RequestPrincipal = {
-      kind: "session",
+      kind: "user",
       session: fakeSession({ name: "Nomad", userId }),
     };
 
     const client = routerClientFor(nomad);
-    const { workspaces } = await client.workspace.list({});
-    assert.deepEqual(workspaces, []);
-    assert.deepEqual(await outcome(client.workspace.get({ workspace: fixture.slug })), {
+    const { workspaces: listed } = await client.workspaces.list({});
+    assert.deepEqual(listed, []);
+    assert.deepEqual(await outcome(client.workspaces.get({ workspace: fixture.slug })), {
       code: "FORBIDDEN",
       message: NOT_A_MEMBER_MESSAGE,
     });
-    assert.deepEqual(await db.select().from(member).where(eq(member.userId, userId)), []);
+    assert.deepEqual(await db.select().from(members).where(eq(members.userId, userId)), []);
   });
 
   test("keys, connected apps and the copilot act only in their own workspace", async () => {
     const other = await createTestWorkspace("Elsewhere");
-    extraWorkspaces.push(other.organizationId);
+    extraWorkspaces.push(other.workspaceId);
     extraUsers.push(other.userId);
 
     for (const principal of [
       keyOf("owner", "read"),
-      connectionOf("owner", "read"),
+      connectedAppOf("owner", "read"),
       copilotOf("owner"),
     ]) {
       const client = routerClientFor(principal.principal);
-      const { workspace } = await client.workspace.get({ workspace: fixture.slug });
-      assert.equal(workspace.id, fixture.organizationId, principal.label);
+      const { workspace } = await client.workspaces.get({ workspace: fixture.slug });
+      assert.equal(workspace.id, fixture.workspaceId, principal.label);
 
       for (const named of [other.slug, "nowhere-abcdef"]) {
         assert.deepEqual(
-          await outcome(client.workspace.get({ workspace: named })),
+          await outcome(client.workspaces.get({ workspace: named })),
           {
             code: "FORBIDDEN",
             message: `This credential acts only in its own workspace: name it as "workspace": "${fixture.slug}".`,
@@ -434,14 +453,14 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
 
   test("role goes before scope: a member's key holding admin hears to ask an admin", async () => {
     const client = routerClientFor(keyOf("member", "admin").principal);
-    await assert.rejects(client.workspace.invitations({ workspace: fixture.slug }), {
+    await assert.rejects(client.invitations.list({ workspace: fixture.slug }), {
       code: "FORBIDDEN",
       message: "Only workspace owners and admins can do this. Ask an owner or admin.",
     });
   });
 
   test("a viewer's key or app holding write hears that viewers only read, and reads", async () => {
-    for (const principal of [keyOf("viewer", "write"), connectionOf("viewer", "admin")]) {
+    for (const principal of [keyOf("viewer", "write"), connectedAppOf("viewer", "admin")]) {
       const client = routerClientFor(principal.principal);
       await assert.rejects(
         client.records.delete({ object: "companies", recordIds: ["x"], workspace: fixture.slug }),
@@ -510,12 +529,12 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
 
     assert.equal(writable.writeAccess.update.allowed, true);
 
-    const { attributes } = await read.objects.get({
+    const { fields } = await read.objects.get({
       object: readable.slug,
       workspace: fixture.slug,
     });
 
-    assert.ok(attributes.every((attribute) => !attribute.writable.update));
+    assert.ok(fields.every((field) => !field.writable.update));
   });
 
   test("a procedure that declares no access is refused to everyone", async () => {
@@ -547,23 +566,23 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       message: "Only workspace owners and admins can do this. Ask an owner or admin.",
     };
 
-    assert.deepEqual(await outcome(request.workspace.invitations({ workspace })), refused);
-    await setMemberRole(fixture.organizationId, people.member, "admin");
+    assert.deepEqual(await outcome(request.invitations.list({ workspace })), refused);
+    await setMemberRole(fixture.workspaceId, people.member, "admin");
 
     try {
-      assert.deepEqual(await outcome(request.workspace.invitations({ workspace })), refused);
+      assert.deepEqual(await outcome(request.invitations.list({ workspace })), refused);
       const other = await createTestWorkspace("Other");
-      extraWorkspaces.push(other.organizationId);
+      extraWorkspaces.push(other.workspaceId);
       extraUsers.push(other.userId);
-      assert.deepEqual(await outcome(request.workspace.get({ workspace: other.slug })), {
+      assert.deepEqual(await outcome(request.workspaces.get({ workspace: other.slug })), {
         code: "FORBIDDEN",
         message: NOT_A_MEMBER_MESSAGE,
       });
       const next = routerClientFor(signedIn("member").principal);
-      const promoted = await outcome(next.workspace.invitations({ workspace }));
+      const promoted = await outcome(next.invitations.list({ workspace }));
       assert.equal(promoted.code, "ok");
     } finally {
-      await setMemberRole(fixture.organizationId, people.member, "member");
+      await setMemberRole(fixture.workspaceId, people.member, "member");
     }
   });
 
@@ -577,7 +596,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   });
 
   test("an excluded operation refuses every agent with its reason, before reading input", async () => {
-    const agents = [copilotOf("owner"), keyOf("owner", "admin"), connectionOf("owner", "admin")];
+    const agents = [copilotOf("owner"), keyOf("owner", "admin"), connectedAppOf("owner", "admin")];
 
     const inputs = [
       { malformed: true, workspace: fixture.slug },
@@ -611,7 +630,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   test("a read key reads the workspace's activity and its summary", async () => {
     await createRecord(fixture.workspace, { object: "companies", values: { name: "Busy Co" } });
     const reader = routerClientFor(keyOf("owner", "read").principal);
-    const summary = await reader.workspace.get({ workspace: fixture.slug });
+    const summary = await reader.workspaces.get({ workspace: fixture.slug });
     assert.equal(summary.workspace.role, "owner");
     const { entries } = await reader.activity.list({ workspace: fixture.slug });
     assert.ok(entries.length > 0);
@@ -625,7 +644,7 @@ describe("callers without a credential", () => {
       code: "UNAUTHORIZED",
       message: "You must be logged in to access this resource",
     });
-    await assert.rejects(anonymous.workspace.list({}), {
+    await assert.rejects(anonymous.workspaces.list({}), {
       code: "UNAUTHORIZED",
       message: "You must be logged in to access this resource",
     });
@@ -638,14 +657,15 @@ describe("callers without a credential", () => {
 
     const callers: RequestPrincipal[] = [
       { kind: "anonymous" },
-      { kind: "session", session: fakeSession({ userId: randomUUID() }) },
+      { kind: "user", session: fakeSession({ userId: randomUUID() }) },
       {
         agentSessionId: randomUUID(),
-        kind: "agent",
-        organizationId: randomUUID(),
+        kind: "agent_session",
         role: "member",
+        scope: null,
         sessionKind: "thread",
         userId: randomUUID(),
+        workspaceId: randomUUID(),
       },
     ];
 
@@ -731,7 +751,7 @@ describe("callers without a credential", () => {
 
     for (const pending of [
       revoked.records.list({ object: "people", workspace: "" }),
-      revoked.workspace.list({}),
+      revoked.workspaces.list({}),
     ]) {
       await assert.rejects(pending, {
         code: "UNAUTHORIZED",

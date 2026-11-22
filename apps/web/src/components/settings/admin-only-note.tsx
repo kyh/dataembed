@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
-import { LockIcon } from "lucide-react";
 import { cn } from "cn";
+import { LockIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 /** Says why a member sees a setting without the controls to change it. */
 export const AdminOnlyNote = ({

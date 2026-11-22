@@ -12,9 +12,8 @@ Dataembed is a hosted, AI-native CRM built in three layers:
 3. **A view layer you shape.** Tables, boards, record pages, the sidebar and plugins are config
    that you (or the agent, when you ask it) change live, for yourself or for everyone.
 
-**Status:** this is the spec [#48](https://github.com/kyh/dataembed/pull/48) builds, as a hard cutover
-from the old websets product. All of it is built except a hosted sample server: the sample database
-runs locally for now.
+**Status:** this is the spec [#48](https://github.com/kyh/dataembed/pull/48) builds. All of it is
+built except a hosted sample server: the sample database runs locally for now.
 
 ## What we're building
 
@@ -29,8 +28,9 @@ runs locally for now.
   and role on the sample server, seeded with a sales sample.
 - **Every table is browsable on connect.** Anyone hides the tables they don't need, instead of
   picking which to import.
-- **Edit like a database client:** inline cell edits, a foreign-key side panel that stacks related
-  records, CSV/JSON export, CSV import with mapping and a dry run.
+- **Edit like a database client:** inline cell edits, a record sheet that opens a linked record
+  over the page and stacks as you follow references, CSV/JSON export, CSV import with mapping and a
+  dry run.
 - **Query it:** a read-only SQL console, typed aggregates (count, sum, group by), and charts and
   metrics built on them.
 - **Change the schema** with typed operations (add a column, create a table): an SQL preview
@@ -41,18 +41,19 @@ runs locally for now.
 
 ### 2. AI
 
-- **One agent runs every AI job** on [eve](https://github.com/vercel/eve), served by the app:
-  the side-panel copilot, AI fill over a column, web-search imports, and building plugins. Its
-  model is any the [Vercel AI Gateway](https://vercel.com/ai-gateway) serves (Claude Opus 5.5
-  unless a workspace's admins pick another), with our tools, fetch, the model's own web search,
-  and a sandbox for code.
+- **One agent runs every AI job** on [eve](https://github.com/vercel/eve), served by the app: the
+  copilot in the side panel, AI fill over a column, finding records on the web, and building
+  plugins. Its model is any the [Vercel AI Gateway](https://vercel.com/ai-gateway) serves (Claude
+  Opus 5.5 unless a workspace's admins pick another), with our tools, fetch, the model's own web
+  search, and a sandbox for code.
 - **Parity by construction.** The agent reaches dataembed only through the tools external agents
   (Claude Code, Cursor, claude.ai) use over `/api/mcp`, built from the API contract and run in
   process as its person, in its workspace.
 - **Undo first, approve what can't be undone.** Reversible writes (record edits, view, layout and
   plugin changes) run at once and show Undo. Irreversible ones (deletes, schema changes,
-  credentials, team, workspace) wait as pending approvals in dataembed, the same for every agent.
-- **Scopes:** read, write and admin, for API keys and OAuth apps alike.
+  credentials, members, the workspace) wait as pending approvals in dataembed, the same for every
+  agent.
+- **Scopes:** read, write and admin, for API keys and connected apps alike.
 
 ### 3. Views and plugins
 
@@ -69,7 +70,7 @@ runs locally for now.
 
 - Hosted only, on Vercel. Sign-up is invite-only: join the waitlist and wait for approval.
   Teammates invited into a workspace get in directly.
-- Workspaces are better-auth organizations, addressed by slug (`/<workspace>`).
+- A workspace is addressed by its slug (`/<workspace>`); its people are members with a role.
 
 ## Quick Start
 

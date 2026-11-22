@@ -1,5 +1,4 @@
 import { Input as InputPrimitive } from "@base-ui/react/input";
-
 import { cn } from "cn";
 
 const Input = ({ className, ...props }: InputPrimitive.Props) => (

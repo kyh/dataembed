@@ -1,22 +1,13 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import type { ReadTarget } from "../access";
+import type { InvalidationTarget } from "../access";
 import { access, AGENT_READ } from "../access";
 import { sessionBase, workspaceBase } from "../base";
 import { describeWorkspaceInput, workspaceDescriptionSchema } from "./describe-schema";
 import {
   deleteWorkspaceInput,
-  invitationDetailsSchema,
-  invitationIdInput,
-  inviteInput,
-  memberEmailInput,
-  pendingInvitationsSchema,
-  sentInvitationSchema,
-  updateMemberRoleInput,
   workspaceListSchema,
-  workspaceMemberSchema,
-  workspaceMembersSchema,
   workspaceNameInput,
   workspaceSchema,
   workspaceSummarySchema,
@@ -24,33 +15,14 @@ import {
 
 const SIDEBAR_MENU = "People do it from the sidebar's workspace menu.";
 
-const TEAM_READS = [
-  "workspace.get",
-  "workspace.members",
-  "workspace.invitations",
-  "workspace.list",
-] as const satisfies readonly ReadTarget[];
+export const MEMBERSHIP_READS = [
+  "workspaces.get",
+  "members.list",
+  "invitations.list",
+  "workspaces.list",
+] as const satisfies readonly InvalidationTarget[];
 
 export const workspaceContract = {
-  acceptInvitation: sessionBase
-    .meta(
-      openapi({
-        description:
-          "Joins the workspace an invitation sent to the signed-in person's address is for, with the role it grants. The answer names the workspace, whose pages are at /<slug>.",
-        summary: "Accept an invitation",
-      }),
-      access({
-        callers: "people",
-        invalidates: ["workspace.list", "workspace.invitation"],
-        irreversible: true,
-        kind: "write",
-        reason:
-          "It joins another workspace, which widens the person's own access: only they decide that, from the invitation's link.",
-      }),
-    )
-    .input(invitationIdInput)
-    .output(z.object({ workspace: workspaceSchema })),
-
   create: sessionBase
     .meta(
       openapi({
@@ -60,7 +32,7 @@ export const workspaceContract = {
       }),
       access({
         callers: "people",
-        invalidates: ["workspace.list"],
+        invalidates: ["workspaces.list"],
         irreversible: true,
         kind: "write",
         reason: `It creates another workspace, which a credential bound to this one could never act in. ${SIDEBAR_MENU}`,
@@ -69,36 +41,17 @@ export const workspaceContract = {
     .input(workspaceNameInput)
     .output(z.object({ workspace: workspaceSchema })),
 
-  declineInvitation: sessionBase
-    .meta(
-      openapi({
-        description:
-          "Turns down an invitation sent to the signed-in person's address: its link stops working.",
-        summary: "Decline an invitation",
-      }),
-      access({
-        callers: "people",
-        invalidates: ["workspace.invitation"],
-        irreversible: true,
-        kind: "write",
-        reason:
-          "It answers the person's own invitation to another workspace, outside the workspace a credential is bound to. People answer it from the invitation's link.",
-      }),
-    )
-    .input(invitationIdInput)
-    .output(z.object({ declined: z.literal(true) })),
-
   delete: workspaceBase
     .meta(
       openapi({
         description:
-          "Deletes the workspace for everyone, with its members, invitations, API keys, objects, views and settings, and drops its sample database; connected databases aren't touched. confirmName must be its name as workspace_get shows it, or nothing happens. The calling credential stops working with it.",
+          "Deletes the workspace for everyone, with its members, invitations, API keys, objects, views and settings, and drops its sample database; connected databases aren't touched. confirmName must be its name as workspaces_get shows it, or nothing happens. The calling credential stops working with it.",
         summary: "Delete the workspace",
       }),
       access({
         callers: "agents",
         destructive: true,
-        invalidates: TEAM_READS,
+        invalidates: MEMBERSHIP_READS,
         irreversible: true,
         kind: "write",
         leavesWorkspace: true,
@@ -113,7 +66,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Call this first. Every object with its fields (slug, type, filter, select options, the object a reference points at; hidden ones and ones whose column went missing flagged), whether it's keyless, its saved views and data source, and which record writes it takes (canCreate, canUpdate, canDelete; writeRefusal says why not: no_key → objects_set_key; source_read_only, not_permitted → an admin or the database's grants; table_missing, relation_read_only → none; read_scope → you act with read scope, as a viewer or a read key); the data sources; the plugin actions you can run; each filter's operators and what relative dates match; the view types views_create takes. Name objects and fields by these slugs. Long descriptions, AI prompts and option lists are shortened (named in truncated): pass object for one object in full. Not its name, members or activity (workspace_get, workspace_members, activity_list).",
+          "Call this first. Every object with its fields (slug, type, filter, select options, the object a reference points at; hidden ones and ones whose column went missing flagged), whether it's keyless, its saved views and data source, and which record writes it takes (writes: create, update, delete; writeRefusal says why not: no_key → objects_set_key; source_read_only, not_permitted → an admin or the database's grants; table_missing, relation_read_only → none; read_scope → you act with read scope, as a viewer or a read key); the data sources; the plugin actions you can run; each filter's operators and what relative dates match; the view types views_create takes. Name objects and fields by these slugs. Long descriptions, AI prompts and option lists are shortened (named in truncated): pass object for one object in full. Not its name, members or activity (workspaces_get, members_list, activity_list).",
         summary: "Describe the workspace",
       }),
       access(AGENT_READ),
@@ -125,63 +78,12 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Returns the workspace: its name, your role and how many objects and data sources it has (not the schema: workspace_describe; not its activity: activity_list).",
+          "Returns the workspace: its name, your role and how many objects and data sources it has (not the schema: workspaces_describe; not its activity: activity_list).",
         summary: "Get the workspace",
       }),
       access(AGENT_READ),
     )
     .output(workspaceSummarySchema),
-
-  invitation: sessionBase
-    .meta(
-      openapi({
-        description:
-          "What an invitation link shows the signed-in person opening it: the workspace, the inviter, the role and whether it was sent to them. Works whichever workspace they are in.",
-        summary: "Get an invitation",
-      }),
-      access({
-        callers: "people",
-        kind: "read",
-        reason:
-          "It is what an invite link shows its recipient, usually about another workspace than the one a credential is bound to. This workspace's invitations are listed by workspace_invitations.",
-      }),
-    )
-    .input(invitationIdInput)
-    .output(invitationDetailsSchema),
-
-  invitations: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Invitations to the workspace waiting for an answer: open, with its link (the invited address signs in with it to join with its role), or expired, with none (workspace_invite gives that address a new one).",
-        summary: "List pending invitations",
-      }),
-      access({
-        callers: "agents",
-        kind: "read",
-        scope: "admin",
-      }),
-    )
-    .output(pendingInvitationsSchema),
-
-  invite: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Invites an address to the workspace as an admin or a member with a link valid 7 days, emailed if the deployment sends email. An open invitation to it is renewed with the role given (an expired one gets a new link); a member's address is refused. The answer has the link and emailDelivery: sent, logged (a dev server's log), off or failed; unless sent, give the link to whoever asked.",
-        summary: "Invite someone",
-      }),
-      access({
-        callers: "agents",
-        invalidates: TEAM_READS,
-        irreversible: true,
-        kind: "write",
-        openWorld: true,
-        scope: "admin",
-      }),
-    )
-    .input(inviteInput)
-    .output(sentInvitationSchema),
 
   leave: workspaceBase
     .meta(
@@ -194,7 +96,7 @@ export const workspaceContract = {
         callers: "agents",
         destructive: true,
         forOneself: true,
-        invalidates: TEAM_READS,
+        invalidates: MEMBERSHIP_READS,
         irreversible: true,
         kind: "write",
         leavesWorkspace: true,
@@ -218,38 +120,7 @@ export const workspaceContract = {
     .input(z.object({}))
     .output(workspaceListSchema),
 
-  members: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "The workspace's members, with what the person the call acts for may do to each (changeRole with the roles they may give, remove) and to themselves (leave), or why not.",
-        summary: "List members",
-      }),
-      access(AGENT_READ),
-    )
-    .output(workspaceMembersSchema),
-
-  removeMember: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Removes a member, by email: they lose access at once, the API keys they made and the apps they connected stop working, and their pending invitations to the workspace are revoked. workspace_members says whom you may remove; nobody removes themselves (workspace_leave).",
-        summary: "Remove a member",
-      }),
-      access({
-        callers: "agents",
-        destructive: true,
-        idempotent: true,
-        invalidates: [...TEAM_READS, "apiKeys", "connectedApps"],
-        irreversible: true,
-        kind: "write",
-        scope: "admin",
-      }),
-    )
-    .input(memberEmailInput)
-    .output(z.object({ removed: z.literal(true) })),
-
-  rename: workspaceBase
+  setName: workspaceBase
     .meta(
       openapi({
         description: "Renames the workspace (one line of at most 60 characters).",
@@ -258,7 +129,7 @@ export const workspaceContract = {
       access({
         callers: "agents",
         idempotent: true,
-        invalidates: TEAM_READS,
+        invalidates: MEMBERSHIP_READS,
         irreversible: true,
         kind: "write",
         scope: "admin",
@@ -266,44 +137,4 @@ export const workspaceContract = {
     )
     .input(workspaceNameInput)
     .output(z.object({ workspace: workspaceSchema })),
-
-  revokeInvitation: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Revokes an address's open or expired invitation: its link stops working. Refused when there is none.",
-        summary: "Revoke an invitation",
-      }),
-      access({
-        callers: "agents",
-        destructive: true,
-        idempotent: true,
-        invalidates: TEAM_READS,
-        irreversible: true,
-        kind: "write",
-        scope: "admin",
-      }),
-    )
-    .input(memberEmailInput)
-    .output(z.object({ revoked: z.literal(true) })),
-
-  updateMemberRole: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Gives a member, by email, another role: one workspace_members lists in their changeRole.",
-        summary: "Change a member's role",
-      }),
-      access({
-        callers: "agents",
-        destructive: true,
-        idempotent: true,
-        invalidates: TEAM_READS,
-        irreversible: true,
-        kind: "write",
-        scope: "admin",
-      }),
-    )
-    .input(updateMemberRoleInput)
-    .output(z.object({ member: workspaceMemberSchema })),
 };

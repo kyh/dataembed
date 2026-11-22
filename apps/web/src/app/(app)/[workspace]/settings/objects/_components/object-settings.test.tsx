@@ -1,15 +1,17 @@
-import { buttonNamed, mount, settled, settledUntil, typeInto } from "@/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
-import { QueryClientProvider } from "@tanstack/react-query";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { Toaster } from "@repo/ui/components/sonner";
+import { buttonNamed, mount, settled, settledUntil, typeInto } from "@repo/ui/test/client-render";
+import { QueryClientProvider } from "@tanstack/react-query";
+
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";
@@ -26,9 +28,9 @@ const DEALS = makeObject({
   slug: "deals",
 });
 
-const ATTRIBUTES = [
-  makeAttribute({ label: "Name", position: 0, slug: "name" }),
-  makeAttribute({ label: "Stage", position: 1, slug: "stage" }),
+const FIELDS = [
+  makeField({ label: "Name", position: 0, slug: "name" }),
+  makeField({ label: "Stage", position: 1, slug: "stage" }),
 ];
 
 const ADMIN: WorkspaceSummary = {
@@ -42,8 +44,8 @@ const ADMIN: WorkspaceSummary = {
 const SAVED: CrmObject = { ...DEALS, description: "Every open opportunity" };
 
 const readsOf = (object: CrmObject) => ({
-  get: { attributes: ATTRIBUTES, object, views: [] },
-  list: { objects: [{ ...object, visibleFieldCount: ATTRIBUTES.length }], syncing: false },
+  get: { fields: FIELDS, object, views: [] },
+  list: { objects: [{ ...object, visibleFieldCount: FIELDS.length }], syncing: false },
 });
 
 const stubServer = (t: TestContext, reads: "answered" | "failed", saves: unknown[] = []) => {
@@ -51,7 +53,7 @@ const stubServer = (t: TestContext, reads: "answered" | "failed", saves: unknown
 
   const answers = new Map<string, object>([
     ["/api/orpc/activity/undo", { activityIds: ["undid-a1"] }],
-    ["/api/orpc/attributes/reorder", { activityIds: ["a1"], ok: true }],
+    ["/api/orpc/fields/reorder", { activityIds: ["a1"], ok: true }],
     ["/api/orpc/objects/update", { activityIds: [], object: SAVED }],
   ]);
 
@@ -99,7 +101,7 @@ const mountSettings = async (t: TestContext) => {
     );
   };
 
-  queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), ADMIN);
+  queryClient.setQueryData(orpc.workspaces.get.queryKey({ input: { workspace } }), ADMIN);
   read(DEALS);
 
   const page = await mount(
@@ -148,7 +150,7 @@ describe("an object's settings", () => {
     const { description, read } = await mountSettings(t);
     await settled(() => typeInto(description(), "Every open opportunity"));
 
-    await read({ ...DEALS, approxRows: 120, isHidden: true });
+    await read({ ...DEALS, approxRecords: 120, hidden: true });
     assert.equal(description().value, "Every open opportunity");
   });
 

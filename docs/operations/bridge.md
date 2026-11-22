@@ -16,11 +16,16 @@ keep.
 
 ## 1. The preview's database first
 
-The bridge adds to the schema, and the preview's code reads it, so the schema goes first. Every
-statement only adds: the `bridge` and `bridge_frame` tables, `data_source.bridge_id` with its
-index and foreign key, `table_copy.progress_at` and `table_copy.on_bridge`, the
-`bridge_frame_direction` and `bridge_frame_kind` enums, and the values `bridge_offline` and
-`needs_password` on `connection_error_kind`.
+The bridge adds to the schema, and the preview's code reads it, so the schema goes first. It adds
+the `bridges` and `bridge_frames` tables, `data_sources.bridge_id` with its index and foreign key,
+`table_copies` (with `progress_at` and `on_bridge`), the `bridge_frame_direction` and
+`bridge_frame_kind` enums, and the values `bridge_offline` and `needs_password` on
+`connection_error_kind`. The same push carries the rest of the branch: `automations`,
+`mcp_servers`, `ai_spend` and `view_links`, `agent_sessions.automation_id` and
+`automation_claim`, the `automation` agent session kind, and the viewer role, which replaces
+`members_role_check` and `invitations_role_check` with `members_roles_check` and
+`invitations_roles_check` (a changed check needs a new name). Dropping the old checks is not an
+addition, so the guarded push refuses it: that push is the owner's `--unguarded`.
 
 ```sh
 pnpm db:push-remote --dry-run   # lists exactly that
@@ -30,11 +35,11 @@ pnpm db:push-remote
 `pnpm db:push-remote` reads `.env.production.local`; point it at the database the preview uses
 if that isn't production's.
 
-Optional: `bridge_frame` holds only messages in transit, so it can skip the WAL. drizzle-kit
+Optional: `bridge_frames` holds only messages in transit, so it can skip the WAL. drizzle-kit
 can't declare UNLOGGED, but leaves the setting alone once made:
 
 ```sql
-ALTER TABLE bridge_frame SET UNLOGGED;
+ALTER TABLE bridge_frames SET UNLOGGED;
 ```
 
 The relay's LISTEN needs a direct connection: behind a transaction pooler, set
@@ -97,7 +102,7 @@ is `postgres://app@localhost:6543/crm`; a Tailscale machine is `postgres://app@d
   host it reached, and each copy.
 - Two sources at two URLs on one computer both work, through one bridge.
 - A database that wants a password the computer lacks: its reads say so, with **Enter the
-  password** (agents get `PRECONDITION_FAILED` and `data_sources_save_password`). Once given, it
+  password** (agents get `PRECONDITION_FAILED` and `data_sources_set_password`). Once given, it
   is in the CLI's file or the Keychain, and in no table of ours.
 - Stop it (Ctrl-C, or quit the Mac app): the source's page says "<source> is on <computer>, which
   is offline", and reads and writes fail at once with that sentence; an automation on it waits,

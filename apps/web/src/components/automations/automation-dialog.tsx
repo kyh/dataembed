@@ -1,9 +1,22 @@
 "use client";
 
-import { useStore } from "@tanstack/react-form";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { TriangleAlertIcon } from "lucide-react";
-import type { z } from "zod";
+import type {
+  Automation,
+  AutomationPeriod,
+  AutomationTrigger,
+  RecordChangeKind,
+} from "@repo/contract/automation/automation-schema";
+import {
+  AUTOMATION_PERIODS,
+  createAutomationInput,
+  MAX_AUTOMATION_MCP_SERVERS,
+  MAX_AUTOMATION_NAME_CHARS,
+  MAX_AUTOMATION_PROMPT_CHARS,
+  MAX_TRIGGER_FIELDS,
+  RECORD_CHANGES,
+} from "@repo/contract/automation/automation-schema";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import {
@@ -17,24 +30,11 @@ import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useStore } from "@tanstack/react-form";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { TriangleAlertIcon } from "lucide-react";
+import type { z } from "zod";
 
-import type {
-  Automation,
-  AutomationPeriod,
-  AutomationTrigger,
-  RecordChangeKind,
-} from "@repo/contract/automation/automation-schema";
-import {
-  AUTOMATION_PERIODS,
-  createAutomationInput,
-  MAX_AUTOMATION_CONNECTIONS,
-  MAX_AUTOMATION_NAME_CHARS,
-  MAX_AUTOMATION_PROMPT_CHARS,
-  MAX_TRIGGER_FIELDS,
-  RECORD_CHANGES,
-} from "@repo/contract/automation/automation-schema";
-import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
-import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { CodeSnippet } from "@/components/app/code-snippet";
 import { ReadFallback } from "@/components/app/read-fallback";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -48,7 +48,7 @@ type TriggerKind = AutomationTrigger["kind"];
 type TriggerInput = z.input<typeof createAutomationInput>["trigger"];
 
 interface AutomationDraft {
-  connections: string[];
+  mcpServers: string[];
   every: AutomationPeriod;
   fields: string[];
   kind: TriggerKind;
@@ -59,7 +59,7 @@ interface AutomationDraft {
 }
 
 const NO_AUTOMATION: AutomationDraft = {
-  connections: [],
+  mcpServers: [],
   every: "day",
   fields: [],
   kind: "records",
@@ -73,7 +73,7 @@ const draftOf = (automation: Automation) => {
   const { trigger } = automation;
 
   return {
-    connections: automation.connections.map((connection) => connection.id),
+    mcpServers: automation.mcpServers.map((server) => server.id),
     every: trigger.kind === "schedule" ? trigger.every : NO_AUTOMATION.every,
     fields: trigger.kind === "records" ? trigger.fields.map((field) => field.id) : [],
     kind: trigger.kind,
@@ -199,9 +199,9 @@ const FieldChoices = ({
     return <ReadFallback read={read} loading={<Skeleton className="h-16" />} />;
   }
 
-  const live = read.data.attributes
-    .filter((attribute) => !attribute.isHidden && hasLiveColumn(attribute))
-    .map((attribute) => ({ label: attribute.label, value: attribute.id }));
+  const live = read.data.fields
+    .filter((field) => !field.hidden && hasLiveColumn(field))
+    .map((field) => ({ label: field.label, value: field.id }));
 
   const gone = value
     .filter((id) => !live.some((option) => option.value === id))
@@ -273,7 +273,7 @@ const COPY = {
 } as const;
 
 const fieldsOf = (value: AutomationDraft, workspace: string) => ({
-  connections: value.connections,
+  mcpServers: value.mcpServers,
   name: value.name.trim(),
   prompt: value.prompt.trim(),
   workspace,
@@ -366,7 +366,7 @@ export const AutomationDialog = ({
       const trigger = triggerOf(value);
 
       if (editing !== undefined && sameTrigger(initial, value)) {
-        update.mutate({ ...fieldsOf(value, workspace), automation: editing.id });
+        update.mutate({ ...fieldsOf(value, workspace), automationId: editing.id });
 
         return;
       }
@@ -381,7 +381,7 @@ export const AutomationDialog = ({
         return;
       }
 
-      update.mutate({ ...fieldsOf(value, workspace), automation: editing.id, trigger });
+      update.mutate({ ...fieldsOf(value, workspace), automationId: editing.id, trigger });
     },
   });
 
@@ -512,12 +512,12 @@ export const AutomationDialog = ({
             </p>
           ) : null}
           {serverOptions.length > 0 ? (
-            <form.Field name="connections">
+            <form.Field name="mcpServers">
               {(field) => (
                 <CheckList
                   legend="MCP servers it may use"
-                  note={`None ticked: only dataembed's own tools. At most ${MAX_AUTOMATION_CONNECTIONS}.`}
-                  max={MAX_AUTOMATION_CONNECTIONS}
+                  note={`None ticked: only dataembed's own tools. At most ${MAX_AUTOMATION_MCP_SERVERS}.`}
+                  max={MAX_AUTOMATION_MCP_SERVERS}
                   disabled={busy}
                   options={serverOptions}
                   value={field.state.value}

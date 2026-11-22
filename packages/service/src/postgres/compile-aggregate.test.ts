@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { AggregateQuery, ObjectBinding } from "./source";
 import { compileAggregate, readAggregate } from "./compile-aggregate";
+import type { AggregateQuery, ObjectBinding } from "./source";
 
 const deals: ObjectBinding = {
   columns: [
@@ -19,7 +19,7 @@ const deals: ObjectBinding = {
     { column: "tags", isArray: true, kind: "text", sourceType: "text" },
     { column: "meta", isArray: false, kind: "json", sourceType: "jsonb" },
   ],
-  primaryKey: ["id"],
+  keyColumns: ["id"],
   schema: "crm",
   table: "deals",
 };

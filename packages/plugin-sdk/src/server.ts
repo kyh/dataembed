@@ -1,13 +1,12 @@
-import type { z } from "zod";
-
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { FilterGroup } from "@repo/contract/crm/filter-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { ActionTargetKind } from "@repo/contract/action/action-schema";
+import type { Field } from "@repo/contract/field/field-schema";
+import type { FilterGroup } from "@repo/contract/filter/filter-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { Job, JobKind } from "@repo/contract/job/job-schema";
-import type { CrmObject, ObjectCapability } from "@repo/contract/object/object-schema";
-import type { ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
+import type { CrmObject, RecordWrite } from "@repo/contract/object/object-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import type { z } from "zod";
 
 import type { SampleServerBinding } from "./contributions/samples";
 import type { LocalIdsOf, PluginManifest, SettingsOf } from "./manifest";
@@ -25,7 +24,7 @@ interface RecordsApi {
 }
 
 interface ObjectSchema {
-  attributes: Attribute[];
+  fields: Field[];
   object: CrmObject;
 }
 
@@ -35,7 +34,7 @@ export interface JobRequest {
   /** The object it works on (id or slug): that object's records page lists it. */
   objectId?: string;
   /** Everything it is asked to do, as its first message: nobody answers its questions. */
-  task: string;
+  message: string;
   title: string;
   /** How many records it works through: what its progress counts to, and its budget's measure. */
   total?: number;
@@ -70,8 +69,8 @@ export type ResolvedTarget =
     })
   | (ObjectSchema & {
       /** Of `object`. */
-      attribute: Attribute;
-      kind: "attribute";
+      field: Field;
+      kind: "field";
     });
 
 type ResolvedTargetOf<K extends ActionTargetKind> = Extract<ResolvedTarget, { kind: K }>;
@@ -104,8 +103,8 @@ interface ActionDefinition<
   }) => Promise<ActionOutcome>;
   icon: IconName;
   input: TInput;
-  /** Checked before listing or `execute` (an `attribute` action's `update`: on its field too). */
-  requires?: readonly ObjectCapability[];
+  /** Checked before listing or `execute` (a `field` action's `update`: on its field too). */
+  requires?: readonly RecordWrite[];
   target: K;
   title: string;
 }

@@ -3,7 +3,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
@@ -14,10 +14,10 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import { attributeOf } from "../testing/records";
+import { fieldOf } from "../testing/records";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { seedRecords } from "./record-seed";
-import { updateRecord } from "./records";
+import { updateRecords } from "./records";
 
 const FIXTURE = (S: string) => `
 CREATE TYPE ${S}.stage AS ENUM ('lead', 'won', 'lost');
@@ -45,7 +45,7 @@ CREATE TABLE ${S}.loose (label text);
 
 describe("seeding test records on a connected Postgres", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
-  let people: ObjectWithSchema;
+  let people: ObjectDetail;
 
   const workspace = () => fixture.owner.workspace;
 
@@ -150,10 +150,9 @@ describe("seeding test records on a connected Postgres", { skip: dbSuiteSkip }, 
     const [edited] = entry.payload.recordIds;
     assert.ok(edited);
 
-    await updateRecord(workspace(), {
+    await updateRecords(workspace(), {
       object: "people",
-      recordId: edited,
-      values: { [attributeOf(people, "name").id]: "Someone's work" },
+      records: [{ recordId: edited, values: { [fieldOf(people, "name").id]: "Someone's work" } }],
     });
 
     const kept = await peopleCount();

@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
 
+import { createRouterClient } from "@orpc/server";
 import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { member, organization, user } from "@repo/db/drizzle-schema-auth";
-
-import { createRouterClient } from "@orpc/server";
+import { members, users, workspaces } from "@repo/db/drizzle-schema-auth";
 
 import { getAuth } from "../auth/auth";
 import { createORPCContext } from "../orpc-context";
@@ -15,7 +14,7 @@ export interface SignedUpPerson {
   email: string;
   headers: Headers;
   id: string;
-  organizationId: string;
+  workspaceId: string;
   slug: string;
 }
 
@@ -44,10 +43,10 @@ export const signUp = async (name: string, email = `${randomUUID()}@example.com`
     throw new Error(`Signing up ${email} left no session.`);
   }
 
-  const membership = await db.query.member.findFirst({ where: { userId: session.user.id } });
+  const membership = await db.query.members.findFirst({ where: { userId: session.user.id } });
 
   const workspace = membership
-    ? await db.query.organization.findFirst({ where: { id: membership.organizationId } })
+    ? await db.query.workspaces.findFirst({ where: { id: membership.workspaceId } })
     : undefined;
 
   if (!workspace) {
@@ -58,8 +57,8 @@ export const signUp = async (name: string, email = `${randomUUID()}@example.com`
     email,
     headers,
     id: session.user.id,
-    organizationId: workspace.id,
     slug: workspace.slug,
+    workspaceId: workspace.id,
   } satisfies SignedUpPerson;
 };
 
@@ -90,7 +89,7 @@ export const asPerson = (person: { headers: Headers }) =>
   createRouterClient(appRouter, {
     context: async () => ({
       headers: new Headers(),
-      principal: { kind: "session" as const, session: await sessionOf(person) },
+      principal: { kind: "user" as const, session: await sessionOf(person) },
     }),
   });
 
@@ -100,21 +99,21 @@ export const removePeople = async (userIds: readonly string[]) => {
   }
 
   const memberships = await db
-    .select({ organizationId: member.organizationId })
-    .from(member)
-    .where(inArray(member.userId, [...userIds]));
+    .select({ workspaceId: members.workspaceId })
+    .from(members)
+    .where(inArray(members.userId, [...userIds]));
 
-  const organizationIds = [...new Set(memberships.map((row) => row.organizationId))];
+  const workspaceIds = [...new Set(memberships.map((row) => row.workspaceId))];
 
-  for (const id of organizationIds) {
+  for (const id of workspaceIds) {
     await dropSalesSample(id);
   }
 
-  if (organizationIds.length > 0) {
-    await db.delete(organization).where(inArray(organization.id, organizationIds));
+  if (workspaceIds.length > 0) {
+    await db.delete(workspaces).where(inArray(workspaces.id, workspaceIds));
   }
 
-  await db.delete(user).where(inArray(user.id, [...userIds]));
+  await db.delete(users).where(inArray(users.id, [...userIds]));
 };
 
 export const asKey = (token: string) =>

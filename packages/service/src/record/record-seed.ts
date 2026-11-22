@@ -1,24 +1,31 @@
 import { randomBytes } from "node:crypto";
 
-import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
-import type { SeededRecords } from "@repo/contract/record/record-schema";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
+import type { SeededRecords } from "@repo/contract/record/record-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { and, eq, gt, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
 import { insertActivity, logBestEffort } from "../activity/activity-log";
 import type { ActivityRow } from "../activity/activity-log";
-import { assertCan, valueWriteRefusal } from "../crm/capabilities";
-import type { AttributeRow } from "../crm/dto";
-import { badRequest, conflict, isUniqueViolation, toClientError } from "../crm/errors";
+import { badRequest, conflict, isUniqueViolation, toClientError } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { assertCan, valueWriteRefusal } from "../object/capabilities";
 import { requireKey } from "../object/object-key";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { aggregateRecords } from "./record-aggregate";
-import type { RecordScope } from "./records";
-import { columnValues, listRecords, loggedWrite, openScope, parseValues, run } from "./records";
+import type { OpenedObject } from "./records";
+import {
+  columnValues,
+  listRecords,
+  loggedWrite,
+  openObject,
+  parseValues,
+  withRecordErrors,
+} from "./records";
 import type { SeedContext, SeedField } from "./seed-values";
 import { seedValueFor } from "./seed-values";
 
@@ -26,12 +33,12 @@ const SEED_BATCH = 500;
 const REFERENCE_CHOICES = 200;
 const DELETE_BATCH = 500;
 
-const seedFieldOf = (scope: RecordScope, row: AttributeRow) =>
-  ({ ...row, isKey: isKeyColumn(scope.object, row.columnName) }) satisfies SeedField;
+const seedFieldOf = (opened: OpenedObject, row: FieldRow) =>
+  ({ ...row, isKey: isKeyColumn(opened.object, row.sourceColumn) }) satisfies SeedField;
 
-const checkedColumnsOf = async (scope: RecordScope) => {
-  const structure = await run(scope, () =>
-    scope.handle.reader.structure(scope.binding.schema, scope.binding.table),
+const checkedColumnsOf = async (opened: OpenedObject) => {
+  const structure = await withRecordErrors(opened, () =>
+    opened.handle.reader.structure(opened.binding.schema, opened.binding.table),
   );
 
   const checks = (structure?.constraints ?? []).flatMap((constraint) =>
@@ -39,25 +46,25 @@ const checkedColumnsOf = async (scope: RecordScope) => {
   );
 
   return new Set(
-    scope.attributes
-      .filter((row) => checks.some((check) => check.includes(row.columnName)))
-      .map((row) => row.columnName),
+    opened.fields
+      .filter((row) => checks.some((check) => check.includes(row.sourceColumn)))
+      .map((row) => row.sourceColumn),
   );
 };
 
-const seededFields = (scope: RecordScope, checked: ReadonlySet<string>) =>
-  scope.attributes
+const seededFields = (opened: OpenedObject, checked: ReadonlySet<string>) =>
+  opened.fields
     .filter(
       (row) =>
         hasLiveColumn(row) &&
         row.isArray === (row.type === "multi_select") &&
-        valueWriteRefusal(row, scope.object, "create") === null &&
-        !(row.hasDefault && isKeyColumn(scope.object, row.columnName)) &&
-        !(row.isNullable && checked.has(row.columnName)),
+        valueWriteRefusal(row, opened.object, "create") === null &&
+        !(row.hasDefault && isKeyColumn(opened.object, row.sourceColumn)) &&
+        !(row.nullable && checked.has(row.sourceColumn)),
     )
-    .map((row) => seedFieldOf(scope, row));
+    .map((row) => seedFieldOf(opened, row));
 
-const referenceIdsOf = async (scope: RecordScope, fields: readonly SeedField[]) => {
+const referenceIdsOf = async (opened: OpenedObject, fields: readonly SeedField[]) => {
   const references = fields.flatMap((field) => {
     const target = field.type === "record_reference" ? field.config.reference : undefined;
 
@@ -66,13 +73,13 @@ const referenceIdsOf = async (scope: RecordScope, fields: readonly SeedField[]) 
 
   const picked = await Promise.all(
     references.map(async ({ field, target }) => {
-      const page = await listRecords(scope.workspace, {
-        attributeIds: [],
+      const page = await listRecords(opened.workspace, {
+        fields: [],
         limit: REFERENCE_CHOICES,
         object: target,
       });
 
-      return [field.id, page.rows.flatMap((row) => (row.id === null ? [] : [row.id]))] as const;
+      return [field.id, page.records.flatMap((row) => (row.id === null ? [] : [row.id]))] as const;
     }),
   );
 
@@ -83,7 +90,7 @@ const NUMERIC_KEY = /int|serial|numeric/u;
 
 const nextKeysOf = async (
   workspace: WorkspaceContext,
-  scope: RecordScope,
+  opened: OpenedObject,
   fields: readonly SeedField[],
 ) => {
   const numericKeys = fields.filter((field) => field.isKey && NUMERIC_KEY.test(field.sourceType));
@@ -93,8 +100,8 @@ const nextKeysOf = async (
       const { groups } = await aggregateRecords(
         workspace,
         aggregateRecordsInput.parse({
-          measures: [{ attributeId: field.id, fn: "max" }],
-          object: scope.object.id,
+          measures: [{ field: field.id, fn: "max" }],
+          object: opened.object.id,
         }),
       );
 
@@ -108,14 +115,14 @@ const nextKeysOf = async (
 };
 
 const requireFillable = (
-  scope: RecordScope,
+  opened: OpenedObject,
   fields: readonly SeedField[],
   context: SeedContext,
 ) => {
   const filled = new Set(fields.map((field) => field.id));
 
-  for (const row of scope.attributes) {
-    const required = hasLiveColumn(row) && !row.isNullable && !row.hasDefault;
+  for (const row of opened.fields) {
+    const required = hasLiveColumn(row) && !row.nullable && !row.hasDefault;
 
     if (required && !filled.has(row.id)) {
       throw badRequest(`${row.label} is required, and a seed can't write it.`);
@@ -147,11 +154,11 @@ const recordValues = (fields: readonly SeedField[], context: SeedContext, index:
   return values;
 };
 
-const insertBatch = async (scope: RecordScope, rows: readonly Record<string, JsonValue>[]) => {
-  const writes = rows.map((values) => parseValues(scope, values, "create"));
+const insertBatch = async (opened: OpenedObject, rows: readonly Record<string, JsonValue>[]) => {
+  const writes = rows.map((values) => parseValues(opened, values, "create"));
 
-  const inserted = await run(scope, () =>
-    scope.handle.writer.insert(scope.binding, writes.map(columnValues)),
+  const inserted = await withRecordErrors(opened, () =>
+    opened.handle.writer.insert(opened.binding, writes.map(columnValues)),
   );
 
   return inserted.flatMap((row) => (row.id === null ? [] : [row.id]));
@@ -166,18 +173,18 @@ export const seedRecords = (
   workspace: WorkspaceContext,
   input: { count: number; object: string },
 ) =>
-  loggedWrite("create", workspace, input.object, async (scope) => {
-    assertCan(scope.dto, "insert");
-    requireKey(scope.object);
-    const fields = seededFields(scope, await checkedColumnsOf(scope));
+  loggedWrite("create", workspace, input.object, async (opened) => {
+    assertCan(opened.dto, "create");
+    requireKey(opened.object);
+    const fields = seededFields(opened, await checkedColumnsOf(opened));
 
     const context: SeedContext = {
-      nextKey: await nextKeysOf(workspace, scope, fields),
+      nextKey: await nextKeysOf(workspace, opened, fields),
       nonce: randomBytes(3).toString("hex"),
-      referenceIds: await referenceIdsOf(scope, fields),
+      referenceIds: await referenceIdsOf(opened, fields),
     };
 
-    requireFillable(scope, fields, context);
+    requireFillable(opened, fields, context);
     const recordIds: string[] = [];
     let stoppedBy: string | null = null;
 
@@ -189,7 +196,7 @@ export const seedRecords = (
       );
 
       try {
-        recordIds.push(...(await insertBatch(scope, rows)));
+        recordIds.push(...(await insertBatch(opened, rows)));
       } catch (error) {
         if (recordIds.length === 0) {
           throw error;
@@ -200,15 +207,15 @@ export const seedRecords = (
     }
 
     const activityIds = await logBestEffort(
-      scope.workspace,
+      opened.workspace,
       [
         {
           body: { count: recordIds.length, kind: "records_seeded", recordIds },
-          objectId: scope.object.id,
+          objectId: opened.object.id,
           recordId: null,
         },
       ],
-      `a seed of ${scope.object.labelPlural}`,
+      `a seed of ${opened.object.labelPlural}`,
     );
 
     return { activityIds, created: recordIds.length, stoppedBy } satisfies SeededRecords;
@@ -223,7 +230,7 @@ const changedSince = async (entry: ActivityRow, objectId: string, recordIds: rea
           .from(activity)
           .where(
             and(
-              eq(activity.organizationId, entry.organizationId),
+              eq(activity.workspaceId, entry.workspaceId),
               eq(activity.objectId, objectId),
               inArray(activity.recordId, [...recordIds]),
               gt(activity.createdAt, entry.createdAt),
@@ -247,10 +254,10 @@ export const undoSeed = async (
     throw badRequest("That seed names no object.");
   }
 
-  const scope = await openScope(workspace, entry.objectId);
-  assertCan(scope.dto, "delete");
+  const opened = await openObject(workspace, entry.objectId);
+  assertCan(opened.dto, "delete");
 
-  if (await changedSince(entry, scope.object.id, recordIds)) {
+  if (await changedSince(entry, opened.object.id, recordIds)) {
     throw conflict(
       "Some of the seeded records changed since, so the seed isn't undone: delete them instead.",
     );
@@ -260,7 +267,11 @@ export const undoSeed = async (
 
   for (let start = 0; start < recordIds.length; start += DELETE_BATCH) {
     const batch = recordIds.slice(start, start + DELETE_BATCH);
-    const removed = await run(scope, () => scope.handle.writer.delete(scope.binding, batch));
+
+    const removed = await withRecordErrors(opened, () =>
+      opened.handle.writer.delete(opened.binding, batch),
+    );
+
     deleted += removed.count;
   }
 
@@ -268,9 +279,9 @@ export const undoSeed = async (
     return await insertActivity(db, workspace, [
       {
         body: { count: deleted, kind: "records_unseeded" },
-        objectId: scope.object.id,
+        objectId: opened.object.id,
         recordId: null,
-        revertsId: entry.id,
+        revertsActivityId: entry.id,
       },
     ]);
   } catch (error) {

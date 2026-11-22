@@ -1,24 +1,22 @@
-import type { AgentSessionPrincipal } from "@repo/contract/agent/agent-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession } from "@repo/db/drizzle-schema";
+import { agentSessions } from "@repo/db/drizzle-schema";
 
-import { preconditionFailed } from "../crm/errors";
+import { preconditionFailed } from "../errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { AgentPlatformError, agentPlatformClientError } from "./platform";
-import { retireSessions } from "./retire";
+import { agentPlatformClientError, AgentPlatformError } from "./platform";
+import { retireAgentSessions } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
-import { requireCaller } from "./runtime";
+import { callerOf } from "./runtime";
 import { sessionPluginOff } from "./session-principal";
 import { markStarted } from "./session-state";
 
 export interface SessionLaunch {
   message: string;
   pageContext?: JsonObject;
-  principal: AgentSessionPrincipal;
   values: Pick<
-    typeof agentSession.$inferInsert,
-    "budgetCents" | "kind" | "objectId" | "progressTotal" | "title"
+    typeof agentSessions.$inferInsert,
+    "budgetCents" | "kind" | "objectId" | "progressTotal" | "scope" | "title"
   >;
 }
 
@@ -29,9 +27,9 @@ const createEveSession = async (
   pageContext: JsonObject | undefined,
 ) => {
   try {
-    return await runtime.platform.createSession(requireCaller(row), { pageContext, text });
+    return await runtime.platform.createEveSession(callerOf(row), { pageContext, text });
   } catch (error) {
-    await retireSessions(runtime, { agentSessionId: row.id });
+    await retireAgentSessions(runtime, { agentSessionId: row.id });
     throw error instanceof AgentPlatformError ? agentPlatformClientError(error) : error;
   }
 };
@@ -43,9 +41,9 @@ export const startInsertedSession = async (
   message: string,
   pageContext?: JsonObject,
 ) => {
-  const { deliveryId, sessionId } = await createEveSession(runtime, row, message, pageContext);
+  const { deliveryId, eveSessionId } = await createEveSession(runtime, row, message, pageContext);
 
-  return { deliveryId, row: await markStarted(runtime, row, sessionId) };
+  return { deliveryId, row: await markStarted(runtime, row, eveSessionId) };
 };
 
 /**
@@ -55,18 +53,18 @@ export const startInsertedSession = async (
 export const launchSession = async (
   runtime: AgentRuntime,
   workspace: WorkspaceContext,
-  { message, pageContext, principal, values }: SessionLaunch,
+  { message, pageContext, values }: SessionLaunch,
 ) => {
-  const { organizationId } = workspace;
-  const pluginOff = await sessionPluginOff(organizationId, values.kind);
+  const { userId, workspaceId } = workspace;
+  const pluginOff = await sessionPluginOff(workspaceId, values.kind);
 
   if (pluginOff !== null) {
     throw preconditionFailed(pluginOff);
   }
 
   const [row] = await db
-    .insert(agentSession)
-    .values({ ...values, organizationId, principal, userId: principal.userId })
+    .insert(agentSessions)
+    .values({ ...values, userId, workspaceId })
     .returning();
 
   if (!row) {

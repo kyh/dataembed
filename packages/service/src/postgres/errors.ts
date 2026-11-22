@@ -92,7 +92,7 @@ export const connectionError = (
   cause?: Error,
 ) => new DataSourceError({ code: "connection", connectionKind: kind }, message, { cause });
 
-/** A local source's computer asked for its password, which a person gives it (`savePassword`). */
+/** A local source's computer asked for its password, which a person gives it (`setPassword`). */
 export const passwordAsked = (message: string, sourceId: string | null) =>
   new DataSourceError({ code: "connection", connectionKind: "needs_password" }, message, {
     askingSourceId: sourceId,

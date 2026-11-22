@@ -4,25 +4,25 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { dataSource } from "@repo/db/drizzle-schema";
+import { dataSources } from "@repo/db/drizzle-schema";
 
+import { listObjects } from "../object/objects";
+import { listRecords } from "../record/records";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture, heldViewSql, holdReads } from "../testing/connected-source";
-import { customerConnection, customerDatabaseUrl } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { routerClientFor } from "../testing/router-client";
 import { backendOf, waiterOn } from "../testing/row-locks";
+import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
 import { timed, until } from "../testing/timing";
 import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
-import { deleteDataSource, updateConnection, updateDataSource } from "./data-sources";
-import { listObjects } from "../object/objects";
-import { listRecords } from "../record/records";
+import { disconnectDataSource, updateConnection, updateDataSource } from "./data-sources";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);
@@ -86,11 +86,11 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
       try {
         const reading = timed(listRecords(other.owner.workspace, { object: "held_customers" }));
         await until(hold.waiting, "the read is waiting on the lock");
-        await deleteDataSource(other.owner.workspace, other.dataSourceId);
+        await disconnectDataSource(other.owner.workspace, other.dataSourceId);
         assert.equal(await hold.waiting(), true, "disconnecting didn't wait for the read");
         await hold.release();
         const { value: page } = await reading;
-        assert.equal(page?.rows.length, 1);
+        assert.equal(page?.records.length, 1);
       } finally {
         await hold.release();
       }
@@ -101,8 +101,8 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
 
   test("saving over a connection saved since it was read is refused", async () => {
     const other = await createConnectedFixture(FIXTURE);
-    const proxy = await startPgProxy(targetOf(customerDatabaseUrl()));
-    const direct = customerConnection(other.schema).connection;
+    const proxy = await startPgProxy(targetOf(sourceDatabaseUrl()));
+    const direct = sourceConnection(other.schema).connection;
 
     const change = (connection: typeof direct) =>
       updateConnection(other.owner.workspace, {
@@ -125,8 +125,8 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
       await until(() => held, "the slower save's connection test is held");
       await change(direct);
       await assert.rejects(slower, hasCode("CONFLICT"));
-      const stored = await db.query.dataSource.findFirst({ where: { id: other.dataSourceId } });
-      assert.equal(stored?.secretVersion, 2);
+      const stored = await db.query.dataSources.findFirst({ where: { id: other.dataSourceId } });
+      assert.equal(stored?.connectionVersion, 2);
       assert.equal(stored?.connection.port, direct.port);
     } finally {
       await proxy.close();
@@ -137,9 +137,9 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
   test("a settings save writes only what it names, keeping a rename made meanwhile", async () => {
     const { saving } = await db.transaction(async (tx) => {
       await tx
-        .update(dataSource)
+        .update(dataSources)
         .set({ name: "Renamed meanwhile", nameKey: nameKey("Renamed meanwhile") })
-        .where(eq(dataSource.id, fixture.dataSourceId));
+        .where(eq(dataSources.id, fixture.dataSourceId));
 
       const save = updateDataSource(fixture.owner.workspace, {
         dataSource: fixture.dataSourceId,

@@ -1,9 +1,10 @@
-import { buttonNamed, click, mount, settled, typeInto } from "@/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import { buttonNamed, click, mount, settled, typeInto } from "@repo/ui/test/client-render";
 
 import { JsonSchemaForm } from "./json-schema-form";
 

@@ -1,5 +1,5 @@
-import type { SelectOptionColor } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { SelectOptionColor } from "@repo/contract/field/field-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { RowHeight } from "@repo/contract/view/view-schema";
 import type { Cell, RowData } from "@tanstack/react-table";
 import type * as React from "react";
@@ -33,7 +33,7 @@ export interface CellPosition {
 
 /**
  * A value as the grid reads it off a row. Data columns' accessors must return JSON values
- * (`RecordRow.values[attributeId]`); `undefined` means the row has no value for the column.
+ * (`CrmRecord.values[fieldId]`); `undefined` means the row has no value for the column.
  */
 export type CellValue = JsonValue | undefined;
 

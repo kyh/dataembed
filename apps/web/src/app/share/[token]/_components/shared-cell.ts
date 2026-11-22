@@ -1,7 +1,7 @@
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { valueText } from "@repo/contract/crm/value-text";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { referenceIdOf } from "@repo/contract/record/record-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { valueText } from "@repo/contract/value/value-text";
 import {
   formatNumberCellValue,
   formatPinnedDate,

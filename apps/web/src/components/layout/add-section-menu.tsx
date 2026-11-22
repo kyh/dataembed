@@ -1,6 +1,6 @@
 "use client";
 
-import { PlusIcon } from "lucide-react";
+import type { SlotId } from "@repo/contract/plugin/slots";
 import { Button } from "@repo/ui/components/button";
 import {
   DropdownMenu,
@@ -11,8 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
 import { Icon } from "@repo/ui/components/icon";
-
-import type { SlotId } from "@repo/contract/plugin/slots";
+import { PlusIcon } from "lucide-react";
 
 import { useLayoutEditorContext } from "./layout-editor";
 

@@ -1,8 +1,5 @@
 "use client";
 
-import type { ComponentProps, ReactNode } from "react";
-import { cn } from "cn";
-
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -14,6 +11,8 @@ import {
   DialogTitle,
 } from "@repo/ui/components/dialog";
 import { busyClose } from "@repo/ui/lib/busy-close";
+import { cn } from "cn";
+import type { ComponentProps, ReactNode } from "react";
 
 interface FormDialogProps {
   /** While true it refuses to close (`busyClose`): its close button goes and Cancel is off. */

@@ -8,7 +8,7 @@ import { BUNDLED_MANIFESTS } from "./manifests";
 
 const MANIFESTS: readonly PluginManifest[] = BUNDLED_MANIFESTS;
 
-const fullIds = (kind: "connectionForms" | "panels" | "samples" | "viewTypes") =>
+const fullIds = (kind: "dataSourceTypes" | "panels" | "samples" | "viewTypes") =>
   MANIFESTS.flatMap((manifest) =>
     (manifest.contributes[kind] ?? []).map((declared) =>
       contributionId(manifest, kind, declared.id),
@@ -26,13 +26,13 @@ describe("bundled plugins", () => {
     );
     assert.deepEqual(
       BUNDLED_MANIFESTS.filter((manifest) => manifest.tier === "core").map(({ id }) => id),
-      ["core-views", "core-record", "core-home", "core-nav", "postgres-source", "crm-starter"],
+      ["core-views", "core-record", "core-home", "core-nav", "postgres-source", "sales-sample"],
     );
   });
 
   test("full ids are API: each one is pinned, so a removed or renamed id fails here", () => {
     assert.deepEqual(fullIds("viewTypes"), ["table", "chart", "documents", "kanban/board"]);
-    assert.deepEqual(fullIds("connectionForms"), ["postgres"]);
+    assert.deepEqual(fullIds("dataSourceTypes"), ["postgres"]);
     assert.deepEqual(fullIds("panels"), [
       "core-record/fields",
       "core-record/related",
@@ -46,6 +46,6 @@ describe("bundled plugins", () => {
       "core-nav/settings",
       "copilot/dock",
     ]);
-    assert.deepEqual(fullIds("samples"), ["crm-starter/sales"]);
+    assert.deepEqual(fullIds("samples"), ["sales-sample/sales"]);
   });
 });

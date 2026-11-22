@@ -1,11 +1,13 @@
-import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+
+import { makeField, makeObject } from "@repo/plugin-sdk/testing";
+import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
+import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
-import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 
 import { RecordKeyForm } from "./record-key-form";
@@ -14,7 +16,7 @@ const WORKSPACE = "workspace";
 
 describe("RecordKeyForm", () => {
   test("Save key asks first, saying the key can't be changed, and only then sets it", async (t) => {
-    const object = makeObject({ labelSingular: "Person", primaryKey: null });
+    const object = makeObject({ labelSingular: "Person", keyColumns: null });
     const sent: { body: string; url: string }[] = [];
     t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
       sent.push({ body: String(init.body), url });
@@ -31,9 +33,9 @@ describe("RecordKeyForm", () => {
         <WorkspaceSlug value={WORKSPACE}>
           <RecordKeyForm
             object={object}
-            attributes={[
-              makeAttribute({ label: "Email", slug: "email" }),
-              makeAttribute({ label: "Name", position: 1, slug: "name" }),
+            fields={[
+              makeField({ label: "Email", slug: "email" }),
+              makeField({ label: "Name", position: 1, slug: "name" }),
             ]}
           />
         </WorkspaceSlug>
@@ -68,7 +70,7 @@ describe("RecordKeyForm", () => {
     assert.match(sent[0]?.url ?? "", /\/api\/orpc\/objects\/setKey$/u);
     assert.deepEqual(JSON.parse(sent[0]?.body ?? "null").json, {
       object: object.id,
-      primaryKey: ["email"],
+      keyColumns: ["email"],
       workspace: WORKSPACE,
     });
   });

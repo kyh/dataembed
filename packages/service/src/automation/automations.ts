@@ -3,22 +3,22 @@ import { randomBytes } from "node:crypto";
 import { lowerScope } from "@repo/contract/access";
 import type {
   AutomationTrigger,
-  StoredTrigger,
   createAutomationInput,
+  StoredTrigger,
   updateAutomationInput,
 } from "@repo/contract/automation/automation-schema";
-import { isUuid } from "@repo/contract/crm/ref-schema";
+import { isUuid } from "@repo/contract/text";
 import { displayName } from "@repo/contract/workspace/display-name";
 import { and, asc, count, desc, eq, inArray, isNull, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession, attribute, automation, crmObject, mcpServer } from "@repo/db/drizzle-schema";
-import { user } from "@repo/db/drizzle-schema-auth";
+import { agentSessions, automations, fields, mcpServers, objects } from "@repo/db/drizzle-schema";
+import { users } from "@repo/db/drizzle-schema-auth";
 import type { z } from "zod";
 
 import { APP_URL } from "../auth/app-url";
-import { badRequest, forbidden, notFound } from "../crm/errors";
-import { loadAttributeRows, requireObjectRow, resolveAttributes } from "../crm/metadata";
+import { badRequest, forbidden, notFound } from "../errors";
 import { presentJobRows } from "../job/jobs";
+import { loadFieldRows, requireObjectRow, resolveFields } from "../object/metadata";
 import { adminRefusal } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { AutomationRow } from "./automation-runs";
@@ -47,12 +47,12 @@ const editRefusal = (workspace: WorkspaceContext, row: AutomationRow) =>
 const storedTriggerOf = async (workspace: WorkspaceContext, trigger: TriggerInput) => {
   switch (trigger.kind) {
     case "records": {
-      const object = await requireObjectRow(db, workspace.organizationId, trigger.object);
-      const attributes = await loadAttributeRows(db, workspace.organizationId, object.id);
-      const fields = resolveAttributes(object.labelPlural, attributes, trigger.fields);
+      const object = await requireObjectRow(db, workspace.workspaceId, trigger.object);
+      const rows = await loadFieldRows(db, workspace.workspaceId, object.id);
+      const named = resolveFields(object.labelPlural, rows, trigger.fields);
 
       return {
-        attributeIds: fields.map((field) => field.id),
+        fieldIds: named.map((field) => field.id),
         kind: "records",
         objectId: object.id,
         on: [...new Set(trigger.on)],
@@ -73,7 +73,7 @@ const storedTriggerOf = async (workspace: WorkspaceContext, trigger: TriggerInpu
   }
 };
 
-const connectionIdsOf = async (workspace: WorkspaceContext, refs: readonly string[]) => {
+const mcpServerIdsOf = async (workspace: WorkspaceContext, refs: readonly string[]) => {
   if (refs.length === 0) {
     return [];
   }
@@ -81,14 +81,14 @@ const connectionIdsOf = async (workspace: WorkspaceContext, refs: readonly strin
   const ids = refs.filter(isUuid);
 
   const rows = await db
-    .select({ id: mcpServer.id, name: mcpServer.name })
-    .from(mcpServer)
+    .select({ id: mcpServers.id, name: mcpServers.name })
+    .from(mcpServers)
     .where(
       and(
-        eq(mcpServer.organizationId, workspace.organizationId),
+        eq(mcpServers.workspaceId, workspace.workspaceId),
         or(
-          inArray(mcpServer.name, [...refs]),
-          ids.length === 0 ? undefined : inArray(mcpServer.id, ids),
+          inArray(mcpServers.name, [...refs]),
+          ids.length === 0 ? undefined : inArray(mcpServers.id, ids),
         ),
       ),
     );
@@ -122,42 +122,43 @@ const lookupsFor = async (rows: readonly AutomationRow[]) => {
     ),
   ];
 
-  const attributeIds = [
-    ...new Set(
-      triggers.flatMap((trigger) => (trigger.kind === "records" ? trigger.attributeIds : [])),
-    ),
+  const fieldIds = [
+    ...new Set(triggers.flatMap((trigger) => (trigger.kind === "records" ? trigger.fieldIds : []))),
   ];
 
-  const serverIds = [...new Set(rows.flatMap((row) => row.connectionIds))];
+  const serverIds = [...new Set(rows.flatMap((row) => row.mcpServerIds))];
   const ownerIds = [...new Set(rows.flatMap((row) => (row.userId === null ? [] : [row.userId])))];
 
-  const [objects, attributes, servers, owners] = await Promise.all([
+  const [objectRows, fieldRows, servers, owners] = await Promise.all([
     objectIds.length === 0
       ? []
       : db
-          .select({ id: crmObject.id, label: crmObject.labelPlural, slug: crmObject.slug })
-          .from(crmObject)
-          .where(inArray(crmObject.id, objectIds)),
-    attributeIds.length === 0
+          .select({ id: objects.id, label: objects.labelPlural, slug: objects.slug })
+          .from(objects)
+          .where(inArray(objects.id, objectIds)),
+    fieldIds.length === 0
       ? []
       : db
-          .select({ id: attribute.id, label: attribute.label })
-          .from(attribute)
-          .where(inArray(attribute.id, attributeIds)),
+          .select({ id: fields.id, label: fields.label })
+          .from(fields)
+          .where(inArray(fields.id, fieldIds)),
     serverIds.length === 0
       ? []
       : db
-          .select({ id: mcpServer.id, name: mcpServer.name })
-          .from(mcpServer)
-          .where(inArray(mcpServer.id, serverIds)),
+          .select({ id: mcpServers.id, name: mcpServers.name })
+          .from(mcpServers)
+          .where(inArray(mcpServers.id, serverIds)),
     ownerIds.length === 0
       ? []
-      : db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, ownerIds)),
+      : db
+          .select({ id: users.id, name: users.name })
+          .from(users)
+          .where(inArray(users.id, ownerIds)),
   ]);
 
   return {
-    attributes: new Map(attributes.map((row) => [row.id, row.label])),
-    objects: new Map(objects.map((row) => [row.id, row])),
+    attributes: new Map(fieldRows.map((row) => [row.id, row.label])),
+    objects: new Map(objectRows.map((row) => [row.id, row])),
     owners: new Map(owners.map((row) => [row.id, row.name])),
     servers: new Map(servers.map((row) => [row.id, row.name])),
   } satisfies Lookups;
@@ -169,7 +170,7 @@ const triggerDto = (row: AutomationRow, lookups: Lookups) => {
   switch (trigger.kind) {
     case "records": {
       return {
-        fields: trigger.attributeIds.map((id) => ({
+        fields: trigger.fieldIds.map((id) => ({
           id,
           label: lookups.attributes.get(id) ?? "(deleted field)",
         })),
@@ -199,18 +200,18 @@ const lastRunsOf = async (workspace: WorkspaceContext, rows: readonly Automation
   }
 
   const runs = await db
-    .selectDistinctOn([agentSession.automationId])
-    .from(agentSession)
+    .selectDistinctOn([agentSessions.automationId])
+    .from(agentSessions)
     .where(
       and(
         inArray(
-          agentSession.automationId,
+          agentSessions.automationId,
           rows.map((row) => row.id),
         ),
-        isNull(agentSession.deletedAt),
+        isNull(agentSessions.deletedAt),
       ),
     )
-    .orderBy(agentSession.automationId, desc(agentSession.createdAt));
+    .orderBy(agentSessions.automationId, desc(agentSessions.createdAt));
 
   const jobs = await presentJobRows(workspace, runs);
 
@@ -230,7 +231,7 @@ const present = async (workspace: WorkspaceContext, rows: readonly AutomationRow
 
   return rows.map((row) => ({
     canEdit: editRefusal(workspace, row) === null,
-    connections: row.connectionIds.flatMap((id) => {
+    mcpServers: row.mcpServerIds.flatMap((id) => {
       const name = lookups.servers.get(id);
 
       return name === undefined ? [] : [{ id, name }];
@@ -259,8 +260,8 @@ const presentOne = async (workspace: WorkspaceContext, row: AutomationRow) => {
 };
 
 const loadAutomation = async (workspace: WorkspaceContext, automationId: string) => {
-  const row = await db.query.automation.findFirst({
-    where: { id: automationId, organizationId: workspace.organizationId },
+  const row = await db.query.automations.findFirst({
+    where: { id: automationId, workspaceId: workspace.workspaceId },
   });
 
   if (!row) {
@@ -284,9 +285,9 @@ const editable = async (workspace: WorkspaceContext, automationId: string) => {
 export const listAutomations = async (workspace: WorkspaceContext) => {
   const rows = await db
     .select()
-    .from(automation)
-    .where(eq(automation.organizationId, workspace.organizationId))
-    .orderBy(asc(automation.createdAt), asc(automation.id));
+    .from(automations)
+    .where(eq(automations.workspaceId, workspace.workspaceId))
+    .orderBy(asc(automations.createdAt), asc(automations.id));
 
   return present(workspace, rows);
 };
@@ -296,9 +297,9 @@ export const getAutomation = async (workspace: WorkspaceContext, automationId: s
 
   const runs = await db
     .select()
-    .from(agentSession)
-    .where(and(eq(agentSession.automationId, row.id), isNull(agentSession.deletedAt)))
-    .orderBy(desc(agentSession.createdAt), desc(agentSession.id))
+    .from(agentSessions)
+    .where(and(eq(agentSessions.automationId, row.id), isNull(agentSessions.deletedAt)))
+    .orderBy(desc(agentSessions.createdAt), desc(agentSessions.id))
     .limit(RUNS_SHOWN);
 
   const [dto, jobs] = await Promise.all([
@@ -312,27 +313,27 @@ export const getAutomation = async (workspace: WorkspaceContext, automationId: s
 export const createAutomation = async (workspace: WorkspaceContext, input: CreateInput) => {
   const [counted] = await db
     .select({ n: count() })
-    .from(automation)
-    .where(eq(automation.organizationId, workspace.organizationId));
+    .from(automations)
+    .where(eq(automations.workspaceId, workspace.workspaceId));
 
   if ((counted?.n ?? 0) >= MAX_AUTOMATIONS) {
     throw badRequest(`A workspace has at most ${MAX_AUTOMATIONS} automations: delete one first.`);
   }
 
-  const [trigger, connectionIds] = await Promise.all([
+  const [trigger, mcpServerIds] = await Promise.all([
     storedTriggerOf(workspace, input.trigger),
-    connectionIdsOf(workspace, input.connections),
+    mcpServerIdsOf(workspace, input.mcpServers),
   ]);
 
   const hookSecret = trigger.kind === "webhook" ? newHookSecret() : null;
 
   const [row] = await db
-    .insert(automation)
+    .insert(automations)
     .values({
-      connectionIds: [...new Set(connectionIds)],
+      mcpServerIds: [...new Set(mcpServerIds)],
       hookSecretHash: hookSecret === null ? null : hookSecretHash(hookSecret),
       name: displayName(input.name, input.name.length),
-      organizationId: workspace.organizationId,
+      workspaceId: workspace.workspaceId,
       prompt: input.prompt,
       scope: lowerScope(workspace.scope, "write"),
       trigger,
@@ -348,18 +349,18 @@ export const createAutomation = async (workspace: WorkspaceContext, input: Creat
 };
 
 export const updateAutomation = async (workspace: WorkspaceContext, input: UpdateInput) => {
-  const row = await editable(workspace, input.automation);
+  const row = await editable(workspace, input.automationId);
   const before = triggerOf(row);
 
-  const [trigger, connectionIds] = await Promise.all([
+  const [trigger, mcpServerIds] = await Promise.all([
     input.trigger === undefined ? null : storedTriggerOf(workspace, input.trigger),
-    input.connections === undefined ? null : connectionIdsOf(workspace, input.connections),
+    input.mcpServers === undefined ? null : mcpServerIdsOf(workspace, input.mcpServers),
   ]);
 
   const hookSecret =
     trigger?.kind === "webhook" && before.kind !== "webhook" ? newHookSecret() : null;
 
-  const values: Partial<typeof automation.$inferInsert> = {};
+  const values: Partial<typeof automations.$inferInsert> = {};
 
   if (trigger !== null) {
     values.trigger = trigger;
@@ -373,8 +374,8 @@ export const updateAutomation = async (workspace: WorkspaceContext, input: Updat
     values.hookSecretHash = hookSecretHash(hookSecret);
   }
 
-  if (connectionIds !== null) {
-    values.connectionIds = [...new Set(connectionIds)];
+  if (mcpServerIds !== null) {
+    values.mcpServerIds = [...new Set(mcpServerIds)];
   }
 
   if (input.name !== undefined) {
@@ -390,9 +391,9 @@ export const updateAutomation = async (workspace: WorkspaceContext, input: Updat
   }
 
   const [updated] = await db
-    .update(automation)
+    .update(automations)
     .set(values)
-    .where(eq(automation.id, row.id))
+    .where(eq(automations.id, row.id))
     .returning();
 
   if (!updated) {
@@ -410,9 +411,9 @@ export const pauseAutomation = async (workspace: WorkspaceContext, automationId:
   }
 
   const [paused] = await db
-    .update(automation)
+    .update(automations)
     .set({ pausedAt: new Date(), queue: [], queueOverflow: 0 })
-    .where(eq(automation.id, row.id))
+    .where(eq(automations.id, row.id))
     .returning();
 
   return presentOne(workspace, paused ?? row);
@@ -426,17 +427,17 @@ export const resumeAutomation = async (workspace: WorkspaceContext, automationId
   }
 
   const [resumed] = await db
-    .update(automation)
+    .update(automations)
     .set({ lastTickAt: new Date(), pausedAt: null })
-    .where(eq(automation.id, row.id))
+    .where(eq(automations.id, row.id))
     .returning();
 
   return presentOne(workspace, resumed ?? row);
 };
 
 export const deleteAutomation = async (workspace: WorkspaceContext, automationId: string) => {
-  const row = await db.query.automation.findFirst({
-    where: { id: automationId, organizationId: workspace.organizationId },
+  const row = await db.query.automations.findFirst({
+    where: { id: automationId, workspaceId: workspace.workspaceId },
   });
 
   if (!row) {
@@ -449,7 +450,7 @@ export const deleteAutomation = async (workspace: WorkspaceContext, automationId
     throw forbidden(refusal);
   }
 
-  const deleted = await db.delete(automation).where(eq(automation.id, row.id)).returning();
+  const deleted = await db.delete(automations).where(eq(automations.id, row.id)).returning();
 
   return deleted.length > 0;
 };

@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import type { DpopSession, OAuthClientProvider } from "@modelcontextprotocol/client";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { pendingApprovalData } from "@repo/contract/approval/approval-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonValueSchema } from "@repo/contract/crm/value-schema";
-import { jsonFromText } from "@repo/contract/crm/value-text";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
+import { jsonFromText } from "@repo/contract/value/value-text";
 import { z } from "zod";
 
 import { e2eFetch } from "./client-address";

@@ -13,7 +13,7 @@ const UNKNOWN_ADDRESS = "unknown";
 
 const links = os.viewLinks.use(requireWorkspace);
 
-export const viewLinksRouter = {
+export const viewLinkRouter = {
   list: links.list.handler(({ context, input }) => listViewLinks(context.workspace, input)),
   publish: links.publish.handler(({ context, input }) => publishViewLink(context.workspace, input)),
   revoke: links.revoke.handler(({ context, input }) => revokeViewLink(context.workspace, input)),

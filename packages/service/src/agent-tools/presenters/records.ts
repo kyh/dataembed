@@ -1,41 +1,44 @@
+import { call, ORPCError } from "@orpc/server";
 import type { WorkspaceInput } from "@repo/contract/base";
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject, RecordRow } from "@repo/contract/crm/value-schema";
-import { attributeErrorData } from "@repo/contract/error-data";
+import { fieldErrorData } from "@repo/contract/error-data";
+import type { Field } from "@repo/contract/field/field-schema";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
 import { importRecordsInput, importRefusedData } from "@repo/contract/record/import-schema";
-import type { ListRecordsInput } from "@repo/contract/record/record-schema";
+import type { CrmRecord, ListRecordsInput } from "@repo/contract/record/record-schema";
 import {
   createRecordsInput,
   getRecordInput,
   listRecordsInput,
   recordRefInput,
   searchRecordsInput,
-  updateRecordInput,
   updateRecordsInput,
 } from "@repo/contract/record/record-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
-import { call, ORPCError } from "@orpc/server";
 
-import { resolveAttribute, resolveAttributes } from "../../crm/metadata";
+import { resolveField, resolveFields } from "../../object/metadata";
 import type { ORPCContext } from "../../orpc-context";
 import { appRouter } from "../../root-router";
 import { compactRecord, LIST_TEXT_LIMIT, recordLabel, recordUrl, referenceValue } from "../compact";
 import type { ObjectIndex } from "../object-index";
 import { objectSlugs, openObjectIndex } from "../object-index";
-import type { CheckedInput, PresenterCall, Presenters, PresentView } from "./presenter";
+import type { CheckedInput, PresenterCall, PresenterLinks, Presenters } from "./presenter";
 import { agentLimit, answerWithIndex, presenter } from "./presenter";
 
 const MAX_WRITE_ENTRIES = 100;
 
-const writtenRecords = (index: ObjectIndex, records: readonly RecordRow[], view: PresentView) => {
+const writtenRecords = (
+  index: ObjectIndex,
+  records: readonly CrmRecord[],
+  links: PresenterLinks,
+) => {
   const [only] = records;
 
   if (only && records.length === 1) {
     return {
       object: index.object.slug,
       record: compactRecord(index, only, {
-        links: view,
+        links,
         referenceLabels: {},
         textLimit: LIST_TEXT_LIMIT,
       }),
@@ -49,8 +52,8 @@ const writtenRecords = (index: ObjectIndex, records: readonly RecordRow[], view:
     object: index.object.slug,
     records: listed.map((record) => ({
       id: record.id,
-      label: recordLabel(index.labelAttribute?.id ?? null, record),
-      url: recordUrl(view, index.object, record.id),
+      label: recordLabel(index.labelField?.id ?? null, record),
+      url: recordUrl(links, index.object, record.id),
     })),
   };
 
@@ -61,28 +64,28 @@ const writtenRecords = (index: ObjectIndex, records: readonly RecordRow[], view:
   return presented;
 };
 
-const listedAttributes = (index: ObjectIndex, refs: readonly string[] | undefined) =>
-  refs ? resolveAttributes(index.object.labelPlural, index.attributes, refs) : undefined;
+const listedFields = (index: ObjectIndex, refs: readonly string[] | undefined) =>
+  refs ? resolveFields(index.object.labelPlural, index.fields, refs) : undefined;
 
 const presentRecordList = async (
   input: ListRecordsInput & WorkspaceInput,
-  { context, view }: PresenterCall,
+  { context, links }: PresenterCall,
 ) => {
   const { index, result: page } = await answerWithIndex(
     call(appRouter.records.list, input, { context }),
-    view,
+    links,
     input.object,
   );
 
-  const shown: readonly Attribute[] | undefined = listedAttributes(index, input.attributeIds);
+  const shown: readonly Field[] | undefined = listedFields(index, input.fields);
 
   return {
     nextCursor: page.nextCursor,
     object: index.object.slug,
-    records: page.rows.map((row) =>
+    records: page.records.map((row) =>
       compactRecord(index, row, {
-        attributes: shown,
-        links: view,
+        fields: shown,
+        links,
         referenceLabels: page.referenceLabels,
         textLimit: LIST_TEXT_LIMIT,
       }),
@@ -93,16 +96,16 @@ const presentRecordList = async (
 
 const presentRecord = async (
   input: CheckedInput<typeof getRecordInput>,
-  { context, view }: PresenterCall,
+  { context, links }: PresenterCall,
 ) => {
   const {
     index,
     result: { record, referenceLabels },
-  } = await answerWithIndex(call(appRouter.records.get, input, { context }), view, input.object);
+  } = await answerWithIndex(call(appRouter.records.get, input, { context }), links, input.object);
 
   const presented = compactRecord(index, record, {
-    attributes: listedAttributes(index, input.attributeIds),
-    links: view,
+    fields: listedFields(index, input.fields),
+    links,
     referenceLabels,
     textLimit: null,
   });
@@ -112,27 +115,27 @@ const presentRecord = async (
 
 const presentRelated = async (
   input: CheckedInput<typeof recordRefInput>,
-  { context, view }: PresenterCall,
+  { context, links }: PresenterCall,
 ) => {
   const { related } = await call(appRouter.records.related, input, { context });
 
   return {
     related: related.map((group) => ({
       object: group.object.slug,
-      records: group.rows.map((row) => ({
+      records: group.records.map((row) => ({
         id: row.id,
-        label: recordLabel(group.object.labelAttributeId, row),
-        url: recordUrl(view, group.object, row.id),
+        label: recordLabel(group.object.labelFieldId, row),
+        url: recordUrl(links, group.object, row.id),
       })),
       total: group.total,
-      via: group.attribute.slug,
+      via: group.field.slug,
     })),
   };
 };
 
 const presentSearch = async (
   input: CheckedInput<typeof searchRecordsInput>,
-  { context, view }: PresenterCall,
+  { context, links }: PresenterCall,
 ) => {
   const found = await call(appRouter.records.search, input, { context });
 
@@ -140,7 +143,7 @@ const presentSearch = async (
     ...found,
     results: found.results.map((result) => ({
       ...result,
-      url: `${view.origin}${recordHref(view.workspace, result.object, result.id)}`,
+      url: `${links.origin}${recordHref(links.workspace, result.object, result.id)}`,
     })),
   };
 };
@@ -158,37 +161,36 @@ const uniqueNames = (names: readonly string[]) => {
 
 const presentAggregate = async (
   input: CheckedInput<typeof aggregateRecordsInput>,
-  { context, view }: PresenterCall,
+  { context, links }: PresenterCall,
 ) => {
   const { index, result } = await answerWithIndex(
     call(appRouter.records.aggregate, input, { context }),
-    view,
+    links,
     input.object,
   );
 
-  const attributeOf = (ref: string) =>
-    resolveAttribute(index.object.labelPlural, index.attributes, ref);
+  const fieldOf = (ref: string) => resolveField(index.object.labelPlural, index.fields, ref);
 
-  const groupings = input.groupBy.map((grouping) => attributeOf(grouping.attributeId));
+  const groupings = input.groupBy.map((grouping) => fieldOf(grouping.field));
 
   const names = uniqueNames([
     ...input.groupBy.map((grouping, at) => {
-      const slug = groupings[at]?.slug ?? grouping.attributeId;
+      const slug = groupings[at]?.slug ?? grouping.field;
 
       return grouping.bucket ? `${slug}_${grouping.bucket}` : slug;
     }),
     ...input.measures.map((measure) =>
-      measure.fn === "count" ? "count" : `${measure.fn}_${attributeOf(measure.attributeId).slug}`,
+      measure.fn === "count" ? "count" : `${measure.fn}_${fieldOf(measure.field).slug}`,
     ),
   ]);
 
   return {
     groups: result.groups.map((group) => {
       const keys = group.keys.map((key, at) => {
-        const attribute = groupings[at];
+        const field = groupings[at];
 
-        return attribute?.type === "record_reference" && key !== null
-          ? referenceValue(attribute, key, result.referenceLabels)
+        return field?.type === "record_reference" && key !== null
+          ? referenceValue(field, key, result.referenceLabels)
           : key;
       });
 
@@ -202,7 +204,7 @@ const presentAggregate = async (
 };
 
 const writeRecords = async <TResult>(
-  { object, organizationId }: { object: string; organizationId: string },
+  { object, workspaceId }: { object: string; workspaceId: string },
   write: () => Promise<TResult>,
 ) => {
   try {
@@ -212,17 +214,16 @@ const writeRecords = async <TResult>(
       throw error;
     }
 
-    const refused = attributeErrorData.safeParse(error.data);
+    const refused = fieldErrorData.safeParse(error.data);
 
     if (!refused.success) {
       throw error;
     }
 
-    const index = await openObjectIndex(organizationId, object);
+    const index = await openObjectIndex(workspaceId, object);
 
-    const reference = index.attributes.find(
-      (attribute) =>
-        attribute.id === refused.data.attributeId && attribute.type === "record_reference",
+    const reference = index.fields.find(
+      (field) => field.id === refused.data.fieldId && field.type === "record_reference",
     );
 
     const targetId = reference?.config.reference?.targetObjectId;
@@ -231,7 +232,7 @@ const writeRecords = async <TResult>(
       throw error;
     }
 
-    const slugs = await objectSlugs(organizationId);
+    const slugs = await objectSlugs(workspaceId);
     const target = slugs.get(targetId) ?? targetId;
     throw new ORPCError("BAD_REQUEST", {
       cause: error,
@@ -243,21 +244,21 @@ const writeRecords = async <TResult>(
 
 const presentWrite = async (
   object: string,
-  { context, view }: PresenterCall,
+  { context, links }: PresenterCall,
   write: (
     context: ORPCContext,
-  ) => Promise<{ activityIds: readonly string[]; records: readonly RecordRow[] }>,
+  ) => Promise<{ activityIds: readonly string[]; records: readonly CrmRecord[] }>,
 ) => {
   const {
     index,
     result: { activityIds, records },
   } = await answerWithIndex(
-    writeRecords({ object, organizationId: view.organizationId }, () => write(context)),
-    view,
+    writeRecords({ object, workspaceId: links.workspaceId }, () => write(context)),
+    links,
     object,
   );
 
-  return { ...writtenRecords(index, records, view), activityIds: [...activityIds] };
+  return { ...writtenRecords(index, records, links), activityIds: [...activityIds] };
 };
 
 const presentCreated = async (
@@ -269,21 +270,11 @@ const presentCreated = async (
   );
 
 const presentUpdated = async (
-  input: CheckedInput<typeof updateRecordInput>,
-  presenterCall: PresenterCall,
-) =>
-  await presentWrite(input.object, presenterCall, async (context) => {
-    const { activityIds, record } = await call(appRouter.records.update, input, { context });
-
-    return { activityIds, records: [record] };
-  });
-
-const presentUpdatedMany = async (
   input: CheckedInput<typeof updateRecordsInput>,
   presenterCall: PresenterCall,
 ) =>
   await presentWrite(input.object, presenterCall, (context) =>
-    call(appRouter.records.updateMany, input, { context }),
+    call(appRouter.records.update, input, { context }),
   );
 
 const numberRefusedRow = async <TResult>(answer: Promise<TResult>) => {
@@ -306,13 +297,13 @@ const numberRefusedRow = async <TResult>(answer: Promise<TResult>) => {
 
 const presentImport = async (
   input: CheckedInput<typeof importRecordsInput>,
-  { context, view }: PresenterCall,
+  { context, links }: PresenterCall,
 ) => {
   const { index, result } = await answerWithIndex(
-    writeRecords({ object: input.object, organizationId: view.organizationId }, () =>
+    writeRecords({ object: input.object, workspaceId: links.workspaceId }, () =>
       numberRefusedRow(call(appRouter.records.import, input, { context })),
     ),
-    view,
+    links,
     input.object,
   );
 
@@ -324,11 +315,11 @@ const presentImport = async (
 
   return {
     ...result,
-    failures: result.failures.map(({ attributeId, index: at, message }) => {
+    failures: result.failures.map(({ fieldId, index: at, message }) => {
       const failure: JsonObject =
-        attributeId === null
+        fieldId === null
           ? { message, row: at + 1 }
-          : { attribute: index.slugs.get(attributeId) ?? attributeId, message, row: at + 1 };
+          : { field: index.slugs.get(fieldId) ?? fieldId, message, row: at + 1 };
 
       return failure;
     }),
@@ -347,6 +338,5 @@ export const recordPresenters = {
   ),
   "records.related": presenter(recordRefInput, presentRelated),
   "records.search": presenter(searchRecordsInput, presentSearch),
-  "records.update": presenter(updateRecordInput, presentUpdated),
-  "records.updateMany": presenter(updateRecordsInput, presentUpdatedMany),
+  "records.update": presenter(updateRecordsInput, presentUpdated),
 } satisfies Presenters;

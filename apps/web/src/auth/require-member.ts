@@ -1,9 +1,9 @@
 import "server-only";
 
-import { notFound } from "next/navigation";
-
 import { refusalReasonOf } from "@repo/contract/error-data";
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
+import { notFound } from "next/navigation";
+
 import { fetchQuery, orpc } from "@/orpc/server";
 
 import { requireUser } from "./require-user";
@@ -22,7 +22,7 @@ export const requireMember = async (workspace: string, next: `/${string}`) => {
   await requireUser({ next });
 
   try {
-    return await fetchQuery(orpc.workspace.get.queryOptions({ input: { workspace } }));
+    return await fetchQuery(orpc.workspaces.get.queryOptions({ input: { workspace } }));
   } catch (error) {
     if (refusalReasonOf(error) === "not-a-member") {
       notFound();

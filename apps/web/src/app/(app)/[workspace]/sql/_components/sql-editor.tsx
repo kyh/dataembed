@@ -1,17 +1,16 @@
 "use client";
 
-import { useImperativeHandle, useMemo, useRef } from "react";
-import type { Ref } from "react";
 import { useStableCallback } from "@base-ui/utils/useStableCallback";
 import { PostgreSQL, sql } from "@codemirror/lang-sql";
+import type { SourceTables } from "@repo/contract/data-source/data-source-schema";
+import type { EditorSelection } from "@repo/contract/sql/sql-statements";
 import CodeMirror, { EditorView, keymap, oneDark, Prec } from "@uiw/react-codemirror";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { useTheme } from "next-themes";
+import { useImperativeHandle, useMemo, useRef } from "react";
+import type { Ref } from "react";
 
-import type { SourceTables } from "@repo/contract/object/object-schema";
 import { SHORTCUTS } from "@/lib/shortcuts";
-
-import type { EditorSelection } from "@repo/contract/sql/sql-statements";
 
 import { POSTGRES_WORDS } from "./ghost-offer";
 import type { CompleteAt } from "./ghost-text";

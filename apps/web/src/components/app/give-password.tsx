@@ -1,22 +1,22 @@
 "use client";
 
-import { useState } from "react";
-import { KeyRoundIcon } from "lucide-react";
-import { useMutation } from "@tanstack/react-query";
+import { setPasswordInput } from "@repo/contract/data-source/data-source-schema";
+import type { ReadFailure } from "@repo/contract/failure";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useMutation } from "@tanstack/react-query";
+import { KeyRoundIcon } from "lucide-react";
+import { useState } from "react";
 
-import { savePasswordInput } from "@repo/contract/data-source/data-source-schema";
-import type { ReadFailure } from "@repo/contract/failure";
-import { useMayCall } from "@repo/plugin-sdk/app";
-import { contractRule } from "@/components/forms/contract-rule";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { contractRule } from "@/components/forms/contract-rule";
 import { orpc } from "@/orpc/client";
 
-const passwordRule = contractRule(savePasswordInput.shape.password, "Enter the password.");
+const passwordRule = contractRule(setPasswordInput.shape.password, "Enter the password.");
 
 /**
  * What a local source's computer asked for: its database's password, sent to that computer's
@@ -25,11 +25,11 @@ const passwordRule = contractRule(savePasswordInput.shape.password, "Enter the p
  */
 export const GivePasswordButton = ({ dataSource }: { dataSource: string }) => {
   const workspace = useWorkspaceSlug();
-  const mayGive = useMayCall(["dataSources", "savePassword"]);
+  const mayGive = useMayCall(["dataSources", "setPassword"]);
   const [open, setOpen] = useState(false);
 
   const save = useMutation(
-    orpc.dataSources.savePassword.mutationOptions({
+    orpc.dataSources.setPassword.mutationOptions({
       meta: { errorToast: false },
       onSuccess: ({ dataSource: given }) => {
         setOpen(false);

@@ -1,17 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
-import { InfoIcon, Trash2Icon } from "lucide-react";
-import { functionalUpdate } from "@tanstack/react-table";
-import { ActionBarItem } from "@repo/ui/components/action-bar";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
-import { Icon } from "@repo/ui/components/icon";
-import { toast } from "@repo/ui/components/sonner";
-
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { deleteRecordsPrompt } from "@repo/contract/object/object-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { countLabel } from "@repo/contract/text";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
 import { DataGridRowCount } from "@repo/datagrid/components/data-grid/data-grid-row-count";
@@ -27,21 +19,30 @@ import type {
 } from "@repo/datagrid/lib/data-grid-types";
 import { useReferenceLabels } from "@repo/plugin-sdk/app";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
+import { ActionBarItem } from "@repo/ui/components/action-bar";
+import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { Icon } from "@repo/ui/components/icon";
+import { toast } from "@repo/ui/components/sonner";
+import { functionalUpdate } from "@tanstack/react-table";
+import { InfoIcon, Trash2Icon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
+
 import { ExportMenu } from "@/components/app/export-menu";
+import { passwordAction } from "@/components/app/give-password";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useElementHeight } from "@/hooks/use-element-height";
-import { passwordAction } from "@/components/app/give-password";
 
 import { CellPeek } from "./cell-peek-dialog";
 import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog";
-import { RecordsGridProvider } from "./records-context";
-import type { RecordsGridContextValue } from "./records-context";
 import { recordMenuItems } from "./record-context-menu";
 import { RecordsEmptyState } from "./records-empty-state";
-import { useExportRecords } from "./use-export-records";
+import { RecordsGridContext } from "./records-grid-context";
+import type { RecordsGridContextValue } from "./records-grid-context";
 import { useExactCount } from "./use-exact-count";
+import { useExportRecords } from "./use-export-records";
 import { useRecordList } from "./use-record-list";
-import { useViewFrame } from "./view-frame";
+import { useViewHost } from "./view-host-context";
 import { YoursMarker } from "./view-toolbar";
 
 const MAX_PASTE_ROWS = 50;
@@ -59,7 +60,7 @@ type TableViewProps = Omit<HostViewTypeProps, "onOptionsChange" | "options"> & {
  * board shows as a table"). Columns, column menus and record actions come from the page.
  */
 export const TableView = ({
-  attributes,
+  fields,
   config,
   Header,
   notice,
@@ -71,8 +72,8 @@ export const TableView = ({
   Toolbar,
 }: TableViewProps) => {
   const workspace = useWorkspaceSlug();
-  const { clearSearch, grid: frameGrid, runAction, toolbar } = useViewFrame();
-  const { attributesById, columns, groupCellUpdates, recordActions } = frameGrid;
+  const { clearSearch, grid: hostGrid, runAction, toolbar } = useViewHost();
+  const { fieldsById, columns, groupCellUpdates, recordActions } = hostGrid;
   const { height, ref: gridAreaRef } = useElementHeight();
 
   const filtered = query.filter.conditions.length > 0 || query.search !== "";
@@ -95,14 +96,13 @@ export const TableView = ({
   );
 
   const createRecord = list.create;
-  const canAdd = object.writeAccess.insert.allowed && object.writeAccess.update.allowed;
-  const toAsk = fieldsToAskOnCreate(attributes);
+  const canAdd = object.writeAccess.create.allowed && object.writeAccess.update.allowed;
+  const toAsk = fieldsToAskOnCreate(fields);
   const allRowsLoaded = list.status.kind === "ready" && list.status.more.kind === "none";
   const [asking, setAsking] = useState<RecordAsk | null>(null);
 
   const focusColumnId =
-    object.labelAttributeId ??
-    [...attributesById.values()].find((attribute) => attribute.writable.update)?.id;
+    object.labelFieldId ?? [...fieldsById.values()].find((field) => field.writable.update)?.id;
 
   const addRecord = async (values: Record<string, JsonValue>) => {
     const {
@@ -145,27 +145,27 @@ export const TableView = ({
     ) satisfies RowsDeleteOutcome;
   };
 
-  const grid = useDataGrid<RecordRow>({
+  const grid = useDataGrid<CrmRecord>({
     columns,
     data: list.rows,
     getRowId: (row) => row.id,
     maxRowsAdd: MAX_PASTE_ROWS,
     onCellsUpdate: (cells) => {
-      const { unreadable, updates } = groupCellUpdates(cells, attributesById);
+      const { unreadable, updates } = groupCellUpdates(cells, fieldsById);
       const [first] = unreadable;
 
       if (first) {
         const { name } = first.expected;
         toast.error(
           unreadable.length === 1
-            ? `${first.attribute.label} takes ${name}`
+            ? `${first.field.label} takes ${name}`
             : `${unreadable.length} fields take ${name}`,
           { description: first.expected.example },
         );
       }
 
       if (updates.length > 0) {
-        list.updateMany(updates);
+        list.update(updates);
       }
     },
     onCellPeek: setPeek,
@@ -192,13 +192,13 @@ export const TableView = ({
 
   const shownFields = () =>
     getDisplayColumns(grid.table).flatMap((column) => {
-      const attribute = attributesById.get(column.id);
+      const field = fieldsById.get(column.id);
 
-      return attribute ? [attribute] : [];
+      return field ? [field] : [];
     });
 
   const renderContextMenuItems = recordMenuItems({
-    attributes,
+    fields,
     copyColumns: shownFields,
     create: (values) =>
       createRecord({
@@ -207,7 +207,7 @@ export const TableView = ({
       }),
     filterFields: toolbar.filterFields,
     object,
-    onFilterAdd: frameGrid.onFilterAdd,
+    onFilterAdd: hostGrid.onFilterAdd,
     rows: list.rows,
   });
 
@@ -226,7 +226,7 @@ export const TableView = ({
   }, [grid.table, listKey]);
 
   return (
-    <RecordsGridProvider value={gridContext}>
+    <RecordsGridContext value={gridContext}>
       <Header
         add={
           rowAdd.kind === "unavailable"
@@ -277,7 +277,7 @@ export const TableView = ({
           {...grid}
           height={height}
           status={list.status}
-          renderColumnMenuItems={frameGrid.renderColumnMenuItems}
+          renderColumnMenuItems={hostGrid.renderColumnMenuItems}
           renderContextMenuItems={renderContextMenuItems}
           failureAction={passwordAction}
           emptyState={
@@ -323,7 +323,7 @@ export const TableView = ({
       </div>
       {peek ? (
         <CellPeek
-          attributesById={attributesById}
+          fieldsById={fieldsById}
           object={object}
           onClose={() => setPeek(null)}
           peek={peek}
@@ -339,6 +339,6 @@ export const TableView = ({
           onCreate={async (values) => answer(await addRecord(values))}
         />
       ) : null}
-    </RecordsGridProvider>
+    </RecordsGridContext>
   );
 };

@@ -22,7 +22,7 @@ export const aiUsage = async (workspace: WorkspaceContext, now = new Date()) => 
       uses: countDistinct(sql`coalesce(${aiSpend.agentSessionId}, ${aiSpend.id})`),
     })
     .from(aiSpend)
-    .where(and(eq(aiSpend.organizationId, workspace.organizationId), gte(aiSpend.recordedAt, from)))
+    .where(and(eq(aiSpend.workspaceId, workspace.workspaceId), gte(aiSpend.recordedAt, from)))
     .groupBy(aiSpend.feature);
 
   const byFeature = AI_FEATURES.map((feature) => {

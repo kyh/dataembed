@@ -1,5 +1,6 @@
 "use client";
 
+import { formatCount, pluralize } from "@repo/contract/text";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -11,7 +12,6 @@ import {
 } from "@repo/ui/components/sheet";
 import { cn } from "cn";
 
-import { formatCount, pluralize } from "@repo/contract/text";
 import { TimeAgo } from "@/components/app/time-ago";
 
 import type { SqlLogEntry } from "./use-sql-log";

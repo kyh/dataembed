@@ -1,3 +1,4 @@
+import { os, requireWorkspace } from "../orpc";
 import { aggregateRecords } from "./record-aggregate";
 import { importRecords } from "./record-import";
 import { seedRecords } from "./record-seed";
@@ -8,14 +9,12 @@ import {
   listRecords,
   relatedRecords,
   searchRecords,
-  updateRecord,
   updateRecords,
 } from "./records";
-import { os, requireWorkspace } from "../orpc";
 
 const records = os.records.use(requireWorkspace);
 
-export const recordsRouter = {
+export const recordRouter = {
   aggregate: records.aggregate.handler(({ context, input }) =>
     aggregateRecords(context.workspace, input),
   ),
@@ -29,8 +28,5 @@ export const recordsRouter = {
   ),
   search: records.search.handler(({ context, input }) => searchRecords(context.workspace, input)),
   seed: records.seed.handler(({ context, input }) => seedRecords(context.workspace, input)),
-  update: records.update.handler(({ context, input }) => updateRecord(context.workspace, input)),
-  updateMany: records.updateMany.handler(({ context, input }) =>
-    updateRecords(context.workspace, input),
-  ),
+  update: records.update.handler(({ context, input }) => updateRecords(context.workspace, input)),
 };

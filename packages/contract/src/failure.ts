@@ -11,7 +11,7 @@ import { passwordAskOf, refusalReasonOf } from "./error-data";
  * - invalid: BAD_REQUEST, SQL_ERROR. The ask itself is wrong.
  * - blocked: PRECONDITION_FAILED, PENDING_APPROVAL. Something in the app must change first.
  * - needs_password: a local source's computer has no password for it: someone gives it one
- *   (`dataSources.savePassword`), then reads again.
+ *   (`dataSources.setPassword`), then reads again.
  * - stale: CONFLICT, or a list-changed or table-changed reason. Read again, then retry.
  * - unconfirmed: a may-have-saved reason. The write may have been saved: check what it wrote before
  *   trying again, since another try could repeat it.

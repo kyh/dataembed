@@ -1,37 +1,14 @@
 import { z } from "zod";
 
-import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-schema";
-import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
+import { pluginActionSummarySchema } from "../action/action-schema";
 import { iconNameSchema } from "../icon";
-import { jobSchema } from "../job/job-schema";
-import { objectCapabilitySchema } from "../object/object-schema";
-import { MAX_RECORDS_PER_WRITE } from "../record/record-schema";
+import { jsonObjectSchema } from "../value/value-schema";
 import { slotIdSchema } from "./slots";
 import { pluginIdSchema, pluginTierSchema, workspacePluginIdSchema } from "./type-id";
-import { workspacePluginDetailSchema, workspacePluginInfoSchema } from "./workspace-plugin-schema";
-
-export const actionTargetKindSchema = z.enum(["workspace", "object", "records", "attribute"]);
-
-export type ActionTargetKind = z.infer<typeof actionTargetKindSchema>;
-
-const actionTargetSchema = z
-  .object({
-    attributeId: attributeRefSchema.optional(),
-    object: objectRefSchema.optional(),
-    recordIds: z.array(recordIdSchema).max(MAX_RECORDS_PER_WRITE).optional(),
-  })
-  .describe("Fields by the action's target kind; leave out those it doesn't take");
-
-export type ActionTarget = z.infer<typeof actionTargetSchema>;
-
-export const runActionInput = z.object({
-  actionId: z.string().min(1).max(80),
-  input: jsonObjectSchema.default({}).describe("The action's input, matching its JSON Schema"),
-  pluginId: pluginIdSchema,
-  target: actionTargetSchema.default({}),
-});
-
-export type RunActionInput = z.infer<typeof runActionInput>;
+import {
+  workspacePluginDetailSchema,
+  workspacePluginSummarySchema,
+} from "./workspace-plugin-schema";
 
 export const pluginRefInput = z.object({
   pluginId: z.union([pluginIdSchema, workspacePluginIdSchema]),
@@ -45,27 +22,6 @@ export const updatePluginSettingsInput = z.object({
 });
 
 export type UpdatePluginSettingsInput = z.infer<typeof updatePluginSettingsInput>;
-
-export const listActionsInput = z.object({
-  object: objectRefSchema
-    .optional()
-    .describe("The actions for this object's records and fields; omit for workspace actions"),
-});
-
-export const pluginActionInfoSchema = z.object({
-  description: z.string(),
-  icon: iconNameSchema,
-  id: z.string(),
-  /** JSON Schema. */
-  input: jsonObjectSchema,
-  pluginId: z.string(),
-  /** Hidden on, and refused for, objects without them. */
-  requires: z.array(objectCapabilitySchema),
-  target: actionTargetKindSchema,
-  title: z.string(),
-});
-
-export type PluginActionInfo = z.infer<typeof pluginActionInfoSchema>;
 
 const pluginCategorySchema = z.enum(["agents", "ai", "data", "views"]);
 
@@ -83,38 +39,38 @@ export const pluginStatusSchema = z.discriminatedUnion("state", [
 
 export type PluginStatus = z.infer<typeof pluginStatusSchema>;
 
-const contributionInfoBase = {
+const contributionSummaryBase = {
   description: z.string().nullable(),
   icon: iconNameSchema,
   id: z.string(),
   title: z.string(),
 };
 
-const pluginContributionInfoSchema = z.discriminatedUnion("kind", [
+const pluginContributionSummarySchema = z.discriminatedUnion("kind", [
   z.object({
-    ...contributionInfoBase,
-    attributeTypes: z.array(z.string()),
+    ...contributionSummaryBase,
+    fieldTypes: z.array(z.string()),
     kind: z.literal("viewTypes"),
     options: jsonObjectSchema,
   }),
   z.object({
-    ...contributionInfoBase,
-    attributeTypes: z.array(z.string()),
+    ...contributionSummaryBase,
+    fieldTypes: z.array(z.string()),
     default: z.object({ order: z.number() }).nullable(),
     kind: z.literal("panels"),
     options: jsonObjectSchema.nullable(),
     slot: slotIdSchema,
   }),
-  z.object({ ...contributionInfoBase, kind: z.literal("connectionForms") }),
-  z.object({ ...contributionInfoBase, kind: z.literal("samples"), tables: z.array(z.string()) }),
+  z.object({ ...contributionSummaryBase, kind: z.literal("dataSourceTypes") }),
+  z.object({ ...contributionSummaryBase, kind: z.literal("samples"), tables: z.array(z.string()) }),
 ]);
 
-export type PluginContributionInfo = z.infer<typeof pluginContributionInfoSchema>;
+export type PluginContributionSummary = z.infer<typeof pluginContributionSummarySchema>;
 
-export const bundledPluginInfoSchema = z.object({
-  actions: z.array(pluginActionInfoSchema),
+export const bundledPluginSummarySchema = z.object({
+  actions: z.array(pluginActionSummarySchema),
   category: pluginCategorySchema,
-  contributions: z.array(pluginContributionInfoSchema),
+  contributions: z.array(pluginContributionSummarySchema),
   description: z.string(),
   icon: iconNameSchema,
   id: z.string(),
@@ -125,28 +81,21 @@ export const bundledPluginInfoSchema = z.object({
   tier: pluginTierSchema,
 });
 
-export type BundledPluginInfo = z.infer<typeof bundledPluginInfoSchema>;
+export type BundledPluginSummary = z.infer<typeof bundledPluginSummarySchema>;
 
-export const pluginInfoSchema = z.discriminatedUnion("origin", [
-  bundledPluginInfoSchema,
-  workspacePluginInfoSchema,
+export const pluginSummarySchema = z.discriminatedUnion("origin", [
+  bundledPluginSummarySchema,
+  workspacePluginSummarySchema,
 ]);
 
-export type PluginInfo = z.infer<typeof pluginInfoSchema>;
+export type PluginSummary = z.infer<typeof pluginSummarySchema>;
 
 export const pluginDetailSchema = z.discriminatedUnion("origin", [
-  bundledPluginInfoSchema,
+  bundledPluginSummarySchema,
   workspacePluginDetailSchema,
 ]);
 
 export type PluginDetail = z.infer<typeof pluginDetailSchema>;
 
-export const isBundled = (plugin: PluginInfo): plugin is BundledPluginInfo =>
+export const isBundled = (plugin: PluginSummary): plugin is BundledPluginSummary =>
   plugin.origin === "bundled";
-
-export const actionResultSchema = z.discriminatedUnion("kind", [
-  z.object({ data: jsonValueSchema, kind: z.literal("result"), message: z.string().nullable() }),
-  z.object({ job: jobSchema, kind: z.literal("job"), message: z.string().nullable() }),
-]);
-
-export type ActionResult = z.infer<typeof actionResultSchema>;

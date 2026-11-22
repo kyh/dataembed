@@ -1,10 +1,11 @@
-import { z } from "zod";
 import { lookup } from "node:dns/promises";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import type { Server, Socket } from "node:net";
 import { connect, createServer } from "node:net";
 import { TLSSocket } from "node:tls";
+
+import { z } from "zod";
 
 const listeningAddress = z.object({ port: z.number() });
 

@@ -4,7 +4,7 @@ import "./testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
 
 import { dbSuiteSkip } from "./testing/db-suite";
@@ -25,40 +25,40 @@ const idOf = (ids: Map<string, string>, slug: string) => {
   return id;
 };
 
-const nameOf = (row: RecordRow, ids: Map<string, string>) => String(row.values[idOf(ids, "name")]);
+const nameOf = (row: CrmRecord, ids: Map<string, string>) => String(row.values[idOf(ids, "name")]);
 
 describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let client: ReturnType<typeof routerClientFor>;
 
   const idsOf = async (object: string) => {
-    const { attributes } = await client.objects.get({ object, workspace: fixture.slug });
+    const { fields } = await client.objects.get({ object, workspace: fixture.slug });
 
-    return new Map(attributes.map((attribute) => [attribute.slug, attribute.id]));
+    return new Map(fields.map((field) => [field.slug, field.id]));
   };
 
   const companyNames = async () => {
     const ids = await idsOf("companies");
 
-    const { rows } = await client.records.list({
-      attributeIds: ["name"],
+    const { records } = await client.records.list({
+      fields: ["name"],
       limit: 200,
       object: "companies",
       workspace: fixture.slug,
     });
 
-    return rows.map((row) => nameOf(row, ids)).toSorted();
+    return records.map((record) => nameOf(record, ids)).toSorted();
   };
 
-  const relabelCompanyField = (attribute: string, label: string) =>
-    client.attributes.update({ attribute, label, object: "companies", workspace: fixture.slug });
+  const relabelCompanyField = (field: string, label: string) =>
+    client.fields.update({ field, label, object: "companies", workspace: fixture.slug });
 
   const createCompany = (values: Record<string, string>) =>
     client.records.create({ object: "companies", records: [{ values }], workspace: fixture.slug });
 
   before(async () => {
     fixture = await createTestWorkspace("Owner");
-    await connectSalesSample(fixture.organizationId);
+    await connectSalesSample(fixture.workspaceId);
     client = routerClientFor(testKeyPrincipal(fixture, "admin"));
   });
 
@@ -67,7 +67,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     await closeTestPools();
   });
 
-  test("records name attributes by id or slug; values come back by id, with the label", async () => {
+  test("records name fields by id or slug; values come back by id, with the label", async () => {
     const ids = await idsOf("companies");
 
     const {
@@ -81,23 +81,23 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     assert.ok(created);
 
     const page = await client.records.list({
-      attributeIds: ["employees"],
-      filter: { conditions: [{ attributeId: "employees", operator: "gte", value: 300 }] },
+      fields: ["employees"],
+      filter: { conditions: [{ field: "employees", operator: "gte", value: 300 }] },
       object: "companies",
-      sorts: [{ attributeId: "name", direction: "asc" }],
+      sorts: [{ field: "name", direction: "asc" }],
       workspace: fixture.slug,
     });
 
-    assert.ok(page.rows.length >= 2);
-    assert.ok(page.rows.some((row) => row.id === created.id));
-    const names = page.rows.map((row) => nameOf(row, ids));
+    assert.ok(page.records.length >= 2);
+    assert.ok(page.records.some((row) => row.id === created.id));
+    const names = page.records.map((row) => nameOf(row, ids));
     assert.deepEqual(names, names.toSorted());
 
-    for (const row of page.rows) {
+    for (const row of page.records) {
       assert.deepEqual(
         Object.keys(row.values).toSorted(),
         [idOf(ids, "employees"), idOf(ids, "name")].toSorted(),
-        "the requested attribute and the label attribute",
+        "the requested field and the label field",
       );
       assert.ok(Number(row.values[idOf(ids, "employees")]) >= 300);
     }
@@ -111,7 +111,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     assert.equal(record.values[idOf(ids, "industry")], "retail");
   });
 
-  test("an attribute named twice, or by a name it doesn't have, is refused with the slugs", async () => {
+  test("a field named twice, or by a name it doesn't have, is refused with the slugs", async () => {
     const ids = await idsOf("companies");
     await assert.rejects(
       client.records.create({
@@ -123,7 +123,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     );
     await assert.rejects(
       client.records.list({
-        attributeIds: ["revenue"],
+        fields: ["revenue"],
         object: "companies",
         workspace: fixture.slug,
       }),
@@ -165,7 +165,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
         records: [{ values: { name: "Kept?" } }, { values: { employees: "lots", name: "Bad" } }],
         workspace: fixture.slug,
       }),
-      { code: "BAD_REQUEST", data: { attributeId: idOf(ids, "employees") } },
+      { code: "BAD_REQUEST", data: { fieldId: idOf(ids, "employees") } },
     );
     assert.deepEqual(await companyNames(), existing, "neither record was created");
     await assert.rejects(
@@ -194,7 +194,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     const ids = await idsOf("companies");
 
     const { view } = await client.views.create({
-      config: { columns: [{ attributeId: "name" }, { attributeId: "employees", width: 120 }] },
+      config: { columns: [{ field: "name" }, { field: "employees", width: 120 }] },
       name: "Big companies",
       object: "companies",
       workspace: fixture.slug,
@@ -202,7 +202,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
 
     const { view: filtered } = await client.views.update({
       config: {
-        filter: { conditions: [{ attributeId: "employees", operator: "gt", value: 100 }] },
+        filter: { conditions: [{ field: "employees", operator: "gt", value: 100 }] },
       },
       object: "companies",
       view: "Big companies",
@@ -210,11 +210,11 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     });
 
     assert.deepEqual(filtered.config.columns, [
-      { attributeId: idOf(ids, "name"), hidden: false },
-      { attributeId: idOf(ids, "employees"), hidden: false, width: 120 },
+      { field: idOf(ids, "name"), hidden: false },
+      { field: idOf(ids, "employees"), hidden: false, width: 120 },
     ]);
     assert.deepEqual(filtered.config.filter, {
-      conditions: [{ attributeId: idOf(ids, "employees"), operator: "gt", value: "100" }],
+      conditions: [{ field: idOf(ids, "employees"), operator: "gt", value: "100" }],
       join: "and",
     });
 
@@ -256,8 +256,8 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     assert.deepEqual(reset.mine, []);
   });
 
-  test("an attribute's config update merges: a new prompt keeps the options", async () => {
-    await addSalesColumn(fixture.organizationId, "companies", "segment text", {
+  test("a field's config update merges: a new prompt keeps the options", async () => {
+    await addSalesColumn(fixture.workspaceId, "companies", "segment text", {
       options: [
         { color: "blue", label: "SMB", value: "smb" },
         { color: "green", label: "Enterprise", value: "enterprise" },
@@ -265,36 +265,36 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       type: "select",
     });
 
-    const { attribute } = await client.attributes.update({
-      attribute: "segment",
+    const { field } = await client.fields.update({
+      field: "segment",
       config: { ai: { prompt: "Which segment?" } },
       object: "companies",
       workspace: fixture.slug,
     });
 
-    assert.deepEqual(attribute.config.ai, { prompt: "Which segment?" });
-    assert.equal(attribute.config.options?.length, 2);
+    assert.deepEqual(field.config.ai, { prompt: "Which segment?" });
+    assert.equal(field.config.options?.length, 2);
 
-    const { attribute: updated } = await client.attributes.update({
-      attribute: "segment",
+    const { field: updated } = await client.fields.update({
+      field: "segment",
       config: { ai: { prompt: "Which market segment?" } },
       object: "companies",
       workspace: fixture.slug,
     });
 
-    assert.equal(updated.id, attribute.id);
+    assert.equal(updated.id, field.id);
     assert.deepEqual(updated.config, {
-      ...attribute.config,
+      ...field.config,
       ai: { prompt: "Which market segment?" },
     });
   });
 
   test("reordering names every field", async () => {
-    const { attributes } = await client.objects.get({ object: "people", workspace: fixture.slug });
+    const { fields } = await client.objects.get({ object: "people", workspace: fixture.slug });
     const changed = { reason: "list-changed" };
     await assert.rejects(
-      client.attributes.reorder({
-        attributes: ["name", "email"],
+      client.fields.reorder({
+        fields: ["name", "email"],
         object: "people",
         workspace: fixture.slug,
       }),
@@ -304,24 +304,24 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
         message: /^Name every field of People in its new order:/u,
       },
     );
-    const slugs = attributes.map((attribute) => attribute.slug);
+    const slugs = fields.map((field) => field.slug);
     await assert.rejects(
-      client.attributes.reorder({
-        attributes: [...slugs.slice(1), "gone"],
+      client.fields.reorder({
+        fields: [...slugs.slice(1), "gone"],
         object: "people",
         workspace: fixture.slug,
       }),
       { code: "BAD_REQUEST", data: changed, message: /^People has no field "gone"\./u },
     );
     const reversed = slugs.toReversed();
-    await client.attributes.reorder({
-      attributes: reversed,
+    await client.fields.reorder({
+      fields: reversed,
       object: "people",
       workspace: fixture.slug,
     });
     const reordered = await client.objects.get({ object: "people", workspace: fixture.slug });
     assert.deepEqual(
-      reordered.attributes.map((attribute) => attribute.slug),
+      reordered.fields.map((field) => field.slug),
       reversed,
     );
   });
@@ -375,23 +375,23 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     assert.equal(layout.object?.slug, "people");
   });
 
-  test("an object's label attribute is named by slug", async () => {
+  test("an object's label field is named by slug", async () => {
     const ids = await idsOf("companies");
 
     const { object } = await client.objects.update({
-      labelAttribute: "domain",
+      labelField: "domain",
       object: "companies",
       workspace: fixture.slug,
     });
 
-    assert.equal(object.labelAttributeId, idOf(ids, "domain"));
+    assert.equal(object.labelFieldId, idOf(ids, "domain"));
 
     const { object: back } = await client.objects.update({
-      labelAttribute: "name",
+      labelField: "name",
       object: "companies",
       workspace: fixture.slug,
     });
 
-    assert.equal(back.labelAttributeId, idOf(ids, "name"));
+    assert.equal(back.labelFieldId, idOf(ids, "name"));
   });
 });

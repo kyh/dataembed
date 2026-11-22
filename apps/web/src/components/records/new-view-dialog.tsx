@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo } from "react";
-import { revalidateLogic, useStore } from "@tanstack/react-form";
-import { useMutation } from "@tanstack/react-query";
+import type { Field } from "@repo/contract/field/field-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import type { View } from "@repo/contract/view/view-schema";
+import { createViewInput } from "@repo/contract/view/view-schema";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -16,23 +18,21 @@ import {
 import { FieldGroup } from "@repo/ui/components/field";
 import { busyClose } from "@repo/ui/lib/busy-close";
 import { useAppForm } from "@repo/ui/lib/form";
+import { revalidateLogic, useStore } from "@tanstack/react-form";
+import { useMutation } from "@tanstack/react-query";
+import { useMemo } from "react";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import type { View } from "@repo/contract/view/view-schema";
-import { createViewInput } from "@repo/contract/view/view-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { contractRule } from "@/components/forms/contract-rule";
-import { SchemaFieldInput } from "@/components/forms/json-schema-form";
 import {
-  fieldProblems,
-  fieldsOfZodSchema,
   initialValuesOf,
+  itemProblems,
+  itemsOfZodSchema,
   submittableValues,
 } from "@/components/forms/json-schema";
+import { SchemaFormItemControl } from "@/components/forms/json-schema-form";
 import { orpc } from "@/orpc/client";
-import type { ClientViewType } from "@/plugins/registry";
+import type { ClientViewType } from "@/plugin-host/registry";
 
 import type { ViewSaveOutcome } from "./use-view-layer";
 
@@ -43,7 +43,7 @@ export type NewViewTarget =
 const viewName = contractRule(createViewInput.shape.name, "Enter a name.");
 
 interface NewViewDialogProps {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   flush: () => Promise<ViewSaveOutcome>;
   object: CrmObject;
   /** A view changed its type: what the change logged, to undo it. */
@@ -58,7 +58,7 @@ interface NewViewDialogProps {
  * only while open, keyed on its target: each type starts from its own defaults.
  */
 export const NewViewDialog = ({
-  attributes,
+  fields,
   flush,
   object,
   onChanged,
@@ -69,8 +69,8 @@ export const NewViewDialog = ({
   const { viewType } = target;
   const workspace = useWorkspaceSlug();
 
-  const fields = useMemo(
-    () => fieldsOfZodSchema(viewType.declaration.options).fields.filter((field) => field.required),
+  const items = useMemo(
+    () => itemsOfZodSchema(viewType.declaration.options).items.filter((item) => item.required),
     [viewType],
   );
 
@@ -106,9 +106,9 @@ export const NewViewDialog = ({
   };
 
   const form = useAppForm({
-    defaultValues: { name: viewType.declaration.title, options: initialValuesOf(fields) },
+    defaultValues: { name: viewType.declaration.title, options: initialValuesOf(items) },
     onSubmit: async ({ value }) => {
-      const saved = await save(value.name, submittableValues(fields, value.options)).catch(
+      const saved = await save(value.name, submittableValues(items, value.options)).catch(
         () => null,
       );
 
@@ -121,7 +121,7 @@ export const NewViewDialog = ({
     validators: {
       onDynamic: ({ value }) => {
         const problems = Object.entries(
-          fieldProblems(viewType.declaration.options, fields, value.options),
+          itemProblems(viewType.declaration.options, items, value.options),
         );
 
         return problems.length > 0
@@ -168,9 +168,9 @@ export const NewViewDialog = ({
                 )}
               </form.AppField>
             ) : null}
-            {fields.map((field) => (
-              <form.AppField key={field.key} name={`options.${field.key}`}>
-                {() => <SchemaFieldInput attributes={attributes} disabled={busy} field={field} />}
+            {items.map((item) => (
+              <form.AppField key={item.key} name={`options.${item.key}`}>
+                {() => <SchemaFormItemControl fields={fields} disabled={busy} item={item} />}
               </form.AppField>
             ))}
           </FieldGroup>

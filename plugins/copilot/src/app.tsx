@@ -7,7 +7,7 @@ export default definePluginApp(manifest, {
   panels: {
     dock: {
       load: async () => {
-        const { CopilotDock } = await import("./copilot-chat");
+        const { CopilotDock } = await import("./copilot-dock");
 
         return CopilotDock;
       },

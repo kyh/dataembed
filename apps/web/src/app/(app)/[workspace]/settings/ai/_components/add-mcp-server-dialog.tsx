@@ -1,8 +1,6 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
-import { PlusIcon, XIcon } from "lucide-react";
-import { z } from "zod";
+import { createMcpServerInput } from "@repo/contract/mcp-server/mcp-server-schema";
 import { Button } from "@repo/ui/components/button";
 import {
   DialogClose,
@@ -14,8 +12,10 @@ import {
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useMutation } from "@tanstack/react-query";
+import { PlusIcon, XIcon } from "lucide-react";
+import { z } from "zod";
 
-import { createMcpServerInput } from "@repo/contract/mcp-server/mcp-server-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { contractRule } from "@/components/forms/contract-rule";
 import { orpc } from "@/orpc/client";

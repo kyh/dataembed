@@ -1,17 +1,6 @@
 "use client";
 
-import { use } from "react";
-import Link from "next/link";
-import { useTheme } from "next-themes";
-import { useMutation } from "@tanstack/react-query";
-import {
-  ChevronsUpDownIcon,
-  LogOutIcon,
-  MonitorIcon,
-  MoonIcon,
-  SettingsIcon,
-  SunIcon,
-} from "lucide-react";
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,14 +13,25 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
+import { useMutation } from "@tanstack/react-query";
+import {
+  ChevronsUpDownIcon,
+  LogOutIcon,
+  MonitorIcon,
+  MoonIcon,
+  SettingsIcon,
+  SunIcon,
+} from "lucide-react";
+import { useTheme } from "next-themes";
+import Link from "next/link";
+import { use } from "react";
 
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { authClient } from "@/auth/auth-client";
 import { useLeaving } from "@/hooks/use-leaving";
 import { initialOf } from "@/lib/initial";
 
 import { DesktopNotificationsToggle } from "./desktop-notifications";
-import { SidebarNavigate } from "./sidebar-navigate";
+import { SidebarNavigateContext } from "./sidebar-navigate-context";
 import { useWorkspaceSlug } from "./workspace-provider";
 
 interface UserMenuProps {
@@ -61,7 +61,7 @@ export const UserMenu = ({ email, name }: UserMenuProps) => {
   const signingOut = useLeaving(signOut);
   const { setTheme, theme } = useTheme();
   const workspace = useWorkspaceSlug();
-  const onNavigate = use(SidebarNavigate);
+  const onNavigate = use(SidebarNavigateContext);
   const initial = initialOf(name.trim() || email);
 
   return (
@@ -79,7 +79,7 @@ export const UserMenu = ({ email, name }: UserMenuProps) => {
       <DropdownMenuContent side="top" align="start" className="w-56">
         <DropdownMenuLinkItem
           closeOnClick
-          render={<Link href={settingsHref(workspace, "workspace")} onNavigate={onNavigate} />}
+          render={<Link href={settingsHref(workspace, "general")} onNavigate={onNavigate} />}
         >
           <SettingsIcon />
           Settings

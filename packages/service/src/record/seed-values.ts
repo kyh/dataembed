@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 
 import { faker } from "@faker-js/faker";
-import { DEFAULT_RATING_MAX } from "@repo/contract/crm/select-options";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { DEFAULT_RATING_MAX } from "@repo/contract/field/select-options";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 
-import type { AttributeRow } from "../crm/dto";
+import type { FieldRow } from "../field/field-dto";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NUMBER_MAX = 10_000;
@@ -22,7 +22,7 @@ export interface SeedContext {
   nextKey: ReadonlyMap<string, number>;
 }
 
-export type SeedField = Pick<AttributeRow, "config" | "id" | "slug" | "sourceType" | "type"> & {
+export type SeedField = Pick<FieldRow, "config" | "id" | "slug" | "sourceType" | "type"> & {
   isKey: boolean;
 };
 

@@ -1,9 +1,9 @@
-import type { JsonValue } from "../crm/value-schema";
-import { isText } from "../crm/value-schema";
-import type { LayerFields, LayerValues } from "../layer/layer-schema";
+import type { LayerEntries, LayerValues } from "../layer/layer-schema";
 import { keyedPath, keyOf } from "../layer/layers";
 import type { SlotId } from "../plugin/slots";
 import { slotIdSchema } from "../plugin/slots";
+import type { JsonValue } from "../value/value-schema";
+import { isText } from "../value/value-schema";
 import type { LayoutDoc } from "./layout-schema";
 import { compactItem, layoutDocSchema } from "./layout-schema";
 
@@ -12,8 +12,8 @@ export const orderPath = (slot: SlotId) => keyedPath("order", slot);
 
 const { items: itemsSchema, order: orderSchema } = layoutDocSchema.shape;
 
-export const layoutFieldsOf = (doc: LayoutDoc) => {
-  const fields: [string, JsonValue][] = Object.entries(doc.items).map(([id, item]) => [
+export const layoutValuesOf = (doc: LayoutDoc) => {
+  const values: [string, JsonValue][] = Object.entries(doc.items).map(([id, item]) => [
     sectionPath(id),
     compactItem(item),
   ]);
@@ -22,18 +22,18 @@ export const layoutFieldsOf = (doc: LayoutDoc) => {
     const pinned = doc.order[slot];
 
     if (pinned !== undefined) {
-      fields.push([orderPath(slot), pinned]);
+      values.push([orderPath(slot), pinned]);
     }
   }
 
-  return Object.fromEntries(fields);
+  return Object.fromEntries(values);
 };
 
-/** A field whose key or value no longer parses is left out. */
-export const layoutDocOf = (fields: Readonly<LayerValues>) => {
+/** A path whose key or value no longer parses is left out. */
+export const layoutDocOf = (values: Readonly<LayerValues>) => {
   const doc: LayoutDoc = { items: {}, order: {} };
 
-  for (const [path, value] of Object.entries(fields)) {
+  for (const [path, value] of Object.entries(values)) {
     const section = keyOf(path, "section");
     const slot = keyOf(path, "order");
 
@@ -58,7 +58,7 @@ export const layoutDocOf = (fields: Readonly<LayerValues>) => {
 };
 
 /** A pinned order that names one of them is promoted whole. */
-export const promotablePaths = (me: LayerFields, sectionIds: readonly string[]) => {
+export const promotablePaths = (me: LayerEntries, sectionIds: readonly string[]) => {
   const ids = new Set(sectionIds);
 
   return Object.entries(me)

@@ -1,8 +1,8 @@
-import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Inter } from "next/font/google";
 import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import { Toaster } from "@repo/ui/components/sonner";
 import { TooltipProvider } from "@repo/ui/components/tooltip";
+import type { Metadata, Viewport } from "next";
+import { Geist_Mono, Inter } from "next/font/google";
 
 import { DesktopMenuListener } from "@/components/app/desktop-menu-listener";
 import { DesktopUpdates } from "@/components/app/desktop-updates";

@@ -1,3 +1,4 @@
+import { ORPCError } from "@orpc/server";
 import { roleCeiling, scopeReaches } from "@repo/contract/access";
 import {
   ACCESS_MODE_LABELS,
@@ -15,18 +16,17 @@ import type { StatementClass } from "@repo/contract/sql/statement-kind";
 import { commandClass, statementKind, widestClass } from "@repo/contract/sql/statement-kind";
 import { formatCount } from "@repo/contract/text";
 import { db } from "@repo/db/drizzle-client";
-import { ORPCError } from "@orpc/server";
 
 import { logBestEffort } from "../activity/activity-log";
+import type { DataSourceRow } from "../data-source/data-source-dto";
+import { openSource } from "../data-source/source-handle";
+import { syncAfterResponse } from "../data-source/table-sync";
+import { badRequest, forbidden } from "../errors";
+import { requireDataSourceRef } from "../object/metadata";
 import { SQL_STATEMENT_TIMEOUT_MS } from "../postgres/limits";
 import { SqlError } from "../postgres/sql-console";
-import type { DataSourceRow } from "../crm/dto";
-import { badRequest, forbidden } from "../crm/errors";
-import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope, scopeRefusal } from "../workspace/procedure-access";
-import { requireDataSourceRef } from "../crm/metadata";
-import { openSource } from "../data-source/sources";
-import { syncAfterResponse } from "../data-source/table-sync";
+import type { WorkspaceContext } from "../workspace/workspace-context";
 import { planOf } from "./plan";
 
 /** A script runs at most this many statements: a run is one transaction, held open while it lasts. */
@@ -76,7 +76,7 @@ export const runSqlQuery = async (
   input: SqlQueryInput,
   signal?: AbortSignal,
 ) => {
-  const row = await requireDataSourceRef(db, workspace.organizationId, input.dataSource);
+  const row = await requireDataSourceRef(db, workspace.workspaceId, input.dataSource);
 
   try {
     const handle = await openSource(row);
@@ -175,7 +175,7 @@ export const runSqlExecute = async (
   input: SqlExecuteInput,
   signal?: AbortSignal,
 ) => {
-  const row = await requireDataSourceRef(db, workspace.organizationId, input.dataSource);
+  const row = await requireDataSourceRef(db, workspace.workspaceId, input.dataSource);
   const script = scriptOf(input.sql);
   requireReach(workspace, row, widestClass(script.map(({ sql }) => statementKind(sql).class)));
   let statements;
@@ -226,7 +226,7 @@ export const runSqlExplain = async (
   input: SqlExplainInput,
   signal?: AbortSignal,
 ) => {
-  const row = await requireDataSourceRef(db, workspace.organizationId, input.dataSource);
+  const row = await requireDataSourceRef(db, workspace.workspaceId, input.dataSource);
   const script = scriptOf(input.sql);
 
   if (script.length > 1) {

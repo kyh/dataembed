@@ -1,14 +1,14 @@
-import type { ActionPlace } from "@repo/contract/plugin/action-offer";
-import { actionOfferProblem } from "@repo/contract/plugin/action-offer";
-import type { ActionTarget, ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
+import type { ActionPlace } from "@repo/contract/action/action-offer";
+import { actionOfferProblem } from "@repo/contract/action/action-offer";
+import type { ActionTarget, ActionTargetKind } from "@repo/contract/action/action-schema";
 import { db } from "@repo/db/drizzle-client";
 import type { ResolvedTarget } from "@repo/plugin-sdk/server";
 
-import { assertCan } from "../crm/capabilities";
 import { assertTablePresent } from "../data-source/drift";
-import { toObjectSchema } from "../crm/dto";
-import { badRequest } from "../crm/errors";
-import { loadObjectSchema, resolveAttribute } from "../crm/metadata";
+import { badRequest } from "../errors";
+import { assertCan } from "../object/capabilities";
+import { loadObjectSchema, resolveField } from "../object/metadata";
+import { toObjectSchema } from "../object/object-dto";
 import { canonicalRecordIds } from "../record/records";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { RegisteredAction } from "./registry";
@@ -16,7 +16,7 @@ import type { RegisteredAction } from "./registry";
 type TargetField = keyof ActionTarget;
 
 const TARGET_FIELD_SET = {
-  attributeId: true,
+  field: true,
   object: true,
   recordIds: true,
 } as const satisfies Record<TargetField, true>;
@@ -26,14 +26,14 @@ const TARGET_FIELDS = Object.keys(TARGET_FIELD_SET).filter((field): field is Tar
 );
 
 const TAKES: Record<ActionTargetKind, readonly TargetField[]> = {
-  attribute: ["object", "attributeId"],
+  field: ["object", "field"],
   object: ["object"],
   records: ["object", "recordIds"],
   workspace: [],
 };
 
 const RUNS_ON: Record<ActionTargetKind, string> = {
-  attribute: "a field of an object",
+  field: "a field of an object",
   object: "an object",
   records: "records of an object",
   workspace: "the workspace",
@@ -85,30 +85,30 @@ export const resolveActionTarget = async (
     throw passTarget(action, "object");
   }
 
-  const schema = await loadObjectSchema(db, workspace.organizationId, target.object);
+  const schema = await loadObjectSchema(db, workspace.workspaceId, target.object);
 
   if (action.requires.length > 0) {
     assertTablePresent(schema);
   }
 
-  const { attributes, object } = toObjectSchema(schema);
+  const { fields, object } = toObjectSchema(schema);
 
   switch (action.target) {
     case "object": {
       assertOffered(action, { object });
 
-      return { attributes, kind: "object", object } satisfies ResolvedTarget;
+      return { fields, kind: "object", object } satisfies ResolvedTarget;
     }
 
-    case "attribute": {
-      if (!target.attributeId) {
-        throw passTarget(action, "attributeId");
+    case "field": {
+      if (!target.field) {
+        throw passTarget(action, "field");
       }
 
-      const attribute = resolveAttribute(object.labelPlural, attributes, target.attributeId);
-      assertOffered(action, { attribute, object });
+      const field = resolveField(object.labelPlural, fields, target.field);
+      assertOffered(action, { field, object });
 
-      return { attribute, attributes, kind: "attribute", object } satisfies ResolvedTarget;
+      return { field, fields, kind: "field", object } satisfies ResolvedTarget;
     }
 
     case "records": {
@@ -125,7 +125,7 @@ export const resolveActionTarget = async (
       }
 
       return {
-        attributes,
+        fields,
         kind: "records",
         object,
         recordIds: [first, ...rest],

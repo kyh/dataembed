@@ -23,7 +23,7 @@ const waiting = (id: string, summary: string) =>
     requester: { kind: "api_key", label: "Nightly sync" },
     status: "pending",
     summary,
-    targets: null,
+    affectedRecords: null,
   }) satisfies Approval;
 
 const job = (id: string, kind: Job["kind"], status: "done" | "failed" | "cancelled") =>

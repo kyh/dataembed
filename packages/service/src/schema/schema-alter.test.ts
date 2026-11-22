@@ -4,13 +4,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import { ORPCError } from "@orpc/server";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type { schemaAlterInput } from "@repo/contract/schema/schema-alter-schema";
-import { ORPCError } from "@orpc/server";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { dataSource } from "@repo/db/drizzle-schema";
-import { member } from "@repo/db/drizzle-schema-auth";
+import { dataSources } from "@repo/db/drizzle-schema";
+import { members } from "@repo/db/drizzle-schema-auth";
 import type { z } from "zod";
 
 import { agentPrincipal } from "../testing/agent-sessions";
@@ -62,7 +62,7 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
     owner().schema.previewAlter({ ...input, workspace: workspace() });
 
   const setAccess = (accessMode: AccessMode) =>
-    db.update(dataSource).set({ accessMode }).where(eq(dataSource.id, fixture.dataSourceId));
+    db.update(dataSources).set({ accessMode }).where(eq(dataSources.id, fixture.dataSourceId));
 
   const catalog = async (text: string, params: string[] = []) =>
     await fixture.customer.unsafe(text, [fixture.schema, ...params]);
@@ -86,18 +86,18 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
   };
 
   const fieldsOf = async (object: string) => {
-    const { attributes } = await owner().objects.get({ object, workspace: workspace() });
+    const { fields } = await owner().objects.get({ object, workspace: workspace() });
 
-    return attributes;
+    return fields;
   };
 
   before(async () => {
     fixture = await createConnectedFixture(FIXTURE);
     colleague = await createTestWorkspace("Colleague");
-    await db.insert(member).values({
+    await db.insert(members).values({
       createdAt: new Date(),
       id: randomUUID(),
-      organizationId: fixture.owner.organizationId,
+      workspaceId: fixture.owner.workspaceId,
       role: "member",
       userId: colleague.userId,
     });
@@ -163,7 +163,7 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
 
   test("ops run in one transaction, then the source is read again; a rename keeps its field", async () => {
     const original = await fieldsOf("deals");
-    const title = original.find((field) => field.columnName === "title");
+    const title = original.find((field) => field.sourceColumn === "title");
     assert.ok(title);
 
     const { object, statements } = await alter({
@@ -204,9 +204,9 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
 
     const changed = await fieldsOf("deals");
     const renamed = changed.find((field) => field.id === title.id);
-    assert.equal(renamed?.columnName, "name");
-    assert.equal(renamed?.drift, "ok");
-    assert.equal(changed.find((field) => field.columnName === "amount")?.sourceType, "numeric");
+    assert.equal(renamed?.sourceColumn, "name");
+    assert.equal(renamed?.missing, false);
+    assert.equal(changed.find((field) => field.sourceColumn === "amount")?.sourceType, "numeric");
 
     const structure = await owner().objects.structure({
       object: "deals",
@@ -223,7 +223,7 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
     ]);
 
     const logged = await db.query.activity.findMany({
-      where: { kind: "schema_changed", organizationId: fixture.owner.organizationId },
+      where: { kind: "schema_changed", workspaceId: fixture.owner.workspaceId },
     });
 
     assert.ok(
@@ -365,7 +365,7 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
     assert.equal(renamed.object.id, scratch.id);
     assert.equal(renamed.object.sourceTable, "notes");
     const fields = await fieldsOf(scratch.slug);
-    assert.equal(fields.find((field) => field.columnName === "note")?.drift, "missing");
+    assert.equal(fields.find((field) => field.sourceColumn === "note")?.missing, true);
 
     const dropped = await alter({ object: "leftover", ops: [{ op: "dropTable" }] });
     assert.equal(dropped.object.missing, true);
@@ -405,11 +405,7 @@ describe("schema alter", { skip: dbSuiteSkip }, () => {
     assert.equal(previewed.statements.length, 1);
     await refusedWith(asMember.schema.alter(op), "FORBIDDEN", /owners and admins/u);
 
-    const copilot = await agentPrincipal(
-      fixture.owner.organizationId,
-      fixture.owner.userId,
-      "owner",
-    );
+    const copilot = await agentPrincipal(fixture.owner.workspaceId, fixture.owner.userId, "owner");
 
     const ran = await approvedRun(owner(), workspace(), routerClientFor(copilot).schema.alter(op));
     assert.deepEqual(ran.run, { outcome: null, state: "succeeded" });

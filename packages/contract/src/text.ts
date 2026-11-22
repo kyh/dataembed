@@ -1,5 +1,6 @@
 import slugify from "@sindresorhus/slugify";
 import nouns from "pluralize";
+import { z } from "zod";
 
 import type { RecordTotal } from "./record/record-schema";
 
@@ -79,7 +80,7 @@ export const humanize = (name: string) => {
 const INITIALISMS = /(?<![\p{L}\p{M}\p{N}])(?:api|ca|id|ssl|url)(?=s?(?![\p{L}\p{M}\p{N}]))/giu;
 
 /** A property key as a form or an approval card labels it. */
-export const fieldLabel = (key: string) =>
+export const keyLabel = (key: string) =>
   humanize(key).replaceAll(INITIALISMS, (word) => word.toUpperCase());
 
 const SEPARATING_SYMBOLS: [string, string][] = ["&", "'", "^", "`"].map((symbol) => [symbol, " "]);
@@ -94,3 +95,7 @@ export const asciiSlug = (text: string, separator: "_" | "-") =>
     decamelize: false,
     separator,
   });
+
+const uuidSchema = z.uuid();
+
+export const isUuid = (text: string) => uuidSchema.safeParse(text).success;

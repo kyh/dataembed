@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 
-import { pairingCodeOfKey, PAIRING_SECRET_PATTERN } from "@repo/contract/bridge/bridge-schema";
+import { PAIRING_SECRET_PATTERN, pairingCodeOfKey } from "@repo/contract/bridge/bridge-schema";
 
 import { BridgeRefusedError } from "./client";
 import { newPairing, pairingLink, waitForClaim } from "./pairing";

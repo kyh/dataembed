@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { makeField, makeObject } from "@repo/plugin-sdk/testing";
 
 import { diagramOf, layOut, TABLE_WIDTH, tableHeight } from "./schema-graph";
 
@@ -24,17 +24,17 @@ const notes = makeObject({
 const DIAGRAM = {
   objects: [
     {
-      attributes: [
-        makeAttribute({ isPrimaryKey: true, objectId: "o-companies", position: 0, slug: "id" }),
-        makeAttribute({ objectId: "o-companies", position: 1, slug: "name" }),
-        makeAttribute({ drift: "missing", objectId: "o-companies", position: 2, slug: "gone" }),
+      fields: [
+        makeField({ isPrimaryKey: true, objectId: "o-companies", position: 0, slug: "id" }),
+        makeField({ objectId: "o-companies", position: 1, slug: "name" }),
+        makeField({ missing: true, objectId: "o-companies", position: 2, slug: "gone" }),
       ],
       object: companies,
     },
     {
-      attributes: [
-        makeAttribute({ id: "p-id", isPrimaryKey: true, objectId: "o-people", slug: "id" }),
-        makeAttribute({
+      fields: [
+        makeField({ id: "p-id", isPrimaryKey: true, objectId: "o-people", slug: "id" }),
+        makeField({
           config: {
             reference: {
               columns: ["company"],
@@ -49,7 +49,7 @@ const DIAGRAM = {
           slug: "company",
           sourceType: "uuid",
         }),
-        makeAttribute({
+        makeField({
           config: {
             reference: { columns: ["manager"], targetColumns: ["id"], targetObjectId: "o-people" },
           },
@@ -58,7 +58,7 @@ const DIAGRAM = {
           position: 2,
           slug: "manager",
         }),
-        makeAttribute({
+        makeField({
           config: {
             reference: {
               columns: ["elsewhere"],
@@ -73,7 +73,7 @@ const DIAGRAM = {
       ],
       object: people,
     },
-    { attributes: [], object: notes },
+    { fields: [], object: notes },
   ],
 };
 
@@ -110,7 +110,7 @@ describe("the schema diagram's graph", () => {
         source: "o-people",
         sourceField: "p-company",
         target: "o-companies",
-        targetField: "attr-id",
+        targetField: "field-id",
       },
       {
         id: "o-people:p-manager",
@@ -123,7 +123,7 @@ describe("the schema diagram's graph", () => {
   });
 
   test("a field a reference points at takes the link, key or not", () => {
-    const byName = makeAttribute({
+    const byName = makeField({
       config: {
         reference: { columns: ["company"], targetColumns: ["name"], targetObjectId: "o-companies" },
       },
@@ -135,13 +135,13 @@ describe("the schema diagram's graph", () => {
     const unique = diagramOf({
       objects: [
         {
-          attributes: [
-            makeAttribute({ isPrimaryKey: true, objectId: "o-companies", slug: "id" }),
-            makeAttribute({ id: "c-name", objectId: "o-companies", position: 1, slug: "name" }),
+          fields: [
+            makeField({ isPrimaryKey: true, objectId: "o-companies", slug: "id" }),
+            makeField({ id: "c-name", objectId: "o-companies", position: 1, slug: "name" }),
           ],
           object: companies,
         },
-        { attributes: [byName], object: people },
+        { fields: [byName], object: people },
       ],
     });
 

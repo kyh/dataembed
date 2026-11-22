@@ -1,15 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
-import { useStore } from "@tanstack/react-form";
-import { useQuery } from "@tanstack/react-query";
-import { Button } from "@repo/ui/components/button";
-import { Checkbox } from "@repo/ui/components/checkbox";
-import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@repo/ui/components/field";
-import { useAppForm } from "@repo/ui/lib/form";
-
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
+import type { Field } from "@repo/contract/field/field-schema";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type {
   AlterColumnType,
@@ -22,7 +14,21 @@ import {
   INDEX_METHODS,
   REFERENTIAL_ACTIONS,
 } from "@repo/contract/schema/schema-alter-schema";
-import { columnNameSchema, sqlNameSchema } from "@repo/contract/schema/schema-op-schema";
+import { columnNameSchema, sqlNameSchema } from "@repo/contract/schema/schema-change-schema";
+import { Button } from "@repo/ui/components/button";
+import { Checkbox } from "@repo/ui/components/checkbox";
+import {
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  Field as FormField,
+} from "@repo/ui/components/field";
+import { useAppForm } from "@repo/ui/lib/form";
+import { useStore } from "@tanstack/react-form";
+import { useQuery } from "@tanstack/react-query";
+import { useId, useState } from "react";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
@@ -37,11 +43,11 @@ interface DialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-const liveColumns = (attributes: readonly Attribute[]) =>
-  attributes
+const liveColumns = (fields: readonly Field[]) =>
+  fields
     .filter(hasLiveColumn)
     .toSorted((a, b) => a.position - b.position)
-    .map((attribute) => attribute.columnName);
+    .map((field) => field.sourceColumn);
 
 const optionalName = (name: string) => {
   const trimmed = name.trim();
@@ -81,7 +87,7 @@ const ColumnPicker = ({
       <FieldLegend variant="label">{label}</FieldLegend>
       <div className="grid max-h-48 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
         {columns.map((column) => (
-          <Field key={column} orientation="horizontal">
+          <FormField key={column} orientation="horizontal">
             <Checkbox
               id={`${id}-${column}`}
               checked={value.includes(column)}
@@ -92,7 +98,7 @@ const ColumnPicker = ({
             <FieldLabel htmlFor={`${id}-${column}`} className="font-mono text-xs font-normal">
               {column}
             </FieldLabel>
-          </Field>
+          </FormField>
         ))}
       </div>
       {value.length > 1 ? (
@@ -120,11 +126,11 @@ interface IndexDraft {
 const NO_INDEX: IndexDraft = { method: "btree", name: "", unique: false, where: "" };
 
 const AddIndexDialog = ({
-  attributes,
+  fields,
   object,
   onDone,
   onOpenChange,
-}: DialogProps & { attributes: readonly Attribute[] }) => {
+}: DialogProps & { fields: readonly Field[] }) => {
   const [columns, setColumns] = useState<string[]>([]);
 
   const form = useAppForm({ defaultValues: NO_INDEX });
@@ -159,7 +165,7 @@ const AddIndexDialog = ({
     >
       <FieldGroup className="gap-4">
         <ColumnPicker
-          columns={liveColumns(attributes)}
+          columns={liveColumns(fields)}
           label="Columns"
           value={columns}
           onChange={setColumns}
@@ -231,7 +237,7 @@ const NO_CONSTRAINT: ConstraintDraft = {
 const constraintOpsOf = (
   draft: ConstraintDraft,
   columns: readonly string[],
-  target: Pick<CrmObject, "primaryKey" | "slug"> | undefined,
+  target: Pick<CrmObject, "keyColumns" | "slug"> | undefined,
 ) => {
   const name = optionalName(draft.name);
 
@@ -257,7 +263,7 @@ const constraintOpsOf = (
     }
 
     case "foreign_key": {
-      const key = target?.primaryKey;
+      const key = target?.keyColumns;
 
       return (
         draft.column === null || !target || key?.length !== 1
@@ -281,15 +287,15 @@ const constraintOpsOf = (
 };
 
 const AddConstraintDialog = ({
-  attributes,
+  fields,
   object,
   onDone,
   onOpenChange,
-}: DialogProps & { attributes: readonly Attribute[] }) => {
+}: DialogProps & { fields: readonly Field[] }) => {
   const workspace = useWorkspaceSlug();
   const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
   const [columns, setColumns] = useState<string[]>([]);
-  const available = liveColumns(attributes);
+  const available = liveColumns(fields);
 
   const form = useAppForm({ defaultValues: NO_CONSTRAINT });
 
@@ -299,7 +305,7 @@ const AddConstraintDialog = ({
     (candidate) =>
       candidate.dataSourceId === object.dataSourceId &&
       !candidate.missing &&
-      candidate.primaryKey?.length === 1,
+      candidate.keyColumns?.length === 1,
   );
 
   const target = targets.find((candidate) => candidate.slug === draft.target);
@@ -351,7 +357,7 @@ const AddConstraintDialog = ({
                   description="An object of the same data source, keyed by one column."
                   placeholder={objects.isPending ? "Loading…" : "Choose an object"}
                   options={targets.map((candidate) => ({
-                    label: `${candidate.labelPlural} (${candidate.sourceTable}.${candidate.primaryKey?.join(", ") ?? ""})`,
+                    label: `${candidate.labelPlural} (${candidate.sourceTable}.${candidate.keyColumns?.join(", ") ?? ""})`,
                     value: candidate.slug,
                   }))}
                 />
@@ -432,16 +438,16 @@ interface RetypeDraft {
 }
 
 const RetypeColumnDialog = ({
-  attribute,
+  column: retyped,
   object,
   onDone,
   onOpenChange,
-}: DialogProps & { attribute: Pick<Attribute, "columnName" | "isArray" | "sourceType"> }) => {
-  const defaults: RetypeDraft = { array: attribute.isArray, type: null };
+}: DialogProps & { column: Pick<Field, "sourceColumn" | "isArray" | "sourceType"> }) => {
+  const defaults: RetypeDraft = { array: retyped.isArray, type: null };
   const form = useAppForm({ defaultValues: defaults });
 
   const draft = useStore(form.store, (state) => state.values);
-  const column = attribute.columnName;
+  const column = retyped.sourceColumn;
 
   return (
     <SchemaAlterDialog
@@ -455,7 +461,7 @@ const RetypeColumnDialog = ({
       }
       title={`Change ${column}'s type`}
       confirm="Change type"
-      description={`It's ${attribute.sourceType}${attribute.isArray ? "[]" : ""} now. Each value is cast to the new type: one that doesn't convert refuses the whole change.`}
+      description={`It's ${retyped.sourceType}${retyped.isArray ? "[]" : ""} now. Each value is cast to the new type: one that doesn't convert refuses the whole change.`}
     >
       <FieldGroup className="gap-4">
         <form.AppField name="type">

@@ -1,13 +1,13 @@
 "use client";
 
-import type { QueryClient } from "@tanstack/react-query";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
-
 import type { SqlExplainResult } from "@repo/contract/sql/sql-schema";
 import type { SqlStatement } from "@repo/contract/sql/sql-statements";
 import type { StatementKind } from "@repo/contract/sql/statement-kind";
 import { statementKind } from "@repo/contract/sql/statement-kind";
 import { pluralize } from "@repo/contract/text";
+import { alertDialog } from "@repo/ui/components/alert-dialog";
+import type { QueryClient } from "@tanstack/react-query";
+
 import { orpc } from "@/orpc/client";
 
 const writesToConfirm = (statements: readonly SqlStatement[]) =>

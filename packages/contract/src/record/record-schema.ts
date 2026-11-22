@@ -1,19 +1,21 @@
 import { z } from "zod";
 
-import { filterGroupSchema, sortListSchema } from "../crm/filter-schema";
-import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-schema";
-import { attributeSchema } from "../crm/attribute-schema";
-import type { JsonValue } from "../crm/value-schema";
+import { fieldRefSchema } from "../field/field-ref";
+import { fieldSchema } from "../field/field-schema";
+import { filterGroupSchema, sortListSchema } from "../filter/filter-schema";
+import { objectRefSchema } from "../object/object-ref";
+import { crmObjectSchema } from "../object/object-schema";
+import type { JsonValue } from "../value/value-schema";
 import {
   isJsonObject,
+  jsonValueSchema,
   provenanceSchema,
-  recordRowSchema,
   recordValuesInput,
-} from "../crm/value-schema";
-import { crmObjectSchema } from "../object/object-schema";
+} from "../value/value-schema";
+import { recordIdSchema } from "./record-ref";
 
-const attributeIds = z
-  .array(attributeRefSchema)
+const fields = z
+  .array(fieldRefSchema)
   .max(500)
   .optional()
   .describe("Only these fields (default: all); the label field always comes back");
@@ -32,8 +34,16 @@ export const isKnownTimeZone = (timeZone: string) => {
   }
 };
 
+/** `id` is the primary key's canonical text: a JSON array for a composite key. */
+export const crmRecordSchema = z.object({
+  id: z.string(),
+  values: z.record(z.string(), jsonValueSchema),
+});
+
+export type CrmRecord = z.infer<typeof crmRecordSchema>;
+
 export const listRecordsInput = z.object({
-  attributeIds,
+  fields,
   /** A page it continues has no total: the first page's stands. */
   cursor: z
     .string()
@@ -43,7 +53,7 @@ export const listRecordsInput = z.object({
   filter: filterGroupSchema.optional(),
   group: z
     .object({
-      attributeId: attributeRefSchema.describe("A select field of the object"),
+      field: fieldRefSchema.describe("A select field of the object"),
       value: z
         .string()
         .min(1)
@@ -76,7 +86,7 @@ export type ListRecordsInput = z.infer<typeof listRecordsInput>;
 
 export const recordRefInput = z.object({ object: objectRefSchema, recordId: recordIdSchema });
 
-export const getRecordInput = recordRefInput.extend({ attributeIds });
+export const getRecordInput = recordRefInput.extend({ fields });
 
 export const MAX_CREATE_RECORDS = 100;
 
@@ -92,21 +102,14 @@ export const createRecordsInput = z.object({
 });
 
 const provenanceInput = z
-  .record(attributeRefSchema, provenanceSchema.omit({ actor: true }))
+  .record(fieldRefSchema, provenanceSchema.omit({ actor: true }))
   .refine((provenance) => Object.keys(provenance).length <= 500, "At most 500 at once")
   .optional()
   .describe("Evidence for values written, keyed like values: sources, model, reasoning");
 
-export const updateRecordInput = z.object({
-  object: objectRefSchema,
-  provenance: provenanceInput,
-  recordId: recordIdSchema,
-  values: recordValuesInput,
-});
-
 export const updateRecordsInput = z.object({
   object: objectRefSchema,
-  updates: z
+  records: z
     .array(
       z.object({
         provenance: provenanceInput,
@@ -115,7 +118,8 @@ export const updateRecordsInput = z.object({
       }),
     )
     .min(1)
-    .max(MAX_RECORDS_PER_WRITE),
+    .max(MAX_RECORDS_PER_WRITE)
+    .describe("The records to change, all or none"),
 });
 
 export const MAX_SEED_RECORDS = 10_000;
@@ -162,7 +166,7 @@ export type RecordTotal = z.infer<typeof recordTotalSchema>;
 export const recordPageSchema = z.object({
   nextCursor: z.string().nullable(),
   referenceLabels: referenceLabelsSchema,
-  rows: z.array(recordRowSchema),
+  records: z.array(crmRecordSchema),
   /** First page only; null on the pages a cursor continues. */
   total: recordTotalSchema.nullable(),
 });
@@ -176,13 +180,13 @@ export const withTotal = (page: RecordPage, delta: number) => ({
 });
 
 /** Each group of related records carries this many; its total counts them all. */
-export const RELATED_ROW_LIMIT = 20;
+export const RELATED_RECORD_LIMIT = 20;
 
 export const relatedRecordsSchema = z.object({
-  attribute: attributeSchema,
-  attributes: z.array(attributeSchema),
+  field: fieldSchema,
+  fields: z.array(fieldSchema),
   object: crmObjectSchema,
-  rows: z.array(recordRowSchema),
+  records: z.array(crmRecordSchema),
   total: recordTotalSchema,
 });
 

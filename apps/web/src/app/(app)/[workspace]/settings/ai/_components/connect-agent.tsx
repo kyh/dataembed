@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { ArrowUpRightIcon } from "lucide-react";
+import Link from "next/link";
 
 import { CodeSnippet } from "@/components/app/code-snippet";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";

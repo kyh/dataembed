@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, test } from "node:test";
 
 import { toolNameOf } from "@repo/contract/agent-catalog";
-import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
+import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
 
 import { followFinishedCalls } from "./copilot-writes";
 
@@ -78,7 +78,7 @@ describe("the copilot's writes reach the page", () => {
     const events: ThreadEvent[] = [
       use("a", ["records", "update"]),
       result("a", "failed"),
-      use("refused", ["workspace", "delete"]),
+      use("refused", ["workspaces", "delete"]),
       result("refused", "failed"),
       { ...use("b", ["records", "update"]), name: "web_fetch", runner: "sandbox" },
       result("b"),
@@ -88,7 +88,7 @@ describe("the copilot's writes reach the page", () => {
 
     assert.deepEqual(callsOf(thread, events), [
       "records.update (failed)",
-      "workspace.delete (failed)",
+      "workspaces.delete (failed)",
     ]);
   });
 
@@ -96,9 +96,9 @@ describe("the copilot's writes reach the page", () => {
     const thread = randomUUID();
 
     const events: ThreadEvent[] = [
-      use("a", ["workspace", "leave"]),
+      use("a", ["workspaces", "leave"]),
       { id: "a_result", kind: "toolResult", outcome: "stopped", toolUseId: "a" },
-      use("held", ["workspace", "delete"]),
+      use("held", ["workspaces", "delete"]),
       {
         approvalId: "ap1",
         id: "held_result",
@@ -108,6 +108,6 @@ describe("the copilot's writes reach the page", () => {
       },
     ];
 
-    assert.deepEqual(callsOf(thread, events), ["workspace.leave (failed)"]);
+    assert.deepEqual(callsOf(thread, events), ["workspaces.leave (failed)"]);
   });
 });

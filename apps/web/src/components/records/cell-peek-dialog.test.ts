@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 
 import { peekText } from "./cell-peek-dialog";
 import { recordDocument } from "./documents-view";
 
-const field = (id: string, slug: string) => ({ id, slug }) satisfies Pick<Attribute, "id" | "slug">;
+const field = (id: string, slug: string) => ({ id, slug }) satisfies Pick<Field, "id" | "slug">;
 
 test("a peek shows a json value laid out, and any other whole", () => {
   assert.equal(

@@ -1,11 +1,11 @@
 import type { Frame } from "@repo/contract/bridge/bridge-frames";
+import { encodeFrames, FRAME_CONTENT_TYPE, frameReader } from "@repo/contract/bridge/bridge-frames";
 import type { CopyReport } from "@repo/contract/bridge/bridge-protocol";
 import {
   BRIDGE_PROTOCOL,
   BRIDGE_PROTOCOL_HEADER,
   remoteLoginSchema,
 } from "@repo/contract/bridge/bridge-protocol";
-import { encodeFrames, FRAME_CONTENT_TYPE, frameReader } from "@repo/contract/bridge/bridge-frames";
 import {
   BRIDGE_POLL_HOLD_MS,
   bridgeClaimSchema,

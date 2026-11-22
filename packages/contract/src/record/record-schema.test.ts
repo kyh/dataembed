@@ -8,7 +8,7 @@ describe("withTotal", () => {
   const page: RecordPage = {
     nextCursor: null,
     referenceLabels: {},
-    rows: [],
+    records: [],
     total: { count: 1, kind: "at_least" },
   };
 

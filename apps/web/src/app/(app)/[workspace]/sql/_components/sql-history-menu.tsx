@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { HistoryIcon } from "lucide-react";
+import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { Button } from "@repo/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
+import { HistoryIcon } from "lucide-react";
+import { useState } from "react";
 
-import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { TimeAgo } from "@/components/app/time-ago";
 
 import type { SqlHistoryEntry } from "./use-sql-history";

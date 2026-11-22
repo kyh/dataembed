@@ -1,3 +1,11 @@
+import "@repo/ui/test/browser";
+
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import type { View } from "@repo/contract/view/view-schema";
+import { emptyViewConfig } from "@repo/contract/view/view-schema";
+import { makeObject } from "@repo/plugin-sdk/testing";
 import {
   buttonNamed,
   click,
@@ -7,19 +15,13 @@ import {
   settled,
   settledUntil,
   typeInto,
-} from "@/test/client-render";
-
-import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+} from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { z } from "zod";
 
-import type { View } from "@repo/contract/view/view-schema";
-import { emptyViewConfig } from "@repo/contract/view/view-schema";
-import { makeObject } from "@repo/plugin-sdk/testing";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { createQueryClient } from "@/orpc/query-client";
-import { appRegistry } from "@/plugins/registry";
+import { appRegistry } from "@/plugin-host/registry";
 
 import { NewViewDialog } from "./new-view-dialog";
 import type { ViewSaveOutcome } from "./use-view-layer";
@@ -66,7 +68,7 @@ describe("the new view dialog", () => {
       <QueryClientProvider client={client}>
         <WorkspaceSlug value={WORKSPACE}>
           <NewViewDialog
-            attributes={[]}
+            fields={[]}
             flush={() => flushed.promise}
             object={DEALS}
             onChanged={({ activityIds }) => undoable.push(...activityIds)}

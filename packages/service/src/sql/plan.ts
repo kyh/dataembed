@@ -1,7 +1,6 @@
 import type { PlanNode } from "@repo/contract/sql/sql-schema";
+import { jsonFromText } from "@repo/contract/value/value-text";
 import { z } from "zod";
-
-import { jsonFromText } from "@repo/contract/crm/value-text";
 
 const detailSchema = z
   .union([

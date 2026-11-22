@@ -1,6 +1,9 @@
-import { presentAttributeRefs } from "@repo/contract/crm/attribute-ref";
-import { isSqlCondition } from "@repo/contract/crm/sql-condition";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { call } from "@orpc/server";
+import { presentFieldRefs } from "@repo/contract/field/field-ref";
+import { isSqlCondition } from "@repo/contract/filter/sql-condition";
+import { keyOf } from "@repo/contract/layer/layers";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import type { View, ViewConfig } from "@repo/contract/view/view-schema";
 import {
@@ -8,15 +11,12 @@ import {
   saveViewForEveryoneInput,
   updateViewInput,
 } from "@repo/contract/view/view-schema";
-import { keyOf } from "@repo/contract/layer/layers";
-import type { CrmObject } from "@repo/contract/object/object-schema";
 import { viewHref } from "@repo/contract/workspace/workspace-paths";
-import { call } from "@orpc/server";
 
 import { getPluginRegistry } from "../../plugin/registry";
 import { appRouter } from "../../root-router";
 import type { RecordLinks } from "../compact";
-import type { Presenters, PresentView } from "./presenter";
+import type { PresenterLinks, Presenters } from "./presenter";
 import { answerWithIndex, presenter, toJson } from "./presenter";
 
 const presentLayerPaths = (paths: readonly string[], slugs: ReadonlyMap<string, string>) =>
@@ -27,16 +27,16 @@ const presentLayerPaths = (paths: readonly string[], slugs: ReadonlyMap<string, 
   });
 
 const presentViewConfig = (config: ViewConfig, slugs: ReadonlyMap<string, string>) => {
-  const slug = (attributeId: string) => slugs.get(attributeId) ?? attributeId;
+  const slug = (fieldId: string) => slugs.get(fieldId) ?? fieldId;
 
   return toJson({
-    columns: config.columns.map((column) => ({ ...column, attributeId: slug(column.attributeId) })),
+    columns: config.columns.map((column) => ({ ...column, field: slug(column.field) })),
     filter: {
       conditions: config.filter.conditions.map((condition) =>
         isSqlCondition(condition)
           ? condition
           : {
-              attributeId: slug(condition.attributeId),
+              field: slug(condition.field),
               operator: condition.operator,
               value: condition.value,
             },
@@ -45,7 +45,7 @@ const presentViewConfig = (config: ViewConfig, slugs: ReadonlyMap<string, string
     },
     rowHeight: config.rowHeight,
     sorts: config.sorts.map((sort) => ({
-      attributeId: slug(sort.attributeId),
+      field: slug(sort.field),
       direction: sort.direction,
     })),
   });
@@ -59,15 +59,13 @@ export const presentView = (
     slugs,
   }: { links: RecordLinks; object: Pick<CrmObject, "slug">; slugs: ReadonlyMap<string, string> },
 ) => {
-  const refs = getPluginRegistry().viewTypes.get(view.type)?.attributeRefs ?? new Map();
+  const refs = getPluginRegistry().viewTypes.get(view.type)?.fieldRefs ?? new Map();
 
   const presented: JsonObject = {
     config: presentViewConfig(view.config, slugs),
     id: view.id,
     name: view.name,
-    options: presentAttributeRefs(view.config.options[view.type] ?? {}, refs, (id) =>
-      slugs.get(id),
-    ),
+    options: presentFieldRefs(view.config.options[view.type] ?? {}, refs, (id) => slugs.get(id)),
     type: view.type,
     url: `${links.origin}${viewHref(links.workspace, object.slug, view.id)}`,
   };
@@ -85,7 +83,7 @@ export const presentView = (
 
 const presentAnsweredView = async (
   answer: Promise<{ activityIds: string[]; view: View }>,
-  presentFor: PresentView,
+  presentFor: PresenterLinks,
   object: string,
 ) => {
   const { index, result } = await answerWithIndex(answer, presentFor, object);
@@ -97,17 +95,17 @@ const presentAnsweredView = async (
 };
 
 export const viewPresenters = {
-  "views.create": presenter(createViewInput, (input, { context, view }) =>
-    presentAnsweredView(call(appRouter.views.create, input, { context }), view, input.object),
+  "views.create": presenter(createViewInput, (input, { context, links }) =>
+    presentAnsweredView(call(appRouter.views.create, input, { context }), links, input.object),
   ),
-  "views.saveForEveryone": presenter(saveViewForEveryoneInput, (input, { context, view }) =>
+  "views.saveForEveryone": presenter(saveViewForEveryoneInput, (input, { context, links }) =>
     presentAnsweredView(
       call(appRouter.views.saveForEveryone, input, { context }),
-      view,
+      links,
       input.object,
     ),
   ),
-  "views.update": presenter(updateViewInput, (input, { context, view }) =>
-    presentAnsweredView(call(appRouter.views.update, input, { context }), view, input.object),
+  "views.update": presenter(updateViewInput, (input, { context, links }) =>
+    presentAnsweredView(call(appRouter.views.update, input, { context }), links, input.object),
   ),
 } satisfies Presenters;

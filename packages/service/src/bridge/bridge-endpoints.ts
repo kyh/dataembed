@@ -1,3 +1,4 @@
+import { ORPCError } from "@orpc/server";
 import {
   decodeFrames,
   encodeFrames,
@@ -12,17 +13,16 @@ import {
   OUTDATED_BRIDGE_MESSAGE,
 } from "@repo/contract/bridge/bridge-protocol";
 import type { BridgeClaim, BridgeStanding } from "@repo/contract/bridge/bridge-schema";
-import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
 import { BRIDGE_POLL_HOLD_MS, PAIRING_SECRET_PATTERN } from "@repo/contract/bridge/bridge-schema";
+import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
 import { and, eq, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { bridge, bridgeFrame, dataSource } from "@repo/db/drizzle-schema";
-import { ORPCError } from "@orpc/server";
+import { bridgeFrames, bridges, dataSources } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
 import { clientAddressOf } from "../auth/auth";
-import { reportBridgedCopy } from "../data-source/table-copies";
 import { RATE_LIMITS, takeBridgeRateLimit, takeClientRateLimit } from "../rate-limit";
+import { reportBridgedCopy } from "../table-copy/table-copies";
 import type { AuthenticatedBridge } from "./bridge-credential";
 import { authenticateBridge, claimPairing } from "./bridge-credential";
 import type { RelayBridge } from "./relay";
@@ -40,7 +40,7 @@ const refused = (status: number, message: string) =>
   Response.json({ message }, { headers: NO_STORE, status });
 
 const relayOf = ({ row }: AuthenticatedBridge) =>
-  ({ id: row.id, organizationId: row.organizationId }) satisfies RelayBridge;
+  ({ id: row.id, workspaceId: row.workspaceId }) satisfies RelayBridge;
 
 const limited = async (take: () => Promise<void>) => {
   try {
@@ -63,13 +63,13 @@ const outdated = () => refused(426, OUTDATED_BRIDGE_MESSAGE);
 
 const markOutdated = async ({ row }: AuthenticatedBridge) => {
   await db
-    .update(bridge)
+    .update(bridges)
     .set({ lastSeenAt: sql`now()`, onlineUntil: null, outdatedAt: sql`now()` })
     .where(
       and(
-        eq(bridge.organizationId, row.organizationId),
-        eq(bridge.id, row.id),
-        isNotNull(bridge.tokenHash),
+        eq(bridges.workspaceId, row.workspaceId),
+        eq(bridges.id, row.id),
+        isNotNull(bridges.tokenHash),
       ),
     );
 };
@@ -101,9 +101,11 @@ export const serveClaim = async (request: Request) => {
   const address = clientAddressOf(request.headers) ?? "unknown";
   const body = claimBody.safeParse(await request.json().catch(() => null));
   const typed = body.success ? body.data.code : "";
+
   const limit = PAIRING_SECRET_PATTERN.test(typed)
     ? RATE_LIMITS.bridgeClaimWait
     : RATE_LIMITS.bridgeClaim;
+
   const tooMany = await limited(() => takeClientRateLimit(limit, address));
 
   if (tooMany !== null) {
@@ -135,7 +137,7 @@ export const serveClaim = async (request: Request) => {
 
 const markSeen = async (relay: RelayBridge, online: boolean) => {
   await db
-    .update(bridge)
+    .update(bridges)
     .set({
       lastSeenAt: sql`now()`,
       onlineUntil: online ? sql`now() + ${ONLINE_AFTER_POLL}` : sql`now()`,
@@ -143,9 +145,9 @@ const markSeen = async (relay: RelayBridge, online: boolean) => {
     })
     .where(
       and(
-        eq(bridge.organizationId, relay.organizationId),
-        eq(bridge.id, relay.id),
-        isNotNull(bridge.tokenHash),
+        eq(bridges.workspaceId, relay.workspaceId),
+        eq(bridges.id, relay.id),
+        isNotNull(bridges.tokenHash),
       ),
     );
 };
@@ -262,15 +264,15 @@ export const serveStatus = async (request: Request) => {
   }
 
   const sources = await db
-    .select({ connection: dataSource.connection, name: dataSource.name })
-    .from(dataSource)
+    .select({ connection: dataSources.connection, name: dataSources.name })
+    .from(dataSources)
     .where(
       and(
-        eq(dataSource.organizationId, admitted.row.organizationId),
-        eq(dataSource.bridgeId, admitted.row.id),
+        eq(dataSources.workspaceId, admitted.row.workspaceId),
+        eq(dataSources.bridgeId, admitted.row.id),
       ),
     )
-    .orderBy(dataSource.createdAt);
+    .orderBy(dataSources.createdAt);
 
   return Response.json(
     {
@@ -311,26 +313,24 @@ export const serveUnpair = async (request: Request) => {
   }
 
   const { row } = admitted;
-  const ofRow = and(eq(bridge.organizationId, row.organizationId), eq(bridge.id, row.id));
+  const ofRow = and(eq(bridges.workspaceId, row.workspaceId), eq(bridges.id, row.id));
 
   const [used] = await db
-    .select({ id: dataSource.id })
-    .from(dataSource)
-    .where(and(eq(dataSource.organizationId, row.organizationId), eq(dataSource.bridgeId, row.id)))
+    .select({ id: dataSources.id })
+    .from(dataSources)
+    .where(and(eq(dataSources.workspaceId, row.workspaceId), eq(dataSources.bridgeId, row.id)))
     .limit(1);
 
   if (used === undefined) {
-    await db.delete(bridge).where(ofRow);
+    await db.delete(bridges).where(ofRow);
   } else {
     await db
-      .update(bridge)
+      .update(bridges)
       .set({ onlineUntil: null, revokedAt: sql`now()`, tokenHash: null })
       .where(ofRow);
     await db
-      .delete(bridgeFrame)
-      .where(
-        and(eq(bridgeFrame.organizationId, row.organizationId), eq(bridgeFrame.bridgeId, row.id)),
-      );
+      .delete(bridgeFrames)
+      .where(and(eq(bridgeFrames.workspaceId, row.workspaceId), eq(bridgeFrames.bridgeId, row.id)));
   }
 
   return new Response(null, { status: 204 });

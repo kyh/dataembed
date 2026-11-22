@@ -4,7 +4,7 @@ import { createBridge, listBridges, pairBridge, revokeBridge } from "./bridges";
 
 const bridges = os.bridges.use(requireWorkspace);
 
-export const bridgesRouter = {
+export const bridgeRouter = {
   create: bridges.create.handler(async ({ context, input }) => {
     await takeRateLimit(RATE_LIMITS.bridgePairing, context.workspace.userId);
 

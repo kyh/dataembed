@@ -1,7 +1,20 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import type { Bridge } from "@repo/contract/bridge/bridge-schema";
+import {
+  ACCESS_MODE_LABELS,
+  canWriteRows,
+  connectionFailureOf,
+} from "@repo/contract/data-source/data-source-schema";
+import type {
+  AccessMode,
+  DataSource,
+  TestConnectionResult,
+} from "@repo/contract/data-source/data-source-schema";
+import { isComputerHost } from "@repo/contract/data-source/host-kind";
+import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
+import { useHost } from "@repo/plugin-sdk/app";
+import type { DataSourceFormProps } from "@repo/plugin-sdk/contributions/data-source-types";
 import { Button } from "@repo/ui/components/button";
 import { DialogDescription, DialogFooter } from "@repo/ui/components/dialog";
 import {
@@ -16,24 +29,9 @@ import {
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { RadioGroup, RadioGroupItem } from "@repo/ui/components/radio-group";
 import { useAppForm, withForm } from "@repo/ui/lib/form";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
-
-import {
-  ACCESS_MODE_LABELS,
-  canWriteRows,
-  connectionFailureOf,
-} from "@repo/contract/data-source/data-source-schema";
-import type {
-  AccessMode,
-  DataSource,
-  TestConnectionResult,
-} from "@repo/contract/data-source/data-source-schema";
-import type { Bridge } from "@repo/contract/bridge/bridge-schema";
-import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
-import { useHost } from "@repo/plugin-sdk/app";
-import type { ConnectionFormProps } from "@repo/plugin-sdk/contributions/connection-forms";
-
-import { isComputerHost } from "@repo/contract/data-source/host-kind";
+import { useState } from "react";
 
 import type { ConnectionDraft, ConnectionRoute, SavePlan, TestPlan } from "./connection-draft";
 import {
@@ -47,8 +45,8 @@ import {
   testPlan,
 } from "./connection-draft";
 import type { ConnectionFill } from "./connection-string";
-import { failureQuestion } from "./failure-question";
 import { parseConnectionString } from "./connection-string";
+import { failureQuestion } from "./failure-question";
 import { NOT_OPENED, PasteConnection, readingOf } from "./paste-connection";
 import { TestResultPanel, Warning } from "./test-result";
 
@@ -445,7 +443,7 @@ const openedFrom = (pasted: string | null) => {
   return { fill, reading: readingOf(fill) };
 };
 
-export const ConnectionForm = ({ onClose, onSaved, pasted, source }: ConnectionFormProps) => {
+export const ConnectionForm = ({ onClose, onSaved, pasted, source }: DataSourceFormProps) => {
   const { askCopilot, orpc, slug } = useHost();
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
   const listed = useQuery(orpc.bridges.list.queryOptions({ input: { workspace: slug } }));
@@ -475,8 +473,8 @@ export const ConnectionForm = ({ onClose, onSaved, pasted, source }: ConnectionF
     orpc.dataSources.testConnection.mutationOptions({ ...inForm, onSuccess: tested }),
   );
 
-  const create = useMutation(
-    orpc.dataSources.create.mutationOptions({ ...inForm, onSettled: savedAs(true) }),
+  const connect = useMutation(
+    orpc.dataSources.connect.mutationOptions({ ...inForm, onSettled: savedAs(true) }),
   );
 
   const update = useMutation(
@@ -488,7 +486,7 @@ export const ConnectionForm = ({ onClose, onSaved, pasted, source }: ConnectionF
   );
 
   const testing = test.isPending || testConnection.isPending;
-  const busy = testing || create.isPending || update.isPending || updateConnection.isPending;
+  const busy = testing || connect.isPending || update.isPending || updateConnection.isPending;
 
   const run = (plan: Exclude<SavePlan | TestPlan, { kind: "invalid" }>) => {
     if (plan.kind === "needsPassword") {
@@ -510,8 +508,8 @@ export const ConnectionForm = ({ onClose, onSaved, pasted, source }: ConnectionF
         break;
       }
 
-      case "create": {
-        create.mutate({ ...plan.input, workspace: slug });
+      case "connect": {
+        connect.mutate({ ...plan.input, workspace: slug });
         break;
       }
 

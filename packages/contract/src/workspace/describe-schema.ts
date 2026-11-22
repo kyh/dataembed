@@ -1,13 +1,13 @@
 import { z } from "zod";
 
-import { filterVariantSchema } from "../crm/attribute-schema";
-import { filterOperatorSchema } from "../crm/filter-schema";
-import { objectRefSchema } from "../crm/ref-schema";
-import { jsonObjectSchema } from "../crm/value-schema";
-import { viewTypeStateSchema } from "../view/view-schema";
+import { actionTargetKindSchema } from "../action/action-schema";
 import { accessModeSchema, sourceHealthSchema } from "../data-source/data-source-schema";
-import { WRITE_REFUSAL_REASONS } from "../object/object-schema";
-import { actionTargetKindSchema } from "../plugin/plugin-schema";
+import { filterVariantSchema } from "../field/field-schema";
+import { filterOperatorSchema } from "../filter/filter-schema";
+import { objectRefSchema } from "../object/object-ref";
+import { recordWriteSchema, WRITE_REFUSAL_REASONS } from "../object/object-schema";
+import { jsonObjectSchema } from "../value/value-schema";
+import { viewTypeStateSchema } from "../view/view-schema";
 
 export const describeWorkspaceInput = z.object({
   object: objectRefSchema
@@ -23,7 +23,7 @@ const shortenedPartSchema = z.enum(["aiPrompt", "description", "options"]);
 
 export type ShortenedPart = z.infer<typeof shortenedPartSchema>;
 
-const describedAttributeSchema = z.object({
+const describedFieldSchema = z.object({
   aiPrompt: z.string().optional(),
   column: z.string(),
   createOnly: z.literal(true).optional(),
@@ -44,7 +44,7 @@ const describedAttributeSchema = z.object({
   type: z.string(),
 });
 
-export type DescribedAttribute = z.infer<typeof describedAttributeSchema>;
+export type DescribedField = z.infer<typeof describedFieldSchema>;
 
 const describedViewSchema = z.object({
   id: z.string(),
@@ -57,23 +57,21 @@ export type DescribedView = z.infer<typeof describedViewSchema>;
 
 const describedObjectSchema = z.object({
   approxRecords: z.number().optional(),
-  attributes: z.array(describedAttributeSchema),
-  canCreate: z.boolean(),
-  canDelete: z.boolean(),
-  canUpdate: z.boolean(),
+  fields: z.array(describedFieldSchema),
   dataSource: z.string(),
   description: z.string().optional(),
   hidden: z.literal(true).optional(),
   keyless: z.literal(true).optional(),
-  labelAttribute: z.string().nullable(),
+  labelField: z.string().nullable(),
   missing: z.literal(true).optional(),
-  moreAttributes: z.string().optional(),
+  moreFields: z.string().optional(),
   name: z.string(),
   singular: z.string(),
   slug: z.string(),
   table: z.string(),
   views: z.array(describedViewSchema),
   writeRefusal: z.enum(WRITE_REFUSAL_REASONS).optional(),
+  writes: z.record(recordWriteSchema, z.boolean()),
 });
 
 export type DescribedObject = z.infer<typeof describedObjectSchema>;

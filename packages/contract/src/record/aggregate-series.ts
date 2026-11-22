@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-import { findRef } from "../crm/attribute-ref";
-import type { Attribute } from "../crm/attribute-schema";
-import type { JsonValue } from "../crm/value-schema";
-import { isText } from "../crm/value-schema";
+import { findRef } from "../field/field-ref";
+import type { Field } from "../field/field-schema";
+import type { JsonValue } from "../value/value-schema";
+import { isText } from "../value/value-schema";
 import type {
   AggregateGrouping,
   AggregateKey,
@@ -31,7 +31,7 @@ interface SeriesRow extends SeriesEntry {
   values: (number | null)[];
 }
 
-export type FormatValue = (attribute: Attribute, value: JsonValue) => string;
+export type FormatValue = (field: Field, value: JsonValue) => string;
 
 const DAY_FORMAT = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
 
@@ -79,40 +79,38 @@ export const bucketLabel = (day: string, bucket: TimeBucket) => {
   }
 };
 
-export const measureLabel = (measure: AggregateMeasure, attributes: readonly Attribute[]) =>
+export const measureLabel = (measure: AggregateMeasure, fields: readonly Field[]) =>
   measure.fn === "count"
     ? AGGREGATE_FUNCTION_LABELS.count
-    : `${AGGREGATE_FUNCTION_LABELS[measure.fn]} of ${findRef(attributes, measure.attributeId)?.label ?? measure.attributeId}`;
+    : `${AGGREGATE_FUNCTION_LABELS[measure.fn]} of ${findRef(fields, measure.field)?.label ?? measure.field}`;
 
 export const aggregateTitle = (
   {
     groupBy,
     measures,
   }: { groupBy: readonly AggregateGrouping[]; measures: readonly AggregateMeasure[] },
-  attributes: readonly Attribute[],
+  fields: readonly Field[],
 ) => {
-  const measured = measures.map((measure) => measureLabel(measure, attributes)).join(", ");
+  const measured = measures.map((measure) => measureLabel(measure, fields)).join(", ");
 
-  const groups = groupBy.map(
-    ({ attributeId }) => findRef(attributes, attributeId)?.label ?? attributeId,
-  );
+  const groups = groupBy.map(({ field: fieldId }) => findRef(fields, fieldId)?.label ?? fieldId);
 
   return groups.length === 0 ? measured : `${measured} by ${groups.join(" and ")}`;
 };
 
 interface Grouping {
-  attribute: Attribute | null;
+  field: Field | null;
   bucket: TimeBucket | undefined;
 }
 
 const keyLabel = (
-  { attribute, bucket }: Grouping,
+  { field, bucket }: Grouping,
   key: AggregateKey,
   labels: ReferenceLabels,
   format: FormatValue,
 ) => {
   if (key === null) {
-    return attribute ? `No ${attribute.label}` : "No value";
+    return field ? `No ${field.label}` : "No value";
   }
 
   if (bucket !== undefined && isText(key)) {
@@ -121,17 +119,17 @@ const keyLabel = (
 
   const text = String(key);
 
-  if (attribute === null) {
+  if (field === null) {
     return text;
   }
 
-  if (attribute.type === "record_reference") {
-    const target = attribute.config.reference?.targetObjectId;
+  if (field.type === "record_reference") {
+    const target = field.config.reference?.targetObjectId;
 
     return target === undefined ? text : referenceLabelOf(labels, target, text);
   }
 
-  return format(attribute, key) || text;
+  return format(field, key) || text;
 };
 
 const plotted = (value: AggregateValue | undefined) => {
@@ -147,7 +145,7 @@ const plotted = (value: AggregateValue | undefined) => {
 const keyOf = (key: AggregateKey) => JSON.stringify(key);
 
 const inOptionOrder = (rows: SeriesRow[], axis: Grouping | undefined, sort: AggregateSort) => {
-  const options = axis?.bucket === undefined ? axis?.attribute?.config.options : undefined;
+  const options = axis?.bucket === undefined ? axis?.field?.config.options : undefined;
 
   if (!options || sort.by !== "group") {
     return rows;
@@ -169,7 +167,7 @@ const inOptionOrder = (rows: SeriesRow[], axis: Grouping | undefined, sort: Aggr
 };
 
 interface SeriesInput {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   format: FormatValue;
   groupBy: readonly AggregateGrouping[];
   measures: readonly AggregateMeasure[];
@@ -178,10 +176,10 @@ interface SeriesInput {
 
 export const aggregateSeries = (
   result: AggregateResult,
-  { attributes, format, groupBy, measures, sort }: SeriesInput,
+  { fields, format, groupBy, measures, sort }: SeriesInput,
 ) => {
   const [axis, split] = groupBy.map((grouping) => ({
-    attribute: findRef(attributes, grouping.attributeId),
+    field: findRef(fields, grouping.field),
     bucket: grouping.bucket,
   }));
 
@@ -205,7 +203,7 @@ export const aggregateSeries = (
       rows: inOptionOrder(rows, axis, sort),
       series: measures.map((measure, at) => ({
         key: String(at),
-        label: measureLabel(measure, attributes),
+        label: measureLabel(measure, fields),
       })),
       truncated: result.truncated,
     };

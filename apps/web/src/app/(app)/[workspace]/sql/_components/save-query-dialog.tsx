@@ -1,14 +1,14 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import type { SavedQuery } from "@repo/contract/saved-query/saved-query-schema";
+import { saveQueryInput } from "@repo/contract/saved-query/saved-query-schema";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useMutation } from "@tanstack/react-query";
 
-import { useMayCall } from "@repo/plugin-sdk/app";
-import type { SavedQuery } from "@repo/contract/sql/saved-query-schema";
-import { saveQueryInput } from "@repo/contract/sql/saved-query-schema";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { contractRule } from "@/components/forms/contract-rule";

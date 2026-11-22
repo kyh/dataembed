@@ -1,7 +1,9 @@
-import { mount, settled } from "@/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+
+import { mount, settled } from "@repo/ui/test/client-render";
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";

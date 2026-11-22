@@ -1,8 +1,5 @@
 "use client";
 
-import { useState } from "react";
-import { useHotkey } from "@tanstack/react-hotkeys";
-import type { HotkeyChord } from "@tanstack/react-hotkeys";
 import {
   Dialog,
   DialogContent,
@@ -12,6 +9,9 @@ import {
 } from "@repo/ui/components/dialog";
 import { Kbd } from "@repo/ui/components/kbd";
 import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
+import { useHotkey } from "@tanstack/react-hotkeys";
+import type { HotkeyChord } from "@tanstack/react-hotkeys";
+import { useState } from "react";
 
 import { SHORTCUTS } from "@/lib/shortcuts";
 

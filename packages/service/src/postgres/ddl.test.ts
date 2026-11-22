@@ -7,13 +7,13 @@ import { after, before, describe, test } from "node:test";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type postgres from "postgres";
 
-import { closeCustomerAdmin, customerAdmin, customerEndpoint } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { DataSourceError } from "./errors";
+import { closeSourceAdmin, sourceAdmin, sourceEndpoint } from "../testing/source-database";
 import type { DdlColumn, DdlTable } from "./ddl";
 import { addColumnsStatements, createTableStatements, isKeySourceType } from "./ddl";
-import { createExternalSource } from "./open";
-import { closeExternalPools } from "./pool-cache";
+import { DataSourceError } from "./errors";
+import { createSourceHandle } from "./open";
+import { closeSourcePools } from "./pool-cache";
 
 const textOf = (queries: readonly { params: unknown[]; text: string }[]) =>
   queries.map((query) => {
@@ -87,9 +87,9 @@ describe("compiling a schema change", () => {
 });
 
 const sourceWith = (accessMode: AccessMode) => {
-  const { password, ...endpoint } = customerEndpoint();
+  const { password, ...endpoint } = sourceEndpoint();
 
-  return createExternalSource({
+  return createSourceHandle({
     ...endpoint,
     accessMode,
     ca: null,
@@ -132,7 +132,7 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
   const deals = { schema, table: "deals" };
 
   before(async () => {
-    customer = customerAdmin();
+    customer = sourceAdmin();
     await customer.unsafe(`
       CREATE SCHEMA ${S};
       CREATE TABLE ${S}.companies (id int4 PRIMARY KEY, name text);
@@ -146,8 +146,8 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
 
   after(async () => {
     await customer.unsafe(`DROP SCHEMA IF EXISTS ${S} CASCADE`);
-    await closeCustomerAdmin();
-    await closeExternalPools();
+    await closeSourceAdmin();
+    await closeSourcePools();
   });
 
   test("a plain column is added nullable to a table with rows", async () => {
@@ -155,7 +155,7 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
     await source.applySchema(addColumn(deals, { kind: "plain", name: "amount", type: "numeric" }));
     const amount = await columnOf("deals", "amount");
     assert.equal(amount.sourceType, "numeric");
-    assert.equal(amount.isNullable, true);
+    assert.equal(amount.nullable, true);
     assert.equal(amount.hasDefault, false);
   });
 
@@ -166,7 +166,7 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
     );
     await source.applySchema(addColumn(deals, { kind: "choice", name: "tier", values: ["gold"] }));
     const stage = await columnOf("deals", "stage");
-    assert.equal(stage.attributeType, "select");
+    assert.equal(stage.fieldType, "select");
     assert.deepEqual(stage.enumValues, ["new", "it's won"]);
     const tier = await columnOf("deals", "tier");
     assert.deepEqual(tier.enumValues, ["gold"]);
@@ -192,7 +192,7 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
     const company = await columnOf("deals", "company_id");
     assert.equal(company.sourceType, "int4");
     assert.deepEqual(company.references, { column: "id", schema, table: "companies" });
-    assert.equal(company.attributeType, "record_reference");
+    assert.equal(company.fieldType, "record_reference");
     const tag = await columnOf("deals", "tag");
     assert.deepEqual(tag.references, {
       column: "code",
@@ -214,7 +214,7 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
       ]),
     );
     const tickets = await tableNamed("tickets");
-    assert.deepEqual(tickets.primaryKey, ["id"]);
+    assert.deepEqual(tickets.keyColumns, ["id"]);
     assert.deepEqual(
       tickets.columns.map((column) => [column.name, column.sourceType]),
       [

@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { createAtom } from "@tanstack/react-store";
-import { toast } from "@repo/ui/components/sonner";
-
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { toast } from "@repo/ui/components/sonner";
+import { createAtom } from "@tanstack/react-store";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { desktopBridge } from "@/lib/desktop-bridge";
 
@@ -26,7 +26,7 @@ export const pastedConnection = createAtom<string | null>(null);
 export const DesktopConnectionLink = () => {
   const router = useRouter();
   const workspace = useWorkspaceSlug();
-  const mayConnect = useMayCall(["dataSources", "create"]);
+  const mayConnect = useMayCall(["dataSources", "connect"]);
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the shell's connection-link events, and the link it held before this page listened
   useEffect(() => {

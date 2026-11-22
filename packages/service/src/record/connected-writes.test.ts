@@ -7,16 +7,16 @@ import { desc, eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
-import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
+import { getObject } from "../object/objects";
+import { newValueOf, REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
+import { createRecord } from "../testing/records";
 import { routerClientFor } from "../testing/router-client";
 import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
-import { getObject } from "../object/objects";
-import { canonicalRecordIds, updateRecord, updateRecords } from "./records";
-import { createRecord } from "../testing/records";
+import { canonicalRecordIds, updateRecords } from "./records";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (
@@ -70,10 +70,10 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     fixture = await createConnectedFixture(FIXTURE);
     const people = await getObject(fixture.owner.workspace, "people");
     objectId = people.object.id;
-    nameId = people.attributes.find((row) => row.columnName === "name")?.id ?? "";
-    emailId = people.attributes.find((row) => row.columnName === "email")?.id ?? "";
-    noteId = people.attributes.find((row) => row.columnName === "note")?.id ?? "";
-    extraId = people.attributes.find((row) => row.columnName === "extra")?.id ?? "";
+    nameId = people.fields.find((row) => row.sourceColumn === "name")?.id ?? "";
+    emailId = people.fields.find((row) => row.sourceColumn === "email")?.id ?? "";
+    noteId = people.fields.find((row) => row.sourceColumn === "note")?.id ?? "";
+    extraId = people.fields.find((row) => row.sourceColumn === "extra")?.id ?? "";
   });
 
   after(async () => {
@@ -86,7 +86,10 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     const duplicate = { [emailId]: "ann@x.io" };
     let precise = "";
     await assert.rejects(
-      updateRecord(fixture.owner.workspace, { object: "people", recordId: "2", values: duplicate }),
+      updateRecords(fixture.owner.workspace, {
+        object: "people",
+        records: [{ recordId: "2", values: duplicate }],
+      }),
       (error: Error) => {
         precise = error.message;
 
@@ -96,8 +99,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     await assert.rejects(
       client.records.update({
         object: "people",
-        recordId: "2",
-        values: duplicate,
+        records: [{ recordId: "2", values: duplicate }],
         workspace: fixture.owner.slug,
       }),
       { code: "CONFLICT", data: undefined, message: precise },
@@ -119,13 +121,13 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
         object: "people",
         values: { [emailId]: "nameless@x.io" },
       }),
-      { code: "BAD_REQUEST", data: { attributeId: nameId }, message: /^Name: /u },
+      { code: "BAD_REQUEST", data: { fieldId: nameId }, message: /^Name: /u },
     );
     assert.equal(await rowCount(), 2);
   });
 
   test("text that isn't well-formed UTF-16 is refused before anything is written", async () => {
-    const ws = fixture.owner.workspace;
+    const { workspace } = fixture.owner;
     const events = await eventCount();
 
     const malformed = [
@@ -135,15 +137,18 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     ];
 
     for (const { label, values } of malformed) {
-      await assert.rejects(createRecord(ws, { object: "people", values }), invalidText(label));
       await assert.rejects(
-        updateRecord(ws, { object: "people", recordId: "2", values }),
+        createRecord(workspace, { object: "people", values }),
         invalidText(label),
       );
       await assert.rejects(
-        updateRecords(ws, {
+        updateRecords(workspace, { object: "people", records: [{ recordId: "2", values }] }),
+        invalidText(label),
+      );
+      await assert.rejects(
+        updateRecords(workspace, {
           object: "people",
-          updates: [
+          records: [
             { recordId: "1", values: { [nameId]: "Annie" } },
             { recordId: "2", values },
           ],
@@ -159,16 +164,20 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
   });
 
   test("provenance is cleaned to what we can store", async () => {
-    await updateRecord(fixture.owner.workspace, {
+    await updateRecords(fixture.owner.workspace, {
       object: "people",
-      provenance: {
-        [noteId]: {
-          evidence: "quoted \uDC00 and\u0000 text",
-          sources: [{ title: "Title \uD800", url: "https://example.com/a" }],
+      records: [
+        {
+          provenance: {
+            [noteId]: {
+              evidence: "quoted \uDC00 and\u0000 text",
+              sources: [{ title: "Title \uD800", url: "https://example.com/a" }],
+            },
+          },
+          recordId: "2",
+          values: { [noteId]: "Noted" },
         },
-      },
-      recordId: "2",
-      values: { [noteId]: "Noted" },
+      ],
     });
 
     const [entry] = await db
@@ -182,7 +191,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
       changes: [
         {
           after: "Noted",
-          attributeId: noteId,
+          fieldId: noteId,
           before: null,
           provenance: {
             evidence: "quoted \uFFFD and text",
@@ -197,13 +206,13 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     try {
       const events = await eventCount();
       await withAppTrigger(
-        "activity",
-        fixture.owner.organizationId,
+        activity,
+        fixture.owner.workspaceId,
         REFUSE_FOR_GOOD,
         async () => {
           const { records } = await updateRecords(fixture.owner.workspace, {
             object: "people",
-            updates: [
+            records: [
               { recordId: "1", values: { [nameId]: "Annie", [noteId]: "first" } },
               { recordId: "2", values: { [nameId]: "Bobby" } },
               { recordId: "2", values: { [emailId]: "robert@x.io" } },
@@ -234,7 +243,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
           assert.equal(await rowCount(), 3, "the insert stands");
           assert.equal(await eventCount(), events);
         },
-        { when: `NEW.object_id = '${objectId}'` },
+        { when: `${newValueOf(activity.objectId)} = '${objectId}'` },
       );
     } finally {
       await fixture.customer.unsafe(
@@ -247,7 +256,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
   test("a canonical and a non-canonical id of one record both resolve to it", async () => {
     const { activityIds, records } = await updateRecords(fixture.owner.workspace, {
       object: "people",
-      updates: [
+      records: [
         { recordId: "1", values: { [nameId]: "Ann A" } },
         { recordId: "01", values: { [nameId]: "Ann B" } },
       ],
@@ -267,7 +276,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     assert.equal(others.length, 0, "one entry for the one record");
     assert.equal(entry?.recordId, "1");
     assert.deepEqual(entry?.payload, {
-      changes: [{ after: "Ann B", attributeId: nameId, before: "Ann" }],
+      changes: [{ after: "Ann B", fieldId: nameId, before: "Ann" }],
     });
     assert.deepEqual(
       await canonicalRecordIds(fixture.owner.workspace, "people", ["1", "01", "001", "2"]),
@@ -276,7 +285,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     await assert.rejects(
       updateRecords(fixture.owner.workspace, {
         object: "people",
-        updates: [
+        records: [
           { recordId: "02", values: { [nameId]: "Bo" } },
           { recordId: "999", values: { [nameId]: "Nobody" } },
         ],

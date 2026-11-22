@@ -1,4 +1,4 @@
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 
 /**
  * Where a create's new rows show: on top of the loaded rows (a row added by hand, where the
@@ -9,8 +9,8 @@ export type NewRowsAt = "end" | "top";
 
 /** Each loaded page's rows, with `added` on top of the first page or after the last one. */
 export const withCreatedRows = (
-  pages: readonly (readonly RecordRow[])[],
-  added: readonly RecordRow[],
+  pages: readonly (readonly CrmRecord[])[],
+  added: readonly CrmRecord[],
   at: NewRowsAt,
 ) =>
   pages.map((rows, index) => {

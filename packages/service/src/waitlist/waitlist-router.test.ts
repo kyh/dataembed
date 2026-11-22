@@ -7,13 +7,13 @@ import { after, before, describe, test } from "node:test";
 import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { waitlist } from "@repo/db/drizzle-schema";
-import { rateLimit, user } from "@repo/db/drizzle-schema-auth";
+import { rateLimits, users } from "@repo/db/drizzle-schema-auth";
 
 import { OPERATOR_REFUSALS } from "../auth/operators";
 import { env } from "../env";
 import { clientLimitKey, RATE_LIMITS } from "../rate-limit";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { violatesCheck } from "../testing/errors";
+import { checkNameOf, violatesCheck } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import { closeTestPools } from "../testing/workspace.fixture";
@@ -30,7 +30,7 @@ const signedInAs = (userId: string, email: string, emailVerified: boolean) => {
   const session = fakeSession({ userId });
 
   return routerClientFor({
-    kind: "session",
+    kind: "user",
     session: { ...session, user: { ...session.user, email, emailVerified } },
   });
 };
@@ -62,18 +62,18 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
   };
 
   before(async () => {
-    await db.delete(user).where(eq(user.email, operatorEmail));
+    await db.delete(users).where(eq(users.email, operatorEmail));
     await db
-      .insert(user)
+      .insert(users)
       .values({ email: operatorEmail, emailVerified: true, id: operatorId, name: "Operator" });
   });
 
   after(async () => {
     await db.delete(waitlist).where(inArray(waitlist.email, addresses));
-    await db.delete(user).where(inArray(user.email, [operatorEmail, ...addresses]));
+    await db.delete(users).where(inArray(users.email, [operatorEmail, ...addresses]));
     await db
-      .delete(rateLimit)
-      .where(inArray(rateLimit.key, Object.values(ADDRESSES).map(counterOf)));
+      .delete(rateLimits)
+      .where(inArray(rateLimits.key, Object.values(ADDRESSES).map(counterOf)));
     await closeTestPools();
   });
 
@@ -134,7 +134,7 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
     await joinWaitlist(second);
     await approveAddress(early, null);
     await approveAddress(late, null);
-    await db.insert(user).values({ email: late, id: randomUUID(), name: "Signed Up" });
+    await db.insert(users).values({ email: late, id: randomUUID(), name: "Signed Up" });
     const entries = await listed();
 
     const summary = entries
@@ -151,8 +151,8 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
 
   test("an address is let in by someone only once it says when", async () => {
     await assert.rejects(
-      db.insert(waitlist).values({ approvedBy: operatorId, email: newAddress() }),
-      violatesCheck("waitlist_approved_check"),
+      db.insert(waitlist).values({ approvedByUserId: operatorId, email: newAddress() }),
+      violatesCheck(checkNameOf(waitlist, "approved")),
     );
   });
 
@@ -164,7 +164,7 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
     assert.equal(first.entry.email, waiting);
     assert.deepEqual(first.outcome, { emailDelivery: "logged", kind: "approved" });
     const row = await rowOf(waiting);
-    assert.equal(row?.approvedBy, operatorId);
+    assert.equal(row?.approvedByUserId, operatorId);
 
     assert.deepEqual(await operator().waitlist.approve({ email: waiting }), {
       entry: first.entry,

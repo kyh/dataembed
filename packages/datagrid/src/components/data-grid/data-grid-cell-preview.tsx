@@ -1,10 +1,9 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- virtualized rows are absolutely positioned divs, so the ARIA grid can't use <table> elements */
-import { webLink } from "@repo/contract/crm/value-text";
+import { webLink } from "@repo/contract/value/value-text";
 import type { RowHeight } from "@repo/contract/view/view-schema";
 import type { Cell, RowData } from "@tanstack/react-table";
-import { CheckIcon } from "lucide-react";
-
 import { cn } from "cn";
+import { CheckIcon } from "lucide-react";
 
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import { CELL_CONTENT_CLAMP } from "../../lib/data-grid-layout";

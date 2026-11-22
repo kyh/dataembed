@@ -1,7 +1,8 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
-import { TriangleAlertIcon } from "lucide-react";
+import type { Scope } from "@repo/contract/access";
+import { DEFAULT_KEY_SCOPE, SCOPE_INFOS } from "@repo/contract/access";
+import { createApiKeyInput } from "@repo/contract/api-key/api-key-schema";
 import { Button } from "@repo/ui/components/button";
 import {
   DialogClose,
@@ -13,17 +14,15 @@ import {
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { useAppForm } from "@repo/ui/lib/form";
-
-import type { Scope } from "@repo/contract/access";
-import { DEFAULT_KEY_SCOPE, SCOPE_INFOS } from "@repo/contract/access";
-import { createApiKeyInput } from "@repo/contract/ai/ai-schema";
-import { contractRule } from "@/components/forms/contract-rule";
-import { ScopePicker } from "@/components/scopes/scope-picker";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { useMutation } from "@tanstack/react-query";
+import { TriangleAlertIcon } from "lucide-react";
 
 import { CodeSnippet } from "@/components/app/code-snippet";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { contractRule } from "@/components/forms/contract-rule";
+import { ScopePicker } from "@/components/scopes/scope-picker";
 import { claudeCodeCommand } from "@/lib/agent/connect-snippets";
+import { orpc } from "@/orpc/client";
 
 const EXPIRY_OPTIONS = [
   { days: null, label: "Never" },

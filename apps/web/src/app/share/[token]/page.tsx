@@ -1,13 +1,13 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
-import { cookies, headers } from "next/headers";
-import { connection } from "next/server";
-import { Skeleton } from "@repo/ui/components/skeleton";
-
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { clientAddressOf } from "@repo/service/auth/auth";
 import type { SharedView } from "@repo/service/view-link/view-links";
 import { readViewLink, viewLinkCookieName } from "@repo/service/view-link/view-links";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import type { Metadata } from "next";
+import { cookies, headers } from "next/headers";
+import { connection } from "next/server";
+import { Suspense } from "react";
+
 import { noIndex } from "@/lib/page-metadata";
 
 import { sharedCellText } from "./_components/shared-cell";

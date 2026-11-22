@@ -1,27 +1,23 @@
-import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
-import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import { ACCESS_MODE_LABELS, canChangeSchema } from "@repo/contract/data-source/data-source-schema";
+import type { FieldConfig } from "@repo/contract/field/field-schema";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type {
+  ChangeSchemaInput,
   NewColumn,
-  SchemaChangeInput,
   SchemaTarget,
-} from "@repo/contract/schema/schema-op-schema";
-import { NEW_TABLE_COLUMNS } from "@repo/contract/schema/schema-op-schema";
+} from "@repo/contract/schema/schema-change-schema";
+import { NEW_TABLE_COLUMNS } from "@repo/contract/schema/schema-change-schema";
 import { humanize, singularNoun } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject, view } from "@repo/db/drizzle-schema";
+import type { DbExecutor } from "@repo/db/drizzle-client";
+import { fields as fieldTable, objects, views } from "@repo/db/drizzle-schema";
 
-import type { DdlColumn, DdlTable } from "../postgres/ddl";
-import { addColumnsStatements, createTableStatements, isKeySourceType } from "../postgres/ddl";
-import type { SqlQuery } from "../postgres/sql";
-import type { WorkspaceContext } from "../workspace/workspace-context";
 import { logBestEffort } from "../activity/activity-log";
-import { columnsRefusalOf, tableGoneMessage } from "../crm/capabilities";
-import type { DbExecutor } from "../crm/db-executor";
-import type { AttributeRow, DataSourceRow, ObjectRow } from "../crm/dto";
-import { toAttribute, toCrmObject } from "../crm/dto";
+import type { DataSourceRow } from "../data-source/data-source-dto";
+import { openSource } from "../data-source/source-handle";
+import { syncAfterResponse, syncRecorded } from "../data-source/table-sync";
 import {
   badRequest,
   conflict,
@@ -29,17 +25,24 @@ import {
   postgresErrorOf,
   schemaRan,
   tableChanged,
-} from "../crm/errors";
-import type { RegisteredFieldType } from "../crm/field-types";
-import { parseAttributeConfig, registeredFieldType } from "../crm/field-types";
-import { loadAttributeRows, loadObjectSchema, requireDataSourceRef } from "../crm/metadata";
-import { attributeLabelColumns, objectNameColumns } from "../crm/metadata-store";
-import { fieldLabelTaken, objectNameTaken, storableLabel } from "../crm/names";
-import { openSource } from "../data-source/sources";
-import { syncAfterResponse, syncRecorded } from "../data-source/table-sync";
+} from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { toField } from "../field/field-dto";
+import type { RegisteredFieldType } from "../field/field-types";
+import { parseFieldConfig, registeredFieldType } from "../field/field-types";
+import { fieldLabelTaken, objectNameTaken, storableLabel } from "../names";
+import { columnsRefusalOf, tableGoneMessage } from "../object/capabilities";
+import { loadFieldRows, loadObjectSchema, requireDataSourceRef } from "../object/metadata";
+import { fieldLabelColumns, objectNameColumns } from "../object/metadata-store";
+import type { ObjectRow } from "../object/object-dto";
+import { toCrmObject } from "../object/object-dto";
+import type { DdlColumn, DdlTable } from "../postgres/ddl";
+import { addColumnsStatements, createTableStatements, isKeySourceType } from "../postgres/ddl";
+import type { SqlQuery } from "../postgres/sql";
+import type { WorkspaceContext } from "../workspace/workspace-context";
 
 interface PlannedColumn {
-  config: AttributeConfig;
+  config: FieldConfig;
   ddl: DdlColumn;
   definition: RegisteredFieldType;
   label: string | null;
@@ -75,7 +78,7 @@ const referenceColumn = async (
   name: string,
   targetRef: string,
 ) => {
-  const schema = await loadObjectSchema(db, workspace.organizationId, targetRef);
+  const schema = await loadObjectSchema(db, workspace.workspaceId, targetRef);
   const target = schema.object;
 
   if (target.dataSourceId !== source.id) {
@@ -84,7 +87,7 @@ const referenceColumn = async (
     );
   }
 
-  const [keyColumn, ...more] = target.primaryKey ?? [];
+  const [keyColumn, ...more] = target.keyColumns ?? [];
 
   if (keyColumn === undefined || more.length > 0) {
     throw badRequest(
@@ -92,7 +95,7 @@ const referenceColumn = async (
     );
   }
 
-  const key = schema.attributes.find((row) => row.columnName === keyColumn);
+  const key = schema.fields.find((row) => row.sourceColumn === keyColumn);
 
   if (!key || key.isArray || !isKeySourceType(key.sourceType)) {
     throw badRequest(`A reference can't point at ${target.labelPlural}'s key (${keyColumn}).`);
@@ -115,7 +118,7 @@ const ddlColumnOf = async (
   source: DataSourceRow,
   column: NewColumn,
   definition: RegisteredFieldType,
-  config: AttributeConfig,
+  config: FieldConfig,
 ) => {
   const { reference } = column.config;
 
@@ -153,7 +156,7 @@ const planColumn = async (
   const { reference: _reference, ...settings } = column.config;
 
   const config =
-    definition.type === "record_reference" ? {} : parseAttributeConfig(definition, settings);
+    definition.type === "record_reference" ? {} : parseFieldConfig(definition, settings);
 
   return {
     config,
@@ -194,16 +197,16 @@ const planColumns = async (
   return planned;
 };
 
-const takenBy = (attributes: readonly AttributeRow[], adding: readonly string[]) => {
+const takenBy = (fields: readonly FieldRow[], adding: readonly string[]) => {
   const added = new Set(adding);
   const labels = new Set<string>();
   const names = new Set<string>();
 
-  for (const row of attributes) {
+  for (const row of fields) {
     if (hasLiveColumn(row)) {
-      names.add(row.columnName);
+      names.add(row.sourceColumn);
       labels.add(row.labelKey);
-    } else if (!added.has(row.columnName)) {
+    } else if (!added.has(row.sourceColumn)) {
       labels.add(row.labelKey);
     }
   }
@@ -246,16 +249,16 @@ const planAddColumns = async (
   columns: readonly NewColumn[],
 ) => {
   const {
-    attributes,
+    fields,
     dataSource: source,
     object,
-  } = await loadObjectSchema(db, workspace.organizationId, ref);
+  } = await loadObjectSchema(db, workspace.workspaceId, ref);
 
   const refusal = addColumnsRefusal(object, source);
 
   const planned = await planColumns(workspace, source, columns, {
     ...takenBy(
-      attributes,
+      fields,
       columns.map((column) => column.name),
     ),
     objectLabel: object.labelPlural,
@@ -282,12 +285,12 @@ const planAddColumns = async (
 };
 
 const syncedObject = (workspace: WorkspaceContext, plan: Pick<PlanBase, "source" | "table">) =>
-  db.query.crmObject.findFirst({
+  db.query.objects.findFirst({
     where: {
       dataSourceId: plan.source.id,
-      organizationId: workspace.organizationId,
       sourceSchema: plan.table.schema,
       sourceTable: plan.table.table,
+      workspaceId: workspace.workspaceId,
     },
   });
 
@@ -296,7 +299,7 @@ const planCreateTable = async (
   target: Extract<SchemaTarget, { kind: "newTable" }>,
   columns: readonly NewColumn[],
 ) => {
-  const source = await requireDataSourceRef(db, workspace.organizationId, target.dataSource);
+  const source = await requireDataSourceRef(db, workspace.workspaceId, target.dataSource);
 
   if (!source.schemas.includes(target.schema)) {
     throw badRequest(
@@ -307,15 +310,15 @@ const planCreateTable = async (
   const table = { schema: target.schema, table: target.table };
   const existing = await syncedObject(workspace, { source, table });
 
-  if (existing && existing.drift !== "missing") {
+  if (existing && !existing.missing) {
     throw conflict(`${table.schema}.${table.table} is already ${existing.labelPlural}.`);
   }
 
   const label = target.label === undefined ? null : storableLabel(target.label, "An object's name");
 
   if (label !== null) {
-    const named = await db.query.crmObject.findFirst({
-      where: { nameKey: nameKey(label), organizationId: workspace.organizationId },
+    const named = await db.query.objects.findFirst({
+      where: { labelPluralKey: nameKey(label), workspaceId: workspace.workspaceId },
     });
 
     if (named && named.id !== existing?.id) {
@@ -324,7 +327,7 @@ const planCreateTable = async (
   }
 
   const revived = existing
-    ? takenBy(await loadAttributeRows(db, workspace.organizationId, existing.id), [
+    ? takenBy(await loadFieldRows(db, workspace.workspaceId, existing.id), [
         ...NEW_TABLE_COLUMNS,
         ...columns.map((column) => column.name),
       ])
@@ -354,14 +357,14 @@ const planCreateTable = async (
   } satisfies Plan;
 };
 
-const planChange = (workspace: WorkspaceContext, { columns, target }: SchemaChangeInput) =>
+const planChange = (workspace: WorkspaceContext, { columns, target }: ChangeSchemaInput) =>
   target.kind === "object"
     ? planAddColumns(workspace, target.object, columns)
     : planCreateTable(workspace, target, columns);
 
 export const previewSchemaChange = async (
   workspace: WorkspaceContext,
-  input: SchemaChangeInput,
+  input: ChangeSchemaInput,
 ) => {
   const plan = await planChange(workspace, input);
 
@@ -398,20 +401,20 @@ const logSchemaChange = (workspace: WorkspaceContext, plan: Plan, objectId: stri
 const finishColumn = async (
   executor: DbExecutor,
   workspace: WorkspaceContext,
-  row: AttributeRow,
+  row: FieldRow,
   column: PlannedColumn,
 ) => {
   const label = column.label ?? row.label;
   const reference = column.ddl.kind === "reference";
 
   const [updated] = await executor
-    .update(attribute)
+    .update(fieldTable)
     .set({
       config: reference ? row.config : column.config,
-      ...attributeLabelColumns(label),
+      ...fieldLabelColumns(label),
       type: reference ? row.type : column.definition.type,
     })
-    .where(and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)))
+    .where(and(eq(fieldTable.workspaceId, workspace.workspaceId), eq(fieldTable.id, row.id)))
     .returning();
 
   return updated ?? row;
@@ -424,15 +427,15 @@ const nameObject = async (
   label: string,
 ) => {
   const [named] = await executor
-    .update(crmObject)
+    .update(objects)
     .set({ ...objectNameColumns(label), labelSingular: singularNoun(label) })
-    .where(and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)))
+    .where(and(eq(objects.workspaceId, workspace.workspaceId), eq(objects.id, object.id)))
     .returning();
 
   await executor
-    .update(view)
+    .update(views)
     .set({ name: `All ${label.toLowerCase()}` })
-    .where(and(eq(view.organizationId, workspace.organizationId), eq(view.objectId, object.id)));
+    .where(and(eq(views.workspaceId, workspace.workspaceId), eq(views.objectId, object.id)));
 
   return named ?? object;
 };
@@ -444,10 +447,10 @@ const finish = (workspace: WorkspaceContext, plan: Plan, object: ObjectRow) =>
         ? await nameObject(tx, workspace, object, plan.label)
         : object;
 
-    const synced = await loadAttributeRows(tx, workspace.organizationId, named.id);
-    const rows = new Map(synced.map((row) => [row.columnName, row]));
+    const synced = await loadFieldRows(tx, workspace.workspaceId, named.id);
+    const rows = new Map(synced.map((row) => [row.sourceColumn, row]));
     const projected = toCrmObject(named, plan.source);
-    const attributes = [];
+    const fields = [];
 
     for (const column of plan.columns) {
       const row = rows.get(column.name);
@@ -456,10 +459,10 @@ const finish = (workspace: WorkspaceContext, plan: Plan, object: ObjectRow) =>
         throw new Error(`The sync made no field of ${column.name}.`);
       }
 
-      attributes.push(toAttribute(await finishColumn(tx, workspace, row, column), projected));
+      fields.push(toField(await finishColumn(tx, workspace, row, column), projected));
     }
 
-    return { attributes, object: projected };
+    return { fields, object: projected };
   });
 
 const setUp = async (workspace: WorkspaceContext, plan: Plan) => {
@@ -500,7 +503,7 @@ const syncAfterFailedSetUp = async (plan: Plan) => {
   }
 };
 
-export const applySchemaChange = async (workspace: WorkspaceContext, input: SchemaChangeInput) => {
+export const applySchemaChange = async (workspace: WorkspaceContext, input: ChangeSchemaInput) => {
   const plan = await planChange(workspace, input);
 
   if (plan.refusal !== null) {

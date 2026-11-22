@@ -3,9 +3,8 @@
 
 import { flexRender, Subscribe } from "@tanstack/react-table";
 import type { Header, HeaderGroup, RowData, Table, TableState } from "@tanstack/react-table";
-import * as React from "react";
-
 import { cn } from "cn";
+import * as React from "react";
 
 import { getHasCustomHeader } from "../../lib/data-grid-columns";
 import type { DataGridFeatures } from "../../lib/data-grid-features";

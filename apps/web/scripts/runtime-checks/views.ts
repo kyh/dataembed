@@ -109,7 +109,7 @@ export const board: Check = {
     await api(run.owner).views.update({
       config: {
         filter: {
-          conditions: FIRST_DEALS.map((value) => ({ attributeId: "id", operator: "eq", value })),
+          conditions: FIRST_DEALS.map((value) => ({ field: "id", operator: "eq", value })),
           join: "or",
         },
       },
@@ -137,11 +137,11 @@ export const board: Check = {
     await reloadWithBoardCodeHeld(page);
 
     await page.getByRole("link", { exact: true, name: GLOBEX }).click();
-    const peek = page.getByRole("dialog");
-    await shown(stageOf(peek).getByText("Won"));
+    const sheet = page.getByRole("dialog");
+    await shown(stageOf(sheet).getByText("Won"));
     await page.waitForURL(new RegExp(`/${slug}/objects/deals/`, "u"));
-    await peek.getByRole("link", { exact: true, name: "Open page" }).click();
-    await gone(peek);
+    await sheet.getByRole("link", { exact: true, name: "Open page" }).click();
+    await gone(sheet);
     await shown(stageOf(page.getByRole("main")).getByText("Won"));
     await page.goBack();
     await settled(page);
@@ -196,13 +196,13 @@ export const board: Check = {
       (response) => response.url().endsWith("/api/orpc/records/update") && response.ok(),
     );
 
-    await stageOf(peek).getByRole("button").click();
+    await stageOf(sheet).getByRole("button").click();
     await page.getByRole("menuitemradio", { exact: true, name: "Qualified" }).click();
     await saved;
     await page.keyboard.press("Escape");
     await gone(page.getByRole("menu"));
     await page.keyboard.press("Escape");
-    await gone(peek);
+    await gone(sheet);
     await shown(card(column(page, "Qualified"), ACME));
     await viewSaved(page, async () => {
       await page.getByRole("switch", { name: "Hide empty columns" }).click();

@@ -1,22 +1,22 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
-import type { AlertHandle } from "@repo/ui/components/alert-dialog";
-import { toast } from "@repo/ui/components/sonner";
-
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { deleteRecordsPrompt, recordsChanged } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { alertDialog } from "@repo/ui/components/alert-dialog";
+import type { AlertHandle } from "@repo/ui/components/alert-dialog";
+import { toast } from "@repo/ui/components/sonner";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import {
-  recordRow,
+  inOneRecord,
   storeRecords,
   usePendingValues,
   withPendingValues,
@@ -58,9 +58,9 @@ export const useRecordEditor = ({
   const update = useMutation(
     orpc.records.update.mutationOptions({
       onMutate: () => queryClient.cancelQueries({ queryKey }),
-      onSuccess: ({ activityIds, record: saved }) => {
-        storeRecords(queryClient, queryKey, recordRow, [saved]);
-        offerUndo(recordsChanged(object, 1, "updated"), activityIds);
+      onSuccess: ({ activityIds, records }) => {
+        storeRecords(queryClient, queryKey, inOneRecord, records);
+        offerUndo(recordsChanged(object, records.length, "updated"), activityIds);
       },
     }),
   );
@@ -81,12 +81,11 @@ export const useRecordEditor = ({
     }),
   );
 
-  const save = async (attribute: Attribute, value: JsonValue) => {
+  const save = async (field: Field, value: JsonValue) => {
     try {
       await update.mutateAsync({
         object: object.id,
-        recordId,
-        values: { [attribute.id]: value },
+        records: [{ recordId, values: { [field.id]: value } }],
         workspace,
       });
 

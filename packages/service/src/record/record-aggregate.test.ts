@@ -3,12 +3,13 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { ORPCError } from "@orpc/server";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
 import { callAgentTool } from "../agent-tools/call";
 import { findAgentTool } from "../agent-tools/registry";
+import { getObject } from "../object/objects";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -20,7 +21,6 @@ import {
   insertTestKey,
   testKeyPrincipal,
 } from "../testing/workspace.fixture";
-import { getObject } from "../object/objects";
 
 const FIXTURE = (S: string) => `
   CREATE TYPE ${S}.stage AS ENUM ('lead', 'won', 'lost');
@@ -75,7 +75,7 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
     fixture = await createConnectedFixture(FIXTURE);
     const deals = await getObject(fixture.owner.workspace, "deals");
     slugOf = (column) => {
-      const found = deals.attributes.find((attribute) => attribute.columnName === column);
+      const found = deals.fields.find((field) => field.sourceColumn === column);
       assert.ok(found, column);
 
       return found.slug;
@@ -90,11 +90,11 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
   test("groups and measures what the filter matches, as the SQL does", async () => {
     const result = await owner().records.aggregate({
       filter: {
-        conditions: [{ attributeId: slugOf("title"), operator: "startsWith", value: "Deal" }],
+        conditions: [{ field: slugOf("title"), operator: "startsWith", value: "Deal" }],
         join: "and",
       },
-      groupBy: [{ attributeId: slugOf("stage") }],
-      measures: [{ fn: "count" }, { attributeId: slugOf("amount"), fn: "sum" }],
+      groupBy: [{ field: slugOf("stage") }],
+      measures: [{ fn: "count" }, { field: slugOf("amount"), fn: "sum" }],
       object: "deals",
       workspace: fixture.owner.slug,
     });
@@ -116,7 +116,7 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
       config: {
         columns: [],
         filter: {
-          conditions: [{ attributeId: slugOf("stage"), operator: "eq", value: "won" }],
+          conditions: [{ field: slugOf("stage"), operator: "eq", value: "won" }],
           join: "and",
         },
         rowHeight: "short",
@@ -129,7 +129,7 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
     });
 
     const result = await owner().records.aggregate({
-      groupBy: [{ attributeId: slugOf("closed_on"), bucket: "quarter" }],
+      groupBy: [{ field: slugOf("closed_on"), bucket: "quarter" }],
       object: "deals",
       sort: { by: "group", direction: "desc" },
       timeZone: "Europe/Berlin",
@@ -150,7 +150,7 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
 
   test("a reference grouping comes with its records' labels", async () => {
     const result = await owner().records.aggregate({
-      groupBy: [{ attributeId: slugOf("company_id") }],
+      groupBy: [{ field: slugOf("company_id") }],
       object: "deals",
       workspace: fixture.owner.slug,
     });
@@ -166,16 +166,16 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
   });
 
   test("refuses what can't be grouped or measured, saying why", async () => {
-    await refused({ groupBy: [{ attributeId: slugOf("tags") }] }, /can't be grouped by/u);
+    await refused({ groupBy: [{ field: slugOf("tags") }] }, /can't be grouped by/u);
     await refused(
-      { groupBy: [{ attributeId: slugOf("title"), bucket: "month" }] },
+      { groupBy: [{ field: slugOf("title"), bucket: "month" }] },
       /isn't a date, so it can't be grouped by month/u,
     );
     await refused(
-      { measures: [{ attributeId: slugOf("title"), fn: "sum" }] },
+      { measures: [{ field: slugOf("title"), fn: "sum" }] },
       /sum takes a number field/u,
     );
-    await refused({ groupBy: [{ attributeId: "nope" }] }, /nope/u);
+    await refused({ groupBy: [{ field: "nope" }] }, /nope/u);
   });
 
   test("a read key's agent gets each group by slug, with its reference's label", async () => {
@@ -188,11 +188,11 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
       testKeyPrincipal(fixture.owner, "read"),
       tool,
       {
-        groupBy: [{ attributeId: slugOf("company_id") }, { attributeId: slugOf("stage") }],
+        groupBy: [{ field: slugOf("company_id") }, { field: slugOf("stage") }],
         measures: [
           { fn: "count" },
-          { attributeId: slugOf("amount"), fn: "sum" },
-          { attributeId: slugOf("amount"), fn: "max" },
+          { field: slugOf("amount"), fn: "sum" },
+          { field: slugOf("amount"), fn: "max" },
         ],
         object: "deals",
       },

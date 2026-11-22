@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { WorkflowIcon } from "lucide-react";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
-import { useMayCall } from "@repo/plugin-sdk/app";
+import { WorkflowIcon } from "lucide-react";
+import { useState } from "react";
 
 import { AutomationDialog } from "./automation-dialog";
 

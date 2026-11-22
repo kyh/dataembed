@@ -1,7 +1,7 @@
-import { SitePageView, sitePageMetadata } from "../_components/site-page-view";
+import { SitePage, sitePageMetadata } from "../_components/site-page";
 
 export const metadata = sitePageMetadata("/about");
 
-const Page = () => <SitePageView path="/about" />;
+const Page = () => <SitePage path="/about" />;
 
 export default Page;

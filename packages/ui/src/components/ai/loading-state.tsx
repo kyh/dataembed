@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { cn } from "cn";
-
 import { formatElapsed } from "@repo/ui/lib/format-elapsed";
+import { cn } from "cn";
+import { useEffect, useState } from "react";
 
 const CELLS = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map((id, index) => ({
   id,

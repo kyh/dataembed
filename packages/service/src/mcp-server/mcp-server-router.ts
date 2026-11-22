@@ -1,3 +1,4 @@
+import { os, requireWorkspace } from "../orpc";
 import {
   checkMcpServer,
   createMcpServer,
@@ -5,17 +6,16 @@ import {
   listMcpServers,
   updateMcpServer,
 } from "./mcp-servers";
-import { os, requireWorkspace } from "../orpc";
 
 const servers = os.mcpServers.use(requireWorkspace);
 
-export const mcpServersRouter = {
+export const mcpServerRouter = {
   check: servers.check.handler(async ({ context, input }) => ({
-    check: await checkMcpServer(context.workspace, input.server),
+    check: await checkMcpServer(context.workspace, input.mcpServer),
   })),
   create: servers.create.handler(({ context, input }) => createMcpServer(context.workspace, input)),
   delete: servers.delete.handler(async ({ context, input }) => ({
-    deleted: await deleteMcpServer(context.workspace, input.server),
+    deleted: await deleteMcpServer(context.workspace, input.mcpServer),
   })),
   list: servers.list.handler(async ({ context }) => ({
     servers: await listMcpServers(context.workspace),

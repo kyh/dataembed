@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { GlobeIcon, LinkIcon } from "lucide-react";
+import type { View } from "@repo/contract/view/view-schema";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -13,12 +13,11 @@ import {
   DialogTitle,
 } from "@repo/ui/components/dialog";
 import { DropdownMenuItem } from "@repo/ui/components/dropdown-menu";
-
-import type { View } from "@repo/contract/view/view-schema";
-import { useMayCall } from "@repo/plugin-sdk/app";
+import { GlobeIcon, LinkIcon } from "lucide-react";
+import { useState } from "react";
 
 import { PublishViewLinkDialog } from "./publish-view-link-dialog";
-import { ViewLinksPanel } from "./view-links-panel";
+import { ViewLinkList } from "./view-link-list";
 
 type Opened = "links" | "publish" | null;
 
@@ -55,7 +54,7 @@ export const useViewLinkMenu = (objectId: string, view: Pick<View, "id" | "name"
               Read-only pages of this view anyone with the link can open.
             </DialogDescription>
           </DialogHeader>
-          {opened === "links" ? <ViewLinksPanel view={view.id} /> : null}
+          {opened === "links" ? <ViewLinkList view={view.id} /> : null}
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="ghost" />}>Close</DialogClose>
           </DialogFooter>

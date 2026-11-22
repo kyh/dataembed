@@ -7,12 +7,12 @@ import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
 import { createConnectedFixture } from "./connected-source";
-import { customerDatabaseUrl } from "./customer-database";
 import { dbSuiteSkip } from "./db-suite";
+import { sourceDatabaseUrl } from "./source-database";
 import { closeTestPools } from "./workspace.fixture";
 
 describe("the connected-source fixture", { skip: dbSuiteSkip }, () => {
-  const customer = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
+  const customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
 
   after(async () => {
     await customer.end({ timeout: 1 });
@@ -53,7 +53,7 @@ describe("the connected-source fixture", { skip: dbSuiteSkip }, () => {
     );
     assert.equal(await schemaExists(S), false);
 
-    const sources = await db.query.dataSource.findMany({
+    const sources = await db.query.dataSources.findMany({
       where: { name: `Fixture ${S.slice(1, -1)}` },
     });
 

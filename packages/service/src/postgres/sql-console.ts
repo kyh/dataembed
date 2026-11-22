@@ -4,9 +4,9 @@ import { commandClass, widestClass } from "@repo/contract/sql/statement-kind";
 import pTimeout from "p-timeout";
 import postgres from "postgres";
 
-import { lostCommitError, timeoutError } from "./errors";
 import { connectionFailureOf } from "./connect";
 import { isConnectionState, toDataSourceError } from "./driver-error";
+import { lostCommitError, timeoutError } from "./errors";
 import {
   DEADLINE_GRACE_MS,
   localSetting,

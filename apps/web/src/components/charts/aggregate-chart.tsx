@@ -1,13 +1,13 @@
 "use client";
 
-import { cn } from "cn";
-import { Skeleton } from "@repo/ui/components/skeleton";
-
 import type { AggregateRecordsQuery } from "@repo/contract/record/aggregate-schema";
 import type { ChartKind } from "@repo/contract/record/aggregate-series";
 import { aggregateSeries, aggregateTitle } from "@repo/contract/record/aggregate-series";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import { useHost } from "@repo/plugin-sdk/app";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { cn } from "cn";
+
 import { ReadFallback } from "@/components/app/read-fallback";
 
 import { measureText } from "./measure-text";
@@ -54,13 +54,13 @@ export const AggregateResultChart = ({
   }
 
   const {
-    attributes,
+    fields,
     input: { groupBy, measures, sort },
     result,
   } = aggregate.data;
 
   const { rows, series, truncated } = aggregateSeries(result, {
-    attributes,
+    fields,
     format,
     groupBy,
     measures,
@@ -75,11 +75,11 @@ export const AggregateResultChart = ({
   const oneMeasure = first !== undefined && (measures.length === 1 || groupBy.length > 1);
 
   const formatValue = (value: number) =>
-    oneMeasure ? measureText(first, attributes, value, format) : formatNumberCellValue(value);
+    oneMeasure ? measureText(first, fields, value, format) : formatNumberCellValue(value);
 
   return (
     <figure
-      aria-label={aggregateTitle({ groupBy, measures }, attributes)}
+      aria-label={aggregateTitle({ groupBy, measures }, fields)}
       className="flex flex-col gap-2"
     >
       <SeriesChart

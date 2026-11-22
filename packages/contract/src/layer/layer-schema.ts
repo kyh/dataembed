@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import type { JsonValue } from "../crm/value-schema";
-import { jsonValueSchema } from "../crm/value-schema";
 import { workspacePluginIdSchema } from "../plugin/type-id";
+import type { JsonValue } from "../value/value-schema";
+import { jsonValueSchema } from "../value/value-schema";
 
 export const AUDIENCES = ["everyone", "me"] as const;
 export const audienceSchema = z.enum(AUDIENCES);
@@ -41,17 +41,17 @@ const layerEntrySchema = z.strictObject({
 
 export type LayerEntry = z.infer<typeof layerEntrySchema>;
 
-export const layerFieldsSchema = z
+export const layerEntriesSchema = z
   .record(layerPathSchema, layerEntrySchema)
-  .refine((fields) => Object.keys(fields).length <= MAX_LAYER_PATHS, {
+  .refine((entries) => Object.keys(entries).length <= MAX_LAYER_PATHS, {
     message: `A layer sets at most ${MAX_LAYER_PATHS} paths`,
   });
 
-export type LayerFields = z.infer<typeof layerFieldsSchema>;
+export type LayerEntries = z.infer<typeof layerEntriesSchema>;
 
 export type LayerValues = Record<string, JsonValue>;
 
-export type Layers = Record<Audience, LayerFields>;
+export type Layers = Record<Audience, LayerEntries>;
 
 /** A path both set and reset is set. */
 export interface LayerChange {
@@ -60,6 +60,6 @@ export interface LayerChange {
 }
 
 export interface LayerDelta {
-  after: LayerFields;
-  before: LayerFields;
+  after: LayerEntries;
+  before: LayerEntries;
 }

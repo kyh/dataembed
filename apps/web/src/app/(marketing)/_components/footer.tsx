@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { Logo } from "@repo/ui/components/logo";
 import { cn } from "cn";
+import Link from "next/link";
 
 import { siteConfig } from "@/lib/site-config";
 import { SiteLink } from "@/lib/site-link";

@@ -1,34 +1,34 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import type { ConfigActivityBody } from "@repo/contract/activity/activity-schema";
-import { hasLiveColumn, isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
-import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import { hasLiveColumn, isVisibleField } from "@repo/contract/field/field-schema";
+import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { mergeReferenceLabels } from "@repo/contract/record/record-schema";
-import type { ViewConfig } from "@repo/contract/view/view-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { PublishViewLinkInput, ViewLink } from "@repo/contract/view-link/view-link-schema";
 import { viewLinkPath } from "@repo/contract/view-link/view-link-schema";
+import type { ViewConfig } from "@repo/contract/view/view-schema";
 import { and, desc, eq, inArray, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject, view, viewLink } from "@repo/db/drizzle-schema";
-import { member, user } from "@repo/db/drizzle-schema-auth";
+import type { DbExecutor } from "@repo/db/drizzle-client";
+import { fields, objects, viewLinks, views } from "@repo/db/drizzle-schema";
+import { members, users } from "@repo/db/drizzle-schema-auth";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 
 import type { NewActivity } from "../activity/activity-log";
 import { insertActivity } from "../activity/activity-log";
 import { APP_URL } from "../auth/app-url";
-import type { DbExecutor } from "../crm/db-executor";
-import type { AttributeRow } from "../crm/dto";
-import { conflict, notFound } from "../crm/errors";
-import { requireObjectRow } from "../crm/metadata";
 import { deriveSecret } from "../crypto/derive-secret";
-import { RATE_LIMITS, countClientRequest } from "../rate-limit";
+import { conflict, notFound } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { requireObjectRow } from "../object/metadata";
+import { countClientRequest, RATE_LIMITS } from "../rate-limit";
 import { listRecords } from "../record/records";
 import { everyonesViewConfig, resolveViewRow } from "../view/views";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { sessionWorkspace } from "../workspace/workspace-context";
 
-type LinkRow = typeof viewLink.$inferSelect;
+type LinkRow = typeof viewLinks.$inferSelect;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ID_BYTES = 16;
@@ -112,17 +112,15 @@ interface Publisher {
   role: string;
 }
 
-const publishersOf = async (organizationId: string, userIds: readonly string[]) => {
+const publishersOf = async (workspaceId: string, userIds: readonly string[]) => {
   const rows =
     userIds.length === 0
       ? []
       : await db
-          .select({ id: user.id, name: user.name, role: member.role })
-          .from(member)
-          .innerJoin(user, eq(user.id, member.userId))
-          .where(
-            and(eq(member.organizationId, organizationId), inArray(member.userId, [...userIds])),
-          );
+          .select({ id: users.id, name: users.name, role: members.role })
+          .from(members)
+          .innerJoin(users, eq(users.id, members.userId))
+          .where(and(eq(members.workspaceId, workspaceId), inArray(members.userId, [...userIds])));
 
   return new Map(
     rows.map((row) => [row.id, { name: row.name, role: row.role } satisfies Publisher]),
@@ -156,7 +154,7 @@ const toViewLink = (
   publisher: Publisher | undefined,
   now: Date,
 ) => {
-  const fields = {
+  const shared = {
     applyFilters: row.applyFilters,
     createdAt: row.createdAt.toISOString(),
     createdByName: publisher?.name ?? null,
@@ -176,19 +174,19 @@ const toViewLink = (
   switch (standing.kind) {
     case "revoked": {
       return {
-        ...fields,
+        ...shared,
         revokedAt: (row.revokedAt ?? now).toISOString(),
         status: "revoked",
       } satisfies ViewLink;
     }
 
     case "dead": {
-      return { ...fields, reason: "publisher_left", status: "dead" } satisfies ViewLink;
+      return { ...shared, reason: "publisher_left", status: "dead" } satisfies ViewLink;
     }
 
     case "expired": {
       return {
-        ...fields,
+        ...shared,
         expiresAt: (row.expiresAt ?? now).toISOString(),
         status: "expired",
       } satisfies ViewLink;
@@ -196,7 +194,7 @@ const toViewLink = (
 
     case "live": {
       return {
-        ...fields,
+        ...shared,
         expiresAt: row.expiresAt?.toISOString() ?? null,
         status: "active",
       } satisfies ViewLink;
@@ -208,26 +206,26 @@ const toViewLink = (
   }
 };
 
-const linksWhere = async (organizationId: string, where: ReturnType<typeof and>) => {
+const linksWhere = async (workspaceId: string, where: ReturnType<typeof and>) => {
   const rows = await db
-    .select({ link: viewLink, objectId: view.objectId, viewName: view.name })
-    .from(viewLink)
+    .select({ link: viewLinks, objectId: views.objectId, viewName: views.name })
+    .from(viewLinks)
     .innerJoin(
-      view,
-      and(eq(view.organizationId, viewLink.organizationId), eq(view.id, viewLink.viewId)),
+      views,
+      and(eq(views.workspaceId, viewLinks.workspaceId), eq(views.id, viewLinks.viewId)),
     )
-    .where(and(eq(viewLink.organizationId, organizationId), where))
-    .orderBy(desc(viewLink.createdAt));
+    .where(and(eq(viewLinks.workspaceId, workspaceId), where))
+    .orderBy(desc(viewLinks.createdAt));
 
   const publishers = await publishersOf(
-    organizationId,
-    rows.flatMap(({ link }) => (link.createdBy === null ? [] : [link.createdBy])),
+    workspaceId,
+    rows.flatMap(({ link }) => (link.createdByUserId === null ? [] : [link.createdByUserId])),
   );
 
   const now = new Date();
 
   return rows.map(({ link, objectId, viewName }) =>
-    toViewLink(link, { objectId, viewName }, publishers.get(link.createdBy ?? ""), now),
+    toViewLink(link, { objectId, viewName }, publishers.get(link.createdByUserId ?? ""), now),
   );
 };
 
@@ -238,21 +236,21 @@ export const listViewLinks = async (
   const object =
     input.object === undefined
       ? null
-      : await requireObjectRow(db, workspace.organizationId, input.object);
+      : await requireObjectRow(db, workspace.workspaceId, input.object);
 
   const links = await linksWhere(
-    workspace.organizationId,
+    workspace.workspaceId,
     and(
-      object === null ? undefined : eq(view.objectId, object.id),
-      input.view === undefined ? undefined : eq(viewLink.viewId, input.view),
+      object === null ? undefined : eq(views.objectId, object.id),
+      input.view === undefined ? undefined : eq(viewLinks.viewId, input.view),
     ),
   );
 
   return { links };
 };
 
-const requireLink = async (organizationId: string, id: string) => {
-  const [link] = await linksWhere(organizationId, eq(viewLink.id, id));
+const requireLink = async (workspaceId: string, id: string) => {
+  const [link] = await linksWhere(workspaceId, eq(viewLinks.id, id));
 
   if (!link) {
     throw notFound("No such view link in this workspace.");
@@ -266,8 +264,8 @@ const logLinkActivity = (
   workspace: WorkspaceContext,
   objectId: string,
   body: NewActivity<ConfigActivityBody>["body"],
-  revertsId?: string,
-) => insertActivity(tx, workspace, [{ body, objectId, recordId: null, revertsId }]);
+  revertsActivityId?: string,
+) => insertActivity(tx, workspace, [{ body, objectId, recordId: null, revertsActivityId }]);
 
 /** A person confirms it, an agent's call waits for an admin: the access meta says irreversible. */
 export const publishViewLink = async (workspace: WorkspaceContext, input: PublishViewLinkInput) => {
@@ -280,20 +278,20 @@ export const publishViewLink = async (workspace: WorkspaceContext, input: Publis
 
   const { activityIds, id } = await db.transaction(async (tx) => {
     const [inserted] = await tx
-      .insert(viewLink)
+      .insert(viewLinks)
       .values({
         applyFilters: input.applyFilters,
-        createdBy: workspace.userId,
+        createdByUserId: workspace.userId,
         description:
           input.description === undefined || input.description === "" ? null : input.description,
         expiresAt,
         name: input.name,
-        organizationId: workspace.organizationId,
+        workspaceId: workspace.workspaceId,
         passwordHash,
         rowLimit: input.rowLimit,
         viewId: viewRow.id,
       })
-      .returning({ id: viewLink.id });
+      .returning({ id: viewLinks.id });
 
     if (!inserted) {
       throw new Error("The view link wasn't saved.");
@@ -309,12 +307,15 @@ export const publishViewLink = async (workspace: WorkspaceContext, input: Publis
     return { activityIds: logged, id: inserted.id };
   });
 
-  return { activityIds, link: await requireLink(workspace.organizationId, id) };
+  return { activityIds, link: await requireLink(workspace.workspaceId, id) };
 };
 
 /** Already closed: answered as it is, logging nothing. */
-export const revokeViewLink = async (workspace: WorkspaceContext, input: { link: string }) => {
-  const link = await requireLink(workspace.organizationId, input.link);
+export const revokeViewLink = async (
+  workspace: WorkspaceContext,
+  input: { viewLinkId: string },
+) => {
+  const link = await requireLink(workspace.workspaceId, input.viewLinkId);
 
   if (link.status === "revoked") {
     return { activityIds: [], link };
@@ -322,16 +323,16 @@ export const revokeViewLink = async (workspace: WorkspaceContext, input: { link:
 
   const activityIds = await db.transaction(async (tx) => {
     const closed = await tx
-      .update(viewLink)
+      .update(viewLinks)
       .set({ revokedAt: sql`now()` })
       .where(
         and(
-          eq(viewLink.organizationId, workspace.organizationId),
-          eq(viewLink.id, link.id),
-          isNull(viewLink.revokedAt),
+          eq(viewLinks.workspaceId, workspace.workspaceId),
+          eq(viewLinks.id, link.id),
+          isNull(viewLinks.revokedAt),
         ),
       )
-      .returning({ id: viewLink.id });
+      .returning({ id: viewLinks.id });
 
     return closed.length === 0
       ? []
@@ -343,7 +344,7 @@ export const revokeViewLink = async (workspace: WorkspaceContext, input: { link:
         });
   });
 
-  return { activityIds, link: await requireLink(workspace.organizationId, link.id) };
+  return { activityIds, link: await requireLink(workspace.workspaceId, link.id) };
 };
 
 /** Opens the link again, as it was: refused once it was deleted with its view. */
@@ -355,16 +356,16 @@ export const undoViewUnpublish = async (
   body: Extract<ConfigActivityBody, { kind: "view_unpublished" }>,
 ) => {
   const reopened = await tx
-    .update(viewLink)
+    .update(viewLinks)
     .set({ revokedAt: null })
     .where(
       and(
-        eq(viewLink.organizationId, workspace.organizationId),
-        eq(viewLink.id, body.linkId),
-        sql`${viewLink.revokedAt} is not null`,
+        eq(viewLinks.workspaceId, workspace.workspaceId),
+        eq(viewLinks.id, body.linkId),
+        sql`${viewLinks.revokedAt} is not null`,
       ),
     )
-    .returning({ id: viewLink.id });
+    .returning({ id: viewLinks.id });
 
   if (reopened.length === 0) {
     throw conflict("That link is gone, or open already.");
@@ -387,23 +388,23 @@ const liveLinkOf = async (token: string) => {
   }
 
   const [found] = await db
-    .select({ link: viewLink, objectId: view.objectId })
-    .from(viewLink)
+    .select({ link: viewLinks, objectId: views.objectId })
+    .from(viewLinks)
     .innerJoin(
-      view,
-      and(eq(view.organizationId, viewLink.organizationId), eq(view.id, viewLink.viewId)),
+      views,
+      and(eq(views.workspaceId, viewLinks.workspaceId), eq(views.id, viewLinks.viewId)),
     )
-    .where(eq(viewLink.id, id));
+    .where(eq(viewLinks.id, id));
 
-  if (!found || found.link.createdBy === null) {
+  if (!found || found.link.createdByUserId === null) {
     return null;
   }
 
-  const publishers = await publishersOf(found.link.organizationId, [found.link.createdBy]);
-  const publisher = publishers.get(found.link.createdBy);
+  const publishers = await publishersOf(found.link.workspaceId, [found.link.createdByUserId]);
+  const publisher = publishers.get(found.link.createdByUserId);
 
   return standingOf(found.link, publisher, new Date()).kind === "live" && publisher
-    ? { ...found, publisher, publisherId: found.link.createdBy }
+    ? { ...found, publisher, publisherId: found.link.createdByUserId }
     : null;
 };
 
@@ -419,14 +420,14 @@ export const unlockViewLink = async (input: { password: string; token: string })
   return (await verifyPassword({ hash, password: input.password })) ? proofOf(live.link) : null;
 };
 
-const shownColumns = (config: ViewConfig, attributes: readonly AttributeRow[]) => {
-  const visible = attributes.filter((row) => isVisibleAttribute(row) && hasLiveColumn(row));
+const shownColumns = (config: ViewConfig, attributes: readonly FieldRow[]) => {
+  const visible = attributes.filter((row) => isVisibleField(row) && hasLiveColumn(row));
   const byId = new Map(visible.map((row) => [row.id, row]));
-  const listed = new Set(config.columns.map((column) => column.attributeId));
+  const listed = new Set(config.columns.map((column) => column.field));
 
   return [
     ...config.columns.flatMap((column) => {
-      const row = byId.get(column.attributeId);
+      const row = byId.get(column.field);
 
       return row && !column.hidden ? [row] : [];
     }),
@@ -458,17 +459,17 @@ export type SharedView =
 
 const rowsUpTo = async (
   workspace: WorkspaceContext,
-  query: { attributeIds: string[]; config: ViewConfig; filtered: boolean; object: string },
+  query: { fieldIds: string[]; config: ViewConfig; filtered: boolean; object: string },
   cap: number,
 ) => {
-  const pages: { referenceLabels: ReferenceLabels; rows: RecordRow[] }[] = [];
+  const pages: { records: CrmRecord[]; referenceLabels: ReferenceLabels }[] = [];
   let cursor: string | undefined;
   let count = 0;
   let more = true;
 
   while (more && count < cap) {
     const page = await listRecords(workspace, {
-      attributeIds: query.attributeIds,
+      fields: query.fieldIds,
       cursor,
       filter: query.filtered ? query.config.filter : undefined,
       limit: Math.min(PAGE, cap - count),
@@ -477,7 +478,7 @@ const rowsUpTo = async (
     });
 
     pages.push(page);
-    count += page.rows.length;
+    count += page.records.length;
     cursor = page.nextCursor ?? undefined;
     more = page.nextCursor !== null;
   }
@@ -513,9 +514,9 @@ export const readViewLink = async (visit: {
   }
 
   const [object] = await db
-    .select({ id: crmObject.id })
-    .from(crmObject)
-    .where(and(eq(crmObject.organizationId, link.organizationId), eq(crmObject.id, live.objectId)));
+    .select({ id: objects.id })
+    .from(objects)
+    .where(and(eq(objects.workspaceId, link.workspaceId), eq(objects.id, live.objectId)));
 
   if (!object) {
     return { kind: "gone" } satisfies SharedView;
@@ -523,18 +524,16 @@ export const readViewLink = async (visit: {
 
   const attributes = await db
     .select()
-    .from(attribute)
-    .where(
-      and(eq(attribute.organizationId, link.organizationId), eq(attribute.objectId, object.id)),
-    );
+    .from(fields)
+    .where(and(eq(fields.workspaceId, link.workspaceId), eq(fields.objectId, object.id)));
 
-  const config = await everyonesViewConfig(link.organizationId, link.viewId, attributes);
+  const config = await everyonesViewConfig(link.workspaceId, link.viewId, attributes);
   const columns = shownColumns(config, attributes);
 
   const reader = {
     ...sessionWorkspace(
       { id: live.publisherId, name: live.publisher.name },
-      link.organizationId,
+      link.workspaceId,
       live.publisher.role === "owner" ? "owner" : "admin",
     ),
     scope: "read",
@@ -543,7 +542,7 @@ export const readViewLink = async (visit: {
   const { pages, truncated } = await rowsUpTo(
     reader,
     {
-      attributeIds: columns.map((row) => row.id),
+      fieldIds: columns.map((row) => row.id),
       config,
       filtered: link.applyFilters,
       object: object.id,
@@ -562,7 +561,7 @@ export const readViewLink = async (visit: {
     kind: "open",
     name: link.name,
     referenceLabels: mergeReferenceLabels(pages),
-    rows: pages.flatMap((page) => page.rows.map((row) => row.values)),
+    rows: pages.flatMap((page) => page.records.map((record) => record.values)),
     truncated,
   } satisfies SharedView;
 };

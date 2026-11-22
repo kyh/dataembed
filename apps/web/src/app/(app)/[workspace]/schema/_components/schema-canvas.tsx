@@ -1,23 +1,23 @@
 "use client";
 
-import "@xyflow/react/dist/style.css";
-
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { KeyRoundIcon, LinkIcon } from "lucide-react";
-import { useTheme } from "next-themes";
-import { Background, Controls, Handle, MarkerType, Position, ReactFlow } from "@xyflow/react";
-import type { Edge, Node, NodeProps, NodeTypes } from "@xyflow/react";
-import { Icon } from "@repo/ui/components/icon";
-import { cn } from "cn";
-
 import type { ObjectDiagram } from "@repo/contract/object/structure-schema";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
+import { Icon } from "@repo/ui/components/icon";
+import { Background, Controls, Handle, MarkerType, Position, ReactFlow } from "@xyflow/react";
+import type { Edge, Node, NodeProps, NodeTypes } from "@xyflow/react";
+import { cn } from "cn";
+import { KeyRoundIcon, LinkIcon } from "lucide-react";
+import { useTheme } from "next-themes";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { Flag } from "@/components/settings/flag";
 
 import type { DiagramTable } from "./schema-graph";
 import { diagramOf, HEADER_HEIGHT, layOut, ROW_HEIGHT, TABLE_WIDTH } from "./schema-graph";
+
+import "@xyflow/react/dist/style.css";
 
 type TableNode = Node<{ href: string; table: DiagramTable }, "table">;
 

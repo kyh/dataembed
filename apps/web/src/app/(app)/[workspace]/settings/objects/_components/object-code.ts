@@ -1,10 +1,10 @@
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
+import type { Field } from "@repo/contract/field/field-schema";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 
 type CodeObject = Pick<
   CrmObject,
-  "id" | "labelSingular" | "primaryKey" | "sourceSchema" | "sourceTable"
+  "id" | "keyColumns" | "labelSingular" | "sourceSchema" | "sourceTable"
 >;
 
 type TableRef = Pick<CrmObject, "id" | "sourceSchema" | "sourceTable">;
@@ -12,7 +12,7 @@ type TableRef = Pick<CrmObject, "id" | "sourceSchema" | "sourceTable">;
 interface CodeColumn {
   hasDefault: boolean;
   isArray: boolean;
-  isNullable: boolean;
+  nullable: boolean;
   name: string;
   options: string[] | null;
   reference: { columns: string[]; schema: string; table: string } | null;
@@ -32,26 +32,26 @@ const OPTION_TYPES = new Set(["select", "multi_select"]);
 /** The live columns of an object, with each reference's target table found among `tables`. */
 export const codeTableOf = (
   object: CodeObject,
-  attributes: readonly Attribute[],
+  fields: readonly Field[],
   tables: readonly TableRef[],
 ) => {
   const targets = new Map(tables.map((table) => [table.id, table]));
 
   return {
-    columns: attributes
+    columns: fields
       .filter(hasLiveColumn)
       .toSorted((a, b) => a.position - b.position)
-      .map((attribute) => {
-        const { reference } = attribute.config;
+      .map((field) => {
+        const { reference } = field.config;
         const target = reference ? targets.get(reference.targetObjectId) : undefined;
 
         return {
-          hasDefault: attribute.hasDefault,
-          isArray: attribute.isArray,
-          isNullable: attribute.isNullable,
-          name: attribute.columnName,
-          options: OPTION_TYPES.has(attribute.type)
-            ? (attribute.config.options ?? []).map((option) => option.value)
+          hasDefault: field.hasDefault,
+          isArray: field.isArray,
+          nullable: field.nullable,
+          name: field.sourceColumn,
+          options: OPTION_TYPES.has(field.type)
+            ? (field.config.options ?? []).map((option) => option.value)
             : null,
           reference:
             reference && target
@@ -61,10 +61,10 @@ export const codeTableOf = (
                   table: target.sourceTable,
                 }
               : null,
-          sourceType: attribute.sourceType,
+          sourceType: field.sourceType,
         } satisfies CodeColumn;
       }),
-    primaryKey: object.primaryKey ?? [],
+    primaryKey: object.keyColumns ?? [],
     schema: object.sourceSchema,
     singular: object.labelSingular,
     table: object.sourceTable,
@@ -213,7 +213,7 @@ const tsTypeOf = (column: CodeColumn) => {
   const single = options !== null && options.length > 1 ? `(${element})` : element;
   const value = column.isArray ? `${single}[]` : element;
 
-  return column.isNullable && value !== "unknown" ? `${value} | null` : value;
+  return column.nullable && value !== "unknown" ? `${value} | null` : value;
 };
 
 /** The row as a SQL client reads it, keyed by column. */
@@ -233,7 +233,7 @@ const zodTypeOf = (column: CodeColumn) => {
 
   const value = column.isArray ? `z.array(${element})` : element;
 
-  return column.isNullable ? `${value}.nullable()` : value;
+  return column.nullable ? `${value}.nullable()` : value;
 };
 
 export const zodCode = (table: CodeTable) => {
@@ -347,7 +347,7 @@ export const drizzleCode = (table: CodeTable) => {
 
     if (column.name === single) {
       chain.push("primaryKey()");
-    } else if (!column.isNullable) {
+    } else if (!column.nullable) {
       chain.push("notNull()");
     }
 
@@ -426,7 +426,7 @@ export const ddlCode = (table: CodeTable) => {
   const lines = [
     ...table.columns.map(
       (column) =>
-        `${quoteIdent(column.name)} ${sqlTypeOf(column.sourceType)}${column.isArray ? "[]" : ""}${column.isNullable ? "" : " NOT NULL"}`,
+        `${quoteIdent(column.name)} ${sqlTypeOf(column.sourceType)}${column.isArray ? "[]" : ""}${column.nullable ? "" : " NOT NULL"}`,
     ),
     ...(table.primaryKey.length > 0 ? [`PRIMARY KEY (${columnList(table.primaryKey)})`] : []),
     ...table.columns.flatMap((column) =>
@@ -507,7 +507,7 @@ const modifierOf = (column: CodeColumn) => {
     return "[]";
   }
 
-  return column.isNullable ? "?" : "";
+  return column.nullable ? "?" : "";
 };
 
 const mapped = (name: string, source: string) =>

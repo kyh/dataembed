@@ -1,17 +1,13 @@
 "use client";
 
-import type { FilterCondition, RelativeDateUnit } from "@repo/contract/crm/filter-schema";
+import type { FilterCondition, RelativeDateUnit } from "@repo/contract/filter/filter-schema";
 import {
   formatRelativeDate,
   isListOperator,
   isValuelessOperator,
   parseRelativeDate,
   RELATIVE_DATE_UNITS,
-} from "@repo/contract/crm/filter-schema";
-import { CalendarIcon } from "lucide-react";
-import * as React from "react";
-import type { DateRange } from "react-day-picker";
-
+} from "@repo/contract/filter/filter-schema";
 import { Button } from "@repo/ui/components/button";
 import { Calendar } from "@repo/ui/components/calendar";
 import {
@@ -32,6 +28,9 @@ import { Input } from "@repo/ui/components/input";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { cn } from "cn";
+import { CalendarIcon } from "lucide-react";
+import * as React from "react";
+import type { DateRange } from "react-day-picker";
 
 import {
   formatDateForDisplay,

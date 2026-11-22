@@ -1,6 +1,6 @@
+import type { BridgeStatus, SourceBridge } from "@repo/contract/bridge/bridge-schema";
 import { cn } from "cn";
 
-import type { BridgeStatus, SourceBridge } from "@repo/contract/bridge/bridge-schema";
 import { TimeAgo } from "@/components/app/time-ago";
 
 const STATES: Record<BridgeStatus["state"], { dot: string; label: string }> = {

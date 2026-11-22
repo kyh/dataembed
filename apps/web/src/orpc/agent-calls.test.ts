@@ -29,25 +29,25 @@ describe("applyAgentCalls", () => {
 
     const summary = await showRead(
       queryClient,
-      orpc.workspace.get.queryKey({ input: { workspace } }),
+      orpc.workspaces.get.queryKey({ input: { workspace } }),
     );
 
-    const schema = await showRead(
+    const detail = await showRead(
       queryClient,
       orpc.objects.get.queryKey({ input: { object: "companies", workspace } }),
     );
 
     await applyAgentCalls(queryClient, ran(["records", "list"]), stay);
-    assert.deepEqual([list.fetches(), summary.fetches(), schema.fetches()], [0, 0, 0]);
+    assert.deepEqual([list.fetches(), summary.fetches(), detail.fetches()], [0, 0, 0]);
 
     await applyAgentCalls(queryClient, ran(["records", "update"]), stay);
-    assert.deepEqual([list.fetches(), summary.fetches(), schema.fetches()], [1, 0, 0]);
+    assert.deepEqual([list.fetches(), summary.fetches(), detail.fetches()], [1, 0, 0]);
 
-    await applyAgentCalls(queryClient, ran(["attributes", "update"]), stay);
-    assert.deepEqual([list.fetches(), summary.fetches(), schema.fetches()], [2, 0, 1]);
+    await applyAgentCalls(queryClient, ran(["fields", "update"]), stay);
+    assert.deepEqual([list.fetches(), summary.fetches(), detail.fetches()], [2, 0, 1]);
 
     await applyAgentCalls(queryClient, ran(["records", "update"], ["records", "create"]), stay);
-    assert.deepEqual([list.fetches(), summary.fetches(), schema.fetches()], [3, 0, 1]);
+    assert.deepEqual([list.fetches(), summary.fetches(), detail.fetches()], [3, 0, 1]);
   });
 
   test("a call that left the workspace leaves it, and refreshes nothing", async () => {
@@ -59,7 +59,7 @@ describe("applyAgentCalls", () => {
     );
 
     let left = 0;
-    await applyAgentCalls(queryClient, ran(["records", "update"], ["workspace", "leave"]), () => {
+    await applyAgentCalls(queryClient, ran(["records", "update"], ["workspaces", "leave"]), () => {
       left += 1;
     });
     assert.deepEqual([left, list.fetches()], [1, 0]);
@@ -70,14 +70,14 @@ describe("applyAgentCalls", () => {
 
     const summary = await showRead(
       queryClient,
-      orpc.workspace.get.queryKey({ input: { workspace } }),
+      orpc.workspaces.get.queryKey({ input: { workspace } }),
     );
 
     await applyAgentCalls(
       queryClient,
       [
-        { failed: true, path: ["workspace", "delete"] },
-        { failed: true, path: ["workspace", "leave"] },
+        { failed: true, path: ["workspaces", "delete"] },
+        { failed: true, path: ["workspaces", "leave"] },
       ],
       stay,
     );

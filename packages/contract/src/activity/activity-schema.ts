@@ -1,15 +1,16 @@
 import { z } from "zod";
 
-import { storedAttributeConfigSchema } from "../crm/attribute-schema";
-import { objectRefSchema, recordIdSchema } from "../crm/ref-schema";
-import { actorSchema, jsonValueSchema, provenanceSchema } from "../crm/value-schema";
-import { audienceSchema, layerFieldsSchema, layerTargetSchema } from "../layer/layer-schema";
+import { storedFieldConfigSchema } from "../field/field-schema";
+import { audienceSchema, layerEntriesSchema, layerTargetSchema } from "../layer/layer-schema";
+import { objectRefSchema } from "../object/object-ref";
+import { recordIdSchema } from "../record/record-ref";
+import { actorSchema, jsonValueSchema, provenanceSchema } from "../value/value-schema";
 
 export const RECORD_ACTIVITY_KINDS = [
   "record_created",
   "record_updated",
   "record_deleted",
-  "comment",
+  "note_added",
 ] as const;
 
 const recordActivityKindSchema = z.enum(RECORD_ACTIVITY_KINDS);
@@ -29,7 +30,7 @@ export const ACTIVITY_KINDS = [
   "records_seeded",
   "records_unseeded",
   "plugin_deleted",
-  "attribute_updated",
+  "field_updated",
   "object_updated",
   "sql_executed",
 ] as const;
@@ -38,11 +39,11 @@ const activityKindSchema = z.enum(ACTIVITY_KINDS);
 
 export type ActivityKind = z.infer<typeof activityKindSchema>;
 
-const createdValueSchema = z.object({ after: jsonValueSchema, attributeId: z.string() });
+const createdValueSchema = z.object({ after: jsonValueSchema, fieldId: z.string() });
 
 const recordChangeSchema = z.object({
   after: jsonValueSchema,
-  attributeId: z.string(),
+  fieldId: z.string(),
   before: jsonValueSchema,
   provenance: provenanceSchema.optional(),
 });
@@ -64,7 +65,7 @@ const clearable = <
     z.object({ ...cleared, cleared: z.literal(true) }),
   ]);
 
-const clearedChangeSchema = z.object({ attributeId: z.string() });
+const clearedChangeSchema = z.object({ fieldId: z.string() });
 
 const recordActivityBodySchema = z.discriminatedUnion("kind", [
   clearable(
@@ -76,40 +77,40 @@ const recordActivityBodySchema = z.discriminatedUnion("kind", [
     { changes: z.array(clearedChangeSchema), kind: z.literal("record_updated") },
   ),
   z.object({ kind: z.literal("record_deleted") }),
-  z.object({ kind: z.literal("comment"), message: z.string() }),
+  z.object({ kind: z.literal("note_added"), message: z.string() }),
 ]);
 
-const viewFieldsSchema = z.object({
+const viewSnapshotSchema = z.object({
   name: z.string().optional(),
   position: z.number().int().optional(),
 });
 
-export type ViewFields = z.infer<typeof viewFieldsSchema>;
+export type ViewSnapshot = z.infer<typeof viewSnapshotSchema>;
 
-const attributeFieldsSchema = z.object({
-  config: storedAttributeConfigSchema.optional(),
+const fieldSnapshotSchema = z.object({
+  config: storedFieldConfigSchema.optional(),
   description: z.string().nullable().optional(),
-  isHidden: z.boolean().optional(),
+  hidden: z.boolean().optional(),
   label: z.string().optional(),
   position: z.number().int().optional(),
 });
 
-export type AttributeFields = z.infer<typeof attributeFieldsSchema>;
+export type FieldSnapshot = z.infer<typeof fieldSnapshotSchema>;
 
-const objectFieldsSchema = z.object({
+const objectSnapshotSchema = z.object({
   description: z.string().nullable().optional(),
+  hidden: z.boolean().optional(),
   icon: z.string().optional(),
-  isHidden: z.boolean().optional(),
-  labelAttributeId: z.uuid().nullable().optional(),
+  labelFieldId: z.uuid().nullable().optional(),
   labelPlural: z.string().optional(),
   labelSingular: z.string().optional(),
   position: z.number().int().optional(),
 });
 
-export type ObjectFields = z.infer<typeof objectFieldsSchema>;
+export type ObjectSnapshot = z.infer<typeof objectSnapshotSchema>;
 
 const deletedViewSchema = z.object({
-  createdBy: z.string().nullable(),
+  createdByUserId: z.string().nullable(),
   id: z.uuid(),
   name: z.string(),
   position: z.number().int(),
@@ -124,9 +125,9 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
   ...recordActivityBodySchema.options,
   clearable(
     {
-      after: layerFieldsSchema,
+      after: layerEntriesSchema,
       audience: audienceSchema,
-      before: layerFieldsSchema,
+      before: layerEntriesSchema,
       kind: z.literal("layer_updated"),
       target: layerTargetSchema,
     },
@@ -134,15 +135,15 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
   ),
   z.object({ kind: z.literal("view_created"), name: z.string(), viewId: z.uuid() }),
   z.object({
-    after: viewFieldsSchema,
-    before: viewFieldsSchema,
+    after: viewSnapshotSchema,
+    before: viewSnapshotSchema,
     kind: z.literal("view_updated"),
     viewId: z.uuid(),
   }),
   clearable(
     {
       kind: z.literal("view_deleted"),
-      layers: z.array(z.object({ fields: layerFieldsSchema, userId: z.string().nullable() })),
+      layers: z.array(z.object({ entries: layerEntriesSchema, userId: z.string().nullable() })),
       view: deletedViewSchema,
     },
     { kind: z.literal("view_deleted"), view: deletedViewSchema },
@@ -183,15 +184,15 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     pluginId: z.string(),
   }),
   z.object({
-    after: attributeFieldsSchema,
-    attributeId: z.uuid(),
-    before: attributeFieldsSchema,
-    kind: z.literal("attribute_updated"),
+    after: fieldSnapshotSchema,
+    fieldId: z.uuid(),
+    before: fieldSnapshotSchema,
+    kind: z.literal("field_updated"),
     name: z.string(),
   }),
   z.object({
-    after: objectFieldsSchema,
-    before: objectFieldsSchema,
+    after: objectSnapshotSchema,
+    before: objectSnapshotSchema,
     kind: z.literal("object_updated"),
     name: z.string(),
   }),
@@ -216,7 +217,7 @@ const CLEARED_KINDS: Record<ClearedKind, true> = {
   view_deleted: true,
 };
 
-/** The index `activity_uncleared_idx` is built from these, in this order. */
+/** The index `activity_uncleared_index` is built from these, in this order. */
 export const CLEARED_ACTIVITY_KINDS: readonly string[] = Object.keys(CLEARED_KINDS);
 
 /** Only the prune clears: a `cleared` key logged, even false, would keep the entry's values forever. */
@@ -238,7 +239,7 @@ export type ConfigActivityBody = Extract<
   LoggedActivityBody,
   {
     kind:
-      | "attribute_updated"
+      | "field_updated"
       | "layer_updated"
       | "object_updated"
       | "view_created"
@@ -280,7 +281,7 @@ export const activityEntrySchema = z.intersection(
     objectId: z.string().nullable(),
     objectLabel: z.string().nullable(),
     recordId: z.string().nullable(),
-    revertsId: z.string().nullable(),
+    revertsActivityId: z.string().nullable(),
     undo: undoStateSchema,
     viewName: z.string().nullable(),
   }),
@@ -340,7 +341,7 @@ export const undoActivityInput = z.object({
 
 export const activityIdsSchema = z.array(z.string());
 
-export const commentInput = z.object({
+export const addNoteInput = z.object({
   message: z.string().trim().min(1).max(10_000),
   object: objectRefSchema,
   recordId: recordIdSchema,

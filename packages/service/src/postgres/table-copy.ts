@@ -6,8 +6,8 @@ import { toDataSourceError } from "./driver-error";
 import { validationError } from "./errors";
 import { jsonArray, parseRows } from "./introspect";
 import type { DataSourceSql } from "./pool-cache";
-import type { TransactionScope } from "./transaction";
 import { arrayLiteral, qualifiedName, quoteIdent, quoteLiteral } from "./sql";
+import type { Transaction } from "./transaction";
 
 export interface CopyTable {
   schema: string;
@@ -162,7 +162,7 @@ const grouped = <T extends CopyTable>(rows: readonly T[]) => {
   return groups;
 };
 
-type ReadScope = Pick<TransactionScope, "query">;
+type ReadScope = Pick<Transaction, "query">;
 
 const textRowSchema = z.record(z.string(), z.string().nullable());
 
@@ -174,10 +174,10 @@ export const sideScope = (sql: DataSourceSql) =>
   }) satisfies ReadScope;
 
 /** Read in the caller's transaction, so a copy's definitions and rows can be one snapshot. */
-export const readTableDefinitions = async (scope: ReadScope, tables: readonly CopyTable[]) => {
+export const readTableDefinitions = async (tx: ReadScope, tables: readonly CopyTable[]) => {
   const params = tableParams(tables);
 
-  const rows = await scope.query({
+  const rows = await tx.query({
     params,
     text: `SELECT ${jsonArray(COLUMNS_SQL)} AS columns, ${jsonArray(CONSTRAINTS_SQL)} AS constraints, ${jsonArray(INDEXES_SQL)} AS indexes`,
   });
@@ -207,12 +207,8 @@ export const readTableDefinitions = async (scope: ReadScope, tables: readonly Co
 };
 
 /** The copied set's tables the target has now, in its schema. */
-export const existingTables = async (
-  scope: ReadScope,
-  schema: string,
-  names: readonly string[],
-) => {
-  const rows = await scope.query({
+export const existingTables = async (tx: ReadScope, schema: string, names: readonly string[]) => {
+  const rows = await tx.query({
     params: [schema, arrayLiteral(names)],
     text: "SELECT c.relname::text AS name FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = ANY($2::text[]) AND c.relkind IN ('r', 'p', 'v', 'm', 'f')",
   });
@@ -220,8 +216,8 @@ export const existingTables = async (
   return new Set(rows.map((one) => String(one.name)));
 };
 
-export const existingTypes = async (scope: ReadScope, schema: string, names: readonly string[]) => {
-  const rows = await scope.query({
+export const existingTypes = async (tx: ReadScope, schema: string, names: readonly string[]) => {
+  const rows = await tx.query({
     params: [schema, arrayLiteral(names)],
     text: "SELECT t.typname::text AS name FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace WHERE n.nspname = $1 AND t.typname = ANY($2::text[])",
   });

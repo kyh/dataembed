@@ -10,26 +10,20 @@ import {
   ACTIVITY_VALUES_KEPT_DAYS,
   activityBodySchema,
 } from "@repo/contract/activity/activity-schema";
-import type { LayerFields } from "@repo/contract/layer/layer-schema";
-import { sameJson } from "@repo/contract/crm/value-text";
+import type { LayerEntries } from "@repo/contract/layer/layer-schema";
 import {
   manifestSummaryOf,
   WORKSPACE_PLUGIN_LAYER_PATH,
 } from "@repo/contract/plugin/workspace-plugin-schema";
+import { sameJson } from "@repo/contract/value/value-text";
 import { and, desc, eq, inArray, lt, lte, not, notExists, or, sql } from "@repo/db";
 import type { SQL } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, crmObject, layer, unclearedActivity, view } from "@repo/db/drizzle-schema";
+import type { DbExecutor } from "@repo/db/drizzle-client";
+import { activity, layers, objects, unclearedActivity, views } from "@repo/db/drizzle-schema";
 import { getColumns } from "drizzle-orm";
 
-import { undoWorkspacePluginChange } from "../plugin/workspace-plugins";
-
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { adminRefusal, hasScope, scopeRefusal } from "../workspace/procedure-access";
-import type { ActivityRow } from "./activity-log";
-import { undoAttributeChange } from "../object/attributes";
-import type { DbExecutor } from "../crm/db-executor";
-import type { Refusal } from "../crm/errors";
+import type { Refusal } from "../errors";
 import {
   badRequest,
   conflict,
@@ -37,14 +31,19 @@ import {
   notFound,
   refusalError,
   warnUnreadableOnce,
-} from "../crm/errors";
+} from "../errors";
+import { undoFieldChange } from "../field/fields";
 import { undoLayerChange } from "../layer/layers";
-import { requireObjectRow } from "../crm/metadata";
+import { requireObjectRow } from "../object/metadata";
 import { undoObjectChange } from "../object/objects";
-import { commentOnRecord, revertRecordUpdates } from "../record/records";
+import { undoWorkspacePluginChange } from "../plugin/workspace-plugins";
 import { undoSeed } from "../record/record-seed";
-import { undoViewDelete, undoViewUpdate } from "../view/views";
+import { addRecordNote, revertRecordUpdates } from "../record/records";
 import { undoViewUnpublish } from "../view-link/view-links";
+import { undoViewDelete, undoViewUpdate } from "../view/views";
+import { adminRefusal, hasScope, scopeRefusal } from "../workspace/procedure-access";
+import type { WorkspaceContext } from "../workspace/workspace-context";
+import type { ActivityRow } from "./activity-log";
 
 interface ListedRow {
   objectLabel: string | null;
@@ -109,16 +108,13 @@ end`;
 const selectListed = (read: "list" | "whole") =>
   db
     .select({
-      objectLabel: crmObject.labelSingular,
+      objectLabel: objects.labelSingular,
       row: { ...getColumns(activity), payload: read === "list" ? listedPayload : activity.payload },
     })
     .from(activity)
     .leftJoin(
-      crmObject,
-      and(
-        eq(crmObject.organizationId, activity.organizationId),
-        eq(crmObject.id, activity.objectId),
-      ),
+      objects,
+      and(eq(objects.workspaceId, activity.workspaceId), eq(objects.id, activity.objectId)),
     );
 
 const revertsOf = async (workspace: WorkspaceContext, ids: readonly string[]) => {
@@ -130,24 +126,24 @@ const revertsOf = async (workspace: WorkspaceContext, ids: readonly string[]) =>
             actor: activity.actor,
             createdAt: activity.createdAt,
             id: activity.id,
-            revertsId: activity.revertsId,
+            revertsActivityId: activity.revertsActivityId,
           })
           .from(activity)
           .where(
             and(
-              eq(activity.organizationId, workspace.organizationId),
-              inArray(activity.revertsId, [...ids]),
+              eq(activity.workspaceId, workspace.workspaceId),
+              inArray(activity.revertsActivityId, [...ids]),
               visibleTo(workspace),
             ),
           );
 
   return new Map(
     rows.flatMap((row) =>
-      row.revertsId === null
+      row.revertsActivityId === null
         ? []
         : [
             [
-              row.revertsId,
+              row.revertsActivityId,
               { actorName: row.actor.name, createdAt: row.createdAt.toISOString(), id: row.id },
             ],
           ],
@@ -178,14 +174,14 @@ const viewIdOf = (body: ActivityBody) => {
   }
 };
 
-const viewNamesOf = async (organizationId: string, ids: readonly string[]) => {
+const viewNamesOf = async (workspaceId: string, ids: readonly string[]) => {
   const rows =
     ids.length === 0
       ? []
       : await db
-          .select({ id: view.id, name: view.name })
-          .from(view)
-          .where(and(eq(view.organizationId, organizationId), inArray(view.id, [...new Set(ids)])));
+          .select({ id: views.id, name: views.name })
+          .from(views)
+          .where(and(eq(views.workspaceId, workspaceId), inArray(views.id, [...new Set(ids)])));
 
   return new Map(rows.map((row) => [row.id, row.name]));
 };
@@ -195,7 +191,7 @@ const changesPlugin = (body: ActivityBody) =>
 
 const pluginDeletedSince = async (
   executor: DbExecutor,
-  organizationId: string,
+  workspaceId: string,
   ids: readonly string[],
 ) => {
   if (ids.length === 0) {
@@ -203,15 +199,15 @@ const pluginDeletedSince = async (
   }
 
   const changedLayer = executor
-    .select({ id: layer.id })
-    .from(layer)
+    .select({ id: layers.id })
+    .from(layers)
     .where(
       and(
-        eq(layer.organizationId, activity.organizationId),
-        eq(layer.target, "plugin"),
-        sql`${layer.pluginId} = ${activity.payload}->'target'->>'pluginId'`,
-        sql`${layer.userId} is not distinct from (case when ${activity.payload}->>'audience' = 'me' then ${activity.userId} end)`,
-        lte(layer.createdAt, activity.createdAt),
+        eq(layers.workspaceId, activity.workspaceId),
+        eq(layers.targetKind, "plugin"),
+        sql`${layers.pluginId} = ${activity.payload}->'target'->>'pluginId'`,
+        sql`${layers.userId} is not distinct from (case when ${activity.payload}->>'audience' = 'me' then ${activity.userId} end)`,
+        lte(layers.createdAt, activity.createdAt),
       ),
     );
 
@@ -220,7 +216,7 @@ const pluginDeletedSince = async (
     .from(activity)
     .where(
       and(
-        eq(activity.organizationId, organizationId),
+        eq(activity.workspaceId, workspaceId),
         inArray(activity.id, [...ids]),
         eq(activity.kind, "layer_updated"),
         sql`${activity.payload}->'target'->>'kind' = 'plugin'`,
@@ -231,10 +227,10 @@ const pluginDeletedSince = async (
   return new Set(rows.map((row) => row.id)) satisfies ReadonlySet<string>;
 };
 
-const pluginDeletedAmong = (organizationId: string, rows: readonly ParsedRow[]) =>
+const pluginDeletedAmong = (workspaceId: string, rows: readonly ParsedRow[]) =>
   pluginDeletedSince(
     db,
-    organizationId,
+    workspaceId,
     rows.flatMap(({ body, row }) => (changesPlugin(body) ? [row.id] : [])),
   );
 
@@ -264,7 +260,7 @@ type UndoableBody = Kept<
     ActivityBody,
     {
       kind:
-        | "attribute_updated"
+        | "field_updated"
         | "layer_updated"
         | "object_updated"
         | "record_updated"
@@ -286,12 +282,12 @@ const realChanges = (changes: readonly RecordChange[]) =>
 const undoable = (body: UndoableBody) => ({ body, state: "undoable" }) satisfies Verdict;
 
 const FINAL_REASONS = {
-  comment: "A note isn't a change to undo.",
   plugin_deleted: "A deleted plugin can't be brought back.",
   record_created: "A created record isn't undone: delete it instead.",
   record_deleted: "A deleted record can't be brought back.",
   records_imported:
     "An import isn't undone as a whole: undo the edits it returned, delete the records it added.",
+  note_added: "A note isn't a change to undo.",
   records_unseeded: "Seed again to bring test records back.",
   schema_changed: "A schema change can't be undone.",
   view_created: "A created view isn't undone: delete it instead.",
@@ -323,7 +319,7 @@ const byKind = (body: ActivityBody) => {
       return body.cleared === true ? CLEARED : undoable(body);
     }
 
-    case "attribute_updated":
+    case "field_updated":
     case "object_updated":
     case "view_unpublished":
     case "view_updated": {
@@ -349,7 +345,7 @@ const byKind = (body: ActivityBody) => {
 const undoableByMaker = (body: ActivityBody) =>
   body.kind === "record_updated" ||
   body.kind === "records_seeded" ||
-  body.kind === "attribute_updated" ||
+  body.kind === "field_updated" ||
   body.kind === "object_updated";
 
 const personalLayer = (body: ActivityBody) =>
@@ -413,7 +409,7 @@ const verdictsOf = async (workspace: WorkspaceContext, rows: readonly ParsedRow[
       workspace,
       rows.map(({ row }) => row.id),
     ),
-    pluginDeletedAmong(workspace.organizationId, rows),
+    pluginDeletedAmong(workspace.workspaceId, rows),
   ]);
 
   return rows.map((entry) => ({
@@ -447,9 +443,9 @@ const cantUndo = (
     : refusalError({ code: ERROR_CODES[verdict.code], reason: `${prefix}: ${verdict.reason}` });
 };
 
-const summarizedManifests = (fields: LayerFields) =>
+const summarizedManifests = (entries: LayerEntries) =>
   Object.fromEntries(
-    Object.entries(fields).map(([path, { base, value }]) => [
+    Object.entries(entries).map(([path, { base, value }]) => [
       path,
       base === undefined
         ? { value: manifestSummaryOf(value) }
@@ -490,7 +486,7 @@ const toEntries = async (workspace: WorkspaceContext, rows: readonly ParsedRow[]
   const [judged, viewNames] = await Promise.all([
     verdictsOf(workspace, rows),
     viewNamesOf(
-      workspace.organizationId,
+      workspace.workspaceId,
       rows.flatMap(({ body }) => viewIdOf(body) ?? []),
     ),
   ]);
@@ -507,7 +503,7 @@ const toEntries = async (workspace: WorkspaceContext, rows: readonly ParsedRow[]
       objectId: row.objectId,
       objectLabel,
       recordId: row.recordId,
-      revertsId: row.revertsId,
+      revertsActivityId: row.revertsActivityId,
       undo: undoStateOf(verdict),
       viewName: viewId === null ? null : (viewNames.get(viewId) ?? null),
     };
@@ -522,10 +518,10 @@ export const listActivity = async (workspace: WorkspaceContext, input: ListActiv
   const object =
     input.object === undefined
       ? null
-      : await requireObjectRow(db, workspace.organizationId, input.object);
+      : await requireObjectRow(db, workspace.workspaceId, input.object);
 
   const conditions: (SQL | undefined)[] = [
-    eq(activity.organizationId, workspace.organizationId),
+    eq(activity.workspaceId, workspace.workspaceId),
     visibleTo(workspace),
     object === null ? undefined : eq(activity.objectId, object.id),
     input.recordId === undefined ? undefined : eq(activity.recordId, input.recordId),
@@ -537,9 +533,7 @@ export const listActivity = async (workspace: WorkspaceContext, input: ListActiv
     const at = db
       .select({ createdAt: activity.createdAt, id: activity.id })
       .from(activity)
-      .where(
-        and(eq(activity.organizationId, workspace.organizationId), eq(activity.id, input.cursor)),
-      );
+      .where(and(eq(activity.workspaceId, workspace.workspaceId), eq(activity.id, input.cursor)));
 
     conditions.push(sql`(${activity.createdAt}, ${activity.id}) < (${at})`);
   }
@@ -558,14 +552,14 @@ export const listActivity = async (workspace: WorkspaceContext, input: ListActiv
   };
 };
 
-export const commentOn = async (
+export const addNote = async (
   workspace: WorkspaceContext,
   input: { message: string; object: string; recordId: string },
 ) => {
-  const [entry] = await toEntries(workspace, parsedRows([await commentOnRecord(workspace, input)]));
+  const [entry] = await toEntries(workspace, parsedRows([await addRecordNote(workspace, input)]));
 
   if (!entry) {
-    throw new Error("The comment's entry didn't parse.");
+    throw new Error("The note's entry didn't parse.");
   }
 
   return { entry };
@@ -611,7 +605,7 @@ const planOf = (entries: readonly UndoableEntry[]) => {
         break;
       }
 
-      case "attribute_updated":
+      case "field_updated":
       case "layer_updated":
       case "object_updated":
       case "view_unpublished":
@@ -676,7 +670,7 @@ const undoConfig = async (
         pluginId: body.target.pluginId,
       });
 
-      const deleted = await pluginDeletedSince(tx, workspace.organizationId, [row.id]);
+      const deleted = await pluginDeletedSince(tx, workspace.workspaceId, [row.id]);
 
       if (deleted.size > 0) {
         throw cantUndo({ id: row.id, several }, PLUGIN_DELETED);
@@ -696,8 +690,8 @@ const undoConfig = async (
         : undoViewDelete(tx, workspace, row.id, row.objectId, body);
     }
 
-    case "attribute_updated": {
-      return undoAttributeChange(tx, workspace, row.id, body);
+    case "field_updated": {
+      return undoFieldChange(tx, workspace, row.id, body);
     }
 
     case "object_updated": {
@@ -757,7 +751,7 @@ export const undoActivity = async (
   const rows = parsedRows(
     await selectListed("whole").where(
       and(
-        eq(activity.organizationId, workspace.organizationId),
+        eq(activity.workspaceId, workspace.workspaceId),
         inArray(activity.id, ids),
         visibleTo(workspace),
       ),
@@ -812,7 +806,7 @@ const clearedPayload = sql`(case ${activity.kind}
   when 'layer_updated' then ${activity.payload} || '{"after": {}, "before": {}}'::jsonb
   when 'view_deleted' then ${activity.payload} || '{"layers": []}'::jsonb
   else jsonb_set(${activity.payload}, '{changes}', coalesce((
-    select jsonb_agg(jsonb_build_object('attributeId', change->'attributeId', 'after', null) ||
+    select jsonb_agg(jsonb_build_object('fieldId', change->'fieldId', 'after', null) ||
       case when ${activity.kind} = 'record_updated' then '{"before": null}'::jsonb else '{}'::jsonb end)
     from jsonb_array_elements(${activity.payload}->'changes') as change
   ), '[]'::jsonb))

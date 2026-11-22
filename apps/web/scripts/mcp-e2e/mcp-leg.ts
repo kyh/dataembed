@@ -3,26 +3,26 @@ import { createHash, randomBytes } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
 import { agentModelsSchema } from "@repo/contract/ai/ai-schema";
+import { BRIDGE_PROTOCOL, BRIDGE_PROTOCOL_HEADER } from "@repo/contract/bridge/bridge-protocol";
 import {
   bridgeClaimSchema,
   bridgeSchema,
   pairedBridgeSchema,
   pairingCodeOfKey,
 } from "@repo/contract/bridge/bridge-schema";
-import { BRIDGE_PROTOCOL, BRIDGE_PROTOCOL_HEADER } from "@repo/contract/bridge/bridge-protocol";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { emailDeliverySchema } from "@repo/contract/email-delivery";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 import { writeRefusalSchema } from "@repo/contract/object/object-schema";
 import { pluginStatusSchema } from "@repo/contract/plugin/plugin-schema";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { agentToolsFor } from "@repo/service/agent-tools/registry";
 import { z } from "zod";
 
 import type { Agent } from "./agents";
 import { callFails, callOk, connectAgent, mcpStatus, v1 } from "./agents";
-import { e2eFetch } from "./client-address";
 import type { Approver } from "./approvals";
 import { approve, callApproved, callApprovedFails, callHeld, revokeAllowances } from "./approvals";
+import { e2eFetch } from "./client-address";
 import type { Person } from "./people";
 import { SCRATCH_SCHEMA, scratchConnection } from "./scratch-database";
 import { keyTokenOf, listedViewsOf, membersOf, workspaceOf } from "./shapes";
@@ -50,7 +50,7 @@ export interface McpLeg {
   ownerKey: KeyAgent;
   /** K_read: the owner's, with read. */
   readKey: KeyAgent;
-  /** Removed by the owner's key in the team step. */
+  /** Removed by the owner's key in the members step. */
   spare: Person;
   workspace: { id: string; name: string; slug: string };
 }
@@ -60,7 +60,7 @@ const approverOf = (leg: McpLeg) => ({
   workspace: leg.workspace.slug,
 });
 
-const KEY_ACTOR = { id: "key", name: "Key", type: "api_key" } as const;
+const KEY_ACTOR = { id: "key", name: "Key", kind: "api_key" } as const;
 
 const expectedTools = (role: MemberRole, scope: Scope) =>
   agentToolsFor({ actor: KEY_ACTOR, role, scope })
@@ -146,10 +146,10 @@ const writeRefusalOf = z.object({
   object: z.object({ writeRefusal: writeRefusalSchema.nullable() }),
 });
 
-const describedAttribute = z.object({ slug: z.string() }).loose();
+const describedField = z.object({ slug: z.string() }).loose();
 
 const presentedObjectOf = z.object({
-  attributes: z.array(describedAttribute),
+  fields: z.array(describedField),
   views: z.array(z.object({ config: z.unknown(), id: z.string() }).loose()),
 });
 
@@ -169,7 +169,7 @@ const workspacePluginOf = z.object({
 
 const boardOptionsOf = z.object({
   properties: z.object({
-    groupBy: z.object({ "x-dataembed-attribute": z.object({ types: z.array(z.string()) }) }),
+    groupBy: z.object({ "x-dataembed-field": z.object({ types: z.array(z.string()) }) }),
   }),
   required: z.array(z.string()),
 });
@@ -229,9 +229,9 @@ export const checkToolLists = async (keys: readonly KeyAgent[]) => {
 };
 
 const readTheWorkspace = async (owner: Agent, reader: Agent) => {
-  await callOk(owner, "workspace_describe");
-  workspaceOf.parse(await callOk(owner, "workspace_get"));
-  await callOk(owner, "workspace_members");
+  await callOk(owner, "workspaces_describe");
+  workspaceOf.parse(await callOk(owner, "workspaces_get"));
+  await callOk(owner, "members_list");
   await callOk(owner, "plugins_list");
   await callOk(owner, "plugins_get", { pluginId: "web-search" });
   const coreViews = await callOk(owner, "plugins_get", { pluginId: "core-views" });
@@ -252,16 +252,16 @@ const readTheWorkspace = async (owner: Agent, reader: Agent) => {
     .plugin.contributions;
 
   const boardOptions = boardOptionsOf.parse(board?.options);
-  assert.deepEqual(boardOptions.properties.groupBy["x-dataembed-attribute"].types, ["select"]);
+  assert.deepEqual(boardOptions.properties.groupBy["x-dataembed-field"].types, ["select"]);
   assert.ok(boardOptions.required.includes("groupBy"), "a board needs its group-by field");
-  await callOk(owner, "plugins_list_actions");
+  await callOk(owner, "actions_list");
   assert.deepEqual(
-    await callOk(reader, "plugins_list_actions"),
+    await callOk(reader, "actions_list"),
     { actions: [] },
     "a read key is offered no action it can't run",
   );
   await callOk(owner, "jobs_list");
-  const noJob = { job: "00000000-0000-4000-8000-000000000000" };
+  const noJob = { jobId: "00000000-0000-4000-8000-000000000000" };
   await callFails(owner, "jobs_get", noJob, /no such job/u);
   await callFails(owner, "jobs_cancel", noJob, /no such job/u);
 };
@@ -343,7 +343,7 @@ const structureOf = z.object({
   indexes: z.array(z.object({ name: z.string() }).loose()),
 });
 
-const schemaAppliedOf = z.object({ attributes: z.array(z.object({ label: z.string() }).loose()) });
+const schemaAppliedOf = z.object({ fields: z.array(z.object({ label: z.string() }).loose()) });
 
 const sqlExecutedOf = z.object({
   statements: z.array(z.object({ command: z.string(), rowCount: z.number().nullable() }).loose()),
@@ -352,7 +352,7 @@ const sqlExecutedOf = z.object({
 const sqlPlanOf = z.object({ nodes: z.array(z.object({ nodeType: z.string() }).loose()).min(1) });
 
 const keyedObjectOf = z.object({
-  object: z.object({ primaryKey: z.array(z.string()).nullable() }),
+  object: z.object({ keyColumns: z.array(z.string()).nullable() }),
 });
 
 const PRIORITY_COLUMN = {
@@ -378,13 +378,13 @@ const PRIORITY_INDEX: JsonObject = {
 };
 
 const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approver) => {
-  const sample = dataSourceOf.parse(await callOk(owner, "data_sources_create_sample"));
+  const sample = dataSourceOf.parse(await callOk(owner, "data_sources_connect_sample"));
   assert.ok(sample.dataSource.sample, "asking again answers the workspace's sample");
   const connection = scratchConnection();
   connectionTestOf.parse(await callOk(owner, "data_sources_test_connection", { connection }));
 
   const created = connectedSourceOf.parse(
-    await callApproved(approver, owner, "data_sources_create", {
+    await callApproved(approver, owner, "data_sources_connect", {
       connection,
       name: SOURCE,
       schemas: [SCRATCH_SCHEMA],
@@ -401,18 +401,18 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
   const [latest] = approvalsOf.parse(await callOk(owner, "approvals_list")).approvals;
   assert.deepEqual(
     [latest?.procedure, latest?.status],
-    ["dataSources.create", "approved"],
+    ["dataSources.connect", "approved"],
     "the newest approval: the connection waited for the owner",
   );
 
   const keyed = keyedObjectOf.parse(
     await callApproved(approver, owner, "objects_set_key", {
       object: "visits",
-      primaryKey: ["code"],
+      keyColumns: ["code"],
     }),
   );
 
-  assert.deepEqual(keyed.object.primaryKey, ["code"], "a key, which can't be changed, waited too");
+  assert.deepEqual(keyed.object.keyColumns, ["code"], "a key, which can't be changed, waited too");
   assert.equal(await refusalOf("visits"), undefined, "keyed, its rows can be written");
   await callApproved(approver, owner, "data_sources_update_connection", {
     connection,
@@ -498,7 +498,7 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
   );
 
   assert.deepEqual(
-    added.attributes.map((attribute) => attribute.label),
+    added.fields.map((field) => field.label),
     ["Priority"],
   );
 
@@ -542,7 +542,7 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
     targetSchema: sampleSchema,
   };
 
-  const planned = plannedCopyOf.parse(await callOk(owner, "data_sources_plan_copy", copyInput));
+  const planned = plannedCopyOf.parse(await callOk(owner, "table_copies_plan", copyInput));
   assert.deepEqual(
     [planned.refusal, planned.tables.map((table) => table.to)],
     [null, [`${sampleSchema}.projects`]],
@@ -550,11 +550,11 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
   );
 
   const started = tableCopyOf.parse(
-    await callApproved(approver, owner, "data_sources_copy_tables", copyInput),
+    await callApproved(approver, owner, "table_copies_create", copyInput),
   );
 
   const followed = tableCopyOf.parse(
-    await callOk(owner, "data_sources_copy_status", { copy: started.copy.id }),
+    await callOk(owner, "table_copies_get", { tableCopyId: started.copy.id }),
   );
 
   assert.ok(
@@ -649,40 +649,38 @@ const arrangeViews = async (owner: Agent, other: Agent, object: string) => {
 const buildSchema = async (owner: Agent, other: Agent) => {
   const object = "projects";
   await callOk(owner, "objects_list");
-  await callOk(owner, "objects_update", { labelAttribute: "name", object });
-  await callOk(owner, "attributes_update", {
-    attribute: "headcount",
+  await callOk(owner, "objects_update", { labelField: "name", object });
+  await callOk(owner, "fields_update", {
+    field: "headcount",
     config: { ai: { prompt: "How many people work at {{name}}?" } },
     object,
   });
-  await callOk(owner, "attributes_update", {
-    attribute: "headcount",
+  await callOk(owner, "fields_update", {
+    field: "headcount",
     config: { ai: { prompt: "How many employees does {{name}} have?" } },
     object,
   });
-  await callOk(owner, "attributes_update", {
-    attribute: "budget",
-    isHidden: true,
+  await callOk(owner, "fields_update", {
+    field: "budget",
+    hidden: true,
     object,
   });
   const described = presentedObjectOf.parse(await callOk(owner, "objects_get", { object }));
 
-  const headcount = JSON.stringify(
-    described.attributes.find((attribute) => attribute.slug === "headcount"),
-  );
+  const headcount = JSON.stringify(described.fields.find((field) => field.slug === "headcount"));
 
   assert.match(headcount, /"type":"number"/u, "a prompt patch keeps the type");
   assert.match(headcount, /employees/u, "and changes the prompt");
-  await callOk(owner, "attributes_reorder", {
-    attributes: described.attributes.map((attribute) => attribute.slug).toReversed(),
+  await callOk(owner, "fields_reorder", {
+    fields: described.fields.map((field) => field.slug).toReversed(),
     object,
   });
 
   const { view } = viewOf.parse(
     await callOk(owner, "views_create", {
       config: {
-        columns: [{ attributeId: "name" }, { attributeId: "stage" }],
-        filter: { conditions: [{ attributeId: "stage", operator: "eq", value: "won" }] },
+        columns: [{ field: "name" }, { field: "stage" }],
+        filter: { conditions: [{ field: "stage", operator: "eq", value: "won" }] },
       },
       name: "Won projects",
       object,
@@ -744,51 +742,51 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
   const page = { object: made.object, surface: "record" };
   const fresh = await layoutFrom(owner, "layouts_get", page);
   assert.deepEqual(fresh.customized, { everyone: false, me: false }, "an untouched page");
-  assert.deepEqual(idsIn(fresh, "record.aside"), [FIELDS_SECTION, RELATED_SECTION]);
+  assert.deepEqual(idsIn(fresh, "record.sidebar"), [FIELDS_SECTION, RELATED_SECTION]);
   assert.deepEqual(idsIn(fresh, "record.tabs"), [ACTIVITY_SECTION]);
 
   const changed = await layoutFrom(owner, "layouts_save_for_everyone", {
     ...page,
     ops: [
       { id: RELATED_SECTION, op: "hide" },
-      { after: FIELDS_SECTION, id: ACTIVITY_SECTION, op: "move", slot: "record.aside" },
+      { after: FIELDS_SECTION, id: ACTIVITY_SECTION, op: "move", slot: "record.sidebar" },
     ],
   });
 
   assert.deepEqual(changed.customized, { everyone: true, me: false });
-  assert.equal(sectionIn(changed, "record.aside", RELATED_SECTION)?.hiddenBy, "everyone");
-  assert.deepEqual(idsIn(changed, "record.aside"), [
+  assert.equal(sectionIn(changed, "record.sidebar", RELATED_SECTION)?.hiddenBy, "everyone");
+  assert.deepEqual(idsIn(changed, "record.sidebar"), [
     FIELDS_SECTION,
     ACTIVITY_SECTION,
     RELATED_SECTION,
   ]);
-  assert.deepEqual(idsIn(changed, "record.tabs"), [], "the only tab moved to the aside");
+  assert.deepEqual(idsIn(changed, "record.tabs"), [], "the only tab moved to the record sidebar");
 
-  const attributes = ["name", "stage"];
+  const fields = ["name", "stage"];
 
   const mine = await layoutFrom(owner, "layouts_update", {
     ...page,
-    ops: [{ id: FIELDS_SECTION, op: "configure", options: { attributes } }],
+    ops: [{ id: FIELDS_SECTION, op: "configure", options: { fields } }],
   });
 
   assert.deepEqual(
-    sectionIn(mine, "record.aside", FIELDS_SECTION)?.options,
-    { attributes },
+    sectionIn(mine, "record.sidebar", FIELDS_SECTION)?.options,
+    { fields },
     "options read back by slug",
   );
 
   const fieldsOf = async (agent: Agent) =>
-    sectionIn(await layoutFrom(agent, "layouts_get", page), "record.aside", FIELDS_SECTION)
+    sectionIn(await layoutFrom(agent, "layouts_get", page), "record.sidebar", FIELDS_SECTION)
       ?.options;
 
   const theirs = await layoutFrom(leg.adminKey.agent, "layouts_get", page);
   assert.deepEqual(
-    sectionIn(theirs, "record.aside", FIELDS_SECTION)?.options,
-    { attributes: [] },
+    sectionIn(theirs, "record.sidebar", FIELDS_SECTION)?.options,
+    { fields: [] },
     "a change of one's own stays with its person",
   );
   assert.equal(
-    sectionIn(theirs, "record.aside", RELATED_SECTION)?.hiddenBy,
+    sectionIn(theirs, "record.sidebar", RELATED_SECTION)?.hiddenBy,
     "everyone",
     "a change for everyone doesn't",
   );
@@ -801,7 +799,7 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
   assert.deepEqual(promoted.customized, { everyone: true, me: false }, "saved, it isn't mine");
   assert.deepEqual(
     await fieldsOf(leg.adminKey.agent),
-    { attributes },
+    { fields },
     "saved for everyone, everyone gets it",
   );
 
@@ -811,8 +809,8 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
   });
 
   assert.deepEqual(reset.customized, { everyone: false, me: false });
-  assert.equal(sectionIn(reset, "record.aside", RELATED_SECTION)?.hiddenBy, undefined);
-  assert.deepEqual(await fieldsOf(leg.adminKey.agent), { attributes: [] }, "a reset is everyone's");
+  assert.equal(sectionIn(reset, "record.sidebar", RELATED_SECTION)?.hiddenBy, undefined);
+  assert.deepEqual(await fieldsOf(leg.adminKey.agent), { fields: [] }, "a reset is everyone's");
 
   const sidebar = await layoutFrom(owner, "layouts_update", {
     ops: [{ id: SETTINGS_SECTION, op: "hide" }],
@@ -855,7 +853,7 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
   assert.ok(alpha && beta);
 
   const wonColumn = recordListOf.parse(
-    await callOk(owner, "records_list", { group: { attributeId: "stage", value: "won" }, object }),
+    await callOk(owner, "records_list", { group: { field: "stage", value: "won" }, object }),
   );
 
   assert.deepEqual(
@@ -879,15 +877,14 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
   const updated = writtenOneOf.parse(
     await callOk(owner, "records_update", {
       object,
-      recordId: alpha.id,
-      values: { company: company.id },
+      records: [{ recordId: alpha.id, values: { company: company.id } }],
     }),
   );
 
   assert.equal(updated.record.id, alpha.id);
-  await callOk(owner, "records_update_many", {
+  await callOk(owner, "records_update", {
     object,
-    updates: [
+    records: [
       { recordId: alpha.id, values: { stage: "won" } },
       { recordId: beta.id, values: { stage: "lead" } },
     ],
@@ -901,7 +898,7 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
 
   const won = recordListOf.parse(
     await callOk(owner, "records_list", {
-      filter: { conditions: [{ attributeId: "stage", operator: "eq", value: "won" }] },
+      filter: { conditions: [{ field: "stage", operator: "eq", value: "won" }] },
       object,
     }),
   );
@@ -916,7 +913,7 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
     await callOk(owner, "records_list", {
       filter: {
         conditions: [
-          { attributeId: "company", operator: "eq", related: "name", value: company.label ?? "" },
+          { field: "company", operator: "eq", related: "name", value: company.label ?? "" },
         ],
       },
       object,
@@ -931,8 +928,8 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
 
   const byStage = aggregateOf.parse(
     await callOk(owner, "records_aggregate", {
-      groupBy: [{ attributeId: "stage" }],
-      measures: [{ fn: "count" }, { attributeId: "budget", fn: "sum" }],
+      groupBy: [{ field: "stage" }],
+      measures: [{ fn: "count" }, { field: "budget", fn: "sum" }],
       object,
     }),
   );
@@ -970,7 +967,7 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
     related.related.some((group) => group.records.some((record) => record.id === alpha.id)),
     "the account lists Alpha as related",
   );
-  await callOk(owner, "activity_comment", {
+  await callOk(owner, "activity_add_note", {
     message: "Checked by the MCP e2e.",
     object,
     recordId: alpha.id,
@@ -979,8 +976,7 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
   const edit = undoneOf.parse(
     await callOk(owner, "records_update", {
       object,
-      recordId: alpha.id,
-      values: { notes: "Changed by the MCP e2e." },
+      records: [{ recordId: alpha.id, values: { notes: "Changed by the MCP e2e." } }],
     }),
   );
 
@@ -1069,7 +1065,7 @@ const refuseUnworkablePlugins = async (owner: Agent) => {
   manifestSchemaOf.parse(await callOk(owner, "plugins_manifest_schema"));
 
   const framed = workspacePluginShowing("Framed", {
-    calls: ["records.list", "workspace.delete"],
+    calls: ["records.list", "workspaces.delete"],
     html: "<p>Projects</p>",
     kind: "frame",
   });
@@ -1078,7 +1074,7 @@ const refuseUnworkablePlugins = async (owner: Agent) => {
     owner,
     "plugins_create",
     { manifest: framed },
-    /panels\[0\]\.body\.calls\[1\]: workspace\.delete can't be undone/u,
+    /panels\[0\]\.body\.calls\[1\]: workspaces\.delete can't be undone/u,
   );
 
   const writesBound = workspacePluginShowing("Bound", {
@@ -1152,24 +1148,24 @@ const runAutomations = async (owner: Agent, object: string, approver: Approver) 
     }),
   );
 
-  const automation = made.automation.id;
+  const automationId = made.automation.id;
   await callOk(owner, "automations_list");
-  await callOk(owner, "automations_get", { automation });
+  await callOk(owner, "automations_get", { automationId });
 
-  const paused = automationOf.parse(await callOk(owner, "automations_pause", { automation }));
+  const paused = automationOf.parse(await callOk(owner, "automations_pause", { automationId }));
   assert.equal(paused.automation.status, "paused", "a pause is the agent's to make at once");
 
   const resumed = automationOf.parse(
-    await callApproved(approver, owner, "automations_resume", { automation }),
+    await callApproved(approver, owner, "automations_resume", { automationId }),
   );
 
   assert.equal(resumed.automation.status, "active");
   await callApproved(approver, owner, "automations_update", {
-    automation,
+    automationId,
     trigger: { every: "week", kind: "schedule" },
   });
   z.object({ deleted: z.literal(true) }).parse(
-    await callApproved(approver, owner, "automations_delete", { automation }),
+    await callApproved(approver, owner, "automations_delete", { automationId }),
   );
 };
 
@@ -1203,7 +1199,7 @@ const runPlugins = async (owner: Agent, object: string, approver: Approver) => {
   });
   await callFails(
     owner,
-    "plugins_run_action",
+    "actions_run",
     { actionId: "find-records", input: {}, pluginId: "web-search", target: { object } },
     /AI isn't available/u,
   );
@@ -1214,12 +1210,12 @@ const runPlugins = async (owner: Agent, object: string, approver: Approver) => {
   await callOk(owner, "ai_set_model", { model: null });
 };
 
-const manageTeam = async (owner: Agent, leg: McpLeg, invitee: string) => {
+const manageMembers = async (owner: Agent, leg: McpLeg, invitee: string) => {
   const approver = approverOf(leg);
 
   const invite = async () =>
     invitationOf.parse(
-      await callApproved(approver, owner, "workspace_invite", { email: invitee, role: "member" }),
+      await callApproved(approver, owner, "invitations_create", { email: invitee, role: "member" }),
     );
 
   const first = await invite();
@@ -1228,27 +1224,27 @@ const manageTeam = async (owner: Agent, leg: McpLeg, invitee: string) => {
     "approved, with its link",
   );
   const renewed = await invite();
-  const { invitations } = invitationsOf.parse(await callOk(owner, "workspace_invitations"));
+  const { invitations } = invitationsOf.parse(await callOk(owner, "invitations_list"));
   const pending = invitations.filter((invitation) => invitation.email === invitee);
   assert.equal(pending.length, 1, "inviting again renews the one invitation");
   assert.equal(pending[0]?.status, "open");
   assert.ok(pending[0]?.url?.endsWith(`/invite/${renewed.invitation.id}`), "with its link");
-  await callApproved(approver, owner, "workspace_revoke_invitation", { email: invitee });
+  await callApproved(approver, owner, "invitations_revoke", { email: invitee });
 
   const promoted = memberOf.parse(
-    await callApproved(approver, owner, "workspace_update_member_role", {
+    await callApproved(approver, owner, "members_set_role", {
       email: leg.member.email,
       role: "admin",
     }),
   );
 
   assert.equal(promoted.member.role, "admin");
-  await callApproved(approver, owner, "workspace_update_member_role", {
+  await callApproved(approver, owner, "members_set_role", {
     email: leg.member.email,
     role: "member",
   });
-  await callApproved(approver, owner, "workspace_remove_member", { email: leg.spare.email });
-  const { members } = membersOf.parse(await callOk(owner, "workspace_members"));
+  await callApproved(approver, owner, "members_remove", { email: leg.spare.email });
+  const { members } = membersOf.parse(await callOk(owner, "members_list"));
   assert.ok(!members.some((member) => member.email === leg.spare.email), "the spare is gone");
 };
 
@@ -1360,7 +1356,7 @@ const manageBridges = async (leg: McpLeg) => {
   await callApprovedFails(
     approver,
     owner,
-    "data_sources_save_password",
+    "data_sources_set_password",
     { dataSource: SOURCE, password: "never kept" },
     /is in the cloud: its password is changed with its connection/u,
   );
@@ -1397,22 +1393,22 @@ const deleteWhatWasMade = async (
   assert.ok(links.some((link) => link.id === published.link.id && link.status === "active"));
 
   const revoked = publishedLinkOf.parse(
-    await callOk(owner, "view_links_revoke", { link: published.link.id }),
+    await callOk(owner, "view_links_revoke", { viewLinkId: published.link.id }),
   );
 
   assert.equal(revoked.link.status, "revoked");
   undoneOf.parse(await callOk(owner, "activity_undo", { activityIds: revoked.activityIds }));
-  await callOk(owner, "view_links_revoke", { link: published.link.id });
+  await callOk(owner, "view_links_revoke", { viewLinkId: published.link.id });
   await callOk(owner, "views_delete", { object: made.object, view: made.view });
   await callOk(owner, "views_delete", { object: made.object, view: made.board });
   await callApprovedFails(
     approver,
     owner,
-    "attributes_delete",
-    { attribute: "budget", object: made.object },
+    "fields_delete",
+    { field: "budget", object: made.object },
     /still in its table/u,
   );
-  await callApproved(approver, owner, "data_sources_delete", { dataSource: SOURCE });
+  await callApproved(approver, owner, "data_sources_disconnect", { dataSource: SOURCE });
 };
 
 /** The MCP leg up to the deletes (the leaves and the workspace's deletion come last). */
@@ -1433,25 +1429,31 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   await runPlugins(owner, made.object, approver);
   console.log("  automate");
   await runAutomations(owner, made.object, approver);
-  console.log("  manage the team");
-  await manageTeam(owner, leg, invitee);
+  console.log("  manage members");
+  await manageMembers(owner, leg, invitee);
   console.log("  manage keys");
   await manageKeys(leg);
   console.log("  pair and revoke a bridge");
   await manageBridges(leg);
   console.log("  rename the workspace");
-  await callApproved(approver, owner, "workspace_rename", {
+  await callApproved(approver, owner, "workspaces_set_name", {
     name: `${leg.workspace.name} (renamed)`,
   });
   const byAnAdmin: Approver = { person: leg.admin, workspace: leg.workspace.slug };
 
-  const again = await callHeld(owner, "workspace_rename", {
+  const again = await callHeld(owner, "workspaces_set_name", {
     name: `${leg.workspace.name} (renamed again)`,
   });
 
   assert.equal(await approve(byAnAdmin, again, { always: true }), null, "always allowed, it ran");
-  await callOk(owner, "workspace_rename", { name: leg.workspace.name });
-  assert.deepEqual(await revokeAllowances(byAnAdmin), ["workspace.rename"]);
+  await callOk(owner, "workspaces_set_name", { name: leg.workspace.name });
+
+  const [allowed] = approvalsOf.parse(
+    await callOk(owner, "approvals_list", { status: "allowed" }),
+  ).approvals;
+
+  assert.equal(allowed?.procedure, "workspaces.setName", "the allowed call is recorded as allowed");
+  assert.deepEqual(await revokeAllowances(byAnAdmin), ["workspaces.setName"]);
   console.log("  delete what was made");
   await deleteWhatWasMade(owner, made, records, approver);
 };
@@ -1477,23 +1479,23 @@ export const runNegatives = async (leg: McpLeg) => {
 /** The last owner can't leave, the admin's key leaves, the workspace is deleted. */
 export const leaveAndDelete = async (leg: McpLeg) => {
   const approver = approverOf(leg);
-  const { leave } = leaveOf.parse(await callOk(leg.ownerKey.agent, "workspace_members"));
+  const { leave } = leaveOf.parse(await callOk(leg.ownerKey.agent, "members_list"));
   assert.match(leave.reason, /only owner/u, "the members' read says why before an approval");
-  await callApprovedFails(approver, leg.ownerKey.agent, "workspace_leave", {}, /owner/iu);
-  const left = await approve(approver, await callHeld(leg.adminKey.agent, "workspace_leave"));
+  await callApprovedFails(approver, leg.ownerKey.agent, "workspaces_leave", {}, /owner/iu);
+  const left = await approve(approver, await callHeld(leg.adminKey.agent, "workspaces_leave"));
   assert.equal(left, null, `K_admin's leave, approved: ${left}`);
   assert.equal(await mcpStatus(leg.origin, leg.adminKey.token), 401, "K_admin left with its admin");
   await callApprovedFails(
     approver,
     leg.ownerKey.agent,
-    "workspace_delete",
+    "workspaces_delete",
     { confirmName: `${leg.workspace.name} (not quite)` },
     /name/iu,
   );
 
   const deleted = await approve(
     approver,
-    await callHeld(leg.ownerKey.agent, "workspace_delete", { confirmName: leg.workspace.name }),
+    await callHeld(leg.ownerKey.agent, "workspaces_delete", { confirmName: leg.workspace.name }),
   );
 
   assert.equal(deleted, null, `the workspace's deletion, approved: ${deleted}`);

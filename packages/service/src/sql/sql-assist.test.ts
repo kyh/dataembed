@@ -5,12 +5,13 @@ import { after, before, beforeEach, describe, test } from "node:test";
 
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession, aiSpend } from "@repo/db/drizzle-schema";
+import { agentSessions, aiSpend } from "@repo/db/drizzle-schema";
 
 import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability";
 import { AGENT_MODEL, setAgentModel } from "../ai/models";
 import { quickModel } from "../ai/one-shot";
 import { aiUsage } from "../ai/usage";
+import { setPluginEnabled } from "../plugin/plugins";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -22,7 +23,6 @@ import {
   TEST_CATALOG,
 } from "../testing/one-shot-models";
 import { closeTestPools } from "../testing/workspace.fixture";
-import { setPluginEnabled } from "../plugin/runtime";
 import { answerSql, assistSql } from "./sql-assist";
 
 const FIXTURE = (S: string) => `CREATE TABLE ${S}.deals (id int PRIMARY KEY, name text);`;
@@ -79,9 +79,9 @@ describe("sql.assist", { skip: dbSuiteSkip }, () => {
     assert.match(asked.prompt, /<request>\nonly the first ten\n<\/request>/u);
 
     const sessions = await db
-      .select({ id: agentSession.id })
-      .from(agentSession)
-      .where(eq(agentSession.organizationId, workspace().organizationId));
+      .select({ id: agentSessions.id })
+      .from(agentSessions)
+      .where(eq(agentSessions.workspaceId, workspace().workspaceId));
 
     assert.deepEqual(sessions, []);
   });
@@ -128,10 +128,7 @@ describe("sql.assist", { skip: dbSuiteSkip }, () => {
       .select({ agentSessionId: aiSpend.agentSessionId, cents: aiSpend.cents })
       .from(aiSpend)
       .where(
-        and(
-          eq(aiSpend.organizationId, workspace().organizationId),
-          eq(aiSpend.feature, "sql_edit"),
-        ),
+        and(eq(aiSpend.workspaceId, workspace().workspaceId), eq(aiSpend.feature, "sql_edit")),
       );
 
     assert.ok(rows.length >= 2);

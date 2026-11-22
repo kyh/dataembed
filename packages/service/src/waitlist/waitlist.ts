@@ -7,7 +7,7 @@ import type { SQL } from "@repo/db";
 import { and, asc, desc, eq, exists, isNotNull, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { waitlist } from "@repo/db/drizzle-schema";
-import { user } from "@repo/db/drizzle-schema-auth";
+import { users } from "@repo/db/drizzle-schema-auth";
 
 import { APP_URL } from "../auth/app-url";
 import type { EmailMessage } from "../auth/send-email";
@@ -29,11 +29,11 @@ export const joinWaitlist = async (email: string) => {
   await db.insert(waitlist).values({ email: email.toLowerCase() }).onConflictDoNothing();
 };
 
-/** Whether this let it in, or found it let in already. `approvedBy` null: the dev seed. */
-export const approveAddress = async (email: string, approvedBy: string | null) => {
+/** Whether this let it in, or found it let in already. `approvedByUserId` null: the dev seed. */
+export const approveAddress = async (email: string, approvedByUserId: string | null) => {
   const approval = {
     approvedAt: new Date(),
-    approvedBy,
+    approvedByUserId,
   } satisfies Partial<typeof waitlist.$inferInsert>;
 
   const added = await db
@@ -84,8 +84,8 @@ const entries = async (where?: SQL) => {
       signedUp: sql<boolean>`${exists(
         db
           .select({ one: sql`1` })
-          .from(user)
-          .where(eq(sql`lower(${user.email})`, sql`lower(${waitlist.email})`)),
+          .from(users)
+          .where(eq(sql`lower(${users.email})`, sql`lower(${waitlist.email})`)),
       )}`,
     })
     .from(waitlist)

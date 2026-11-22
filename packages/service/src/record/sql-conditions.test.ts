@@ -3,21 +3,21 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { FilterGroup } from "@repo/contract/crm/filter-schema";
+import type { FilterGroup } from "@repo/contract/filter/filter-schema";
+import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
-import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { dataSource } from "@repo/db/drizzle-schema";
+import { dataSources } from "@repo/db/drizzle-schema";
 
+import { getObject } from "../object/objects";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import { attributeOf } from "../testing/records";
+import { fieldOf } from "../testing/records";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { createView } from "../view/views";
-import { getObject } from "../object/objects";
 import { aggregateRecords } from "./record-aggregate";
 import { listRecords } from "./records";
 
@@ -40,16 +40,16 @@ const sqlFilter = (sql: string, join: FilterGroup["join"] = "and") =>
 
 describe("SQL conditions on a connected Postgres", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
-  let deals: ObjectWithSchema;
+  let deals: ObjectDetail;
 
   const workspace = () => fixture.owner.workspace;
-  const title = () => attributeOf(deals, "title").id;
+  const title = () => fieldOf(deals, "title").id;
 
   const titlesWhere = async (filter: FilterGroup) => {
     const page = await listRecords(workspace(), { filter, object: "deals" });
 
     return {
-      titles: page.rows.map((row) => row.values[title()]).toSorted(),
+      titles: page.records.map((row) => row.values[title()]).toSorted(),
       total: page.total,
     };
   };
@@ -85,7 +85,7 @@ describe("SQL conditions on a connected Postgres", { skip: dbSuiteSkip }, () => 
       aggregateRecordsInput.parse({
         filter,
         groupBy: [],
-        measures: [{ attributeId: attributeOf(deals, "amount").id, fn: "sum" }],
+        measures: [{ field: fieldOf(deals, "amount").id, fn: "sum" }],
         object: "deals",
       }),
     );
@@ -98,10 +98,7 @@ describe("SQL conditions on a connected Postgres", { skip: dbSuiteSkip }, () => 
 
   test("it joins the fields' conditions, by or as by and", async () => {
     const either = await titlesWhere({
-      conditions: [
-        { attributeId: title(), operator: "eq", value: "First" },
-        { sql: "amount >= 3000" },
-      ],
+      conditions: [{ field: title(), operator: "eq", value: "First" }, { sql: "amount >= 3000" }],
       join: "or",
     });
 
@@ -129,7 +126,7 @@ describe("SQL conditions on a connected Postgres", { skip: dbSuiteSkip }, () => 
     });
 
     assert.deepEqual(
-      page.rows.map((row) => row.values[title()]),
+      page.records.map((row) => row.values[title()]),
       ["Second"],
     );
   });
@@ -155,7 +152,7 @@ describe("SQL conditions on a connected Postgres", { skip: dbSuiteSkip }, () => 
   });
 
   test("Postgres's own refusal is worded as the condition's, never as the table having changed", async () => {
-    const claimedBefore = await db.query.dataSource.findFirst({
+    const claimedBefore = await db.query.dataSources.findFirst({
       columns: { syncClaimedAt: true },
       where: { id: fixture.dataSourceId },
     });
@@ -176,9 +173,9 @@ describe("SQL conditions on a connected Postgres", { skip: dbSuiteSkip }, () => 
     );
 
     const claimedAfter = await db
-      .select({ syncClaimedAt: dataSource.syncClaimedAt })
-      .from(dataSource)
-      .where(eq(dataSource.id, fixture.dataSourceId));
+      .select({ syncClaimedAt: dataSources.syncClaimedAt })
+      .from(dataSources)
+      .where(eq(dataSources.id, fixture.dataSourceId));
 
     assert.deepEqual(claimedAfter[0], claimedBefore);
   });

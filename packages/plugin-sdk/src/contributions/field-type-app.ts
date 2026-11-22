@@ -1,9 +1,8 @@
-import type { ComponentType } from "react";
-
-import type { CellOpts } from "@repo/datagrid/lib/data-grid-types";
-import type { Attribute, AttributeConfigInput } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { Field, FieldConfigInput } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import type { CellOpts } from "@repo/datagrid/lib/data-grid-types";
+import type { ComponentType } from "react";
 
 import type { FieldSaveResult } from "./panels";
 
@@ -17,7 +16,7 @@ export interface FieldValueContext {
 }
 
 export interface FieldCellProps {
-  attribute: Attribute;
+  field: Field;
   context: FieldValueContext;
   /**
    * The cell's in-place edit while one is open; null outside a grid, on a field the viewer can't
@@ -38,16 +37,16 @@ export interface FieldEditorProps extends Omit<FieldCellProps, "editing"> {
 }
 
 export interface FieldConfigFormProps {
-  attribute: Attribute | null;
-  attributes: readonly Attribute[];
+  field: Field | null;
+  fields: readonly Field[];
   disabled: boolean;
   object: CrmObject;
-  onChange: (next: AttributeConfigInput) => void;
-  value: AttributeConfigInput;
+  onChange: (next: FieldConfigInput) => void;
+  value: FieldConfigInput;
 }
 
 export interface FieldGridBinding {
-  builtin?: (attribute: Attribute) => CellOpts;
+  builtin?: (field: Field) => CellOpts;
   codec?: {
     expected: { example: string; name: string };
     fromCell: (cell: JsonValue) => JsonValue | undefined;
@@ -65,10 +64,10 @@ export interface FieldTypeAppBinding {
    * Never given an empty value (the host shows ""). `viewer`: once hydrated, so the viewer's locale
    * and zone apply. Default: valueText.
    */
-  format?: (attribute: Attribute, value: JsonValue, options: { viewer: boolean }) => string;
+  format?: (field: Field, value: JsonValue, options: { viewer: boolean }) => string;
   grid: FieldGridBinding;
   /** Too long for one line: left out of compact rows, clamped on cards. */
   multiline?: true;
   /** First problem with a draft config, or null. Default: none. */
-  validateConfig?: (config: AttributeConfigInput, context: { creating: boolean }) => string | null;
+  validateConfig?: (config: FieldConfigInput, context: { creating: boolean }) => string | null;
 }

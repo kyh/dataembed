@@ -42,7 +42,7 @@ export const columnOf = (object: ObjectBinding, name: string) => {
 };
 
 export const keyColumnsOf = (object: ObjectBinding) =>
-  object.primaryKey === null ? null : object.primaryKey.map((name) => columnOf(object, name));
+  object.keyColumns === null ? null : object.keyColumns.map((name) => columnOf(object, name));
 
 export const comparableOf = (column: PgColumn) => {
   const identifier = quoteIdent(column.column);

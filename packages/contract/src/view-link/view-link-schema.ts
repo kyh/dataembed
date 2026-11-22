@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { objectRefSchema } from "../crm/ref-schema";
+import { objectRefSchema } from "../object/object-ref";
 import { viewRefInput } from "../view/view-schema";
 
 export const MIN_VIEW_LINK_ROWS = 100;
@@ -47,7 +47,7 @@ export const listViewLinksInput = z.object({
   view: z.uuid().optional().describe("Only links to this view"),
 });
 
-export const viewLinkRefInput = z.object({ link: z.uuid() });
+export const viewLinkRefInput = z.object({ viewLinkId: z.uuid().describe("The link's id") });
 
 const viewLinkFields = {
   applyFilters: z.boolean(),

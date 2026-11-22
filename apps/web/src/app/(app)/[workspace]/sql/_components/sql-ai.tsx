@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { diffLines } from "diff";
-import { CheckIcon, SparklesIcon, XIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { Input } from "@repo/ui/components/input";
 import { cn } from "cn";
+import { diffLines } from "diff";
+import { CheckIcon, SparklesIcon, XIcon } from "lucide-react";
+import { useState } from "react";
 
 /** An edit the model proposed: what it replaces, from `from` to `to` in the tab's text. */
 export interface SqlProposal {

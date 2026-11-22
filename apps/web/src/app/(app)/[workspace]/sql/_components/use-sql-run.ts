@@ -1,9 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { ORPCError } from "@orpc/client";
-import { mutationOptions, useMutation } from "@tanstack/react-query";
-
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { ErrorLocation } from "@repo/contract/sql/error-location";
 import { errorLocation, locationAt } from "@repo/contract/sql/error-location";
@@ -17,6 +14,9 @@ import type {
 import { MAX_SQL_ROWS, sqlExecuteErrorData } from "@repo/contract/sql/sql-schema";
 import type { SqlStatement } from "@repo/contract/sql/sql-statements";
 import { statementKind } from "@repo/contract/sql/statement-kind";
+import { mutationOptions, useMutation } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 

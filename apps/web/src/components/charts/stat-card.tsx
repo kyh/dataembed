@@ -1,7 +1,7 @@
-import { cn } from "cn";
-import { Skeleton } from "@repo/ui/components/skeleton";
-
 import type { ReadState } from "@repo/plugin-sdk/read-state";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { cn } from "cn";
+
 import { ReadFallback } from "@/components/app/read-fallback";
 
 /** A read's value with its label, boxed: a skeleton while it reads, or why it can't show. */

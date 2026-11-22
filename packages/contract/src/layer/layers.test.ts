@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { JsonObject, JsonValue } from "../crm/value-schema";
-import type { LayerFields, Layers } from "./layer-schema";
+import type { JsonObject, JsonValue } from "../value/value-schema";
+import type { LayerEntries, Layers } from "./layer-schema";
 import {
   LAYER_TARGET_KINDS,
-  layerFieldsSchema,
+  layerEntriesSchema,
   layerTargetSchema,
   MAX_LAYER_PATHS,
 } from "./layer-schema";
@@ -17,7 +17,7 @@ import {
   layerDelta,
   liveMine,
   promote,
-  resolveFields,
+  resolveEntries,
   undoPatch,
   withEveryone,
   withMine,
@@ -25,15 +25,15 @@ import {
 
 const inOrder = (...entries: [string, JsonValue][]) => Object.fromEntries(entries);
 
-const parses = (fields: JsonObject) => layerFieldsSchema.safeParse(fields).success;
+const parses = (entries: JsonObject) => layerEntriesSchema.safeParse(entries).success;
 
 const columnsMany = (count: number) =>
   Object.fromEntries(
     Array.from({ length: count }, (_, index) => [`column:${index}`, { value: 1 }]),
   );
 
-const SORT_NAME = [{ attributeId: "name", direction: "asc" }];
-const SORT_STAGE = [{ attributeId: "stage", direction: "desc" }];
+const SORT_NAME = [{ field: "name", direction: "asc" }];
+const SORT_STAGE = [{ field: "stage", direction: "desc" }];
 
 const layers = () =>
   ({
@@ -41,10 +41,10 @@ const layers = () =>
     me: { sorts: { base: SORT_NAME, value: SORT_STAGE } },
   }) satisfies Layers;
 
-describe("resolveFields", () => {
+describe("resolveEntries", () => {
   test("Just-me values win over Everyone's, and only they are mine", () => {
-    assert.deepEqual(resolveFields(layers()), {
-      fields: { rowHeight: "tall", sorts: SORT_STAGE },
+    assert.deepEqual(resolveEntries(layers()), {
+      values: { rowHeight: "tall", sorts: SORT_STAGE },
       mine: ["sorts"],
     });
   });
@@ -58,14 +58,14 @@ describe("resolveFields", () => {
     };
 
     assert.deepEqual(liveMine(edited), {});
-    assert.deepEqual(resolveFields(edited), { fields: { rowHeight: "tall", sorts }, mine: [] });
+    assert.deepEqual(resolveEntries(edited), { values: { rowHeight: "tall", sorts }, mine: [] });
   });
 
   test("an entry set over nothing stays live until Everyone sets the path, null included", () => {
     const mine: Layers = { everyone: {}, me: { filter: { value: { conditions: [] } } } };
-    assert.deepEqual(resolveFields(mine).mine, ["filter"]);
+    assert.deepEqual(resolveEntries(mine).mine, ["filter"]);
     const nulled: Layers = { ...mine, everyone: { filter: { value: null } } };
-    assert.deepEqual(resolveFields(nulled).mine, []);
+    assert.deepEqual(resolveEntries(nulled).mine, []);
   });
 
   test("Everyone's key order doesn't make an entry stale", () => {
@@ -74,7 +74,7 @@ describe("resolveFields", () => {
       me: { columnOrder: { base: inOrder(["b", 2], ["a", 1]), value: { a: 2 } } },
     };
 
-    assert.deepEqual(resolveFields(reordered).mine, ["columnOrder"]);
+    assert.deepEqual(resolveEntries(reordered).mine, ["columnOrder"]);
   });
 });
 
@@ -148,8 +148,8 @@ describe("promote", () => {
 
   test("what it promoted resolves the same for everyone, the promoter included", () => {
     const promoted = promote(mixed, ["sorts"]);
-    assert.deepEqual(resolveFields(promoted).fields, resolveFields(mixed).fields);
-    assert.deepEqual(resolveFields({ everyone: promoted.everyone, me: {} }).fields, {
+    assert.deepEqual(resolveEntries(promoted).values, resolveEntries(mixed).values);
+    assert.deepEqual(resolveEntries({ everyone: promoted.everyone, me: {} }).values, {
       rowHeight: "tall",
       sorts: SORT_STAGE,
     });
@@ -175,7 +175,7 @@ describe("changedEntries", () => {
 });
 
 describe("deltas and undo", () => {
-  const before: LayerFields = { rowHeight: { value: "tall" }, sorts: { value: SORT_NAME } };
+  const before: LayerEntries = { rowHeight: { value: "tall" }, sorts: { value: SORT_NAME } };
 
   const after = withEveryone(before, {
     reset: ["rowHeight"],
@@ -224,7 +224,7 @@ describe("layer schemas", () => {
     assert.equal(keyOf("sorts", "sorts"), null);
   });
 
-  test("fields take named or keyed paths and strict entries, up to the cap", () => {
+  test("entries take named or keyed paths and strict entries, up to the cap", () => {
     assert.equal(
       parses({ "column:00000000-0000-4000-8000-000000000001": { value: { hidden: true } } }),
       true,

@@ -1,5 +1,5 @@
 import type { OneShotAiFeature } from "@repo/contract/ai/ai-schema";
-import type { SourceTables } from "@repo/contract/object/object-schema";
+import type { SourceTables } from "@repo/contract/data-source/data-source-schema";
 import type { SqlAssistInput, SqlAssistTask } from "@repo/contract/sql/sql-schema";
 import { db } from "@repo/db/drizzle-client";
 
@@ -11,9 +11,9 @@ import {
   workspaceStrongModel,
 } from "../ai/one-shot";
 import { section } from "../ai/prompt-sections";
-import { requireDataSourceRef } from "../crm/metadata";
+import { listSourceTables } from "../data-source/data-sources";
+import { requireDataSourceRef } from "../object/metadata";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { listSourceTables } from "../object/objects";
 
 const MAX_SCHEMA_CHARS = 12_000;
 
@@ -139,7 +139,7 @@ const callOf = async (workspace: WorkspaceContext, task: SqlAssistTask) =>
       }
     : {
         maxOutputTokens: REWRITE_TOKENS,
-        model: await workspaceStrongModel(workspace.organizationId),
+        model: await workspaceStrongModel(workspace.workspaceId),
       };
 
 /**
@@ -153,7 +153,7 @@ export const assistSql = async (
   signal?: AbortSignal,
 ) => {
   const live = await requireOneShotRuntime(runtime, workspace);
-  const source = await requireDataSourceRef(db, workspace.organizationId, dataSource);
+  const source = await requireDataSourceRef(db, workspace.workspaceId, dataSource);
   const tables = await listSourceTables(workspace, source.id);
 
   const reply = await callModelOnce(live, workspace, {

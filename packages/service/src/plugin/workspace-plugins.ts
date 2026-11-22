@@ -1,14 +1,13 @@
+import { ORPCError } from "@orpc/server";
 import { accessAt } from "@repo/contract";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { storedIconSchema } from "@repo/contract/icon";
 import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
 import { promote, withMine } from "@repo/contract/layer/layers";
 import type {
   StoredPanel,
   WorkspacePluginDiagnostic,
-  WorkspacePluginInfo,
   WorkspacePluginReset,
+  WorkspacePluginSummary,
   WorkspacePluginVersion,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import {
@@ -19,13 +18,14 @@ import {
   workspacePluginDiagnostics,
   workspacePluginManifestSchema,
 } from "@repo/contract/plugin/workspace-plugin-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
 import { db } from "@repo/db/drizzle-client";
-import { ORPCError } from "@orpc/server";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { z } from "zod";
 
 import { insertActivity } from "../activity/activity-log";
-import { badRequest, conflict, notFound, warnUnreadableOnce } from "../crm/errors";
-import type { DbExecutor } from "../crm/db-executor";
+import { badRequest, conflict, notFound, warnUnreadableOnce } from "../errors";
 import type { LayerChangeEntry, PluginLayers } from "../layer/layers";
 import {
   deletePluginLayers,
@@ -41,7 +41,7 @@ const targetOf = (pluginId: string) => ({ kind: "plugin", pluginId }) satisfies 
 /** Each panel parsed alone, so one out of date drops alone. */
 interface StoredManifest {
   description: string;
-  icon: WorkspacePluginInfo["icon"];
+  icon: WorkspacePluginSummary["icon"];
   name: string;
   panels: StoredPanel[];
 }
@@ -113,7 +113,7 @@ const resolvedOf = (id: string, { createdAt, layers, updatedAt }: PluginLayers) 
 };
 
 export const resolveWorkspacePlugins = async (
-  reader: Pick<WorkspaceContext, "organizationId" | "userId">,
+  reader: Pick<WorkspaceContext, "workspaceId" | "userId">,
 ) => {
   const stored = await readPluginLayers(db, reader);
 
@@ -126,7 +126,7 @@ export const resolveWorkspacePlugins = async (
 };
 
 const resolveOne = async (
-  reader: Pick<ActingContext, "organizationId" | "userId">,
+  reader: Pick<ActingContext, "workspaceId" | "userId">,
   pluginId: string,
 ) => {
   const read = await readPluginLayers(db, reader, pluginId);
@@ -138,7 +138,7 @@ const resolveOne = async (
 const missing = (pluginId: string) => notFound(`No plugin ${pluginId} in this workspace.`);
 
 const requireResolved = async (
-  reader: Pick<WorkspaceContext, "organizationId" | "userId">,
+  reader: Pick<WorkspaceContext, "workspaceId" | "userId">,
   pluginId: string,
 ) => {
   const resolved = await resolveOne(reader, pluginId);
@@ -150,7 +150,7 @@ const requireResolved = async (
   return resolved;
 };
 
-const infoOf = ({ id, manifest, updatedAt, version }: ResolvedWorkspacePlugin) =>
+const toWorkspacePluginSummary = ({ id, manifest, updatedAt, version }: ResolvedWorkspacePlugin) =>
   ({
     description: manifest.description,
     icon: manifest.icon,
@@ -163,19 +163,19 @@ const infoOf = ({ id, manifest, updatedAt, version }: ResolvedWorkspacePlugin) =
     })),
     updatedAt: updatedAt.toISOString(),
     version,
-  }) satisfies WorkspacePluginInfo;
+  }) satisfies WorkspacePluginSummary;
 
 export const listWorkspacePlugins = async (workspace: WorkspaceContext) => {
   const plugins = await resolveWorkspacePlugins(workspace);
 
-  return plugins.map(infoOf);
+  return plugins.map(toWorkspacePluginSummary);
 };
 
 export const getWorkspacePlugin = async (workspace: WorkspaceContext, pluginId: string) => {
   const resolved = await requireResolved(workspace, pluginId);
 
   return {
-    ...infoOf(resolved),
+    ...toWorkspacePluginSummary(resolved),
     diagnostics: workspacePluginDiagnostics(resolved.manifest.panels, accessAt),
     panels: resolved.manifest.panels,
   };
@@ -249,7 +249,7 @@ const writeMine = async (
     return { ...layers, me: withMine(layers, { set: { [WORKSPACE_PLUGIN_LAYER_PATH]: value } }) };
   });
 
-  return { activityIds, plugin: infoOf(await requireResolved(workspace, id)) };
+  return { activityIds, plugin: toWorkspacePluginSummary(await requireResolved(workspace, id)) };
 };
 
 export const createWorkspacePlugin = (
@@ -282,7 +282,10 @@ export const saveWorkspacePluginForEveryone = async (
     },
   );
 
-  return { activityIds, plugin: infoOf(await requireResolved(workspace, pluginId)) };
+  return {
+    activityIds,
+    plugin: toWorkspacePluginSummary(await requireResolved(workspace, pluginId)),
+  };
 };
 
 export const resetWorkspacePlugin = async (
@@ -300,7 +303,7 @@ export const resetWorkspacePlugin = async (
   return (
     resolved === null
       ? { activityIds, kind: "removed" }
-      : { activityIds, kind: "reverted", plugin: infoOf(resolved) }
+      : { activityIds, kind: "reverted", plugin: toWorkspacePluginSummary(resolved) }
   ) satisfies WorkspacePluginReset;
 };
 
@@ -332,13 +335,13 @@ export const deleteWorkspacePlugin = async (
 
   const everyones =
     resolved.version === "mine_over_everyone"
-      ? await resolveOne({ organizationId: workspace.organizationId, userId: null }, pluginId)
+      ? await resolveOne({ userId: null, workspaceId: workspace.workspaceId }, pluginId)
       : resolved;
 
   const whose = resolved.version === "mine" ? { userId: workspace.userId } : "all";
 
   const deleted = await db.transaction(async (tx) => {
-    const gone = await deletePluginLayers(tx, workspace.organizationId, pluginId, whose);
+    const gone = await deletePluginLayers(tx, workspace.workspaceId, pluginId, whose);
 
     if (gone) {
       await insertActivity(tx, workspace, [

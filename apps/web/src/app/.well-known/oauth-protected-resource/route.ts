@@ -6,4 +6,4 @@
 export {
   discoveryPreflightResponse as OPTIONS,
   protectedResourceMetadataResponse as GET,
-} from "@repo/service/oauth/discovery";
+} from "@repo/service/connected-app/discovery";

@@ -6,12 +6,12 @@ import type { MessagePort } from "node:worker_threads";
 import { MessageChannel } from "node:worker_threads";
 
 import { agentCatalog } from "../agent-catalog";
-import type { JsonObject, JsonValue } from "../crm/value-schema";
 import type { ContractPath } from "../index";
 import { accessAt } from "../index";
+import { MEMBER_ROLES } from "../member/member-schema";
 import { mayCall } from "../procedure-access";
 import type { ProcedurePath } from "../procedure-path";
-import { MEMBER_ROLES } from "../workspace/workspace-schema";
+import type { JsonObject, JsonValue } from "../value/value-schema";
 import type {
   FrameCallAccess,
   FrameNavigateTarget,
@@ -38,7 +38,7 @@ const ACCESS = new Map<string, FrameCallAccess>([
   ["records.delete", { callers: "agents", irreversible: true, kind: "write" }],
   ["apiKeys.create", { callers: "people", kind: "write" }],
   ["views.create", { callers: "agents", kind: "write", scope: "admin" }],
-  ["plugins.runAction", { callers: "agents", kind: "write", openWorld: true, scope: "write" }],
+  ["actions.run", { callers: "agents", kind: "write", openWorld: true, scope: "write" }],
   [
     "plugins.create",
     { callers: "agents", invalidates: ["plugins"], kind: "write", scope: "write" },
@@ -127,7 +127,7 @@ describe("frame messages", () => {
   test("what the host posts parses back to itself", () => {
     const messages: JsonObject[] = [
       { context: { recordId: "7" }, themeTokens: { background: "oklch(1 0 0)" }, type: "context" },
-      { data: { rows: [] }, id: 3, ok: true, type: "result" },
+      { data: { records: [] }, id: 3, ok: true, type: "result" },
       { error: { code: "FORBIDDEN", message: "No" }, id: 3, ok: false, type: "result" },
       { type: "invalidate" },
     ];
@@ -182,7 +182,7 @@ describe("frameCallAllowed", () => {
       ["apiKeys.create", declared, /people only/u],
       ["records.delete", declared, /can't be undone/u],
       ["views.create", declared, /owners and admins/u],
-      ["plugins.runAction", declared, /outside the workspace/u],
+      ["actions.run", declared, /outside the workspace/u],
       ["plugins.create", declared, /changes plugins/u],
     ];
 
@@ -202,7 +202,7 @@ describe("frameCallAllowed", () => {
 
     for (const name of [
       "dataSources.testConnection",
-      "plugins.runAction",
+      "actions.run",
       "views.create",
       "plugins.create",
       "activity.undo",
@@ -356,8 +356,8 @@ describe("the bootstrap", () => {
           path: "records.list",
           type: "call",
         });
-        host.post({ data: { rows: [] }, id: 0, ok: true, type: "result" });
-        assert.deepEqual(await listed, { rows: [] });
+        host.post({ data: { records: [] }, id: 0, ok: true, type: "result" });
+        assert.deepEqual(await listed, { records: [] });
 
         const refused = api.call("records.delete", {});
         const refusedCall = await host.next();

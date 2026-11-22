@@ -7,27 +7,26 @@ import {
   entryStatus,
   filterJoinSchema,
   MAX_FILTER_CONDITIONS,
-} from "@repo/contract/crm/filter-schema";
+} from "@repo/contract/filter/filter-schema";
 import type {
   EntryStatus,
   FilterCondition,
   FilterEntry,
   FilterGroup,
   FilterJoin,
-} from "@repo/contract/crm/filter-schema";
-import type { SqlCondition } from "@repo/contract/crm/sql-condition";
-import { isSqlCondition } from "@repo/contract/crm/sql-condition";
-import { useHotkey } from "@tanstack/react-hotkeys";
-import { CodeIcon, ListFilterIcon } from "lucide-react";
-import * as React from "react";
-
+} from "@repo/contract/filter/filter-schema";
+import type { SqlCondition } from "@repo/contract/filter/sql-condition";
+import { isSqlCondition } from "@repo/contract/filter/sql-condition";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Input } from "@repo/ui/components/input";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Sortable, SortableContent, SortableOverlay } from "@repo/ui/components/sortable";
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { cn } from "cn";
+import { CodeIcon, ListFilterIcon } from "lucide-react";
+import * as React from "react";
 
 import { useBufferedValue } from "../../hooks/use-buffered-value";
 import { useListKeys } from "../../hooks/use-list-keys";
@@ -283,7 +282,7 @@ export interface DataGridFilterMenuProps {
  * each a field, an operator (per the field's filter variant) and a value; drag to reorder;
  * Ctrl/Cmd+Shift+F toggles it. Controlled — `onChange` gets every edit, incomplete conditions
  * included, and never drops one: picks at once, typing once it pauses, when the menu closes or
- * when it unmounts. Query `activeFilterGroup(value)` from `@repo/contract/crm/filter-schema`; a
+ * when it unmounts. Query `activeFilterGroup(value)` from `@repo/contract/filter/filter-schema`; a
  * row still missing its value says it isn't applied.
  */
 export const DataGridFilterMenu = ({

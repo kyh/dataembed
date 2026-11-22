@@ -1,10 +1,10 @@
-import type { Metadata } from "next";
 import { mayCall } from "@repo/contract/procedure-access";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import type { Metadata } from "next";
 
 import { requireMember } from "@/auth/require-member";
-import { SettingsSection } from "@/components/settings/settings-nav";
-import { ViewLinksPanel } from "@/components/view-links/view-links-panel";
+import { SettingsPage } from "@/components/settings/settings-page";
+import { ViewLinkList } from "@/components/view-links/view-link-list";
 import { HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
 
 export const metadata: Metadata = {
@@ -27,15 +27,15 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/links">) => {
 
   return (
     <HydrateClient>
-      <SettingsSection title="Public links" description={DESCRIPTION}>
+      <SettingsPage title="Public links" description={DESCRIPTION}>
         {mayList ? (
-          <ViewLinksPanel />
+          <ViewLinkList />
         ) : (
           <p className="text-sm text-muted-foreground">
             Only workspace owners and admins publish and manage public links.
           </p>
         )}
-      </SettingsSection>
+      </SettingsPage>
     </HydrateClient>
   );
 };

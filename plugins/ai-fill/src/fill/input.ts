@@ -1,0 +1,20 @@
+import { fieldRefSchema } from "@repo/contract/field/field-ref";
+import { aiFillConfigSchema } from "@repo/contract/field/field-schema";
+import { z } from "zod";
+
+const promptInput = aiFillConfigSchema.shape.prompt
+  .optional()
+  .describe("What to write in the field for each record; when left out, the field's saved prompt");
+
+export const fillColumnInput = z.object({
+  onlyEmpty: z
+    .boolean()
+    .default(true)
+    .describe("Fill only the records whose value is empty (the default); false rewrites them all"),
+  prompt: promptInput,
+});
+
+export const fillRecordsInput = z.object({
+  field: fieldRefSchema.describe("The field to fill: its slug or id"),
+  prompt: promptInput,
+});

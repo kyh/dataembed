@@ -1,9 +1,8 @@
-import type { ReactNode } from "react";
-import { CircleCheckIcon, CircleXIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
-import { Button } from "@repo/ui/components/button";
-
 import type { TestConnectionResult } from "@repo/contract/data-source/data-source-schema";
 import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
+import { Button } from "@repo/ui/components/button";
+import { CircleCheckIcon, CircleXIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { ERROR_TITLES } from "./failure-question";
 
@@ -15,7 +14,7 @@ export const Warning = ({ children }: { children: ReactNode }) => (
 );
 
 const AskCopilot = ({ onAsk }: { onAsk: () => void }) =>
-  useMayCallOnceKnown(["agent", "start"]) ? (
+  useMayCallOnceKnown(["threads", "start"]) ? (
     <Button type="button" variant="outline" size="xs" className="shrink-0" onClick={onAsk}>
       <SparklesIcon data-icon="inline-start" />
       Ask the copilot

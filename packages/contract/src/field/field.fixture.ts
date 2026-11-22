@@ -1,0 +1,26 @@
+import type { Field } from "./field-schema";
+
+/** A writable, visible text field of `object-1`; override what the test is about. */
+export const makeField = (overrides: Partial<Field> & { slug: string }) =>
+  ({
+    config: {},
+    description: null,
+    missing: false,
+    filterVariant: "text",
+    hasDefault: false,
+    id: `field-${overrides.slug}`,
+    isArray: false,
+    hidden: false,
+    nullable: true,
+    isPrimaryKey: false,
+    readOnly: false,
+    label: overrides.slug,
+    objectId: "object-1",
+    position: 0,
+    sortable: true,
+    sourceColumn: overrides.slug,
+    sourceType: "text",
+    type: "text",
+    writable: { create: true, update: true },
+    ...overrides,
+  }) satisfies Field;

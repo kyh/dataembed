@@ -1,10 +1,13 @@
-import type { FilterOperator } from "@repo/contract/crm/filter-schema";
-import { parseRelativeDate } from "@repo/contract/crm/filter-schema";
-import { isCalendarDate } from "@repo/contract/crm/value-schema";
-import { isIsoTimestamp, isNumericText } from "@repo/contract/crm/value-text";
+import type { FilterOperator } from "@repo/contract/filter/filter-schema";
+import { parseRelativeDate } from "@repo/contract/filter/filter-schema";
 import { isKnownTimeZone } from "@repo/contract/record/record-schema";
+import { isCalendarDate } from "@repo/contract/value/value-schema";
+import { isIsoTimestamp, isNumericText } from "@repo/contract/value/value-text";
 
+import type { PgColumn } from "./binding";
+import { columnOf, keyColumnsOf, keyComparableOf, tableOf } from "./binding";
 import { validationError } from "./errors";
+import { isUuidText, KIND_TEXT } from "./normalize";
 import { decodeRecordId } from "./record-id";
 import type {
   ListQuery,
@@ -14,9 +17,6 @@ import type {
   SourceFilter,
   SqlCondition,
 } from "./source";
-import type { PgColumn } from "./binding";
-import { columnOf, keyColumnsOf, keyComparableOf, tableOf } from "./binding";
-import { isUuidText, KIND_TEXT } from "./normalize";
 import type { ParamList } from "./sql";
 import { escapeLike, LIKE_ESCAPE, quoteIdent } from "./sql";
 

@@ -1,6 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import type { Field } from "@repo/contract/field/field-schema";
+import { isRequiredOnCreate } from "@repo/contract/field/field-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { FieldInput, useHost } from "@repo/plugin-sdk/app";
+import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -14,19 +19,13 @@ import { FieldError } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
 import { Spinner } from "@repo/ui/components/spinner";
 import { busyClose } from "@repo/ui/lib/busy-close";
+import { useState } from "react";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { isRequiredOnCreate } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import { FieldInput, useHost } from "@repo/plugin-sdk/app";
-import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";
-
-import { useRecordsGrid } from "./records-context";
+import { useRecordsGrid } from "./records-grid-context";
 
 /** The fields a new record must be given: its table takes no row without them. */
-export const fieldsToAskOnCreate = (attributes: Iterable<Attribute>) =>
-  [...attributes].filter((attribute) => isRequiredOnCreate(attribute, attribute.writable));
+export const fieldsToAskOnCreate = (fields: Iterable<Field>) =>
+  [...fields].filter((field) => isRequiredOnCreate(field, field.writable));
 
 type Draft = Readonly<Record<string, JsonValue>>;
 
@@ -36,11 +35,11 @@ const isGiven = (value: JsonValue | undefined) =>
   value !== undefined && value !== null && value !== "";
 
 const DraftField = ({
-  attribute,
+  field,
   onChange,
   value,
 }: {
-  attribute: Attribute;
+  field: Field;
   onChange: (value: JsonValue) => void;
   value: JsonValue;
 }) => {
@@ -51,14 +50,14 @@ const DraftField = ({
     <div className="grid grid-cols-[8.5rem_1fr] items-start gap-2">
       <dt
         className="flex h-8 items-center gap-1.5 truncate text-xs text-muted-foreground"
-        title={attribute.description ?? attribute.label}
+        title={field.description ?? field.label}
       >
-        <Icon name={host.fields.type(attribute.type)?.icon} className="size-3.5 shrink-0" />
-        <span className="truncate">{attribute.label}</span>
+        <Icon name={host.fields.type(field.type)?.icon} className="size-3.5 shrink-0" />
+        <span className="truncate">{field.label}</span>
       </dt>
       <dd className="min-w-0 rounded-md border">
         <FieldInput
-          attribute={{ ...attribute, writable: { ...attribute.writable, update: true } }}
+          field={{ ...field, writable: { ...field.writable, update: true } }}
           context={fieldContext}
           recordId=""
           value={value}
@@ -84,7 +83,7 @@ export const NewRecordDialog = ({
   onClose,
   onCreate,
 }: {
-  fields: readonly Attribute[];
+  fields: readonly Field[];
   object: CrmObject;
   onClose: () => void;
   onCreate: (values: Draft) => Promise<void>;
@@ -126,7 +125,7 @@ export const NewRecordDialog = ({
           {fields.map((field) => (
             <DraftField
               key={field.id}
-              attribute={field}
+              field={field}
               value={draft[field.id] ?? null}
               onChange={(value) => setDraft((before) => ({ ...before, [field.id]: value }))}
             />

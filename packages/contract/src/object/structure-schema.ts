@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { attributeSchema } from "../crm/attribute-schema";
 import { RELATION_KINDS } from "../data-source/data-source-schema";
+import { fieldSchema } from "../field/field-schema";
 import { crmObjectSchema } from "./object-schema";
 
 const FOREIGN_KEY_ACTIONS = [
@@ -109,7 +109,7 @@ export type TableStructure = z.infer<typeof tableStructureSchema>;
 
 /** Every object with its fields, as the schema diagram draws them. */
 export const objectDiagramSchema = z.object({
-  objects: z.array(z.object({ attributes: z.array(attributeSchema), object: crmObjectSchema })),
+  objects: z.array(z.object({ fields: z.array(fieldSchema), object: crmObjectSchema })),
 });
 
 export type ObjectDiagram = z.infer<typeof objectDiagramSchema>;

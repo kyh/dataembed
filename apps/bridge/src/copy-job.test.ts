@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
 import { randomBytes } from "node:crypto";
+import { once } from "node:events";
 import { after, before, describe, test } from "node:test";
 
 import type { BridgedLogin, CopyJob, CopyReport } from "@repo/contract/bridge/bridge-protocol";

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { JsonObject } from "../crm/value-schema";
-import { jsonValueSchema } from "../crm/value-schema";
 import { accessAt } from "../index";
 import type { Layers } from "../layer/layer-schema";
+import type { JsonObject } from "../value/value-schema";
+import { jsonValueSchema } from "../value/value-schema";
 import { UI_SPEC_FIXTURE } from "./ui-spec.fixture";
 import type { ShownWorkspacePlugin } from "./workspace-plugin-schema";
 import {
@@ -26,7 +26,7 @@ const SPEC_PANEL = {
   default: { order: 30 },
   icon: "chart-line",
   id: "deals",
-  slot: "record.aside",
+  slot: "record.sidebar",
   title: "Open deals",
   when: { objects: ["companies"] },
 };
@@ -74,12 +74,12 @@ describe("a workspace plugin's manifest", () => {
     assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL, FRAME_PANEL])), [
       "panels.1.id: Panel ids are unique: board is used twice",
     ]);
-    assert.notDeepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, slot: "shell.aside" }])), []);
+    assert.notDeepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, slot: "shell.sidePanel" }])), []);
   });
 
   test("keeps when to a record page's panels, and a body to its kinds", () => {
     assert.deepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, when: { objects: ["deals"] } }])), [
-      "panels.0.when: Only a record page's panels (record.aside, record.tabs) take a when",
+      "panels.0.when: Only a record page's panels (record.sidebar, record.tabs) take a when",
     ]);
     assert.notDeepEqual(
       issuesOf(manifestOf([{ ...FRAME_PANEL, body: { html: "<p></p>", kind: "script" } }])),
@@ -88,12 +88,9 @@ describe("a workspace plugin's manifest", () => {
   });
 
   test("refuses a when naming no field type, yet still reads one stored so", () => {
-    const panel = { ...SPEC_PANEL, when: { attributeTypes: ["select", "kanban/board"] } };
+    const panel = { ...SPEC_PANEL, when: { fieldTypes: ["select", "kanban/board"] } };
     assert.equal(issuesOf(manifestOf([panel])).length, 1);
-    assert.deepEqual(
-      issuesOf(manifestOf([{ ...panel, when: { attributeTypes: ["select"] } }])),
-      [],
-    );
+    assert.deepEqual(issuesOf(manifestOf([{ ...panel, when: { fieldTypes: ["select"] } }])), []);
     assert.deepEqual(storedPanelSchema.parse(panel).when, panel.when);
   });
 
@@ -120,7 +117,7 @@ describe("a workspace plugin's manifest", () => {
           { message: "Invalid input: expected string, received number", path: "name" },
           {
             message:
-              'Invalid option: expected one of "home.main"|"shell.sidebar"|"record.aside"|"record.tabs"',
+              'Invalid option: expected one of "home.main"|"shell.sidebar"|"record.sidebar"|"record.tabs"',
             path: "panels[1].slot",
           },
         ],
@@ -154,7 +151,7 @@ describe("a workspace plugin's manifest", () => {
     assert.deepEqual(manifestSummaryOf(manifest), {
       name: "Pipeline",
       panels: [
-        { id: "deals", kind: "spec", slot: "record.aside", title: "Open deals" },
+        { id: "deals", kind: "spec", slot: "record.sidebar", title: "Open deals" },
         { id: "board", kind: "frame", slot: "home.main", title: "Board" },
       ],
     });

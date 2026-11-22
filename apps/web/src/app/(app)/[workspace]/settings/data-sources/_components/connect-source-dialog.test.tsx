@@ -1,3 +1,11 @@
+import "@repo/ui/test/browser";
+
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import { PluginHostContext } from "@repo/plugin-sdk/app";
+import { fakeHost } from "@repo/plugin-sdk/testing";
 import {
   buttonNamed,
   click,
@@ -6,15 +14,9 @@ import {
   pressEscape,
   settled,
   settledUntil,
-} from "@/test/client-render";
-
-import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+} from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
 
-import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost } from "@repo/plugin-sdk/testing";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";

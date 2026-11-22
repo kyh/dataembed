@@ -1,33 +1,34 @@
-import type { AgentSessionKind, AgentSessionPrincipal } from "@repo/contract/agent/agent-schema";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession } from "@repo/db/drizzle-schema";
+import { agentSessions } from "@repo/db/drizzle-schema";
 
-import { recordEveFact } from "../agent/eve-agent";
+import { saveEveFact } from "../agent/eve-agent";
 import type { AgentPlatform } from "../agent/platform";
 import type { AgentRuntime } from "../agent/runtime";
 import type { AgentRequestPrincipal } from "../orpc-context";
 import { createFakeAgentPlatform } from "./fake-agent-platform";
 
-/** Starts an agent session of `kind` acting for `userId`, as its row; returns its id. */
+/**
+ * Starts an agent session of `kind` acting for `userId`, as its row; returns its id. A job keeps
+ * admin, so it acts with its person's role's ceiling, as a thread does.
+ */
 export const createAgentSession = async (
-  organizationId: string,
+  workspaceId: string,
   userId: string,
   kind: AgentSessionKind = "thread",
 ) => {
-  const principal: AgentSessionPrincipal = { kind: "person", userId };
-
   const [row] = await db
-    .insert(agentSession)
+    .insert(agentSessions)
     .values({
       budgetCents: 100,
       kind,
-      organizationId,
-      principal,
+      scope: kind === "thread" ? null : "admin",
       title: "Test session",
       userId,
+      workspaceId,
     })
-    .returning({ id: agentSession.id });
+    .returning({ id: agentSessions.id });
 
   if (!row) {
     throw new Error("The agent session wasn't created.");
@@ -37,7 +38,7 @@ export const createAgentSession = async (
 };
 
 export const agentSessionRow = async (id: string) => {
-  const row = await db.query.agentSession.findFirst({ where: { id } });
+  const row = await db.query.agentSessions.findFirst({ where: { id } });
 
   return row ?? null;
 };
@@ -63,18 +64,19 @@ const deferredRuntime = (platform: AgentPlatform) => {
 export const fakeEveRuntime = () => {
   const platform = createFakeAgentPlatform();
   const deferred = deferredRuntime(platform);
-  platform.onFact((fact) => recordEveFact(fact, deferred.runtime));
+  platform.onFact((fact) => saveEveFact(fact, deferred.runtime));
 
   return { ...deferred, platform };
 };
 
 /** The copilot as a request carries it: a live session for `userId`, checked with `role`. */
-export const agentPrincipal = async (organizationId: string, userId: string, role: MemberRole) =>
+export const agentPrincipal = async (workspaceId: string, userId: string, role: MemberRole) =>
   ({
-    agentSessionId: await createAgentSession(organizationId, userId),
-    kind: "agent",
-    organizationId,
+    agentSessionId: await createAgentSession(workspaceId, userId),
+    kind: "agent_session",
     role,
+    scope: null,
     sessionKind: "thread",
     userId,
+    workspaceId,
   }) satisfies AgentRequestPrincipal;

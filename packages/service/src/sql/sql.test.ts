@@ -3,13 +3,13 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import { ORPCError } from "@orpc/server";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import { sqlExecuteErrorData, sqlExecuteResultSchema } from "@repo/contract/sql/sql-schema";
-import { ORPCError } from "@orpc/server";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, dataSource } from "@repo/db/drizzle-schema";
-import { user } from "@repo/db/drizzle-schema-auth";
+import { activity, dataSources } from "@repo/db/drizzle-schema";
+import { users } from "@repo/db/drizzle-schema-auth";
 
 import { agentPrincipal } from "../testing/agent-sessions";
 import { answerOnceApproved, heldAs } from "../testing/approvals";
@@ -56,26 +56,23 @@ describe("sql.execute", { skip: dbSuiteSkip }, () => {
   };
 
   const setAccess = (accessMode: AccessMode) =>
-    db.update(dataSource).set({ accessMode }).where(eq(dataSource.id, fixture.dataSourceId));
+    db.update(dataSources).set({ accessMode }).where(eq(dataSources.id, fixture.dataSourceId));
 
   const entriesOf = () =>
     db
       .select({ payload: activity.payload, userId: activity.userId })
       .from(activity)
       .where(
-        and(
-          eq(activity.organizationId, fixture.owner.organizationId),
-          eq(activity.kind, "sql_executed"),
-        ),
+        and(eq(activity.workspaceId, fixture.owner.workspaceId), eq(activity.kind, "sql_executed")),
       );
 
   before(async () => {
     fixture = await createConnectedFixture(FIXTURE);
-    memberId = await addMember(fixture.owner.organizationId, "member", "Mia");
+    memberId = await addMember(fixture.owner.workspaceId, "member", "Mia");
   });
 
   after(async () => {
-    await db.delete(user).where(eq(user.id, memberId));
+    await db.delete(users).where(eq(users.id, memberId));
     await fixture.remove();
     await closeTestPools();
   });
@@ -118,7 +115,7 @@ describe("sql.execute", { skip: dbSuiteSkip }, () => {
       { command: "INSERT", rowCount: 1 },
     ]);
     assert.equal(entry.dataSource.id, fixture.dataSourceId);
-    assert.deepEqual([entry.actor.type, entry.actor.id], ["user", memberId]);
+    assert.deepEqual([entry.actor.kind, entry.actor.id], ["user", memberId]);
     assert.equal(entry.undo.state, "refused");
   });
 
@@ -200,7 +197,7 @@ describe("sql.execute", { skip: dbSuiteSkip }, () => {
   test("a read key is refused; an agent's run waits for an admin, then runs as it", async () => {
     const reader = routerClientFor(
       testKeyPrincipal(
-        { organizationId: fixture.owner.organizationId, userId: memberId },
+        { workspaceId: fixture.owner.workspaceId, userId: memberId },
         "read",
         "member",
       ),
@@ -209,7 +206,7 @@ describe("sql.execute", { skip: dbSuiteSkip }, () => {
     const refused = await refusalOf(run(reader, `DELETE FROM ${fixture.S}.deals WHERE id = 2`));
     assert.equal(refused.code, "FORBIDDEN");
 
-    const copilot = await agentPrincipal(fixture.owner.organizationId, memberId, "member");
+    const copilot = await agentPrincipal(fixture.owner.workspaceId, memberId, "member");
     const sql = `UPDATE ${fixture.S}.deals SET name = 'Agreed' WHERE id = 2`;
     const held = await heldAs(run(routerClientFor(copilot), sql));
     assert.match(held.summary, /sql/iu);
@@ -267,7 +264,7 @@ describe("sql.execute", { skip: dbSuiteSkip }, () => {
 
     const reader = routerClientFor(
       testKeyPrincipal(
-        { organizationId: fixture.owner.organizationId, userId: memberId },
+        { workspaceId: fixture.owner.workspaceId, userId: memberId },
         "read",
         "member",
       ),

@@ -1,12 +1,11 @@
-import { z } from "zod";
-
 import type { PluginIdentity } from "@repo/contract/plugin/manifest-schema";
 import type { PluginCategory } from "@repo/contract/plugin/plugin-schema";
 import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
 import { CONTRIBUTION_KINDS, localIdSchema, pluginIdSchema } from "@repo/contract/plugin/type-id";
 import type { ContributionWhen } from "@repo/contract/plugin/when";
+import { z } from "zod";
 
-import type { ConnectionFormContribution } from "./contributions/connection-forms";
+import type { DataSourceTypeContribution } from "./contributions/data-source-types";
 import type { PanelContribution } from "./contributions/panels";
 import type { SampleContribution } from "./contributions/samples";
 import type { ViewTypeContribution } from "./contributions/view-types";
@@ -14,7 +13,7 @@ import { PluginLoadError } from "./errors";
 
 /** What a plugin adds, by kind; each kind's local ids are unique within the plugin. */
 export interface Contributes {
-  connectionForms?: readonly ConnectionFormContribution[];
+  dataSourceTypes?: readonly DataSourceTypeContribution[];
   panels?: readonly PanelContribution[];
   samples?: readonly SampleContribution[];
   viewTypes?: readonly ViewTypeContribution[];
@@ -83,7 +82,7 @@ export const definePluginManifest = <
 
       seen.add(id);
 
-      if (when?.attributeTypes?.length === 0 || when?.objects?.length === 0) {
+      if (when?.fieldTypes?.length === 0 || when?.objects?.length === 0) {
         fail("invalid_manifest", `${kind} "${id}" has an empty when condition`);
       }
     }

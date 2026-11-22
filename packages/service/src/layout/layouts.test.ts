@@ -3,22 +3,25 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { attributeRef } from "@repo/contract/crm/attribute-ref";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { fieldRef } from "@repo/contract/field/field-ref";
 import type {
   Layout,
   SaveLayoutForEveryoneInput,
   UpdateLayoutInput,
 } from "@repo/contract/layout/layout-schema";
 import { LAYOUT_SURFACES } from "@repo/contract/plugin/slots";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { crmObject, layer } from "@repo/db/drizzle-schema";
+import { layers, objects } from "@repo/db/drizzle-schema";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
+import { deleteField } from "../field/fields";
+import { leaveWorkspace, removeMember } from "../member/members";
+import { getObject } from "../object/objects";
+import { setPluginEnabled } from "../plugin/plugins";
 import { createPluginRegistry } from "../plugin/registry";
-import { setPluginEnabled } from "../plugin/runtime";
 import { createWorkspacePlugin, resetWorkspacePlugin } from "../plugin/workspace-plugins";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
@@ -34,10 +37,7 @@ import {
 } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { deleteAttribute } from "../object/attributes";
 import { getLayout, saveLayoutForEveryone, updateLayout } from "./layouts";
-import { getObject } from "../object/objects";
-import { leaveWorkspace, removeMember } from "../workspace/team";
 
 const pages = definePluginManifest({
   category: "views",
@@ -47,15 +47,15 @@ const pages = definePluginManifest({
         default: { order: 10 },
         icon: "list",
         id: "fields",
-        options: z.object({ attributes: z.array(attributeRef()).default([]) }),
-        slot: "record.aside",
+        options: z.object({ fields: z.array(fieldRef()).default([]) }),
+        slot: "record.sidebar",
         title: "Fields",
       },
       {
         default: { order: 20 },
         icon: "link",
         id: "related",
-        slot: "record.aside",
+        slot: "record.sidebar",
         title: "Related",
       },
       {
@@ -84,7 +84,7 @@ const extras = definePluginManifest({
         default: { order: 30 },
         icon: "star",
         id: "summary",
-        slot: "record.aside",
+        slot: "record.sidebar",
         title: "Summary",
       },
       {
@@ -92,7 +92,7 @@ const extras = definePluginManifest({
         id: "revenue",
         slot: "record.tabs",
         title: "Revenue",
-        when: { attributeTypes: ["currency"] },
+        when: { fieldTypes: ["currency"] },
       },
     ],
   },
@@ -158,11 +158,11 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Owner");
-    await connectSalesSample(fixture.organizationId);
+    await connectSalesSample(fixture.workspaceId);
     other = await createTestWorkspace("Stranger");
-    await connectSalesSample(other.organizationId);
-    memberId = await addMember(fixture.organizationId, "member", "Mia");
-    member = sessionWorkspace({ id: memberId, name: "Mia" }, fixture.organizationId, "member");
+    await connectSalesSample(other.workspaceId);
+    memberId = await addMember(fixture.workspaceId, "member", "Mia");
+    member = sessionWorkspace({ id: memberId, name: "Mia" }, fixture.workspaceId, "member");
   });
 
   after(async () => {
@@ -181,7 +181,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     }
 
     const companies = await read(fixture.workspace);
-    assert.deepEqual(idsIn(companies, "record.aside"), [FIELDS, RELATED, SUMMARY]);
+    assert.deepEqual(idsIn(companies, "record.sidebar"), [FIELDS, RELATED, SUMMARY]);
     assert.deepEqual(idsIn(companies, "record.tabs"), [ACTIVITY]);
     assert.deepEqual(companies.offered, [REVENUE]);
     const people = await read(fixture.workspace, "people");
@@ -204,7 +204,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
           default: { order: 15 },
           icon: "chart-line",
           id: "glance",
-          slot: "record.aside",
+          slot: "record.sidebar",
           title: "Glance",
           when: { objects: ["companies"] },
         },
@@ -215,7 +215,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     await createWorkspacePlugin(member, { manifest });
     const GLANCE = "ws-glance/glance";
     const mine = await read(member);
-    assert.deepEqual(idsIn(mine, "record.aside"), [FIELDS, GLANCE, RELATED, SUMMARY]);
+    assert.deepEqual(idsIn(mine, "record.sidebar"), [FIELDS, GLANCE, RELATED, SUMMARY]);
     const glance = mine.contributions.find((contribution) => contribution.id === GLANCE);
     assert.ok(glance);
     assert.deepEqual(glance.plugin, {
@@ -229,7 +229,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     const onPeople = sectionOf(await read(member, "people"), GLANCE);
     assert.equal(onPeople.state, "not_applicable");
     assert.equal(onPeople.shown, false);
-    assert.deepEqual(idsIn(await read(fixture.workspace), "record.aside"), [
+    assert.deepEqual(idsIn(await read(fixture.workspace), "record.sidebar"), [
       FIELDS,
       RELATED,
       SUMMARY,
@@ -252,7 +252,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
 
     await update(member, { ...record("companies"), ops: [{ op: "reset" }] });
     await resetWorkspacePlugin(member, { pluginId: "ws-glance" });
-    assert.equal(idsIn(await read(member), "record.aside").includes(GLANCE), false);
+    assert.equal(idsIn(await read(member), "record.sidebar").includes(GLANCE), false);
   });
 
   test("a record layout is the same read by slug or id, and names its object's slug", async () => {
@@ -280,15 +280,15 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       ...record("deals"),
       ops: [
         { id: RELATED, op: "show" },
-        { id: FIELDS, op: "configure", options: { attributes: ["stage", "name"] } },
+        { id: FIELDS, op: "configure", options: { fields: ["stage", "name"] } },
       ],
     });
 
-    const fields = sectionOf(mine.layout, FIELDS);
-    const { attributes } = await getObject(fixture.workspace, "deals");
-    const idOf = (slug: string) => attributes.find((attribute) => attribute.slug === slug)?.id;
-    assert.deepEqual(fields.options, { attributes: [idOf("stage"), idOf("name")] });
-    assert.equal(fields.optionsFrom, "me");
+    const section = sectionOf(mine.layout, FIELDS);
+    const { fields } = await getObject(fixture.workspace, "deals");
+    const idOf = (slug: string) => fields.find((field) => field.slug === slug)?.id;
+    assert.deepEqual(section.options, { fields: [idOf("stage"), idOf("name")] });
+    assert.equal(section.optionsFrom, "me");
     assert.equal(sectionOf(mine.layout, RELATED).shown, true);
     assert.equal(sectionOf(mine.layout, RELATED).setBy, "me");
     assert.equal(mine.layout.layers.me.customized, true);
@@ -340,11 +340,11 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     const { object: people } = await getObject(fixture.workspace, "people");
 
     const [stored] = await db
-      .select({ fields: layer.fields })
-      .from(layer)
-      .where(and(eq(layer.objectId, people.id), eq(layer.userId, memberId)));
+      .select({ entries: layers.entries })
+      .from(layers)
+      .where(and(eq(layers.objectId, people.id), eq(layers.userId, memberId)));
 
-    assert.deepEqual(Object.keys(stored?.fields ?? {}), [`section:${RELATED}`]);
+    assert.deepEqual(Object.keys(stored?.entries ?? {}), [`section:${RELATED}`]);
   });
 
   test("a reset puts everyone's layout back, a section or all of it", async () => {
@@ -368,7 +368,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       ops: [{ id: SUMMARY, op: "reset" }],
     });
 
-    assert.deepEqual(idsIn(one.layout, "record.aside"), [FIELDS, RELATED, SUMMARY]);
+    assert.deepEqual(idsIn(one.layout, "record.sidebar"), [FIELDS, RELATED, SUMMARY]);
     assert.equal(sectionOf(one.layout, RELATED).hiddenBy, "everyone");
     const all = await saveForEveryone(fixture.workspace, { ...target, ops: [{ op: "reset" }] });
     assert.deepEqual(all.layout.layers.everyone, empty);
@@ -387,7 +387,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     const off = await read(fixture.workspace);
     assert.equal(sectionOf(off, SUMMARY).state, "plugin_off");
     assert.equal(sectionOf(off, SUMMARY).shown, false);
-    assert.deepEqual(off.layers.everyone.doc.order["record.aside"]?.[0], SUMMARY);
+    assert.deepEqual(off.layers.everyone.doc.order["record.sidebar"]?.[0], SUMMARY);
     assert.deepEqual(
       off.diagnostics.map(({ code, id }) => [code, id]),
       [["PLUGIN_OFF", SUMMARY]],
@@ -395,27 +395,27 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(off.offered, [REVENUE]);
     await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "test-extras" }, options);
     const on = await read(fixture.workspace);
-    assert.deepEqual(idsIn(on, "record.aside").slice(0, 2), [SUMMARY, FIELDS]);
+    assert.deepEqual(idsIn(on, "record.sidebar").slice(0, 2), [SUMMARY, FIELDS]);
     assert.equal(sectionOf(on, SUMMARY).shown, true);
   });
 
-  test("a configured attribute that is deleted drops out on read", async () => {
+  test("a configured field that is deleted drops out on read", async () => {
     await saveForEveryone(fixture.workspace, {
       ...record("companies"),
-      ops: [{ id: FIELDS, op: "configure", options: { attributes: ["industry", "name"] } }],
+      ops: [{ id: FIELDS, op: "configure", options: { fields: ["industry", "name"] } }],
     });
-    const { attributes } = await getObject(fixture.workspace, "companies");
-    const name = attributes.find((attribute) => attribute.slug === "name");
-    await alterSalesSample(fixture.organizationId, "ALTER TABLE companies DROP COLUMN industry");
-    await deleteAttribute(fixture.workspace, { attribute: "industry", object: "companies" });
+    const { fields } = await getObject(fixture.workspace, "companies");
+    const name = fields.find((field) => field.slug === "name");
+    await alterSalesSample(fixture.workspaceId, "ALTER TABLE companies DROP COLUMN industry");
+    await deleteField(fixture.workspace, { field: "industry", object: "companies" });
     const afterDelete = await read(fixture.workspace);
-    assert.deepEqual(sectionOf(afterDelete, FIELDS).options, { attributes: [name?.id] });
+    assert.deepEqual(sectionOf(afterDelete, FIELDS).options, { fields: [name?.id] });
     await assert.rejects(
       saveForEveryone(fixture.workspace, {
         ...record("companies"),
-        ops: [{ id: FIELDS, op: "configure", options: { attributes: ["nope"] } }],
+        ops: [{ id: FIELDS, op: "configure", options: { fields: ["nope"] } }],
       }),
-      hasCode("BAD_REQUEST", /^ops\[0\] \(configure\): attributes: Companies has no field "nope"/u),
+      hasCode("BAD_REQUEST", /^ops\[0\] \(configure\): fields: Companies has no field "nope"/u),
     );
   });
 
@@ -458,14 +458,14 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     const { object } = await getObject(other.workspace, "companies");
     await assert.rejects(read(fixture.workspace, object.id), hasCode("NOT_FOUND"));
     await alterSalesSample(
-      fixture.organizationId,
+      fixture.workspaceId,
       "CREATE TABLE notes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text)",
     );
     const { object: notes } = await getObject(fixture.workspace, "notes");
     await db
-      .update(crmObject)
-      .set({ primaryKey: null })
-      .where(and(eq(crmObject.organizationId, fixture.organizationId), eq(crmObject.id, notes.id)));
+      .update(objects)
+      .set({ keyColumns: null })
+      .where(and(eq(objects.workspaceId, fixture.workspaceId), eq(objects.id, notes.id)));
     await assert.rejects(
       read(fixture.workspace, "notes"),
       hasCode(
@@ -478,9 +478,9 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
   test("a member's layers go with their membership; an object's with the object", async () => {
     const layersOf = async (userId: string) => {
       const rows = await db
-        .select({ id: layer.id })
-        .from(layer)
-        .where(and(eq(layer.organizationId, fixture.organizationId), eq(layer.userId, userId)));
+        .select({ id: layers.id })
+        .from(layers)
+        .where(and(eq(layers.workspaceId, fixture.workspaceId), eq(layers.userId, userId)));
 
       return rows.length;
     };
@@ -489,13 +489,9 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     await removeMember(fixture.workspace, `${memberId}@example.com`);
     assert.equal(await layersOf(memberId), 0);
 
-    const leaverId = await addMember(fixture.organizationId, "member", "Leo");
+    const leaverId = await addMember(fixture.workspaceId, "member", "Leo");
 
-    const leaver = sessionWorkspace(
-      { id: leaverId, name: "Leo" },
-      fixture.organizationId,
-      "member",
-    );
+    const leaver = sessionWorkspace({ id: leaverId, name: "Leo" }, fixture.workspaceId, "member");
 
     await update(leaver, { ops: [{ id: "test-pages/objects", op: "hide" }], surface: "home" });
     assert.equal(await layersOf(leaverId), 1);
@@ -503,7 +499,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     assert.equal(await layersOf(leaverId), 0);
 
     await alterSalesSample(
-      fixture.organizationId,
+      fixture.workspaceId,
       "CREATE TABLE projects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text)",
     );
     const { object: projects } = await getObject(fixture.workspace, "projects");
@@ -511,14 +507,12 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       ...record("projects"),
       ops: [{ id: RELATED, op: "hide" }],
     });
-    await db.delete(crmObject).where(eq(crmObject.id, projects.id));
+    await db.delete(objects).where(eq(objects.id, projects.id));
 
     const left = await db
-      .select({ id: layer.id })
-      .from(layer)
-      .where(
-        and(eq(layer.organizationId, fixture.organizationId), eq(layer.objectId, projects.id)),
-      );
+      .select({ id: layers.id })
+      .from(layers)
+      .where(and(eq(layers.workspaceId, fixture.workspaceId), eq(layers.objectId, projects.id)));
 
     assert.deepEqual(left, []);
   });

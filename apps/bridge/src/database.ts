@@ -2,9 +2,9 @@ import { once } from "node:events";
 import type { Socket } from "node:net";
 import { connect, isIP } from "node:net";
 
+import type { CloseReason } from "@repo/contract/bridge/bridge-frames";
 import type { BridgedLogin, ServerError } from "@repo/contract/bridge/bridge-protocol";
 import { NEEDS_SECRETS } from "@repo/contract/bridge/bridge-protocol";
-import type { CloseReason } from "@repo/contract/bridge/bridge-frames";
 import postgres from "postgres";
 import { z } from "zod";
 

@@ -10,7 +10,7 @@ import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { waitlist } from "@repo/db/drizzle-schema";
-import { invitation, user } from "@repo/db/drizzle-schema-auth";
+import { invitations, users } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { env } from "../env";
@@ -53,9 +53,9 @@ const refusalSchema = z.object({ code: z.string(), message: z.string() });
 
 const accountsOf = async (emails: readonly string[]) => {
   const rows = await db
-    .select({ id: user.id })
-    .from(user)
-    .where(inArray(user.email, [...emails]));
+    .select({ id: users.id })
+    .from(users)
+    .where(inArray(users.email, [...emails]));
 
   return rows.map((row) => row.id);
 };
@@ -112,16 +112,16 @@ describe("who gets past an invite-only gate", { skip: dbSuiteSkip }, () => {
     return address;
   };
 
-  const invited = async (term: Pick<typeof invitation.$inferSelect, "expiresAt" | "status">) => {
+  const invited = async (term: Pick<typeof invitations.$inferSelect, "expiresAt" | "status">) => {
     fixture ??= await createTestWorkspace("Inviter");
     const address = newAddress();
-    await db.insert(invitation).values({
+    await db.insert(invitations).values({
       ...term,
       email: address,
       id: randomUUID(),
       inviterId: fixture.userId,
-      organizationId: fixture.organizationId,
       role: "member",
+      workspaceId: fixture.workspaceId,
     });
 
     return address;
@@ -155,7 +155,7 @@ describe("who gets past an invite-only gate", { skip: dbSuiteSkip }, () => {
     assert.equal(await signUpAllowed(pending.toUpperCase()), true);
     const expired = await invited({ expiresAt: new Date(Date.now() - 1000), status: "pending" });
     assert.equal(await signUpAllowed(expired), false);
-    const declined = await invited({ expiresAt: tomorrow, status: "rejected" });
+    const declined = await invited({ expiresAt: tomorrow, status: "declined" });
     assert.equal(await signUpAllowed(declined), false);
   });
 

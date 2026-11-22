@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { makeField, makeObject } from "@repo/plugin-sdk/testing";
 
 import {
   codeTableOf,
@@ -25,16 +25,16 @@ const PEOPLE = makeObject({
 });
 
 const peopleFields = [
-  makeAttribute({
+  makeField({
     hasDefault: true,
-    isNullable: false,
+    nullable: false,
     isPrimaryKey: true,
     position: 0,
     slug: "id",
     sourceType: "uuid",
   }),
-  makeAttribute({ isNullable: false, position: 1, slug: "name" }),
-  makeAttribute({
+  makeField({ nullable: false, position: 1, slug: "name" }),
+  makeField({
     config: {
       options: [
         { color: "blue", label: "Lead", value: "lead" },
@@ -45,7 +45,7 @@ const peopleFields = [
     slug: "stage",
     type: "select",
   }),
-  makeAttribute({
+  makeField({
     config: {
       reference: { columns: ["company"], targetColumns: ["id"], targetObjectId: "o-companies" },
     },
@@ -54,11 +54,11 @@ const peopleFields = [
     sourceType: "uuid",
     type: "record_reference",
   }),
-  makeAttribute({ isArray: true, position: 4, slug: "tags" }),
-  makeAttribute({ position: 5, slug: "created_at", sourceType: "timestamptz", type: "timestamp" }),
-  makeAttribute({ position: 6, slug: "headcount", sourceType: "int8", type: "number" }),
-  makeAttribute({ position: 7, slug: "profile", sourceType: "jsonb", type: "json" }),
-  makeAttribute({ drift: "missing", position: 8, slug: "gone" }),
+  makeField({ isArray: true, position: 4, slug: "tags" }),
+  makeField({ position: 5, slug: "created_at", sourceType: "timestamptz", type: "timestamp" }),
+  makeField({ position: 6, slug: "headcount", sourceType: "int8", type: "number" }),
+  makeField({ position: 7, slug: "profile", sourceType: "jsonb", type: "json" }),
+  makeField({ missing: true, position: 8, slug: "gone" }),
 ];
 
 const people = codeTableOf(PEOPLE, peopleFields, [COMPANIES, PEOPLE]);
@@ -195,20 +195,20 @@ describe("code from an object's fields", () => {
       makeObject({
         id: "o-visits",
         labelSingular: "Site visit",
-        primaryKey: ["site", "Day Of"],
+        keyColumns: ["site", "Day Of"],
         sourceSchema: "sales_1",
         sourceTable: "site-visits",
       }),
       [
-        makeAttribute({ isNullable: false, position: 0, slug: "site", sourceType: "int4" }),
-        makeAttribute({
-          columnName: "Day Of",
-          isNullable: false,
+        makeField({ nullable: false, position: 0, slug: "site", sourceType: "int4" }),
+        makeField({
+          sourceColumn: "Day Of",
+          nullable: false,
           position: 1,
           slug: "day_of",
           sourceType: "date",
         }),
-        makeAttribute({
+        makeField({
           config: { options: [{ color: "gray", label: "Low", value: "low" }] },
           isArray: true,
           position: 2,
@@ -216,7 +216,7 @@ describe("code from an object's fields", () => {
           sourceType: '"sales_1"."visit ""level"""',
           type: "multi_select",
         }),
-        makeAttribute({ position: 3, slug: "fee", sourceType: "money" }),
+        makeField({ position: 3, slug: "fee", sourceType: "money" }),
       ],
       [],
     );
@@ -305,7 +305,7 @@ describe("code from an object's fields", () => {
 
   test("a reference whose target the page doesn't know is left out, and a keyless table has no key", () => {
     const orphan = codeTableOf(
-      makeObject({ primaryKey: null, sourceSchema: "public" }),
+      makeObject({ keyColumns: null, sourceSchema: "public" }),
       peopleFields.slice(3, 4),
       [],
     );

@@ -1,27 +1,28 @@
-import { click, menuItems, settled } from "@/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
-import { createRoot } from "react-dom/client";
-import { useTable } from "@tanstack/react-table";
+
+import type { Field } from "@repo/contract/field/field-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
+import { columnPath } from "@repo/contract/view/view-layer";
+import { dataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
+import type { FilterField } from "@repo/datagrid/lib/filter-utils";
+import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
+import { makeField, makeObject } from "@repo/plugin-sdk/testing";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
-
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { RecordRow } from "@repo/contract/crm/value-schema";
-import { columnPath } from "@repo/contract/view/view-layer";
-import { dataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
-import type { FilterField } from "@repo/datagrid/lib/filter-utils";
-import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
-import { makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { click, menuItems, settled } from "@repo/ui/test/client-render";
+import { useTable } from "@tanstack/react-table";
+import { createRoot } from "react-dom/client";
 
 import { useColumnMenu } from "./use-column-menu";
 
-const NAME = makeAttribute({ label: "Name", slug: "name" });
+const NAME = makeField({ label: "Name", slug: "name" });
 const COMPANIES = makeObject();
 
 const ignore = () => null;
@@ -34,25 +35,25 @@ const QUERY: ViewQuery = {
 };
 
 const NameColumnMenu = ({
-  attribute,
+  field,
   filterFields,
   mine,
   reset,
 }: {
-  attribute: Attribute;
+  field: Field;
   filterFields: readonly FilterField[];
   mine: readonly string[];
   reset: (paths?: readonly string[]) => void;
 }) => {
   const table = useTable({
-    columns: [{ accessorFn: (row: RecordRow) => row.values[attribute.id], id: attribute.id }],
+    columns: [{ accessorFn: (row: CrmRecord) => row.values[field.id], id: field.id }],
     data: [],
     features: dataGridFeatures,
   });
 
   const items = useColumnMenu({
     actions: [],
-    attributesById: new Map([[attribute.id, attribute]]),
+    fieldsById: new Map([[field.id, field]]),
     customization: { mine, reset },
     filterFields,
     object: COMPANIES,
@@ -62,11 +63,11 @@ const NameColumnMenu = ({
     query: QUERY,
   });
 
-  const column = table.getColumn(attribute.id);
+  const column = table.getColumn(field.id);
 
   return (
     <DropdownMenu defaultOpen>
-      <DropdownMenuTrigger>{attribute.label}</DropdownMenuTrigger>
+      <DropdownMenuTrigger>{field.label}</DropdownMenuTrigger>
       <DropdownMenuContent>{column ? items(column) : null}</DropdownMenuContent>
     </DropdownMenu>
   );
@@ -91,14 +92,14 @@ const openMenu = async (
   });
   await settled(() =>
     root.render(
-      <NameColumnMenu attribute={NAME} filterFields={filterFields} mine={mine} reset={reset} />,
+      <NameColumnMenu field={NAME} filterFields={filterFields} mine={mine} reset={reset} />,
     ),
   );
 
   return menuItems();
 };
 
-describe("an attribute column's menu", () => {
+describe("a field column's menu", () => {
   test("offers Reset column while the column's settings are the viewer's own, and resets only it", async (t) => {
     const resets: (readonly string[] | undefined)[] = [];
 

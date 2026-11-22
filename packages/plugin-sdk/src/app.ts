@@ -1,27 +1,27 @@
 "use client";
 
-import { createContext, createElement, use, useCallback, useMemo, useState } from "react";
-import type { ComponentType, Context, ReactNode } from "react";
-import { useMutationState, useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import type { QueryKey } from "@tanstack/react-query";
 import type { RouterUtils, SharedUtils } from "@orpc/tanstack-query";
-
 import type { ContractClient, ContractPath } from "@repo/contract";
+import type { ActionTarget, PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import type { AgentCall } from "@repo/contract/agent-catalog";
 import { approvalRefInput, approveInput } from "@repo/contract/approval/approval-schema";
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ActionTarget, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import { mayCall } from "@repo/contract/procedure-access";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { mergeReferenceLabels, referenceLabelOf } from "@repo/contract/record/record-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
+import { useMutationState, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import type { QueryKey } from "@tanstack/react-query";
+import { createContext, createElement, use, useCallback, useMemo, useState } from "react";
+import type { ComponentType, Context, ReactNode } from "react";
 
-import type { ConnectionFormAppBinding } from "./contributions/connection-forms";
+import type { ComponentBinding, EagerBinding } from "./contributions/base";
+import type { DataSourceTypeAppBinding } from "./contributions/data-source-types";
 import type { FieldValueContext } from "./contributions/field-type-app";
 import type {
   FieldSaveResult,
@@ -29,7 +29,6 @@ import type {
   HostPanelProps,
   PanelAppBinding,
 } from "./contributions/panels";
-import type { ComponentBinding, EagerBinding } from "./contributions/base";
 import type { HostViewTypeProps, ViewTypeAppBinding } from "./contributions/view-types";
 import type {
   ContributionOf,
@@ -41,7 +40,7 @@ import type {
 import type { NotReady } from "./read-state";
 
 export interface ActionFormProps {
-  action: PluginActionInfo;
+  action: PluginActionSummary;
   object: CrmObject | null;
   onCancel: () => void;
   onSubmit: (input: JsonObject) => void;
@@ -71,18 +70,18 @@ type PanelBindings<M> = [LocalIdsOf<M, "panels">] extends [never]
       };
     };
 
-type ConnectionFormBindings<M> = [LocalIdsOf<M, "connectionForms">] extends [never]
-  ? { readonly connectionForms?: never }
+type DataSourceTypeBindings<M> = [LocalIdsOf<M, "dataSourceTypes">] extends [never]
+  ? { readonly dataSourceTypes?: never }
   : {
-      readonly connectionForms: {
-        readonly [I in LocalIdsOf<M, "connectionForms">]: ConnectionFormAppBinding;
+      readonly dataSourceTypes: {
+        readonly [I in LocalIdsOf<M, "dataSourceTypes">]: DataSourceTypeAppBinding;
       };
     };
 
 /** Declaring some of a kind requires every id; declaring none forbids the key; an extra id is an error. */
 export type AppBindings<M extends PluginManifest> = ViewTypeBindings<M> &
   PanelBindings<M> &
-  ConnectionFormBindings<M> & {
+  DataSourceTypeBindings<M> & {
     /** By action id; actions without one get a form from their input schema. */
     readonly actionForms?: Readonly<Record<string, ComponentType<ActionFormProps>>>;
   };
@@ -91,7 +90,7 @@ export type AppBindings<M extends PluginManifest> = ViewTypeBindings<M> &
 export interface PluginAppDefinition {
   readonly bindings: {
     readonly actionForms?: Readonly<Record<string, ComponentType<ActionFormProps>>>;
-    readonly connectionForms?: Readonly<Record<string, ConnectionFormAppBinding>>;
+    readonly dataSourceTypes?: Readonly<Record<string, DataSourceTypeAppBinding>>;
     readonly panels?: Readonly<
       Record<
         string,
@@ -148,7 +147,7 @@ export const PageContextValue: Context<PageContext> = createContext<PageContext>
 export const usePageContext = () => use(PageContextValue);
 
 export interface FieldValueProps {
-  attribute: Attribute;
+  field: Field;
   /** One line, clamped (cards, related rows). */
   compact?: boolean;
   context: FieldValueContext;
@@ -163,7 +162,7 @@ export interface FieldInputProps extends FieldValueProps {
 export interface RecordLinkProps {
   children: ReactNode;
   className?: string;
-  object: Pick<CrmObject, "primaryKey" | "slug">;
+  object: Pick<CrmObject, "keyColumns" | "slug">;
   recordId: string;
 }
 
@@ -212,14 +211,14 @@ export interface HostComponents {
    * where retrying can help. Inline, so it fits a heading or a stat.
    */
   ReadFallback: ComponentType<ReadFallbackProps>;
-  /** Peeks at the record; plain text where its object has no key, since no such record opens. */
+  /** Opens the record in its sheet; plain text where its object has no key, since no such record opens. */
   RecordLink: ComponentType<RecordLinkProps>;
   TimeAgo: ComponentType<TimeAgoProps>;
 }
 
 /**
  * oRPC's utils with no procedure's raw `call`, which would bypass the mutation cache, but a
- * stream's (`agent.threadEvents`): it reads nothing a query caches. A namespace keeps its own
+ * stream's (`threads.events`): it reads nothing a query caches. A namespace keeps its own
  * `key()` and loses the `call` of each procedure below it.
  */
 type WithoutRawCall<TUtils> = TUtils extends { call: (...args: never[]) => Promise<infer TOutput> }
@@ -246,11 +245,7 @@ export interface PluginHost {
   askCopilot: (message: string) => void;
   components: HostComponents;
   fields: {
-    format: (
-      attribute: Attribute,
-      value: JsonValue | undefined,
-      options?: { viewer?: boolean },
-    ) => string;
+    format: (field: Field, value: JsonValue | undefined, options?: { viewer?: boolean }) => string;
     /** A field type's label, icon and line behaviour; null for a type this build lacks. */
     type: (type: string) => { icon: IconName; label: string; multiline: boolean } | null;
   };
@@ -281,12 +276,12 @@ export const useHost = () => {
 
 const selectRole = (summary: WorkspaceSummary) => summary.workspace.role;
 
-/** The viewer's role, from workspace.get (suspends: the page prefetches it settled, so server and hydration agree). */
+/** The viewer's role, from workspaces.get (suspends: the page prefetches it settled, so server and hydration agree). */
 export const useWorkspaceRole = () => {
   const { orpc, slug } = useHost();
 
   return useSuspenseQuery({
-    ...orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
+    ...orpc.workspaces.get.queryOptions({ input: { workspace: slug } }),
     select: selectRole,
   }).data;
 };
@@ -340,7 +335,7 @@ export const useMayCallOnceKnown = (path: ContractPath) => {
   const { orpc, slug } = useHost();
 
   const role = useQuery({
-    ...orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
+    ...orpc.workspaces.get.queryOptions({ input: { workspace: slug } }),
     select: selectRole,
   }).data;
 
@@ -362,7 +357,7 @@ export const useApprovalDecisions = () => {
   }).flatMap(
     (input) =>
       (input.success
-        ? [[input.data.approval, input.data.always ? "alwaysAllow" : "allowOnce"]]
+        ? [[input.data.approvalId, input.data.always ? "alwaysAllow" : "allowOnce"]]
         : []) satisfies [string, ApprovalDecision][],
   );
 
@@ -371,7 +366,10 @@ export const useApprovalDecisions = () => {
     select: (mutation) => approvalRefInput.safeParse(mutation.state.variables),
   }).flatMap(
     (input) =>
-      (input.success ? [[input.data.approval, "deny"]] : []) satisfies [string, ApprovalDecision][],
+      (input.success ? [[input.data.approvalId, "deny"]] : []) satisfies [
+        string,
+        ApprovalDecision,
+      ][],
   );
 
   return new Map([...denying, ...allowing]) satisfies ReadonlyMap<string, ApprovalDecision>;

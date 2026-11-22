@@ -4,16 +4,16 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import { createRouterClient } from "@orpc/server";
-import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { publishViewLinkInput } from "@repo/contract/view-link/view-link-schema";
 import type { PublishViewLinkInput } from "@repo/contract/view-link/view-link-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { viewLink } from "@repo/db/drizzle-schema";
+import { viewLinks } from "@repo/db/drizzle-schema";
 
 import { listActivity, undoActivity } from "../activity/activity";
-import { authenticateApiKey } from "../api-keys/api-key-auth";
-import { createApiKey } from "../api-keys/api-keys";
+import { authenticateApiKey } from "../api-key/api-key-auth";
+import { createApiKey } from "../api-key/api-keys";
 import { getObject } from "../object/objects";
 import { appRouter } from "../root-router";
 import { heldAs } from "../testing/approvals";
@@ -21,7 +21,7 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import { attributeOf } from "../testing/records";
+import { fieldOf } from "../testing/records";
 import { routerClientFor, sessionClientFor } from "../testing/router-client";
 import { addMember, closeTestPools, setMemberRole } from "../testing/workspace.fixture";
 import { createView, saveViewForEveryone, updateView } from "../view/views";
@@ -51,7 +51,7 @@ const tokenOf = (url: string) => url.slice(url.lastIndexOf("/") + 1);
 
 describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
-  let deals: ObjectWithSchema;
+  let deals: ObjectDetail;
   let client = 0;
 
   const workspace = () => fixture.owner.workspace;
@@ -77,18 +77,18 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
   before(async () => {
     fixture = await createConnectedFixture(FIXTURE);
     deals = await getObject(workspace(), "deals");
-    const amount = attributeOf(deals, "amount").id;
-    const secret = attributeOf(deals, "secret_note").id;
+    const amount = fieldOf(deals, "amount").id;
+    const secret = fieldOf(deals, "secret_note").id;
 
     await createView(workspace(), {
       config: {
-        columns: [{ attributeId: secret, hidden: true }],
+        columns: [{ field: secret, hidden: true }],
         filter: {
-          conditions: [{ attributeId: amount, operator: "gte", value: "500" }],
+          conditions: [{ field: amount, operator: "gte", value: "500" }],
           join: "and",
         },
         rowHeight: "short",
-        sorts: [{ attributeId: amount, direction: "desc" }],
+        sorts: [{ field: amount, direction: "desc" }],
       },
       name: "Big",
       object: "deals",
@@ -112,11 +112,11 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
   });
 
   test("the page reads everyone's view at request time: its fields, filter, sort and row cap", async () => {
-    const amount = attributeOf(deals, "amount").id;
-    const title = attributeOf(deals, "title").id;
+    const amount = fieldOf(deals, "amount").id;
+    const title = fieldOf(deals, "title").id;
 
     await updateView(workspace(), {
-      config: { sorts: [{ attributeId: title, direction: "asc" }] },
+      config: { sorts: [{ field: title, direction: "asc" }] },
       object: "deals",
       view: "Big",
     });
@@ -135,7 +135,7 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
     assert.equal(shown.rows[0]?.[amount], 1500, "everyone's sort, not the publisher's own");
     assert.ok(shown.rows.every((row) => Number(row[amount]) >= 500));
     assert.ok(
-      shown.rows.every((row) => !Object.keys(row).includes(attributeOf(deals, "secret_note").id)),
+      shown.rows.every((row) => !Object.keys(row).includes(fieldOf(deals, "secret_note").id)),
     );
 
     await fixture.customer.unsafe(`UPDATE ${fixture.S}.deals SET amount = 99999 WHERE id = 1`);
@@ -161,7 +161,7 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
     assert.equal(await kindAt(token, proof), "open");
     assert.equal(await kindAt(token, `${proof}x`), "locked");
 
-    const [stored] = await db.select().from(viewLink).where(eq(viewLink.id, link.id));
+    const [stored] = await db.select().from(viewLinks).where(eq(viewLinks.id, link.id));
     assert.ok(stored?.passwordHash && !stored.passwordHash.includes("correct horse"));
   });
 
@@ -183,11 +183,11 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
 
     const { answer, cookie } = await unlock("correct horse");
     assert.deepEqual(answer, { unlocked: true });
-    const [pair = "", ...attributes] = (cookie ?? "").split("; ");
+    const [pair = "", ...fields] = (cookie ?? "").split("; ");
     const [name, proof = ""] = pair.split("=");
     assert.equal(name, viewLinkCookieName(token));
     assert.equal(await kindAt(token, proof), "open");
-    assert.deepEqual(attributes.toSorted(), [
+    assert.deepEqual(fields.toSorted(), [
       "HttpOnly",
       "Max-Age=86400",
       `Path=/share/${token}`,
@@ -198,7 +198,7 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
   test("revoking closes it at once, and undo opens it again; publishing is final", async () => {
     const published = await publish();
     const token = tokenOf(published.link.url);
-    const revoked = await revokeViewLink(workspace(), { link: published.link.id });
+    const revoked = await revokeViewLink(workspace(), { viewLinkId: published.link.id });
     assert.equal(revoked.link.status, "revoked");
     assert.deepEqual(await visit(token), { kind: "gone" });
 
@@ -222,12 +222,12 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
   test("an expired link, or one whose publisher is no longer an admin, opens nothing", async () => {
     const { link } = await publish({ expiresInDays: 1 });
     await db
-      .update(viewLink)
+      .update(viewLinks)
       .set({ expiresAt: new Date(Date.now() - 1000) })
-      .where(eq(viewLink.id, link.id));
+      .where(eq(viewLinks.id, link.id));
     assert.deepEqual(await visit(tokenOf(link.url)), { kind: "gone" });
 
-    const adminId = await addMember(fixture.owner.organizationId, "admin", "Ada");
+    const adminId = await addMember(fixture.owner.workspaceId, "admin", "Ada");
     const admin = sessionClientFor(adminId);
 
     const byAdmin = await admin.viewLinks.publish({
@@ -239,7 +239,7 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
 
     assert.equal(await kindAt(tokenOf(byAdmin.link.url)), "open");
 
-    await setMemberRole(fixture.owner.organizationId, adminId, "member");
+    await setMemberRole(fixture.owner.workspaceId, adminId, "member");
     assert.deepEqual(await visit(tokenOf(byAdmin.link.url)), { kind: "gone" });
 
     const { links } = await listViewLinks(workspace(), { object: "deals" });
@@ -249,7 +249,7 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
   });
 
   test("a member can't publish or list; an agent's publish waits for an admin", async () => {
-    const memberId = await addMember(fixture.owner.organizationId, "member", "Mo");
+    const memberId = await addMember(fixture.owner.workspaceId, "member", "Mo");
     const asMember = sessionClientFor(memberId);
     const input = { name: "Mine", object: "deals", view: "Big", workspace: fixture.owner.slug };
     await assert.rejects(asMember.viewLinks.publish(input), hasCode("FORBIDDEN"));
@@ -277,7 +277,7 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
   });
 
   test("a view saved for everyone changes what the link shows; the publisher's own change doesn't", async () => {
-    const title = attributeOf(deals, "title").id;
+    const title = fieldOf(deals, "title").id;
     const { link } = await publish({ applyFilters: true });
 
     await saveViewForEveryone(workspace(), {

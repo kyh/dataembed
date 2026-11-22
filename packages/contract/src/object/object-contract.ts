@@ -1,23 +1,17 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import type { ReadTarget } from "../access";
+import type { InvalidationTarget } from "../access";
 import { access, AGENT_READ } from "../access";
 import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
-import { attributeSchema } from "../crm/attribute-schema";
-import { dataSourceRefInput } from "../data-source/data-source-schema";
 import {
-  attributeRefInput,
   crmObjectSchema,
-  listedObjectSchema,
+  objectDetailSchema,
   objectRefInput,
-  objectWithSchemaSchema,
-  reorderAttributesInput,
+  objectSummarySchema,
   reorderObjectsInput,
   setObjectKeyInput,
-  sourceTablesSchema,
-  updateAttributeInput,
   updateObjectInput,
 } from "./object-schema";
 import { objectDiagramSchema, tableStructureSchema } from "./structure-schema";
@@ -27,10 +21,9 @@ export const SCHEMA_READS = [
   "objects",
   "records",
   "layouts",
-] as const satisfies readonly ReadTarget[];
+] as const satisfies readonly InvalidationTarget[];
 
-const DRAWN_FOR_PEOPLE =
-  "For the SQL console and the schema diagram: workspace_describe has every table and field.";
+const DRAWN_FOR_PEOPLE = "For the schema diagram: workspaces_describe has every table and field.";
 
 export const objectContract = {
   diagram: workspaceBase
@@ -52,24 +45,24 @@ export const objectContract = {
     .meta(
       openapi({
         description:
-          "One object with every field (hidden ones too, flagged), its key (primaryKey; null: records only listed until objects_set_key) and table, which record writes it takes and, when one is refused, why (writeRefusal), and its saved views with their config (columns, filter, sorts) by field slug, as views_update takes it back.",
+          "One object with every field (hidden ones too, flagged), its key (keyColumns; null: records only listed until objects_set_key) and table, which record writes it takes and, when one is refused, why (writeRefusal), and its saved views with their config (columns, filter, sorts) by field slug, as views_update takes it back.",
         summary: "Get an object",
       }),
       access(AGENT_READ),
     )
     .input(objectRefInput)
-    .output(objectWithSchemaSchema),
+    .output(objectDetailSchema),
 
   list: workspaceBase
     .meta(
       openapi({
         description:
-          "The objects in the workspace's order (objects_reorder): each one's slug, name and data source, whether it's hidden, whether its table is gone (missing) or keyless, and why its records can't be written (writeRefusal). syncing: a table sync runs; list again when it's gone. workspace_describe (object) and objects_get have their fields.",
+          "The objects in the workspace's order (objects_reorder): each one's slug, name and data source, whether it's hidden, whether its table is gone (missing) or keyless, and why its records can't be written (writeRefusal). syncing: a table sync runs; list again when it's gone. workspaces_describe (object) and objects_get have their fields.",
         summary: "List objects",
       }),
       access(AGENT_READ),
     )
-    .output(z.object({ objects: z.array(listedObjectSchema), syncing: z.boolean() })),
+    .output(z.object({ objects: z.array(objectSummarySchema), syncing: z.boolean() })),
 
   reorder: workspaceBase
     .meta(
@@ -99,7 +92,7 @@ export const objectContract = {
       access({
         callers: "agents",
         idempotent: true,
-        invalidates: [...SCHEMA_READS, "plugins.listActions"],
+        invalidates: [...SCHEMA_READS, "actions.list"],
         irreversible: true,
         kind: "write",
         scope: "admin",
@@ -119,28 +112,11 @@ export const objectContract = {
     )
     .input(objectRefInput)
     .output(tableStructureSchema),
-
-  tables: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "A data source's tables as SQL names them: each object's schema, table and the columns still in it, hidden ones included, and the schema an unqualified table name is read from.",
-        summary: "List a data source's tables",
-      }),
-      access({
-        callers: "people",
-        kind: "read",
-        reason: DRAWN_FOR_PEOPLE,
-      }),
-    )
-    .input(dataSourceRefInput)
-    .output(sourceTablesSchema),
-
   update: workspaceBase
     .meta(
       openapi({
         description:
-          "Changes an object's labels, icon, description or labelAttribute (the field that names its records). isHidden hides the table from the sidebar, home page and command menu for everyone; it stays readable and writable. objects_set_key gives a table without a key one.",
+          "Changes an object's labels, icon, description or labelField (the field that names its records). hidden hides the table from the sidebar, home page and command menu for everyone; it stays readable and writable. objects_set_key gives a table without a key one.",
         summary: "Update an object",
       }),
       access({
@@ -153,62 +129,4 @@ export const objectContract = {
     )
     .input(updateObjectInput)
     .output(z.object({ activityIds: activityIdsSchema, object: crmObjectSchema })),
-};
-
-export const attributeContract = {
-  delete: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Deletes a field whose column is gone from its table (missing in objects_get), and its settings for good: confirm with the user first. A column that comes back returns as a new field. A key field, or one whose column is still there, is refused: hide it with attributes_update (isHidden).",
-        summary: "Delete a missing field",
-      }),
-      access({
-        callers: "agents",
-        destructive: true,
-        idempotent: true,
-        invalidates: ["objects", "records.get", "records.related", "layouts"],
-        irreversible: true,
-        kind: "write",
-        scope: "admin",
-      }),
-    )
-    .input(attributeRefInput)
-    .output(z.object({ deleted: z.boolean() })),
-
-  reorder: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Sets the order of an object's fields in the app. Name every field of the object, in the new order.",
-        summary: "Reorder an object's fields",
-      }),
-      access({
-        callers: "agents",
-        idempotent: true,
-        invalidates: ["objects.get", "activity"],
-        kind: "write",
-        scope: "write",
-      }),
-    )
-    .input(reorderAttributesInput)
-    .output(z.object({ activityIds: activityIdsSchema, ok: z.boolean() })),
-
-  update: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Renames, describes, hides (isHidden) or reconfigures a field. config is merged into the stored config: give only what changes ({ ai: { prompt } } keeps an AI field's other settings; a list such as options replaces the whole list).",
-        summary: "Update a field",
-      }),
-      access({
-        callers: "agents",
-        idempotent: true,
-        invalidates: [...SCHEMA_READS, "activity"],
-        kind: "write",
-        scope: "write",
-      }),
-    )
-    .input(updateAttributeInput)
-    .output(z.object({ activityIds: activityIdsSchema, attribute: attributeSchema })),
 };

@@ -1,13 +1,12 @@
 "use client";
 
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { Icon } from "@repo/ui/components/icon";
-
 import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import { HOME_FEED_SIZE } from "@repo/contract/activity/activity-schema";
 import { changedPluginName } from "@repo/contract/plugin/workspace-plugin-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { ActivityUndo, RecordLink, TimeAgo, useHost, useObjects } from "@repo/plugin-sdk/app";
+import { Icon } from "@repo/ui/components/icon";
+import { useSuspenseQuery } from "@tanstack/react-query";
 
 type LayerEntry = Extract<ActivityEntry, { kind: "layer_updated" }>;
 
@@ -55,12 +54,12 @@ interface EntryPhrase {
   verb: string;
 }
 
-type SettingsEntry = Extract<ActivityEntry, { kind: "attribute_updated" | "object_updated" }>;
+type SettingsEntry = Extract<ActivityEntry, { kind: "field_updated" | "object_updated" }>;
 
 const settingsPhrase = (entry: SettingsEntry) =>
   ({
-    subject: `the ${entry.name} ${entry.kind === "attribute_updated" ? "field" : "object"}`,
-    verb: entry.revertsId === null ? "changed" : "undid a change to",
+    subject: `the ${entry.name} ${entry.kind === "field_updated" ? "field" : "object"}`,
+    verb: entry.revertsActivityId === null ? "changed" : "undid a change to",
   }) satisfies EntryPhrase;
 
 const describeChange = (entry: Exclude<ActivityEntry, { kind: BatchKind }>) => {
@@ -74,7 +73,7 @@ const describeChange = (entry: Exclude<ActivityEntry, { kind: BatchKind }>) => {
     case "record_updated": {
       return {
         subject: record,
-        verb: entry.revertsId === null ? "updated" : "undid an edit to",
+        verb: entry.revertsActivityId === null ? "updated" : "undid an edit to",
       } satisfies EntryPhrase;
     }
 
@@ -82,8 +81,8 @@ const describeChange = (entry: Exclude<ActivityEntry, { kind: BatchKind }>) => {
       return { subject: record, verb: "deleted" } satisfies EntryPhrase;
     }
 
-    case "comment": {
-      return { subject: record, verb: "commented on" } satisfies EntryPhrase;
+    case "note_added": {
+      return { subject: record, verb: "added a note to" } satisfies EntryPhrase;
     }
 
     case "layer_updated": {
@@ -113,7 +112,7 @@ const describeChange = (entry: Exclude<ActivityEntry, { kind: BatchKind }>) => {
       return { subject: `the ${entry.name} plugin`, verb: "deleted" } satisfies EntryPhrase;
     }
 
-    case "attribute_updated":
+    case "field_updated":
     case "object_updated": {
       return settingsPhrase(entry);
     }
@@ -187,7 +186,7 @@ const batchPhrase = (entry: BatchEntry) => {
     case "view_published": {
       return {
         subject: `a public link, “${entry.name}”, to the ${entry.viewName ?? "deleted"} view`,
-        verb: entry.revertsId === null ? "published" : "reopened",
+        verb: entry.revertsActivityId === null ? "published" : "reopened",
       } satisfies EntryPhrase;
     }
 

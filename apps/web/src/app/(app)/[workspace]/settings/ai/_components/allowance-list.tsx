@@ -1,32 +1,32 @@
 "use client";
 
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
-import { Button } from "@repo/ui/components/button";
-import { toast } from "@repo/ui/components/sonner";
-import { useWorkspaceRole } from "@repo/plugin-sdk/app";
-
 import { roleReaches } from "@repo/contract/access";
 import { agentToolAt } from "@repo/contract/agent-catalog";
-import type { Allowance, AllowanceAgent } from "@repo/contract/approval/approval-schema";
+import type { Allowance, AllowanceAgent } from "@repo/contract/allowance/allowance-schema";
+import { useWorkspaceRole } from "@repo/plugin-sdk/app";
+import { Button } from "@repo/ui/components/button";
+import { toast } from "@repo/ui/components/sonner";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 const toolTitle = (procedure: string) => agentToolAt(procedure)?.summary ?? procedure;
 
-type ListedKind = "api_key" | "oauth";
+type ListedKind = "api_key" | "connected_app";
 
 const listedIdOf = (agent: AllowanceAgent, kind: ListedKind) => {
   switch (agent.kind) {
-    case "agent": {
+    case "agent_session": {
       return null;
     }
 
     case "api_key": {
-      return kind === agent.kind ? agent.keyId : null;
+      return kind === agent.kind ? agent.apiKeyId : null;
     }
 
-    case "oauth": {
-      return kind === agent.kind ? agent.appId : null;
+    case "connected_app": {
+      return kind === agent.kind ? agent.connectedAppId : null;
     }
 
     default: {
@@ -39,9 +39,7 @@ const listedIdOf = (agent: AllowanceAgent, kind: ListedKind) => {
 export const useAllowancesOf = (kind: ListedKind) => {
   const workspace = useWorkspaceSlug();
 
-  const { data } = useSuspenseQuery(
-    orpc.approvals.allowances.queryOptions({ input: { workspace } }),
-  );
+  const { data } = useSuspenseQuery(orpc.allowances.list.queryOptions({ input: { workspace } }));
 
   const byAgent = new Map<string, Allowance[]>();
 
@@ -68,7 +66,7 @@ export const AllowanceList = ({
   const mayRevoke = roleReaches(useWorkspaceRole(), "admin");
 
   const revoke = useMutation(
-    orpc.approvals.revokeAllowance.mutationOptions({
+    orpc.allowances.revoke.mutationOptions({
       onSuccess: ({ allowance }) => {
         toast.success(`${agentName} asks again before “${toolTitle(allowance.procedure)}”`);
       },
@@ -95,8 +93,8 @@ export const AllowanceList = ({
                 type="button"
                 variant="ghost"
                 size="xs"
-                loading={revoke.isPending && revoke.variables.allowance === allowance.id}
-                onClick={() => revoke.mutate({ allowance: allowance.id, workspace })}
+                loading={revoke.isPending && revoke.variables.allowanceId === allowance.id}
+                onClick={() => revoke.mutate({ allowanceId: allowance.id, workspace })}
               >
                 Revoke<span className="sr-only"> always allowing {title}</span>
               </Button>

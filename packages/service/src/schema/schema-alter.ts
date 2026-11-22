@@ -1,26 +1,27 @@
-import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import { ACCESS_MODE_LABELS, canChangeSchema } from "@repo/contract/data-source/data-source-schema";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type { SchemaAlterInput, SchemaAlterOp } from "@repo/contract/schema/schema-alter-schema";
 import { expressionProblem } from "@repo/contract/schema/schema-alter-schema";
-import { MAX_SQL_NAME_LENGTH } from "@repo/contract/schema/schema-op-schema";
+import { MAX_SQL_NAME_LENGTH } from "@repo/contract/schema/schema-change-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject } from "@repo/db/drizzle-schema";
+import { fields, objects } from "@repo/db/drizzle-schema";
 
+import { logBestEffort } from "../activity/activity-log";
+import type { DataSourceRow } from "../data-source/data-source-dto";
+import { assertTablePresent } from "../data-source/drift";
+import { openSource } from "../data-source/source-handle";
+import { syncAfterResponse, syncRecorded } from "../data-source/table-sync";
+import { badRequest, forbidden, schemaRan, tableChanged } from "../errors";
+import { tableGoneMessage, tableName } from "../object/capabilities";
+import { loadObjectSchema } from "../object/metadata";
+import type { ObjectRow } from "../object/object-dto";
+import { toCrmObject } from "../object/object-dto";
 import type { DdlAlter, DdlTable } from "../postgres/ddl";
 import { alterStatements } from "../postgres/ddl";
 import type { SourceTableStructure } from "../postgres/source";
 import type { SqlQuery } from "../postgres/sql";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { logBestEffort } from "../activity/activity-log";
-import { tableGoneMessage, tableName } from "../crm/capabilities";
-import type { DataSourceRow, ObjectRow } from "../crm/dto";
-import { toCrmObject } from "../crm/dto";
-import { badRequest, forbidden, schemaRan, tableChanged } from "../crm/errors";
-import { loadObjectSchema } from "../crm/metadata";
-import { assertTablePresent } from "../data-source/drift";
-import { openSource } from "../data-source/sources";
-import { syncAfterResponse, syncRecorded } from "../data-source/table-sync";
 
 interface Renames {
   columns: [from: string, to: string][];
@@ -138,7 +139,7 @@ const foreignTarget = async (
   source: DataSourceRow,
   references: Extract<SchemaAlterOp, { op: "addForeignKey" }>["references"],
 ) => {
-  const target = await loadObjectSchema(db, state.workspace.organizationId, references.object);
+  const target = await loadObjectSchema(db, state.workspace.workspaceId, references.object);
 
   if (target.dataSource.id !== source.id) {
     throw badRequest(
@@ -147,7 +148,7 @@ const foreignTarget = async (
   }
 
   assertTablePresent({ object: target.object });
-  const columns = new Set(target.attributes.filter(hasLiveColumn).map((row) => row.columnName));
+  const columns = new Set(target.fields.filter(hasLiveColumn).map((row) => row.sourceColumn));
 
   for (const column of references.columns) {
     if (!columns.has(column)) {
@@ -495,10 +496,10 @@ const liveStructure = async (source: DataSourceRow, object: ObjectRow) => {
 
 const planAlter = async (workspace: WorkspaceContext, input: SchemaAlterInput) => {
   const {
-    attributes,
     dataSource: source,
+    fields: fieldRows,
     object,
-  } = await loadObjectSchema(db, workspace.organizationId, input.object);
+  } = await loadObjectSchema(db, workspace.workspaceId, input.object);
 
   assertTablePresent({ object });
 
@@ -513,7 +514,7 @@ const planAlter = async (workspace: WorkspaceContext, input: SchemaAlterInput) =
   const table = { schema: object.sourceSchema, table: object.sourceTable };
 
   const state: Resolving = {
-    columns: new Set(attributes.filter(hasLiveColumn).map((row) => row.columnName)),
+    columns: new Set(fieldRows.filter(hasLiveColumn).map((row) => row.sourceColumn)),
     names: new Set([
       ...structure.indexes.map((index) => index.name),
       ...structure.constraints.map((constraint) => constraint.name),
@@ -550,27 +551,22 @@ const carryRenames = (workspace: WorkspaceContext, plan: AlterPlan) =>
   db.transaction(async (tx) => {
     for (const [from, to] of plan.renames.columns) {
       await tx
-        .update(attribute)
-        .set({ columnName: to })
+        .update(fields)
+        .set({ sourceColumn: to })
         .where(
           and(
-            eq(attribute.organizationId, workspace.organizationId),
-            eq(attribute.objectId, plan.object.id),
-            eq(attribute.columnName, from),
+            eq(fields.workspaceId, workspace.workspaceId),
+            eq(fields.objectId, plan.object.id),
+            eq(fields.sourceColumn, from),
           ),
         );
     }
 
     if (plan.renames.table !== null) {
       await tx
-        .update(crmObject)
+        .update(objects)
         .set({ sourceTable: plan.renames.table })
-        .where(
-          and(
-            eq(crmObject.organizationId, workspace.organizationId),
-            eq(crmObject.id, plan.object.id),
-          ),
-        );
+        .where(and(eq(objects.workspaceId, workspace.workspaceId), eq(objects.id, plan.object.id)));
     }
   });
 
@@ -596,8 +592,8 @@ const setUp = async (workspace: WorkspaceContext, plan: AlterPlan) => {
     await carryRenames(workspace, plan);
     await syncRecorded(plan.source);
 
-    const synced = await db.query.crmObject.findFirst({
-      where: { id: plan.object.id, organizationId: workspace.organizationId },
+    const synced = await db.query.objects.findFirst({
+      where: { id: plan.object.id, workspaceId: workspace.workspaceId },
     });
 
     if (!synced) {

@@ -1,28 +1,28 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type {
-  McpServer,
   createMcpServerInput,
+  McpServer,
   updateMcpServerInput,
 } from "@repo/contract/mcp-server/mcp-server-schema";
 import { MAX_MCP_SERVERS } from "@repo/contract/mcp-server/mcp-server-schema";
-import { isUuid } from "@repo/contract/crm/ref-schema";
+import { isUuid } from "@repo/contract/text";
 import { and, asc, count, eq, inArray, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { mcpServer } from "@repo/db/drizzle-schema";
-import { user } from "@repo/db/drizzle-schema-auth";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { mcpServers } from "@repo/db/drizzle-schema";
+import { users } from "@repo/db/drizzle-schema-auth";
 import pTimeout from "p-timeout";
 import { z } from "zod";
 
 import { openSecret, sealSecret } from "../crypto/secret-box";
-import { badRequest, nameTaken, notFound } from "../crm/errors";
+import { badRequest, nameTaken, notFound } from "../errors";
 import { isBlockedAddress } from "../postgres/ip-address";
 import { assertAdmin } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 
-type McpServerRow = typeof mcpServer.$inferSelect;
+type McpServerRow = typeof mcpServers.$inferSelect;
 
 type CreateInput = z.infer<typeof createMcpServerInput>;
 
@@ -33,8 +33,8 @@ const MANAGE = "manage the workspace's MCP servers";
 
 const headersSchema = z.record(z.string(), z.string());
 
-const mcpServerSecretAad = (row: Pick<McpServerRow, "id" | "organizationId">) =>
-  `mcp_server:${row.organizationId}:${row.id}`;
+const mcpServerSecretAad = (row: Pick<McpServerRow, "id" | "workspaceId">) =>
+  `mcp_server:${row.workspaceId}:${row.id}`;
 
 const isProduction = () => process.env.NODE_ENV === "production";
 
@@ -80,17 +80,22 @@ const toDto = (row: McpServerRow, createdBy: string | null) =>
   }) satisfies McpServer;
 
 const present = async (rows: readonly McpServerRow[]) => {
-  const ids = [...new Set(rows.flatMap((row) => (row.createdBy === null ? [] : [row.createdBy])))];
+  const ids = [
+    ...new Set(rows.flatMap((row) => (row.createdByUserId === null ? [] : [row.createdByUserId]))),
+  ];
 
   const names =
     ids.length === 0
       ? []
-      : await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, ids));
+      : await db
+          .select({ id: users.id, name: users.name })
+          .from(users)
+          .where(inArray(users.id, ids));
 
   const nameOf = new Map(names.map((row) => [row.id, row.name]));
 
   return rows.map((row) =>
-    toDto(row, row.createdBy === null ? null : (nameOf.get(row.createdBy) ?? null)),
+    toDto(row, row.createdByUserId === null ? null : (nameOf.get(row.createdByUserId) ?? null)),
   );
 };
 
@@ -104,13 +109,13 @@ const presentOne = async (row: McpServerRow) => {
   return dto;
 };
 
-const findServer = (organizationId: string, ref: string) =>
-  db.query.mcpServer.findFirst({
-    where: isUuid(ref) ? { id: ref, organizationId } : { name: ref, organizationId },
+const findServer = (workspaceId: string, ref: string) =>
+  db.query.mcpServers.findFirst({
+    where: isUuid(ref) ? { id: ref, workspaceId } : { name: ref, workspaceId },
   });
 
 const requireServer = async (workspace: WorkspaceContext, ref: string) => {
-  const row = await findServer(workspace.organizationId, ref.trim());
+  const row = await findServer(workspace.workspaceId, ref.trim());
 
   if (!row) {
     throw notFound(`No MCP server "${ref}" in this workspace.`);
@@ -164,9 +169,9 @@ const checkStored = async (row: McpServerRow) => {
 export const listMcpServers = async (workspace: WorkspaceContext) => {
   const rows = await db
     .select()
-    .from(mcpServer)
-    .where(eq(mcpServer.organizationId, workspace.organizationId))
-    .orderBy(asc(mcpServer.name));
+    .from(mcpServers)
+    .where(eq(mcpServers.workspaceId, workspace.workspaceId))
+    .orderBy(asc(mcpServers.name));
 
   return present(rows);
 };
@@ -189,27 +194,27 @@ export const createMcpServer = async (workspace: WorkspaceContext, input: Create
 
   const [counted] = await db
     .select({ n: count() })
-    .from(mcpServer)
-    .where(eq(mcpServer.organizationId, workspace.organizationId));
+    .from(mcpServers)
+    .where(eq(mcpServers.workspaceId, workspace.workspaceId));
 
   if ((counted?.n ?? 0) >= MAX_MCP_SERVERS) {
     throw badRequest(`A workspace has at most ${MAX_MCP_SERVERS} MCP servers.`);
   }
 
-  if ((await findServer(workspace.organizationId, input.name)) !== undefined) {
+  if ((await findServer(workspace.workspaceId, input.name)) !== undefined) {
     throw nameTaken(`There's already an MCP server named ${input.name}.`);
   }
 
   const created = await db.transaction(async (tx) => {
     const [row] = await tx
-      .insert(mcpServer)
+      .insert(mcpServers)
       .values({
         allowedTools: input.allowedTools,
-        createdBy: workspace.userId,
+        createdByUserId: workspace.userId,
         description: input.description,
         headerNames: Object.keys(input.headers),
         name: input.name,
-        organizationId: workspace.organizationId,
+        workspaceId: workspace.workspaceId,
         url: input.url,
       })
       .returning();
@@ -221,9 +226,9 @@ export const createMcpServer = async (workspace: WorkspaceContext, input: Create
     const secrets = await sealedHeaders(row, input.headers);
 
     const [sealed] = await tx
-      .update(mcpServer)
+      .update(mcpServers)
       .set({ secrets })
-      .where(eq(mcpServer.id, row.id))
+      .where(eq(mcpServers.id, row.id))
       .returning();
 
     return sealed ?? row;
@@ -239,13 +244,13 @@ export const createMcpServer = async (workspace: WorkspaceContext, input: Create
 
 export const updateMcpServer = async (workspace: WorkspaceContext, input: UpdateInput) => {
   assertAdmin(workspace, MANAGE);
-  const row = await requireServer(workspace, input.server);
+  const row = await requireServer(workspace, input.mcpServer);
 
   if (input.url !== undefined) {
     await assertReachableUrl(input.url);
   }
 
-  const values: Partial<typeof mcpServer.$inferInsert> = {};
+  const values: Partial<typeof mcpServers.$inferInsert> = {};
   const moved = input.url !== undefined || input.headers !== undefined;
 
   if (input.url !== undefined) {
@@ -274,13 +279,13 @@ export const updateMcpServer = async (workspace: WorkspaceContext, input: Update
   }
 
   const [updated] = await db
-    .update(mcpServer)
+    .update(mcpServers)
     .set(values)
-    .where(eq(mcpServer.id, row.id))
+    .where(eq(mcpServers.id, row.id))
     .returning();
 
   if (!updated) {
-    throw notFound(`No MCP server "${input.server}" in this workspace.`);
+    throw notFound(`No MCP server "${input.mcpServer}" in this workspace.`);
   }
 
   const [server, check] = await Promise.all([
@@ -293,32 +298,32 @@ export const updateMcpServer = async (workspace: WorkspaceContext, input: Update
 
 export const deleteMcpServer = async (workspace: WorkspaceContext, ref: string) => {
   assertAdmin(workspace, MANAGE);
-  const row = await findServer(workspace.organizationId, ref.trim());
+  const row = await findServer(workspace.workspaceId, ref.trim());
 
   if (!row) {
     return false;
   }
 
-  const deleted = await db.delete(mcpServer).where(eq(mcpServer.id, row.id)).returning();
+  const deleted = await db.delete(mcpServers).where(eq(mcpServers.id, row.id)).returning();
 
   return deleted.length > 0;
 };
 
 /** The servers a session may use: all that are on, or for an automation's run only those it names. */
-export const sessionServers = (organizationId: string, only: readonly string[] | null) => {
+export const sessionServers = (workspaceId: string, only: readonly string[] | null) => {
   if (only !== null && only.length === 0) {
     return Promise.resolve([]);
   }
 
   return db
     .select()
-    .from(mcpServer)
+    .from(mcpServers)
     .where(
       and(
-        eq(mcpServer.organizationId, organizationId),
-        isNull(mcpServer.disabledAt),
-        only === null ? undefined : inArray(mcpServer.id, [...only]),
+        eq(mcpServers.workspaceId, workspaceId),
+        isNull(mcpServers.disabledAt),
+        only === null ? undefined : inArray(mcpServers.id, [...only]),
       ),
     )
-    .orderBy(asc(mcpServer.name));
+    .orderBy(asc(mcpServers.name));
 };

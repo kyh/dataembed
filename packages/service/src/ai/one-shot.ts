@@ -1,19 +1,19 @@
+import { ORPCError } from "@orpc/server";
 import type { OneShotAiFeature } from "@repo/contract/ai/ai-schema";
 import { db } from "@repo/db/drizzle-client";
 import { aiSpend } from "@repo/db/drizzle-schema";
-import { ORPCError } from "@orpc/server";
 import type { LanguageModel, LanguageModelUsage, ProviderMetadata } from "ai";
 import { gateway, generateText } from "ai";
 import { z } from "zod";
 
-import { preconditionFailed } from "../crm/errors";
-import type { WorkspaceContext } from "../workspace/workspace-context";
 import {
   AGENT_UNAVAILABLE_MESSAGE,
   agentMockModelOn,
   gatewayReachable,
 } from "../agent/availability";
+import { preconditionFailed } from "../errors";
 import { loadPluginAvailability } from "../plugin/availability";
+import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { ModelCatalog } from "./models";
 import { AGENT_MODEL, chosenModel, gatewayCatalog } from "./models";
 
@@ -60,8 +60,8 @@ export const quickModel = () => {
 };
 
 /** What edits and filters run on: the workspace's agent model, or the agents' default. */
-export const workspaceStrongModel = async (organizationId: string) => {
-  const id = (await chosenModel(organizationId)) ?? AGENT_MODEL;
+export const workspaceStrongModel = async (workspaceId: string) => {
+  const id = (await chosenModel(workspaceId)) ?? AGENT_MODEL;
 
   return {
     fallbacks: [AGENT_MODEL, STRONG_FALLBACK].filter((fallback) => fallback !== id).slice(0, 1),
@@ -78,7 +78,7 @@ export const requireOneShotRuntime = async (
     throw preconditionFailed(AGENT_UNAVAILABLE_MESSAGE);
   }
 
-  const availability = await loadPluginAvailability(workspace.organizationId);
+  const availability = await loadPluginAvailability(workspace.workspaceId);
   const refusal = availability.refusal("copilot");
 
   if (refusal !== null) {
@@ -146,7 +146,7 @@ const recordSpend = async (
   if (rounded > 0) {
     await db
       .insert(aiSpend)
-      .values({ cents: rounded, feature, organizationId: workspace.organizationId });
+      .values({ cents: rounded, feature, workspaceId: workspace.workspaceId });
   }
 };
 

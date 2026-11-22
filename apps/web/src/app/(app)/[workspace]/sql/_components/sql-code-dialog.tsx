@@ -1,7 +1,5 @@
 "use client";
 
-import { useState } from "react";
-import { CopyIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -12,6 +10,8 @@ import {
 } from "@repo/ui/components/dialog";
 import { toast } from "@repo/ui/components/sonner";
 import { Tabs, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
+import { CopyIcon } from "lucide-react";
+import { useState } from "react";
 
 import type { CodeTarget } from "./sql-to-code";
 import { CODE_TARGETS, codeOf } from "./sql-to-code";

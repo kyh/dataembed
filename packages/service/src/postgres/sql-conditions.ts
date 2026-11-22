@@ -5,7 +5,7 @@ import { sqlConditionText } from "./compile-filter";
 import { causesOf } from "./driver-error";
 import { validationError } from "./errors";
 import type { CountQuery, SourceFilter, SqlCondition } from "./source";
-import type { TransactionScope } from "./transaction";
+import type { Transaction } from "./transaction";
 
 const sqlConditionsIn: (filter: SourceFilter | null) => SqlCondition[] = (filter) =>
   (filter?.conditions ?? []).flatMap((entry) => {
@@ -28,7 +28,7 @@ const conditionRefusal = (error: postgres.PostgresError) =>
  * transaction) is worded the same.
  */
 export const withSqlConditions = async <T>(
-  scope: TransactionScope,
+  tx: Transaction,
   query: Pick<CountQuery, "filter" | "object">,
   work: () => Promise<T>,
 ) => {
@@ -36,7 +36,7 @@ export const withSqlConditions = async <T>(
 
   for (const condition of conditions) {
     try {
-      await scope.query({
+      await tx.query({
         params: [],
         text: `SELECT 1 FROM ${tableOf(query.object)} WHERE ${sqlConditionText(condition)} LIMIT 0`,
       });

@@ -1,17 +1,7 @@
 "use client";
 
-import {
-  BookmarkPlusIcon,
-  BracesIcon,
-  ChevronDownIcon,
-  ListOrderedIcon,
-  NetworkIcon,
-  PlayIcon,
-  ScrollTextIcon,
-  SparklesIcon,
-  SquareIcon,
-  WandSparklesIcon,
-} from "lucide-react";
+import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import type { SavedQuery } from "@repo/contract/saved-query/saved-query-schema";
 import { Button } from "@repo/ui/components/button";
 import {
   DropdownMenu,
@@ -25,9 +15,19 @@ import { Label } from "@repo/ui/components/label";
 import { Switch } from "@repo/ui/components/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
+import {
+  BookmarkPlusIcon,
+  BracesIcon,
+  ChevronDownIcon,
+  ListOrderedIcon,
+  NetworkIcon,
+  PlayIcon,
+  ScrollTextIcon,
+  SparklesIcon,
+  SquareIcon,
+  WandSparklesIcon,
+} from "lucide-react";
 
-import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import type { SavedQuery } from "@repo/contract/sql/saved-query-schema";
 import { ExportMenu } from "@/components/app/export-menu";
 import { downloadTable } from "@/lib/export-rows";
 import { SHORTCUTS } from "@/lib/shortcuts";

@@ -2,6 +2,14 @@
 
 import { rowHeightSchema } from "@repo/contract/view/view-schema";
 import type { RowHeight } from "@repo/contract/view/view-schema";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@repo/ui/components/select";
 import { Subscribe } from "@tanstack/react-table";
 import type { RowData, Table } from "@tanstack/react-table";
 import {
@@ -11,15 +19,6 @@ import {
   MinusIcon,
 } from "lucide-react";
 import * as React from "react";
-
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/components/select";
 
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import { ROW_HEIGHTS } from "../../lib/data-grid-layout";

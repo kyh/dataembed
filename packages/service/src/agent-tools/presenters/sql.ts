@@ -1,9 +1,9 @@
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { runSavedQueryInput } from "@repo/contract/sql/saved-query-schema";
+import { call } from "@orpc/server";
+import { runSavedQueryInput } from "@repo/contract/saved-query/saved-query-schema";
 import type { SqlResult } from "@repo/contract/sql/sql-schema";
 import { MAX_SQL_ROWS, sqlQueryInput } from "@repo/contract/sql/sql-schema";
 import { truncate } from "@repo/contract/text";
-import { call } from "@orpc/server";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 
 import { appRouter } from "../../root-router";
 import { LIST_TEXT_LIMIT, MAX_READ_RESULT_CHARS } from "../compact";

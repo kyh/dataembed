@@ -1,41 +1,42 @@
 "use client";
 
-import { ClipboardCopyIcon, CopyPlusIcon, FilterIcon, FilterXIcon } from "lucide-react";
-import { DropdownMenuItem, DropdownMenuSeparator } from "@repo/ui/components/dropdown-menu";
-import { toast } from "@repo/ui/components/sonner";
-
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
-import type { FilterCondition } from "@repo/contract/crm/filter-schema";
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import type { Field } from "@repo/contract/field/field-schema";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
+import type { FilterCondition } from "@repo/contract/filter/filter-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { recordsChanged } from "@repo/contract/object/object-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type {
   ContextMenuItemsRenderer,
   ContextMenuTarget,
 } from "@repo/datagrid/components/data-grid/data-grid-context-menu";
 import type { FilterField } from "@repo/datagrid/lib/filter-utils";
 import { getValueFilterCondition } from "@repo/datagrid/lib/filter-utils";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@repo/ui/components/dropdown-menu";
+import { toast } from "@repo/ui/components/sonner";
+import { ClipboardCopyIcon, CopyPlusIcon, FilterIcon, FilterXIcon } from "lucide-react";
+
 import type { CopyFormat } from "@/lib/export-rows";
 import { COPY_FORMATS, tableText } from "@/lib/export-rows";
 import { showError } from "@/lib/show-error";
 
 /** What a copy of the record starts with: every value a create takes, but its key's. */
-export const duplicateValuesOf = (attributes: readonly Attribute[], row: RecordRow) => {
+export const duplicateValuesOf = (fields: readonly Field[], row: CrmRecord) => {
   const values: Record<string, JsonValue> = {};
 
-  for (const attribute of attributes) {
-    const value = row.values[attribute.id];
+  for (const field of fields) {
+    const value = row.values[field.id];
 
     if (
-      attribute.writable.create &&
-      !attribute.isPrimaryKey &&
-      hasLiveColumn(attribute) &&
+      field.writable.create &&
+      !field.isPrimaryKey &&
+      hasLiveColumn(field) &&
       value !== undefined &&
       value !== null
     ) {
-      values[attribute.id] = value;
+      values[field.id] = value;
     }
   }
 
@@ -43,16 +44,16 @@ export const duplicateValuesOf = (attributes: readonly Attribute[], row: RecordR
 };
 
 interface RecordMenuOptions {
-  attributes: readonly Attribute[];
-  copyColumns: () => Attribute[];
-  create: (values: Record<string, JsonValue>[]) => Promise<{ records: RecordRow[] }>;
+  fields: readonly Field[];
+  copyColumns: () => Field[];
+  create: (values: Record<string, JsonValue>[]) => Promise<{ records: CrmRecord[] }>;
   filterFields: readonly FilterField[];
   object: CrmObject;
   onFilterAdd: (condition: FilterCondition) => void;
-  rows: readonly RecordRow[];
+  rows: readonly CrmRecord[];
 }
 
-const copyRows = async (columns: readonly Attribute[], rows: RecordRow[], format: CopyFormat) => {
+const copyRows = async (columns: readonly Field[], rows: CrmRecord[], format: CopyFormat) => {
   const text = tableText(
     {
       columns: columns.map((column) => column.label),
@@ -114,11 +115,11 @@ const FilterItems = ({
  * out, duplicate the rows' records (a create, so final), and copy the rows as CSV or Markdown.
  */
 export const recordMenuItems = (options: RecordMenuOptions) => {
-  const { attributes, copyColumns, create, filterFields, object, onFilterAdd, rows } = options;
+  const { fields, copyColumns, create, filterFields, object, onFilterAdd, rows } = options;
 
-  const duplicate = async (targets: RecordRow[]) => {
+  const duplicate = async (targets: CrmRecord[]) => {
     try {
-      const { records } = await create(targets.map((row) => duplicateValuesOf(attributes, row)));
+      const { records } = await create(targets.map((row) => duplicateValuesOf(fields, row)));
       toast.success(recordsChanged(object, records.length, "duplicated"), {
         description:
           "Creating a record is final, so there's no Undo: delete the copy to take it back.",
@@ -132,7 +133,7 @@ export const recordMenuItems = (options: RecordMenuOptions) => {
     const targets = rows.filter((row) => rowIds.includes(row.id));
 
     const canDuplicate =
-      object.writeAccess.insert.allowed &&
+      object.writeAccess.create.allowed &&
       targets.length > 0 &&
       targets.length <= MAX_CREATE_RECORDS;
 

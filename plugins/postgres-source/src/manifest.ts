@@ -3,7 +3,7 @@ import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 export const manifest = definePluginManifest({
   category: "data",
   contributes: {
-    connectionForms: [
+    dataSourceTypes: [
       {
         description:
           "A Postgres database you connect. Records are read and written live, never copied.",

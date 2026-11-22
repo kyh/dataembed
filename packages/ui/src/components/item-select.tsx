@@ -1,7 +1,5 @@
 "use client";
 
-import type * as React from "react";
-
 import {
   Select,
   SelectContent,
@@ -10,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@repo/ui/components/select";
+import type * as React from "react";
 
 interface ItemSelectProps<TValue extends string> {
   "aria-describedby"?: string;

@@ -1,9 +1,8 @@
 import type { BundledId } from "@repo/bundled-plugins/manifests";
 import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
-import { agentSessionPrincipalSchema } from "@repo/contract/agent/agent-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { member, user } from "@repo/db/drizzle-schema-auth";
+import { members, users } from "@repo/db/drizzle-schema-auth";
 
 import type { AgentRequestPrincipal } from "../orpc-context";
 import { loadPluginAvailability } from "../plugin/availability";
@@ -11,14 +10,14 @@ import { grantorStanding, standingColumns } from "../workspace/standing";
 
 const SESSION_PLUGIN: Record<AgentSessionKind, BundledId> = {
   automation: "copilot",
-  fill: "ai-enrich",
-  import: "web-search",
+  fill: "ai-fill",
+  find_records: "web-search",
   thread: "copilot",
 };
 
 /** Why a session of this kind can't start or act now, or null when it can. */
-export const sessionPluginOff = async (organizationId: string, kind: AgentSessionKind) => {
-  const availability = await loadPluginAvailability(organizationId);
+export const sessionPluginOff = async (workspaceId: string, kind: AgentSessionKind) => {
+  const availability = await loadPluginAvailability(workspaceId);
 
   return availability.refusal(SESSION_PLUGIN[kind]);
 };
@@ -27,12 +26,14 @@ type SessionAuth = { ok: true; principal: AgentRequestPrincipal } | { message: s
 
 const refuse = (message: string) => ({ message, ok: false }) satisfies SessionAuth;
 
-const grantorOf = async (organizationId: string, userId: string) => {
+export const SESSION_ENDED = "This agent session has ended.";
+
+const grantorOf = async (workspaceId: string, userId: string) => {
   const [row] = await db
     .select(standingColumns)
-    .from(member)
-    .innerJoin(user, eq(user.id, member.userId))
-    .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)))
+    .from(members)
+    .innerJoin(users, eq(users.id, members.userId))
+    .where(and(eq(members.workspaceId, workspaceId), eq(members.userId, userId)))
     .limit(1);
 
   return row;
@@ -40,39 +41,31 @@ const grantorOf = async (organizationId: string, userId: string) => {
 
 export const agentSessionPrincipal = async (
   agentSessionId: string,
-  organizationId: string,
+  workspaceId: string,
   userId: string,
 ) => {
   const [session, grantor, availability] = await Promise.all([
-    db.query.agentSession.findFirst({
-      columns: { cancelRequestedAt: true, deletedAt: true, kind: true, principal: true },
-      where: { id: agentSessionId, organizationId },
+    db.query.agentSessions.findFirst({
+      columns: { cancelRequestedAt: true, deletedAt: true, kind: true, scope: true, userId: true },
+      where: { id: agentSessionId, workspaceId },
     }),
-    grantorOf(organizationId, userId),
-    loadPluginAvailability(organizationId),
+    grantorOf(workspaceId, userId),
+    loadPluginAvailability(workspaceId),
   ]);
 
   if (!session || session.deletedAt !== null) {
-    return refuse("This agent session has ended.");
+    return refuse(SESSION_ENDED);
   }
 
   if (session.cancelRequestedAt !== null) {
     return refuse("This agent session was stopped.");
   }
 
-  const acting = agentSessionPrincipalSchema.safeParse(session.principal);
-
-  if (!acting.success) {
-    console.error(`[agent] session ${agentSessionId} stores no principal it can act as`);
-
-    return refuse("This agent session can't act.");
+  if (session.userId !== userId) {
+    return refuse(SESSION_ENDED);
   }
 
-  if (acting.data.userId !== userId) {
-    return refuse("This agent session has ended.");
-  }
-
-  const person = grantorStanding("agent", grantor);
+  const person = grantorStanding("agent_session", grantor);
 
   if (person.kind !== "member") {
     return refuse(person.message);
@@ -88,12 +81,12 @@ export const agentSessionPrincipal = async (
     ok: true,
     principal: {
       agentSessionId,
-      kind: "agent",
-      organizationId,
+      kind: "agent_session",
       role: person.role,
-      scope: acting.data.scope,
+      scope: session.scope,
       sessionKind: session.kind,
       userId,
+      workspaceId,
     },
   } satisfies SessionAuth;
 };

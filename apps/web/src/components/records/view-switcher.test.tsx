@@ -1,19 +1,21 @@
-import { click, menuItems, settled, settledUntil, typeInto } from "@/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
-import { useState } from "react";
-import { createRoot } from "react-dom/client";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { toast } from "@repo/ui/components/sonner";
 
+import type { BundledPluginSummary, PluginStatus } from "@repo/contract/plugin/plugin-schema";
 import type { View } from "@repo/contract/view/view-schema";
 import { emptyViewConfig } from "@repo/contract/view/view-schema";
-import type { BundledPluginInfo, PluginStatus } from "@repo/contract/plugin/plugin-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
+import { toast } from "@repo/ui/components/sonner";
+import { click, menuItems, settled, settledUntil, typeInto } from "@repo/ui/test/client-render";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
+import { createRoot } from "react-dom/client";
+
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";
@@ -24,10 +26,7 @@ const workspace = "acme-k3x9q0";
 
 const DEALS = makeObject({ labelPlural: "Deals", labelSingular: "Deal", slug: "deals" });
 
-const ATTRIBUTES = [
-  makeAttribute({ slug: "name" }),
-  makeAttribute({ slug: "stage", type: "select" }),
-];
+const FIELDS = [makeField({ slug: "name" }), makeField({ slug: "stage", type: "select" })];
 
 const ADMIN: WorkspaceSummary = {
   dataSourceCount: 1,
@@ -62,14 +61,14 @@ const pluginOf = (id: string, status: PluginStatus) =>
     settings: { schema: {}, values: {} },
     status,
     tier: id === "core-views" ? "core" : "default",
-  }) satisfies BundledPluginInfo;
+  }) satisfies BundledPluginSummary;
 
-const READ: BundledPluginInfo[] = [
+const READ: BundledPluginSummary[] = [
   pluginOf("core-views", { byDefault: true, state: "enabled" }),
   pluginOf("kanban", { state: "disabled" }),
 ];
 
-const ON: BundledPluginInfo[] = [
+const ON: BundledPluginSummary[] = [
   pluginOf("core-views", { byDefault: true, state: "enabled" }),
   pluginOf("kanban", { byDefault: true, state: "enabled" }),
 ];
@@ -84,7 +83,7 @@ const Switcher = ({
 }: {
   active: View;
   onSelect: (id: string) => void;
-  plugins: BundledPluginInfo[];
+  plugins: BundledPluginSummary[];
   views: View[];
 }) => {
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -92,7 +91,7 @@ const Switcher = ({
   return (
     <ViewSwitcher
       active={active}
-      attributes={ATTRIBUTES}
+      fields={FIELDS}
       config={active.config}
       flush={() => Promise.resolve("saved")}
       object={DEALS}
@@ -107,7 +106,7 @@ const Switcher = ({
 
 const mountSwitcher = async (
   t: TestContext,
-  plugins: BundledPluginInfo[],
+  plugins: BundledPluginSummary[],
   active: View,
   views: View[] = [active],
   onSelect: (id: string) => void = ignore,
@@ -117,7 +116,7 @@ const mountSwitcher = async (
     ...queryClient.getDefaultOptions(),
     mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
   });
-  queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), ADMIN);
+  queryClient.setQueryData(orpc.workspaces.get.queryKey({ input: { workspace } }), ADMIN);
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);

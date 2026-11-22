@@ -6,14 +6,14 @@ import { after, before, describe, test } from "node:test";
 import type { TableConstraint } from "@repo/contract/object/structure-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { crmObject, dataSource } from "@repo/db/drizzle-schema";
+import { dataSources, objects } from "@repo/db/drizzle-schema";
 
-import { authenticateApiKey } from "../api-keys/api-key-auth";
-import { createApiKey } from "../api-keys/api-keys";
-import { customerAdmin } from "../testing/customer-database";
+import { authenticateApiKey } from "../api-key/api-key-auth";
+import { createApiKey } from "../api-key/api-keys";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode, tableChanged } from "../testing/errors";
 import { routerClientFor, sessionClientFor } from "../testing/router-client";
+import { sourceAdmin } from "../testing/source-database";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   alterSalesSample,
@@ -61,8 +61,8 @@ describe("objects.structure and objects.diagram", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     owner = await createTestWorkspace("Structure");
-    await connectSalesSample(owner.organizationId);
-    await alterSalesSample(owner.organizationId, EXTRAS);
+    await connectSalesSample(owner.workspaceId);
+    await alterSalesSample(owner.workspaceId, EXTRAS);
   });
 
   after(async () => {
@@ -74,7 +74,7 @@ describe("objects.structure and objects.diagram", { skip: dbSuiteSkip }, () => {
     const companies = await structureOf("companies");
     assert.equal(companies.kind, "table");
     assert.equal(companies.table, "companies");
-    assert.equal(companies.schema, salesSchemaOf(owner.organizationId));
+    assert.equal(companies.schema, salesSchemaOf(owner.workspaceId));
 
     assert.deepEqual(
       companies.constraints.filter((constraint) => constraint.type === "primary_key"),
@@ -96,7 +96,7 @@ describe("objects.structure and objects.diagram", { skip: dbSuiteSkip }, () => {
         references: {
           columns: ["id"],
           object: "companies",
-          schema: salesSchemaOf(owner.organizationId),
+          schema: salesSchemaOf(owner.workspaceId),
           table: "companies",
         },
         type: "foreign_key",
@@ -144,7 +144,7 @@ describe("objects.structure and objects.diagram", { skip: dbSuiteSkip }, () => {
         {
           enabled: false,
           events: ["delete"],
-          function: `${salesSchemaOf(owner.organizationId)}.deals_touch`,
+          function: `${salesSchemaOf(owner.workspaceId)}.deals_touch`,
           level: "statement",
           name: "deals_audit",
           timing: "after",
@@ -152,7 +152,7 @@ describe("objects.structure and objects.diagram", { skip: dbSuiteSkip }, () => {
         {
           enabled: true,
           events: ["insert", "update"],
-          function: `${salesSchemaOf(owner.organizationId)}.deals_touch`,
+          function: `${salesSchemaOf(owner.workspaceId)}.deals_touch`,
           level: "row",
           name: "deals_touch",
           timing: "before",
@@ -206,9 +206,9 @@ describe("objects.structure and objects.diagram", { skip: dbSuiteSkip }, () => {
     const agent = routerClientFor({ key: found.key, kind: "api_key" });
 
     const [source] = await db
-      .update(dataSource)
+      .update(dataSources)
       .set({ accessMode: "read_only" })
-      .where(eq(dataSource.organizationId, owner.organizationId))
+      .where(eq(dataSources.workspaceId, owner.workspaceId))
       .returning();
 
     try {
@@ -219,53 +219,50 @@ describe("objects.structure and objects.diagram", { skip: dbSuiteSkip }, () => {
       );
     } finally {
       await db
-        .update(dataSource)
+        .update(dataSources)
         .set({ accessMode: "schema_write" })
-        .where(eq(dataSource.id, source?.id ?? ""));
+        .where(eq(dataSources.id, source?.id ?? ""));
     }
 
     await assert.rejects(
       agent.objects.diagram({ workspace: owner.slug }),
       hasCode("FORBIDDEN"),
-      "the diagram is for people: workspace_describe has what an agent needs",
+      "the diagram is for people: workspaces_describe has what an agent needs",
     );
   });
 
   test("a table gone from its database is refused as changed, before and after a sync knows it", async () => {
-    await customerAdmin().unsafe(
-      `CREATE TABLE "${salesSchemaOf(owner.organizationId)}".notes (id int PRIMARY KEY)`,
+    await sourceAdmin().unsafe(
+      `CREATE TABLE "${salesSchemaOf(owner.workspaceId)}".notes (id int PRIMARY KEY)`,
     );
-    await alterSalesSample(owner.organizationId, "SELECT 1");
+    await alterSalesSample(owner.workspaceId, "SELECT 1");
     const notes = await structureOf("notes");
     assert.equal(notes.table, "notes");
 
-    await customerAdmin().unsafe(`DROP TABLE "${salesSchemaOf(owner.organizationId)}".notes`);
+    await sourceAdmin().unsafe(`DROP TABLE "${salesSchemaOf(owner.workspaceId)}".notes`);
     await assert.rejects(structureOf("notes"), tableChanged(/notes is gone/u));
-    await alterSalesSample(owner.organizationId, "SELECT 1");
+    await alterSalesSample(owner.workspaceId, "SELECT 1");
 
     const [synced] = await db
-      .select({ drift: crmObject.drift })
-      .from(crmObject)
-      .where(eq(crmObject.sourceTable, "notes"));
+      .select({ missing: objects.missing })
+      .from(objects)
+      .where(eq(objects.sourceTable, "notes"));
 
-    assert.equal(synced?.drift, "missing");
+    assert.equal(synced?.missing, true);
     await assert.rejects(structureOf("notes"), tableChanged(/notes is gone/u));
   });
 
   test("the diagram has every object with its fields, references naming their target", async () => {
-    const { objects } = await client().objects.diagram({ workspace: owner.slug });
-    const slugs = objects.map(({ object }) => object.slug);
+    const { objects: drawn } = await client().objects.diagram({ workspace: owner.slug });
+    const slugs = drawn.map(({ object }) => object.slug);
     assert.deepEqual(slugs.slice(0, 3).toSorted(), ["companies", "deals", "people"]);
 
-    const companies = objects.find(({ object }) => object.slug === "companies");
-    const people = objects.find(({ object }) => object.slug === "people");
-    const company = people?.attributes.find((attribute) => attribute.columnName === "company");
+    const companies = drawn.find(({ object }) => object.slug === "companies");
+    const people = drawn.find(({ object }) => object.slug === "people");
+    const company = people?.fields.find((field) => field.sourceColumn === "company");
 
     assert.equal(company?.config.reference?.targetObjectId, companies?.object.id);
     assert.deepEqual(company?.config.reference?.targetColumns, ["id"]);
-    assert.equal(
-      people?.attributes.find((attribute) => attribute.columnName === "id")?.isPrimaryKey,
-      true,
-    );
+    assert.equal(people?.fields.find((field) => field.sourceColumn === "id")?.isPrimaryKey, true);
   });
 });

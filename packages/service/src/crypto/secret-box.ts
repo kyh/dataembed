@@ -1,5 +1,6 @@
+import type { Sealed } from "@repo/db/sealed";
 import type { SecretConfig } from "better-auth/crypto";
-import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
+import { parseEnvelope, symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import { z } from "zod";
 
 import { env } from "../env";
@@ -20,7 +21,7 @@ export class SecretBoxError extends Error {
 
 interface SecretBox {
   open: (envelope: string, aad: string) => Promise<string>;
-  seal: (plaintext: string, aad: string) => Promise<string>;
+  seal: (plaintext: string, aad: string) => Promise<Sealed>;
 }
 
 interface SecretBoxKeys {
@@ -95,6 +96,8 @@ const decrypt = async (envelope: string, key: SecretConfig) => {
   }
 };
 
+const isSealed = (envelope: string): envelope is Sealed => parseEnvelope(envelope) !== null;
+
 const sealedIn = (text: string) => {
   try {
     return sealedSchema.safeParse(JSON.parse(text)).data ?? null;
@@ -116,11 +119,18 @@ export const createSecretBox = (keys: SecretBoxKeys) => {
 
       return sealed.value;
     },
-    seal: async (plaintext, aad) =>
-      await symmetricEncrypt({
+    seal: async (plaintext, aad) => {
+      const envelope = await symmetricEncrypt({
         data: JSON.stringify({ aad: requireAad(aad), value: plaintext }),
         key,
-      }),
+      });
+
+      if (!isSealed(envelope)) {
+        throw new SecretBoxError("The secret was sealed without its key's version.");
+      }
+
+      return envelope;
+    },
   } satisfies SecretBox;
 };
 
@@ -139,5 +149,5 @@ const getDefaultBox = () => {
 export const sealSecret = async (plaintext: string, aad: string) =>
   await getDefaultBox().seal(plaintext, aad);
 
-export const openSecret = async (envelope: string, aad: string) =>
+export const openSecret = async (envelope: Sealed, aad: string) =>
   await getDefaultBox().open(envelope, aad);

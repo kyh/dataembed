@@ -1,9 +1,8 @@
 # Mac releases
 
-The owner's runbook for the Mac app: the one-time setup, then each release. Only the owner
-publishes one ([decisions.md](../internals/decisions.md)); an agent runs
-`pnpm desktop:release --check` at most. [overview.md](../internals/overview.md#the-mac-app) says
-how the app and its updates work.
+The owner's runbook for the Mac app: the one-time setup, then each release. Only the owner publishes
+one ([decisions.md](../internals/decisions.md)); an agent runs `pnpm desktop:release --check` at
+most. [overview.md](../internals/overview.md#the-mac-app) says how the app and its updates work.
 
 A release is a universal `Dataembed.app` (Apple silicon and Intel in one), signed with the
 Developer ID certificate and notarized by Apple, shipped two ways from a public Vercel Blob store: a
@@ -75,9 +74,10 @@ Installed copies trust an update only when it is signed by this key.
 
    The script turns on `createUpdaterArtifacts` (the `.app.tar.gz` and its signature) for a release
    only, so `pnpm -F @repo/desktop package` still bundles without the private key, and it refuses
-   any endpoint but the feed or `requireSignedVersion` off. `requireSignedVersion` makes a copy refuse an archive signed for any version but the one the
-   feed names, so a tampered feed can't pass off an older release as new. The Tauri CLI writes
-   the version into every signature it makes, so it holds from the first release.
+   any endpoint but the feed or `requireSignedVersion` off. `requireSignedVersion` makes a copy
+   refuse an archive signed for any version but the one the feed names, so a tampered feed can't
+   pass off an older release as new. The Tauri CLI writes the version into every signature it makes,
+   so it holds from the first release.
 
 Do this before the first release: a copy built without `plugins.updater` has no updater and never
 updates. The endpoint is one of the URLs a shipped build calls forever (decisions.md).

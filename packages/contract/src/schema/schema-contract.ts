@@ -1,22 +1,23 @@
 import { openapi } from "@orpc/openapi";
 
+import type { InvalidationTarget } from "../access";
 import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
 import { SCHEMA_READS } from "../object/object-contract";
 import { schemaAlterInput, schemaAlterResultSchema } from "./schema-alter-schema";
 import {
+  changeSchemaInput,
   schemaChangeResultSchema,
-  schemaChangeInput,
   schemaPreviewSchema,
-} from "./schema-op-schema";
+} from "./schema-change-schema";
 
 const SCHEMA_CHANGE_READS = [
   "activity",
   "dataSources",
   ...SCHEMA_READS,
-  "plugins.listActions",
-  "workspace.get",
-] as const;
+  "actions.list",
+  "workspaces.get",
+] as const satisfies readonly InvalidationTarget[];
 
 export const schemaContract = {
   alter: workspaceBase
@@ -53,7 +54,7 @@ export const schemaContract = {
         scope: "admin",
       }),
     )
-    .input(schemaChangeInput)
+    .input(changeSchemaInput)
     .output(schemaChangeResultSchema),
 
   preview: workspaceBase
@@ -65,7 +66,7 @@ export const schemaContract = {
       }),
       access(AGENT_READ),
     )
-    .input(schemaChangeInput)
+    .input(changeSchemaInput)
     .output(schemaPreviewSchema),
 
   previewAlter: workspaceBase

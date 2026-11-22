@@ -1,55 +1,65 @@
-import type { ProcedurePath } from "@repo/contract/procedure-path";
-import { procedureNameOf } from "@repo/contract/procedure-path";
 import type { AnyRouter } from "@orpc/server";
 import { getRouter, Procedure } from "@orpc/server";
+import type { ProcedurePath } from "@repo/contract/procedure-path";
+import { procedureNameOf } from "@repo/contract/procedure-path";
 
+import { actionRouter } from "./action/action-router";
 import { activityRouter } from "./activity/activity-router";
-import { agentRouter } from "./agent/agent-router";
 import { aiRouter } from "./ai/ai-router";
-import { apiKeysRouter } from "./api-keys/api-keys-router";
-import { attributesRouter } from "./object/attribute-router";
-import { automationsRouter } from "./automation/automation-router";
-import { bridgesRouter } from "./bridge/bridge-router";
-import { connectedAppsRouter } from "./oauth/connected-apps-router";
-import { dataSourcesRouter } from "./data-source/data-source-router";
-import { jobsRouter } from "./job/job-router";
-import { layoutsRouter } from "./layout/layout-router";
-import { mcpServersRouter } from "./mcp-server/mcp-server-router";
-import { objectsRouter } from "./object/object-router";
-import { pluginsRouter } from "./plugin/plugin-router";
-import { recordsRouter } from "./record/record-router";
+import { allowanceRouter } from "./allowance/allowance-router";
+import { apiKeyRouter } from "./api-key/api-key-router";
+import { automationRouter } from "./automation/automation-router";
+import { bridgeRouter } from "./bridge/bridge-router";
+import { connectedAppRouter } from "./connected-app/connected-app-router";
+import { dataSourceRouter } from "./data-source/data-source-router";
+import { fieldRouter } from "./field/field-router";
+import { invitationRouter } from "./invitation/invitation-router";
+import { jobRouter } from "./job/job-router";
+import { layoutRouter } from "./layout/layout-router";
+import { mcpServerRouter } from "./mcp-server/mcp-server-router";
+import { memberRouter } from "./member/member-router";
+import { objectRouter } from "./object/object-router";
+import { pluginRouter } from "./plugin/plugin-router";
+import { recordRouter } from "./record/record-router";
+import { savedQueryRouter } from "./saved-query/saved-query-router";
 import { schemaRouter } from "./schema/schema-router";
-import { savedQueriesRouter } from "./sql/saved-query-router";
 import { sqlRouter } from "./sql/sql-router";
-import { viewsRouter } from "./view/view-router";
-import { viewLinksRouter } from "./view-link/view-link-router";
-import { workspaceRouter } from "./workspace/workspace-router";
+import { tableCopyRouter } from "./table-copy/table-copy-router";
+import { threadRouter } from "./thread/thread-router";
+import { viewLinkRouter } from "./view-link/view-link-router";
+import { viewRouter } from "./view/view-router";
 import { waitlistRouter } from "./waitlist/waitlist-router";
+import { workspaceRouter } from "./workspace/workspace-router";
 
 /** All but approvals', which replays these: importing the app router there would be a cycle. */
 export const featureRouters = {
+  actions: actionRouter,
   activity: activityRouter,
-  agent: agentRouter,
   ai: aiRouter,
-  apiKeys: apiKeysRouter,
-  attributes: attributesRouter,
-  automations: automationsRouter,
-  bridges: bridgesRouter,
-  connectedApps: connectedAppsRouter,
-  dataSources: dataSourcesRouter,
-  jobs: jobsRouter,
-  layouts: layoutsRouter,
-  mcpServers: mcpServersRouter,
-  objects: objectsRouter,
-  plugins: pluginsRouter,
-  records: recordsRouter,
-  savedQueries: savedQueriesRouter,
+  allowances: allowanceRouter,
+  apiKeys: apiKeyRouter,
+  automations: automationRouter,
+  bridges: bridgeRouter,
+  connectedApps: connectedAppRouter,
+  dataSources: dataSourceRouter,
+  fields: fieldRouter,
+  invitations: invitationRouter,
+  jobs: jobRouter,
+  layouts: layoutRouter,
+  mcpServers: mcpServerRouter,
+  members: memberRouter,
+  objects: objectRouter,
+  plugins: pluginRouter,
+  records: recordRouter,
+  savedQueries: savedQueryRouter,
   schema: schemaRouter,
   sql: sqlRouter,
-  viewLinks: viewLinksRouter,
-  views: viewsRouter,
+  tableCopies: tableCopyRouter,
+  threads: threadRouter,
+  viewLinks: viewLinkRouter,
+  views: viewRouter,
   waitlist: waitlistRouter,
-  workspace: workspaceRouter,
+  workspaces: workspaceRouter,
 };
 
 /** Throws when there is none: every path the catalog holds names one. */

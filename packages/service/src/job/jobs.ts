@@ -1,25 +1,25 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 import type { ActivityKind } from "@repo/contract/activity/activity-schema";
-import type { AgentSessionEnding } from "@repo/contract/agent/agent-schema";
+import type { AgentSessionEndReason } from "@repo/contract/agent/agent-schema";
 import type { EndedJobStatus, Job } from "@repo/contract/job/job-schema";
 import { jobKindSchema } from "@repo/contract/job/job-schema";
 import { displayName } from "@repo/contract/workspace/display-name";
-import { and, countDistinct, desc, eq, inArray, isNull } from "@repo/db";
+import { and, countDistinct, desc, eq, inArray, isNull, ne } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, agentSession } from "@repo/db/drizzle-schema";
-import { user } from "@repo/db/drizzle-schema-auth";
+import { activity, agentSessions } from "@repo/db/drizzle-schema";
+import { users } from "@repo/db/drizzle-schema-auth";
 import type { AgentApi, JobRequest } from "@repo/plugin-sdk/server";
 
-import { forbidden, notFound } from "../crm/errors";
-import { requireObjectRow } from "../crm/metadata";
-import { accessRefusal, adminRefusal, procedureAccess } from "../workspace/procedure-access";
-import type { WorkspaceContext } from "../workspace/workspace-context";
 import { jobBudgetCents } from "../agent/budgets";
 import { launchSession } from "../agent/launch";
 import type { AgentRuntime, AgentSessionRow } from "../agent/runtime";
 import { requireRuntime } from "../agent/runtime";
 import { isAtWork, phaseOf, requestCancel } from "../agent/session-state";
+import { forbidden, notFound } from "../errors";
+import { requireObjectRow } from "../object/metadata";
+import { accessRefusal, adminRefusal, procedureAccess } from "../workspace/procedure-access";
+import type { WorkspaceContext } from "../workspace/workspace-context";
 
 const PROGRESS_KINDS: ActivityKind[] = ["record_created", "record_updated"];
 
@@ -29,7 +29,7 @@ const WAIT_POLL_MS = 1000;
 
 const NO_SUCH_JOB = "There's no such job in this workspace.";
 
-const ENDED_AS: Record<AgentSessionEnding, EndedJobStatus> = {
+const ENDED_AS: Record<AgentSessionEndReason, EndedJobStatus> = {
   budgetReached: "outOfBudget",
   cancelled: "cancelled",
   endTurn: "done",
@@ -79,7 +79,7 @@ const toJob = (workspace: WorkspaceContext, row: AgentSessionRow, facts: JobFact
     }
 
     case "finished": {
-      return { ...fields, endedAt: phase.endedAt.toISOString(), status: ENDED_AS[phase.ending] };
+      return { ...fields, endedAt: phase.endedAt.toISOString(), status: ENDED_AS[phase.endReason] };
     }
 
     case "retired": {
@@ -94,7 +94,7 @@ const toJob = (workspace: WorkspaceContext, row: AgentSessionRow, facts: JobFact
 
 const factsOf = async (rows: readonly AgentSessionRow[]) => {
   const ids = rows.map((row) => row.id);
-  const people = [...new Set(rows.flatMap((row) => (row.userId === null ? [] : [row.userId])))];
+  const people = [...new Set(rows.map((row) => row.userId))];
 
   const [entries, names] = await Promise.all([
     ids.length === 0
@@ -109,7 +109,7 @@ const factsOf = async (rows: readonly AgentSessionRow[]) => {
           .groupBy(activity.agentSessionId),
     people.length === 0
       ? []
-      : db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, people)),
+      : db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, people)),
   ]);
 
   const done = new Map(entries.map((entry) => [entry.agentSessionId, entry.done]));
@@ -118,7 +118,7 @@ const factsOf = async (rows: readonly AgentSessionRow[]) => {
   return (row: AgentSessionRow) =>
     ({
       done: done.get(row.id) ?? 0,
-      startedBy: row.userId === null ? null : (nameOf.get(row.userId) ?? null),
+      startedBy: nameOf.get(row.userId) ?? null,
     }) satisfies JobFacts;
 };
 
@@ -135,18 +135,18 @@ export const presentJobRows = async (
 const presentJob = async (workspace: WorkspaceContext, row: AgentSessionRow) =>
   toJob(workspace, row, (await factsOf([row]))(row));
 
-const jobRows = (organizationId: string) =>
+const jobRows = (workspaceId: string) =>
   and(
-    eq(agentSession.organizationId, organizationId),
-    inArray(agentSession.kind, jobKindSchema.options),
-    isNull(agentSession.deletedAt),
+    eq(agentSessions.workspaceId, workspaceId),
+    ne(agentSessions.kind, "thread"),
+    isNull(agentSessions.deletedAt),
   );
 
 const loadJob = async (workspace: WorkspaceContext, jobId: string) => {
   const [row] = await db
     .select()
-    .from(agentSession)
-    .where(and(jobRows(workspace.organizationId), eq(agentSession.id, jobId)));
+    .from(agentSessions)
+    .where(and(jobRows(workspace.workspaceId), eq(agentSessions.id, jobId)));
 
   if (!row) {
     throw notFound(NO_SUCH_JOB);
@@ -159,18 +159,18 @@ export const listJobs = async (workspace: WorkspaceContext, input: { object?: st
   const object =
     input.object === undefined
       ? null
-      : await requireObjectRow(db, workspace.organizationId, input.object);
+      : await requireObjectRow(db, workspace.workspaceId, input.object);
 
   const rows = await db
     .select()
-    .from(agentSession)
+    .from(agentSessions)
     .where(
       and(
-        jobRows(workspace.organizationId),
-        object === null ? undefined : eq(agentSession.objectId, object.id),
+        jobRows(workspace.workspaceId),
+        object === null ? undefined : eq(agentSessions.objectId, object.id),
       ),
     )
-    .orderBy(desc(agentSession.createdAt), desc(agentSession.id))
+    .orderBy(desc(agentSessions.createdAt), desc(agentSessions.id))
     .limit(MAX_JOBS_LISTED);
 
   const facts = await factsOf(rows);
@@ -180,14 +180,14 @@ export const listJobs = async (workspace: WorkspaceContext, input: { object?: st
 
 export const getJob = async (
   workspace: WorkspaceContext,
-  input: { job: string; waitSeconds: number },
+  input: { jobId: string; waitSeconds: number },
 ) => {
   const deadline = Date.now() + input.waitSeconds * 1000;
-  let row = await loadJob(workspace, input.job);
+  let row = await loadJob(workspace, input.jobId);
 
   while (isAtWork(row) && Date.now() < deadline) {
     await sleep(Math.min(WAIT_POLL_MS, deadline - Date.now()));
-    row = await loadJob(workspace, input.job);
+    row = await loadJob(workspace, input.jobId);
   }
 
   return presentJob(workspace, row);
@@ -238,19 +238,19 @@ export const startJob = async (
   const object =
     request.objectId === undefined
       ? null
-      : await requireObjectRow(db, initiator.organizationId, request.objectId);
+      : await requireObjectRow(db, initiator.workspaceId, request.objectId);
 
   const total = request.total ?? null;
-  const person = await db.query.user.findFirst({ columns: { name: true }, where: { id: userId } });
+  const person = await db.query.users.findFirst({ columns: { name: true }, where: { id: userId } });
 
   const { row } = await launchSession(live, initiator, {
-    message: request.task,
-    principal: { kind: "person", scope: initiator.scope, userId },
+    message: request.message,
     values: {
       budgetCents: jobBudgetCents(request.kind, total),
       kind: request.kind,
       objectId: object?.id ?? null,
       progressTotal: total,
+      scope: initiator.scope,
       title: displayName(request.title, MAX_TITLE_CHARS),
     },
   });

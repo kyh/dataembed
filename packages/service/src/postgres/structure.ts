@@ -9,7 +9,7 @@ import { queryError } from "./errors";
 import { jsonArray, parseRows } from "./introspect";
 import type { SourceConstraint, SourceTableStructure } from "./source";
 import type { SqlQuery } from "./sql";
-import type { TransactionScope } from "./transaction";
+import type { Transaction } from "./transaction";
 
 const MAX_ITEMS = 500;
 
@@ -290,12 +290,8 @@ const toConstraint = (row: z.infer<typeof constraintSchema>) => {
 };
 
 /** Null when the table isn't there, or the role can no longer see its schema. */
-export const readTableStructure = async (
-  scope: TransactionScope,
-  schema: string,
-  table: string,
-) => {
-  const [row] = await scope.query(structureQuery(schema, table));
+export const readTableStructure = async (tx: Transaction, schema: string, table: string) => {
+  const [row] = await tx.query(structureQuery(schema, table));
 
   if (!row) {
     throw queryError("Reading the table's structure returned no result.");

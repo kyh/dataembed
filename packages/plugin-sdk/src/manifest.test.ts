@@ -32,7 +32,7 @@ describe("definePluginManifest", () => {
   });
 
   test("an empty when condition is invalid_manifest", () => {
-    for (const when of [{ attributeTypes: [] }, { objects: [] }]) {
+    for (const when of [{ fieldTypes: [] }, { objects: [] }]) {
       throwsCode("invalid_manifest", () =>
         definePluginManifest({
           ...base,

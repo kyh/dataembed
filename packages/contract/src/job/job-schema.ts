@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { objectRefSchema } from "../crm/ref-schema";
+import { objectRefSchema } from "../object/object-ref";
 
-const JOB_KINDS = ["fill", "import", "automation"] as const;
+export const JOB_KINDS = ["fill", "find_records", "automation"] as const;
 export const jobKindSchema = z.enum(JOB_KINDS);
 
 export type JobKind = z.infer<typeof jobKindSchema>;
@@ -45,7 +45,7 @@ export const isJobActive = (job: Job): job is ActiveJob =>
 
 export const JOB_WAIT_MAX_SECONDS = 30;
 
-export const jobRefInput = z.object({ job: z.uuid().describe("The job's id") });
+export const jobRefInput = z.object({ jobId: z.uuid().describe("The job's id") });
 
 export const getJobInput = jobRefInput.extend({
   waitSeconds: z

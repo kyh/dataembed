@@ -1,11 +1,11 @@
-import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
-import type { FilterTarget } from "@repo/contract/crm/filter-conditions";
-import { isOperatorAllowed, unknownOptions } from "@repo/contract/crm/filter-conditions";
-import type { FilterCondition } from "@repo/contract/crm/filter-schema";
-import { conditionOperatorsFor } from "@repo/contract/crm/filter-schema";
-import { selectOptionList } from "@repo/contract/crm/select-options";
+import type { FilterVariant } from "@repo/contract/field/field-schema";
+import { selectOptionList } from "@repo/contract/field/select-options";
+import type { FilterTarget } from "@repo/contract/filter/filter-conditions";
+import { isOperatorAllowed, unknownOptions } from "@repo/contract/filter/filter-conditions";
+import type { FilterCondition } from "@repo/contract/filter/filter-schema";
+import { conditionOperatorsFor } from "@repo/contract/filter/filter-schema";
 
-import { badRequest } from "../crm/errors";
+import { badRequest } from "../errors";
 
 /** A select takes option values: an option's label is no value. */
 export const assertConditionAllowed = (

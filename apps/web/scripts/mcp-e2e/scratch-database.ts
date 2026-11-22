@@ -1,6 +1,6 @@
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { endpointOf } from "@repo/service/testing/customer-database";
+import { endpointOf } from "@repo/service/testing/source-database";
 
 export const SCRATCH_SCHEMA = "mcp_e2e";
 

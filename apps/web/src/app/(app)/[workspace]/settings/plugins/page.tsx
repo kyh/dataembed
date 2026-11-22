@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import type { Metadata } from "next";
 
 import { requireMember } from "@/auth/require-member";
 import { HydrateClient, orpc, prefetch } from "@/orpc/server";

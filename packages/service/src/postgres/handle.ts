@@ -4,6 +4,7 @@ import type { SqlResult, SqlStatementResult } from "@repo/contract/sql/sql-schem
 import type { BridgeRoute } from "../bridge/bridge-session";
 import type { BridgedBegin } from "../bridge/bridged-transaction";
 import type { DataSourceSql } from "./pool-cache";
+import type { SourceReader } from "./source";
 import type { SqlQuery } from "./sql";
 import type {
   ScriptStatement,
@@ -11,14 +12,13 @@ import type {
   SqlRunOptions,
   SqlScriptOptions,
 } from "./sql-console";
-import type { TransactionScope } from "./transaction";
+import type { Transaction } from "./transaction";
 import type { PostgresWriter } from "./writer";
-import type { SourceReader } from "./source";
 
 interface SourceOperations {
   applySchema: (statements: readonly SqlQuery[]) => Promise<void>;
   /** A READ ONLY transaction of the caller's own statements. */
-  read: <T>(work: (scope: TransactionScope) => Promise<T>) => Promise<T>;
+  read: <T>(work: (tx: Transaction) => Promise<T>) => Promise<T>;
   reader: SourceReader;
   sql: (text: string, options: SqlRunOptions) => Promise<SqlResult>;
   /** The console's writes: the statements in one transaction, all or nothing. */

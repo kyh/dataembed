@@ -28,7 +28,7 @@ const mockFilterReply = (prompt: string) => {
     field === undefined
       ? { conditions: [], join: "and", sorts: [], unanswerable: "No text field to search." }
       : {
-          conditions: [{ attributeId: field.slug, operator: "iLike", value: request }],
+          conditions: [{ field: field.slug, operator: "iLike", value: request }],
           join: "and",
           sorts: [],
         },

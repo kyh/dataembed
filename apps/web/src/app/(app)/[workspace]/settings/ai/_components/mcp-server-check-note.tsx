@@ -1,8 +1,7 @@
-import type { z } from "zod";
-import { cn } from "cn";
-
 import type { mcpServerCheckSchema } from "@repo/contract/mcp-server/mcp-server-schema";
 import { listSome, pluralize } from "@repo/contract/text";
+import { cn } from "cn";
+import type { z } from "zod";
 
 /** What connecting to an MCP server found: its tools, or why it failed. */
 export type McpServerCheck = z.infer<typeof mcpServerCheckSchema>;

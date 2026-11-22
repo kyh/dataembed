@@ -50,13 +50,7 @@ export const sqlContract = {
       access({
         callers: "agents",
         destructive: true,
-        invalidates: [
-          "activity",
-          "dataSources",
-          ...SCHEMA_READS,
-          "plugins.listActions",
-          "workspace.get",
-        ],
+        invalidates: ["activity", "dataSources", ...SCHEMA_READS, "actions.list", "workspaces.get"],
         irreversible: true,
         kind: "write",
         scope: "write",

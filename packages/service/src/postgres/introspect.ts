@@ -1,15 +1,15 @@
-import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 import type { IntrospectedTable } from "@repo/contract/data-source/data-source-schema";
+import type { FieldType } from "@repo/contract/field/field-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { z } from "zod";
 
-import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "./source";
-import { queryError, validationError } from "./errors";
 import { rowEstimatesSql } from "./compile";
-import type { TransactionScope } from "./transaction";
+import { queryError, validationError } from "./errors";
+import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "./source";
 import type { SqlQuery } from "./sql";
 import { arrayLiteral, qualifiedName } from "./sql";
-import { attributeTypeOf, isWritableType, pgTypeInfo } from "./type-map";
+import type { Transaction } from "./transaction";
+import { fieldTypeOf, isWritableType, pgTypeInfo } from "./type-map";
 
 const MAX_RELATIONS = 2000;
 const MAX_COLUMNS = 500;
@@ -120,8 +120,8 @@ export const parseRows = <T>(text: string | null | undefined, schema: z.ZodType<
   return parsed.data;
 };
 
-const fetchRows = async <T>(scope: TransactionScope, query: SqlQuery, schema: z.ZodType<T>) => {
-  const [row] = await scope.query(query);
+const fetchRows = async <T>(tx: Transaction, query: SqlQuery, schema: z.ZodType<T>) => {
+  const [row] = await tx.query(query);
 
   return parseRows(row?.rows, schema);
 };
@@ -240,12 +240,12 @@ const enumsQuery = (oids: readonly number[]) => ({
     GROUP BY e.enumtypid`),
 });
 
-const fetchTypeClosure = async (scope: TransactionScope, oids: readonly number[]) => {
+const fetchTypeClosure = async (tx: Transaction, oids: readonly number[]) => {
   const types = new Map<number, TypeRow>();
   let pending = [...new Set(oids)];
 
   for (let round = 0; round < MAX_DOMAIN_DEPTH && pending.length > 0; round += 1) {
-    const rows = await fetchRows(scope, typesQuery(pending), typeSchema);
+    const rows = await fetchRows(tx, typesQuery(pending), typeSchema);
 
     for (const row of rows) {
       types.set(row.oid, row);
@@ -410,7 +410,7 @@ const introspectedTypeOf: (
   resolved: ResolvedType,
   context: ColumnContext,
   checkValues: string[] | null,
-) => AttributeType = (
+) => FieldType = (
   column: z.infer<typeof columnSchema>,
   resolved: ResolvedType,
   context: ColumnContext,
@@ -426,7 +426,7 @@ const introspectedTypeOf: (
     return "select";
   }
 
-  return attributeTypeOf({
+  return fieldTypeOf({
     isArray: resolved.isArray,
     kind,
     name: column.name,
@@ -444,7 +444,7 @@ const columnDetail = (column: z.infer<typeof columnSchema>, context: ColumnConte
   const isGenerated = column.generated !== "" || column.identity === "a";
 
   return {
-    attributeType: introspectedTypeOf(column, resolved, context, checkValues),
+    fieldType: introspectedTypeOf(column, resolved, context, checkValues),
     comment: column.comment,
     enumValues:
       resolved.enumOid === null ? checkValues : (context.enumLabels.get(resolved.enumOid) ?? null),
@@ -452,7 +452,7 @@ const columnDetail = (column: z.infer<typeof columnSchema>, context: ColumnConte
       column.default_expression !== null || column.identity !== "" || column.generated !== "",
     isArray: resolved.isArray,
     isGenerated,
-    isNullable: !column.not_null,
+    nullable: !column.not_null,
     isUpdatable:
       context.relationUpdatable &&
       column.can_update &&
@@ -504,14 +504,14 @@ const checksOf = (checks: readonly z.infer<typeof checkSchema>[]) => {
   return values;
 };
 
-export const introspectSchemas = async (scope: TransactionScope, schemas: readonly string[]) => {
+export const introspectSchemas = async (tx: Transaction, schemas: readonly string[]) => {
   const names = validSchemas(schemas);
 
   if (names.length === 0) {
     return { tables: [], truncated: false };
   }
 
-  const fetched = await fetchRows(scope, relationsQuery(names), relationSchema);
+  const fetched = await fetchRows(tx, relationsQuery(names), relationSchema);
   const truncated = fetched.length > MAX_RELATIONS;
   const relations = fetched.slice(0, MAX_RELATIONS);
   const relids = relations.map((relation) => relation.oid);
@@ -520,7 +520,7 @@ export const introspectSchemas = async (scope: TransactionScope, schemas: readon
     return { tables: [], truncated };
   }
 
-  const [details] = await scope.query(relationDetailsQuery(relids));
+  const [details] = await tx.query(relationDetailsQuery(relids));
   const columns = parseRows(details?.columns, columnSchema);
   const keys = Map.groupBy(parseRows(details?.keys, keySchema), (row) => row.relid);
 
@@ -536,14 +536,13 @@ export const introspectSchemas = async (scope: TransactionScope, schemas: readon
   );
 
   const types = await fetchTypeClosure(
-    scope,
+    tx,
     columns.map((column) => column.type_oid),
   );
 
   const enumOids = [...types.values()].flatMap((type) => (type.typtype === "e" ? [type.oid] : []));
 
-  const enums =
-    enumOids.length === 0 ? [] : await fetchRows(scope, enumsQuery(enumOids), enumSchema);
+  const enums = enumOids.length === 0 ? [] : await fetchRows(tx, enumsQuery(enumOids), enumSchema);
 
   const columnsByRelation = Map.groupBy(columns, (row) => row.relid);
   const enumLabels = new Map(enums.map((row) => [row.type_oid, row.labels]));
@@ -569,7 +568,7 @@ export const introspectSchemas = async (scope: TransactionScope, schemas: readon
       comment: relation.comment,
       kind: RELATION_KINDS[relation.relkind],
       name: relation.name,
-      primaryKey: key,
+      keyColumns: key,
       privileges: {
         delete: relation.can_delete && hasBit(relation.updatable, UPDATABLE_DELETE),
         insert: relation.can_insert && hasBit(relation.updatable, UPDATABLE_INSERT),

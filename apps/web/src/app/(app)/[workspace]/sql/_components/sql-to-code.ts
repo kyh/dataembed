@@ -1,5 +1,4 @@
 import { PostgreSQL } from "@codemirror/lang-sql";
-
 import { statementKind } from "@repo/contract/sql/statement-kind";
 
 interface Leaf {

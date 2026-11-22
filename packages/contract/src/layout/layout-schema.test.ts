@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import type { z } from "zod";
 
-import type { JsonObject } from "../crm/value-schema";
+import type { JsonObject } from "../value/value-schema";
 import {
   layoutDocSchema,
   layoutOpSchema,

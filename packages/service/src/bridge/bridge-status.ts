@@ -1,7 +1,7 @@
 import type { BridgeStatus } from "@repo/contract/bridge/bridge-schema";
-import type { bridge } from "@repo/db/drizzle-schema";
+import type { bridges } from "@repo/db/drizzle-schema";
 
-export type BridgeRow = typeof bridge.$inferSelect;
+export type BridgeRow = typeof bridges.$inferSelect;
 
 /** The one reading of a bridge's row: what its credential, pairing and last poll come to now. */
 export const bridgeStatusOf = (row: BridgeRow, ownerStands: boolean, now = new Date()) => {

@@ -1,9 +1,8 @@
-import type { Scope } from "@repo/contract/access";
-import { lowerScope, roleCeiling, roleReaches } from "@repo/contract/access";
+import type { CredentialKind, Scope } from "@repo/contract/access";
+import { lowerScope, roleCeiling } from "@repo/contract/access";
 import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
-import type { Actor } from "@repo/contract/crm/value-schema";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { memberRoleSchema } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
+import type { Actor } from "@repo/contract/value/value-schema";
 
 import type { CredentialPrincipal } from "../orpc-context";
 
@@ -12,29 +11,29 @@ interface AgentSessionRef {
   kind: AgentSessionKind;
 }
 
-type ActorOf<T extends Actor["type"]> = Actor & { type: T };
+type ActorOf<T extends Actor["kind"]> = Actor & { kind: T };
 
-/** A person's call. Narrow to an agent with `agentSession !== null`, not with `actor.type`. */
+/** A person's call. Narrow to an agent with `agentSession !== null`, not with `actor.kind`. */
 export type WorkspaceContext = {
-  organizationId: string;
+  workspaceId: string;
   role: MemberRole;
   /** Capped by `role`'s ceiling, so a demoted admin's key loses admin at once. */
   scope: Scope;
   userId: string;
 } & (
-  | { actor: ActorOf<"api_key" | "oauth" | "user">; agentSession: null }
-  | { actor: ActorOf<"agent">; agentSession: AgentSessionRef }
+  | { actor: ActorOf<"api_key" | "connected_app" | "user">; agentSession: null }
+  | { actor: ActorOf<"agent_session">; agentSession: AgentSessionRef }
 );
 
 /** What MCP serves: never a session. */
 export type CredentialWorkspace = WorkspaceContext & {
-  actor: ActorOf<"agent" | "api_key" | "oauth">;
+  actor: ActorOf<CredentialKind>;
 };
 
 export interface PluginWorkspace {
   actor: ActorOf<"plugin">;
   agentSession: null;
-  organizationId: string;
+  workspaceId: string;
   role: null;
   scope: Scope;
   userId: null;
@@ -45,25 +44,25 @@ export type ActingContext = WorkspaceContext | PluginWorkspace;
 export const AGENT_ACTOR_NAMES: Record<AgentSessionKind, string> = {
   automation: "Automation",
   fill: "AI fill",
-  import: "Web search",
+  find_records: "Web search",
   thread: "Copilot",
 };
 
 export const sessionWorkspace: (
   person: { id: string; name: string },
-  organizationId: string,
+  workspaceId: string,
   role: MemberRole,
 ) => WorkspaceContext = (
   person: { id: string; name: string },
-  organizationId: string,
+  workspaceId: string,
   role: MemberRole,
 ) => ({
-  actor: { id: person.id, name: person.name, type: "user" },
+  actor: { id: person.id, name: person.name, kind: "user" },
   agentSession: null,
-  organizationId,
   role,
   scope: roleCeiling(role),
   userId: person.id,
+  workspaceId,
 });
 
 export const credentialWorkspace = (principal: CredentialPrincipal) => {
@@ -72,42 +71,42 @@ export const credentialWorkspace = (principal: CredentialPrincipal) => {
       const { key } = principal;
 
       return {
-        actor: { id: key.id, name: key.name, type: "api_key" },
+        actor: { id: key.id, name: key.name, kind: "api_key" },
         agentSession: null,
-        organizationId: key.organizationId,
         role: key.creatorRole,
         scope: lowerScope(key.scope, roleCeiling(key.creatorRole)),
         userId: key.creatorId,
+        workspaceId: key.workspaceId,
       } satisfies CredentialWorkspace;
     }
 
-    case "oauth": {
+    case "connected_app": {
       const { grant } = principal;
 
       return {
-        actor: { id: grant.consentId, name: grant.name, type: "oauth" },
+        actor: { id: grant.connectedAppId, name: grant.name, kind: "connected_app" },
         agentSession: null,
-        organizationId: grant.organizationId,
         role: grant.role,
         scope: lowerScope(grant.scope, roleCeiling(grant.role)),
         userId: grant.userId,
+        workspaceId: grant.workspaceId,
       } satisfies CredentialWorkspace;
     }
 
-    case "agent": {
+    case "agent_session": {
       const ceiling = roleCeiling(principal.role);
 
       return {
         actor: {
           id: principal.userId,
           name: AGENT_ACTOR_NAMES[principal.sessionKind],
-          type: "agent",
+          kind: "agent_session",
         },
         agentSession: { id: principal.agentSessionId, kind: principal.sessionKind },
-        organizationId: principal.organizationId,
         role: principal.role,
-        scope: principal.scope === undefined ? ceiling : lowerScope(principal.scope, ceiling),
+        scope: principal.scope === null ? ceiling : lowerScope(principal.scope, ceiling),
         userId: principal.userId,
+        workspaceId: principal.workspaceId,
       } satisfies CredentialWorkspace;
     }
 
@@ -120,25 +119,10 @@ export const credentialWorkspace = (principal: CredentialPrincipal) => {
 /** No higher than a member's: plugin code acts for nobody. */
 export const pluginWorkspace = (plugin: { id: string; name: string }, starter: WorkspaceContext) =>
   ({
-    actor: { id: plugin.id, name: plugin.name, type: "plugin" },
+    actor: { id: plugin.id, name: plugin.name, kind: "plugin" },
     agentSession: null,
-    organizationId: starter.organizationId,
     role: null,
     scope: lowerScope(starter.scope, roleCeiling(null)),
     userId: null,
+    workspaceId: starter.workspaceId,
   }) satisfies PluginWorkspace;
-
-/** A better-auth role may be a comma-separated list, or unknown: a member, better-auth's default. */
-export const strongestRole = (role: string | null | undefined) => {
-  let strongest: MemberRole | null = null;
-
-  for (const part of (role ?? "").split(",")) {
-    const parsed = memberRoleSchema.safeParse(part.trim());
-
-    if (parsed.success && (strongest === null || roleReaches(parsed.data, strongest))) {
-      strongest = parsed.data;
-    }
-  }
-
-  return strongest ?? "member";
-};

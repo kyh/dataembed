@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { isCalendarDate } from "@repo/contract/crm/value-schema";
-import { isEmailText, isIsoTimestamp } from "@repo/contract/crm/value-text";
+import { isCalendarDate } from "@repo/contract/value/value-schema";
+import { isEmailText, isIsoTimestamp } from "@repo/contract/value/value-text";
 
 import type { SeedContext, SeedField } from "./seed-values";
 import { seedValueFor } from "./seed-values";

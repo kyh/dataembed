@@ -2,14 +2,14 @@ import type { Frame } from "@repo/contract/bridge/bridge-frames";
 import { FRAME_KINDS } from "@repo/contract/bridge/bridge-frames";
 import { and, eq, lt, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { bridgeFrame } from "@repo/db/drizzle-schema";
+import { bridgeFrames } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
-export type FrameDirection = (typeof bridgeFrame.direction.enumValues)[number];
+export type FrameDirection = (typeof bridgeFrames.direction.enumValues)[number];
 
 export interface RelayBridge {
   id: string;
-  organizationId: string;
+  workspaceId: string;
 }
 
 const UNTAKEN_FRAME_TTL = sql`interval '2 minutes'`;
@@ -50,13 +50,13 @@ export const sendFrames = async (
   const values = sql.join(
     frames.map(
       (frame) =>
-        sql`(${bridge.organizationId}, ${bridge.id}::uuid, ${frame.tunnel}::uuid, ${direction}::bridge_frame_direction, ${frame.seq}, ${frame.kind}::bridge_frame_kind, ${Buffer.from(frame.payload)})`,
+        sql`(${bridge.workspaceId}, ${bridge.id}::uuid, ${frame.tunnel}::uuid, ${direction}::bridge_frame_direction, ${frame.seq}, ${frame.kind}::bridge_frame_kind, ${Buffer.from(frame.payload)})`,
     ),
     sql`, `,
   );
 
   await db.execute(
-    sql`with sent as (insert into ${bridgeFrame} (organization_id, bridge_id, tunnel_id, direction, seq, kind, payload) values ${values} on conflict do nothing returning tunnel_id) ${notifyOf(direction, bridge.id)}`,
+    sql`with sent as (insert into ${bridgeFrames} (workspace_id, bridge_id, tunnel_id, direction, seq, kind, payload) values ${values} on conflict do nothing returning tunnel_id) ${notifyOf(direction, bridge.id)}`,
   );
 };
 
@@ -72,7 +72,7 @@ export const takeFrames = async (
   const ofTunnel = tunnelId === null ? sql`` : sql`and tunnel_id = ${tunnelId}::uuid`;
 
   const rows = await db.execute(
-    sql`delete from ${bridgeFrame} where (bridge_id, tunnel_id, direction, seq) in (select bridge_id, tunnel_id, direction, seq from ${bridgeFrame} where organization_id = ${bridge.organizationId} and bridge_id = ${bridge.id}::uuid and direction = ${direction}::bridge_frame_direction ${ofTunnel} order by tunnel_id, seq limit ${FRAMES_UNDER_BODY_LIMIT} for update skip locked) returning tunnel_id, seq, kind, payload`,
+    sql`delete from ${bridgeFrames} where (bridge_id, tunnel_id, direction, seq) in (select bridge_id, tunnel_id, direction, seq from ${bridgeFrames} where workspace_id = ${bridge.workspaceId} and bridge_id = ${bridge.id}::uuid and direction = ${direction}::bridge_frame_direction ${ofTunnel} order by tunnel_id, seq limit ${FRAMES_UNDER_BODY_LIMIT} for update skip locked) returning tunnel_id, seq, kind, payload`,
   );
 
   return z
@@ -92,20 +92,20 @@ export const takeFrames = async (
 
 /** Frames nobody took: a tunnel whose other end went away. Per bridge, or everywhere. */
 export const pruneFrames = async (bridge: RelayBridge | null = null) => {
-  const old = lt(bridgeFrame.createdAt, sql`now() - ${UNTAKEN_FRAME_TTL}`);
+  const old = lt(bridgeFrames.createdAt, sql`now() - ${UNTAKEN_FRAME_TTL}`);
 
   const deleted = await db
-    .delete(bridgeFrame)
+    .delete(bridgeFrames)
     .where(
       bridge === null
         ? old
         : and(
-            eq(bridgeFrame.organizationId, bridge.organizationId),
-            eq(bridgeFrame.bridgeId, bridge.id),
+            eq(bridgeFrames.workspaceId, bridge.workspaceId),
+            eq(bridgeFrames.bridgeId, bridge.id),
             old,
           ),
     )
-    .returning({ seq: bridgeFrame.seq });
+    .returning({ seq: bridgeFrames.seq });
 
   return deleted.length;
 };

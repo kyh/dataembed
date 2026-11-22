@@ -1,3 +1,4 @@
+import { runRelay } from "@repo/bridge/relay";
 import type { Frame } from "@repo/contract/bridge/bridge-frames";
 import { encodeFrames, frameReader } from "@repo/contract/bridge/bridge-frames";
 import type { LoginKey } from "@repo/contract/bridge/bridge-protocol";
@@ -6,7 +7,6 @@ import {
   BRIDGE_PROTOCOL_HEADER,
   remoteLoginSchema,
 } from "@repo/contract/bridge/bridge-protocol";
-import { runRelay } from "@repo/bridge/relay";
 
 import { serveCopy, serveFrames, servePoll, serveStop } from "./bridge-endpoints";
 

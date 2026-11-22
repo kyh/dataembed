@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { objectSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Locator, Page } from "playwright";
 
+import type { Person } from "../mcp-e2e/people";
+import { api, join } from "../mcp-e2e/people";
 import {
   createScratchDatabase,
   dropScratchDatabase,
   SCRATCH_SCHEMA,
   scratchConnection,
 } from "../mcp-e2e/scratch-database";
-import type { Person } from "../mcp-e2e/people";
-import { api, join } from "../mcp-e2e/people";
 import { openCommandMenu } from "./command-menu";
 import type { Check, Run } from "./harness";
 import {
@@ -115,7 +115,7 @@ export const dataSources: Check = {
   run: async (run) => {
     const admin = run.member;
     const viewer = run.owner;
-    const { workspace } = await api(admin).workspace.create({ name: "Sources" });
+    const { workspace } = await api(admin).workspaces.create({ name: "Sources" });
     const { slug } = workspace;
     const { page } = await open(run, admin, `/${slug}`);
     await connectTheSample(page, slug);

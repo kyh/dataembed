@@ -50,23 +50,23 @@ const tabNames = async (page: Page) => {
   return tabs.map((tab) => tab.trim());
 };
 
-const aside = (page: Page) => page.getByRole("main").locator("aside");
+const recordSidebar = (page: Page) => page.getByRole("main").locator("aside");
 
-const relatedInAside = (page: Page) =>
-  aside(page).getByRole("heading", { exact: true, level: 3, name: "Deals" });
+const relatedInSidebar = (page: Page) =>
+  recordSidebar(page).getByRole("heading", { exact: true, level: 3, name: "Deals" });
 
-const fieldInAside = (page: Page, label: string) =>
-  aside(page).locator("dt").getByText(label, { exact: true });
+const fieldInSidebar = (page: Page, label: string) =>
+  recordSidebar(page).locator("dt").getByText(label, { exact: true });
 
 const assertDefaultRecordPage = async (page: Page) => {
   await eventually(async () => {
     assert.deepEqual(await tabNames(page), ["Activity"], "Activity is the one tab");
   });
-  await shown(fieldInAside(page, "Domain"));
-  await shown(relatedInAside(page));
-  const fields = await aside(page).locator("dl").boundingBox();
-  const related = await relatedInAside(page).boundingBox();
-  assert.ok(fields && related, "the aside shows both sections");
+  await shown(fieldInSidebar(page, "Domain"));
+  await shown(relatedInSidebar(page));
+  const fields = await recordSidebar(page).locator("dl").boundingBox();
+  const related = await relatedInSidebar(page).boundingBox();
+  assert.ok(fields && related, "the record sidebar shows both sections");
   assert.ok(fields.y < related.y, "Fields come before Related records");
 };
 
@@ -74,9 +74,9 @@ const assertMyRecordPage = async (page: Page) => {
   await eventually(async () => {
     assert.deepEqual(await tabNames(page), ["Related records"], "Related is the one tab");
   });
-  await gone(relatedInAside(page));
-  await gone(fieldInAside(page, "Domain"));
-  await shown(fieldInAside(page, "Industry"));
+  await gone(relatedInSidebar(page));
+  await gone(fieldInSidebar(page, "Domain"));
+  await shown(fieldInSidebar(page, "Industry"));
 };
 
 const dragHandle = (page: Page, title: string) =>

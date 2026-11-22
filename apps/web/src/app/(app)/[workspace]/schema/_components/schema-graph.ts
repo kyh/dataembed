@@ -1,7 +1,6 @@
 import { Graph, layout } from "@dagrejs/dagre";
-
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
+import type { Field } from "@repo/contract/field/field-schema";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type { ObjectDiagram } from "@repo/contract/object/structure-schema";
 
 export const TABLE_WIDTH = 248;
@@ -39,21 +38,21 @@ export interface DiagramLink {
 
 const targetsOf = (diagram: ObjectDiagram) =>
   new Set(
-    diagram.objects.flatMap(({ attributes }) =>
-      attributes.flatMap(({ config: { reference } }) =>
+    diagram.objects.flatMap(({ fields }) =>
+      fields.flatMap(({ config: { reference } }) =>
         reference ? [`${reference.targetObjectId}:${reference.targetColumns[0]}`] : [],
       ),
     ),
   );
 
-const fieldOf = (attribute: Attribute, targets: ReadonlySet<string>) =>
+const fieldOf = (field: Field, targets: ReadonlySet<string>) =>
   ({
-    column: attribute.columnName,
-    id: attribute.id,
-    isKey: attribute.isPrimaryKey,
-    isReference: attribute.config.reference !== undefined,
-    isTarget: targets.has(`${attribute.objectId}:${attribute.columnName}`),
-    type: `${attribute.sourceType}${attribute.isArray ? "[]" : ""}`,
+    column: field.sourceColumn,
+    id: field.id,
+    isKey: field.isPrimaryKey,
+    isReference: field.config.reference !== undefined,
+    isTarget: targets.has(`${field.objectId}:${field.sourceColumn}`),
+    type: `${field.sourceType}${field.isArray ? "[]" : ""}`,
   }) satisfies DiagramField;
 
 /** Each object a box of its live fields; each reference to an object in it, a link. */
@@ -62,13 +61,13 @@ export const diagramOf = (diagram: ObjectDiagram) => {
   const targets = targetsOf(diagram);
 
   const tables = diagram.objects.map(
-    ({ attributes, object }) =>
+    ({ fields, object }) =>
       ({
-        fields: attributes
+        fields: fields
           .filter(hasLiveColumn)
           .toSorted((a, b) => a.position - b.position)
-          .map((attribute) => fieldOf(attribute, targets)),
-        hidden: object.isHidden,
+          .map((field) => fieldOf(field, targets)),
+        hidden: object.hidden,
         icon: object.icon,
         id: object.id,
         label: object.labelPlural,
@@ -78,9 +77,9 @@ export const diagramOf = (diagram: ObjectDiagram) => {
       }) satisfies DiagramTable,
   );
 
-  const links = diagram.objects.flatMap(({ attributes, object }) =>
-    attributes.filter(hasLiveColumn).flatMap((attribute) => {
-      const { reference } = attribute.config;
+  const links = diagram.objects.flatMap(({ fields, object }) =>
+    fields.filter(hasLiveColumn).flatMap((field) => {
+      const { reference } = field.config;
       const target = reference ? byId.get(reference.targetObjectId) : undefined;
 
       if (!reference || !target) {
@@ -89,15 +88,15 @@ export const diagramOf = (diagram: ObjectDiagram) => {
 
       const [targetColumn] = reference.targetColumns;
 
-      const targetField = target.attributes.find(
-        (candidate) => hasLiveColumn(candidate) && candidate.columnName === targetColumn,
+      const targetField = target.fields.find(
+        (candidate) => hasLiveColumn(candidate) && candidate.sourceColumn === targetColumn,
       );
 
       return [
         {
-          id: `${object.id}:${attribute.id}`,
+          id: `${object.id}:${field.id}`,
           source: object.id,
-          sourceField: attribute.id,
+          sourceField: field.id,
           target: target.object.id,
           targetField: targetField?.id ?? null,
         } satisfies DiagramLink,

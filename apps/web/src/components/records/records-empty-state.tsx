@@ -1,8 +1,7 @@
 "use client";
 
-import { Button } from "@repo/ui/components/button";
-
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { Button } from "@repo/ui/components/button";
 
 interface RecordsEmptyStateProps {
   filtered: boolean;

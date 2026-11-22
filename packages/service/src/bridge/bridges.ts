@@ -3,16 +3,16 @@ import { connectionOfStored } from "@repo/contract/data-source/postgres-connecti
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { bridge, bridgeFrame, crmObject, dataSource } from "@repo/db/drizzle-schema";
-import { member, user } from "@repo/db/drizzle-schema-auth";
+import { bridgeFrames, bridges, dataSources, objects } from "@repo/db/drizzle-schema";
+import { members, users } from "@repo/db/drizzle-schema-auth";
 
-import { conflict, forbidden, nameTaken, notFound, uniqueViolationOf } from "../crm/errors";
+import { conflict, forbidden, nameTaken, notFound, uniqueViolationOf } from "../errors";
 import { membershipIdOf } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
+import { mintPairing } from "./bridge-credential";
 import type { BridgeRoute } from "./bridge-session";
 import type { BridgeRow } from "./bridge-status";
 import { bridgeRefusalOf, bridgeStatusOf } from "./bridge-status";
-import { mintPairing } from "./bridge-credential";
 
 const NAME_INDEX = "bridge_org_name_key_idx";
 const PAIRING_INDEX = "bridge_pairing_code_hash_idx";
@@ -27,22 +27,22 @@ interface ReadBridge {
   row: BridgeRow;
 }
 
-const readBridges = async (organizationId: string, only?: string) => {
+const readBridges = async (workspaceId: string, only?: string) => {
   const rows = await db
-    .select({ ownerName: user.name, row: bridge })
-    .from(bridge)
+    .select({ ownerName: users.name, row: bridges })
+    .from(bridges)
     .leftJoin(
-      member,
-      and(eq(member.id, bridge.ownerMemberId), eq(member.organizationId, bridge.organizationId)),
+      members,
+      and(eq(members.id, bridges.createdByMemberId), eq(members.workspaceId, bridges.workspaceId)),
     )
-    .leftJoin(user, eq(user.id, member.userId))
+    .leftJoin(users, eq(users.id, members.userId))
     .where(
       and(
-        eq(bridge.organizationId, organizationId),
-        only === undefined ? undefined : eq(bridge.id, only),
+        eq(bridges.workspaceId, workspaceId),
+        only === undefined ? undefined : eq(bridges.id, only),
       ),
     )
-    .orderBy(bridge.createdAt);
+    .orderBy(bridges.createdAt);
 
   return rows satisfies ReadBridge[];
 };
@@ -50,21 +50,18 @@ const readBridges = async (organizationId: string, only?: string) => {
 const statusOf = (read: ReadBridge, now = new Date()) =>
   bridgeStatusOf(read.row, read.ownerName !== null, now);
 
-const sourcesUsing = async (organizationId: string, bridgeIds: readonly string[]) => {
+const sourcesUsing = async (workspaceId: string, bridgeIds: readonly string[]) => {
   if (bridgeIds.length === 0) {
     return new Map<string, { id: string; name: string }[]>();
   }
 
   const rows = await db
-    .select({ bridgeId: dataSource.bridgeId, id: dataSource.id, name: dataSource.name })
-    .from(dataSource)
+    .select({ bridgeId: dataSources.bridgeId, id: dataSources.id, name: dataSources.name })
+    .from(dataSources)
     .where(
-      and(
-        eq(dataSource.organizationId, organizationId),
-        inArray(dataSource.bridgeId, [...bridgeIds]),
-      ),
+      and(eq(dataSources.workspaceId, workspaceId), inArray(dataSources.bridgeId, [...bridgeIds])),
     )
-    .orderBy(dataSource.createdAt);
+    .orderBy(dataSources.createdAt);
 
   const using = new Map<string, { id: string; name: string }[]>();
 
@@ -87,35 +84,35 @@ const toBridge = (read: ReadBridge, sources: { id: string; name: string }[]) =>
     status: statusOf(read),
   }) satisfies Bridge;
 
-const dtosOf = async (organizationId: string, reads: readonly ReadBridge[]) => {
+const dtosOf = async (workspaceId: string, reads: readonly ReadBridge[]) => {
   const using = await sourcesUsing(
-    organizationId,
+    workspaceId,
     reads.map(({ row }) => row.id),
   );
 
   return reads.map((read) => toBridge(read, using.get(read.row.id) ?? []));
 };
 
-const dtoOf = async (organizationId: string, id: string) => {
-  const [read] = await readBridges(organizationId, id);
+const dtoOf = async (workspaceId: string, id: string) => {
+  const [read] = await readBridges(workspaceId, id);
 
   if (!read) {
     throw notFound("This bridge no longer exists.");
   }
 
-  const [dto] = await dtosOf(organizationId, [read]);
+  const [dto] = await dtosOf(workspaceId, [read]);
 
   return dto ?? toBridge(read, []);
 };
 
 export const listBridges = async (workspace: WorkspaceContext) => ({
-  bridges: await dtosOf(workspace.organizationId, await readBridges(workspace.organizationId)),
+  bridges: await dtosOf(workspace.workspaceId, await readBridges(workspace.workspaceId)),
 });
 
 /** By id, else by name, as `bridges_list` shows them: names don't repeat in a workspace. */
-export const requireBridgeRef = async (organizationId: string, ref: string) => {
+export const requireBridgeRef = async (workspaceId: string, ref: string) => {
   const named = ref.trim();
-  const reads = await readBridges(organizationId);
+  const reads = await readBridges(workspaceId);
 
   const found =
     reads.find(({ row }) => row.id === named) ??
@@ -134,9 +131,9 @@ const bridgeNameTaken = (name: string) =>
   );
 
 export const createBridge = async (workspace: WorkspaceContext, input: CreateBridgeInput) => {
-  const ownerMemberId = await membershipIdOf(workspace.organizationId, workspace.userId);
+  const createdByMemberId = await membershipIdOf(workspace.workspaceId, workspace.userId);
 
-  if (ownerMemberId === null) {
+  if (createdByMemberId === null) {
     throw forbidden("Only members of this workspace can make its bridges.");
   }
 
@@ -145,13 +142,13 @@ export const createBridge = async (workspace: WorkspaceContext, input: CreateBri
 
   try {
     [inserted] = await db
-      .insert(bridge)
+      .insert(bridges)
       .values({
         ...pairing.columns,
         name: input.name,
         nameKey: nameKey(input.name),
-        organizationId: workspace.organizationId,
-        ownerMemberId,
+        workspaceId: workspace.workspaceId,
+        createdByMemberId,
       })
       .returning();
   } catch (error) {
@@ -169,27 +166,25 @@ export const createBridge = async (workspace: WorkspaceContext, input: CreateBri
   }
 
   return {
-    bridge: await dtoOf(workspace.organizationId, inserted.id),
+    bridge: await dtoOf(workspace.workspaceId, inserted.id),
     pairing: { code: pairing.code, expiresAt: pairing.columns.pairingExpiresAt.toISOString() },
   };
 };
 
 const dropFrames = (row: BridgeRow) =>
   db
-    .delete(bridgeFrame)
-    .where(
-      and(eq(bridgeFrame.organizationId, row.organizationId), eq(bridgeFrame.bridgeId, row.id)),
-    );
+    .delete(bridgeFrames)
+    .where(and(eq(bridgeFrames.workspaceId, row.workspaceId), eq(bridgeFrames.bridgeId, row.id)));
 
 /** Whoever asks owns it from now: the new pairing is theirs. */
 export const pairBridge = async (
   workspace: WorkspaceContext,
   input: { bridge: string; key?: string | undefined },
 ) => {
-  const { row } = await requireBridgeRef(workspace.organizationId, input.bridge);
-  const ownerMemberId = await membershipIdOf(workspace.organizationId, workspace.userId);
+  const { row } = await requireBridgeRef(workspace.workspaceId, input.bridge);
+  const createdByMemberId = await membershipIdOf(workspace.workspaceId, workspace.userId);
 
-  if (ownerMemberId === null) {
+  if (createdByMemberId === null) {
     throw forbidden("Only members of this workspace can pair its bridges.");
   }
 
@@ -197,9 +192,9 @@ export const pairBridge = async (
 
   try {
     await db
-      .update(bridge)
-      .set({ ...pairing.columns, onlineUntil: null, ownerMemberId })
-      .where(and(eq(bridge.organizationId, row.organizationId), eq(bridge.id, row.id)));
+      .update(bridges)
+      .set({ ...pairing.columns, onlineUntil: null, createdByMemberId })
+      .where(and(eq(bridges.workspaceId, row.workspaceId), eq(bridges.id, row.id)));
   } catch (error) {
     throw uniqueViolationOf(error)?.constraint_name === PAIRING_INDEX ? pairedAlready() : error;
   }
@@ -207,41 +202,41 @@ export const pairBridge = async (
   await dropFrames(row);
 
   return {
-    bridge: await dtoOf(workspace.organizationId, row.id),
+    bridge: await dtoOf(workspace.workspaceId, row.id),
     pairing: { code: pairing.code, expiresAt: pairing.columns.pairingExpiresAt.toISOString() },
   };
 };
 
 /** A bridge no data source uses goes; one in use stays, revoked, so its sources keep their link. */
 export const revokeBridge = async (workspace: WorkspaceContext, ref: string) => {
-  const { row } = await requireBridgeRef(workspace.organizationId, ref);
-  const ofRow = and(eq(bridge.organizationId, row.organizationId), eq(bridge.id, row.id));
-  const using = await sourcesUsing(row.organizationId, [row.id]);
+  const { row } = await requireBridgeRef(workspace.workspaceId, ref);
+  const ofRow = and(eq(bridges.workspaceId, row.workspaceId), eq(bridges.id, row.id));
+  const using = await sourcesUsing(row.workspaceId, [row.id]);
 
   if ((using.get(row.id) ?? []).length === 0) {
-    await db.delete(bridge).where(ofRow);
+    await db.delete(bridges).where(ofRow);
 
     return { bridge: null };
   }
 
   await db
-    .update(bridge)
+    .update(bridges)
     .set({
       onlineUntil: null,
       pairingCodeHash: null,
       pairingExpiresAt: null,
-      revokedAt: sql`coalesce(${bridge.revokedAt}, now())`,
+      revokedAt: sql`coalesce(${bridges.revokedAt}, now())`,
       tokenHash: null,
     })
     .where(ofRow);
   await dropFrames(row);
 
-  return { bridge: await dtoOf(workspace.organizationId, row.id) };
+  return { bridge: await dtoOf(workspace.workspaceId, row.id) };
 };
 
 /** Every bridge the workspace's sources use, as a source shows it. */
-export const sourceBridgesOf = async (organizationId: string) => {
-  const reads = await readBridges(organizationId);
+export const sourceBridgesOf = async (workspaceId: string) => {
+  const reads = await readBridges(workspaceId);
   const now = new Date();
 
   return new Map(
@@ -253,8 +248,8 @@ export const sourceBridgesOf = async (organizationId: string) => {
 };
 
 /** The bridge a source or a test names: in this workspace, by id or name. */
-export const bridgeFor = async (organizationId: string, ref: string) => {
-  const { row } = await requireBridgeRef(organizationId, ref);
+export const bridgeFor = async (workspaceId: string, ref: string) => {
+  const { row } = await requireBridgeRef(workspaceId, ref);
 
   return row;
 };
@@ -273,14 +268,14 @@ export interface RoutedSource {
  * whenever that computer isn't online.
  */
 export const bridgeRoute = (
-  row: Pick<BridgeRow, "id" | "name" | "organizationId">,
+  row: Pick<BridgeRow, "id" | "name" | "workspaceId">,
   source: RoutedSource,
 ) =>
   ({
-    bridge: { id: row.id, organizationId: row.organizationId },
+    bridge: { id: row.id, workspaceId: row.workspaceId },
     computer: row.name,
     refusal: async () => {
-      const [read] = await readBridges(row.organizationId, row.id);
+      const [read] = await readBridges(row.workspaceId, row.id);
 
       return read
         ? bridgeRefusalOf({ computer: row.name, source: source.name }, statusOf(read))
@@ -295,23 +290,23 @@ export const bridgeRoute = (
  * Why an object's records can't be reached now: its data source is local and its computer is
  * away. Null for a cloud source, or one whose computer is online.
  */
-export const objectSourceRefusal = async (organizationId: string, objectId: string) => {
+export const objectSourceRefusal = async (workspaceId: string, objectId: string) => {
   const [row] = await db
     .select({
-      bridgeId: dataSource.bridgeId,
-      connection: dataSource.connection,
-      id: dataSource.id,
-      name: dataSource.name,
+      bridgeId: dataSources.bridgeId,
+      connection: dataSources.connection,
+      id: dataSources.id,
+      name: dataSources.name,
     })
-    .from(crmObject)
+    .from(objects)
     .innerJoin(
-      dataSource,
+      dataSources,
       and(
-        eq(dataSource.organizationId, crmObject.organizationId),
-        eq(dataSource.id, crmObject.dataSourceId),
+        eq(dataSources.workspaceId, objects.workspaceId),
+        eq(dataSources.id, objects.dataSourceId),
       ),
     )
-    .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.id, objectId)));
+    .where(and(eq(objects.workspaceId, workspaceId), eq(objects.id, objectId)));
 
   if (row?.bridgeId === null || row === undefined) {
     return null;
@@ -319,7 +314,7 @@ export const objectSourceRefusal = async (organizationId: string, objectId: stri
 
   const { host, port } = connectionOfStored(row.connection);
 
-  return await bridgeRoute(await bridgeFor(organizationId, row.bridgeId), {
+  return await bridgeRoute(await bridgeFor(workspaceId, row.bridgeId), {
     host,
     id: row.id,
     name: row.name,

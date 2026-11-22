@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { renderToString } from "react-dom/server";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { MutationOptions } from "@tanstack/react-query";
 
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { MutationOptions } from "@tanstack/react-query";
+import { renderToString } from "react-dom/server";
 
 import { CallBlock } from "./thread-items";
 
@@ -16,17 +16,17 @@ const APPROVE_KEY = ["approvals", "approve"];
 
 const pendingWith = (decide: Extract<Approval, { status: "pending" }>["decide"]) =>
   ({
+    affectedRecords: null,
     agentSessionId: "s1",
     createdAt: "2026-11-09T10:00:00Z",
     decide,
     expiresAt: "2026-11-10T10:00:00Z",
     id: "a1",
     input: { name: "Renamed" },
-    procedure: "workspace.rename",
-    requester: { kind: "agent", label: "Copilot via Rae" },
+    procedure: "workspaces.setName",
+    requester: { kind: "agent_session", label: "Copilot via Rae" },
     status: "pending",
     summary: "Rename the workspace",
-    targets: null,
   }) satisfies Approval;
 
 const mutation = (options: MutationOptions = {}) => ({
@@ -59,7 +59,7 @@ const buttonsOn = (approval: Approval, queryClient = new QueryClient()) => {
           call={{
             id: "c1",
             input: {},
-            name: "workspace_rename",
+            name: "workspaces_set_name",
             runner: "dataembed",
             step: { approvalId: "a1", kind: "held" },
           }}
@@ -108,7 +108,7 @@ describe("a held call", () => {
         isPaused: false,
         status: "pending",
         submittedAt: 0,
-        variables: { always: false, approval, workspace: "workspace" },
+        variables: { always: false, approvalId: approval, workspace: "workspace" },
       },
     );
 

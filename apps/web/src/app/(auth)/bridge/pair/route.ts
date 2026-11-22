@@ -1,5 +1,3 @@
-import { redirect } from "next/navigation";
-import type { NextRequest } from "next/server";
 import { BRIDGE_PAIR_PATH } from "@repo/contract/bridge/bridge-schema";
 import {
   isWorkspaceSlug,
@@ -7,6 +5,8 @@ import {
   workspacePath,
 } from "@repo/contract/workspace/workspace-paths";
 import { landingWorkspace } from "@repo/service/workspace/resolve-workspace";
+import { redirect } from "next/navigation";
+import type { NextRequest } from "next/server";
 
 import { requireUser } from "@/auth/require-user";
 

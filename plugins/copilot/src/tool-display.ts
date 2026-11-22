@@ -1,9 +1,10 @@
 import { agentToolNamed, callTitle } from "@repo/contract/agent-catalog";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { isJsonObject, isText, jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import { fieldLabel, humanize } from "@repo/contract/text";
+import { hasRun } from "@repo/contract/approval/approval-schema";
+import { humanize, keyLabel } from "@repo/contract/text";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
+import { isJsonObject, isText, jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
 interface ToolDisplay {
@@ -73,13 +74,9 @@ interface ProposedRecord {
   values: JsonObject;
 }
 
-const valuesOf = z.object({ values: jsonObjectSchema });
-
-const proposedInput = z.union([
-  z.object({ records: z.array(valuesOf).min(1) }),
-  z.object({ updates: z.array(valuesOf.extend({ recordId: z.string() })).min(1) }),
-  valuesOf,
-]);
+const proposedInput = z.object({
+  records: z.array(z.object({ recordId: z.string().optional(), values: jsonObjectSchema })).min(1),
+});
 
 const proposedRecords = (input: JsonObject) => {
   const parsed = proposedInput.safeParse(input);
@@ -88,18 +85,12 @@ const proposedRecords = (input: JsonObject) => {
     return null;
   }
 
-  const { data } = parsed;
-
-  if ("values" in data) {
-    return [{ heading: null, values: data.values }];
-  }
-
-  const records = "records" in data ? data.records : data.updates;
+  const { records } = parsed.data;
 
   return records.map((record, index) => ({
     ...record,
     heading: records.length === 1 ? null : `Record ${index + 1} of ${records.length}`,
-  })) satisfies ProposedRecord[] | null;
+  })) satisfies ProposedRecord[];
 };
 
 export type ApprovalValue =
@@ -118,10 +109,10 @@ const labelled = (
   fields: readonly (readonly [key: string, value: JsonValue])[],
   read: (key: string, value: JsonValue) => ApprovalValue,
 ) => {
-  const labels = fields.map(([key]) => fieldLabel(key));
+  const labels = fields.map(([key]) => keyLabel(key));
 
   return fields.map(([key, value]) => {
-    const label = fieldLabel(key);
+    const label = keyLabel(key);
 
     return {
       key,
@@ -186,19 +177,17 @@ const fieldsOf = (input: JsonObject, freeForm: readonly string[]) => {
 };
 
 const recordFields = ({ recordId, values }: ProposedRecord) => {
-  const attributes = Object.entries(values);
+  const entries = Object.entries(values);
 
   const fields = labelled(
-    recordId === undefined ? attributes : [["recordId", recordId], ...attributes],
+    recordId === undefined ? entries : [["recordId", recordId], ...entries],
     (_key, value) => (value === null ? CLEAR : approvalValue(value, null)),
   );
 
   return (
-    attributes.length > 0 ? fields : [...fields, { key: "values", label: "Values", value: NONE }]
+    entries.length > 0 ? fields : [...fields, { key: "values", label: "Values", value: NONE }]
   ) satisfies readonly ApprovalField[];
 };
-
-const RECORD_FIELDS: ReadonlySet<string> = new Set(["records", "updates", "values"]);
 
 /** Every value whole, since the person approves exactly these. */
 export const approvalGroups = (toolName: string, input: JsonObject) => {
@@ -206,7 +195,7 @@ export const approvalGroups = (toolName: string, input: JsonObject) => {
   const records = proposedRecords(input);
 
   const around = records
-    ? Object.fromEntries(Object.entries(input).filter(([key]) => !RECORD_FIELDS.has(key)))
+    ? Object.fromEntries(Object.entries(input).filter(([key]) => key !== "records"))
     : input;
 
   return [
@@ -226,7 +215,7 @@ interface HeldOutcome {
 const byName = ({ decidedByName }: { decidedByName: string | null }) =>
   decidedByName ? ` by ${decidedByName}` : "";
 
-const approvedOutcome = (approval: Extract<Approval, { status: "approved" }>) => {
+const ranOutcome = (approval: Extract<Approval, { status: "allowed" | "approved" }>) => {
   const { run } = approval;
 
   switch (run.state) {
@@ -277,7 +266,7 @@ export const heldRefetchMs = (approval: Approval | undefined) => {
     return WAITING_POLL_MS;
   }
 
-  return approval?.status === "approved" && approval.run.state === "running"
+  return approval !== undefined && hasRun(approval) && approval.run.state === "running"
     ? RUNNING_POLL_MS
     : false;
 };
@@ -297,8 +286,9 @@ export const heldOutcome = (approval: Approval) => {
       } satisfies HeldOutcome;
     }
 
-    case "approved": {
-      return approvedOutcome(approval);
+    case "approved":
+    case "allowed": {
+      return ranOutcome(approval);
     }
 
     case "rejected": {

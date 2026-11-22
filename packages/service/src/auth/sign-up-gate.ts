@@ -1,11 +1,11 @@
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { invitation } from "@repo/db/drizzle-schema-auth";
+import { invitations } from "@repo/db/drizzle-schema-auth";
 import { APIError } from "better-auth/api";
 
-import { openAt } from "../workspace/invitations";
 import { env } from "../env";
+import { openAt } from "../invitation/invitations";
 import { isApprovedAddress } from "../waitlist/waitlist";
 import { isOperatorAddress } from "./operators";
 
@@ -32,9 +32,9 @@ export const SIGN_UP_NOT_APPROVED_MESSAGE =
 
 const invitedToAWorkspace = async (address: string) => {
   const [row] = await db
-    .select({ id: invitation.id })
-    .from(invitation)
-    .where(and(eq(sql`lower(${invitation.email})`, address), openAt(new Date())))
+    .select({ id: invitations.id })
+    .from(invitations)
+    .where(and(eq(sql`lower(${invitations.email})`, address), openAt(new Date())))
     .limit(1);
 
   return row !== undefined;

@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
+import type { RecordActivityBody } from "@repo/contract/activity/activity-schema";
 import type {
   AutomationClaim,
   QueuedChange,
@@ -16,22 +17,21 @@ import {
 import type { SQL } from "@repo/db";
 import { and, eq, inArray, isNotNull, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession, attribute, automation } from "@repo/db/drizzle-schema";
-import { member } from "@repo/db/drizzle-schema-auth";
+import type { DbTransaction } from "@repo/db/drizzle-client";
+import { agentSessions, automations, fields } from "@repo/db/drizzle-schema";
+import { members } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import type { RecordActivityBody } from "@repo/contract/activity/activity-schema";
-import { scheduleBackground } from "../background";
-import type { DbTransaction } from "../crm/db-executor";
-import type { ActingContext } from "../workspace/workspace-context";
 import { jobBudgetCents } from "../agent/budgets";
-import { objectSourceRefusal } from "../bridge/bridges";
 import { startInsertedSession } from "../agent/launch";
 import type { AgentRuntime } from "../agent/runtime";
 import { deploymentAgentRuntime } from "../agent/runtime";
 import { sessionPluginOff } from "../agent/session-principal";
+import { scheduleBackground } from "../background";
+import { objectSourceRefusal } from "../bridge/bridges";
+import type { ActingContext } from "../workspace/workspace-context";
 
-export type AutomationRow = typeof automation.$inferSelect;
+export type AutomationRow = typeof automations.$inferSelect;
 
 const MAX_LISTED_RECORDS = 50;
 
@@ -58,14 +58,14 @@ export interface LoggedRecordChange {
 }
 
 const changeOf = ({ body, recordId }: LoggedRecordChange) => {
-  if (body.kind === "comment") {
+  if (body.kind === "note_added") {
     return [];
   }
 
-  const attributeIds = body.kind === "record_deleted" ? [] : body.changes.map((c) => c.attributeId);
+  const fieldIds = body.kind === "record_deleted" ? [] : body.changes.map((c) => c.fieldId);
 
   return [
-    { attributeIds, change: CHANGE_OF[body.kind], kind: "record", recordId },
+    { fieldIds, change: CHANGE_OF[body.kind], kind: "record", recordId },
   ] satisfies QueuedChange[];
 };
 
@@ -80,8 +80,8 @@ const wakes = (trigger: StoredTrigger, change: QueuedChange) => {
 
   return (
     change.change !== "updated" ||
-    trigger.attributeIds.length === 0 ||
-    change.attributeIds.some((id) => trigger.attributeIds.includes(id))
+    trigger.fieldIds.length === 0 ||
+    change.fieldIds.some((id) => trigger.fieldIds.includes(id))
   );
 };
 
@@ -89,8 +89,8 @@ const append = (automationId: string, changes: readonly QueuedChange[]) =>
   db.transaction(async (tx) => {
     const [row] = await tx
       .select()
-      .from(automation)
-      .where(and(eq(automation.id, automationId), isNull(automation.pausedAt)))
+      .from(automations)
+      .where(and(eq(automations.id, automationId), isNull(automations.pausedAt)))
       .for("update");
 
     if (!row) {
@@ -102,13 +102,13 @@ const append = (automationId: string, changes: readonly QueuedChange[]) =>
     const kept = changes.slice(0, room);
 
     await tx
-      .update(automation)
+      .update(automations)
       .set({
         queue: [...queue, ...kept],
         queueOverflow: row.queueOverflow + changes.length - kept.length,
         updatedAt: row.updatedAt,
       })
-      .where(eq(automation.id, automationId));
+      .where(eq(automations.id, automationId));
 
     return true;
   });
@@ -116,8 +116,8 @@ const append = (automationId: string, changes: readonly QueuedChange[]) =>
 const giveBackClaim = async (tx: DbTransaction, automationId: string, claim: AutomationClaim) => {
   const [row] = await tx
     .select()
-    .from(automation)
-    .where(and(eq(automation.id, automationId), isNull(automation.pausedAt)))
+    .from(automations)
+    .where(and(eq(automations.id, automationId), isNull(automations.pausedAt)))
     .for("update");
 
   if (!row) {
@@ -128,13 +128,13 @@ const giveBackClaim = async (tx: DbTransaction, automationId: string, claim: Aut
   const kept = queue.slice(0, MAX_QUEUED_CHANGES);
 
   await tx
-    .update(automation)
+    .update(automations)
     .set({
       queue: kept,
       queueOverflow: row.queueOverflow + claim.overflow + queue.length - kept.length,
       updatedAt: row.updatedAt,
     })
-    .where(eq(automation.id, automationId));
+    .where(eq(automations.id, automationId));
 };
 
 /** Gives each retired session's claim back to its automation's queue, once. */
@@ -142,13 +142,13 @@ export const releaseClaims = (sessions: SQL | undefined) =>
   db.transaction(async (tx) => {
     const rows = await tx
       .select({
-        automationClaim: agentSession.automationClaim,
-        automationId: agentSession.automationId,
-        id: agentSession.id,
+        automationClaim: agentSessions.automationClaim,
+        automationId: agentSessions.automationId,
+        id: agentSessions.id,
       })
-      .from(agentSession)
+      .from(agentSessions)
       .where(
-        and(sessions, isNotNull(agentSession.deletedAt), isNotNull(agentSession.automationClaim)),
+        and(sessions, isNotNull(agentSessions.deletedAt), isNotNull(agentSessions.automationClaim)),
       )
       .for("update", { skipLocked: true });
 
@@ -157,11 +157,11 @@ export const releaseClaims = (sessions: SQL | undefined) =>
     }
 
     await tx
-      .update(agentSession)
+      .update(agentSessions)
       .set({ automationClaim: null })
       .where(
         inArray(
-          agentSession.id,
+          agentSessions.id,
           rows.map((row) => row.id),
         ),
       );
@@ -200,7 +200,7 @@ const queueAndDrain = async (
 /** Queues what woke a records trigger. Changes an automation's own run makes wake none. */
 export const queueRecordChanges = async (
   runtime: AgentRuntime | null,
-  organizationId: string,
+  workspaceId: string,
   objectId: string,
   logged: readonly LoggedRecordChange[],
 ) => {
@@ -211,14 +211,14 @@ export const queueRecordChanges = async (
   }
 
   const rows = await db
-    .select({ id: automation.id, trigger: automation.trigger })
-    .from(automation)
+    .select({ id: automations.id, trigger: automations.trigger })
+    .from(automations)
     .where(
       and(
-        eq(automation.organizationId, organizationId),
-        isNull(automation.pausedAt),
-        sql`${automation.trigger}->>'kind' = 'records'`,
-        sql`${automation.trigger}->>'objectId' = ${objectId}`,
+        eq(automations.workspaceId, workspaceId),
+        isNull(automations.pausedAt),
+        sql`${automations.trigger}->>'kind' = 'records'`,
+        sql`${automations.trigger}->>'objectId' = ${objectId}`,
       ),
     );
 
@@ -243,20 +243,20 @@ export const automateAfterWrite = (
   }
 
   scheduleBackground(
-    () => queueRecordChanges(deploymentAgentRuntime(), workspace.organizationId, objectId, logged),
+    () => queueRecordChanges(deploymentAgentRuntime(), workspace.workspaceId, objectId, logged),
     "queue the changes automations watch",
   );
 };
 
 const runIsLive = async (executor: Pick<typeof db, "select">, automationId: string) => {
   const [live] = await executor
-    .select({ id: agentSession.id })
-    .from(agentSession)
+    .select({ id: agentSessions.id })
+    .from(agentSessions)
     .where(
       and(
-        eq(agentSession.automationId, automationId),
-        isNull(agentSession.deletedAt),
-        inArray(agentSession.status, ["starting", "running"]),
+        eq(agentSessions.automationId, automationId),
+        isNull(agentSessions.deletedAt),
+        inArray(agentSessions.status, ["starting", "running"]),
       ),
     )
     .limit(1);
@@ -264,11 +264,11 @@ const runIsLive = async (executor: Pick<typeof db, "select">, automationId: stri
   return live !== undefined;
 };
 
-const isMember = async (organizationId: string, userId: string) => {
+const isMember = async (workspaceId: string, userId: string) => {
   const [found] = await db
-    .select({ id: member.id })
-    .from(member)
-    .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)))
+    .select({ id: members.id })
+    .from(members)
+    .where(and(eq(members.workspaceId, workspaceId), eq(members.userId, userId)))
     .limit(1);
 
   return found !== undefined;
@@ -287,29 +287,24 @@ const recordLines = async (row: AutomationRow, trigger: StoredTrigger, queue: Qu
 
   const records = queue.flatMap((change) => (change.kind === "record" ? [change] : []));
 
-  const [object, fields] = await Promise.all([
-    db.query.crmObject.findFirst({
+  const [object, fieldRows] = await Promise.all([
+    db.query.objects.findFirst({
       columns: { labelPlural: true, slug: true },
-      where: { id: trigger.objectId, organizationId: row.organizationId },
+      where: { id: trigger.objectId, workspaceId: row.workspaceId },
     }),
     db
-      .select({ id: attribute.id, label: attribute.label })
-      .from(attribute)
-      .where(
-        and(
-          eq(attribute.organizationId, row.organizationId),
-          eq(attribute.objectId, trigger.objectId),
-        ),
-      ),
+      .select({ id: fields.id, label: fields.label })
+      .from(fields)
+      .where(and(eq(fields.workspaceId, row.workspaceId), eq(fields.objectId, trigger.objectId))),
   ]);
 
-  const labelOf = new Map(fields.map((field) => [field.id, field.label]));
+  const labelOf = new Map(fieldRows.map((field) => [field.id, field.label]));
   const shown = records.slice(0, MAX_LISTED_RECORDS);
 
   return [
     `Object: ${object === undefined ? "(deleted since)" : `${object.labelPlural} (\`${object.slug}\`)`}`,
     ...shown.map((change) => {
-      const changed = change.attributeIds.flatMap((id) => {
+      const changed = change.fieldIds.flatMap((id) => {
         const label = labelOf.get(id);
 
         return label === undefined ? [] : [label];
@@ -355,26 +350,26 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
   const claimed = await db.transaction(async (tx) => {
     const [row] = await tx
       .select()
-      .from(automation)
-      .where(eq(automation.id, automationId))
+      .from(automations)
+      .where(eq(automations.id, automationId))
       .for("update");
 
     if (!row || row.pausedAt !== null || row.userId === null || queuedCount(row) === 0) {
       return null;
     }
 
-    if (!(await isMember(row.organizationId, row.userId))) {
+    if (!(await isMember(row.workspaceId, row.userId))) {
       await tx
-        .update(automation)
+        .update(automations)
         .set({ pausedAt: new Date(), queue: [], queueOverflow: 0 })
-        .where(eq(automation.id, automationId));
+        .where(eq(automations.id, automationId));
 
       return null;
     }
 
     if (
       (await runIsLive(tx, automationId)) ||
-      (await sessionPluginOff(row.organizationId, "automation")) !== null
+      (await sessionPluginOff(row.workspaceId, "automation")) !== null
     ) {
       return null;
     }
@@ -383,14 +378,14 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
 
     const object =
       trigger.kind === "records"
-        ? await tx.query.crmObject.findFirst({
+        ? await tx.query.objects.findFirst({
             columns: { id: true },
-            where: { id: trigger.objectId, organizationId: row.organizationId },
+            where: { id: trigger.objectId, workspaceId: row.workspaceId },
           })
         : undefined;
 
     const away =
-      object === undefined ? null : await objectSourceRefusal(row.organizationId, object.id);
+      object === undefined ? null : await objectSourceRefusal(row.workspaceId, object.id);
 
     if (away !== null) {
       console.info(`[automations] "${row.name}" waits, its changes queued: ${away}`);
@@ -399,15 +394,15 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
     }
 
     const [session] = await tx
-      .insert(agentSession)
+      .insert(agentSessions)
       .values({
         automationId,
         budgetCents: jobBudgetCents("automation", null),
         automationClaim: { changes: queueOf(row), overflow: row.queueOverflow },
         kind: "automation",
         objectId: object?.id ?? null,
-        organizationId: row.organizationId,
-        principal: { kind: "person", scope: row.scope, userId: row.userId },
+        workspaceId: row.workspaceId,
+        scope: row.scope,
         progressTotal: null,
         title: row.name,
         userId: row.userId,
@@ -415,9 +410,9 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
       .returning();
 
     await tx
-      .update(automation)
+      .update(automations)
       .set({ queue: [], queueOverflow: 0, updatedAt: row.updatedAt })
-      .where(eq(automation.id, automationId));
+      .where(eq(automations.id, automationId));
 
     return session === undefined
       ? null
@@ -433,7 +428,7 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
   try {
     return await startInsertedSession(runtime, claimed.session, message);
   } catch (error) {
-    await releaseClaims(eq(agentSession.id, claimed.session.id));
+    await releaseClaims(eq(agentSessions.id, claimed.session.id));
     throw error;
   }
 };
@@ -442,8 +437,8 @@ const tickIfDue = (automationId: string, now: Date) =>
   db.transaction(async (tx) => {
     const [row] = await tx
       .select()
-      .from(automation)
-      .where(and(eq(automation.id, automationId), isNull(automation.pausedAt)))
+      .from(automations)
+      .where(and(eq(automations.id, automationId), isNull(automations.pausedAt)))
       .for("update");
 
     if (!row) {
@@ -465,30 +460,29 @@ const tickIfDue = (automationId: string, now: Date) =>
     const full = queue.length >= MAX_QUEUED_CHANGES;
 
     await tx
-      .update(automation)
+      .update(automations)
       .set({
         lastTickAt: now,
         queue: full ? queue : [...queue, tick],
         queueOverflow: row.queueOverflow + (full ? 1 : 0),
         updatedAt: row.updatedAt,
       })
-      .where(eq(automation.id, automationId));
+      .where(eq(automations.id, automationId));
   });
 
 /** Due schedules get a tick, then every queue that waits is drained: what a hook or a drain missed. */
 export const sweepAutomations = async (
   runtime: AgentRuntime | null,
   now: Date,
-  organizationId?: string,
+  workspaceId?: string,
 ) => {
-  const inScope =
-    organizationId === undefined ? undefined : eq(automation.organizationId, organizationId);
+  const inScope = workspaceId === undefined ? undefined : eq(automations.workspaceId, workspaceId);
 
   const schedules = await db
     .select()
-    .from(automation)
+    .from(automations)
     .where(
-      and(inScope, isNull(automation.pausedAt), sql`${automation.trigger}->>'kind' = 'schedule'`),
+      and(inScope, isNull(automations.pausedAt), sql`${automations.trigger}->>'kind' = 'schedule'`),
     );
 
   for (const row of schedules) {
@@ -500,13 +494,13 @@ export const sweepAutomations = async (
   }
 
   const waiting = await db
-    .select({ id: automation.id })
-    .from(automation)
+    .select({ id: automations.id })
+    .from(automations)
     .where(
       and(
         inScope,
-        isNull(automation.pausedAt),
-        sql`(jsonb_array_length(${automation.queue}) > 0 or ${automation.queueOverflow} > 0)`,
+        isNull(automations.pausedAt),
+        sql`(jsonb_array_length(${automations.queue}) > 0 or ${automations.queueOverflow} > 0)`,
       ),
     );
 
@@ -532,7 +526,7 @@ type HookOutcome = "accepted" | "paused" | "refused";
 
 /** Whether `secret` is this webhook automation's, paused or not. */
 export const hookAccepts = async (automationId: string, secret: string | null) => {
-  const row = await db.query.automation.findFirst({
+  const row = await db.query.automations.findFirst({
     columns: { hookSecretHash: true },
     where: { id: automationId },
   });
@@ -553,7 +547,7 @@ export const receiveHook = async (
   body: string,
   now = new Date(),
 ) => {
-  const row = await db.query.automation.findFirst({ where: { id: automationId } });
+  const row = await db.query.automations.findFirst({ where: { id: automationId } });
 
   if (
     !row ||

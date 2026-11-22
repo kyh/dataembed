@@ -1,15 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { BookmarkIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import type { SavedQuery } from "@repo/contract/saved-query/saved-query-schema";
+import { useMayCall } from "@repo/plugin-sdk/app";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { BookmarkIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
+import { useState } from "react";
 
-import { useMayCall } from "@repo/plugin-sdk/app";
-import { readStateOf } from "@repo/plugin-sdk/read-state";
-import type { SavedQuery } from "@repo/contract/sql/saved-query-schema";
 import { useUndo } from "@/components/activity/use-undo";
 import { ReadFallback } from "@/components/app/read-fallback";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";

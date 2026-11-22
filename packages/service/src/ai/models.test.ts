@@ -68,7 +68,7 @@ describe("the agents' model", { skip: dbSuiteSkip }, () => {
   });
 
   test("unset, agents run the default, with eve's own window for it", async () => {
-    assert.equal(await workspaceModel(fixture.organizationId, catalog), AGENT_MODEL);
+    assert.equal(await workspaceModel(fixture.workspaceId, catalog), AGENT_MODEL);
     assert.deepEqual(await listAgentModels(fixture.workspace, catalog), {
       defaultModel: AGENT_MODEL,
       model: null,
@@ -94,7 +94,7 @@ describe("the agents' model", { skip: dbSuiteSkip }, () => {
       defaultModel: AGENT_MODEL,
       model: "openai/gpt-5.5",
     });
-    assert.deepEqual(await workspaceModel(fixture.organizationId, catalog), {
+    assert.deepEqual(await workspaceModel(fixture.workspaceId, catalog), {
       model: "openai/gpt-5.5",
       modelContextWindowTokens: 1_000_000,
     });
@@ -102,14 +102,14 @@ describe("the agents' model", { skip: dbSuiteSkip }, () => {
     assert.equal(model, "openai/gpt-5.5");
 
     await setAgentModel(fixture.workspace, null, catalog);
-    assert.equal(await workspaceModel(fixture.organizationId, catalog), AGENT_MODEL);
+    assert.equal(await workspaceModel(fixture.workspaceId, catalog), AGENT_MODEL);
   });
 
   test("a choice the listing can't size, now or any more, leaves the window to eve", async () => {
     await setAgentModel(fixture.workspace, "openai/gpt-5.5", catalog);
-    assert.equal(await workspaceModel(fixture.organizationId, failing), "openai/gpt-5.5");
-    assert.equal(await workspaceModel(fixture.organizationId, noGateway), "openai/gpt-5.5");
-    assert.equal(await workspaceModel(fixture.organizationId, withoutGpt), "openai/gpt-5.5");
+    assert.equal(await workspaceModel(fixture.workspaceId, failing), "openai/gpt-5.5");
+    assert.equal(await workspaceModel(fixture.workspaceId, noGateway), "openai/gpt-5.5");
+    assert.equal(await workspaceModel(fixture.workspaceId, withoutGpt), "openai/gpt-5.5");
   });
 
   test("a model the gateway doesn't serve is refused, and the choice stays", async () => {
@@ -121,7 +121,7 @@ describe("the agents' model", { skip: dbSuiteSkip }, () => {
   });
 
   test("a member can't choose it", async () => {
-    const memberId = await addMember(fixture.organizationId, "member");
+    const memberId = await addMember(fixture.workspaceId, "member");
 
     const code = await refusalOf(
       sessionClientFor(memberId).ai.setModel({ model: null, workspace: fixture.slug }),

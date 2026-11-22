@@ -1,17 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
-import { ChevronRightIcon, DatabaseIcon, PlusIcon, WorkflowIcon } from "lucide-react";
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
-import { Button, buttonVariants } from "@repo/ui/components/button";
-import { Icon } from "@repo/ui/components/icon";
-
-import { CreateTableDialog } from "@/components/schema/create-table-dialog";
-import { inOrder, ReorderArrows } from "@/components/settings/reorder";
-import { SettingsSection } from "@/components/settings/settings-nav";
 import { canChangeSchema } from "@repo/contract/data-source/data-source-schema";
-import { EmptyNote } from "@/components/settings/settings-table";
 import { formatCount } from "@repo/contract/text";
 import {
   objectSettingsHref,
@@ -19,11 +8,21 @@ import {
   settingsHref,
 } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
-import { useUndo } from "@/components/activity/use-undo";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/client";
+import { Button, buttonVariants } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { ChevronRightIcon, DatabaseIcon, PlusIcon, WorkflowIcon } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
 
 import { ObjectFlags } from "@/app/(app)/[workspace]/settings/_components/object-flags";
+import { useUndo } from "@/components/activity/use-undo";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { CreateTableDialog } from "@/components/schema/create-table-dialog";
+import { inOrder, ReorderArrows } from "@/components/settings/reorder";
+import { SettingsPage } from "@/components/settings/settings-page";
+import { EmptyNote } from "@/components/settings/settings-table";
+import { orpc } from "@/orpc/client";
 
 export const ObjectList = () => {
   const workspace = useWorkspaceSlug();
@@ -49,7 +48,7 @@ export const ObjectList = () => {
   const ids = list.map((object) => object.id);
 
   return (
-    <SettingsSection
+    <SettingsPage
       title="Objects"
       description="Every table of your connected databases, in the order the sidebar and home show them. A sync of a data source adds the tables made since."
       actions={
@@ -158,6 +157,6 @@ export const ObjectList = () => {
         onOpenChange={setCreatingTable}
         sources={schemaSources}
       />
-    </SettingsSection>
+    </SettingsPage>
   );
 };

@@ -1,12 +1,14 @@
 "use client";
 
-import { useId, useState } from "react";
-import Link from "next/link";
-import { useStore } from "@tanstack/react-form";
-import { useDebouncedValue } from "@tanstack/react-pacer";
-import { keepPreviousData, skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { cn } from "cn";
-import { CopyIcon } from "lucide-react";
+import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import type {
+  CreateTableCopyInput,
+  TableCopy,
+  TableCopyMode,
+} from "@repo/contract/table-copy/table-copy-schema";
+import { formatCount, pluralize } from "@repo/contract/text";
+import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { DialogClose, DialogFooter, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
@@ -21,16 +23,14 @@ import {
 import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useStore } from "@tanstack/react-form";
+import { useDebouncedValue } from "@tanstack/react-pacer";
+import { keepPreviousData, skipToken, useMutation, useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
+import { CopyIcon } from "lucide-react";
+import Link from "next/link";
+import { useId, useState } from "react";
 
-import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import type {
-  CopyTablesInput,
-  TableCopy,
-  TableCopyMode,
-} from "@repo/contract/data-source/table-copy-schema";
-import { formatCount, pluralize } from "@repo/contract/text";
-import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
-import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
@@ -57,12 +57,12 @@ const selectionOf = (draft: CopyDraft, objects: readonly string[]) => {
   if (draft.kind === "schema") {
     return draft.schema === null
       ? null
-      : ({ kind: "schema", schema: draft.schema } satisfies CopyTablesInput["select"]);
+      : ({ kind: "schema", schema: draft.schema } satisfies CreateTableCopyInput["select"]);
   }
 
   return objects.length === 0
     ? null
-    : ({ kind: "tables", objects: [...objects] } satisfies CopyTablesInput["select"]);
+    : ({ kind: "tables", objects: [...objects] } satisfies CreateTableCopyInput["select"]);
 };
 
 const inputOf = (draft: CopyDraft, objects: readonly string[]) => {
@@ -78,24 +78,24 @@ const inputOf = (draft: CopyDraft, objects: readonly string[]) => {
     select,
     target: draft.target,
     targetSchema: draft.targetSchema,
-  } satisfies CopyTablesInput;
+  } satisfies CreateTableCopyInput;
 };
 
-const usePlan = (input: CopyTablesInput | null) => {
+const usePlan = (input: CreateTableCopyInput | null) => {
   const workspace = useWorkspaceSlug();
   const text = input === null ? null : JSON.stringify(input);
   const [settledText] = useDebouncedValue(text, { wait: 300 });
   const settled = input !== null && settledText === text ? input : null;
 
   return useQuery({
-    ...orpc.dataSources.planCopy.queryOptions({
+    ...orpc.tableCopies.plan.queryOptions({
       input: settled === null ? skipToken : { ...settled, workspace },
     }),
     placeholderData: keepPreviousData,
   });
 };
 
-const Plan = ({ input }: { input: CopyTablesInput | null }) => {
+const Plan = ({ input }: { input: CreateTableCopyInput | null }) => {
   const plan = usePlan(input);
 
   if (input === null) {
@@ -189,7 +189,7 @@ const Progress = ({ started }: { started: TableCopy }) => {
   const workspace = useWorkspaceSlug();
 
   const status = useQuery({
-    ...orpc.dataSources.copyStatus.queryOptions({ input: { copy: started.id, workspace } }),
+    ...orpc.tableCopies.get.queryOptions({ input: { tableCopyId: started.id, workspace } }),
     initialData: { copy: started },
     refetchInterval: (query) => (query.state.data?.copy.state === "running" ? 1000 : false),
   });
@@ -256,7 +256,7 @@ const CopyTablesForm = ({
   const [chosen, setChosen] = useState<string[]>([]);
 
   const copy = useMutation(
-    orpc.dataSources.copyTables.mutationOptions({ meta: { errorToast: false } }),
+    orpc.tableCopies.create.mutationOptions({ meta: { errorToast: false } }),
   );
 
   const target = sources.find((source) => source.id !== origin.id);
@@ -394,7 +394,7 @@ export const CopyTablesButton = ({
   openAtFirst?: boolean;
 }) => {
   const workspace = useWorkspaceSlug();
-  const mayCopy = useMayCall(["dataSources", "copyTables"]);
+  const mayCopy = useMayCall(["tableCopies", "create"]);
   const [open, setOpen] = useState(openAtFirst);
   const sources = useQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const origin = from ?? sources.data?.dataSources[0] ?? null;

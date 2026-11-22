@@ -1,7 +1,10 @@
 "use client";
 
-import { memo, useEffect, useRef } from "react";
-import { EllipsisIcon } from "lucide-react";
+import type { Field } from "@repo/contract/field/field-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
+import { recordHref } from "@repo/contract/workspace/workspace-paths";
+import { FieldValue, RecordLink, useHost } from "@repo/plugin-sdk/app";
+import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,26 +15,22 @@ import {
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
 import { KanbanItem, KanbanItemHandle } from "@repo/ui/components/kanban";
-
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { RecordRow } from "@repo/contract/crm/value-schema";
-import { recordHref } from "@repo/contract/workspace/workspace-paths";
-import { FieldValue, RecordLink, useHost } from "@repo/plugin-sdk/app";
-import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
+import { EllipsisIcon } from "lucide-react";
+import { memo, useEffect, useRef } from "react";
 
 import type { BoardColumn } from "./columns";
 import { columnKeyOf } from "./columns";
 import type { BoardMoveFocus } from "./move-focus";
 
-const isEmpty = (value: RecordRow["values"][string] | undefined) =>
+const isEmpty = (value: CrmRecord["values"][string] | undefined) =>
   value === undefined || value === null || value === "";
 
 interface BoardCardProps {
-  card: RecordRow;
+  card: CrmRecord;
   columns: readonly BoardColumn[];
   context: FieldValueContext;
   current: BoardColumn;
-  fields: readonly Attribute[];
+  fields: readonly Field[];
   movable: boolean;
   moveFocus: BoardMoveFocus;
   onMove: (recordId: string, column: BoardColumn) => void;
@@ -54,7 +53,7 @@ const BoardCardBody = ({
   const menu = useRef<HTMLButtonElement>(null);
   const others = columns.filter((column) => column.value !== current.value);
   const canMove = movable && others.length > 0;
-  const canOpen = object.primaryKey !== null;
+  const canOpen = object.keyColumns !== null;
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus: the card a "Move to" moved gives its menu focus as it mounts in its new column (`moveFocus`); the handler that moved it ran before this menu was there
   useEffect(() => {
     moveFocus.cardMounted(card.id, menu.current);
@@ -114,17 +113,17 @@ const BoardCardBody = ({
             </DropdownMenu>
           ) : null}
         </div>
-        {fields.map((attribute) =>
-          isEmpty(card.values[attribute.id]) ? null : (
-            <div key={attribute.id} className="flex min-w-0 items-baseline gap-2 text-xs">
-              <span className="shrink-0 text-muted-foreground">{attribute.label}</span>
+        {fields.map((field) =>
+          isEmpty(card.values[field.id]) ? null : (
+            <div key={field.id} className="flex min-w-0 items-baseline gap-2 text-xs">
+              <span className="shrink-0 text-muted-foreground">{field.label}</span>
               <div className="pointer-events-auto min-w-0 truncate">
                 <FieldValue
                   compact
-                  attribute={attribute}
+                  field={field}
                   context={context}
                   recordId={card.id}
-                  value={card.values[attribute.id]}
+                  value={card.values[field.id]}
                 />
               </div>
             </div>

@@ -1,11 +1,10 @@
 "use client";
 
-import { SparklesIcon, WandIcon } from "lucide-react";
-import { Button } from "@repo/ui/components/button";
-import { Tabs, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
-
 import type { ErrorLocation } from "@repo/contract/sql/error-location";
 import { formatCount, pluralize } from "@repo/contract/text";
+import { Button } from "@repo/ui/components/button";
+import { Tabs, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
+import { SparklesIcon, WandIcon } from "lucide-react";
 
 import { SqlResultGrid } from "./sql-result-grid";
 import type { SqlAnswer, SqlRun, SqlRunFailed } from "./use-sql-run";

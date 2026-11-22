@@ -5,9 +5,9 @@ import { after, before, describe, test } from "node:test";
 
 import type { ConnectionInput } from "@repo/contract/data-source/postgres-connection";
 
-import { customerDatabaseUrl, customerEndpoint } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { targetOf } from "../testing/pg-proxy";
+import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database";
 import type { TlsServer } from "../testing/tls-server";
 import { OTHER_CA, startTlsServer, TEST_CA } from "../testing/tls-server";
 import { testConnectionDetails } from "./open";
@@ -16,13 +16,13 @@ describe("TLS to a connected database", { skip: dbSuiteSkip }, () => {
   let server: TlsServer;
 
   before(async () => {
-    server = await startTlsServer(targetOf(customerDatabaseUrl()));
+    server = await startTlsServer(targetOf(sourceDatabaseUrl()));
   });
 
   after(() => server.close());
 
   const connectionTo = (settings: Partial<ConnectionInput>) => {
-    const endpoint = customerEndpoint();
+    const endpoint = sourceEndpoint();
 
     return {
       ...endpoint,

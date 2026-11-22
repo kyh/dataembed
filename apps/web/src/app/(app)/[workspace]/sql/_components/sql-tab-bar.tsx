@@ -1,8 +1,5 @@
 "use client";
 
-import { useState } from "react";
-import type { KeyboardEvent } from "react";
-import { GripVerticalIcon, PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { Kbd } from "@repo/ui/components/kbd";
 import {
@@ -15,6 +12,9 @@ import { Tabs, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import { cn } from "cn";
+import { GripVerticalIcon, PlusIcon, XIcon } from "lucide-react";
+import { useState } from "react";
+import type { KeyboardEvent } from "react";
 
 import { SHORTCUTS } from "@/lib/shortcuts";
 

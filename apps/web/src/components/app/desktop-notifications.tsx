@@ -1,12 +1,12 @@
 "use client";
 
-import { BellIcon } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createAtom, useSelector } from "@tanstack/react-store";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { DropdownMenuCheckboxItem } from "@repo/ui/components/dropdown-menu";
 import { readStored, writeStored } from "@repo/ui/lib/stored";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { createAtom, useSelector } from "@tanstack/react-store";
+import { BellIcon } from "lucide-react";
 
-import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { desktopBridge } from "@/lib/desktop-bridge";
 import type { DesktopNotice } from "@/lib/desktop-bridge";

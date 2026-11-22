@@ -1,5 +1,6 @@
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { useIsoLayoutEffect } from "@base-ui/utils/useIsoLayoutEffect";
+import { toast } from "@repo/ui/components/sonner";
 import { useTable } from "@tanstack/react-table";
 import type {
   ColumnDef,
@@ -12,8 +13,6 @@ import type {
 } from "@tanstack/react-table";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import * as React from "react";
-
-import { toast } from "@repo/ui/components/sonner";
 
 import { getRowIndexById, renderDefaultCell, renderDefaultHeader } from "../lib/data-grid-columns";
 import { getCellElement, getCellFocusTarget, scrollCellIntoView } from "../lib/data-grid-dom";
@@ -121,7 +120,7 @@ const getViewColumnIds = <TData extends RowData>(
   const firstData = columns.findIndex(isData);
 
   return {
-    attributeIds: idsOf(columns.filter(isData)),
+    fieldIds: idsOf(columns.filter(isData)),
     leadingColumnIds: idsOf(firstData === -1 ? columns : columns.slice(0, firstData)),
   };
 };

@@ -1,21 +1,21 @@
 "use client";
 
-import type { ReactNode } from "react";
-import Link from "next/link";
-import { DicesIcon, KeyRoundIcon, LockIcon, PlusIcon, UploadIcon } from "lucide-react";
-import { Button, buttonVariants } from "@repo/ui/components/button";
-import { Icon } from "@repo/ui/components/icon";
-import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
-
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { CrmObject, WriteRefusal } from "@repo/contract/object/object-schema";
-import { objectCapabilitySchema, writeRefusalOf } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import { recordWriteSchema, writeRefusalOf } from "@repo/contract/object/object-schema";
 import {
   dataSourceSettingsHref,
   objectSettingsHref,
 } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import type { ViewHeaderProps as ViewTypeHeaderProps } from "@repo/plugin-sdk/contributions/view-types";
+import { Button, buttonVariants } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
+import { DicesIcon, KeyRoundIcon, LockIcon, PlusIcon, UploadIcon } from "lucide-react";
+import Link from "next/link";
+import type { ReactNode } from "react";
+
 import { PageHeader } from "@/components/app/page-header";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 
@@ -32,7 +32,7 @@ const ReadOnlyBadge = ({ object }: { object: CrmObject }) => {
 
   if (
     refusal === null ||
-    objectCapabilitySchema.options.some((write) => object.writeAccess[write].allowed)
+    recordWriteSchema.options.some((write) => object.writeAccess[write].allowed)
   ) {
     return null;
   }
@@ -90,7 +90,7 @@ const SetKeyLink = ({ object }: { object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
   const maySetKey = useMayCall(["objects", "setKey"]);
 
-  return object.primaryKey === null && maySetKey ? (
+  return object.keyColumns === null && maySetKey ? (
     <Link
       href={objectSettingsHref(workspace, object.slug)}
       className={buttonVariants({ size: "sm", variant: "outline" })}
@@ -103,10 +103,10 @@ const SetKeyLink = ({ object }: { object: CrmObject }) => {
 
 export interface ViewHeaderProps extends ViewTypeHeaderProps {
   object: CrmObject;
-  objectActions: PluginActionInfo[];
+  objectActions: PluginActionSummary[];
   /** Opens the CSV import; null when records can't be added to the object's table. */
   onImport: (() => void) | null;
-  onRunAction: (action: PluginActionInfo) => void;
+  onRunAction: (action: PluginActionSummary) => void;
   /** Opens Seed test records; null when the viewer may not, or records can't be added. */
   onSeed: (() => void) | null;
   /** The row of the object's views under the header. */

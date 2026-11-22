@@ -1,16 +1,16 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lt, ne } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession } from "@repo/db/drizzle-schema";
+import { agentSessions } from "@repo/db/drizzle-schema";
 
+import { pruneApprovals } from "../approval/approval-state";
+import { releaseClaims, sweepAutomations } from "../automation/automation-runs";
 import { serveCron } from "../cron";
 import { env } from "../env";
-import { pruneApprovals } from "../approval/approval-state";
+import { pruneThreadEvents } from "../thread/thread-archive";
 import { purgeAgentSession, retiredColumns } from "./retire";
 import type { AgentRuntime } from "./runtime";
 import { deploymentAgentRuntime } from "./runtime";
 import { reconcileJob, releaseJobSession } from "./session-state";
-import { pruneThreadEvents } from "./thread-archive";
-import { releaseClaims, sweepAutomations } from "../automation/automation-runs";
 
 const PURGE_BATCH = 10;
 const RELEASE_BATCH = 25;
@@ -55,25 +55,25 @@ const settleEach = async <TItem, TResult>(
 
 interface Sweep {
   now: Date;
-  organizationId?: string;
+  workspaceId?: string;
 }
 
-const sessionsOf = ({ organizationId }: Sweep) =>
-  organizationId === undefined ? undefined : eq(agentSession.organizationId, organizationId);
+const sessionsOf = ({ workspaceId }: Sweep) =>
+  workspaceId === undefined ? undefined : eq(agentSessions.workspaceId, workspaceId);
 
 const retireStrandedStarts = async (sweep: Sweep) => {
   const rows = await db
-    .update(agentSession)
+    .update(agentSessions)
     .set({ deletedAt: sweep.now })
     .where(
       and(
         sessionsOf(sweep),
-        eq(agentSession.status, "starting"),
-        lt(agentSession.createdAt, new Date(sweep.now.getTime() - STRANDED_START_MS)),
-        isNull(agentSession.deletedAt),
+        eq(agentSessions.status, "starting"),
+        lt(agentSessions.createdAt, new Date(sweep.now.getTime() - STRANDED_START_MS)),
+        isNull(agentSessions.deletedAt),
       ),
     )
-    .returning({ id: agentSession.id });
+    .returning({ id: agentSessions.id });
 
   await releaseClaims(sessionsOf(sweep));
 
@@ -83,9 +83,9 @@ const retireStrandedStarts = async (sweep: Sweep) => {
 const purgeRetiredSessions = async (runtime: AgentRuntime, sweep: Sweep) => {
   const rows = await db
     .select(retiredColumns)
-    .from(agentSession)
-    .where(and(sessionsOf(sweep), isNotNull(agentSession.deletedAt)))
-    .orderBy(asc(agentSession.deletedAt))
+    .from(agentSessions)
+    .where(and(sessionsOf(sweep), isNotNull(agentSessions.deletedAt)))
+    .orderBy(asc(agentSessions.deletedAt))
     .limit(PURGE_BATCH);
 
   return settleEach(
@@ -98,17 +98,17 @@ const purgeRetiredSessions = async (runtime: AgentRuntime, sweep: Sweep) => {
 const releaseEndedJobs = async (runtime: AgentRuntime, sweep: Sweep) => {
   const rows = await db
     .select()
-    .from(agentSession)
+    .from(agentSessions)
     .where(
       and(
         sessionsOf(sweep),
-        ne(agentSession.kind, "thread"),
-        inArray(agentSession.status, ["ended", "failed"]),
-        isNotNull(agentSession.eveSessionId),
-        isNull(agentSession.deletedAt),
+        ne(agentSessions.kind, "thread"),
+        inArray(agentSessions.status, ["ended", "failed"]),
+        isNotNull(agentSessions.eveSessionId),
+        isNull(agentSessions.deletedAt),
       ),
     )
-    .orderBy(asc(agentSession.endedAt))
+    .orderBy(asc(agentSessions.endedAt))
     .limit(RELEASE_BATCH);
 
   return settleEach(
@@ -121,17 +121,17 @@ const releaseEndedJobs = async (runtime: AgentRuntime, sweep: Sweep) => {
 const reconcileSilentJobs = async (runtime: AgentRuntime, sweep: Sweep) => {
   const rows = await db
     .select()
-    .from(agentSession)
+    .from(agentSessions)
     .where(
       and(
         sessionsOf(sweep),
-        ne(agentSession.kind, "thread"),
-        eq(agentSession.status, "running"),
-        lt(agentSession.updatedAt, new Date(sweep.now.getTime() - JOB_SILENT_MS)),
-        isNull(agentSession.deletedAt),
+        ne(agentSessions.kind, "thread"),
+        eq(agentSessions.status, "running"),
+        lt(agentSessions.updatedAt, new Date(sweep.now.getTime() - JOB_SILENT_MS)),
+        isNull(agentSessions.deletedAt),
       ),
     )
-    .orderBy(asc(agentSession.updatedAt))
+    .orderBy(asc(agentSessions.updatedAt))
     .limit(RECONCILE_BATCH);
 
   return settleEach(
@@ -143,16 +143,16 @@ const reconcileSilentJobs = async (runtime: AgentRuntime, sweep: Sweep) => {
 
 export const runAgentCron = async (
   runtime: AgentRuntime | null,
-  { now = new Date(), organizationId }: Partial<Sweep> = {},
+  { now = new Date(), workspaceId }: Partial<Sweep> = {},
 ) => {
-  const sweep = { now, organizationId };
+  const sweep = { now, workspaceId };
   const retiring = retireStrandedStarts(sweep);
 
   const [retired, prunedApprovals, pruned, automationRuns, swept] = await Promise.all([
     retiring,
-    pruneApprovals(now),
-    pruneThreadEvents(now),
-    retiring.then(() => sweepAutomations(runtime, now, organizationId)),
+    pruneApprovals(now, workspaceId),
+    pruneThreadEvents(now, workspaceId),
+    retiring.then(() => sweepAutomations(runtime, now, workspaceId)),
     runtime === null
       ? null
       : Promise.all([

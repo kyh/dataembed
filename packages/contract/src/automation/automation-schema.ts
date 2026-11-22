@@ -1,8 +1,9 @@
 import { z } from "zod";
 
 import { scopeSchema } from "../access";
-import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
+import { fieldRefSchema } from "../field/field-ref";
 import { jobSchema } from "../job/job-schema";
+import { objectRefSchema } from "../object/object-ref";
 
 export const RECORD_CHANGES = ["created", "updated", "deleted"] as const;
 
@@ -25,7 +26,7 @@ export const PERIOD_MS: Record<AutomationPeriod, number> = {
 export const MAX_AUTOMATION_PROMPT_CHARS = 4000;
 export const MAX_AUTOMATION_NAME_CHARS = 80;
 export const MAX_TRIGGER_FIELDS = 50;
-export const MAX_AUTOMATION_CONNECTIONS = 10;
+export const MAX_AUTOMATION_MCP_SERVERS = 10;
 
 /** What a webhook delivers is kept, until its run, up to this. */
 export const MAX_HOOK_BODY_CHARS = 16_000;
@@ -36,7 +37,7 @@ export const MAX_QUEUED_CHANGES = 200;
 /** What the database holds: ids, never a ref a rename could move. */
 export const storedTriggerSchema = z.discriminatedUnion("kind", [
   z.object({
-    attributeIds: z.array(z.string()),
+    fieldIds: z.array(z.string()),
     kind: z.literal("records"),
     objectId: z.string(),
     on: z.array(recordChangeSchema).min(1),
@@ -50,7 +51,7 @@ export type StoredTrigger = z.infer<typeof storedTriggerSchema>;
 /** What woke a run, kept until it starts: ids and field ids, never a record's values. */
 export const queuedChangeSchema = z.discriminatedUnion("kind", [
   z.object({
-    attributeIds: z.array(z.string()),
+    fieldIds: z.array(z.string()),
     change: recordChangeSchema,
     kind: z.literal("record"),
     recordId: z.string(),
@@ -71,7 +72,7 @@ export type AutomationClaim = z.infer<typeof automationClaimSchema>;
 const triggerInput = z.discriminatedUnion("kind", [
   z.object({
     fields: z
-      .array(attributeRefSchema)
+      .array(fieldRefSchema)
       .max(MAX_TRIGGER_FIELDS)
       .default([])
       .describe("Updates only to these fields wake it; empty: any"),
@@ -108,15 +109,15 @@ const promptSchema = z
   .max(MAX_AUTOMATION_PROMPT_CHARS)
   .describe("What the agent does each run");
 
-const connectionsInput = z
+const mcpServersInput = z
   .array(z.string().min(1))
-  .max(MAX_AUTOMATION_CONNECTIONS)
+  .max(MAX_AUTOMATION_MCP_SERVERS)
   .default([])
   .describe("MCP servers (mcp_servers_list) its runs may use");
 
 export const automationSchema = z.object({
   canEdit: z.boolean(),
-  connections: z.array(z.object({ id: z.string(), name: z.string() })),
+  mcpServers: z.array(z.object({ id: z.string(), name: z.string() })),
   createdAt: z.string(),
   id: z.string(),
   lastRun: jobSchema.nullable(),
@@ -132,18 +133,18 @@ export const automationSchema = z.object({
 export type Automation = z.infer<typeof automationSchema>;
 
 export const automationRefInput = z.object({
-  automation: z.uuid().describe("The automation's id"),
+  automationId: z.uuid().describe("The automation's id"),
 });
 
 export const createAutomationInput = z.object({
-  connections: connectionsInput,
+  mcpServers: mcpServersInput,
   name: nameSchema,
   prompt: promptSchema,
   trigger: triggerInput,
 });
 
 export const updateAutomationInput = automationRefInput.extend({
-  connections: connectionsInput.optional(),
+  mcpServers: mcpServersInput.optional(),
   name: nameSchema.optional(),
   prompt: promptSchema.optional(),
   trigger: triggerInput.optional(),

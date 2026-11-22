@@ -9,10 +9,10 @@ import {
 } from "@repo/contract/bridge/bridge-schema";
 import { and, eq, gt, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { bridge } from "@repo/db/drizzle-schema";
-import { member, organization } from "@repo/db/drizzle-schema-auth";
+import { bridges } from "@repo/db/drizzle-schema";
+import { members, workspaces } from "@repo/db/drizzle-schema-auth";
 
-import { bearerToken } from "../api-keys/api-key-auth";
+import { bearerToken } from "../api-key/api-key-auth";
 import type { BridgeRow } from "./bridge-status";
 
 const PAIRING_TTL_MS = 15 * 60_000;
@@ -53,19 +53,19 @@ const claimHashOf = (typed: string) => {
   return PAIRING_SECRET_PATTERN.test(typed) ? secretHash(typed) : null;
 };
 
-const ownerColumns = { organizationName: organization.name, slug: organization.slug };
+const ownerColumns = { workspaceName: workspaces.name, slug: workspaces.slug };
 
 const ownedBy = and(
-  eq(member.id, bridge.ownerMemberId),
-  eq(member.organizationId, bridge.organizationId),
+  eq(members.id, bridges.createdByMemberId),
+  eq(members.workspaceId, bridges.workspaceId),
 );
 
 const withOwner = () =>
   db
-    .select({ bridge, ...ownerColumns })
-    .from(bridge)
-    .innerJoin(member, ownedBy)
-    .innerJoin(organization, eq(organization.id, bridge.organizationId));
+    .select({ bridge: bridges, ...ownerColumns })
+    .from(bridges)
+    .innerJoin(members, ownedBy)
+    .innerJoin(workspaces, eq(workspaces.id, bridges.workspaceId));
 
 /** A bridge's computer, as its credential names it; null for any credential that no longer acts. */
 export interface AuthenticatedBridge {
@@ -73,10 +73,10 @@ export interface AuthenticatedBridge {
   workspace: { name: string; slug: string };
 }
 
-const authenticated = (found: { bridge: BridgeRow; organizationName: string; slug: string }) =>
+const authenticated = (found: { bridge: BridgeRow; workspaceName: string; slug: string }) =>
   ({
     row: found.bridge,
-    workspace: { name: found.organizationName, slug: found.slug },
+    workspace: { name: found.workspaceName, slug: found.slug },
   }) satisfies AuthenticatedBridge;
 
 /**
@@ -92,9 +92,9 @@ export const claimPairing = async (typed: string) => {
 
   const [found] = await withOwner().where(
     and(
-      eq(bridge.pairingCodeHash, hash),
-      gt(bridge.pairingExpiresAt, sql`now()`),
-      isNull(bridge.revokedAt),
+      eq(bridges.pairingCodeHash, hash),
+      gt(bridges.pairingExpiresAt, sql`now()`),
+      isNull(bridges.revokedAt),
     ),
   );
 
@@ -105,14 +105,14 @@ export const claimPairing = async (typed: string) => {
   const token = `${BRIDGE_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
 
   const [claimed] = await db
-    .update(bridge)
+    .update(bridges)
     .set({
       pairedAt: sql`now()`,
       pairingCodeHash: null,
       pairingExpiresAt: null,
       tokenHash: secretHash(token),
     })
-    .where(and(eq(bridge.id, found.bridge.id), eq(bridge.pairingCodeHash, hash)))
+    .where(and(eq(bridges.id, found.bridge.id), eq(bridges.pairingCodeHash, hash)))
     .returning();
 
   return claimed ? { ...authenticated({ ...found, bridge: claimed }), token } : null;
@@ -125,7 +125,7 @@ export const authenticateBridge = async (headers: Headers) => {
     return null;
   }
 
-  const [found] = await withOwner().where(eq(bridge.tokenHash, secretHash(token)));
+  const [found] = await withOwner().where(eq(bridges.tokenHash, secretHash(token)));
 
   return found ? authenticated(found) : null;
 };

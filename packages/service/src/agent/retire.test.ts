@@ -5,10 +5,11 @@ import { after, before, beforeEach, describe, test } from "node:test";
 
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { organization, user } from "@repo/db/drizzle-schema-auth";
+import { users, workspaces } from "@repo/db/drizzle-schema-auth";
 
 import { getAuth } from "../auth/auth";
-import { deleteWorkspace, leaveWorkspace, removeMember } from "../workspace/team";
+import { startJob } from "../job/jobs";
+import { deleteWorkspace, leaveWorkspace, removeMember } from "../member/members";
 import { agentSessionRow, fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
@@ -16,23 +17,23 @@ import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
-import { startJob } from "../job/jobs";
+import { runAgentCron } from "./cron";
 import { AgentPlatformError } from "./platform";
 import type { AgentRuntime } from "./runtime";
 import { agentSessionPrincipal } from "./session-principal";
 
-const workspaceExists = async (organizationId: string) =>
-  (await db.$count(organization, eq(organization.id, organizationId))) > 0;
+const workspaceExists = async (workspaceId: string) =>
+  (await db.$count(workspaces, eq(workspaces.id, workspaceId))) > 0;
 
 interface StartedJob {
   eveSessionId: string;
   id: string;
-  organizationId: string;
+  workspaceId: string;
   userId: string;
 }
 
 const isRefused = async (job: StartedJob) => {
-  const acting = await agentSessionPrincipal(job.id, job.organizationId, job.userId);
+  const acting = await agentSessionPrincipal(job.id, job.workspaceId, job.userId);
 
   return !acting.ok;
 };
@@ -44,26 +45,26 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
   let afterResponse: () => Promise<void>;
   const people: string[] = [];
 
-  const jobOf = async (organizationId: string, userId: string, role: "member" | "owner") => {
-    const workspace = sessionWorkspace({ id: userId, name: "Someone" }, organizationId, role);
+  const jobOf = async (workspaceId: string, userId: string, role: "member" | "owner") => {
+    const workspace = sessionWorkspace({ id: userId, name: "Someone" }, workspaceId, role);
 
     const job = await startJob(runtime, workspace, {
-      kind: "import",
-      task: "Find companies",
-      title: "Import",
+      kind: "find_records",
+      message: "Find companies",
+      title: "Find companies",
     });
 
     const row = await agentSessionRow(job.id);
     assert.ok(row?.eveSessionId);
 
-    return { eveSessionId: row.eveSessionId, id: job.id, organizationId, userId };
+    return { eveSessionId: row.eveSessionId, id: job.id, userId, workspaceId };
   };
 
   const isGone = async (job: StartedJob) =>
     (await agentSessionRow(job.id)) === null && fake.session(job.eveSessionId).ended;
 
   const memberNamed = async (name: string) => {
-    const id = await addMember(fixture.organizationId, "member", name);
+    const id = await addMember(fixture.workspaceId, "member", name);
     people.push(id);
 
     return id;
@@ -80,14 +81,14 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
 
   after(async () => {
     await fixture.remove();
-    await Promise.all(people.map((id) => db.delete(user).where(eq(user.id, id))));
+    await Promise.all(people.map((id) => db.delete(users).where(eq(users.id, id))));
     await closeTestPools();
   });
 
   test("a removed member's sessions are refused at once and deleted after the response; others stay", async () => {
     const removedId = await memberNamed("Rob");
-    const removed = await jobOf(fixture.organizationId, removedId, "member");
-    const owners = await jobOf(fixture.organizationId, fixture.userId, "owner");
+    const removed = await jobOf(fixture.workspaceId, removedId, "member");
+    const owners = await jobOf(fixture.workspaceId, fixture.userId, "owner");
     await removeMember(fixture.workspace, `${removedId}@example.com`, runtime);
     assert.ok(await isRefused(removed), "its tools are refused once the removal commits");
     const tombstoned = await agentSessionRow(removed.id);
@@ -100,38 +101,51 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
 
   test("leaving retires the leaver's sessions", async () => {
     const leaverId = await memberNamed("Lee");
-    const leaving = await jobOf(fixture.organizationId, leaverId, "member");
+    const leaving = await jobOf(fixture.workspaceId, leaverId, "member");
 
-    const leaver = sessionWorkspace(
-      { id: leaverId, name: "Lee" },
-      fixture.organizationId,
-      "member",
-    );
+    const leaver = sessionWorkspace({ id: leaverId, name: "Lee" }, fixture.workspaceId, "member");
 
     await leaveWorkspace(leaver, runtime);
     await afterResponse();
     assert.ok(await isGone(leaving));
   });
 
-  test("closing an account retires the person's sessions", async () => {
+  test("closing an account retires the person's sessions, and the agent cron ends them as that person", async () => {
     const closingId = await memberNamed("Cal");
-    const closing = await jobOf(fixture.organizationId, closingId, "member");
+    const closing = await jobOf(fixture.workspaceId, closingId, "member");
     const { internalAdapter } = await getAuth().$context;
     await internalAdapter.deleteUser(closingId);
     assert.ok(await isRefused(closing), "its tools are refused once the account is gone");
     const tombstoned = await agentSessionRow(closing.id);
     assert.ok(tombstoned?.deletedAt, "tombstoned, for its platform half to be deleted");
-    assert.equal(tombstoned.userId, null);
+    assert.equal(tombstoned.userId, closingId, "whom its platform half is ended as");
+    const endedAs = new Map<string, string>();
+
+    const sweeping: AgentRuntime = {
+      ...runtime,
+      platform: {
+        ...fake,
+        end: (caller, eveSessionId) => {
+          endedAs.set(eveSessionId, caller.userId);
+
+          return fake.end(caller, eveSessionId);
+        },
+      },
+    };
+
+    await runAgentCron(sweeping, { workspaceId: fixture.workspaceId });
+    assert.ok(await isGone(closing), "the cron purged it once the account was gone");
+    assert.equal(endedAs.get(closing.eveSessionId), closingId);
   });
 
   test("a deleted workspace's sessions are deleted on the platform before its rows go", async () => {
     const doomed = await createTestWorkspace("Dot");
 
     try {
-      const job = await jobOf(doomed.organizationId, doomed.userId, "owner");
+      const job = await jobOf(doomed.workspaceId, doomed.userId, "owner");
       await deleteWorkspace(doomed.workspace, "Dot's workspace", runtime);
       assert.ok(await isGone(job), "gone before the delete answers");
-      assert.equal(await workspaceExists(doomed.organizationId), false);
+      assert.equal(await workspaceExists(doomed.workspaceId), false);
     } finally {
       await doomed.remove();
     }
@@ -141,7 +155,7 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
     const kept = await createTestWorkspace("Kit");
 
     try {
-      const job = await jobOf(kept.organizationId, kept.userId, "owner");
+      const job = await jobOf(kept.workspaceId, kept.userId, "owner");
 
       const failing: AgentRuntime = {
         ...runtime,
@@ -155,13 +169,13 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
         deleteWorkspace(kept.workspace, "Kit's workspace", failing),
         hasCode("SERVICE_UNAVAILABLE"),
       );
-      assert.equal(await workspaceExists(kept.organizationId), true);
+      assert.equal(await workspaceExists(kept.workspaceId), true);
       assert.ok(await isRefused(job), "its sessions were retired");
       const tombstoned = await agentSessionRow(job.id);
       assert.ok(tombstoned?.deletedAt, "its tombstone stays for the retry");
       await deleteWorkspace(kept.workspace, "Kit's workspace", runtime);
       assert.ok(await isGone(job));
-      assert.equal(await workspaceExists(kept.organizationId), false);
+      assert.equal(await workspaceExists(kept.workspaceId), false);
     } finally {
       await kept.remove();
     }
@@ -177,10 +191,10 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
         ...runtime,
         platform: {
           ...fake,
-          createSession: async (caller, message) => {
+          createEveSession: async (caller, message) => {
             await deleteWorkspace(doomed.workspace, "Vic's workspace", runtime);
-            const session = await fake.createSession(caller, message);
-            sessions.push(session.sessionId);
+            const session = await fake.createEveSession(caller, message);
+            sessions.push(session.eveSessionId);
 
             return session;
           },
@@ -189,15 +203,19 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
 
       const owner = sessionWorkspace(
         { id: doomed.userId, name: "Vic" },
-        doomed.organizationId,
+        doomed.workspaceId,
         "owner",
       );
 
       await assert.rejects(
-        startJob(racing, owner, { kind: "import", task: "Find companies", title: "Import" }),
+        startJob(racing, owner, {
+          kind: "find_records",
+          message: "Find companies",
+          title: "Find companies",
+        }),
         hasCode("CONFLICT"),
       );
-      assert.equal(await workspaceExists(doomed.organizationId), false);
+      assert.equal(await workspaceExists(doomed.workspaceId), false);
       const [session, ...more] = sessions;
       assert.ok(session !== undefined && more.length === 0, "one eve session was made");
       assert.equal(fake.session(session).ended, true, "and ended");
@@ -210,9 +228,9 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
     const doomed = await createTestWorkspace("Ida");
 
     try {
-      await jobOf(doomed.organizationId, doomed.userId, "owner");
+      await jobOf(doomed.workspaceId, doomed.userId, "owner");
       await deleteWorkspace(doomed.workspace, "Ida's workspace", null);
-      assert.equal(await workspaceExists(doomed.organizationId), false);
+      assert.equal(await workspaceExists(doomed.workspaceId), false);
     } finally {
       await doomed.remove();
     }

@@ -1,5 +1,5 @@
-import { hasLiveColumn, isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
-import type { FilterOperator } from "@repo/contract/crm/filter-schema";
+import { hasLiveColumn, isVisibleField } from "@repo/contract/field/field-schema";
+import type { FilterOperator } from "@repo/contract/filter/filter-schema";
 import {
   conditionOperatorsFor,
   filterConditionSchema,
@@ -7,16 +7,17 @@ import {
   MAX_FILTER_CONDITIONS,
   RELATIVE_DATE_HELP,
   sortListSchema,
-} from "@repo/contract/crm/filter-schema";
+} from "@repo/contract/filter/filter-schema";
 import type { AskFilterInput } from "@repo/contract/view/view-schema";
 import { z } from "zod";
 
 import type { OneShotRuntime } from "../ai/one-shot";
 import { callModelOnce, requireOneShotRuntime, workspaceStrongModel } from "../ai/one-shot";
 import { section } from "../ai/prompt-sections";
-import { registeredFieldType } from "../crm/field-types";
-import type { AttributeRow, ObjectRow } from "../crm/dto";
-import { badRequest } from "../crm/errors";
+import { badRequest } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { registeredFieldType } from "../field/field-types";
+import type { ObjectRow } from "../object/object-dto";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { resolveViewRow, updateView } from "./views";
 
@@ -26,11 +27,11 @@ const FILTER_TOKENS = 1000;
 const REFERENCE_SKETCH_OPERATORS: readonly FilterOperator[] = ["isEmpty", "isNotEmpty"];
 
 /** The fields a filter may name, as the model reads them: names, types, options, never a value. */
-export const filterSketch = (attributes: readonly AttributeRow[]) =>
-  attributes.flatMap((row) => {
+export const filterSketch = (fields: readonly FieldRow[]) =>
+  fields.flatMap((row) => {
     const variant = registeredFieldType(row.type)?.filterVariant;
 
-    if (variant === undefined || !hasLiveColumn(row) || !isVisibleAttribute(row)) {
+    if (variant === undefined || !hasLiveColumn(row) || !isVisibleField(row)) {
       return [];
     }
 
@@ -55,7 +56,7 @@ export const filterSketch = (attributes: readonly AttributeRow[]) =>
 const filterInstructions = (now: Date) =>
   [
     "You turn a person's description of the records they want into a filter for one view in dataembed, and a sort when they ask for an order. You read the object's fields, never its records.",
-    'Answer with one JSON object and nothing else: {"conditions":[{"attributeId":"<slug>","operator":"<an operator the field takes>","value":"<text>"}],"join":"and","sorts":[{"attributeId":"<slug>","direction":"asc"}]}. join is "and" or "or". value is a list for inArray/notInArray, [from, to] for isBetween, "" for isEmpty/isNotEmpty; a select takes its option values; dates are YYYY-MM-DD.',
+    'Answer with one JSON object and nothing else: {"conditions":[{"field":"<slug>","operator":"<an operator the field takes>","value":"<text>"}],"join":"and","sorts":[{"field":"<slug>","direction":"asc"}]}. join is "and" or "or". value is a list for inArray/notInArray, [from, to] for isBetween, "" for isEmpty/isNotEmpty; a select takes its option values; dates are YYYY-MM-DD.',
     RELATIVE_DATE_HELP,
     `Today is ${now.toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`,
     "Give sorts only when the person asks for an order, else []. Put a condition only on a field that holds what it asks about: never stretch one onto a field it has nothing to do with.",
@@ -126,14 +127,14 @@ export const askFilter = async (
   signal?: AbortSignal,
 ) => {
   const live = await requireOneShotRuntime(runtime, workspace);
-  const { attributes, object } = await resolveViewRow(workspace, input);
+  const { fields, object } = await resolveViewRow(workspace, input);
 
   const reply = await callModelOnce(live, workspace, {
     feature: "filter",
     instructions: filterInstructions(new Date()),
     maxOutputTokens: FILTER_TOKENS,
-    model: await workspaceStrongModel(workspace.organizationId),
-    prompt: filterPrompt(object, filterSketch(attributes), input.request),
+    model: await workspaceStrongModel(workspace.workspaceId),
+    prompt: filterPrompt(object, filterSketch(fields), input.request),
     signal,
   });
 

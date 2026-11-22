@@ -3,9 +3,9 @@ import { randomBytes } from "node:crypto";
 import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
-import { createDataSource } from "../data-source/data-sources";
+import { connectDataSource } from "../data-source/data-sources";
 import { syncRecorded } from "../data-source/table-sync";
-import { customerConnection, customerDatabaseUrl } from "./customer-database";
+import { sourceConnection, sourceDatabaseUrl } from "./source-database";
 import type { TestWorkspace } from "./workspace.fixture";
 import { connectSalesSample, createTestWorkspace } from "./workspace.fixture";
 
@@ -35,7 +35,7 @@ CREATE VIEW ${S}.held_${table} AS
 
 /** The lock is its own connection's, so `customer` stays free to see them `waiting`. */
 export const holdReads = async (customer: postgres.Sql, S: string) => {
-  const holder = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
+  const holder = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
   await holder.unsafe("SELECT pg_advisory_lock(hashtext($1))", [S]);
 
   return {
@@ -61,7 +61,7 @@ export const createConnectedFixture = async (
 ) => {
   const schema = `crm_it_${randomBytes(4).toString("hex")}`;
   const S = `"${schema}"`;
-  const customer = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
+  const customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
   let owner: TestWorkspace | undefined;
 
   const remove = async () => {
@@ -83,11 +83,11 @@ export const createConnectedFixture = async (
     owner = created;
 
     if (sales) {
-      await connectSalesSample(created.organizationId);
+      await connectSalesSample(created.workspaceId);
     }
 
-    const { dataSource } = await createDataSource(created.workspace, {
-      ...customerConnection(schema, via),
+    const { dataSource } = await connectDataSource(created.workspace, {
+      ...sourceConnection(schema, via),
       name: `Fixture ${schema}`,
     });
 
@@ -98,7 +98,7 @@ export const createConnectedFixture = async (
     }
 
     const sync = async () => {
-      const row = await db.query.dataSource.findFirst({ where: { id: dataSource.id } });
+      const row = await db.query.dataSources.findFirst({ where: { id: dataSource.id } });
 
       if (!row) {
         throw new Error("The fixture's data source is gone.");

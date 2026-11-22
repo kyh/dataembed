@@ -1,9 +1,7 @@
-import { randomUUID } from "node:crypto";
-
+import { ORPCError } from "@orpc/server";
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { rateLimit } from "@repo/db/drizzle-schema-auth";
-import { ORPCError } from "@orpc/server";
+import { rateLimits } from "@repo/db/drizzle-schema-auth";
 
 export interface RateLimit {
   id: string;
@@ -90,7 +88,7 @@ export const RATE_LIMITS = {
   },
   /** Each sends an email. */
   invite: {
-    id: "workspace.invite",
+    id: "invitations.create",
     max: 20,
     message: "Too many invitations sent in the last minute. Wait a minute and try again.",
     windowMs: MINUTE_MS,
@@ -131,7 +129,7 @@ export const RATE_LIMITS = {
     windowMs: HOUR_MS,
   },
   workspaceCreate: {
-    id: "workspace.create",
+    id: "workspaces.create",
     max: 10,
     message: "Too many workspaces created in the last hour. Try again later.",
     windowMs: HOUR_MS,
@@ -140,19 +138,19 @@ export const RATE_LIMITS = {
 
 const count = async (limit: RateLimit, key: string, now: number, requests = 1) => {
   const windowStartedBefore = now - limit.windowMs;
-  const expired = sql`${rateLimit.lastRequest} <= ${windowStartedBefore}`;
+  const expired = sql`${rateLimits.lastRequest} <= ${windowStartedBefore}`;
 
   const [counted] = await db
-    .insert(rateLimit)
-    .values({ count: requests, id: randomUUID(), key, lastRequest: now })
+    .insert(rateLimits)
+    .values({ count: requests, key, lastRequest: now })
     .onConflictDoUpdate({
       set: {
-        count: sql`CASE WHEN ${expired} THEN ${requests} ELSE ${rateLimit.count} + ${requests} END`,
-        lastRequest: sql`CASE WHEN ${expired} THEN ${now} ELSE ${rateLimit.lastRequest} END`,
+        count: sql`CASE WHEN ${expired} THEN ${requests} ELSE ${rateLimits.count} + ${requests} END`,
+        lastRequest: sql`CASE WHEN ${expired} THEN ${now} ELSE ${rateLimits.lastRequest} END`,
       },
-      target: rateLimit.key,
+      target: rateLimits.key,
     })
-    .returning({ count: rateLimit.count });
+    .returning({ count: rateLimits.count });
 
   return counted !== undefined && counted.count <= limit.max;
 };

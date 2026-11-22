@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import type { AttributeType } from "../crm/attribute-schema";
 import { sourceBridgeSchema } from "../bridge/bridge-schema";
+import type { FieldType } from "../field/field-schema";
 import type { KeyColumns } from "../object/object-schema";
 import {
   connectionInput,
@@ -94,11 +94,11 @@ export const testConnectionInput = z.object({
 
 export type TestConnectionInput = z.infer<typeof testConnectionInput>;
 
-export const createDataSourceInput = testConnectionInput.extend({
+export const connectDataSourceInput = testConnectionInput.extend({
   name: z.string().trim().min(1, "Name is required").max(80),
 });
 
-export type CreateDataSourceInput = z.infer<typeof createDataSourceInput>;
+export type ConnectDataSourceInput = z.infer<typeof connectDataSourceInput>;
 
 export const updateDataSourceInput = z.object({
   dataSource: dataSourceRefSchema,
@@ -127,7 +127,7 @@ export type UpdateConnectionInput = z.infer<typeof updateConnectionInput>;
 
 export const dataSourceRefInput = z.object({ dataSource: dataSourceRefSchema });
 
-export const savePasswordInput = dataSourceRefInput.extend({
+export const setPasswordInput = dataSourceRefInput.extend({
   password: postgresCredentials.shape.password.min(1, "Enter the password"),
 });
 
@@ -201,11 +201,11 @@ export const connectionFailureOf = (cause: unknown) => {
 };
 
 export interface IntrospectedColumn {
-  attributeType: AttributeType;
+  fieldType: FieldType;
   isArray: boolean;
   isGenerated: boolean;
-  isNullable: boolean;
   name: string;
+  nullable: boolean;
   references: { schema: string; table: string; column: string } | null;
   sourceType: string;
 }
@@ -223,9 +223,18 @@ export interface IntrospectedTable {
   approxRows: number | null;
   columns: IntrospectedColumn[];
   comment: string | null;
+  keyColumns: KeyColumns | null;
   kind: (typeof RELATION_KINDS)[number];
   name: string;
-  primaryKey: KeyColumns | null;
   privileges: { delete: boolean; insert: boolean; select: boolean; update: boolean };
   schema: string;
 }
+
+/** A data source's tables as SQL names them: what a query is completed from. */
+export const sourceTablesSchema = z.object({
+  /** The schema an unqualified table name is read from. */
+  defaultSchema: z.string(),
+  tables: z.array(z.object({ columns: z.array(z.string()), name: z.string(), schema: z.string() })),
+});
+
+export type SourceTables = z.infer<typeof sourceTablesSchema>;

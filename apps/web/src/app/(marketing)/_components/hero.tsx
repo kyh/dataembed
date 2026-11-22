@@ -1,8 +1,8 @@
-import Link from "next/link";
-import { CheckIcon } from "lucide-react";
-import { SIGN_UP_GATE } from "@repo/service/auth/sign-up-gate";
-
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+import { SIGN_UP_GATE } from "@repo/service/auth/sign-up-gate";
+import { CheckIcon } from "lucide-react";
+import Link from "next/link";
+
 import { PaintShader } from "@/components/site/paint-shader";
 import { siteButtonVariants } from "@/components/site/site-button";
 import { Text, TwoTone } from "@/components/site/text";

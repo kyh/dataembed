@@ -1,10 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import { useIsHydrated } from "@base-ui/utils/hydration";
+import { jsonFromText } from "@repo/contract/value/value-text";
+import { useState } from "react";
 import { z } from "zod";
-
-import { jsonFromText } from "@repo/contract/crm/value-text";
 
 const MAX_SQL_LOG = 500;
 

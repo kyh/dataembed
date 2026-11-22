@@ -1,9 +1,8 @@
+import { fieldRefOptionsOfJsonSchema } from "@repo/contract/field/field-ref";
+import { keyLabel } from "@repo/contract/text";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
 import { z } from "zod";
-
-import { attributeRefFieldsOfJsonSchema } from "@repo/contract/crm/attribute-ref";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
-import { fieldLabel } from "@repo/contract/text";
 
 const enumValueSchema = z.union([z.string(), z.number(), z.boolean()]);
 
@@ -31,7 +30,7 @@ const TEXTAREA_THRESHOLD = 200;
 
 const PATH_SYNTAX = /[.[\]]/u;
 
-interface FieldBase {
+interface ItemBase {
   defaultValue: JsonValue | undefined;
   description: string | null;
   key: string;
@@ -40,25 +39,25 @@ interface FieldBase {
   required: boolean;
 }
 
-export type SchemaField =
-  | (FieldBase & {
+export type SchemaFormItem =
+  | (ItemBase & {
       kind: "text";
       maxLength: number | null;
       minLength: number | null;
       multiline: boolean;
     })
-  | (FieldBase & {
+  | (ItemBase & {
       integer: boolean;
       kind: "number";
       maximum: number | null;
       minimum: number | null;
     })
-  | (FieldBase & { kind: "boolean" })
-  | (FieldBase & { kind: "enum"; options: (string | number | boolean)[] })
-  | (FieldBase & { kind: "attribute"; many: boolean; types: readonly string[] });
+  | (ItemBase & { kind: "boolean" })
+  | (ItemBase & { kind: "enum"; options: (string | number | boolean)[] })
+  | (ItemBase & { kind: "field"; many: boolean; types: readonly string[] });
 
 interface ParsedSchema {
-  fields: SchemaField[];
+  items: SchemaFormItem[];
   unsupported: string[];
 }
 
@@ -78,7 +77,7 @@ const primaryType: (type: PropertySchema["type"]) => string | null = (
 
 const placeholderSchema = z.union([z.string(), z.number()]);
 
-const baseOf: (key: string, property: PropertySchema, required: boolean) => FieldBase = (
+const baseOf: (key: string, property: PropertySchema, required: boolean) => ItemBase = (
   key: string,
   property: PropertySchema,
   required: boolean,
@@ -89,14 +88,14 @@ const baseOf: (key: string, property: PropertySchema, required: boolean) => Fiel
     defaultValue: property.default,
     description: property.description ?? null,
     key,
-    label: property.title ?? fieldLabel(key),
+    label: property.title ?? keyLabel(key),
     placeholder: example.success ? String(example.data) : null,
     required,
   };
 };
 
-const toField: (base: FieldBase, property: PropertySchema) => SchemaField | null = (
-  base: FieldBase,
+const toItem: (base: ItemBase, property: PropertySchema) => SchemaFormItem | null = (
+  base: ItemBase,
   property: PropertySchema,
 ) => {
   if (property.enum && property.enum.length > 0) {
@@ -135,40 +134,40 @@ const toField: (base: FieldBase, property: PropertySchema) => SchemaField | null
   }
 };
 
-/** An invalid schema yields no fields. */
+/** An invalid schema yields no items. */
 export const parseObjectSchema: (schema: JsonObject) => ParsedSchema = (schema: JsonObject) => {
   const parsed = objectSchema.safeParse(schema);
 
   if (!parsed.success) {
-    return { fields: [], unsupported: [] };
+    return { items: [], unsupported: [] };
   }
 
   const required = new Set(parsed.data.required);
-  const refs = attributeRefFieldsOfJsonSchema(schema);
-  const fields: SchemaField[] = [];
+  const refs = fieldRefOptionsOfJsonSchema(schema);
+  const items: SchemaFormItem[] = [];
   const unsupported: string[] = [];
 
   for (const [key, property] of Object.entries(parsed.data.properties)) {
     const base = baseOf(key, property, required.has(key));
     const ref = refs.get(key);
-    const field = ref ? { ...base, kind: "attribute" as const, ...ref } : toField(base, property);
+    const item = ref ? { ...base, kind: "field" as const, ...ref } : toItem(base, property);
 
-    if (field && !PATH_SYNTAX.test(key)) {
-      fields.push(field);
+    if (item && !PATH_SYNTAX.test(key)) {
+      items.push(item);
     } else {
       unsupported.push(key);
     }
   }
 
-  return { fields, unsupported };
+  return { items, unsupported };
 };
 
-/** A zod object as the server sends one: its input side, so a field with a default is optional. */
-export const fieldsOfZodSchema: (schema: z.ZodObject) => ParsedSchema = (schema: z.ZodObject) =>
+/** A zod object as the server sends one: its input side, so a key with a default is optional. */
+export const itemsOfZodSchema: (schema: z.ZodObject) => ParsedSchema = (schema: z.ZodObject) =>
   parseObjectSchema(jsonObjectSchema.parse(z.toJSONSchema(schema, { io: "input" })));
 
 /**
- * A field's value as its control holds it: blank is "" or null, and an option is its text. Not a
+ * An item's value as its control holds it: blank is "" or null, and an option is its text. Not a
  * JSON value, since TanStack Form can't type field paths over a recursive type.
  */
 type FormValue = string | number | boolean | null | string[];
@@ -178,13 +177,13 @@ export type FormValues = Record<string, FormValue>;
 const textSchema = z.union([z.string(), z.number()]).transform(String);
 const idsSchema = z.array(z.string());
 
-const formValueOf: (field: SchemaField, value: JsonValue | undefined) => FormValue = (
-  field: SchemaField,
+const formValueOf: (item: SchemaFormItem, value: JsonValue | undefined) => FormValue = (
+  item: SchemaFormItem,
   value: JsonValue | undefined,
 ) => {
-  switch (field.kind) {
-    case "attribute": {
-      return field.many
+  switch (item.kind) {
+    case "field": {
+      return item.many
         ? (idsSchema.safeParse(value).data ?? [])
         : (z.string().safeParse(value).data ?? null);
     }
@@ -196,7 +195,7 @@ const formValueOf: (field: SchemaField, value: JsonValue | undefined) => FormVal
     case "enum": {
       const stored = enumValueSchema.safeParse(value);
 
-      const option = field.options.find(
+      const option = item.options.find(
         (candidate) => stored.success && String(candidate) === String(stored.data),
       );
 
@@ -212,48 +211,48 @@ const formValueOf: (field: SchemaField, value: JsonValue | undefined) => FormVal
     }
 
     default: {
-      return field satisfies never;
+      return item satisfies never;
     }
   }
 };
 
-/** Each field's stored value, else its `default`, else blank (a boolean starts false). */
-export const initialValuesOf: (fields: SchemaField[], values?: JsonObject) => FormValues = (
-  fields: SchemaField[],
+/** Each item's stored value, else its `default`, else blank (a boolean starts false). */
+export const initialValuesOf: (items: SchemaFormItem[], values?: JsonObject) => FormValues = (
+  items: SchemaFormItem[],
   values: JsonObject = {},
 ) =>
   Object.fromEntries(
-    fields.map((field) => [field.key, formValueOf(field, values[field.key] ?? field.defaultValue)]),
+    items.map((item) => [item.key, formValueOf(item, values[item.key] ?? item.defaultValue)]),
   );
 
-const jsonValueOf: (field: SchemaField, value: FormValue | undefined) => JsonValue | undefined = (
-  field: SchemaField,
+const jsonValueOf: (item: SchemaFormItem, value: FormValue | undefined) => JsonValue | undefined = (
+  item: SchemaFormItem,
   value: FormValue | undefined,
 ) => {
   if (value === undefined || value === null || value === "") {
     return;
   }
 
-  return field.kind === "enum" ? field.options.find((option) => String(option) === value) : value;
+  return item.kind === "enum" ? item.options.find((option) => String(option) === value) : value;
 };
 
 /** `omit`: the server applies its default (action inputs); `reset`: null resets stored settings. */
 type BlankValues = "omit" | "reset";
 
 export const submittableValues: (
-  fields: SchemaField[],
+  items: SchemaFormItem[],
   values: FormValues,
   blank?: BlankValues,
-) => JsonObject = (fields: SchemaField[], values: FormValues, blank: BlankValues = "omit") =>
+) => JsonObject = (items: SchemaFormItem[], values: FormValues, blank: BlankValues = "omit") =>
   Object.fromEntries(
-    fields.flatMap((field) => {
-      const value = jsonValueOf(field, values[field.key]);
+    items.flatMap((item) => {
+      const value = jsonValueOf(item, values[item.key]);
 
       if (value !== undefined) {
-        return [[field.key, value]];
+        return [[item.key, value]];
       }
 
-      return blank === "reset" ? [[field.key, null]] : [];
+      return blank === "reset" ? [[item.key, null]] : [];
     }),
   );
 
@@ -310,17 +309,17 @@ const messageOf: (label: string, issue: z.core.$ZodRawIssue) => string | undefin
 };
 
 /**
- * What `schema` says of the values the form would submit (blanks left out): each field's first
+ * What `schema` says of the values the form would submit (blanks left out): each item's first
  * problem, by its key. One about a key the form doesn't show is the server's to report.
  */
-export const fieldProblems: (
+export const itemProblems: (
   schema: z.ZodType,
-  fields: SchemaField[],
+  items: SchemaFormItem[],
   values: FormValues,
-) => Record<string, string> = (schema: z.ZodType, fields: SchemaField[], values: FormValues) => {
-  const labels = new Map<PropertyKey, string>(fields.map((field) => [field.key, field.label]));
+) => Record<string, string> = (schema: z.ZodType, items: SchemaFormItem[], values: FormValues) => {
+  const labels = new Map<PropertyKey, string>(items.map((item) => [item.key, item.label]));
 
-  const result = schema.safeParse(submittableValues(fields, values), {
+  const result = schema.safeParse(submittableValues(items, values), {
     error: (issue) => {
       const [key] = issue.path ?? [];
       const label = key === undefined ? undefined : labels.get(key);

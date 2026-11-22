@@ -1,12 +1,12 @@
 import { deploymentOneShotRuntime } from "../ai/one-shot";
-import { askFilter } from "./ask-filter";
-import { createView, deleteView, reorderViews, saveViewForEveryone, updateView } from "./views";
 import { os, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
+import { askFilter } from "./ask-filter";
+import { createView, deleteView, reorderViews, saveViewForEveryone, updateView } from "./views";
 
 const views = os.views.use(requireWorkspace);
 
-export const viewsRouter = {
+export const viewRouter = {
   askFilter: views.askFilter.handler(async ({ context, input, signal }) => {
     await takeRateLimit(RATE_LIMITS.aiAssist, context.workspace.userId);
 

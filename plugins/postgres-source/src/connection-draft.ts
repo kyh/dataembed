@@ -1,24 +1,22 @@
-import type { z } from "zod";
-
 import type {
   AccessMode,
-  CreateDataSourceInput,
+  ConnectDataSourceInput,
   DataSource,
   TestConnectionInput,
   UpdateConnectionInput,
   UpdateDataSourceInput,
 } from "@repo/contract/data-source/data-source-schema";
 import {
-  createDataSourceInput,
+  connectDataSourceInput,
   DEFAULT_ACCESS_MODE,
   testConnectionInput,
 } from "@repo/contract/data-source/data-source-schema";
+import { isComputerHost } from "@repo/contract/data-source/host-kind";
 import type {
   PostgresConnection,
   PostgresSslMode,
 } from "@repo/contract/data-source/postgres-connection";
-
-import { isComputerHost } from "@repo/contract/data-source/host-kind";
+import type { z } from "zod";
 
 import type { ConnectionFill } from "./connection-string";
 
@@ -171,7 +169,7 @@ export type TestPlan =
 
 export type SavePlan =
   | Refusal
-  | { input: CreateDataSourceInput; kind: "create" }
+  | { input: ConnectDataSourceInput; kind: "connect" }
   | { input: UpdateDataSourceInput; kind: "update" }
   | { input: UpdateConnectionInput; kind: "updateConnection" };
 
@@ -251,14 +249,14 @@ export const testPlan = (draft: ConnectionDraft, source: DataSource | null) => {
  * schemas with them; else through `update`.
  */
 export const savePlan = (draft: ConnectionDraft, source: DataSource | null) => {
-  const parsed = createDataSourceInput.safeParse(inputOf(draft));
+  const parsed = connectDataSourceInput.safeParse(inputOf(draft));
 
   if (!parsed.success) {
     return invalid(parsed.error);
   }
 
   if (source === null) {
-    return { input: parsed.data, kind: "create" } satisfies SavePlan;
+    return { input: parsed.data, kind: "connect" } satisfies SavePlan;
   }
 
   const { accessMode, bridge, connection, name, schemas } = parsed.data;

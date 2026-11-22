@@ -5,15 +5,27 @@ the owner: say so before you do.
 
 - **Postgres only.** Reads, writes, introspection, DDL, the SQL console and the sample speak one
   dialect; a second engine would double each.
-- **Prose says field; code says attribute.** Prose follows the [glossary](./glossary.md); code identifiers and MCP
-  tool names keep `attribute` (`attributes_*`): renaming a tool breaks agents already using it.
+- **Product words everywhere, field and workspace included.** Prose, code, the database and tool
+  names say the [glossary](./glossary.md)'s word (`fields`, `Field`, `fields_update`; `workspaces`,
+  `workspace_id`), spelled by [naming.md](./naming.md): a second word for one thing is a
+  translation every reader and every agent pays for. A library's noun is mapped where we configure
+  it (`auth/auth-schema.ts` gives better-auth's organizations and consents our `workspaces` and
+  `connected_apps`), so it reaches no other code.
+- **Naming departs from tamery's rules where they'd cost more here**: collection namespaces are
+  plural, as the MCP tools agents call (`records_list`); `delete`, not `remove`, since a contract
+  key is an object key, where `delete` is no reserved word (`remove` is for membership); a pure
+  derivation is `xOf`, apart from a verb that reads or acts; schemas are zod, every output
+  declared; ids default to uuid v4, since Postgres has no `uuidv7()` before 18 and a raw-SQL insert
+  needs the default; a write that can take several items takes a batch, where tamery's create and
+  remove take one, so a bulk edit is one call and one tool in the agents' budget; folders follow
+  init's layout, a namespace's router beside its service code.
 - **Every table is browsable on connect.** Dataembed is a client for the database as it is; hiding
   a table only declutters, since access control belongs to the source's role.
 - **Values live only in source columns.** Our database holds config and the activity log, never a
   copy of a row, and the Mac app keeps none on the device: the customer's Postgres is the one
   truth, with nothing to sync or drift, and a lost laptop holds no offline copy to wipe. The one
   thing that passes through is a local source's messages: statements going out, the rows they
-  read coming back, each `bridge_frame` row deleted by the read that takes it (one left untaken,
+  read coming back, each `bridge_frames` row deleted by the read that takes it (one left untaken,
   its tunnel's other end gone, goes at its bridge's next poll after two minutes, or with the daily
   prune), never kept or read for what it carries.
 - **The agent runs online; a local source's statements run on its computer.** As the Claude app
@@ -79,8 +91,8 @@ the owner: say so before you do.
 - **No revisions or compare-and-set on layers.** The last write to a path wins and undo goes
   through the activity log; Just-me clicks save best effort (a page exit doesn't wait for
   them: a lost width costs little) and are logged for their owner alone.
-- **Scopes are read < write < admin**, the same for API keys, OAuth apps and agent sessions, each
-  including the one before; a new key starts at write, enough for an agent's everyday work. A
+- **Scopes are read < write < admin**, the same for API keys, connected apps and agent sessions,
+  each including the one before; a new key starts at write, enough for an agent's everyday work. A
   role caps them: viewers read, members write, owners and admins admin. What a person does for
   themselves alone (`forOneself`: their own view, layout and saved-query changes and their undo,
   their own apps, leaving) their own session may whatever its role, so a viewer keeps Just-me
@@ -98,14 +110,16 @@ the owner: say so before you do.
   hold, so it calls the gateway directly with `generateText` (`ai/one-shot.ts`): a quick model for
   completion, the workspace's for the rest, its output capped in tokens. It is refused as a
   session would be (AI off, the copilot plugin off) and metered the same way.
-- **The host sets every session's budget** (thread $5, fill ≤$50, import $10, an automation's
-  run $2), a hook against the model spend eve records (search and the sandbox aren't counted); a
-  one-shot call's cap is its output tokens. AI use is the workspace's to pay for: `ai_spend`
-  records each increase of a session's cost as eve records it, and each one-shot call's as the
-  gateway reports it (else its listed price times its tokens), by feature; `ai.usage` sums it by
-  month. So a job starts only from a person's action or an automation a person set up: an agent's
-  create, change or resume of one is irreversible, held for an approval, since nothing undoes what
-  it would spend.
+- **The host sets every session's budget** (thread $5, fill ≤$50, find_records $10, an
+  automation's run $2), a hook against the model spend eve records (search and the sandbox aren't
+  counted); a one-shot call's cap is its output tokens. AI use is the workspace's to pay for:
+  `ai_spend` records each increase of a session's cost as eve records it, and each one-shot call's
+  as the gateway reports it (else its listed price times its tokens), by feature; `ai.usage` sums
+  it by month. So a job starts only from a person's action or an automation a person set up: an
+  agent's create, change or resume of one is irreversible, held for an approval, since nothing
+  undoes what it would spend.
+- **`agent_sessions.user_id` has no foreign key**: a deleted account's tombstoned sessions keep
+  their person, whose eve token the agent cron needs to end their eve sessions.
 - **An automation runs one run at a time and never wakes from its own runs.** What arrives while
   one works waits in its queue (a record change as ids and field ids, never its values; a webhook's
   body as it came, until its run starts) for the next, so a
@@ -120,13 +134,16 @@ the owner: say so before you do.
   No socket or LISTEN: serverless functions hold no connection, and one small read is enough.
 - **Workspace plugins are data**: a UI spec of our catalog or a sandboxed frame, with no server
   code, so a workspace never runs code on our servers; bundled plugins are compiled in.
+- **The UI spec catalog only grows** (`uiNodeSchema`): a node or a prop is never renamed, removed
+  or tightened, since a stored spec carries no version and must keep parsing; a node a build can't
+  draw is salvaged in place.
 - **The workspace slug is in the input**, never a header: one resolution path for sessions, keys,
   apps and agents, and every URL and call names its workspace.
 - **Outputs are zod schemas**: oRPC strips undeclared keys, so a secret can't leak through a spread.
 - **Invalidation is declared on the contract**: the MutationCache and the copilot apply the same
   `invalidates`, so no mutation hand-picks what to refetch.
-- **Tenancy by composite foreign keys**: `(organization_id, id)` between workspace tables, and no
-  organization id from input, so a row can't point across workspaces. The `set null` links
+- **Tenancy by composite foreign keys**: `(workspace_id, id)` between workspace tables, and no
+  workspace id from input, so a row can't point across workspaces. The `set null` links
   between workspace tables are single-column (overview.md, Our database) and are written only
   from resolved rows.
 - **Production's schema takes only additions without the owner** (`pnpm db:push-remote`,
@@ -150,9 +167,14 @@ the owner: say so before you do.
   scope or approval rule of their own. Its bridge is the exception, and only a bridge: a bridge
   credential, as `pnpm bridge` holds, which runs the statements of the local sources routed to it
   and nothing else.
+- **The Mac app's bridge never drops a shape a shipped shell speaks**: an installed copy answers
+  the commands and sends the events and `UpdateState` it was built with for as long as it is
+  installed, while the web app it loads is always the latest, so the web side renaming or dropping
+  one breaks every older copy.
 - **The URLs a shipped Mac app calls never change**: the origin `https://www.dataembed.com`, the
-  page it opens on `/workspaces`, the feed `/desktop/latest.json` and the download `/download/mac`. A build calls them for as long as
-  it is installed, and a copy that loses its feed never updates again.
+  page it opens on `/workspaces`, the feed `/desktop/latest.json` and the download `/download/mac`.
+  A build calls them for as long as it is installed, and a copy that loses its feed never updates
+  again.
 - **Publishing a Mac release is the owner's alone** (`pnpm desktop:release --publish`, then the
   push of `apps/web/src/lib/desktop-release.json`). That push offers the version to every installed
   copy, and the updater installs only a newer one, so a bad release can't be taken back, only
@@ -220,11 +242,14 @@ the owner: say so before you do.
     `typescript/consistent-type-assertions` (`never`), whose disable directive carries the proof.
   - `no-await-in-loop` is off: sequential awaits in loops are deliberate (rate-limited source
     reads, ordered writes).
+  - `sort-imports` is on for the names inside braces only (`ignoreDeclarationSort`): oxfmt's
+    `sortImports` orders the declarations but not their specifiers.
   - `unicorn/filename-case` is off in `apps/web/agent/tools/**`: eve names a tool after its file
     and replaces a built-in only through its own slot (`read_file.ts`), and a directive can't reach
     a rule about a path.
-  - `plugins/**` may not import the app, another plugin or Next (`boundaries.test.ts` holds what
-    lint can't: exports, dependencies, versions).
+  - `plugins/**` and `packages/field-types/**`, both written on the plugin API, may not import
+    the app, a plugin, core's field types or Next (`boundaries.test.ts` holds what lint can't:
+    exports, dependencies, versions).
   - `no-fixed-sleep` and `no-flake-masking` allow exact counts in six test files: tests proving
     that nothing arrives within a window (the frame bridge, the filter menu's debounce), that a
     real Postgres times out (`pg-proxy`, the driver patch), and two hang guards, which in

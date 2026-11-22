@@ -1,11 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { DropdownMenuItem } from "@repo/ui/components/dropdown-menu";
-
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { FilterCondition } from "@repo/contract/crm/filter-schema";
+import type { Field } from "@repo/contract/field/field-schema";
+import type { FilterCondition } from "@repo/contract/filter/filter-schema";
 import type {
   AggregateGrouping,
   AggregateKey,
@@ -18,6 +14,10 @@ import type { FilterField } from "@repo/datagrid/lib/filter-utils";
 import { getValueFilterCondition } from "@repo/datagrid/lib/filter-utils";
 import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { DropdownMenuItem } from "@repo/ui/components/dropdown-menu";
+import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
@@ -29,8 +29,8 @@ const Note = ({ children }: { children: ReactNode }) => (
 );
 
 const keyLabel = (
-  attribute: Attribute,
-  field: FilterField,
+  field: Field,
+  filterField: FilterField,
   key: AggregateKey,
   labels: AggregateResult["referenceLabels"],
 ) => {
@@ -43,25 +43,25 @@ const keyLabel = (
   }
 
   const text = String(key);
-  const targetObjectId = attribute.config.reference?.targetObjectId;
+  const targetObjectId = field.config.reference?.targetObjectId;
 
   if (targetObjectId) {
     return referenceLabelOf(labels, targetObjectId, text);
   }
 
-  if (field.variant === "date") {
+  if (filterField.variant === "date") {
     return formatDateForDisplay(text);
   }
 
-  return field.options?.find((option) => option.value === text)?.label ?? text;
+  return filterField.options?.find((option) => option.value === text)?.label ?? text;
 };
 
 const countText = (value: AggregateResult["groups"][number]["values"][number] | undefined) =>
   value === null || value === undefined ? "" : formatCount(Number(value));
 
 interface ColumnValuesProps {
-  attribute: Attribute;
-  field: FilterField;
+  field: Field;
+  filterField: FilterField;
   object: string;
   onFilterAdd: (condition: FilterCondition) => void;
   query: ViewQuery;
@@ -72,16 +72,16 @@ interface ColumnValuesProps {
  * for a date), from `records.aggregate`; a click filters the view by it.
  */
 export const ColumnValues = ({
-  attribute,
   field,
+  filterField,
   object,
   onFilterAdd,
   query,
 }: ColumnValuesProps) => {
   const workspace = useWorkspaceSlug();
-  const grouping: AggregateGrouping = { attributeId: attribute.id };
+  const grouping: AggregateGrouping = { field: field.id };
 
-  if (field.variant === "date") {
+  if (filterField.variant === "date") {
     grouping.bucket = "day";
   }
 
@@ -120,7 +120,7 @@ export const ColumnValues = ({
   return (
     <>
       {groups.map(({ keys: [key = null], values: [count] }) => {
-        const condition = getValueFilterCondition(field, key, false);
+        const condition = getValueFilterCondition(filterField, key, false);
 
         return (
           <DropdownMenuItem
@@ -133,7 +133,7 @@ export const ColumnValues = ({
             }}
           >
             <span className="min-w-0 flex-1 truncate">
-              {truncate(keyLabel(attribute, field, key, referenceLabels), LABEL_LENGTH)}
+              {truncate(keyLabel(field, filterField, key, referenceLabels), LABEL_LENGTH)}
             </span>
             <span className="text-xs text-muted-foreground tabular-nums">{countText(count)}</span>
           </DropdownMenuItem>

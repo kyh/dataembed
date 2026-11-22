@@ -1,28 +1,28 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { ChevronRightIcon, PlusIcon } from "lucide-react";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { useSelector } from "@tanstack/react-store";
-import { Button } from "@repo/ui/components/button";
-import { Icon } from "@repo/ui/components/icon";
-
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { Button } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { useSelector } from "@tanstack/react-store";
+import { ChevronRightIcon, PlusIcon } from "lucide-react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useState } from "react";
+
 import { pastedConnection } from "@/components/app/desktop-connection-link";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { SettingsSection } from "@/components/settings/settings-nav";
+import { SettingsPage } from "@/components/settings/settings-page";
 import { orpc } from "@/orpc/client";
-import { appRegistry } from "@/plugins/registry";
+import { appRegistry } from "@/plugin-host/registry";
 
+import { BridgeList } from "./bridge-list";
 import { ConnectChoice, UseSampleButton } from "./connect-choice";
-import { CopyTablesButton } from "./copy-tables-dialog";
 import { ConnectSourceDialog } from "./connect-source-dialog";
-import { BridgesSection } from "./bridges-section";
+import { CopyTablesButton } from "./copy-tables-dialog";
 import { AccessPill, SourcePill, StatusPill } from "./data-source-badges";
 
 const COPY_PARAM = "copy";
@@ -31,7 +31,7 @@ const SourceSummary = ({ source }: { source: DataSource }) => {
   const summary =
     source.connection === null
       ? null
-      : (appRegistry.connectionForm?.binding.summarize(source) ?? null);
+      : (appRegistry.dataSourceType?.binding.summarize(source) ?? null);
 
   return summary === null ? null : (
     <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">{summary}</span>
@@ -59,10 +59,10 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
   const workspace = useWorkspaceSlug();
   const [connecting, setConnecting] = useState(false);
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
-  const mayConnect = useMayCall(["dataSources", "create"]);
-  const mayUseSample = useMayCall(["dataSources", "createSample"]);
+  const mayConnect = useMayCall(["dataSources", "connect"]);
+  const mayUseSample = useMayCall(["dataSources", "connectSample"]);
   const maySeeBridges = useMayCall(["bridges", "list"]);
-  const form = appRegistry.connectionForm;
+  const form = appRegistry.dataSourceType;
   const empty = sources.data.dataSources.length === 0;
   const connectsMore = mayConnect && form && !empty;
   const copyAsked = useSearchParams().has(COPY_PARAM);
@@ -74,7 +74,7 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
     sources.data.dataSources.every((source) => source.sample === null);
 
   return (
-    <SettingsSection
+    <SettingsPage
       title="Data sources"
       description="Where your records live: connect your own database to work on its tables in place — rows are read live, never copied."
       actions={
@@ -127,7 +127,7 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
       )}
       {connectsMore ? <ConnectSourceDialog open={connecting} onOpenChange={setConnecting} /> : null}
       {mayConnect && form ? <PastedConnectionDialog /> : null}
-      {maySeeBridges ? <BridgesSection origin={origin} /> : null}
-    </SettingsSection>
+      {maySeeBridges ? <BridgeList origin={origin} /> : null}
+    </SettingsPage>
   );
 };

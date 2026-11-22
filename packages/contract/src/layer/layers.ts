@@ -1,9 +1,9 @@
-import type { JsonObject } from "../crm/value-schema";
-import { byCodeUnit, sameJson } from "../crm/value-text";
-import type { LayerChange, LayerDelta, LayerEntry, LayerFields, Layers } from "./layer-schema";
+import type { JsonObject } from "../value/value-schema";
+import { byCodeUnit, sameJson } from "../value/value-text";
+import type { LayerChange, LayerDelta, LayerEntries, LayerEntry, Layers } from "./layer-schema";
 
-const entryAt = (fields: LayerFields, path: string) =>
-  Object.hasOwn(fields, path) ? fields[path] : undefined;
+const entryAt = (entries: LayerEntries, path: string) =>
+  Object.hasOwn(entries, path) ? entries[path] : undefined;
 
 const sameEntry = (a: LayerEntry | undefined, b: LayerEntry | undefined) =>
   a === undefined || b === undefined
@@ -17,8 +17,8 @@ export const keyedPath = (name: string, key: string) => `${name}:${key}`;
 export const keyOf = (path: string, name: string) =>
   path.startsWith(`${name}:`) ? path.slice(name.length + 1) : null;
 
-export const valuesOf = (fields: LayerFields) =>
-  Object.fromEntries(Object.entries(fields).map(([path, entry]) => [path, entry.value]));
+export const valuesOf = (entries: LayerEntries) =>
+  Object.fromEntries(Object.entries(entries).map(([path, entry]) => [path, entry.value]));
 
 /** The Just-me entries in force: those whose base is still what Everyone holds there. */
 export const liveMine = ({ everyone, me }: Layers) =>
@@ -28,17 +28,17 @@ export const liveMine = ({ everyone, me }: Layers) =>
     ),
   );
 
-export const resolveFields = (layers: Layers) => {
+export const resolveEntries = (layers: Layers) => {
   const live = liveMine(layers);
 
   return {
-    fields: { ...valuesOf(layers.everyone), ...valuesOf(live) },
+    values: { ...valuesOf(layers.everyone), ...valuesOf(live) },
     mine: sortedPaths(Object.keys(live)),
   };
 };
 
-const keptBy = (fields: LayerFields, { reset = [], set = {} }: LayerChange) =>
-  Object.entries(fields).filter(([path]) => !reset.includes(path) && !Object.hasOwn(set, path));
+const keptBy = (entries: LayerEntries, { reset = [], set = {} }: LayerChange) =>
+  Object.entries(entries).filter(([path]) => !reset.includes(path) && !Object.hasOwn(set, path));
 
 /**
  * Each value set records the Everyone value it is set over; one equal to Everyone's is dropped (it
@@ -58,7 +58,7 @@ export const withMine = (layers: Layers, change: LayerChange) => {
   return Object.fromEntries([...keptBy(liveMine(layers), change), ...written]);
 };
 
-export const withEveryone = (everyone: LayerFields, change: LayerChange) =>
+export const withEveryone = (everyone: LayerEntries, change: LayerChange) =>
   Object.fromEntries([
     ...keptBy(everyone, change),
     ...Object.entries(change.set ?? {}).map(([path, value]) => [path, { value }]),
@@ -76,7 +76,7 @@ export const promote = (layers: Layers, paths?: readonly string[]) => {
   };
 };
 
-export const changedPaths = (before: LayerFields, after: LayerFields) =>
+export const changedPaths = (before: LayerEntries, after: LayerEntries) =>
   sortedPaths([...Object.keys(before), ...Object.keys(after)]).filter(
     (path) => !sameEntry(entryAt(before, path), entryAt(after, path)),
   );
@@ -87,17 +87,17 @@ export const changedEntries = (next: JsonObject, stored: JsonObject) =>
     Object.entries(next).filter(([key, value]) => !sameJson(value, stored[key] ?? null)),
   );
 
-const pick = (fields: LayerFields, paths: readonly string[]) =>
-  Object.fromEntries(Object.entries(fields).filter(([path]) => paths.includes(path)));
+const pick = (entries: LayerEntries, paths: readonly string[]) =>
+  Object.fromEntries(Object.entries(entries).filter(([path]) => paths.includes(path)));
 
-export const layerDelta = (before: LayerFields, after: LayerFields) => {
+export const layerDelta = (before: LayerEntries, after: LayerEntries) => {
   const paths = changedPaths(before, after);
 
   return { after: pick(after, paths), before: pick(before, paths) };
 };
 
 /** A path changed again since is left as it is. */
-export const undoPatch = (delta: LayerDelta, current: LayerFields) => {
+export const undoPatch = (delta: LayerDelta, current: LayerEntries) => {
   const unchanged = changedPaths(delta.before, delta.after).filter((path) =>
     sameEntry(entryAt(current, path), entryAt(delta.after, path)),
   );

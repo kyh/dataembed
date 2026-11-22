@@ -8,8 +8,8 @@ import type {
   AgentCaller,
   AgentMessage,
   AgentPlatform,
-  AgentSessionCreated,
-  AgentStreamEvent,
+  EveSessionCreated,
+  EveStreamEvent,
 } from "../agent/platform";
 import { AgentPlatformError } from "../agent/platform";
 
@@ -30,7 +30,7 @@ interface FakeEveSession {
   /** How many cancels reached a running turn. */
   cancels: number;
   ended: boolean;
-  events: readonly AgentStreamEvent[];
+  events: readonly EveStreamEvent[];
   sent: readonly AgentMessage[];
 }
 
@@ -58,7 +58,7 @@ interface SessionState {
   cancels: number;
   compactionsQueued: number;
   ended: boolean;
-  events: AgentStreamEvent[];
+  events: EveStreamEvent[];
   followers: Set<Follower>;
   lines: number;
   sent: AgentMessage[];
@@ -71,7 +71,7 @@ export const eveAuthOf = (caller: AgentCaller) =>
     attributes: {
       agentSessionId: caller.agentSessionId,
       eveSessionNumber: String(caller.eveSessionNumber),
-      organizationId: caller.organizationId,
+      workspaceId: caller.workspaceId,
     },
     authenticator: "dataembed",
     issuer: "dataembed",
@@ -95,7 +95,7 @@ export const replyLines = (text: string, turnId: string) =>
 
 export const createFakeAgentPlatform = () => {
   const sessions = new Map<string, SessionState>();
-  const byOperation = new Map<string, AgentSessionCreated>();
+  const byOperation = new Map<string, EveSessionCreated>();
   let hook: FakeAgentHook | null = null;
   let script: FakeAgentScript | null = null;
   let failure: AgentPlatformError["failure"] | null = null;
@@ -248,7 +248,7 @@ export const createFakeAgentPlatform = () => {
       }
     },
 
-    createSession: async (caller, message) => {
+    createEveSession: async (caller, message) => {
       failing();
       const operationId = eveOperationId(caller.agentSessionId, caller.eveSessionNumber);
       const made = byOperation.get(operationId);
@@ -270,7 +270,7 @@ export const createFakeAgentPlatform = () => {
         turnId: null,
       });
       await record(sessionId, [{ data: {}, type: "session.started" }]);
-      const created = { deliveryId: await deliver(sessionId, message), sessionId };
+      const created = { deliveryId: await deliver(sessionId, message), eveSessionId: sessionId };
       byOperation.set(operationId, created);
 
       return created;
@@ -335,7 +335,7 @@ export const createFakeAgentPlatform = () => {
     },
 
     sessionFor: (agentSessionId, eveSessionNumber) =>
-      byOperation.get(eveOperationId(agentSessionId, eveSessionNumber))?.sessionId,
+      byOperation.get(eveOperationId(agentSessionId, eveSessionNumber))?.eveSessionId,
 
     snapshot: (_caller, sessionId) => {
       failing();

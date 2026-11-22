@@ -51,7 +51,7 @@ A change that can't be undone (deleting records, fields, plugins, a data source 
 
 - the call fails with `PENDING_APPROVAL` (HTTP 403) and an approval id, summary and expiry;
 - any **owner or admin** answers it in one click, **Allow once**, **Always allow** or **Deny**: in **Settings → AI & agents → Approvals** (the sidebar counts those waiting), or on the copilot's card;
-- its card names what it would hit (a record delete names the records); one whose agent can no longer act (a revoked key, an ended session) can't be allowed;
+- its card names what it would hit (a record delete names the records); one whose agent can no longer act (a revoked key, an ended thread or job) can't be allowed;
 - once allowed, it runs **as the agent that asked**; only that agent reads what it answered (`approvals_get`), and everyone sees what it came to ("Deleted 2 records.");
 - unanswered, it expires after 24 hours.
 
@@ -118,14 +118,14 @@ A key or an app has one scope, and can do only what it allows **and** its person
 
 ## Tools
 
-One tool per operation of the API, named after it (`records_update_many` is `records.updateMany`), listed only when the credential's scope reaches it and its person's role allows it.
+One tool per operation of the API, named after it (`views_save_for_everyone` is `views.saveForEveryone`), listed only when the credential's scope reaches it and its person's role allows it.
 
-- Tools name objects and fields by **slug**, and return each record with its label and a link. Start with `workspace_describe`.
+- Tools name objects and fields by **slug**, and return each record with its label and a link. Start with `workspaces_describe`.
 - `records_list` pages with filters (`total.kind` says whether its count is `exact`, an `estimate` or `at_least`); `records_aggregate` counts and sums per group; `sql_query` runs one read-only statement ([Query](./query.mdx)).
 - `records_import` takes up to 500 rows a call; run it with `dryRun: true` first.
 - `schema_preview` shows the SQL `schema_change` would run.
 - `views_update` and `layouts_update` change things for the person only; `views_save_for_everyone` and `layouts_save_for_everyone` for everyone.
-- `plugins_manifest_schema`, then `plugins_create` / `plugins_update`, build [workspace plugins](./plugins.mdx#build-a-plugin-by-asking); `plugins_run_action` runs a bundled plugin's action, which may start a job.
+- `plugins_manifest_schema`, then `plugins_create` / `plugins_update`, build [workspace plugins](./plugins.mdx#build-a-plugin-by-asking); `actions_run` runs a bundled plugin's action, which may start a job.
 - Every write that can be undone returns the `activityIds` that `activity_undo` takes.
 
 <AgentTools />

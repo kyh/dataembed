@@ -1,12 +1,11 @@
-import * as React from "react";
-import { ChevronRightIcon } from "lucide-react";
-import { cn } from "cn";
-
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@repo/ui/components/collapsible";
+import { cn } from "cn";
+import { ChevronRightIcon } from "lucide-react";
+import * as React from "react";
 
 const Trace = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div

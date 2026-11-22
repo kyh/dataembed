@@ -12,22 +12,23 @@ import {
   pairingCodeOfKey,
 } from "@repo/contract/bridge/bridge-schema";
 import { passwordAskOf } from "@repo/contract/error-data";
-import type { TableCopy } from "@repo/contract/data-source/table-copy-schema";
+import type { TableCopy } from "@repo/contract/table-copy/table-copy-schema";
 import { and, eq, like, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { bridge, bridgeFrame, dataSource } from "@repo/db/drizzle-schema";
-import { member, rateLimit } from "@repo/db/drizzle-schema-auth";
+import { bridgeFrames, bridges, dataSources } from "@repo/db/drizzle-schema";
+import { members, rateLimits } from "@repo/db/drizzle-schema-auth";
 import postgres from "postgres";
 
-import { getAutomation, createAutomation } from "../automation/automations";
 import { queueRecordChanges } from "../automation/automation-runs";
-import { getTableCopy } from "../data-source/table-copies";
-import { fakeEveRuntime } from "../testing/agent-sessions";
+import { createAutomation, getAutomation } from "../automation/automations";
 import { getObject } from "../object/objects";
-import { customerDatabaseUrl, customerEndpoint } from "../testing/customer-database";
+import { getTableCopy } from "../table-copy/table-copies";
+import { fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { asKey } from "../testing/people";
 import { targetOf } from "../testing/pg-proxy";
 import { routerClientFor, sessionClientFor } from "../testing/router-client";
+import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database";
 import { until } from "../testing/timing";
 import type { TlsServer } from "../testing/tls-server";
 import { startTlsServer, TEST_CA } from "../testing/tls-server";
@@ -36,6 +37,7 @@ import {
   addMember,
   closeTestPools,
   createTestWorkspace,
+  insertTestKey,
   testKeyPrincipal,
 } from "../testing/workspace.fixture";
 import { serveClaim, servePoll, serveStatus } from "./bridge-endpoints";
@@ -92,7 +94,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   let customer: postgres.Sql;
   const schema = `crm_bridge_${randomBytes(4).toString("hex")}`;
   const S = `"${schema}"`;
-  const { password, ...login } = customerEndpoint();
+  const { password, ...login } = sourceEndpoint();
 
   const customerLogin = {
     database: login.database,
@@ -114,10 +116,10 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   const bridgedConnection = { ...login, ca: null, password: "", sslMode: "disable" as const };
 
   before(async () => {
-    await db.delete(rateLimit).where(like(rateLimit.key, "%|bridge.claim"));
+    await db.delete(rateLimits).where(like(rateLimits.key, "%|bridge.claim"));
     fixture = await createTestWorkspace();
-    tls = await startTlsServer(targetOf(customerDatabaseUrl()));
-    customer = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
+    tls = await startTlsServer(targetOf(sourceDatabaseUrl()));
+    customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
     await customer.unsafe(`CREATE SCHEMA ${S}`);
     await customer.unsafe(DEALS(S));
   });
@@ -150,11 +152,11 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     });
     assert.equal(await statusCode(statusOf("deb_not-a-token")), 401);
 
-    const { bridges } = await owner().bridges.list({ workspace: fixture.slug });
-    const listed = bridges.find(({ id }) => id === made.bridge.id);
-    assert.deepEqual(listed?.status, { lastSeenAt: null, state: "offline" });
-    assert.equal(listed?.owner?.name, "Test User");
-    const stored = await db.query.bridge.findFirst({ where: { id: made.bridge.id } });
+    const { bridges: listed } = await owner().bridges.list({ workspace: fixture.slug });
+    const found = listed.find(({ id }) => id === made.bridge.id);
+    assert.deepEqual(found?.status, { lastSeenAt: null, state: "offline" });
+    assert.equal(found?.owner?.name, "Test User");
+    const stored = await db.query.bridges.findFirst({ where: { id: made.bridge.id } });
     assert.ok(stored?.tokenHash && !stored.tokenHash.includes(token));
   });
 
@@ -169,6 +171,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       name: "Kim's desktop",
       workspace: fixture.slug,
     });
+
     assert.equal(made.pairing.code, pairingCodeOfKey(key));
     assert.equal(made.bridge.status.state, "pairing");
 
@@ -194,7 +197,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   });
 
   test("only owners and admins make or revoke one; an agent's ask waits for an approval", async () => {
-    const memberUser = await addMember(fixture.organizationId, "member", "Mo");
+    const memberUser = await addMember(fixture.workspaceId, "member", "Mo");
 
     await assert.rejects(
       sessionClientFor(memberUser).bridges.create({ name: "Mo's laptop", workspace: fixture.slug }),
@@ -206,8 +209,10 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       { code: "FORBIDDEN" },
     );
 
+    const { token } = await insertTestKey(fixture, "admin");
+
     await assert.rejects(
-      routerClientFor(testKeyPrincipal(fixture, "admin")).bridges.create({
+      asKey(token).bridges.create({
         name: "Agent's bridge",
         workspace: fixture.slug,
       }),
@@ -221,7 +226,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     const pump = startPump(token, vault);
 
     try {
-      const { dataSource: created } = await owner().dataSources.create({
+      const { dataSource: created } = await owner().dataSources.connect({
         bridge: made.id,
         connection: { ...bridgedConnection, password },
         name: "Local deals",
@@ -233,14 +238,14 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       assert.equal(created.health.state, "ok", JSON.stringify(created.health));
       assert.deepEqual(vault.kept(), [password], "the typed password went to its computer");
 
-      const stored = await db.query.dataSource.findFirst({ where: { id: created.id } });
+      const stored = await db.query.dataSources.findFirst({ where: { id: created.id } });
       assert.equal(stored?.secrets, null);
       assert.ok(stored && !("password" in stored.connection));
 
       const [{ left } = { left: -1 }] = await db
         .select({ left: sql<number>`count(*)::int` })
-        .from(bridgeFrame)
-        .where(eq(bridgeFrame.bridgeId, made.id));
+        .from(bridgeFrames)
+        .where(eq(bridgeFrames.bridgeId, made.id));
 
       assert.equal(left, 0, "no frame that carried it is left");
 
@@ -265,21 +270,22 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       const ms = performance.now() - started;
       const reads = pump.lines.slice(mark.lines).filter((line) => line.startsWith("opened"));
 
-      assert.equal(page.rows.length, 50);
+      assert.equal(page.records.length, 50);
       assert.equal(reads.length, 2, "the page and its count, side by side");
       assert.equal(pump.counts.posts - mark.posts, 2, "each in one round trip");
       console.log(`[bridge] a 50-row page and its count through the bridge: ${ms.toFixed(0)} ms`);
 
-      const [first] = page.rows;
+      const [first] = page.records;
       assert.ok(first);
-      const { attributes } = await getObject(fixture.workspace, deals.slug);
-      const titleAttribute = attributes.find((attribute) => attribute.slug === "title");
-      assert.ok(titleAttribute);
+      const { fields } = await getObject(fixture.workspace, deals.slug);
+      const titleField = fields.find((field) => field.slug === "title");
+      assert.ok(titleField);
 
       const updated = await owner().records.update({
         object: deals.slug,
-        recordId: first.id,
-        values: { [titleAttribute.id]: "Renamed through the bridge" },
+        records: [
+          { recordId: first.id, values: { [titleField.id]: "Renamed through the bridge" } },
+        ],
         workspace: fixture.slug,
       });
 
@@ -299,14 +305,13 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       assert.equal(restored?.title, `Deal ${first.id}`);
 
       await db
-        .update(dataSource)
+        .update(dataSources)
         .set({ accessMode: "read_only" })
-        .where(eq(dataSource.id, created.id));
+        .where(eq(dataSources.id, created.id));
       await assert.rejects(
         owner().records.update({
           object: deals.slug,
-          recordId: first.id,
-          values: { [titleAttribute.id]: "Never written" },
+          records: [{ recordId: first.id, values: { [titleField.id]: "Never written" } }],
           workspace: fixture.slug,
         }),
         /read-only/iu,
@@ -324,9 +329,9 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       );
 
       await db
-        .update(dataSource)
+        .update(dataSources)
         .set({ accessMode: "read_write" })
-        .where(eq(dataSource.id, created.id));
+        .where(eq(dataSources.id, created.id));
 
       await pump.stop();
 
@@ -355,28 +360,28 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       platform.respond(() => []);
 
       const { automation: watching } = await createAutomation(fixture.workspace, {
-        connections: [],
+        mcpServers: [],
         name: "Watch local deals",
         prompt: "Look at each deal.",
         trigger: {
-          fields: [titleAttribute.id],
+          fields: [titleField.id],
           kind: "records",
           object: deals.slug,
           on: ["updated"],
         },
       });
 
-      await queueRecordChanges(runtime, fixture.organizationId, deals.id, [
+      await queueRecordChanges(runtime, fixture.workspaceId, deals.id, [
         {
           body: {
-            changes: [{ after: "B", attributeId: titleAttribute.id, before: "A" }],
+            changes: [{ after: "B", before: "A", fieldId: titleField.id }],
             kind: "record_updated",
           },
           recordId: first.id,
         },
       ]);
 
-      const runs = await db.query.agentSession.findMany({ where: { automationId: watching.id } });
+      const runs = await db.query.agentSessions.findMany({ where: { automationId: watching.id } });
       const { automation: waiting } = await getAutomation(fixture.workspace, watching.id);
       assert.equal(runs.length, 0, "no run starts while its computer is away");
       assert.equal(waiting.queued, 1, "its change stays queued for when it's back");
@@ -433,7 +438,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       assert.equal(withPassword.ok, true, JSON.stringify(withPassword));
       assert.deepEqual(vault.kept(), [password]);
 
-      const { dataSource: created } = await owner().dataSources.create({
+      const { dataSource: created } = await owner().dataSources.connect({
         bridge: made.id,
         connection,
         name: "Bridged",
@@ -477,7 +482,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     const second = `crm_two_${randomBytes(4).toString("hex")}`;
     await customer.unsafe(`CREATE DATABASE "${second}"`);
 
-    const other = postgres(customerDatabaseUrl().replace(/\/[^/?]*(?=\?|$)/u, `/${second}`), {
+    const other = postgres(sourceDatabaseUrl().replace(/\/[^/?]*(?=\?|$)/u, `/${second}`), {
       max: 1,
       onnotice: () => null,
     });
@@ -491,7 +496,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     const pump = startPump(token, vault);
 
     try {
-      const { dataSource: first } = await owner().dataSources.create({
+      const { dataSource: first } = await owner().dataSources.connect({
         bridge: made.id,
         connection: bridgedConnection,
         name: "First database",
@@ -500,7 +505,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       });
 
       await assert.rejects(
-        owner().dataSources.create({
+        owner().dataSources.connect({
           bridge: made.id,
           connection: { ...bridgedConnection, database: second },
           name: "Second database",
@@ -517,7 +522,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
         },
       );
 
-      const { dataSource: secondSource } = await owner().dataSources.create({
+      const { dataSource: secondSource } = await owner().dataSources.connect({
         bridge: made.id,
         connection: { ...bridgedConnection, database: second, password },
         name: "Second database",
@@ -542,17 +547,21 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       );
 
       assert.deepEqual(
-        pages.map((page) => page.rows.length),
+        pages.map((page) => page.records.length),
         [1, 1],
       );
-      assert.notDeepEqual(pages[0]?.rows[0], pages[1]?.rows[0], "each its own database's rows");
+      assert.notDeepEqual(
+        pages[0]?.records[0],
+        pages[1]?.records[0],
+        "each its own database's rows",
+      );
       assert.ok(
         pump.lines.some((line) => line.includes(`on ${second} at ${login.host}:${login.port}`)),
       );
 
-      const { bridges } = await owner().bridges.list({ workspace: fixture.slug });
+      const { bridges: listed } = await owner().bridges.list({ workspace: fixture.slug });
       assert.deepEqual(
-        bridges.find(({ id }) => id === made.id)?.dataSources.map(({ name }) => name),
+        listed.find(({ id }) => id === made.id)?.dataSources.map(({ name }) => name),
         ["First database", "Second database"],
       );
 
@@ -577,7 +586,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
           },
         );
 
-        const { dataSource: given } = await owner().dataSources.savePassword({
+        const { dataSource: given } = await owner().dataSources.setPassword({
           dataSource: secondSource.id,
           password,
           workspace: fixture.slug,
@@ -592,9 +601,9 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
           workspace: fixture.slug,
         });
 
-        assert.equal(read.rows.length, 1);
+        assert.equal(read.records.length, 1);
 
-        const stored = await db.query.dataSource.findFirst({ where: { id: secondSource.id } });
+        const stored = await db.query.dataSources.findFirst({ where: { id: secondSource.id } });
         assert.equal(stored?.secrets, null);
         assert.ok(stored && !("password" in stored.connection));
       } finally {
@@ -612,7 +621,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     const pump = startPump(token, knowing());
 
     try {
-      await owner().dataSources.create({
+      await owner().dataSources.connect({
         bridge: made.id,
         connection: bridgedConnection,
         name: "Through an old bridge",
@@ -628,8 +637,8 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     assert.match(await old.text(), /update it/u);
     assert.equal(await statusCode(claim("ABCD-EFGH", null)), 426);
 
-    const { bridges } = await owner().bridges.list({ workspace: fixture.slug });
-    assert.equal(bridges.find(({ id }) => id === made.id)?.status.state, "outdated");
+    const { bridges: listed } = await owner().bridges.list({ workspace: fixture.slug });
+    assert.equal(listed.find(({ id }) => id === made.id)?.status.state, "outdated");
 
     await assert.rejects(
       owner().sql.query({
@@ -651,7 +660,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     const pump = startPump(token, knowing());
 
     try {
-      const local = await owner().dataSources.create({
+      const local = await owner().dataSources.connect({
         bridge: made.id,
         connection: bridgedConnection,
         name: "Local for copies",
@@ -659,7 +668,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
         workspace: fixture.slug,
       });
 
-      const cloud = await owner().dataSources.create({
+      const cloud = await owner().dataSources.connect({
         bridge: null,
         connection: { ...login, ca: null, password, sslMode: "disable" },
         name: "Cloud for copies",
@@ -668,11 +677,11 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       });
 
       await db
-        .update(dataSource)
+        .update(dataSources)
         .set({ accessMode: "schema_write" })
-        .where(and(eq(dataSource.organizationId, fixture.organizationId)));
+        .where(and(eq(dataSources.workspaceId, fixture.workspaceId)));
 
-      const toCloud = await owner().dataSources.copyTables({
+      const toCloud = await owner().tableCopies.create({
         dataSource: local.dataSource.id,
         mode: "into_empty",
         select: { kind: "schema", schema },
@@ -695,7 +704,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       assert.equal(copied, 60);
       assert.ok(pump.lines.some((line) => line.includes("started copy")));
 
-      const back = await owner().dataSources.copyTables({
+      const back = await owner().tableCopies.create({
         dataSource: cloud.dataSource.id,
         mode: "into_empty",
         select: { kind: "schema", schema: cloudSchema },
@@ -731,7 +740,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     const pump = startPump(token, knowing());
 
     try {
-      await owner().dataSources.create({
+      await owner().dataSources.connect({
         bridge: made.id,
         connection: bridgedConnection,
         name: "Through revoked",
@@ -769,7 +778,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   });
 
   test("a bridge stops working once the member who paired it leaves", async () => {
-    const adminUser = await addMember(fixture.organizationId, "admin", "Ada");
+    const adminUser = await addMember(fixture.workspaceId, "admin", "Ada");
 
     const made = await sessionClientFor(adminUser).bridges.create({
       name: "Ada's laptop",
@@ -780,13 +789,13 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     assert.equal(await statusCode(statusOf(token)), 200);
 
     await db
-      .delete(member)
-      .where(and(eq(member.organizationId, fixture.organizationId), eq(member.userId, adminUser)));
+      .delete(members)
+      .where(and(eq(members.workspaceId, fixture.workspaceId), eq(members.userId, adminUser)));
 
     assert.equal(await statusCode(statusOf(token)), 401);
 
-    const { bridges } = await owner().bridges.list({ workspace: fixture.slug });
-    assert.deepEqual(bridges.find(({ id }) => id === made.bridge.id)?.status, {
+    const { bridges: listed } = await owner().bridges.list({ workspace: fixture.slug });
+    assert.deepEqual(listed.find(({ id }) => id === made.bridge.id)?.status, {
       state: "owner_left",
     });
   });
@@ -794,7 +803,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   test("frames are read once, a post over its cap or garbled is refused, and old ones are pruned", async () => {
     const { bridge: made, token } = await pairBridge("Frames laptop");
 
-    const relay = { id: made.id, organizationId: fixture.organizationId };
+    const relay = { id: made.id, workspaceId: fixture.workspaceId };
 
     assert.equal(await statusCode(postFrames(token, [closeFrame(TUNNEL, 0)])), 204);
     assert.equal(await statusCode(postFrames(token, [closeFrame(TUNNEL, 0)])), 204);
@@ -808,9 +817,9 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
     await sendFrames(relay, "to_bridge", [closeFrame(TUNNEL, 5)]);
     await db
-      .update(bridgeFrame)
+      .update(bridgeFrames)
       .set({ createdAt: sql`now() - interval '1 hour'` })
-      .where(eq(bridgeFrame.bridgeId, made.id));
+      .where(eq(bridgeFrames.bridgeId, made.id));
     assert.equal(await pruneFrames(relay), 1);
 
     const poll = await servePoll(
@@ -818,10 +827,10 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
     );
 
     assert.equal(poll.status, 200);
-    const seen = await db.query.bridge.findFirst({ where: { id: made.id } });
+    const seen = await db.query.bridges.findFirst({ where: { id: made.id } });
     assert.ok(seen?.lastSeenAt && seen.onlineUntil && seen.onlineUntil > new Date());
     await poll.body?.cancel();
-    await db.update(bridge).set({ onlineUntil: null }).where(eq(bridge.id, made.id));
+    await db.update(bridges).set({ onlineUntil: null }).where(eq(bridges.id, made.id));
   });
 });
 

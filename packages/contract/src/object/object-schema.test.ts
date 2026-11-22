@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  allowedWritesOf,
   crmObjectSchema,
   deleteRecordsPrompt,
   recordCount,
@@ -26,10 +27,25 @@ describe("recordCount", () => {
   });
 });
 
+describe("allowedWritesOf", () => {
+  test("tells each record write by the key its access has", () => {
+    const refused = { allowed: false, message: "No", reason: "not_permitted" } as const;
+
+    assert.deepEqual(
+      allowedWritesOf({ create: { allowed: true }, delete: refused, update: refused }),
+      { create: true, delete: false, update: false },
+    );
+    assert.deepEqual(
+      allowedWritesOf({ create: refused, delete: { allowed: true }, update: { allowed: true } }),
+      { create: false, delete: true, update: true },
+    );
+  });
+});
+
 describe("an object's key", () => {
   test("is never empty: null is the only way to have none", () => {
-    assert.equal(crmObjectSchema.shape.primaryKey.safeParse([]).success, false);
-    assert.equal(crmObjectSchema.shape.primaryKey.safeParse(null).success, true);
+    assert.equal(crmObjectSchema.shape.keyColumns.safeParse([]).success, false);
+    assert.equal(crmObjectSchema.shape.keyColumns.safeParse(null).success, true);
     assert.equal(toKeyColumns([]), null);
     assert.deepEqual(toKeyColumns(["a", "b"]), ["a", "b"]);
   });

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { JsonObject } from "../crm/value-schema";
+import type { JsonObject } from "../value/value-schema";
 
 export const identifierSchema = z.string().trim().min(1).max(63);
 

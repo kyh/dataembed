@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { joinWaitlistInput } from "@repo/contract/waitlist/waitlist-schema";
 import { Button } from "@repo/ui/components/button";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useMutation } from "@tanstack/react-query";
 import { cn } from "cn";
+import { useState } from "react";
 
-import { waitlistEmailInput } from "@repo/contract/waitlist/waitlist-schema";
 import { orpc } from "@/orpc/client";
 
 interface WaitlistFormProps {
@@ -25,7 +25,7 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
     onSubmit: ({ value }) => {
       join.mutate(value, { onSuccess: () => setJoined(value.email.trim()) });
     },
-    validators: { onSubmit: waitlistEmailInput },
+    validators: { onSubmit: joinWaitlistInput },
   });
 
   if (joined !== null) {
@@ -47,7 +47,7 @@ export const WaitlistForm = ({ className, defaultEmail = "" }: WaitlistFormProps
         }
       }}
     >
-      <form.AppField name="email" validators={{ onBlur: waitlistEmailInput.shape.email }}>
+      <form.AppField name="email" validators={{ onBlur: joinWaitlistInput.shape.email }}>
         {(field) => (
           <field.TextField
             label="Email"

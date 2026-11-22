@@ -1,5 +1,5 @@
-import type { Attribute, SelectOptionColor } from "@repo/contract/crm/attribute-schema";
-import type { ViewColumn, ViewSharedConfig } from "@repo/contract/view/view-schema";
+import type { Field, SelectOptionColor } from "@repo/contract/field/field-schema";
+import type { ViewColumn, ViewCommonConfig } from "@repo/contract/view/view-schema";
 
 import type { BoardOptions } from "../manifest";
 
@@ -14,7 +14,7 @@ export interface BoardColumn {
 export const MAX_BOARD_COLUMNS = 50;
 export const MAX_CARD_FIELDS = 6;
 
-export const allColumnsOf = (groupBy: Attribute) =>
+export const allColumnsOf = (groupBy: Field) =>
   [
     ...(groupBy.config.options ?? []).map((option) => ({
       color: option.color,
@@ -30,7 +30,7 @@ interface BoardColumns {
 }
 
 /** The columns not hidden: past MAX_BOARD_COLUMNS options, the first ones and No value. */
-export const boardColumnsOf = (groupBy: Attribute, options: Pick<BoardOptions, "hiddenGroups">) => {
+export const boardColumnsOf = (groupBy: Field, options: Pick<BoardOptions, "hiddenGroups">) => {
   const hidden = new Set(options.hiddenGroups);
   const visible = allColumnsOf(groupBy).filter((column) => !hidden.has(column.value));
   const optionColumns = visible.filter((column) => column.value !== null);
@@ -70,32 +70,29 @@ export const withGroupHidden = (options: BoardOptions, value: string | null, hid
   return { ...options, hiddenGroups: hidden ? [...others, value] : others };
 };
 
-const isCardField = (attribute: Attribute, groupById: string, labelId: string | null) =>
-  !attribute.isHidden &&
-  !attribute.isPrimaryKey &&
-  attribute.id !== groupById &&
-  attribute.id !== labelId;
+const isCardField = (field: Field, groupById: string, labelId: string | null) =>
+  !field.hidden && !field.isPrimaryKey && field.id !== groupById && field.id !== labelId;
 
 export const cardFieldsOf = (
-  config: Pick<ViewSharedConfig, "columns">,
-  attributes: readonly Attribute[],
+  config: Pick<ViewCommonConfig, "columns">,
+  fields: readonly Field[],
   groupById: string,
   labelId: string | null,
 ) => {
-  const byId = new Map(attributes.map((attribute) => [attribute.id, attribute]));
-  const listed = new Set(config.columns.map((column) => column.attributeId));
+  const byId = new Map(fields.map((field) => [field.id, field]));
+  const listed = new Set(config.columns.map((column) => column.field));
 
   const ordered = [
     ...config.columns.flatMap((column) => {
-      const attribute = byId.get(column.attributeId);
+      const field = byId.get(column.field);
 
-      return attribute && !column.hidden ? [attribute] : [];
+      return field && !column.hidden ? [field] : [];
     }),
-    ...attributes.filter((attribute) => !listed.has(attribute.id)),
+    ...fields.filter((field) => !listed.has(field.id)),
   ];
 
   return ordered
-    .filter((attribute) => isCardField(attribute, groupById, labelId))
+    .filter((field) => isCardField(field, groupById, labelId))
     .slice(0, MAX_CARD_FIELDS);
 };
 
@@ -104,30 +101,30 @@ export const cardFieldsOf = (
  * a tick would change nothing.
  */
 export const cardFieldChoices = (
-  attributes: readonly Attribute[],
-  shown: readonly Attribute[],
+  fields: readonly Field[],
+  shown: readonly Field[],
   groupById: string,
   labelId: string | null,
 ) => {
   const full = shown.length >= MAX_CARD_FIELDS;
 
-  return attributes.flatMap((attribute) => {
-    if (!isCardField(attribute, groupById, labelId)) {
+  return fields.flatMap((field) => {
+    if (!isCardField(field, groupById, labelId)) {
       return [];
     }
 
-    const checked = shown.some((field) => field.id === attribute.id);
+    const checked = shown.some((shownField) => shownField.id === field.id);
 
-    return [{ attribute, checked, disabled: full && !checked }];
+    return [{ field, checked, disabled: full && !checked }];
   });
 };
 
-/** Writes the shared config, so a field hidden from the cards is hidden from the table too. */
+/** Writes the common config, so a field hidden from the cards is hidden from the table too. */
 export const withFieldHidden = (
   columns: readonly ViewColumn[],
-  attributeId: string,
+  fieldId: string,
   hidden: boolean,
 ) =>
-  columns.some((column) => column.attributeId === attributeId)
-    ? columns.map((column) => (column.attributeId === attributeId ? { ...column, hidden } : column))
-    : [...columns, { attributeId, hidden }];
+  columns.some((column) => column.field === fieldId)
+    ? columns.map((column) => (column.field === fieldId ? { ...column, hidden } : column))
+    : [...columns, { field: fieldId, hidden }];

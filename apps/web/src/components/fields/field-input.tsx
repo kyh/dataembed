@@ -1,12 +1,12 @@
 "use client";
 
-import { createElement } from "react";
-import { LockIcon } from "lucide-react";
-
 import type { FieldInputProps } from "@repo/plugin-sdk/app";
-import { appRegistry } from "@/plugins/registry";
+import { LockIcon } from "lucide-react";
+import { createElement } from "react";
 
-import { FieldValueView } from "./field-value";
+import { appRegistry } from "@/plugin-host/registry";
+
+import { HostFieldValue } from "./host-field-value";
 
 const Empty = () => <span className="text-muted-foreground/60">Empty</span>;
 
@@ -16,12 +16,12 @@ const Empty = () => <span className="text-muted-foreground/60">Empty</span>;
  * through a record picker); otherwise its value, read-only, with a lock beside plain text.
  */
 export const FieldInput = (props: FieldInputProps) => {
-  const { attribute, context, onCommit, recordId, value } = props;
-  const binding = appRegistry.fieldType(attribute.type)?.binding;
+  const { field, context, onCommit, recordId, value } = props;
+  const binding = appRegistry.fieldType(field.type)?.binding;
 
-  if (attribute.writable.update && binding?.Editor) {
+  if (field.writable.update && binding?.Editor) {
     return createElement(binding.Editor, {
-      attribute,
+      field,
       context,
       onCommit,
       recordId,
@@ -32,7 +32,7 @@ export const FieldInput = (props: FieldInputProps) => {
   if (binding?.Cell) {
     return (
       <div className="flex min-h-8 items-center px-2 text-sm">
-        <FieldValueView {...props} />
+        <HostFieldValue {...props} />
       </div>
     );
   }
@@ -40,7 +40,7 @@ export const FieldInput = (props: FieldInputProps) => {
   return (
     <div className="flex min-h-8 items-start gap-1.5 px-2 py-1.5 text-sm" title="Read-only">
       <span className="min-w-0 flex-1">
-        <FieldValueView {...props} empty={<Empty />} />
+        <HostFieldValue {...props} empty={<Empty />} />
       </span>
       <LockIcon
         className="mt-0.5 size-3 shrink-0 text-muted-foreground/60"

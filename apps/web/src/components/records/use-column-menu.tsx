@@ -1,8 +1,15 @@
 "use client";
 
-import { useCallback } from "react";
-import { ListIcon, PencilIcon, RotateCcwIcon } from "lucide-react";
-import type { Column } from "@tanstack/react-table";
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
+import type { Field } from "@repo/contract/field/field-schema";
+import type { FilterCondition } from "@repo/contract/filter/filter-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import { isGroupable } from "@repo/contract/record/aggregate-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
+import { columnPath } from "@repo/contract/view/view-layer";
+import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
+import type { FilterField } from "@repo/datagrid/lib/filter-utils";
+import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
 import {
   DropdownMenuItem,
   DropdownMenuSub,
@@ -10,32 +17,25 @@ import {
   DropdownMenuSubTrigger,
 } from "@repo/ui/components/dropdown-menu";
 import { Icon } from "@repo/ui/components/icon";
+import type { Column } from "@tanstack/react-table";
+import { ListIcon, PencilIcon, RotateCcwIcon } from "lucide-react";
+import { useCallback } from "react";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { FilterCondition } from "@repo/contract/crm/filter-schema";
-import type { RecordRow } from "@repo/contract/crm/value-schema";
-import { isGroupable } from "@repo/contract/record/aggregate-schema";
-import { columnPath } from "@repo/contract/view/view-layer";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
-import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
-import type { FilterField } from "@repo/datagrid/lib/filter-utils";
-import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
-import { attributeActionsFor } from "@/components/plugins/use-plugins";
+import { fieldActionsFor } from "@/plugin-host/use-plugins";
 
 import { ColumnValues } from "./column-values";
 import type { ViewCustomization } from "./use-view-customization";
 
 interface ColumnMenuOptions {
-  actions: PluginActionInfo[];
-  attributesById: ReadonlyMap<string, Attribute>;
+  actions: PluginActionSummary[];
+  fieldsById: ReadonlyMap<string, Field>;
   /** The viewer's own parts of the view: a column of theirs can be reset to everyone's. */
   customization: Pick<ViewCustomization, "mine" | "reset">;
   filterFields: readonly FilterField[];
   object: CrmObject;
-  onEditField: (attribute: Attribute) => void;
+  onEditField: (field: Field) => void;
   onFilterAdd: (condition: FilterCondition) => void;
-  onRunAction: (action: PluginActionInfo, attribute: Attribute) => void;
+  onRunAction: (action: PluginActionSummary, field: Field) => void;
   /** What the view shows: Values counts among those records. */
   query: ViewQuery;
 }
@@ -48,7 +48,7 @@ interface ColumnMenuOptions {
  */
 export const useColumnMenu = ({
   actions,
-  attributesById,
+  fieldsById,
   customization: { mine, reset },
   filterFields,
   object,
@@ -58,26 +58,26 @@ export const useColumnMenu = ({
   query,
 }: ColumnMenuOptions) =>
   useCallback(
-    (column: Column<DataGridFeatures, RecordRow>) => {
-      const attribute = attributesById.get(column.id);
+    (column: Column<DataGridFeatures, CrmRecord>) => {
+      const field = fieldsById.get(column.id);
 
-      if (!attribute) {
+      if (!field) {
         return null;
       }
 
-      const path = columnPath(attribute.id);
+      const path = columnPath(field.id);
 
-      const field = filterFields.find(
-        (candidate) => candidate.id === attribute.id && candidate.related === undefined,
+      const filterField = filterFields.find(
+        (candidate) => candidate.id === field.id && candidate.related === undefined,
       );
 
       return (
         <>
-          <DropdownMenuItem onClick={() => onEditField(attribute)}>
+          <DropdownMenuItem onClick={() => onEditField(field)}>
             <PencilIcon />
             Edit field
           </DropdownMenuItem>
-          {field && isGroupable(attribute) ? (
+          {filterField && isGroupable(field) ? (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <ListIcon />
@@ -85,8 +85,8 @@ export const useColumnMenu = ({
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="max-h-80 min-w-48 overflow-y-auto">
                 <ColumnValues
-                  attribute={attribute}
                   field={field}
+                  filterField={filterField}
                   object={object.id}
                   onFilterAdd={onFilterAdd}
                   query={query}
@@ -94,10 +94,10 @@ export const useColumnMenu = ({
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           ) : null}
-          {attributeActionsFor(actions, object, attribute).map((action) => (
+          {fieldActionsFor(actions, object, field).map((action) => (
             <DropdownMenuItem
               key={`${action.pluginId}:${action.id}`}
-              onClick={() => onRunAction(action, attribute)}
+              onClick={() => onRunAction(action, field)}
             >
               <Icon name={action.icon} />
               {action.title}
@@ -114,7 +114,7 @@ export const useColumnMenu = ({
     },
     [
       actions,
-      attributesById,
+      fieldsById,
       filterFields,
       mine,
       object,

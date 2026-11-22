@@ -1,10 +1,10 @@
 "use client";
 
-import { cn } from "cn";
+import type { ReadFallbackProps } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { cn } from "cn";
 
-import type { ReadFallbackProps } from "@repo/plugin-sdk/app";
 import { GivePasswordButton } from "@/components/app/give-password";
 
 /**

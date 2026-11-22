@@ -13,26 +13,24 @@ import {
   withFilterPath,
 } from "./filter-utils";
 
-const ATTRIBUTE_ID = "6f1e9a52-3c1d-4f0e-9b8a-2d7c5e4f3a21";
+const FIELD_ID = "6f1e9a52-3c1d-4f0e-9b8a-2d7c5e4f3a21";
 
 describe("filter conditions", () => {
   it("starts a condition with the variant's default operator", () => {
+    assert.deepEqual(getDefaultFilterCondition({ id: FIELD_ID, label: "Name", variant: "text" }), {
+      field: FIELD_ID,
+      operator: "iLike",
+      value: "",
+    });
     assert.deepEqual(
-      getDefaultFilterCondition({ id: ATTRIBUTE_ID, label: "Name", variant: "text" }),
-      {
-        attributeId: ATTRIBUTE_ID,
-        operator: "iLike",
-        value: "",
-      },
+      getDefaultFilterCondition({ id: FIELD_ID, label: "Tags", variant: "multiSelect" }),
+      { field: FIELD_ID, operator: "inArray", value: [] },
     );
-    assert.deepEqual(
-      getDefaultFilterCondition({ id: ATTRIBUTE_ID, label: "Tags", variant: "multiSelect" }),
-      { attributeId: ATTRIBUTE_ID, operator: "inArray", value: [] },
-    );
-    assert.deepEqual(
-      getDefaultFilterCondition({ id: ATTRIBUTE_ID, label: "Notes", variant: "none" }),
-      { attributeId: ATTRIBUTE_ID, operator: "isEmpty", value: "" },
-    );
+    assert.deepEqual(getDefaultFilterCondition({ id: FIELD_ID, label: "Notes", variant: "none" }), {
+      field: FIELD_ID,
+      operator: "isEmpty",
+      value: "",
+    });
   });
 
   it("reshapes values when the operator changes", () => {
@@ -46,19 +44,19 @@ describe("filter conditions", () => {
 
   it("names a related field as the reference and the target's field", () => {
     const industry = {
-      id: ATTRIBUTE_ID,
+      id: FIELD_ID,
       label: "Company › Industry",
       related: "industry-id",
       variant: "select",
     } as const;
 
     assert.deepEqual(getDefaultFilterCondition(industry), {
-      attributeId: ATTRIBUTE_ID,
+      field: FIELD_ID,
       operator: "inArray",
       related: "industry-id",
       value: [],
     });
-    assert.equal(getFilterFieldKey(industry), `${ATTRIBUTE_ID}>industry-id`);
+    assert.equal(getFilterFieldKey(industry), `${FIELD_ID}>industry-id`);
     assert.equal(
       getConditionFieldKey(getDefaultFilterCondition(industry)),
       getFilterFieldKey(industry),
@@ -67,13 +65,13 @@ describe("filter conditions", () => {
 });
 
 describe("a path into a json field", () => {
-  const meta = { id: ATTRIBUTE_ID, label: "Meta", takesPath: true, variant: "none" } as const;
+  const meta = { id: FIELD_ID, label: "Meta", takesPath: true, variant: "none" } as const;
   const whole = getDefaultFilterCondition(meta);
 
   it("reads keys from dotted text and takes text operators on them", () => {
     const city = withFilterPath(meta, { ...whole, operator: "isNotEmpty" }, "address.city");
     assert.deepEqual(city, {
-      attributeId: ATTRIBUTE_ID,
+      field: FIELD_ID,
       operator: "isNotEmpty",
       path: ["address", "city"],
       value: "",
@@ -93,13 +91,13 @@ describe("a path into a json field", () => {
       "",
     );
 
-    assert.deepEqual(typed, { attributeId: ATTRIBUTE_ID, operator: "isEmpty", value: "" });
+    assert.deepEqual(typed, { field: FIELD_ID, operator: "isEmpty", value: "" });
     assert.deepEqual(withFilterPath(meta, whole, ".").path, []);
   });
 });
 
 const field = (variant: FilterField["variant"], extra: Partial<FilterField> = {}) => ({
-  id: ATTRIBUTE_ID,
+  id: FIELD_ID,
   label: "Field",
   variant,
   ...extra,
@@ -108,18 +106,18 @@ const field = (variant: FilterField["variant"], extra: Partial<FilterField> = {}
 describe("filter by a cell's value", () => {
   it("keeps or leaves out records holding it", () => {
     assert.deepEqual(getValueFilterCondition(field("text"), "Acme", false), {
-      attributeId: ATTRIBUTE_ID,
+      field: FIELD_ID,
       operator: "eq",
       value: "Acme",
     });
     assert.deepEqual(getValueFilterCondition(field("number"), 12.5, true), {
-      attributeId: ATTRIBUTE_ID,
+      field: FIELD_ID,
       operator: "ne",
       value: "12.5",
     });
     assert.deepEqual(getValueFilterCondition(field("boolean"), false, false)?.value, "false");
     assert.deepEqual(getValueFilterCondition(field("multiSelect"), ["a", "b"], true), {
-      attributeId: ATTRIBUTE_ID,
+      field: FIELD_ID,
       operator: "notInArray",
       value: ["a", "b"],
     });
@@ -150,7 +148,7 @@ describe("filter by a cell's value", () => {
     assert.equal(getValueFilterCondition(field("text"), "x".repeat(1001), false), null);
     assert.deepEqual(
       getValueFilterCondition(field("none", { operators: ["eq", "ne", "isEmpty"] }), 7, true),
-      { attributeId: ATTRIBUTE_ID, operator: "ne", value: "7" },
+      { field: FIELD_ID, operator: "ne", value: "7" },
     );
   });
 });

@@ -1,7 +1,5 @@
-import { formatForDisplay } from "@tanstack/react-hotkeys";
-
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type { RecordSearchResult } from "@repo/contract/record/record-schema";
 import type { SettingsSectionLink } from "@repo/contract/workspace/workspace-paths";
 import {
@@ -12,11 +10,13 @@ import {
   sqlHref,
   workspacePath,
 } from "@repo/contract/workspace/workspace-paths";
+import { formatForDisplay } from "@tanstack/react-hotkeys";
+
 import { SHORTCUTS } from "@/lib/shortcuts";
 
 export type CommandRun =
   | { href: `/${string}`; kind: "navigate" }
-  | { action: PluginActionInfo; kind: "runAction" }
+  | { action: PluginActionSummary; kind: "runAction" }
   | { kind: "showShortcuts" };
 
 interface CommandMenuItem {
@@ -43,7 +43,7 @@ interface ObjectRecords {
 }
 
 export interface CommandSources {
-  actions: readonly PluginActionInfo[];
+  actions: readonly PluginActionSummary[];
   mayCopyTables: boolean;
   mayQuery: boolean;
   mayRunActions: boolean;

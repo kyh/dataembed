@@ -4,8 +4,8 @@ import type { Frame } from "@repo/contract/bridge/bridge-frames";
 import { MAX_BODY_BYTES } from "@repo/contract/bridge/bridge-frames";
 import type { CopyJob, CopyReport, RemoteLogin } from "@repo/contract/bridge/bridge-protocol";
 
-import type { Pairing } from "./config";
 import { BridgeRefusedError, poll, post, report, stop } from "./client";
+import type { Pairing } from "./config";
 import { startCopy } from "./copy-job";
 import type { PasswordVault } from "./passwords";
 import { fileVault } from "./passwords";

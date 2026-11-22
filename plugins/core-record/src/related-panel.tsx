@@ -1,10 +1,6 @@
 "use client";
 
 import { useIsHydrated } from "@base-ui/utils/hydration";
-import { useQuery } from "@tanstack/react-query";
-import { Icon } from "@repo/ui/components/icon";
-import { Skeleton } from "@repo/ui/components/skeleton";
-
 import type { RelatedRecords } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { countLabel } from "@repo/contract/text";
@@ -12,6 +8,9 @@ import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { Link, ReadFallback, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { Icon } from "@repo/ui/components/icon";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { useQuery } from "@tanstack/react-query";
 
 const DETAIL_COLUMNS = 3;
 
@@ -20,22 +19,22 @@ const detailCell = (index: number) => (index === 0 ? "@xs:table-cell" : "@lg:tab
 const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
   const host = useHost();
   const hydrated = useIsHydrated();
-  const { attributes, object } = group;
+  const { fields, object } = group;
 
-  const details = attributes
+  const details = fields
     .filter(
-      (attribute) =>
-        !attribute.isHidden &&
-        !attribute.isPrimaryKey &&
-        attribute.id !== object.labelAttributeId &&
-        attribute.id !== group.attribute.id &&
-        attribute.config.reference === undefined &&
-        host.fields.type(attribute.type)?.multiline !== true,
+      (field) =>
+        !field.hidden &&
+        !field.isPrimaryKey &&
+        field.id !== object.labelFieldId &&
+        field.id !== group.field.id &&
+        field.config.reference === undefined &&
+        host.fields.type(field.type)?.multiline !== true,
     )
     .slice(0, DETAIL_COLUMNS);
 
-  const titleOf = (values: RelatedRecords["rows"][number]["values"]) =>
-    recordTitle(object, attributes, values, host.fields.format);
+  const titleOf = (values: RelatedRecords["records"][number]["values"]) =>
+    recordTitle(object, fields, values, host.fields.format);
 
   return (
     <section className="flex flex-col gap-2">
@@ -43,9 +42,9 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
         <Icon name={object.icon} className="size-4 shrink-0 text-muted-foreground" />
         <h3 className="truncate font-semibold">{object.labelPlural}</h3>
         <span className="truncate text-xs text-muted-foreground">
-          via {group.attribute.label} · {countLabel(group.total)}
+          via {group.field.label} · {countLabel(group.total)}
         </span>
-        {group.total.kind !== "exact" || group.total.count > group.rows.length ? (
+        {group.total.kind !== "exact" || group.total.count > group.records.length ? (
           <Link
             href={objectHref(host.slug, object.slug)}
             className="ms-auto shrink-0 text-xs text-muted-foreground hover:text-foreground hover:underline"
@@ -59,30 +58,30 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
               <th className="px-3 py-1.5 font-medium">Name</th>
-              {details.map((attribute, index) => (
+              {details.map((field, index) => (
                 <th
-                  key={attribute.id}
+                  key={field.id}
                   className={`hidden px-3 py-1.5 font-medium ${detailCell(index)}`}
                 >
-                  {attribute.label}
+                  {field.label}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody className="divide-y">
-            {group.rows.map((row) => (
+            {group.records.map((row) => (
               <tr key={row.id} className="hover:bg-muted/30">
                 <td className="max-w-56 truncate px-3 py-1.5 font-medium">
                   <RecordLink object={object} recordId={row.id} className="hover:underline">
                     {titleOf(row.values)}
                   </RecordLink>
                 </td>
-                {details.map((attribute, index) => (
+                {details.map((field, index) => (
                   <td
-                    key={attribute.id}
+                    key={field.id}
                     className={`hidden max-w-48 truncate px-3 py-1.5 text-muted-foreground ${detailCell(index)}`}
                   >
-                    {host.fields.format(attribute, row.values[attribute.id], { viewer: hydrated })}
+                    {host.fields.format(field, row.values[field.id], { viewer: hydrated })}
                   </td>
                 ))}
               </tr>
@@ -94,7 +93,7 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
   );
 };
 
-export const RelatedPanel = ({ context }: PanelProps<"record.aside" | "record.tabs">) => {
+export const RelatedPanel = ({ context }: PanelProps<"record.sidebar" | "record.tabs">) => {
   const { object, recordId } = context;
   const { orpc, slug } = useHost();
 
@@ -123,7 +122,7 @@ export const RelatedPanel = ({ context }: PanelProps<"record.aside" | "record.ta
   return (
     <div className="@container flex flex-col gap-6">
       {groups.map((group) => (
-        <RelatedGroupTable key={group.attribute.id} group={group} />
+        <RelatedGroupTable key={group.field.id} group={group} />
       ))}
     </div>
   );

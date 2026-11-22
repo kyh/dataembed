@@ -6,9 +6,9 @@ import { after, before, describe, test } from "node:test";
 
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession, aiSpend } from "@repo/db/drizzle-schema";
+import { agentSessions, aiSpend } from "@repo/db/drizzle-schema";
 
-import { recordEveSessionCost } from "../agent/session-state";
+import { saveEveSessionCost } from "../agent/session-state";
 import { createAgentSession } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { violatesCheck } from "../testing/errors";
@@ -35,17 +35,17 @@ describe("AI usage", { skip: dbSuiteSkip }, () => {
   });
 
   test("counts each increase once, when it was spent, and keeps it after its session is gone", async () => {
-    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
-    await recordEveSessionCost(thread, 1, 30);
-    await recordEveSessionCost(thread, 1, 50);
-    await recordEveSessionCost(thread, 1, 40);
+    const thread = await createAgentSession(fixture.workspaceId, fixture.userId);
+    await saveEveSessionCost(thread, 1, 30);
+    await saveEveSessionCost(thread, 1, 50);
+    await saveEveSessionCost(thread, 1, 40);
     assert.deepEqual(await costOf(fixture.workspace, "thread"), {
       costCents: 50,
       feature: "thread",
       uses: 1,
     });
 
-    await db.delete(agentSession).where(eq(agentSession.id, thread));
+    await db.delete(agentSessions).where(eq(agentSessions.id, thread));
     const usage = await aiUsage(fixture.workspace);
     assert.equal(usage.totalCents, 50);
 
@@ -62,8 +62,8 @@ describe("AI usage", { skip: dbSuiteSkip }, () => {
 
     try {
       await db.insert(aiSpend).values([
-        { cents: 0.6, feature: "sql_complete", organizationId: own.organizationId },
-        { cents: 0.6, feature: "sql_fix", organizationId: own.organizationId },
+        { cents: 0.6, feature: "sql_complete", workspaceId: own.workspaceId },
+        { cents: 0.6, feature: "sql_fix", workspaceId: own.workspaceId },
       ]);
 
       const usage = await aiUsage(own.workspace);
@@ -76,10 +76,10 @@ describe("AI usage", { skip: dbSuiteSkip }, () => {
   });
 
   test("a one-shot call is a use of its own, in fractions of a cent, and only it goes without a session", async () => {
-    const { organizationId } = fixture;
+    const { workspaceId } = fixture;
     await db.insert(aiSpend).values([
-      { cents: 0.4, feature: "sql_complete", organizationId },
-      { cents: 0.35, feature: "sql_complete", organizationId },
+      { cents: 0.4, feature: "sql_complete", workspaceId },
+      { cents: 0.35, feature: "sql_complete", workspaceId },
     ]);
 
     assert.deepEqual(await costOf(fixture.workspace, "sql_complete"), {
@@ -89,14 +89,14 @@ describe("AI usage", { skip: dbSuiteSkip }, () => {
     });
 
     await assert.rejects(
-      db.insert(aiSpend).values({ cents: 1, feature: "thread", organizationId }),
+      db.insert(aiSpend).values({ cents: 1, feature: "thread", workspaceId }),
       violatesCheck("ai_spend_session_check"),
     );
 
     await assert.rejects(
       db
         .insert(aiSpend)
-        .values({ agentSessionId: randomUUID(), cents: 1, feature: "filter", organizationId }),
+        .values({ agentSessionId: randomUUID(), cents: 1, feature: "filter", workspaceId }),
       violatesCheck("ai_spend_session_check"),
     );
   });

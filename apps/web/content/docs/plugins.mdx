@@ -4,7 +4,7 @@ description: The plugins Dataembed ships, and building your own by asking — pa
 modified: 2026-11-22
 ---
 
-The [field types](./objects-and-fields.mdx#field-types) are built in; every other feature ships as a plugin: view types, the sections of each page, actions, agent instructions, the data-source connection form. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
+The [field types](./objects-and-fields.mdx#field-types) are built in; every other feature ships as a plugin: view types, the sections of each page, actions, agent instructions, data source types. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
 
 ## What ships
 
@@ -45,7 +45,7 @@ Ask the copilot, or [your own agent](./agents.mdx#bring-your-own-agent), for a s
 
 ### Panels and slots
 
-A workspace plugin is up to 10 **panels**, each a section in one slot: `home.main`, `shell.sidebar`, `record.aside` or `record.tabs`. A record page's panel can name the objects it shows on (`"when": { "objects": ["companies"] }`). `default.order` places it; without one it's only offered in **Add section**. Then it's [placed like any section](./customize.mdx#page-layouts).
+A workspace plugin is up to 10 **panels**, each a section in one slot: `home.main`, `shell.sidebar`, `record.sidebar` or `record.tabs`. A record page's panel can name the objects it shows on (`"when": { "objects": ["companies"] }`). `default.order` places it; without one it's only offered in **Add section**. Then it's [placed like any section](./customize.mdx#page-layouts).
 
 <Slots />
 
@@ -74,7 +74,7 @@ Everything runs as the viewer: a panel never shows what its viewer can't read.
       "id": "deals",
       "title": "Deals",
       "icon": "handshake",
-      "slot": "record.aside",
+      "slot": "record.sidebar",
       "when": { "objects": ["companies"] },
       "default": { "order": 20 },
       "body": {
@@ -88,7 +88,7 @@ Everything runs as the viewer: a panel never shows what its viewer can't read.
                 "filter": {
                   "conditions": [
                     {
-                      "attributeId": "company",
+                      "field": "company",
                       "operator": "eq",
                       "value": { "$context": "recordId" }
                     }
@@ -104,13 +104,13 @@ Everything runs as the viewer: a panel never shows what its viewer can't read.
                 "filter": {
                   "conditions": [
                     {
-                      "attributeId": "company",
+                      "field": "company",
                       "operator": "eq",
                       "value": { "$context": "recordId" }
                     }
                   ]
                 },
-                "measures": [{ "fn": "sum", "attributeId": "amount" }]
+                "measures": [{ "fn": "sum", "field": "amount" }]
               }
             }
           },

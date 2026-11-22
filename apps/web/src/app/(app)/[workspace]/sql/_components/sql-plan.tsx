@@ -1,9 +1,8 @@
 "use client";
 
-import { cn } from "cn";
-
 import type { PlanNode, SqlExplainResult } from "@repo/contract/sql/sql-schema";
 import { formatCount, pluralize } from "@repo/contract/text";
+import { cn } from "cn";
 
 const costText = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,

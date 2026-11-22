@@ -1,7 +1,7 @@
-import { toast } from "@repo/ui/components/sonner";
-
 import { refusalReasonOf } from "@repo/contract/error-data";
 import { failureOf } from "@repo/contract/failure";
+import { toast } from "@repo/ui/components/sonner";
+
 import { authRefusalOf } from "@/auth/auth-refusal";
 
 const messageOf = (error: Error) => {

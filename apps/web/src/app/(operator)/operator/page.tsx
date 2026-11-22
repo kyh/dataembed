@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
-import { notFound } from "next/navigation";
+import { OPERATOR_PATH } from "@repo/contract/waitlist/waitlist-schema";
 import { operatorStanding } from "@repo/service/auth/operators";
 import type { EmailMode } from "@repo/service/auth/send-email";
 import { EMAIL_MODE } from "@repo/service/auth/send-email";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { OPERATOR_PATH } from "@repo/contract/waitlist/waitlist-schema";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
 
 import { requireUser } from "@/auth/require-user";
 import { HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
@@ -36,7 +36,7 @@ const Unverified = ({ email, mode }: { email: string; mode: EmailMode["kind"] })
   );
 };
 
-const Gated = async () => {
+const OperatorContent = async () => {
   const { user } = await requireUser({ next: OPERATOR_PATH });
   const standing = operatorStanding(user);
 
@@ -68,7 +68,7 @@ const Gated = async () => {
 const Page = () => (
   <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-10">
     <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-      <Gated />
+      <OperatorContent />
     </Suspense>
   </div>
 );

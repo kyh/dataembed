@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { arrayMove } from "@repo/ui/components/sortable";
+import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 
 /** Items `ids` doesn't name go after, as they were. */
 export const inOrder = <Item extends { id: string }>(

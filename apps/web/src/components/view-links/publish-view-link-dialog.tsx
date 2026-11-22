@@ -1,7 +1,13 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
-import { CopyIcon } from "lucide-react";
+import {
+  DEFAULT_VIEW_LINK_ROWS,
+  MAX_VIEW_LINK_ROWS,
+  MIN_VIEW_LINK_PASSWORD,
+  MIN_VIEW_LINK_ROWS,
+  publishViewLinkInput,
+} from "@repo/contract/view-link/view-link-schema";
+import type { View } from "@repo/contract/view/view-schema";
 import { Button } from "@repo/ui/components/button";
 import {
   DialogClose,
@@ -15,17 +21,11 @@ import { FormDialog } from "@repo/ui/components/form/form-dialog";
 import { Input } from "@repo/ui/components/input";
 import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useMutation } from "@tanstack/react-query";
+import { CopyIcon } from "lucide-react";
 
-import type { View } from "@repo/contract/view/view-schema";
-import {
-  DEFAULT_VIEW_LINK_ROWS,
-  MAX_VIEW_LINK_ROWS,
-  MIN_VIEW_LINK_PASSWORD,
-  MIN_VIEW_LINK_ROWS,
-  publishViewLinkInput,
-} from "@repo/contract/view-link/view-link-schema";
-import { contractRule } from "@/components/forms/contract-rule";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { contractRule } from "@/components/forms/contract-rule";
 import { orpc } from "@/orpc/client";
 
 const EXPIRY_ITEMS = [

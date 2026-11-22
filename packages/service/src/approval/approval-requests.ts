@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import type { Access, Scope } from "@repo/contract/access";
+import { ORPCError } from "@orpc/server";
+import type { Access } from "@repo/contract/access";
 import { isIrreversible } from "@repo/contract/access";
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import {
@@ -10,28 +11,25 @@ import {
   ownInputOf,
   procedureAt,
 } from "@repo/contract/agent-catalog";
-import type {
-  AllowanceAgent,
-  ApprovalRequesterKind,
-  PendingApprovalData,
-} from "@repo/contract/approval/approval-schema";
+import type { AllowanceAgent } from "@repo/contract/allowance/allowance-schema";
+import type { PendingApprovalData } from "@repo/contract/approval/approval-schema";
 import { APPROVAL_TTL_MS, PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
-import { canonicalJson } from "@repo/contract/crm/value-text";
 import { procedureNameOf } from "@repo/contract/procedure-path";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
+import { canonicalJson } from "@repo/contract/value/value-text";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { pendingApproval } from "@repo/db/drizzle-schema";
-import { ORPCError } from "@orpc/server";
+import { approvals } from "@repo/db/drizzle-schema";
+import type { Sealed } from "@repo/db/sealed";
 
+import { allowanceFor } from "../allowance/allowances";
 import { sealSecret } from "../crypto/secret-box";
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
 import { isCredential } from "../orpc-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { AGENT_ACTOR_NAMES, credentialWorkspace } from "../workspace/workspace-context";
-import { allowanceFor } from "./approval-allowances";
-import { outcomeOf, targetsOf } from "./approval-describers";
+import { affectedRecordsOf, outcomeOf } from "./approval-describers";
 
 let toolsByAccess: ReadonlyMap<Access, AgentToolInfo> | null = null;
 
@@ -45,15 +43,16 @@ export const toolDeclaring = (access: Access) => {
   return toolsByAccess.get(access);
 };
 
+// WARNING: these labels are sealed into stored ciphertext, not table names: changing one leaves every sealed row unreadable.
 /** Where an approval's sealed input is bound, so it opens nowhere else. */
-export const approvalInputAad = (organizationId: string, id: string) =>
-  `${organizationId}:pending_approval:${id}:input`;
+export const approvalInputAad = (workspaceId: string, id: string) =>
+  `${workspaceId}:pending_approval:${id}:input`;
 
-export const approvalResultAad = (organizationId: string, id: string) =>
-  `${organizationId}:pending_approval:${id}:result`;
+export const approvalResultAad = (workspaceId: string, id: string) =>
+  `${workspaceId}:pending_approval:${id}:result`;
 
-export const approvalTargetsAad = (organizationId: string, id: string) =>
-  `${organizationId}:pending_approval:${id}:targets`;
+export const approvalAffectedRecordsAad = (workspaceId: string, id: string) =>
+  `${workspaceId}:pending_approval:${id}:targets`;
 
 /** Keys are sorted first, so equal inputs hash alike however they were built. */
 export const hashApprovalInput = (input: JsonObject) =>
@@ -64,11 +63,16 @@ const ownFields = (fields: JsonObject) =>
 
 interface Requester {
   agent: AllowanceAgent;
-  agentSessionId: string | null;
-  id: string;
-  kind: ApprovalRequesterKind;
-  label: string;
-  scope: Scope | null;
+  columns: Pick<
+    typeof approvals.$inferInsert,
+    | "agentSessionId"
+    | "apiKeyId"
+    | "connectedAppId"
+    | "requesterKind"
+    | "requesterLabel"
+    | "requesterScope"
+    | "userId"
+  >;
 }
 
 const requesterOf = async (principal: CredentialPrincipal) => {
@@ -77,19 +81,15 @@ const requesterOf = async (principal: CredentialPrincipal) => {
       const { id, name } = principal.key;
 
       return {
-        agent: { keyId: id, kind: "api_key" },
-        agentSessionId: null,
-        id,
-        kind: "api_key",
-        label: name,
-        scope: null,
+        agent: { apiKeyId: id, kind: "api_key" },
+        columns: { apiKeyId: id, requesterKind: "api_key", requesterLabel: name },
       } satisfies Requester;
     }
 
-    case "agent": {
+    case "agent_session": {
       const { agentSessionId, sessionKind, userId } = principal;
 
-      const person = await db.query.user.findFirst({
+      const person = await db.query.users.findFirst({
         columns: { name: true },
         where: { id: userId },
       });
@@ -98,25 +98,22 @@ const requesterOf = async (principal: CredentialPrincipal) => {
       const label = person ? `${name} via ${person.name}` : name;
 
       return {
-        agent: { agentSessionId, kind: "agent" },
-        agentSessionId,
-        id: userId,
-        kind: "agent",
-        label,
-        scope: null,
+        agent: { agentSessionId, kind: "agent_session" },
+        columns: { agentSessionId, requesterKind: "agent_session", requesterLabel: label, userId },
       } satisfies Requester;
     }
 
-    case "oauth": {
-      const { consentId, name } = principal.grant;
+    case "connected_app": {
+      const { connectedAppId, name } = principal.grant;
 
       return {
-        agent: { appId: consentId, kind: "oauth" },
-        agentSessionId: null,
-        id: consentId,
-        kind: "oauth",
-        label: name,
-        scope: credentialWorkspace(principal).scope,
+        agent: { connectedAppId, kind: "connected_app" },
+        columns: {
+          connectedAppId,
+          requesterKind: "connected_app",
+          requesterLabel: name,
+          requesterScope: credentialWorkspace(principal).scope,
+        },
       } satisfies Requester;
     }
 
@@ -142,18 +139,18 @@ interface Call {
 
 /** What a run came to, as its approval records it. */
 export type Ran =
-  | { outcome: string | null; sealed: string; state: "succeeded" }
+  | { outcome: string | null; sealed: Sealed; state: "succeeded" }
   | { error: string; state: "failed" };
 
 interface RunningApproval {
   id: string;
-  organizationId: string;
+  workspaceId: string;
   procedure: string;
 }
 
 /** Its answer can carry a secret (a minted key), so it's sealed for the one that asked. */
 export const ranOf = async (
-  { id, organizationId, procedure }: RunningApproval,
+  { id, workspaceId, procedure }: RunningApproval,
   settled: PromiseSettledResult<unknown>,
 ) => {
   if (settled.status === "rejected") {
@@ -168,7 +165,7 @@ export const ranOf = async (
 
   const sealed = await sealSecret(
     JSON.stringify(settled.value) ?? "null",
-    approvalResultAad(organizationId, id),
+    approvalResultAad(workspaceId, id),
   );
 
   const answer = jsonValueSchema.safeParse(settled.value);
@@ -177,19 +174,19 @@ export const ranOf = async (
   return { outcome, sealed, state: "succeeded" } satisfies Ran;
 };
 
-/** Best effort: the change has already run, so failing to record it must not report it failed. */
-export const recordRun = async ({ id, organizationId }: RunningApproval, ran: Ran) => {
+/** Best effort: the change has already run, so failing to save its outcome must not report it failed. */
+export const saveRun = async ({ id, workspaceId }: RunningApproval, ran: Ran) => {
   try {
     await db
-      .update(pendingApproval)
+      .update(approvals)
       .set(
         ran.state === "succeeded"
           ? { error: null, outcome: ran.outcome, result: ran.sealed }
           : { error: ran.error, outcome: null, result: null },
       )
-      .where(and(eq(pendingApproval.organizationId, organizationId), eq(pendingApproval.id, id)));
+      .where(and(eq(approvals.workspaceId, workspaceId), eq(approvals.id, id)));
   } catch (error) {
-    console.error(`[approvals] approval ${id} ran but went unrecorded`, error);
+    console.error(`[approvals] approval ${id} ran but its outcome went unsaved`, error);
   }
 };
 
@@ -212,7 +209,7 @@ const runAllowed = async <T extends { output: unknown }>(
   const [settled] = await Promise.allSettled([outputOf(running)]);
 
   try {
-    await recordRun(approval, await ranOf(approval, settled));
+    await saveRun(approval, await ranOf(approval, settled));
   } catch (error) {
     console.error("[approvals] an allowed change's answer couldn't be sealed", error);
   }
@@ -266,43 +263,40 @@ export const holdForApproval = async <T extends { output: unknown }>(
   }
 
   const requester = await requesterOf(principal);
-  const { organizationId } = workspace;
-  const allowance = await allowanceFor(organizationId, requester.agent, procedure);
+  const { workspaceId } = workspace;
+  const allowance = await allowanceFor(workspaceId, requester.agent, procedure);
   const id = randomUUID();
   const now = new Date();
   const summary = callTitle(tool, maskWriteOnly(tool, own));
-  const targets = await targetsOf(workspace, procedure, own);
+  const affected = await affectedRecordsOf(workspace, procedure, own);
 
   const asked = {
-    agentSessionId: requester.agentSessionId,
+    ...requester.columns,
+    affectedRecords:
+      affected === null
+        ? null
+        : await sealSecret(affected, approvalAffectedRecordsAad(workspaceId, id)),
     id,
-    input: await sealSecret(JSON.stringify(own), approvalInputAad(organizationId, id)),
+    input: await sealSecret(JSON.stringify(own), approvalInputAad(workspaceId, id)),
     inputHash,
-    organizationId,
     procedure,
-    requesterId: requester.id,
-    requesterKind: requester.kind,
-    requesterLabel: requester.label,
-    requesterScope: requester.scope,
     summary,
-    targets:
-      targets === null ? null : await sealSecret(targets, approvalTargetsAad(organizationId, id)),
+    workspaceId,
   };
 
   if (allowance) {
-    await db.insert(pendingApproval).values({
+    await db.insert(approvals).values({
       ...asked,
-      byAllowance: true,
       decidedAt: now,
-      decidedBy: allowance.createdBy,
+      decidedByUserId: allowance.createdByUserId,
       expiresAt: now,
-      status: "approved",
+      status: "allowed",
     });
 
-    return runAllowed({ id, organizationId, procedure }, run);
+    return runAllowed({ id, procedure, workspaceId }, run);
   }
 
   const expiresAt = new Date(now.getTime() + APPROVAL_TTL_MS);
-  await db.insert(pendingApproval).values({ ...asked, expiresAt });
+  await db.insert(approvals).values({ ...asked, expiresAt });
   throw pendingApprovalError({ expiresAt: expiresAt.toISOString(), id, summary });
 };

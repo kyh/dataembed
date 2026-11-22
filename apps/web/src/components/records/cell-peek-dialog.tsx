@@ -1,5 +1,14 @@
 "use client";
 
+import type { Field } from "@repo/contract/field/field-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
+import { referenceIdOf, referenceLabelOf } from "@repo/contract/record/record-schema";
+import { recordTitle } from "@repo/contract/record/record-title";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { isJsonObject } from "@repo/contract/value/value-schema";
+import { valueText } from "@repo/contract/value/value-text";
+import type { CellPosition } from "@repo/datagrid/lib/data-grid-types";
 import {
   Dialog,
   DialogContent,
@@ -8,23 +17,13 @@ import {
   DialogTitle,
 } from "@repo/ui/components/dialog";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
-import { isJsonObject } from "@repo/contract/crm/value-schema";
-import { valueText } from "@repo/contract/crm/value-text";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ReferenceLabels } from "@repo/contract/record/record-schema";
-import { referenceIdOf, referenceLabelOf } from "@repo/contract/record/record-schema";
-import { recordTitle } from "@repo/contract/record/record-title";
-import type { CellPosition } from "@repo/datagrid/lib/data-grid-types";
-
 /** A value whole: JSON laid out, an array one item to a line, anything else as its text. */
-export const peekText = (attribute: Pick<Attribute, "type">, value: JsonValue | undefined) => {
+export const peekText = (field: Pick<Field, "type">, value: JsonValue | undefined) => {
   if (value === undefined || value === null || value === "") {
     return "";
   }
 
-  if (attribute.type === "json" || Array.isArray(value) || isJsonObject(value)) {
+  if (field.type === "json" || Array.isArray(value) || isJsonObject(value)) {
     return JSON.stringify(value, null, 2);
   }
 
@@ -32,14 +31,14 @@ export const peekText = (attribute: Pick<Attribute, "type">, value: JsonValue | 
 };
 
 interface CellPeekDialogProps {
-  attribute: Pick<Attribute, "label" | "type">;
+  field: Pick<Field, "label" | "type">;
   onClose: () => void;
   title: string;
   value: JsonValue | undefined;
 }
 
-const CellPeekDialog = ({ attribute, onClose, title, value }: CellPeekDialogProps) => {
-  const text = peekText(attribute, value);
+const CellPeekDialog = ({ field, onClose, title, value }: CellPeekDialogProps) => {
+  const text = peekText(field, value);
 
   return (
     <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
@@ -53,7 +52,7 @@ const CellPeekDialog = ({ attribute, onClose, title, value }: CellPeekDialogProp
         }}
       >
         <DialogHeader>
-          <DialogTitle>{attribute.label}</DialogTitle>
+          <DialogTitle>{field.label}</DialogTitle>
           <DialogDescription>{title}</DialogDescription>
         </DialogHeader>
         {text === "" ? (
@@ -69,39 +68,39 @@ const CellPeekDialog = ({ attribute, onClose, title, value }: CellPeekDialogProp
 };
 
 interface CellPeekProps {
-  attributesById: ReadonlyMap<string, Attribute>;
+  fieldsById: ReadonlyMap<string, Field>;
   object: CrmObject;
   onClose: () => void;
   peek: CellPosition;
   referenceLabels: ReferenceLabels;
-  rows: readonly RecordRow[];
+  rows: readonly CrmRecord[];
 }
 
 /** Space on a focused cell: its value in full, read-only, a reference as its record's label. */
 export const CellPeek = ({
-  attributesById,
+  fieldsById,
   object,
   onClose,
   peek,
   referenceLabels,
   rows,
 }: CellPeekProps) => {
-  const attribute = attributesById.get(peek.columnId);
+  const field = fieldsById.get(peek.columnId);
   const row = rows.find((candidate) => candidate.id === peek.rowId);
 
-  if (!attribute || !row) {
+  if (!field || !row) {
     return null;
   }
 
-  const value = row.values[attribute.id];
-  const target = attribute.config.reference?.targetObjectId;
+  const value = row.values[field.id];
+  const target = field.config.reference?.targetObjectId;
   const id = target === undefined ? null : referenceIdOf(value);
 
   return (
     <CellPeekDialog
-      attribute={attribute}
+      field={field}
       onClose={onClose}
-      title={recordTitle(object, [...attributesById.values()], row.values, (_, shown) =>
+      title={recordTitle(object, [...fieldsById.values()], row.values, (_, shown) =>
         valueText(shown),
       )}
       value={

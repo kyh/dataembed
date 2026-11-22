@@ -1,10 +1,10 @@
+import { ORPCError } from "@orpc/server";
 import { and, eq, isNotNull, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession } from "@repo/db/drizzle-schema";
-import { ORPCError } from "@orpc/server";
+import type { DbExecutor } from "@repo/db/drizzle-client";
+import { agentSessions } from "@repo/db/drizzle-schema";
 import pMap from "p-map";
 
-import type { DbExecutor } from "../crm/db-executor";
 import type { AgentPlatform } from "./platform";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { callerOf } from "./runtime";
@@ -12,59 +12,53 @@ import { callerOf } from "./runtime";
 /** Nothing records an eve session on a tombstoned row, so the row as it was retired names it. */
 export type RetiredRow = Pick<
   AgentSessionRow,
-  "eveSessionId" | "eveSessionNumber" | "id" | "organizationId" | "principal"
+  "eveSessionId" | "eveSessionNumber" | "id" | "userId" | "workspaceId"
 >;
 
 export const retiredColumns = {
-  eveSessionId: agentSession.eveSessionId,
-  eveSessionNumber: agentSession.eveSessionNumber,
-  id: agentSession.id,
-  organizationId: agentSession.organizationId,
-  principal: agentSession.principal,
+  eveSessionId: agentSessions.eveSessionId,
+  eveSessionNumber: agentSessions.eveSessionNumber,
+  id: agentSessions.id,
+  userId: agentSessions.userId,
+  workspaceId: agentSessions.workspaceId,
 };
 
 /** An eve session already gone counts as ended, so a failed purge is retried whole. */
 export const purgeAgentSession = async (platform: AgentPlatform, row: RetiredRow) => {
   if (row.eveSessionId !== null) {
-    const caller = callerOf(row);
-
-    if (caller === null) {
-      console.error(`[agent] session ${row.id} has no caller to end its eve session as`);
-    } else {
-      await platform.end(caller, row.eveSessionId);
-    }
+    await platform.end(callerOf(row), row.eveSessionId);
   }
 
   await db
-    .delete(agentSession)
+    .delete(agentSessions)
     .where(
       and(
-        eq(agentSession.id, row.id),
-        isNotNull(agentSession.deletedAt),
-        isNull(agentSession.automationClaim),
+        eq(agentSessions.id, row.id),
+        isNotNull(agentSessions.deletedAt),
+        isNull(agentSessions.automationClaim),
       ),
     );
 };
 
 export type RetiredSessions =
   | { agentSessionId: string }
-  | { organizationId: string; userId?: string }
+  | { workspaceId: string; userId?: string }
   | { userId: string };
 
 const matching = (filter: RetiredSessions) =>
   and(
-    "agentSessionId" in filter ? eq(agentSession.id, filter.agentSessionId) : undefined,
-    "organizationId" in filter ? eq(agentSession.organizationId, filter.organizationId) : undefined,
+    "agentSessionId" in filter ? eq(agentSessions.id, filter.agentSessionId) : undefined,
+    "workspaceId" in filter ? eq(agentSessions.workspaceId, filter.workspaceId) : undefined,
     "userId" in filter && filter.userId !== undefined
-      ? eq(agentSession.userId, filter.userId)
+      ? eq(agentSessions.userId, filter.userId)
       : undefined,
-    isNull(agentSession.deletedAt),
+    isNull(agentSessions.deletedAt),
   );
 
 /** In `executor`, so the tokens are refused from the moment the membership's end commits. */
 export const tombstoneSessions = (executor: DbExecutor, filter: RetiredSessions) =>
   executor
-    .update(agentSession)
+    .update(agentSessions)
     .set({ deletedAt: new Date() })
     .where(matching(filter))
     .returning(retiredColumns);
@@ -83,7 +77,10 @@ export const purgeRetired = (runtime: AgentRuntime | null, rows: readonly Retire
   }
 };
 
-export const retireSessions = async (runtime: AgentRuntime | null, filter: RetiredSessions) => {
+export const retireAgentSessions = async (
+  runtime: AgentRuntime | null,
+  filter: RetiredSessions,
+) => {
   const rows = await tombstoneSessions(db, filter);
   purgeRetired(runtime, rows);
 
@@ -93,18 +90,15 @@ export const retireSessions = async (runtime: AgentRuntime | null, filter: Retir
 const WORKSPACE_PURGE_CONCURRENCY = 8;
 const WORKSPACE_PURGE_MS = 30_000;
 
-export const purgeWorkspaceSessions = async (
-  runtime: AgentRuntime | null,
-  organizationId: string,
-) => {
+export const purgeWorkspaceSessions = async (runtime: AgentRuntime | null, workspaceId: string) => {
   if (runtime === null) {
     return;
   }
 
   const rows = await db
     .select(retiredColumns)
-    .from(agentSession)
-    .where(and(eq(agentSession.organizationId, organizationId), isNotNull(agentSession.deletedAt)));
+    .from(agentSessions)
+    .where(and(eq(agentSessions.workspaceId, workspaceId), isNotNull(agentSessions.deletedAt)));
 
   const deadline = AbortSignal.timeout(WORKSPACE_PURGE_MS);
 
@@ -128,21 +122,19 @@ export const purgeWorkspaceSessions = async (
       throw error;
     }
 
-    console.warn(
-      `[agent] deleting the agent sessions of workspace ${organizationId} took too long`,
-    );
+    console.warn(`[agent] deleting the agent sessions of workspace ${workspaceId} took too long`);
   }
 };
 
 export const assertWorkspaceSessionsGone = async (
   executor: DbExecutor,
   runtime: AgentRuntime | null,
-  organizationId: string,
+  workspaceId: string,
 ) => {
   const left = await executor
-    .select({ eveSessionId: agentSession.eveSessionId })
-    .from(agentSession)
-    .where(eq(agentSession.organizationId, organizationId));
+    .select({ eveSessionId: agentSessions.eveSessionId })
+    .from(agentSessions)
+    .where(eq(agentSessions.workspaceId, workspaceId));
 
   if (left.length === 0) {
     return;
