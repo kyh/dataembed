@@ -31,6 +31,8 @@ import {
   savePlan,
   testPlan,
 } from "./connection-draft";
+import type { ConnectionFill } from "./connection-string";
+import { PasteConnection } from "./paste-connection";
 import { TestResultPanel, Warning } from "./test-result";
 
 const SSL_MODES: { description: string; label: string; value: PostgresSslMode }[] = [
@@ -104,6 +106,8 @@ const ChoiceGroup = <T extends string>({
   </FieldSet>
 );
 
+const TEXT_FIELDS = ["host", "port", "database", "username", "password"] as const;
+
 const ConnectionFields = withForm({
   defaultValues: EMPTY_CONNECTION,
   props: {
@@ -113,8 +117,23 @@ const ConnectionFields = withForm({
   render: ({ disabled, form, secretsSet }) => {
     const textProps = { autoComplete: "off", disabled, spellCheck: false };
 
+    const fill = (values: ConnectionFill) => {
+      for (const field of TEXT_FIELDS) {
+        const value = values[field];
+
+        if (value !== undefined) {
+          form.setFieldValue(field, value);
+        }
+      }
+
+      if (values.sslMode) {
+        form.setFieldValue("sslMode", values.sslMode);
+      }
+    };
+
     return (
       <FieldGroup className="gap-4">
+        <PasteConnection disabled={disabled} onFill={fill} />
         <form.AppField name="name">
           {(field) => <field.TextField label="Name" placeholder="Production CRM" {...textProps} />}
         </form.AppField>
