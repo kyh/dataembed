@@ -13,6 +13,7 @@ import { SHORTCUTS } from "@/lib/shortcuts";
 
 import type { EditorSelection } from "@repo/contract/sql/sql-statements";
 
+import { POSTGRES_WORDS } from "./ghost-offer";
 import type { CompleteAt } from "./ghost-text";
 import { ghostText } from "./ghost-text";
 
@@ -54,6 +55,20 @@ const namespaceOf = (tables: SourceTables["tables"]) =>
     ]),
   );
 
+const wordsOf = (completion: SourceTables | undefined) => {
+  const names = (completion?.tables ?? []).flatMap((table) => [
+    table.schema,
+    table.name,
+    ...table.columns,
+  ]);
+
+  const words = new Set([...POSTGRES_WORDS, ...names.map((name) => name.toUpperCase())]);
+
+  return (word: string) => words.has(word.toUpperCase());
+};
+
+const SUGGEST_KEY = SHORTCUTS.suggestQuery.defaultHotkey.replaceAll("+", "-");
+
 const BASIC_SETUP = { foldGutter: false, highlightActiveLine: false };
 
 const modKey = (event: KeyboardEvent) =>
@@ -73,8 +88,9 @@ const bound = ({ defaultHotkey }: { defaultHotkey: string }, action: () => void)
 /**
  * CodeMirror with Postgres's SQL, completing the source's tables and columns. In the browser only
  * (loaded with `next/dynamic`), so it opens on the stored draft. Tab leaves it, as it would a
- * textarea, unless ghost text shows, which it takes; ⌘↵ / Ctrl+↵ runs, ⇧⌘↵ / Shift+Ctrl+↵ runs
- * everything; ⌘K / Ctrl+K here edits with AI rather than opening the command menu.
+ * textarea, unless ghost text shows, which it takes; ⌥\ / Alt+\ asks for ghost text at once;
+ * ⌘↵ / Ctrl+↵ runs, ⇧⌘↵ / Shift+Ctrl+↵ runs everything; ⌘K / Ctrl+K here edits with AI rather
+ * than opening the command menu.
  */
 export const SqlEditor = ({
   completion,
@@ -89,7 +105,7 @@ export const SqlEditor = ({
 }: {
   /** Until it loads, keywords alone complete. */
   completion: SourceTables | undefined;
-  /** Asks for ghost text after a pause in typing; null asks nothing. */
+  /** Asks for ghost text after a pause in typing, or at once on its shortcut; null asks nothing. */
   ghost?: CompleteAt | null;
   onChange: (text: string) => void;
   onEditWithAi?: (() => void) | null;
@@ -191,7 +207,7 @@ export const SqlEditor = ({
             }),
           )
         : [],
-      ghostOn ? ghostText(complete) : [],
+      ghostOn ? ghostText(complete, { isWord: wordsOf(completion), trigger: SUGGEST_KEY }) : [],
     ],
     [aiEdits, completion, complete, editWithAi, fixWithAi, ghostOn, run, runAll],
   );
