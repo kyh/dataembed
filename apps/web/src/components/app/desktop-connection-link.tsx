@@ -20,6 +20,7 @@ export const pastedConnection = createAtom<string | null>(null);
  * In the app: a `postgres://` link opened on this Mac opens Settings → Data sources with the
  * connect dialog filled from it. The shell keeps the link until a page takes it, so this takes it
  * as the workspace opens (a link that launched the app) and whenever the shell says one arrived.
+ * A page that may not connect leaves the link with the shell, for a workspace that may.
  * Renders nothing; in a browser tab, does nothing.
  */
 export const DesktopConnectionLink = () => {
@@ -42,15 +43,17 @@ export const DesktopConnectionLink = () => {
         return;
       }
 
-      if (!mayConnect) {
-        toast.error("Only workspace owners and admins can connect a database.");
-
-        return;
-      }
-
       pastedConnection.set(connection);
       router.push(settingsHref(workspace, "data-sources"));
     };
+
+    if (!mayConnect) {
+      return bridge.onConnectionLink(() => {
+        toast.error(
+          "Only workspace owners and admins can connect a database: open the link from a workspace where you're one.",
+        );
+      });
+    }
 
     void take();
 

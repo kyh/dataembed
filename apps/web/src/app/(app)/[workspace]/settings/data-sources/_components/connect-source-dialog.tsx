@@ -85,6 +85,7 @@ export const ConnectSourceDialog = ({
           <ContributionBoundary id={form?.id ?? "connection-form"} title={title}>
             {Form ? (
               <Form
+                key={pasted ?? "typed"}
                 onClose={() => onOpenChange(false)}
                 onSaved={onSaved}
                 pasted={pasted ?? null}
