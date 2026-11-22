@@ -217,6 +217,12 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     const grandchildIssuance = await issuanceOf(grandchild.apiKey.id);
     assert.ok(grandchildIssuance?.revokedAt);
     assert.deepEqual(grandchildIssuance.updatedAt, grandchildIssuance.revokedAt);
+    const grandchildKey = await db.query.apiKeys.findFirst({ where: { id: grandchild.apiKey.id } });
+    assert.deepEqual(
+      grandchildKey?.updatedAt,
+      grandchildIssuance.revokedAt,
+      "better-auth's row says when it was disabled",
+    );
 
     const revoked = await revokeApiKey(fixture.workspace, parent.apiKey.id);
     assert.equal(revoked.status, "revoked");

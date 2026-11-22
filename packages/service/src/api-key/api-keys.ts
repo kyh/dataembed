@@ -178,7 +178,7 @@ export const listApiKeys = async (workspace: WorkspaceContext) => {
   return keys.map((key) => key.apiKey);
 };
 
-const lineageOf = (seed: SQL) => sql`
+const lineageOf = (seed: SQL) => sql`(
   WITH RECURSIVE lineage AS (
     SELECT ${apiKeyIssuances.apiKeyId} AS id, ${apiKeyIssuances.workspaceId} AS workspace_id
     FROM ${apiKeyIssuances}
@@ -187,28 +187,29 @@ const lineageOf = (seed: SQL) => sql`
     SELECT ${apiKeyIssuances.apiKeyId}, ${apiKeyIssuances.workspaceId} FROM ${apiKeyIssuances}
     JOIN lineage ON ${apiKeyIssuances.issuedByApiKeyId} = lineage.id
       AND ${apiKeyIssuances.workspaceId} = lineage.workspace_id
-  )`;
+  )
+  SELECT id FROM lineage
+)`;
 
 const revokeLineage = (executor: DbExecutor, seed: SQL) =>
   executor.transaction(async (tx) => {
-    await tx.execute(sql`
-      ${lineageOf(seed)}
-      SELECT ${apiKeyIssuances.apiKeyId} FROM ${apiKeyIssuances}
-      JOIN ${apiKeys} ON ${apiKeys.id} = ${apiKeyIssuances.apiKeyId}
-      WHERE ${apiKeyIssuances.apiKeyId} IN (SELECT id FROM lineage) FOR UPDATE
-    `);
-    await tx.execute(sql`
-      ${lineageOf(seed)}, revoked AS (
-        UPDATE ${apiKeyIssuances}
-        SET ${sql.identifier(apiKeyIssuances.revokedAt.name)} = now(),
-          ${sql.identifier(apiKeyIssuances.updatedAt.name)} = now()
-        WHERE ${apiKeyIssuances.apiKeyId} IN (SELECT id FROM lineage)
-          AND ${apiKeyIssuances.revokedAt} IS NULL
-        RETURNING ${apiKeyIssuances.apiKeyId} AS id
+    await tx
+      .select({ id: apiKeyIssuances.apiKeyId })
+      .from(apiKeyIssuances)
+      .innerJoin(apiKeys, eq(apiKeys.id, apiKeyIssuances.apiKeyId))
+      .where(inArray(apiKeyIssuances.apiKeyId, lineageOf(seed)))
+      .for("update");
+
+    const revoked = await tx
+      .update(apiKeyIssuances)
+      .set({ revokedAt: sql`now()` })
+      .where(
+        and(inArray(apiKeyIssuances.apiKeyId, lineageOf(seed)), isNull(apiKeyIssuances.revokedAt)),
       )
-      UPDATE ${apiKeys} SET ${sql.identifier(apiKeys.enabled.name)} = false
-      WHERE ${apiKeys.id} IN (SELECT id FROM revoked)
-    `);
+      .returning({ id: apiKeyIssuances.apiKeyId });
+
+    const revokedIds = revoked.map((row) => row.id);
+    await tx.update(apiKeys).set({ enabled: false }).where(inArray(apiKeys.id, revokedIds));
   });
 
 /** That covers keys issued through them: a key made with a key acts for the same person. */
