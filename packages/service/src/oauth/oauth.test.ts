@@ -18,7 +18,7 @@ import { call, getRouter, Procedure } from "@orpc/server";
 import { z } from "zod";
 
 import { agentToolsFor } from "../agent-tools/registry";
-import { createApiKey } from "../api-keys/api-keys";
+import { createApiKey } from "../api-key/api-keys";
 import { getAuth } from "../auth/auth";
 import { DISABLED_OAUTH_PATHS } from "../auth/oauth";
 import { handleMcpRequest } from "../mcp/server";

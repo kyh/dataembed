@@ -13,13 +13,13 @@ import { and, eq, inArray, isNull, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { layers, objects, views } from "@repo/db/drizzle-schema";
 import { members, workspaces } from "@repo/db/drizzle-schema-auth";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { NewActivity } from "../activity/activity-log";
 import { insertActivity } from "../activity/activity-log";
-import type { DbExecutor } from "../crm/db-executor";
-import { changedAgainSince } from "../crm/config-changes";
-import { badRequest, firstIssueText, notFound, warnUnreadableOnce } from "../crm/errors";
+import { changedAgainSince } from "./config-changes";
+import { badRequest, firstIssueText, notFound, warnUnreadableOnce } from "../errors";
 
 type LayerRow = typeof layers.$inferSelect;
 

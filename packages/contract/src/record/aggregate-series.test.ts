@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Attribute } from "../crm/attribute-schema";
-import { makeAttribute } from "../crm/crm.fixture";
-import type { JsonValue } from "../crm/value-schema";
+import type { Attribute } from "../field/field-schema";
+import { makeAttribute } from "../field/field.fixture";
+import type { JsonValue } from "../value/value-schema";
 import type { AggregateResult, AggregateSort } from "./aggregate-schema";
 import { aggregateSeries, aggregateTitle, bucketLabel, measureLabel } from "./aggregate-series";
 

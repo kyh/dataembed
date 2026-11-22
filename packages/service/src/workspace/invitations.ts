@@ -2,8 +2,8 @@ import type { InvitationStatus } from "@repo/contract/workspace/workspace-schema
 import { and, eq, gt, inArray, sql } from "@repo/db";
 import { invitations } from "@repo/db/drizzle-schema-auth";
 
-import type { DbTransaction } from "../crm/db-executor";
-import { conflict } from "../crm/errors";
+import type { DbTransaction } from "@repo/db/drizzle-client";
+import { conflict } from "../errors";
 
 type StoredInvitation = Pick<typeof invitations.$inferSelect, "expiresAt" | "status">;
 

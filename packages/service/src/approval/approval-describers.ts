@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { deleteRecordsInput } from "@repo/contract/record/record-schema";
 import { listSome, pluralize, truncate } from "@repo/contract/text";
 import { z } from "zod";

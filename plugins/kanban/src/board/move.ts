@@ -1,7 +1,7 @@
 import type { InfiniteData } from "@tanstack/react-query";
 
-import type { SortItem } from "@repo/contract/crm/filter-schema";
-import type { JsonValue, RecordRow, recordValuesInput } from "@repo/contract/crm/value-schema";
+import type { SortItem } from "@repo/contract/filter/filter-schema";
+import type { JsonValue, RecordRow, recordValuesInput } from "@repo/contract/value/value-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import { withTotal } from "@repo/contract/record/record-schema";
 import { z } from "zod";

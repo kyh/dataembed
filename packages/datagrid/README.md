@@ -27,9 +27,9 @@ Sonner toasts (copy / paste / clear notices) need a `<Toaster />` from
 ```tsx
 "use client";
 
-import type { FilterGroup } from "@repo/contract/crm/filter-schema";
-import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { FilterGroup } from "@repo/contract/filter/filter-schema";
+import { activeFilterGroup } from "@repo/contract/filter/filter-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
 import { DataGridFilterMenu } from "@repo/datagrid/components/data-grid/data-grid-filter-menu";

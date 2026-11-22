@@ -1,7 +1,7 @@
 "use client";
 
-import type { SortDirection, SortItem } from "@repo/contract/crm/filter-schema";
-import { MAX_SORTS } from "@repo/contract/crm/filter-schema";
+import type { SortDirection, SortItem } from "@repo/contract/filter/filter-schema";
+import { MAX_SORTS } from "@repo/contract/filter/filter-schema";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { ArrowDownUpIcon } from "lucide-react";
 import * as React from "react";

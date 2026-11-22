@@ -1,4 +1,4 @@
-import type { DdlColumnType } from "@repo/contract/crm/field-type-schema";
+import type { DdlColumnType } from "@repo/contract/schema/ddl-column-type";
 
 import { validationError } from "./errors";
 import { DDL_STATEMENT_TIMEOUT_MS } from "./limits";

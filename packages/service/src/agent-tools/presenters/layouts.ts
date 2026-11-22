@@ -1,8 +1,8 @@
 import {
   attributeRefOptionsOfJsonSchema,
   presentAttributeRefs,
-} from "@repo/contract/crm/attribute-ref";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+} from "@repo/contract/field/field-ref";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { Layout, ResolvedSection } from "@repo/contract/layout/layout-schema";
 import {
   layoutTargetInput,

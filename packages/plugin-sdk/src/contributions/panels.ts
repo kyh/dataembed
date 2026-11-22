@@ -1,8 +1,8 @@
 import type { ComponentType } from "react";
 import type { z } from "zod";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/value/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";

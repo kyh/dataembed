@@ -3,8 +3,8 @@ import type {
   ThreadStopReason,
   ThreadToolRunner,
 } from "@repo/contract/agent/thread-event-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 
 /** Where a call stands. All but running are final: no later event moves them. */
 type ToolCallStep =

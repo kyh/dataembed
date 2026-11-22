@@ -12,8 +12,8 @@ import {
 } from "@repo/ui/components/dropdown-menu";
 import { Input } from "@repo/ui/components/input";
 
-import type { SelectOption, SelectOptionColor } from "@repo/contract/crm/attribute-schema";
-import { newOptionColor, selectOptionColorSchema } from "@repo/contract/crm/attribute-schema";
+import type { SelectOption, SelectOptionColor } from "@repo/contract/field/field-schema";
+import { newOptionColor, selectOptionColorSchema } from "@repo/contract/field/field-schema";
 import { SelectOptionBadge } from "@repo/datagrid/components/data-grid/select-option-badge";
 
 const COLORS = selectOptionColorSchema.options;

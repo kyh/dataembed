@@ -4,7 +4,7 @@ import {
   hasRun,
   listApprovalsInput,
 } from "@repo/contract/approval/approval-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { call } from "@orpc/server";
 
 import { appRouter } from "../../root-router";

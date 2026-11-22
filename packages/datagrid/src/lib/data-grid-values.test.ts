@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 
 import type { CellOpts } from "./data-grid-types";
 import type { NumberCellValue } from "./data-grid-values";

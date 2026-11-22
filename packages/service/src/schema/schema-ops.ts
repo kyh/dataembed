@@ -1,27 +1,30 @@
-import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
-import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
+import type { AttributeConfig } from "@repo/contract/field/field-schema";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import { ACCESS_MODE_LABELS, canChangeSchema } from "@repo/contract/data-source/data-source-schema";
 import type {
   NewColumn,
   SchemaChangeInput,
   SchemaTarget,
-} from "@repo/contract/schema/schema-op-schema";
-import { NEW_TABLE_COLUMNS } from "@repo/contract/schema/schema-op-schema";
+} from "@repo/contract/schema/schema-change-schema";
+import { NEW_TABLE_COLUMNS } from "@repo/contract/schema/schema-change-schema";
 import { humanize, singularNoun } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, objects, views } from "@repo/db/drizzle-schema";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 
 import type { DdlColumn, DdlTable } from "../postgres/ddl";
 import { addColumnsStatements, createTableStatements, isKeySourceType } from "../postgres/ddl";
 import type { SqlQuery } from "../postgres/sql";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { logBestEffort } from "../activity/activity-log";
-import { columnsRefusalOf, tableGoneMessage } from "../crm/capabilities";
-import type { DbExecutor } from "../crm/db-executor";
-import type { AttributeRow, DataSourceRow, ObjectRow } from "../crm/dto";
-import { toAttribute, toCrmObject } from "../crm/dto";
+import { columnsRefusalOf, tableGoneMessage } from "../object/capabilities";
+import type { AttributeRow } from "../field/field-dto";
+import type { DataSourceRow } from "../data-source/data-source-dto";
+import type { ObjectRow } from "../object/object-dto";
+import { toAttribute } from "../field/field-dto";
+import { toCrmObject } from "../object/object-dto";
 import {
   badRequest,
   conflict,
@@ -29,12 +32,12 @@ import {
   postgresErrorOf,
   schemaRan,
   tableChanged,
-} from "../crm/errors";
-import type { RegisteredFieldType } from "../crm/field-types";
-import { parseAttributeConfig, registeredFieldType } from "../crm/field-types";
-import { loadAttributeRows, loadObjectSchema, requireDataSourceRef } from "../crm/metadata";
-import { attributeLabelColumns, objectNameColumns } from "../crm/metadata-store";
-import { fieldLabelTaken, objectNameTaken, storableLabel } from "../crm/names";
+} from "../errors";
+import type { RegisteredFieldType } from "../field/field-types";
+import { parseAttributeConfig, registeredFieldType } from "../field/field-types";
+import { loadAttributeRows, loadObjectSchema, requireDataSourceRef } from "../object/metadata";
+import { attributeLabelColumns, objectNameColumns } from "../object/metadata-store";
+import { fieldLabelTaken, objectNameTaken, storableLabel } from "../names";
 import { openSource } from "../data-source/sources";
 import { syncAfterResponse, syncRecorded } from "../data-source/table-sync";
 

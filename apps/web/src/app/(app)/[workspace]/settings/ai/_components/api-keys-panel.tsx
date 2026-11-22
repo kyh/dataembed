@@ -10,7 +10,7 @@ import { Button } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
 import { cn } from "cn";
 
-import type { ApiKey } from "@repo/contract/ai/ai-schema";
+import type { ApiKey } from "@repo/contract/api-key/api-key-schema";
 import type { Allowance } from "@repo/contract/approval/approval-schema";
 import { TimeAgo } from "@/components/app/time-ago";
 import { AllowanceList, useAllowancesOf } from "./allowance-list";

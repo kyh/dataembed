@@ -1,7 +1,7 @@
 import type { CredentialKind, Scope } from "@repo/contract/access";
 import { lowerScope, roleCeiling } from "@repo/contract/access";
 import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
-import type { Actor } from "@repo/contract/crm/value-schema";
+import type { Actor } from "@repo/contract/value/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 
 import type { CredentialPrincipal } from "../orpc-context";

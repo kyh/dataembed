@@ -6,7 +6,10 @@ import { after, before, describe, test } from "node:test";
 
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import { refusalReasonOf } from "@repo/contract/error-data";
-import type { newColumnSchema, schemaChangeInput } from "@repo/contract/schema/schema-op-schema";
+import type {
+  newColumnSchema,
+  schemaChangeInput,
+} from "@repo/contract/schema/schema-change-schema";
 import { ORPCError } from "@orpc/server";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";

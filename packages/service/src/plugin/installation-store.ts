@@ -1,9 +1,9 @@
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { pluginInstallations } from "@repo/db/drizzle-schema";
 
-import type { DbExecutor } from "../crm/db-executor";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 
 export interface InstallationState {
   /** Null: follows the tier (never written for core). */

@@ -1,5 +1,5 @@
-import { attributeRef } from "@repo/contract/crm/attribute-ref";
-import { SELECT_OPTIONS_MAX } from "@repo/contract/crm/attribute-schema";
+import { attributeRef } from "@repo/contract/field/field-ref";
+import { SELECT_OPTIONS_MAX } from "@repo/contract/field/field-schema";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 

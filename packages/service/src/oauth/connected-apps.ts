@@ -1,5 +1,5 @@
 import { highestScope } from "@repo/contract/access";
-import { isUuid } from "@repo/contract/crm/ref-schema";
+import { isUuid } from "@repo/contract/text";
 import type { SQL } from "@repo/db";
 import { and, desc, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -10,11 +10,11 @@ import {
   oauthRefreshTokens,
   users,
 } from "@repo/db/drizzle-schema-auth";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 
-import { revokeKeysIssuedThroughGrants } from "../api-keys/api-keys";
-import type { DbExecutor } from "../crm/db-executor";
-import { notFound } from "../crm/errors";
-import { pickByIdOrName } from "../crm/names";
+import { revokeKeysIssuedThroughGrants } from "../api-key/api-keys";
+import { notFound } from "../errors";
+import { pickByIdOrName } from "../names";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertAdmin, hasScope } from "../workspace/procedure-access";
 import { appIdentity } from "./oauth-auth";

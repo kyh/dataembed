@@ -6,7 +6,7 @@ import { NextRequest } from "next/server";
 import type { Scope } from "@repo/contract/access";
 import { excludedOperations } from "@repo/contract/agent-catalog";
 import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;
@@ -22,7 +22,7 @@ const errorSchema = z.object({ code: z.string(), message: z.string() });
 
 describe("REST endpoint with a workspace API key", { skip }, async () => {
   const route = await import("./route");
-  const { createApiKey, revokeApiKey } = await import("@repo/service/api-keys/api-keys");
+  const { createApiKey, revokeApiKey } = await import("@repo/service/api-key/api-keys");
   const fixtures = await import("@repo/service/testing/workspace.fixture");
   const { generateOpenAPISpec } = await import("@/orpc/openapi-spec");
 

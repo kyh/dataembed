@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { RecordRow } from "@repo/contract/value/value-schema";
 
 import type { ColumnPages } from "./move";
 import { cardsOf, compareRows, moveCardInPages, undoCardMove, withCard } from "./move";

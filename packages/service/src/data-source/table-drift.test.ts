@@ -20,7 +20,7 @@ import { hasCode, tableChanged } from "../testing/errors";
 import { sessionClientFor } from "../testing/router-client";
 import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace.fixture";
-import { deleteAttribute, updateAttribute } from "../object/attributes";
+import { deleteAttribute, updateAttribute } from "../field/fields";
 import { getObject, listObjects, listSourceTables } from "../object/objects";
 import { aggregateRecords } from "../record/record-aggregate";
 import { importRecords } from "../record/record-import";

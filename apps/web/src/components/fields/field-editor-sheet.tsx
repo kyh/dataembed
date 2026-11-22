@@ -29,18 +29,18 @@ import type {
   Attribute,
   AttributeConfigInput,
   AttributeType,
-} from "@repo/contract/crm/attribute-schema";
+} from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { updateAttributeInput } from "@repo/contract/object/object-schema";
 import {
   columnNameSchema,
   newColumnSchema,
   toSqlName,
-} from "@repo/contract/schema/schema-op-schema";
+} from "@repo/contract/schema/schema-change-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { useDeleteAttribute } from "@/components/fields/use-attribute-mutations";
+import { useDeleteAttribute } from "@/components/fields/use-field-mutations";
 import {
   SchemaPreviewPanel,
   useSchemaChange,

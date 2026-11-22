@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/client";
 
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { failureOf } from "@repo/contract/failure";
 import type {
   ImportConflictPolicy,

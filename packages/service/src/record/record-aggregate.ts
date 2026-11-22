@@ -1,4 +1,4 @@
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { RecordRow } from "@repo/contract/value/value-schema";
 import type {
   AggregateGrouping,
   AggregateMeasure,
@@ -9,8 +9,8 @@ import { isGroupable, isMeasurable } from "@repo/contract/record/aggregate-schem
 
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { liveColumnOf } from "../data-source/drift";
-import type { AttributeRow } from "../crm/dto";
-import { badRequest } from "../crm/errors";
+import type { AttributeRow } from "../field/field-dto";
+import { badRequest } from "../errors";
 import type { RecordScope } from "./records";
 import {
   definitionOf,

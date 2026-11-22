@@ -8,8 +8,8 @@ import {
   filterJoinSchema,
   MAX_FILTER_CONDITIONS,
   OPERATORS_BY_VARIANT,
-} from "@repo/contract/crm/filter-schema";
-import type { FilterCondition, FilterGroup, FilterJoin } from "@repo/contract/crm/filter-schema";
+} from "@repo/contract/filter/filter-schema";
+import type { FilterCondition, FilterGroup, FilterJoin } from "@repo/contract/filter/filter-schema";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { ListFilterIcon } from "lucide-react";
 import * as React from "react";
@@ -179,7 +179,7 @@ export interface DataGridFilterMenuProps {
  * each a field, an operator (per the field's filter variant) and a value; drag to reorder;
  * Ctrl/Cmd+Shift+F toggles it. Controlled — `onChange` gets every edit, incomplete conditions
  * included, and never drops one: picks at once, typing once it pauses, when the menu closes or
- * when it unmounts. Query `activeFilterGroup(value)` from `@repo/contract/crm/filter-schema`; a
+ * when it unmounts. Query `activeFilterGroup(value)` from `@repo/contract/filter/filter-schema`; a
  * row still missing its value says it isn't applied.
  */
 export const DataGridFilterMenu = ({ fields, onChange, value }: DataGridFilterMenuProps) => {

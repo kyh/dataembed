@@ -19,7 +19,7 @@ Every output is a zod schema (`.output(z.object({ view: viewSchema }))`), record
 (`src/index.test.ts`); never oRPC's unchecked `type()`. oRPC validates what a handler returns and
 strips undeclared keys, so an output is a runtime allow-list and a slip (null for an optional, a
 value outside an enum) is a 500 "Output validation failed". Handlers still return explicit
-projections (`packages/service/src/crm/dto.ts`) so secrets never leak. An output never reuses an
+projections (each domain's `*-dto.ts`, as `data-source/data-source-dto.ts`) so secrets never leak. An output never reuses an
 input's limits for a shape stored unchecked (a field's synced enum options). A new procedure
 starts from `workspaceBase` (or `sessionBase` / `publicBase`), declares its callers (agents with a
 scope, people only with a `reason`, or anyone), `irreversible` when it can't be undone, a write

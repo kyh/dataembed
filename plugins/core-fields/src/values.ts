@@ -1,15 +1,15 @@
 import { z } from "zod";
 
-import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
-import { DEFAULT_RATING_MAX, selectOptionList } from "@repo/contract/crm/select-options";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { isCalendarDate, jsonValueSchema } from "@repo/contract/crm/value-schema";
+import type { AttributeConfig, AttributeType } from "@repo/contract/field/field-schema";
+import { DEFAULT_RATING_MAX, selectOptionList } from "@repo/contract/field/select-options";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { isCalendarDate, jsonValueSchema } from "@repo/contract/value/value-schema";
 import {
   isEmailText,
   isIsoTimestamp,
   isNumericText,
   isUrlOrDomain,
-} from "@repo/contract/crm/value-text";
+} from "@repo/contract/value/value-text";
 
 import { currencyConfig, optionsConfig, ratingConfig, referenceConfig } from "./config";
 

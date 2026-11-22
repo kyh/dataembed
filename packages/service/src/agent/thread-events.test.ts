@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { agentCatalog, toolNameOf, WRITE_ONLY_MASK } from "@repo/contract/agent-catalog";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 import { threadEventSchema } from "@repo/contract/agent/thread-event-schema";
 import { ORPCError } from "@orpc/server";

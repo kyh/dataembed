@@ -1,6 +1,6 @@
-import type { AttributeRefOption, RefAttribute } from "@repo/contract/crm/attribute-ref";
-import { attributeRefOptions, sanitizeAttributeRefs } from "@repo/contract/crm/attribute-ref";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import type { AttributeRefOption, RefAttribute } from "@repo/contract/field/field-ref";
+import { attributeRefOptions, sanitizeAttributeRefs } from "@repo/contract/field/field-ref";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import type { z } from "zod";
 

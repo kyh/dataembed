@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
-import type { SelectOption } from "@repo/contract/crm/attribute-schema";
+import type { SelectOption } from "@repo/contract/field/field-schema";
 import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Locator, Page } from "playwright";
 import { z } from "zod";

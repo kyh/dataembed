@@ -4,11 +4,11 @@ import type { ActionTarget, ActionTargetKind } from "@repo/contract/plugin/plugi
 import { db } from "@repo/db/drizzle-client";
 import type { ResolvedTarget } from "@repo/plugin-sdk/server";
 
-import { assertCan } from "../crm/capabilities";
+import { assertCan } from "../object/capabilities";
 import { assertTablePresent } from "../data-source/drift";
-import { toObjectSchema } from "../crm/dto";
-import { badRequest } from "../crm/errors";
-import { loadObjectSchema, resolveAttribute } from "../crm/metadata";
+import { toObjectSchema } from "../object/object-dto";
+import { badRequest } from "../errors";
+import { loadObjectSchema, resolveAttribute } from "../object/metadata";
 import { canonicalRecordIds } from "../record/records";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { RegisteredAction } from "./registry";

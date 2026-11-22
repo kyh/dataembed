@@ -18,7 +18,7 @@ import { Spinner } from "@repo/ui/components/spinner";
 import { busyClose } from "@repo/ui/lib/busy-close";
 
 import { MAX_UNDO_ENTRIES } from "@repo/contract/activity/activity-schema";
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { recordCount } from "@repo/contract/object/object-schema";
 import type {

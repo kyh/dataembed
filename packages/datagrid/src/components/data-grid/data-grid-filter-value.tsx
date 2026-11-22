@@ -1,13 +1,13 @@
 "use client";
 
-import type { FilterCondition, RelativeDateUnit } from "@repo/contract/crm/filter-schema";
+import type { FilterCondition, RelativeDateUnit } from "@repo/contract/filter/filter-schema";
 import {
   formatRelativeDate,
   isListOperator,
   isValuelessOperator,
   parseRelativeDate,
   RELATIVE_DATE_UNITS,
-} from "@repo/contract/crm/filter-schema";
+} from "@repo/contract/filter/filter-schema";
 import { CalendarIcon } from "lucide-react";
 import * as React from "react";
 import type { DateRange } from "react-day-picker";

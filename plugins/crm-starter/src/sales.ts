@@ -1,4 +1,4 @@
-import type { SelectOptionColor } from "@repo/contract/crm/attribute-schema";
+import type { SelectOptionColor } from "@repo/contract/field/field-schema";
 import type { SampleServerBinding } from "@repo/plugin-sdk/contributions/samples";
 
 const option = (value: string, label: string, color: SelectOptionColor) => ({

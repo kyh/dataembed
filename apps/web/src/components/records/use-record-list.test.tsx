@@ -6,7 +6,7 @@ import type { TestContext } from "node:test";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { z } from "zod";
 
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import type { JsonValue, RecordRow } from "@repo/contract/value/value-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";

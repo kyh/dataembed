@@ -3,8 +3,8 @@
 import { createContext, use } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import type { RecordRow } from "@repo/contract/value/value-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type { ColumnMenuItemsRenderer } from "@repo/datagrid/components/data-grid/data-grid-column-header";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";

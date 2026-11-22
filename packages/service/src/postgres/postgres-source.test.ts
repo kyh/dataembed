@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import type { SortDirection } from "@repo/contract/crm/filter-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { SortDirection } from "@repo/contract/filter/filter-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import postgres from "postgres";
 
 import { customerDatabaseUrl, customerEndpoint } from "../testing/customer-database";

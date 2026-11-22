@@ -9,7 +9,7 @@ import { InfiniteQueryObserver, QueryClientProvider } from "@tanstack/react-quer
 import { z } from "zod";
 
 import type { ContractClient } from "@repo/contract";
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { RecordRow } from "@repo/contract/value/value-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";

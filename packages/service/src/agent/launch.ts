@@ -1,8 +1,8 @@
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
 
-import { preconditionFailed } from "../crm/errors";
+import { preconditionFailed } from "../errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { AgentPlatformError, agentPlatformClientError } from "./platform";
 import { retireSessions } from "./retire";

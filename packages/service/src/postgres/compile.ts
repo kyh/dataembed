@@ -1,5 +1,5 @@
-import { MAX_SORTS } from "@repo/contract/crm/filter-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { MAX_SORTS } from "@repo/contract/filter/filter-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 
 import { assertBetween, validationError } from "./errors";
 import { encodeRecordId } from "./record-id";

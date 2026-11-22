@@ -18,8 +18,8 @@ import { Switch } from "@repo/ui/components/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { cn } from "cn";
 
-import type { Attribute, SelectOptionColor } from "@repo/contract/crm/attribute-schema";
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { Attribute, SelectOptionColor } from "@repo/contract/field/field-schema";
+import type { RecordRow } from "@repo/contract/value/value-schema";
 import { mergeReferenceLabels } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { countLabel, pluralNoun, pluralize } from "@repo/contract/text";

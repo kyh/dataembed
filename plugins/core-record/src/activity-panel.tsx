@@ -29,8 +29,8 @@ import {
   commentInput,
   RECORD_ACTIVITY_KINDS,
 } from "@repo/contract/activity/activity-schema";
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { sameJson, valueText } from "@repo/contract/crm/value-text";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import { sameJson, valueText } from "@repo/contract/value/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { ActivityUndo, ReadFallback, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";

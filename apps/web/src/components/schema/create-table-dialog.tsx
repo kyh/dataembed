@@ -20,8 +20,12 @@ import { useAppForm } from "@repo/ui/lib/form";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { ACCESS_MODE_LABELS } from "@repo/contract/data-source/data-source-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { NewColumn } from "@repo/contract/schema/schema-op-schema";
-import { MAX_NEW_COLUMNS, sqlNameSchema, toSqlName } from "@repo/contract/schema/schema-op-schema";
+import type { NewColumn } from "@repo/contract/schema/schema-change-schema";
+import {
+  MAX_NEW_COLUMNS,
+  sqlNameSchema,
+  toSqlName,
+} from "@repo/contract/schema/schema-change-schema";
 import { formatCount, humanize, pluralize } from "@repo/contract/text";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";

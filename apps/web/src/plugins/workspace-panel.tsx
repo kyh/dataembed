@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { SpecContext } from "@repo/contract/plugin/ui-spec";
 import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";

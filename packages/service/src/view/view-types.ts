@@ -1,5 +1,5 @@
-import { attributeRefOptions } from "@repo/contract/crm/attribute-ref";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { attributeRefOptions } from "@repo/contract/field/field-ref";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { ViewTypeSpec } from "@repo/contract/view/view-schema";
 import type { ViewTypeContribution } from "@repo/plugin-sdk/contributions/view-types";
 

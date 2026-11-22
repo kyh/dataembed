@@ -1,5 +1,5 @@
 import { toolNameOf } from "@repo/contract/agent-catalog";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { Job, JobStatus } from "@repo/contract/job/job-schema";
 import {
   getJobInput,

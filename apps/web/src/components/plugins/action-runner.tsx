@@ -13,7 +13,7 @@ import {
 import { toast } from "@repo/ui/components/sonner";
 import { busyClose } from "@repo/ui/lib/busy-close";
 
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTarget, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";

@@ -1,11 +1,11 @@
-import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
-import type { FilterCondition, FilterOperator } from "@repo/contract/crm/filter-schema";
+import type { FilterVariant } from "@repo/contract/field/field-schema";
+import type { FilterCondition, FilterOperator } from "@repo/contract/filter/filter-schema";
 import {
   isListOperator,
   isValuelessOperator,
   OPERATORS_BY_VARIANT,
   parseRelativeDate,
-} from "@repo/contract/crm/filter-schema";
+} from "@repo/contract/filter/filter-schema";
 
 import type { CellSelectOption, SvgIcon } from "./data-grid-types";
 

@@ -2,8 +2,8 @@ import { agentToolNamed, callTitle } from "@repo/contract/agent-catalog";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import { hasRun } from "@repo/contract/approval/approval-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { isJsonObject, isText, jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
+import { isJsonObject, isText, jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { keyLabel, humanize } from "@repo/contract/text";
 import { z } from "zod";
 

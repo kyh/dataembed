@@ -1,7 +1,7 @@
-import type { FilterOperator } from "@repo/contract/crm/filter-schema";
-import { parseRelativeDate } from "@repo/contract/crm/filter-schema";
-import { isCalendarDate } from "@repo/contract/crm/value-schema";
-import { isIsoTimestamp, isNumericText } from "@repo/contract/crm/value-text";
+import type { FilterOperator } from "@repo/contract/filter/filter-schema";
+import { parseRelativeDate } from "@repo/contract/filter/filter-schema";
+import { isCalendarDate } from "@repo/contract/value/value-schema";
+import { isIsoTimestamp, isNumericText } from "@repo/contract/value/value-text";
 import { isKnownTimeZone } from "@repo/contract/record/record-schema";
 
 import { validationError } from "./errors";

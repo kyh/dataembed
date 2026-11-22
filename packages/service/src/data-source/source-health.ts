@@ -7,9 +7,9 @@ import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
-import type { DbExecutor } from "../crm/db-executor";
-import type { DataSourceRow } from "../crm/dto";
-import { toClientError } from "../crm/errors";
+import type { DbExecutor } from "@repo/db/drizzle-client";
+import type { DataSourceRow } from "./data-source-dto";
+import { toClientError } from "../errors";
 import { canOpenSecrets } from "./sources";
 
 /** How long a source's tables are taken as read when listed, and how long a sync's claim holds. */

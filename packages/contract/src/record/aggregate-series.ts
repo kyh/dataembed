@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-import { findRef } from "../crm/attribute-ref";
-import type { Attribute } from "../crm/attribute-schema";
-import type { JsonValue } from "../crm/value-schema";
-import { isText } from "../crm/value-schema";
+import { findRef } from "../field/field-ref";
+import type { Attribute } from "../field/field-schema";
+import type { JsonValue } from "../value/value-schema";
+import { isText } from "../value/value-schema";
 import type {
   AggregateGrouping,
   AggregateKey,

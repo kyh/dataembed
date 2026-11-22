@@ -5,8 +5,8 @@ import { after, before, describe, test } from "node:test";
 
 import { db } from "@repo/db/drizzle-client";
 
-import { authenticateApiKey } from "../api-keys/api-key-auth";
-import { createApiKey } from "../api-keys/api-keys";
+import { authenticateApiKey } from "../api-key/api-key-auth";
+import { createApiKey } from "../api-key/api-keys";
 import { getObject } from "../object/objects";
 import { heldAs } from "../testing/approvals";
 import { customerConnection } from "../testing/customer-database";

@@ -4,7 +4,7 @@ import type {
   ThreadStopReason,
   ThreadToolRunner,
 } from "@repo/contract/agent/thread-event-schema";
-import { isJsonObject, jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import { isJsonObject, jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { truncate } from "@repo/contract/text";
 import type {
   CallSettled,

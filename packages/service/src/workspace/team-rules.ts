@@ -9,8 +9,8 @@ import { MEMBER_ROLES } from "@repo/contract/workspace/workspace-schema";
 
 import type { ProcedureCaller } from "./procedure-access";
 import { accessRefusal, ADMINS_ONLY, procedureAccess } from "./procedure-access";
-import type { Refusal } from "../crm/errors";
-import { refusalError } from "../crm/errors";
+import type { Refusal } from "../errors";
+import { refusalError } from "../errors";
 
 export interface Seat {
   role: MemberRole;

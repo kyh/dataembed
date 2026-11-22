@@ -1,7 +1,7 @@
 import { excludedOperations } from "@repo/contract/agent-catalog";
 import type { ScopeInfo } from "@repo/contract/access";
 import { SCOPE_INFOS, scopeInfo } from "@repo/contract/access";
-import { RELATIVE_DATE_HELP } from "@repo/contract/crm/filter-schema";
+import { RELATIVE_DATE_HELP } from "@repo/contract/filter/filter-schema";
 import { MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
 import { roleInSentence } from "@repo/contract/workspace/workspace-schema";
 

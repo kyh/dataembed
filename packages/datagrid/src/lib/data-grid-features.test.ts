@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { constructTable, tableFeatures } from "@tanstack/react-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { storeReactivityBindings } from "@tanstack/table-core/store-reactivity-bindings";

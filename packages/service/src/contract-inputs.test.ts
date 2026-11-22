@@ -4,7 +4,7 @@ import "./testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { RecordRow } from "@repo/contract/value/value-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
 
 import { dbSuiteSkip } from "./testing/db-suite";

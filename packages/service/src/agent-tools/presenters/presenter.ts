@@ -1,5 +1,5 @@
 import type { WorkspaceInput } from "@repo/contract/base";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
 import type { ORPCContext } from "../../orpc-context";

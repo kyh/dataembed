@@ -11,8 +11,8 @@ import {
   SheetTitle,
 } from "@repo/ui/components/sheet";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { ResolvedSection } from "@repo/contract/layout/layout-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";

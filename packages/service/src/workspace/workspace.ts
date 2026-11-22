@@ -5,7 +5,7 @@ import { dataSources, objects } from "@repo/db/drizzle-schema";
 import { loadPluginAvailability } from "../plugin/availability";
 import { getPluginRegistry } from "../plugin/registry";
 import type { WorkspaceContext } from "./workspace-context";
-import { notFound } from "../crm/errors";
+import { notFound } from "../errors";
 import { workspaceDtoOf } from "./team";
 
 export const getWorkspaceSummary = async (workspace: WorkspaceContext) => {

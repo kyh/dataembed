@@ -12,7 +12,7 @@ import { apiKeyIssuances } from "@repo/db/drizzle-schema";
 import { invitations, members, rateLimits, users } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { createApiKey } from "../api-keys/api-keys";
+import { createApiKey } from "../api-key/api-keys";
 import { DISABLED_WORKSPACE_PATHS, getAuth } from "../auth/auth";
 import { personLimitKey, RATE_LIMITS } from "../rate-limit";
 import { answerOf, approvedRun, failureOf } from "../testing/approvals";

@@ -1,11 +1,11 @@
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { objects } from "@repo/db/drizzle-schema";
 
-import { toObjectSchema } from "../crm/dto";
-import { loadObjectSchema } from "../crm/metadata";
+import { toObjectSchema } from "../object/object-dto";
+import { loadObjectSchema } from "../object/metadata";
 
 export interface ObjectIndex {
   attributes: readonly Attribute[];

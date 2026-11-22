@@ -14,7 +14,7 @@ import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace.fixture";
-import { updateAttribute } from "../object/attributes";
+import { updateAttribute } from "../field/fields";
 import { syncDataSourceRef } from "./data-sources";
 import { getObject, updateObject } from "../object/objects";
 

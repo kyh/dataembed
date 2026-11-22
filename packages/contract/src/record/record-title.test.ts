@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Attribute } from "../crm/attribute-schema";
-import { makeAttribute, makeObject } from "../crm/crm.fixture";
-import type { JsonValue } from "../crm/value-schema";
+import type { Attribute } from "../field/field-schema";
+import { makeAttribute } from "../field/field.fixture";
+import { makeObject } from "../object/object.fixture";
+import type { JsonValue } from "../value/value-schema";
 import { recordTitle } from "./record-title";
 
 const NAME = makeAttribute({ label: "Name", slug: "name" });

@@ -1,6 +1,6 @@
 import { accessAt } from "@repo/contract";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
 import { storedIconSchema } from "@repo/contract/icon";
 import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
 import { promote, withMine } from "@repo/contract/layer/layers";
@@ -22,10 +22,10 @@ import {
 import { db } from "@repo/db/drizzle-client";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 
 import { insertActivity } from "../activity/activity-log";
-import { badRequest, conflict, notFound, warnUnreadableOnce } from "../crm/errors";
-import type { DbExecutor } from "../crm/db-executor";
+import { badRequest, conflict, notFound, warnUnreadableOnce } from "../errors";
 import type { LayerChangeEntry, PluginLayers } from "../layer/layers";
 import {
   deletePluginLayers,

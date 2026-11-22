@@ -5,11 +5,11 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { z } from "zod";
 
-import { findRef } from "@repo/contract/crm/attribute-ref";
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { isText, jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { findRef } from "@repo/contract/field/field-ref";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { isText, jsonValueSchema } from "@repo/contract/value/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { DataRef, UiNode, UiNodeOf } from "@repo/contract/plugin/ui-spec";
 import { valueAt } from "@repo/contract/plugin/ui-spec";

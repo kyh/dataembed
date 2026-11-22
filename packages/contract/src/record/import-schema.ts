@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
-import { recordValuesInput } from "../crm/value-schema";
+import { attributeRefSchema } from "../field/field-ref";
+import { objectRefSchema } from "../object/object-ref";
+import { recordValuesInput } from "../value/value-schema";
 
 export const MAX_IMPORT_ROWS = 500;
 

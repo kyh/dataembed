@@ -1,5 +1,5 @@
-import type { JsonValue } from "../crm/value-schema";
-import { isText } from "../crm/value-schema";
+import type { JsonValue } from "../value/value-schema";
+import { isText } from "../value/value-schema";
 import type { LayerEntries, LayerValues } from "../layer/layer-schema";
 import { keyedPath, keyOf } from "../layer/layers";
 import type { SlotId } from "../plugin/slots";

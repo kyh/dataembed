@@ -8,8 +8,8 @@ import {
 } from "@repo/contract/agent/agent-schema";
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 import { STORED_APPROVAL_STATUSES } from "@repo/contract/approval/approval-schema";
-import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
-import type { Actor, JsonObject } from "@repo/contract/crm/value-schema";
+import type { AttributeConfig } from "@repo/contract/field/field-schema";
+import type { Actor, JsonObject } from "@repo/contract/value/value-schema";
 import {
   ACCESS_MODES,
   CONNECTION_ERROR_KINDS,

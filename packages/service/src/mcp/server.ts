@@ -24,7 +24,7 @@ import { callAgentTool } from "../agent-tools/call";
 import type { AgentCallOutcome } from "../agent-tools/call-outcome";
 import type { AgentTool } from "../agent-tools/registry";
 import { agentToolsFor, findAgentTool, listedTool } from "../agent-tools/registry";
-import { authenticateApiKey, isApiKeyToken } from "../api-keys/api-key-auth";
+import { authenticateApiKey, isApiKeyToken } from "../api-key/api-key-auth";
 import { getAuth } from "../auth/auth";
 import {
   authenticateOAuthToken,

@@ -179,7 +179,7 @@ apps/web/src/plugins/    the plugin host, the in-app views, workspace plugins (u
 apps/web/scripts/        runtime-checks · mcp-e2e · agent-smoke
 apps/desktop/            the Mac app: a Tauri 2 shell in Rust (window, navigation, menu, updater)
 packages/contract/       the oRPC contract: schemas, access meta, the agent catalog, layers, layouts
-packages/service/        implements it: a folder per contract domain, its router beside its code; crm/ shared, postgres/ the customer database
+packages/service/        implements it: a folder per contract domain, its router beside its code; postgres/ the customer database
 packages/db/             Drizzle schema and client, local Supabase config
 packages/plugin-sdk/     the plugin API (manifest · server · app · contributions)
 packages/bundled-plugins/ the composition root for first-party plugins

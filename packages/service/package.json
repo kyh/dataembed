@@ -9,7 +9,7 @@
     "./agent-tools/*": "./src/agent-tools/*.ts",
     "./agent/*": "./src/agent/*.ts",
     "./ai/*": "./src/ai/*.ts",
-    "./api-keys/*": "./src/api-keys/*.ts",
+    "./api-key/*": "./src/api-key/*.ts",
     "./auth/*": "./src/auth/*.ts",
     "./cron": "./src/cron.ts",
     "./error-status": "./src/error-status.ts",

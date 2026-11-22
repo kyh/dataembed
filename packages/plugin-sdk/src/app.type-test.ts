@@ -1,7 +1,7 @@
 import { lazy } from "react";
 import { z } from "zod";
 
-import { attributeRef } from "@repo/contract/crm/attribute-ref";
+import { attributeRef } from "@repo/contract/field/field-ref";
 
 import type { AppBindings } from "./app";
 import { definePluginApp, useHost } from "./app";

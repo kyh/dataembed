@@ -1,6 +1,6 @@
 import type { WorkspaceInput } from "@repo/contract/base";
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject, RecordRow } from "@repo/contract/crm/value-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import type { JsonObject, RecordRow } from "@repo/contract/value/value-schema";
 import { attributeErrorData } from "@repo/contract/error-data";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
 import { importRecordsInput, importRefusedData } from "@repo/contract/record/import-schema";
@@ -16,7 +16,7 @@ import {
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { call, ORPCError } from "@orpc/server";
 
-import { resolveAttribute, resolveAttributes } from "../../crm/metadata";
+import { resolveAttribute, resolveAttributes } from "../../object/metadata";
 import type { ORPCContext } from "../../orpc-context";
 import { appRouter } from "../../root-router";
 import { compactRecord, LIST_TEXT_LIMIT, recordLabel, recordUrl, referenceValue } from "../compact";

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { AttributeConfig } from "@repo/contract/field/field-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { makeAttribute } from "@repo/plugin-sdk/testing";
 
 import type { EditAction, EditField, EditSession, InputKind } from "./edit-session";

@@ -13,8 +13,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 import { cn } from "cn";
 
 import type { AgentThread } from "@repo/contract/agent/agent-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import { readStateOf } from "@repo/plugin-sdk/read-state";

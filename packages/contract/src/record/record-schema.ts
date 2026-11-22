@@ -1,15 +1,17 @@
 import { z } from "zod";
 
-import { filterGroupSchema, sortListSchema } from "../crm/filter-schema";
-import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-schema";
-import { attributeSchema } from "../crm/attribute-schema";
-import type { JsonValue } from "../crm/value-schema";
+import { filterGroupSchema, sortListSchema } from "../filter/filter-schema";
+import { attributeRefSchema } from "../field/field-ref";
+import { objectRefSchema } from "../object/object-ref";
+import { recordIdSchema } from "./record-ref";
+import { attributeSchema } from "../field/field-schema";
+import type { JsonValue } from "../value/value-schema";
 import {
   isJsonObject,
   provenanceSchema,
   recordRowSchema,
   recordValuesInput,
-} from "../crm/value-schema";
+} from "../value/value-schema";
 import { crmObjectSchema } from "../object/object-schema";
 
 const attributeIds = z

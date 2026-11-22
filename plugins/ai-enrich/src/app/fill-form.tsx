@@ -3,8 +3,8 @@
 import { useId, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { AI_FILL_PROMPT_MAX_CHARS } from "@repo/contract/crm/attribute-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import { AI_FILL_PROMPT_MAX_CHARS } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTarget } from "@repo/contract/plugin/plugin-schema";
 import type { ActionFormProps } from "@repo/plugin-sdk/app";

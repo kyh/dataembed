@@ -1,12 +1,12 @@
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { isRequiredOnCreate } from "@repo/contract/crm/attribute-schema";
-import { selectOptionText } from "@repo/contract/crm/select-options";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import { isRequiredOnCreate } from "@repo/contract/field/field-schema";
+import { selectOptionText } from "@repo/contract/field/select-options";
 import type { View } from "@repo/contract/view/view-schema";
 import {
   OPERATORS_BY_VARIANT,
   REFERENCE_OPERATORS,
   RELATIVE_DATE_HELP,
-} from "@repo/contract/crm/filter-schema";
+} from "@repo/contract/filter/filter-schema";
 import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { writeRefusalOf } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
@@ -31,8 +31,8 @@ import { listPluginActionsByTarget } from "../plugin/runtime";
 import type { WorkspaceContext } from "./workspace-context";
 import { hasScope } from "./procedure-access";
 import { listDataSources } from "../data-source/data-sources";
-import { toAttribute } from "../crm/dto";
-import { loadAttributeRowsByObject } from "../crm/metadata";
+import { toAttribute } from "../field/field-dto";
+import { loadAttributeRowsByObject } from "../object/metadata";
 import { getObject, listObjects } from "../object/objects";
 import { describeViewType } from "../view/view-types";
 import { listViewsByObject } from "../view/views";

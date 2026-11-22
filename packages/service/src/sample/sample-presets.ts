@@ -1,14 +1,14 @@
-import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
-import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
+import type { AttributeConfig, AttributeType } from "@repo/contract/field/field-schema";
+import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
 import type { SampleFieldDisplay } from "@repo/plugin-sdk/contributions/samples";
 import { and, eq } from "@repo/db";
 import { attribute, objects } from "@repo/db/drizzle-schema";
+import type { DbExecutor, DbTransaction } from "@repo/db/drizzle-client";
 
 import type { RegisteredSample } from "../plugin/registry";
 import { getPluginRegistry } from "../plugin/registry";
-import type { DbExecutor, DbTransaction } from "../crm/db-executor";
-import type { DataSourceRow } from "../crm/dto";
-import { loadAttributeRowsByObject } from "../crm/metadata";
+import type { DataSourceRow } from "../data-source/data-source-dto";
+import { loadAttributeRowsByObject } from "../object/metadata";
 import { insertViewFromInput } from "../view/views";
 
 interface FieldDisplay {

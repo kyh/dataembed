@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import type { JsonValue } from "../crm/value-schema";
-import { jsonValueSchema } from "../crm/value-schema";
+import type { JsonValue } from "../value/value-schema";
+import { jsonValueSchema } from "../value/value-schema";
 import { workspacePluginIdSchema } from "../plugin/type-id";
 
 export const AUDIENCES = ["everyone", "me"] as const;

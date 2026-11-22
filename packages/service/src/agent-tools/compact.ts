@@ -1,7 +1,7 @@
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
-import { isJsonObject, isText } from "@repo/contract/crm/value-schema";
-import { valueText } from "@repo/contract/crm/value-text";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/value/value-schema";
+import { isJsonObject, isText } from "@repo/contract/value/value-schema";
+import { valueText } from "@repo/contract/value/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { referenceIdOf } from "@repo/contract/record/record-schema";

@@ -1,5 +1,5 @@
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { sameJson } from "@repo/contract/crm/value-text";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { sameJson } from "@repo/contract/value/value-text";
 import { truncate } from "@repo/contract/text";
 
 import {

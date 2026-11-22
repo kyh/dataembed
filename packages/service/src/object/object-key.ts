@@ -3,10 +3,10 @@ import { keylessMessage, toKeyColumns } from "@repo/contract/object/object-schem
 import { and, eq, isNull } from "@repo/db";
 import { objects } from "@repo/db/drizzle-schema";
 
-import type { DbExecutor } from "../crm/db-executor";
-import type { ObjectRow } from "../crm/dto";
-import { badRequest, conflict, notFound } from "../crm/errors";
-import { sameColumns } from "../crm/metadata";
+import type { DbExecutor } from "@repo/db/drizzle-client";
+import type { ObjectRow } from "./object-dto";
+import { badRequest, conflict, notFound } from "../errors";
+import { sameColumns } from "./metadata";
 
 export const keyText = (key: readonly string[]) => key.map((column) => `"${column}"`).join(" + ");
 

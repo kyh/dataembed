@@ -1,5 +1,5 @@
 import type { ConfigActivityBody, ObjectSnapshot } from "@repo/contract/activity/activity-schema";
-import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type {
   KeyColumns,
   ListedObject,
@@ -13,19 +13,21 @@ import { db } from "@repo/db/drizzle-client";
 import { attribute, dataSources, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 import { pluralize } from "@repo/contract/text";
+import type { DbExecutor, DbTransaction } from "@repo/db/drizzle-client";
 
 import { DataSourceError } from "../postgres/errors";
 import type { ObjectBinding } from "../postgres/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { insertActivity } from "../activity/activity-log";
-import type { ConfigChanges } from "../crm/config-changes";
-import { changedKeys, undoneKeys } from "../crm/config-changes";
-import type { DbExecutor, DbTransaction } from "../crm/db-executor";
-import type { AttributeRow, DataSourceRow, ObjectRow } from "../crm/dto";
-import { toCrmObject, toObjectSchema } from "../crm/dto";
-import { badRequest, conflict, notFound } from "../crm/errors";
-import { objectNameColumns } from "../crm/metadata-store";
-import { objectNameTaken, storableLabel, withNameIndex } from "../crm/names";
+import type { ConfigChanges } from "../layer/config-changes";
+import { changedKeys, undoneKeys } from "../layer/config-changes";
+import type { AttributeRow } from "../field/field-dto";
+import type { DataSourceRow } from "../data-source/data-source-dto";
+import type { ObjectRow } from "./object-dto";
+import { toCrmObject, toObjectSchema } from "./object-dto";
+import { badRequest, conflict, notFound } from "../errors";
+import { objectNameColumns } from "./metadata-store";
+import { objectNameTaken, storableLabel, withNameIndex } from "../names";
 import {
   bindingOf,
   loadAttributeRowsByObject,
@@ -33,9 +35,9 @@ import {
   noObjectNamed,
   requireDataSourceRef,
   resolveAttribute,
-} from "../crm/metadata";
+} from "./metadata";
 import { designateKey, keyText } from "./object-key";
-import { planReorder, positionCase } from "../crm/reorder";
+import { planReorder, positionCase } from "../reorder";
 import { openSource } from "../data-source/sources";
 import { syncSoon } from "../data-source/table-sync";
 import { listViewsByObject } from "../view/views";

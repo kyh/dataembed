@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { attributeTypeSchema } from "../crm/attribute-schema";
+import { attributeTypeSchema } from "../field/field-schema";
 import { slugSchema } from "../object/object-schema";
 
 /** UI availability only: authorization stays in access meta and PluginContext. */

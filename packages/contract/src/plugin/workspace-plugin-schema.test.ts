@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { JsonObject } from "../crm/value-schema";
-import { jsonValueSchema } from "../crm/value-schema";
+import type { JsonObject } from "../value/value-schema";
+import { jsonValueSchema } from "../value/value-schema";
 import { accessAt } from "../index";
 import type { Layers } from "../layer/layer-schema";
 import { UI_SPEC_FIXTURE } from "./ui-spec.fixture";

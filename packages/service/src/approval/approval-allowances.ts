@@ -4,8 +4,8 @@ import { db } from "@repo/db/drizzle-client";
 import { allowances } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 
-import type { DbExecutor } from "../crm/db-executor";
-import { notFound } from "../crm/errors";
+import type { DbExecutor } from "@repo/db/drizzle-client";
+import { notFound } from "../errors";
 import { assertAdmin } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 

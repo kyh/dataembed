@@ -10,7 +10,7 @@ import {
 import type { InfiniteData } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import type { JsonValue, RecordRow } from "@repo/contract/value/value-schema";
 import type { RecordNouns } from "@repo/contract/object/object-schema";
 import { recordsChanged } from "@repo/contract/object/object-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";

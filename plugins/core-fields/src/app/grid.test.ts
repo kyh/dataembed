@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
 import { makeAttribute } from "@repo/plugin-sdk/testing";
 
 import { CORE_FIELD_BINDINGS } from "./bindings";

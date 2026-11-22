@@ -1,5 +1,5 @@
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import { isVisibleAttribute } from "@repo/contract/field/field-schema";
 
 export const fieldsToShow = (attributes: readonly Attribute[], chosen: readonly string[]) => {
   const visible = attributes.filter(isVisibleAttribute);

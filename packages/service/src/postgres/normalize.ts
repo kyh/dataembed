@@ -1,11 +1,11 @@
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { isCalendarDate, isText, jsonValueSchema } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { isCalendarDate, isText, jsonValueSchema } from "@repo/contract/value/value-schema";
 import {
   isIsoTimestamp,
   isNumericText,
   MAX_EXACT_DIGITS,
   parseDecimal,
-} from "@repo/contract/crm/value-text";
+} from "@repo/contract/value/value-text";
 
 import type { ColumnKind } from "./source";
 import type { PgColumn } from "./binding";

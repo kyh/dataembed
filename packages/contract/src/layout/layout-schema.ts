@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { objectRefSchema } from "../crm/ref-schema";
-import { jsonObjectSchema } from "../crm/value-schema";
+import { objectRefSchema } from "../object/object-ref";
+import { jsonObjectSchema } from "../value/value-schema";
 import { iconNameSchema } from "../icon";
 import { audienceSchema, layerSourceSchema } from "../layer/layer-schema";
 import type { LayoutSurface, SlotId } from "../plugin/slots";

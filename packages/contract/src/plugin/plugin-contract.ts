@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
-import { jsonObjectSchema } from "../crm/value-schema";
+import { jsonObjectSchema } from "../value/value-schema";
 import {
   actionResultSchema,
   bundledPluginInfoSchema,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { JsonObject, JsonValue } from "../crm/value-schema";
+import type { JsonObject, JsonValue } from "../value/value-schema";
 import type { LayerEntries, Layers } from "./layer-schema";
 import {
   LAYER_TARGET_KINDS,

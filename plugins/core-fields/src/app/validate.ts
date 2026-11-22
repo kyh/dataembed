@@ -1,4 +1,4 @@
-import { attributeConfigPatchSchema } from "@repo/contract/crm/attribute-schema";
+import { attributeConfigPatchSchema } from "@repo/contract/field/field-schema";
 import type { FieldTypeAppBinding } from "@repo/plugin-sdk/contributions/field-type-app";
 
 import { DISTINCT_OPTIONS, distinctValues } from "../config";

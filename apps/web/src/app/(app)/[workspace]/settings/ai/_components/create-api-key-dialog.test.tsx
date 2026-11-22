@@ -14,7 +14,7 @@ import { describe, test } from "node:test";
 import { Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import type { CreatedApiKey } from "@repo/contract/ai/ai-schema";
+import type { CreatedApiKey } from "@repo/contract/api-key/api-key-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";

@@ -36,7 +36,7 @@ import {
 } from "@repo/ui/components/trace";
 
 import { agentToolNamed } from "@repo/contract/agent-catalog";
-import { jsonText } from "@repo/contract/crm/value-text";
+import { jsonText } from "@repo/contract/value/value-text";
 import { ReadFallback, useApprovalDecisions, useHost } from "@repo/plugin-sdk/app";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 

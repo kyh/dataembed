@@ -17,8 +17,8 @@ import { FieldGroup } from "@repo/ui/components/field";
 import { busyClose } from "@repo/ui/lib/busy-close";
 import { useAppForm } from "@repo/ui/lib/form";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { View } from "@repo/contract/view/view-schema";
 import { createViewInput } from "@repo/contract/view/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";

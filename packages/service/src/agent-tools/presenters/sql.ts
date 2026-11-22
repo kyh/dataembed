@@ -1,4 +1,4 @@
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { MAX_SQL_ROWS, sqlQueryInput } from "@repo/contract/sql/sql-schema";
 import { truncate } from "@repo/contract/text";
 import { call } from "@orpc/server";

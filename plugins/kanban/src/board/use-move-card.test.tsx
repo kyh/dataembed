@@ -10,7 +10,7 @@ import {
 } from "@tanstack/react-query";
 import type { MutationOptions } from "@tanstack/react-query";
 
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { RecordRow } from "@repo/contract/value/value-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";

@@ -3,8 +3,8 @@ import { useMutationState } from "@tanstack/react-query";
 import type { DataTag, InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
 import { z } from "zod";
 
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
-import { recordValuesInput } from "@repo/contract/crm/value-schema";
+import type { JsonValue, RecordRow } from "@repo/contract/value/value-schema";
+import { recordValuesInput } from "@repo/contract/value/value-schema";
 import type { RecordPage, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { orpc } from "@/orpc/client";
 

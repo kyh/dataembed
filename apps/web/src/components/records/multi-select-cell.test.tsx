@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Subscribe } from "@tanstack/react-table";
 import type { ColumnDef } from "@tanstack/react-table";
 
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { MultiSelectCell } from "@repo/datagrid/components/data-grid/cells/multi-select-cell";
 import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";

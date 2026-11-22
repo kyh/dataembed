@@ -1,5 +1,5 @@
-import type { AttributeType, FilterVariant } from "@repo/contract/crm/attribute-schema";
-import type { DdlColumnType } from "@repo/contract/crm/field-type-schema";
+import type { AttributeType, FilterVariant } from "@repo/contract/field/field-schema";
+import type { DdlColumnType } from "@repo/contract/schema/ddl-column-type";
 import type { IconName } from "@repo/contract/icon";
 
 export interface FieldTypeDeclaration {

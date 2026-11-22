@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { iconComponent } from "@repo/ui/components/icon";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
 import type { SortField } from "@repo/datagrid/components/data-grid/data-grid-sort-menu";
 import type { CellUpdate } from "@repo/datagrid/lib/data-grid-types";
 import type { FilterField } from "@repo/datagrid/lib/filter-utils";

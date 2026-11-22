@@ -4,7 +4,7 @@ import { ItemSelect } from "@repo/ui/components/item-select";
 
 import type { chartOptions, ChartOptions } from "@repo/bundled-plugins/core/core-views";
 import { CHART_GROUP_TYPES, CHART_MEASURE_TYPES } from "@repo/bundled-plugins/core/core-views";
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
 import type { AggregateMeasure, TimeBucket } from "@repo/contract/record/aggregate-schema";
 import {
   AGGREGATE_FUNCTION_LABELS,

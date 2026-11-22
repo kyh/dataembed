@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type { SortDirection } from "@repo/contract/crm/filter-schema";
+import type { SortDirection } from "@repo/contract/filter/filter-schema";
 import { z } from "zod";
 
 import { validationError } from "./errors";

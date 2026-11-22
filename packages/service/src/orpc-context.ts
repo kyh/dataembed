@@ -4,8 +4,8 @@ import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 
-import type { ApiKeyPrincipal } from "./api-keys/api-key-auth";
-import { authenticateApiKey, bearerToken, isApiKeyToken } from "./api-keys/api-key-auth";
+import type { ApiKeyPrincipal } from "./api-key/api-key-auth";
+import { authenticateApiKey, bearerToken, isApiKeyToken } from "./api-key/api-key-auth";
 import type { Session } from "./auth/auth";
 import { getAuth } from "./auth/auth";
 import type { OAuthPrincipal } from "./oauth/oauth-auth";

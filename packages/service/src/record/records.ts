@@ -2,11 +2,11 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { ORPCError } from "@orpc/server";
 import type { RecordChange } from "@repo/contract/activity/activity-schema";
-import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
-import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
-import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
-import type { JsonValue, Provenance, RecordRow } from "@repo/contract/crm/value-schema";
-import { sameJson, valueText } from "@repo/contract/crm/value-text";
+import type { FilterVariant } from "@repo/contract/field/field-schema";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
+import type { FilterGroup, SortItem } from "@repo/contract/filter/filter-schema";
+import type { JsonValue, Provenance, RecordRow } from "@repo/contract/value/value-schema";
+import { sameJson, valueText } from "@repo/contract/value/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
 import {
@@ -39,16 +39,18 @@ import type {
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { NewRecordActivity } from "../activity/activity-log";
 import { insertActivityRow, recordActivity } from "../activity/activity-log";
-import type { WriteMode } from "../crm/capabilities";
-import { assertCan, isSortable, valueWriteRefusal } from "../crm/capabilities";
+import type { WriteMode } from "../object/capabilities";
+import { assertCan, isSortable, valueWriteRefusal } from "../object/capabilities";
 import { assertTablePresent, liveColumnOf, resyncAfterRefusal } from "../data-source/drift";
-import type { AttributeRow, ObjectRow } from "../crm/dto";
-import { toAttribute, toCrmObject } from "../crm/dto";
-import type { ColumnAttribute } from "../crm/errors";
-import { badRequest, badValue, databaseUnavailable, notFound, toClientError } from "../crm/errors";
-import { parseFieldValue, registeredFieldType } from "../crm/field-types";
+import type { AttributeRow } from "../field/field-dto";
+import type { ObjectRow } from "../object/object-dto";
+import { toAttribute } from "../field/field-dto";
+import { toCrmObject } from "../object/object-dto";
+import type { ColumnAttribute } from "../errors";
+import { badRequest, badValue, databaseUnavailable, notFound, toClientError } from "../errors";
+import { parseFieldValue, registeredFieldType } from "../field/field-types";
 import { assertConditionAllowed } from "./filter-operators";
-import type { ObjectSchemaRows } from "../crm/metadata";
+import type { ObjectSchemaRows } from "../object/metadata";
 import {
   bindingOf,
   loadObjectSchema,
@@ -57,14 +59,14 @@ import {
   resolveAttributes,
   resolveKeyedAttributes,
   sameColumns,
-} from "../crm/metadata";
+} from "../object/metadata";
 import { requireKey } from "../object/object-key";
 import { listObjects } from "../object/objects";
 import { openSource } from "../data-source/sources";
-import { toStorableJson, toStorableProvenance } from "../crm/storable-text";
+import { toStorableJson, toStorableProvenance } from "./storable-text";
 import { viewConfigFor } from "../view/views";
-import type { WriteLogEntry } from "../crm/write-failures";
-import { logWriteFailure, objectLogName } from "../crm/write-failures";
+import type { WriteLogEntry } from "./write-failures";
+import { logWriteFailure, objectLogName } from "./write-failures";
 
 const RECORD_COUNT_CAP = 10_000;
 const COUNT_TIMEOUT_MS = 5000;

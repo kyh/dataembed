@@ -1,9 +1,9 @@
 import type { ConfigActivityBody, ViewSnapshot } from "@repo/contract/activity/activity-schema";
-import { eligibleAttributes, resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
-import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
-import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import { eligibleAttributes, resolveAttributeRefs } from "@repo/contract/field/field-ref";
+import { isVisibleAttribute } from "@repo/contract/field/field-schema";
+import { activeFilterGroup } from "@repo/contract/filter/filter-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import {
   columnPath,
   columnValueOf,
@@ -49,6 +49,7 @@ import { and, asc, eq, inArray, max } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { objects, views } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 
 import type { PluginAvailability } from "../plugin/availability";
 import { loadPluginAvailability } from "../plugin/availability";
@@ -56,14 +57,15 @@ import { getPluginRegistry } from "../plugin/registry";
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { NewActivity } from "../activity/activity-log";
 import { insertActivity } from "../activity/activity-log";
-import { attributeRefRefusal, fieldKind } from "../crm/attribute-refs";
-import { isSortable } from "../crm/capabilities";
-import { undoneKeys } from "../crm/config-changes";
-import { mergeConfigPatch } from "../crm/config-patch";
-import { registeredFieldType } from "../crm/field-types";
-import type { DbExecutor } from "../crm/db-executor";
-import type { AttributeRow, ObjectRow, ViewRow } from "../crm/dto";
-import { toView } from "../crm/dto";
+import { attributeRefRefusal, fieldKind } from "../field/field-refs";
+import { isSortable } from "../object/capabilities";
+import { undoneKeys } from "../layer/config-changes";
+import { mergeConfigPatch } from "../layer/config-patch";
+import { registeredFieldType } from "../field/field-types";
+import type { AttributeRow } from "../field/field-dto";
+import type { ObjectRow } from "../object/object-dto";
+import type { ViewRow } from "./view-dto";
+import { toView } from "./view-dto";
 import {
   badRequest,
   conflict,
@@ -71,7 +73,7 @@ import {
   notFound,
   parseOrBadRequest,
   preconditionFailed,
-} from "../crm/errors";
+} from "../errors";
 import {
   insertEveryoneLayer,
   lockWorkspaceRow,
@@ -88,9 +90,9 @@ import {
   requireObjectRow,
   resolveAttribute,
   slugList,
-} from "../crm/metadata";
-import { pickByIdOrName } from "../crm/names";
-import { planReorder, positionCase } from "../crm/reorder";
+} from "../object/metadata";
+import { pickByIdOrName } from "../names";
+import { planReorder, positionCase } from "../reorder";
 import type { RegisteredViewType } from "./view-types";
 
 type Viewer = Pick<ActingContext, "workspaceId" | "userId">;

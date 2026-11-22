@@ -1,4 +1,4 @@
-import type { AttributeType } from "@repo/contract/crm/attribute-schema";
+import type { AttributeType } from "@repo/contract/field/field-schema";
 import type { IntrospectedTable } from "@repo/contract/data-source/data-source-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { z } from "zod";

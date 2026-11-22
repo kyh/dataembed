@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-import { attributeConfigPatchSchema, attributeSchema } from "../crm/attribute-schema";
-import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
+import { attributeConfigPatchSchema, attributeSchema } from "../field/field-schema";
+import { attributeRefSchema } from "../field/field-ref";
+import { objectRefSchema } from "./object-ref";
 import { objectIconSchema } from "../icon";
 import { viewSchema } from "../view/view-schema";
 import { formatCount } from "../text";

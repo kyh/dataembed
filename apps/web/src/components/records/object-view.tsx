@@ -5,11 +5,11 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
-import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import { isVisibleAttribute } from "@repo/contract/field/field-schema";
+import { activeFilterGroup } from "@repo/contract/filter/filter-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { View } from "@repo/contract/view/view-schema";
 import { TABLE_VIEW_TYPE } from "@repo/contract/view/view-schema";
 import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";

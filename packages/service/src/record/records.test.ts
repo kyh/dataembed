@@ -3,8 +3,8 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { FilterGroup } from "@repo/contract/crm/filter-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { FilterGroup } from "@repo/contract/filter/filter-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 
 import { dbSuiteSkip } from "../testing/db-suite";

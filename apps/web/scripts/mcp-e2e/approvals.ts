@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonValueSchema } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
 import type { Agent } from "./agents";

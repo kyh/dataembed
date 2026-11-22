@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import * as React from "react";
 
-import { MAX_SORTS } from "@repo/contract/crm/filter-schema";
+import { MAX_SORTS } from "@repo/contract/filter/filter-schema";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,

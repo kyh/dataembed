@@ -7,7 +7,7 @@ import {
   schemaChangeResultSchema,
   schemaChangeInput,
   schemaPreviewSchema,
-} from "./schema-op-schema";
+} from "./schema-change-schema";
 
 export const schemaContract = {
   change: workspaceBase

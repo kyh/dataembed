@@ -1,7 +1,7 @@
 "use client";
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- a contentEditable edits inside the cell's own layout, which an input or textarea would replace */
 
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { Cell, RowData } from "@tanstack/react-table";
 import * as React from "react";
 

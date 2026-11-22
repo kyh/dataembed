@@ -6,7 +6,7 @@ import { useIsHydrated } from "@base-ui/utils/hydration";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { agentToolAt, callTitle } from "@repo/contract/agent-catalog";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { FrameBody, FrameNavigateTarget } from "@repo/contract/plugin/frame-bridge";
 import { FRAME_SANDBOX, frameDocument } from "@repo/contract/plugin/frame-bridge";
 import type { SpecContext } from "@repo/contract/plugin/ui-spec";

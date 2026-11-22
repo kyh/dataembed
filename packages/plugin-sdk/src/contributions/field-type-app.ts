@@ -1,8 +1,8 @@
 import type { ComponentType } from "react";
 
 import type { CellOpts } from "@repo/datagrid/lib/data-grid-types";
-import type { Attribute, AttributeConfigInput } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { Attribute, AttributeConfigInput } from "@repo/contract/field/field-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 
 import type { FieldSaveResult } from "./panels";

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
-import { attributeConfigSchema, CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { AttributeConfig, AttributeType } from "@repo/contract/field/field-schema";
+import { attributeConfigSchema, CORE_ATTRIBUTE_TYPES } from "@repo/contract/field/field-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { FieldTypeServerBinding } from "./values";
 import { SERVER_BINDINGS } from "./values";
 

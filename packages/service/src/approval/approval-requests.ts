@@ -12,9 +12,9 @@ import {
 } from "@repo/contract/agent-catalog";
 import type { AllowanceAgent, PendingApprovalData } from "@repo/contract/approval/approval-schema";
 import { APPROVAL_TTL_MS, PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
-import { canonicalJson } from "@repo/contract/crm/value-text";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
+import { canonicalJson } from "@repo/contract/value/value-text";
 import { procedureNameOf } from "@repo/contract/procedure-path";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";

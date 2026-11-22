@@ -3,7 +3,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import type { DescribedAction } from "@repo/contract/workspace/describe-schema";
 import { db } from "@repo/db/drizzle-client";

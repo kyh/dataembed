@@ -1,13 +1,14 @@
-import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import { refusalReasonOf } from "@repo/contract/error-data";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSources } from "@repo/db/drizzle-schema";
 
 import { DataSourceError } from "../postgres/errors";
-import { tableGoneMessage, tableName } from "../crm/capabilities";
-import type { AttributeRow, ObjectRow } from "../crm/dto";
-import { tableChanged } from "../crm/errors";
+import { tableGoneMessage, tableName } from "../object/capabilities";
+import type { AttributeRow } from "../field/field-dto";
+import type { ObjectRow } from "../object/object-dto";
+import { tableChanged } from "../errors";
 import { syncSoon } from "./table-sync";
 
 interface DriftScope {

@@ -5,8 +5,8 @@ import type { KeyboardEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Input } from "@repo/ui/components/input";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { isRequiredOnCreate } from "@repo/contract/crm/attribute-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import { isRequiredOnCreate } from "@repo/contract/field/field-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 
 import type { BoardColumn } from "./columns";

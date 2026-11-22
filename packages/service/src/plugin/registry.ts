@@ -1,13 +1,13 @@
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
-import type { AttributeRefOption } from "@repo/contract/crm/attribute-ref";
+import type { AttributeRefOption } from "@repo/contract/field/field-ref";
 import {
   ATTRIBUTE_REF_KEY,
   attributeRefOptions,
   attributeRefOptionsOfJsonSchema,
-} from "@repo/contract/crm/attribute-ref";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { isJsonObject, jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
+} from "@repo/contract/field/field-ref";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
+import { isJsonObject, jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { ObjectCapability } from "@repo/contract/object/object-schema";
 import type { ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
@@ -30,8 +30,8 @@ import type {
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
-import { firstIssueText } from "../crm/errors";
-import { registeredFieldType } from "../crm/field-types";
+import { firstIssueText } from "../errors";
+import { registeredFieldType } from "../field/field-types";
 import type { RegisteredViewType } from "../view/view-types";
 import { toRegisteredViewType } from "../view/view-types";
 import { inputJsonSchema } from "./json-schema";

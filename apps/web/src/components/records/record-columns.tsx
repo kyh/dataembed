@@ -7,9 +7,9 @@ import { Button } from "@repo/ui/components/button";
 import { iconComponent } from "@repo/ui/components/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
-import { valueText } from "@repo/contract/crm/value-text";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import type { JsonValue, RecordRow } from "@repo/contract/value/value-schema";
+import { valueText } from "@repo/contract/value/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { getDataGridSelectColumn } from "@repo/datagrid/components/data-grid/data-grid-select-column";

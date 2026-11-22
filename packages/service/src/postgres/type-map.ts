@@ -1,4 +1,4 @@
-import type { AttributeType } from "@repo/contract/crm/attribute-schema";
+import type { AttributeType } from "@repo/contract/field/field-schema";
 
 import type { ColumnKind } from "./source";
 

@@ -25,7 +25,7 @@ import {
   syncDataSourceRef,
   updateConnection,
 } from "./data-sources";
-import { updateAttribute } from "../object/attributes";
+import { updateAttribute } from "../field/fields";
 import { describeWorkspace } from "../workspace/describe";
 import { getObject, listObjects, setObjectKey } from "../object/objects";
 import { getRecord, listRecords, updateRecords } from "../record/records";

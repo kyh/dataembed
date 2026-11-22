@@ -15,9 +15,9 @@ import { Icon } from "@repo/ui/components/icon";
 import { Spinner } from "@repo/ui/components/spinner";
 import { busyClose } from "@repo/ui/lib/busy-close";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { isRequiredOnCreate } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import { isRequiredOnCreate } from "@repo/contract/field/field-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { FieldInput, useHost } from "@repo/plugin-sdk/app";
 import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";

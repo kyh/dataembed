@@ -9,7 +9,7 @@ import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Icon } from "@repo/ui/components/icon";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import type { JsonValue, RecordRow } from "@repo/contract/value/value-schema";
 import { deleteRecordsPrompt } from "@repo/contract/object/object-schema";
 import { countLabel } from "@repo/contract/text";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";

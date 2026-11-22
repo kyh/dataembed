@@ -5,8 +5,8 @@ import { renderToString } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { MutationOptions, QueryKey } from "@tanstack/react-query";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import type { RecordRow } from "@repo/contract/value/value-schema";
 import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";

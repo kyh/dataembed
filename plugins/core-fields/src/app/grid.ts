@@ -1,8 +1,8 @@
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { DEFAULT_RATING_MAX } from "@repo/contract/crm/select-options";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { isText } from "@repo/contract/crm/value-schema";
-import { jsonFromText, jsonText } from "@repo/contract/crm/value-text";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import { DEFAULT_RATING_MAX } from "@repo/contract/field/select-options";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { isText } from "@repo/contract/value/value-schema";
+import { jsonFromText, jsonText } from "@repo/contract/value/value-text";
 import type { CellOpts } from "@repo/datagrid/lib/data-grid-types";
 import type { FieldGridBinding } from "@repo/plugin-sdk/contributions/field-type-app";
 

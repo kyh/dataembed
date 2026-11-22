@@ -14,7 +14,7 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { violatesCheck } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import type { DataSourceRow } from "../crm/dto";
+import type { DataSourceRow } from "./data-source-dto";
 import {
   healthOf,
   MISMATCH_RESYNC_MS,

@@ -1,7 +1,7 @@
 import Papa from "papaparse";
 
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { isCalendarDate } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { isCalendarDate } from "@repo/contract/value/value-schema";
 import {
   isDecimalText,
   isSameDecimal,
@@ -10,7 +10,7 @@ import {
   parseDecimal,
   sameJson,
   webLink,
-} from "@repo/contract/crm/value-text";
+} from "@repo/contract/value/value-text";
 
 import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-grid-types";
 

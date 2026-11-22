@@ -1,5 +1,5 @@
-import { findRef } from "@repo/contract/crm/attribute-ref";
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { findRef } from "@repo/contract/field/field-ref";
+import type { Attribute } from "@repo/contract/field/field-schema";
 import type { AggregateMeasure, AggregateValue } from "@repo/contract/record/aggregate-schema";
 import type { FormatValue } from "@repo/contract/record/aggregate-series";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";

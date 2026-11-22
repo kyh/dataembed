@@ -39,7 +39,7 @@ import { Tabs, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { cn } from "cn";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
 import type { View, ViewConfig } from "@repo/contract/view/view-schema";
 import { TABLE_VIEW_TYPE } from "@repo/contract/view/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";

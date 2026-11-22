@@ -1,9 +1,9 @@
 import type { ComponentType, ReactNode } from "react";
 import type { z } from "zod";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import type { FilterGroup, SortItem } from "@repo/contract/filter/filter-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { View, ViewConfig, ViewSharedConfig } from "@repo/contract/view/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ContributionWhen } from "@repo/contract/plugin/when";

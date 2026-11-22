@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { AttributeType } from "../crm/attribute-schema";
+import type { AttributeType } from "../field/field-schema";
 import type { KeyColumns } from "../object/object-schema";
 import { connectionInput, identifierSchema, postgresConnection } from "./postgres-connection";
 

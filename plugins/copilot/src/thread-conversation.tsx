@@ -17,7 +17,7 @@ import {
 import { Trace } from "@repo/ui/components/trace";
 
 import type { AgentThread } from "@repo/contract/agent/agent-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 
 import { acceptsSend, CopilotComposer } from "./copilot-composer";
 import type { ComposerStatus } from "./copilot-composer";

@@ -1,7 +1,7 @@
 import Papa from "papaparse";
 
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { isDecimalText, valueText } from "@repo/contract/crm/value-text";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { isDecimalText, valueText } from "@repo/contract/value/value-text";
 import { asciiSlug } from "@repo/contract/text";
 
 /** Built in the browser, so capped: past it the export stops and says so. */

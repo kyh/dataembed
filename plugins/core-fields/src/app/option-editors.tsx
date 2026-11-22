@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ChevronDownIcon } from "lucide-react";
 import { cn } from "cn";
 
-import { valueText } from "@repo/contract/crm/value-text";
+import { valueText } from "@repo/contract/value/value-text";
 import { SelectOptionBadge } from "@repo/datagrid/components/data-grid/select-option-badge";
 import { getOptionsCellValue } from "@repo/datagrid/lib/data-grid-values";
 import type { FieldEditorProps } from "@repo/plugin-sdk/contributions/field-type-app";

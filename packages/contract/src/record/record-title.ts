@@ -1,5 +1,5 @@
-import type { Attribute } from "../crm/attribute-schema";
-import type { JsonValue } from "../crm/value-schema";
+import type { Attribute } from "../field/field-schema";
+import type { JsonValue } from "../value/value-schema";
 import type { CrmObject } from "../object/object-schema";
 
 export const recordTitle = (

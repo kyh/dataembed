@@ -1,5 +1,5 @@
-import type { SelectOption } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { SelectOption } from "@repo/contract/field/field-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { IconName } from "@repo/contract/icon";
 
 import type { ContributionBase } from "./base";

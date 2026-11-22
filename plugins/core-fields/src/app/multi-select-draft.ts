@@ -1,4 +1,4 @@
-import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
+import type { AttributeConfig } from "@repo/contract/field/field-schema";
 
 import { allowedOptions } from "../values";
 

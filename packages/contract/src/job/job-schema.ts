@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { objectRefSchema } from "../crm/ref-schema";
+import { objectRefSchema } from "../object/object-ref";
 
 const JOB_KINDS = ["fill", "import"] as const;
 export const jobKindSchema = z.enum(JOB_KINDS);

@@ -3,8 +3,8 @@ import { MutationObserver, noop, QueryObserver } from "@tanstack/react-query";
 import type { QueryCacheNotifyEvent, QueryClient } from "@tanstack/react-query";
 
 import { accessAt } from "@repo/contract";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type {
   FrameMessage,
   FrameNavigateTarget,

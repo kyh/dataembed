@@ -6,7 +6,7 @@ import { db } from "@repo/db/drizzle-client";
 import { objects } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
-import type { DbExecutor } from "../crm/db-executor";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { until } from "./timing";
 
 const backendsOf = z.array(z.object({ pid: z.number() }));

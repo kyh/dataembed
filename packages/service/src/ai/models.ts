@@ -6,7 +6,7 @@ import { workspaces } from "@repo/db/drizzle-schema-auth";
 import { LRUCache } from "lru-cache";
 import { z } from "zod";
 
-import { badRequest, preconditionFailed } from "../crm/errors";
+import { badRequest, preconditionFailed } from "../errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { AGENT_UNAVAILABLE_MESSAGE, gatewayReachable } from "../agent/availability";
 

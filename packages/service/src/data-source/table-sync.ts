@@ -1,29 +1,31 @@
 import { isDeepStrictEqual } from "node:util";
 
-import type { AttributeType } from "@repo/contract/crm/attribute-schema";
-import { newOptionColor } from "@repo/contract/crm/attribute-schema";
-import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
+import type { AttributeType } from "@repo/contract/field/field-schema";
+import { newOptionColor } from "@repo/contract/field/field-schema";
+import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
 import type { DataSourceSync } from "@repo/contract/data-source/data-source-schema";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
 import { humanize, singularNoun } from "@repo/contract/text";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, dataSources, objects, views } from "@repo/db/drizzle-schema";
+import type { DbTransaction } from "@repo/db/drizzle-client";
 
 import { scheduleBackground } from "../background";
 import { attributeTypeOf } from "../postgres/type-map";
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../postgres/source";
-import type { DbTransaction } from "../crm/db-executor";
-import type { AttributeRow, DataSourceRow, ObjectRow } from "../crm/dto";
-import { conflict, isUniqueViolation, notFound } from "../crm/errors";
-import { loadAttributeRowsByObject, sameColumns } from "../crm/metadata";
+import type { AttributeRow } from "../field/field-dto";
+import type { DataSourceRow } from "./data-source-dto";
+import type { ObjectRow } from "../object/object-dto";
+import { conflict, isUniqueViolation, notFound } from "../errors";
+import { loadAttributeRowsByObject, sameColumns } from "../object/metadata";
 import {
   insertAttributeRows,
   insertObjectRow,
   nextPositionOf,
   objectNamesOf,
-} from "../crm/metadata-store";
-import { freeName, withSuffix } from "../crm/names";
+} from "../object/metadata-store";
+import { freeName, withSuffix } from "../names";
 import { designateKey } from "../object/object-key";
 import { prepareFirstObjects } from "../sample/sample-presets";
 import { toSlug, uniqueSlug } from "./slugs";

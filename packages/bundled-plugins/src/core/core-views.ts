@@ -1,4 +1,4 @@
-import { attributeRef } from "@repo/contract/crm/attribute-ref";
+import { attributeRef } from "@repo/contract/field/field-ref";
 import { aggregateFunctionSchema, timeBucketSchema } from "@repo/contract/record/aggregate-schema";
 import { chartKindSchema } from "@repo/contract/record/aggregate-series";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";

@@ -5,7 +5,7 @@ import { agentSessions } from "@repo/db/drizzle-schema";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { Fact, Progress, TurnSettled } from "eve/events";
 
-import { conflict } from "../crm/errors";
+import { conflict } from "../errors";
 import type { AgentPlatform } from "./platform";
 import { isSessionEnded } from "./platform";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";

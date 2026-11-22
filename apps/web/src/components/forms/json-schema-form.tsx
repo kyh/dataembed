@@ -30,9 +30,9 @@ import { toFieldErrors } from "@repo/ui/lib/field-errors";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useFieldContext } from "@repo/ui/lib/form-context";
 
-import { eligibleAttributes } from "@repo/contract/crm/attribute-ref";
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { eligibleAttributes } from "@repo/contract/field/field-ref";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { changedEntries } from "@repo/contract/layer/layers";
 
 import type { FormValues, SchemaFormItem } from "./json-schema";

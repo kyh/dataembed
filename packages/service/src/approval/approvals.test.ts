@@ -15,8 +15,8 @@ import { approvals } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 import { call, getRouter, ORPCError, Procedure } from "@orpc/server";
 
-import { authenticateApiKey } from "../api-keys/api-key-auth";
-import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
+import { authenticateApiKey } from "../api-key/api-key-auth";
+import { createApiKey, revokeApiKey } from "../api-key/api-keys";
 import { featureRouters } from "../feature-routers";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
 import { getObject } from "../object/objects";

@@ -11,8 +11,8 @@ import type {
   RejectedApproval,
   StoredApprovalStatus,
 } from "@repo/contract/approval/approval-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { SQL } from "@repo/db";
 import { and, desc, eq, gt, lt, lte, not, or, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -20,8 +20,8 @@ import { approvals } from "@repo/db/drizzle-schema";
 import type { Sealed } from "@repo/db/sealed";
 
 import { SESSION_ENDED } from "../agent/session-principal";
-import { API_KEY_GONE } from "../api-keys/api-key-auth";
-import type { Refusal } from "../crm/errors";
+import { API_KEY_GONE } from "../api-key/api-key-auth";
+import type { Refusal } from "../errors";
 import { openSecret } from "../crypto/secret-box";
 import { CONNECTION_REVOKED } from "../oauth/oauth-auth";
 import { accessRefusal, adminRefusal, procedureAccess } from "../workspace/procedure-access";

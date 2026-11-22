@@ -1,5 +1,5 @@
 import { apiKey } from "@better-auth/api-key";
-import { API_KEY_NAME_MAX_LENGTH } from "@repo/contract/ai/ai-schema";
+import { API_KEY_NAME_MAX_LENGTH } from "@repo/contract/api-key/api-key-schema";
 import { betterAuth } from "better-auth";
 import { organization } from "better-auth/plugins";
 import { createAccessControl } from "better-auth/plugins/access";

@@ -6,7 +6,7 @@ import { ORPCError } from "@orpc/server";
 import { SQL_STATEMENT_TIMEOUT_MS } from "../postgres/limits";
 import { SqlError } from "../postgres/sql-console";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { requireDataSourceRef } from "../crm/metadata";
+import { requireDataSourceRef } from "../object/metadata";
 import { openSource } from "../data-source/sources";
 
 const whereOf = (sql: string, position: number) => {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
-import { attributeRef } from "@repo/contract/crm/attribute-ref";
+import { attributeRef } from "@repo/contract/field/field-ref";
 import type { SampleServerBinding } from "@repo/plugin-sdk/contributions/samples";
 import type { PluginLoadErrorCode } from "@repo/plugin-sdk/errors";
 import type { Contributes, PluginManifest } from "@repo/plugin-sdk/manifest";

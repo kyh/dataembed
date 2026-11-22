@@ -4,7 +4,7 @@ import { z } from "zod";
 import { access, AGENT_READ } from "../access";
 import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
-import { recordRowSchema } from "../crm/value-schema";
+import { recordRowSchema } from "../value/value-schema";
 import { aggregateRecordsInput, aggregateResultSchema } from "./aggregate-schema";
 import { importRecordsInput, importResultSchema, MAX_IMPORT_ROWS } from "./import-schema";
 import {

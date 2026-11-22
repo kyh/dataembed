@@ -6,8 +6,8 @@ import { after, before, describe, test } from "node:test";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { db } from "@repo/db/drizzle-client";
 
-import { authenticateApiKey } from "../api-keys/api-key-auth";
-import { createApiKey } from "../api-keys/api-keys";
+import { authenticateApiKey } from "../api-key/api-key-auth";
+import { createApiKey } from "../api-key/api-keys";
 import { heldAs } from "../testing/approvals";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";

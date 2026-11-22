@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { valueText } from "@repo/contract/crm/value-text";
+import { valueText } from "@repo/contract/value/value-text";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { RecordRoute } from "@/app/(app)/[workspace]/_components/record-route";
 import { RecordViewSkeleton } from "@/app/(app)/[workspace]/_components/record-view";

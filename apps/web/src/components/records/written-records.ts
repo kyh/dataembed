@@ -1,4 +1,4 @@
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { RecordRow } from "@repo/contract/value/value-schema";
 
 /**
  * Where a create's new rows show: on top of the loaded rows (a row added by hand, where the

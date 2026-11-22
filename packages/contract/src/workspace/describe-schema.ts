@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-import { filterVariantSchema } from "../crm/attribute-schema";
-import { filterOperatorSchema } from "../crm/filter-schema";
-import { objectRefSchema } from "../crm/ref-schema";
-import { jsonObjectSchema } from "../crm/value-schema";
+import { filterVariantSchema } from "../field/field-schema";
+import { filterOperatorSchema } from "../filter/filter-schema";
+import { objectRefSchema } from "../object/object-ref";
+import { jsonObjectSchema } from "../value/value-schema";
 import { viewTypeStateSchema } from "../view/view-schema";
 import { accessModeSchema, sourceHealthSchema } from "../data-source/data-source-schema";
 import { WRITE_REFUSAL_REASONS } from "../object/object-schema";

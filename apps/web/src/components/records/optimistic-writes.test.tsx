@@ -11,7 +11,7 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import type { JsonValue, RecordRow } from "@repo/contract/value/value-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import { orpc } from "@/orpc/client";
 

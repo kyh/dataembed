@@ -13,8 +13,8 @@ import {
 } from "@repo/ui/components/dropdown-menu";
 import { KanbanItem, KanbanItemHandle } from "@repo/ui/components/kanban";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import type { RecordRow } from "@repo/contract/value/value-schema";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { FieldValue, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";

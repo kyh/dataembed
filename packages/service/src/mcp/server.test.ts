@@ -15,7 +15,7 @@ import { Server } from "@modelcontextprotocol/server";
 import { DEFAULT_KEY_SCOPE } from "@repo/contract/access";
 import type { Scope } from "@repo/contract/access";
 import { pendingApprovalData } from "@repo/contract/approval/approval-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { eq } from "@repo/db";
@@ -25,7 +25,7 @@ import { z } from "zod";
 
 import { approveApproval } from "../approval/approvals";
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
-import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
+import { createApiKey, revokeApiKey } from "../api-key/api-keys";
 import { APP_URL } from "../auth/app-url";
 import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../oauth/oauth-auth";
 import { setPluginEnabled, updatePluginSettings } from "../plugin/runtime";

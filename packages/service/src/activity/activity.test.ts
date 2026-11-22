@@ -31,7 +31,7 @@ import { sessionWorkspace } from "../workspace/workspace-context";
 import { clearOldActivityValues, commentOn, listActivity, undoActivity } from "./activity";
 import { createRecords, deleteRecords, getRecord, updateRecords } from "../record/records";
 import { createView, deleteView, saveViewForEveryone } from "../view/views";
-import { reorderAttributes, updateAttribute } from "../object/attributes";
+import { reorderAttributes, updateAttribute } from "../field/fields";
 import { getObject, listObjects, reorderObjects, updateObject } from "../object/objects";
 import { getWorkspaceSummary } from "../workspace/workspace";
 

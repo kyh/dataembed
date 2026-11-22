@@ -1,8 +1,9 @@
 import { z } from "zod";
 
-import type { FilterVariant } from "../crm/attribute-schema";
-import { filterGroupSchema, sortDirectionSchema } from "../crm/filter-schema";
-import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
+import type { FilterVariant } from "../field/field-schema";
+import { filterGroupSchema, sortDirectionSchema } from "../filter/filter-schema";
+import { attributeRefSchema } from "../field/field-ref";
+import { objectRefSchema } from "../object/object-ref";
 import { listRecordsInput, referenceLabelsSchema } from "./record-schema";
 
 export const AGGREGATE_FUNCTIONS = ["count", "sum", "avg", "min", "max"] as const;

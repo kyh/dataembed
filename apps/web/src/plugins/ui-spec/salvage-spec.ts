@@ -1,5 +1,5 @@
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { UiNode } from "@repo/contract/plugin/ui-spec";
 import { uiNodeSchema, uiSpecSchema } from "@repo/contract/plugin/ui-spec";
 

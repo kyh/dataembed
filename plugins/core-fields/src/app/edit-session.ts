@@ -6,9 +6,14 @@ import {
   getNumberCellValue,
 } from "@repo/datagrid/lib/data-grid-values";
 
-import type { Attribute, AttributeType } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonFromText, jsonText, valueRefusalText, valueText } from "@repo/contract/crm/value-text";
+import type { Attribute, AttributeType } from "@repo/contract/field/field-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import {
+  jsonFromText,
+  jsonText,
+  valueRefusalText,
+  valueText,
+} from "@repo/contract/value/value-text";
 import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";
 
 import { SERVER_BINDINGS } from "../values";

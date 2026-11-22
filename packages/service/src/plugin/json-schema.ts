@@ -1,5 +1,5 @@
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
 const converted = new WeakMap<z.ZodType, JsonObject>();

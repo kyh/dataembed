@@ -1,8 +1,9 @@
 import { z } from "zod";
 
 import type { Access, Scope } from "../access";
-import { objectRefSchema, recordIdSchema } from "../crm/ref-schema";
-import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
+import { objectRefSchema } from "../object/object-ref";
+import { recordIdSchema } from "../record/record-ref";
+import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema";
 import type { ProcedurePath } from "../procedure-path";
 import { procedureNameSchema, procedurePathOf } from "../procedure-path";
 import { utf8Length } from "../text";

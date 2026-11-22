@@ -6,7 +6,7 @@ import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { Icon } from "@repo/ui/components/icon";
 
-import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
+import { isVisibleAttribute } from "@repo/contract/field/field-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 import type { PanelOptionsFormProps } from "@repo/plugin-sdk/contributions/panels";
 

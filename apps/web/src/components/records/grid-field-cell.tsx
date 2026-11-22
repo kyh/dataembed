@@ -4,8 +4,8 @@ import { createElement } from "react";
 import type { ComponentType } from "react";
 import type { CellContext } from "@tanstack/react-table";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import type { JsonValue, RecordRow } from "@repo/contract/value/value-schema";
 import { CANCEL } from "@repo/datagrid/lib/data-grid-edit";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type { FieldCellProps } from "@repo/plugin-sdk/contributions/field-type-app";

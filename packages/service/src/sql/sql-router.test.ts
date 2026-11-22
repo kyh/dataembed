@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { sqlResultSchema } from "@repo/contract/sql/sql-schema";
 import { ORPCError } from "@orpc/server";
 import { db } from "@repo/db/drizzle-client";

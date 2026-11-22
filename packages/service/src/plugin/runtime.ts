@@ -10,9 +10,9 @@ import { db } from "@repo/db/drizzle-client";
 import type { AgentApi } from "@repo/plugin-sdk/server";
 import pTimeout from "p-timeout";
 
-import { toCrmObject } from "../crm/dto";
-import { badRequest, forbidden, notFound, preconditionFailed } from "../crm/errors";
-import { loadObjectSchema } from "../crm/metadata";
+import { toCrmObject } from "../object/object-dto";
+import { badRequest, forbidden, notFound, preconditionFailed } from "../errors";
+import { loadObjectSchema } from "../object/metadata";
 import { createPluginApis } from "./plugin-apis";
 import { hasScope } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";

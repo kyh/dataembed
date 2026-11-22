@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { z } from "zod";
 
-import { attributeRef } from "@repo/contract/crm/attribute-ref";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import { attributeRef } from "@repo/contract/field/field-ref";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 
 import {
   itemProblems,

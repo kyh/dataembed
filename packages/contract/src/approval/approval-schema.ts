@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { credentialKindSchema } from "../access";
-import { jsonValueSchema } from "../crm/value-schema";
+import { jsonValueSchema } from "../value/value-schema";
 
 /**
  * What a row stores. `allowed` ran at once under an allowance, never waiting; `expired` is read

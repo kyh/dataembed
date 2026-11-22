@@ -11,8 +11,8 @@ import { activity, agentSessions } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 import type { AgentApi, JobRequest } from "@repo/plugin-sdk/server";
 
-import { forbidden, notFound } from "../crm/errors";
-import { requireObjectRow } from "../crm/metadata";
+import { forbidden, notFound } from "../errors";
+import { requireObjectRow } from "../object/metadata";
 import { accessRefusal, adminRefusal, procedureAccess } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { jobBudgetCents } from "../agent/budgets";

@@ -3,7 +3,7 @@ import { buttonNamed, click, mount, settled, typeInto } from "@/test/client-rend
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 
 import { JsonSchemaForm } from "./json-schema-form";
 

@@ -22,6 +22,7 @@ import type { SQL } from "@repo/db";
 import { and, asc, desc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { invitations, members, users, workspaces } from "@repo/db/drizzle-schema-auth";
+import type { DbTransaction } from "@repo/db/drizzle-client";
 
 import type { AgentRuntime } from "../agent/runtime";
 import { deploymentAgentRuntime } from "../agent/runtime";
@@ -31,7 +32,7 @@ import {
   purgeWorkspaceSessions,
   tombstoneSessions,
 } from "../agent/retire";
-import { revokeKeysMadeBy } from "../api-keys/api-keys";
+import { revokeKeysMadeBy } from "../api-key/api-keys";
 import { APP_URL } from "../auth/app-url";
 import { INVITATION_EXPIRES_IN_SECONDS, invitationEmail } from "../auth/invitation-email";
 import { deliverEmail } from "../auth/send-email";
@@ -40,9 +41,8 @@ import { membershipIdOf } from "./membership";
 import type { WorkspaceContext } from "./workspace-context";
 import { ADMINS_ONLY } from "./procedure-access";
 import { releaseSource } from "../data-source/data-sources";
-import type { DbTransaction } from "../crm/db-executor";
-import type { DataSourceRow } from "../crm/dto";
-import { badRequest, forbidden, notFound } from "../crm/errors";
+import type { DataSourceRow } from "../data-source/data-source-dto";
+import { badRequest, forbidden, notFound } from "../errors";
 import {
   addressedTo,
   assertOpen,

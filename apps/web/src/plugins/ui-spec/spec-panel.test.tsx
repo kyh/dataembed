@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { accessAt } from "@repo/contract";
 import type { SpecContext, UiSpec } from "@repo/contract/plugin/ui-spec";

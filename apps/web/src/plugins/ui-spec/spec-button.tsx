@@ -3,7 +3,7 @@
 import { useMutation } from "@tanstack/react-query";
 
 import { accessAt } from "@repo/contract";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { SpecContext, UiNodeOf } from "@repo/contract/plugin/ui-spec";
 import { actionProblem, resolveInput } from "@repo/contract/plugin/ui-spec";
 import { procedurePathOf } from "@repo/contract/procedure-path";

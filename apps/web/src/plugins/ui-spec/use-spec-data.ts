@@ -4,7 +4,7 @@ import { createContext, use } from "react";
 import { useQueries } from "@tanstack/react-query";
 
 import { accessAt } from "@repo/contract";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import type { DataBinding, SpecContext, UiSpec } from "@repo/contract/plugin/ui-spec";
 import { bindingProblem, resolveInput } from "@repo/contract/plugin/ui-spec";
 import { procedurePathOf } from "@repo/contract/procedure-path";

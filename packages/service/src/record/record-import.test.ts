@@ -3,7 +3,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
 
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { importRefusedData } from "@repo/contract/record/import-schema";
 import { ORPCError } from "@orpc/server";
 import { and, eq } from "@repo/db";

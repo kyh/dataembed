@@ -7,7 +7,7 @@ import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { z } from "zod";
 
-import { revokeKeysBeyondGrants } from "../api-keys/api-keys";
+import { revokeKeysBeyondGrants } from "../api-key/api-keys";
 import {
   hashOAuthToken,
   MCP_RESOURCE,

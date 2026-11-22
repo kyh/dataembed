@@ -8,7 +8,7 @@ import { implement, ORPCError, os as builder } from "@orpc/server";
 import { holdForApproval } from "./approval/approval-requests";
 import { AgentPlatformError, agentPlatformClientError } from "./agent/platform";
 import { resyncAfterRefusal } from "./data-source/drift";
-import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from "./crm/errors";
+import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from "./errors";
 import { DataSourceError } from "./postgres/errors";
 import { isDatabaseUnavailable } from "./postgres/driver-error";
 import type { ORPCContext, RequestPrincipal } from "./orpc-context";

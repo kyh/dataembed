@@ -1,5 +1,5 @@
-import type { JsonObject } from "../crm/value-schema";
-import { byCodeUnit, sameJson } from "../crm/value-text";
+import type { JsonObject } from "../value/value-schema";
+import { byCodeUnit, sameJson } from "../value/value-text";
 import type { LayerChange, LayerDelta, LayerEntry, LayerEntries, Layers } from "./layer-schema";
 
 const entryAt = (entries: LayerEntries, path: string) =>

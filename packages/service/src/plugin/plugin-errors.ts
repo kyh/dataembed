@@ -4,7 +4,7 @@ import { ORPCError } from "@orpc/server";
 import { TimeoutError } from "p-timeout";
 import { z } from "zod";
 
-import { toClientError } from "../crm/errors";
+import { toClientError } from "../errors";
 import { causesOf } from "../postgres/driver-error";
 
 const MAX_MESSAGE_CHARS = 500;

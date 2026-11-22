@@ -1,9 +1,9 @@
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
-import { badRequest, warnUnreadableOnce } from "../crm/errors";
+import { badRequest, warnUnreadableOnce } from "../errors";
 import { inputJsonSchema } from "./json-schema";
 
 const titledSchema = z.object({

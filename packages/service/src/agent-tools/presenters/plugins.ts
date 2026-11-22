@@ -1,4 +1,4 @@
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { runActionInput } from "@repo/contract/plugin/plugin-schema";
 import { call } from "@orpc/server";
 

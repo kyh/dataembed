@@ -1,5 +1,5 @@
-import type { SelectOptionColor } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { SelectOptionColor } from "@repo/contract/field/field-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { RowHeight } from "@repo/contract/view/view-schema";
 import type { Cell, RowData } from "@tanstack/react-table";
 import type * as React from "react";

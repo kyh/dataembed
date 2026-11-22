@@ -3,8 +3,8 @@ import "../../testing/test-env";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { attributeRef } from "@repo/contract/crm/attribute-ref";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import { attributeRef } from "@repo/contract/field/field-ref";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { Layout, LayoutContributionInfo } from "@repo/contract/layout/layout-schema";
 import { z } from "zod";
 

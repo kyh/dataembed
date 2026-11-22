@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Page } from "playwright";
 import { z } from "zod";

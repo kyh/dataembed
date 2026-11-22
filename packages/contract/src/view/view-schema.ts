@@ -2,22 +2,22 @@ import { z } from "zod";
 
 import { layerPathSchema, MAX_LAYER_PATHS } from "../layer/layer-schema";
 import { typeIdSchema } from "../plugin/type-id";
-import type { AttributeRefOption } from "../crm/attribute-ref";
-import { sanitizeAttributeRefs } from "../crm/attribute-ref";
-import type { Attribute, FilterVariant } from "../crm/attribute-schema";
-import { hasLiveColumn } from "../crm/attribute-schema";
-import { keptCondition } from "../crm/filter-conditions";
-import type { FilterCondition, FilterGroup } from "../crm/filter-schema";
+import type { AttributeRefOption } from "../field/field-ref";
+import { attributeIdSchema, attributeRefSchema, sanitizeAttributeRefs } from "../field/field-ref";
+import type { Attribute, FilterVariant } from "../field/field-schema";
+import { hasLiveColumn } from "../field/field-schema";
+import { keptCondition } from "../filter/filter-conditions";
+import type { FilterCondition, FilterGroup } from "../filter/filter-schema";
 import {
   filterGroupOf,
   filterGroupSchema,
   filterJoinSchema,
   sortListOf,
   sortListSchema,
-} from "../crm/filter-schema";
-import { attributeIdSchema, attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
-import type { JsonObject } from "../crm/value-schema";
-import { jsonObjectSchema } from "../crm/value-schema";
+} from "../filter/filter-schema";
+import { objectRefSchema } from "../object/object-ref";
+import type { JsonObject } from "../value/value-schema";
+import { jsonObjectSchema } from "../value/value-schema";
 
 /** A saved column width's bounds, in px: a grid clamps a resize to them before it saves. */
 export const MIN_VIEW_COLUMN_WIDTH = 40;

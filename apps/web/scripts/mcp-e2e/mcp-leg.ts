@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import type { Scope } from "@repo/contract/access";
 import { agentModelsSchema } from "@repo/contract/ai/ai-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { emailDeliverySchema } from "@repo/contract/email-delivery";
 import { writeRefusalSchema } from "@repo/contract/object/object-schema";
 import { pluginStatusSchema } from "@repo/contract/plugin/plugin-schema";

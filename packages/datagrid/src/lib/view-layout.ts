@@ -1,4 +1,4 @@
-import type { SortItem } from "@repo/contract/crm/filter-schema";
+import type { SortItem } from "@repo/contract/filter/filter-schema";
 import { MAX_VIEW_COLUMN_WIDTH, MIN_VIEW_COLUMN_WIDTH } from "@repo/contract/view/view-schema";
 import type { RowHeight, ViewColumn, ViewSharedConfig } from "@repo/contract/view/view-schema";
 import { functionalUpdate } from "@tanstack/react-table";

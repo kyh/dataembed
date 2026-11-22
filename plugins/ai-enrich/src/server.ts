@@ -1,5 +1,5 @@
-import { findRef } from "@repo/contract/crm/attribute-ref";
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { findRef } from "@repo/contract/field/field-ref";
+import type { Attribute } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { countLabel, listSome } from "@repo/contract/text";
 import type { ActionOutcome, PluginContext } from "@repo/plugin-sdk/server";

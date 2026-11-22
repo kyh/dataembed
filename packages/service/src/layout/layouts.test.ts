@@ -3,8 +3,8 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { attributeRef } from "@repo/contract/crm/attribute-ref";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { attributeRef } from "@repo/contract/field/field-ref";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import type {
   Layout,
   SaveLayoutForEveryoneInput,
@@ -34,7 +34,7 @@ import {
 } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { deleteAttribute } from "../object/attributes";
+import { deleteAttribute } from "../field/fields";
 import { getLayout, saveLayoutForEveryone, updateLayout } from "./layouts";
 import { getObject } from "../object/objects";
 import { leaveWorkspace, removeMember } from "../workspace/team";

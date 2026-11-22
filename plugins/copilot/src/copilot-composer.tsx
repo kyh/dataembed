@@ -11,7 +11,7 @@ import {
   InputGroupTextarea,
 } from "@repo/ui/components/input-group";
 
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { PageContext } from "@repo/plugin-sdk/app";
 import { useHost, usePageContext } from "@repo/plugin-sdk/app";
 

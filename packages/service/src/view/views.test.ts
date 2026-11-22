@@ -28,8 +28,8 @@ import {
 } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { listActivity, undoActivity } from "../activity/activity";
-import { deleteAttribute } from "../object/attributes";
-import type { DbExecutor } from "../crm/db-executor";
+import { deleteAttribute } from "../field/fields";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { describeWorkspace } from "../workspace/describe";
 import { insertEveryoneLayer } from "../layer/layers";
 import { getObject } from "../object/objects";

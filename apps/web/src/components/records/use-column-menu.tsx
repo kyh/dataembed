@@ -6,8 +6,8 @@ import type { Column } from "@tanstack/react-table";
 import { DropdownMenuItem } from "@repo/ui/components/dropdown-menu";
 import { Icon } from "@repo/ui/components/icon";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import type { RecordRow } from "@repo/contract/value/value-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";

@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { CHART_GROUP_TYPES, CHART_MEASURE_TYPES } from "@repo/bundled-plugins/core/core-views";
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
-import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
+import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/field/field-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import type { PluginAppDefinition } from "@repo/plugin-sdk/app";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";

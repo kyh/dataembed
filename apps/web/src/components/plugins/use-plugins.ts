@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
 import type { ActionPlace } from "@repo/contract/plugin/action-offer";
 import { actionOfferProblem } from "@repo/contract/plugin/action-offer";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";

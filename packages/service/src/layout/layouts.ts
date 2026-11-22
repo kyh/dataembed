@@ -1,5 +1,5 @@
-import { resolveAttributeRefs, sanitizeAttributeRefs } from "@repo/contract/crm/attribute-ref";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import { resolveAttributeRefs, sanitizeAttributeRefs } from "@repo/contract/field/field-ref";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type {
   Audience,
   LayerEntries,
@@ -37,11 +37,12 @@ import { registryOf } from "../plugin/registry";
 import type { ResolvedWorkspacePlugin } from "../plugin/workspace-plugins";
 import { resolveWorkspacePlugins } from "../plugin/workspace-plugins";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { attributeRefRefusal } from "../crm/attribute-refs";
-import type { AttributeRow, ObjectRow } from "../crm/dto";
-import { badRequest, firstIssueText } from "../crm/errors";
+import { attributeRefRefusal } from "../field/field-refs";
+import type { AttributeRow } from "../field/field-dto";
+import type { ObjectRow } from "../object/object-dto";
+import { badRequest, firstIssueText } from "../errors";
 import { readLayers, writeLayers } from "../layer/layers";
-import { loadAttributeRows, requireObjectRow } from "../crm/metadata";
+import { loadAttributeRows, requireObjectRow } from "../object/metadata";
 import { requireKey } from "../object/object-key";
 
 interface LayoutOptions {

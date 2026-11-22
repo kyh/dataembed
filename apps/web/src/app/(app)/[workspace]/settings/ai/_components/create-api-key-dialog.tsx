@@ -16,7 +16,7 @@ import { useAppForm } from "@repo/ui/lib/form";
 
 import type { Scope } from "@repo/contract/access";
 import { DEFAULT_KEY_SCOPE, SCOPE_INFOS } from "@repo/contract/access";
-import { createApiKeyInput } from "@repo/contract/ai/ai-schema";
+import { createApiKeyInput } from "@repo/contract/api-key/api-key-schema";
 import { contractRule } from "@/components/forms/contract-rule";
 import { ScopePicker } from "@/components/scopes/scope-picker";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";

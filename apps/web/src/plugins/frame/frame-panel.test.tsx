@@ -6,7 +6,7 @@ import type { TestContext } from "node:test";
 import { Activity } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { FrameBody } from "@repo/contract/plugin/frame-bridge";
 import {
   FRAME_CONNECT,

@@ -1,7 +1,9 @@
 import { z } from "zod";
 
-import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-schema";
-import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
+import { attributeRefSchema } from "../field/field-ref";
+import { objectRefSchema } from "../object/object-ref";
+import { recordIdSchema } from "../record/record-ref";
+import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema";
 import { iconNameSchema } from "../icon";
 import { jobSchema } from "../job/job-schema";
 import { objectCapabilitySchema } from "../object/object-schema";

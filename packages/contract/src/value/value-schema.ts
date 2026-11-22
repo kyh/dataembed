@@ -1,0 +1,66 @@
+import { z } from "zod";
+
+import { CREDENTIAL_KINDS } from "../access";
+import { attributeRefSchema } from "../field/field-ref";
+
+export type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
+
+export interface JsonObject {
+  [key: string]: JsonValue;
+}
+
+/** One instance: the agent catalog knows a free-form JSON field by it. */
+export const jsonValueSchema: z.ZodType<JsonValue> = z.json();
+
+export const jsonObjectSchema: z.ZodType<JsonObject> = z.record(z.string(), jsonValueSchema);
+
+export const isText = (value: JsonValue): value is string => typeof value === "string";
+
+export const isJsonObject = (value: JsonValue): value is JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const calendarDateSchema = z.iso.date();
+
+/** From year 0001: the calendar has no year 0, and Postgres refuses one. */
+export const isCalendarDate = (text: string) =>
+  calendarDateSchema.safeParse(text).success && !text.startsWith("0000");
+
+const actorKindSchema = z.enum(["user", ...CREDENTIAL_KINDS, "plugin", "system"]);
+
+export const actorSchema = z.object({
+  id: z.string(),
+  kind: actorKindSchema,
+  name: z.string(),
+});
+
+export type Actor = z.infer<typeof actorSchema>;
+
+const sourceRefSchema = z.object({
+  title: z.string().max(500).optional(),
+  url: z.url({ protocol: /^https?$/u }).max(2000),
+});
+
+export const provenanceSchema = z.object({
+  actor: actorSchema.optional(),
+  evidence: z.string().max(4000).optional(),
+  model: z.string().max(200).optional(),
+  reasoning: z.string().max(4000).optional(),
+  sources: z.array(sourceRefSchema).max(20).optional(),
+});
+
+export type Provenance = z.infer<typeof provenanceSchema>;
+
+/** `id` is the primary key's canonical text: a JSON array for a composite key. */
+export const recordRowSchema = z.object({
+  id: z.string(),
+  values: z.record(z.string(), jsonValueSchema),
+});
+
+export type RecordRow = z.infer<typeof recordRowSchema>;
+
+export const recordValuesInput = z
+  .record(attributeRefSchema, jsonValueSchema)
+  .refine((values) => Object.keys(values).length <= 500, "At most 500 values at once")
+  .describe(
+    'By field slug: { "name": "Acme", "employees": 40 }; a select takes an option value, a reference the record\'s id, null clears one',
+  );

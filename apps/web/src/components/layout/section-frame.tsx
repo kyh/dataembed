@@ -22,7 +22,7 @@ import type {
   LayoutOp,
   ResolvedSection,
 } from "@repo/contract/layout/layout-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import { slotsOf, SLOTS } from "@repo/contract/plugin/slots";
 import type { HostPanelOptionsFormProps } from "@repo/plugin-sdk/contributions/panels";

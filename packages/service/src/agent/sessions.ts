@@ -4,7 +4,7 @@ import { and, desc, eq, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
 
-import { conflict, notFound, preconditionFailed } from "../crm/errors";
+import { conflict, notFound, preconditionFailed } from "../errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { THREAD_BUDGET_CENTS } from "./budgets";
 import { launchSession } from "./launch";

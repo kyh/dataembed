@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 
 import { listActivity } from "../activity/activity";

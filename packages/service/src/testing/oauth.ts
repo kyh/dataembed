@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { like } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { rateLimits } from "@repo/db/drizzle-schema-auth";

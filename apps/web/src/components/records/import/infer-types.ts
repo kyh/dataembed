@@ -1,13 +1,13 @@
-import type { AttributeType } from "@repo/contract/crm/attribute-schema";
-import { isCalendarDate } from "@repo/contract/crm/value-schema";
-import { isEmailText, isIsoTimestamp, isNumericText } from "@repo/contract/crm/value-text";
+import type { AttributeType } from "@repo/contract/field/field-schema";
+import { isCalendarDate } from "@repo/contract/value/value-schema";
+import { isEmailText, isIsoTimestamp, isNumericText } from "@repo/contract/value/value-text";
 import { MAX_LABEL_LENGTH } from "@repo/contract/object/object-schema";
 import {
   columnNameSchema,
   MAX_SQL_NAME_LENGTH,
   NEW_TABLE_COLUMNS,
   toSqlName,
-} from "@repo/contract/schema/schema-op-schema";
+} from "@repo/contract/schema/schema-change-schema";
 import { cutText } from "@repo/contract/text";
 
 import type { CsvTable } from "./parse-csv";

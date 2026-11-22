@@ -1,7 +1,7 @@
 import type { agentSessions } from "@repo/db/drizzle-schema";
 
 import { scheduleBackground } from "../background";
-import { preconditionFailed } from "../crm/errors";
+import { preconditionFailed } from "../errors";
 import { AGENT_UNAVAILABLE_MESSAGE, agentUnavailableReason } from "./availability";
 import type { AgentPlatform } from "./platform";
 import { deploymentAgentPlatform } from "./platform";

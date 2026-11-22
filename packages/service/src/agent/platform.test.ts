@@ -6,8 +6,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { after, describe, test } from "node:test";
 import type { TestContext } from "node:test";
 
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { Fact } from "eve/events";
 
 import { dbSuiteSkip } from "../testing/db-suite";

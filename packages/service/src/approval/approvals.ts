@@ -1,14 +1,14 @@
 import type { ApprovalStatus, ApproveInput } from "@repo/contract/approval/approval-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { and, count, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { approvals } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 import { call } from "@orpc/server";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 
-import { apiKeyPrincipalById } from "../api-keys/api-key-auth";
-import type { DbExecutor } from "../crm/db-executor";
-import { notFound, refusalError } from "../crm/errors";
+import { apiKeyPrincipalById } from "../api-key/api-key-auth";
+import { notFound, refusalError } from "../errors";
 import { featureRouters, procedureAtPath } from "../feature-routers";
 import { oauthPrincipalByConsent } from "../oauth/oauth-auth";
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";

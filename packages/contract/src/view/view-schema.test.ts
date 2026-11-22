@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { attributeRef, attributeRefOptions } from "../crm/attribute-ref";
-import type { FilterVariant } from "../crm/attribute-schema";
-import { hasLiveColumn } from "../crm/attribute-schema";
+import { attributeRef, attributeRefOptions } from "../field/field-ref";
+import type { FilterVariant } from "../field/field-schema";
+import { hasLiveColumn } from "../field/field-schema";
 import type {
   ViewAttribute,
   ViewConfig,

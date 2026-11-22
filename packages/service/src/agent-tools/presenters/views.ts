@@ -1,5 +1,5 @@
-import { presentAttributeRefs } from "@repo/contract/crm/attribute-ref";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { presentAttributeRefs } from "@repo/contract/field/field-ref";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import type { View, ViewConfig } from "@repo/contract/view/view-schema";
 import {

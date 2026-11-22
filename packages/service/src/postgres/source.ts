@@ -1,5 +1,9 @@
-import type { FilterJoin, FilterOperator, SortDirection } from "@repo/contract/crm/filter-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type {
+  FilterJoin,
+  FilterOperator,
+  SortDirection,
+} from "@repo/contract/filter/filter-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import type {
   AggregateFunction,
   AggregateKey,

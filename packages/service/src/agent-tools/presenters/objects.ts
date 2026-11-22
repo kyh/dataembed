@@ -1,4 +1,4 @@
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { objectRefInput, writeRefusalOf } from "@repo/contract/object/object-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { call } from "@orpc/server";

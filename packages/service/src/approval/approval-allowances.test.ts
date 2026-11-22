@@ -10,8 +10,8 @@ import { db } from "@repo/db/drizzle-client";
 import { agentSessions, allowances, approvals } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 
-import { authenticateApiKey } from "../api-keys/api-key-auth";
-import { createApiKey } from "../api-keys/api-keys";
+import { authenticateApiKey } from "../api-key/api-key-auth";
+import { createApiKey } from "../api-key/api-keys";
 import { revokeConnectedApp } from "../oauth/connected-apps";
 import type { RequestPrincipal } from "../orpc-context";
 import { agentPrincipal } from "../testing/agent-sessions";

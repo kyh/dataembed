@@ -1,5 +1,5 @@
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import {
   connectionOfStored,
   postgresCredentials,
@@ -16,8 +16,8 @@ import {
 } from "../postgres/open";
 import type { ExternalConnection } from "../postgres/pool-cache";
 import { evictExternalPool } from "../postgres/pool-cache";
-import type { DataSourceRow } from "../crm/dto";
-import { toClientError } from "../crm/errors";
+import type { DataSourceRow } from "./data-source-dto";
+import { toClientError } from "../errors";
 
 const SAMPLE_MAX_CONNECTIONS = 2;
 

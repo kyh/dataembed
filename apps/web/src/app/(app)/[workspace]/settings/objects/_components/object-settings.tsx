@@ -21,8 +21,8 @@ import { toFieldErrors } from "@repo/ui/lib/field-errors";
 import { useAppForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { attributeDeleteProblem } from "@repo/contract/crm/attribute-schema";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import { attributeDeleteProblem } from "@repo/contract/field/field-schema";
 import { refusalReasonOf } from "@repo/contract/error-data";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { keylessMessage, updateObjectInput } from "@repo/contract/object/object-schema";

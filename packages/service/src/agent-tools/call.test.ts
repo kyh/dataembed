@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import type { SelectOption } from "@repo/contract/crm/attribute-schema";
-import { selectOptionColorSchema } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import type { SelectOption } from "@repo/contract/field/field-schema";
+import { selectOptionColorSchema } from "@repo/contract/field/field-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity as activityTable, attribute as attributeTable } from "@repo/db/drizzle-schema";
@@ -15,7 +15,7 @@ import { z } from "zod";
 
 import { APP_URL } from "../auth/app-url";
 import { clearOldActivityValues } from "../activity/activity";
-import { updateAttribute } from "../object/attributes";
+import { updateAttribute } from "../field/fields";
 import { recordHealth, startSync } from "../data-source/source-health";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";

@@ -1,10 +1,11 @@
 import { z } from "zod";
 
 import type { Access } from "../access";
-import { currencyCodeSchema } from "../crm/attribute-schema";
-import { attributeRefSchema, recordIdSchema } from "../crm/ref-schema";
-import type { JsonObject, JsonValue } from "../crm/value-schema";
-import { isJsonObject, isText, jsonObjectSchema } from "../crm/value-schema";
+import { currencyCodeSchema } from "../field/field-schema";
+import { attributeRefSchema } from "../field/field-ref";
+import { recordIdSchema } from "../record/record-ref";
+import type { JsonObject, JsonValue } from "../value/value-schema";
+import { isJsonObject, isText, jsonObjectSchema } from "../value/value-schema";
 import { slugSchema } from "../object/object-schema";
 import { MAX_AGGREGATE_MEASURES } from "../record/aggregate-schema";
 import { procedureNameSchema, procedurePathOf } from "../procedure-path";

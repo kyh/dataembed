@@ -6,8 +6,8 @@ import { RetryLinkPlugin } from "@orpc/client/plugins";
 import { createTanstackQueryUtils, ProcedureUtils } from "@orpc/tanstack-query";
 
 import type { ContractClient } from "@repo/contract";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonValueSchema } from "@repo/contract/crm/value-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
+import { jsonValueSchema } from "@repo/contract/value/value-schema";
 import { refusalReasonOf } from "@repo/contract/error-data";
 import type { ProcedurePath } from "@repo/contract/procedure-path";
 

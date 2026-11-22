@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { activityIdsSchema } from "../activity/activity-schema";
-import type { JsonValue } from "../crm/value-schema";
-import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
+import type { JsonValue } from "../value/value-schema";
+import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema";
 import { iconNameSchema, storedIconSchema } from "../icon";
 import type { LayerEntries, Layers } from "../layer/layer-schema";
 import { liveMine } from "../layer/layers";

@@ -5,7 +5,7 @@ import type {
   schemaChangeInput,
   SchemaChangeResult,
   SchemaPreview,
-} from "@repo/contract/schema/schema-op-schema";
+} from "@repo/contract/schema/schema-change-schema";
 
 export type SchemaChange = z.input<typeof schemaChangeInput>;
 

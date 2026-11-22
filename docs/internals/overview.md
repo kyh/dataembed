@@ -28,8 +28,8 @@ apps/desktop/              the Mac app: a Tauri 2 shell in Rust around the deplo
 packages/contract/         the oRPC contract: zod inputs and outputs, access meta, the agent
                            catalog, CRM schemas, layers, layouts, slots, UI specs
 packages/service/          implements it, one folder per contract domain with its router beside
-                           its service code; crm/ what every domain builds on, postgres/ the
-                           customer-database layer, agent/, agent-tools/, mcp/, auth/, oauth/
+                           its service code; postgres/ the customer-database layer, agent/,
+                           agent-tools/, mcp/, auth/, oauth/
 packages/db/               Drizzle schema (ours and better-auth's) and the client
 packages/plugin-sdk/       the plugin API: manifest, server, app, contributions, read-state, testing
 packages/bundled-plugins/  the composition root: every first-party plugin's entries
@@ -106,7 +106,7 @@ procedure is missing or mistyped. Each feature is a `<feature>-schema.ts` and a
   or a read procedure) and may be `irreversible` or `leavesWorkspace`. Hints (`destructive`,
   `idempotent`, `openWorld`) become MCP annotations.
 - **Outputs are zod**: oRPC validates what a handler returns and strips undeclared keys, a
-  runtime allow-list. Handlers still return explicit projections (`crm/dto.ts`).
+  runtime allow-list. Handlers still return explicit projections (`*-dto.ts`).
 - **Everything reads the meta.** The middleware enforces it; `@repo/contract/agent-catalog.ts`
   makes every `agents` procedure a tool and every `people` one an excluded operation;
   `@repo/contract/procedure-access.ts` (`mayCall`) decides what a page offers; OpenAPI carries it
@@ -139,7 +139,7 @@ A credential acts only while its person stands (`workspace/standing.ts`): leavin
 is better-auth's api-key plugin's, on an instance never mounted (`auth/api-keys.ts`), so only
 `apiKeys.*` makes, lists and revokes one; `api_key_issuances` holds what the plugin can't: its scope,
 the membership it was made with and who issued it. Its status is
-derived on every read (`api-keys/key-state.ts`), through that membership, so it stays dead after a
+derived on every read (`api-key/key-state.ts`), through that membership, so it stays dead after a
 rejoin. Who may change whose
 role, remove whom and leave is `workspace/team-rules.ts`, which the members read and the writes share.
 
@@ -160,7 +160,7 @@ a `writer`, `sql` and `applySchema`:
   `<id>:<connection_version>`; `open.ts` opens a stored source or tests unsaved details.
 - **Running.** Each operation is one `READ COMMITTED` transaction that first pins its timeouts
   (`limits.ts`) and formatting (`transaction.ts`, `operation.ts`); a `read_only` source's writes
-  are refused up front (`assertCan`, `crm/capabilities.ts`) and its transactions run `READ ONLY`.
+  are refused up front (`assertCan`, `object/capabilities.ts`) and its transactions run `READ ONLY`.
   `reader.ts` and `writer.ts` run them; writes lock rows in key order, then batch a statement per
   run of rows writing the same columns, in the order given, all or none.
 - **Compiling.** `compile.ts`, `compile-filter.ts` and `compile-aggregate.ts` take identifiers only
@@ -189,8 +189,8 @@ only declutters the sidebar, home and command menu.
 ## The record service
 
 `record/records.ts` is the one path to records for routers, plugins and agents, and a pure view. It
-resolves field ids to columns (`bindingOf`, `crm/metadata.ts`), validates values by field type
-(`crm/capabilities.ts` says what each allows, and an object's `writeAccess`), runs one source
+resolves field ids to columns (`bindingOf`, `object/metadata.ts`), validates values by field type
+(`object/capabilities.ts` says what each allows, and an object's `writeAccess`), runs one source
 transaction and reads the result back. After commit it logs activity, best effort
 (`recordActivity` in `activity/activity-log.ts`: an entry may be missing, never a change) and returns
 the entries' ids as `activityIds`. A list's total is exact, an estimate or at least its count
@@ -208,7 +208,7 @@ starts).
 An entry is a kind and its payload (`@repo/contract/activity/activity-schema.ts`): record
 created, updated, deleted, comment; `layer_updated`; view created, updated, deleted;
 `schema_changed`; `records_imported`; `plugin_deleted`; `attribute_updated`, `object_updated`
-(each setting that changed, before and after, `crm/config-changes.ts`). Config writes log in
+(each setting that changed, before and after, `layer/config-changes.ts`). Config writes log in
 their own transaction, record writes after commit. A Just-me change is shown only to its person.
 Admin settings (a plugin's enablement and settings, a data source's name and schemas) and an
 object's key aren't logged.
@@ -217,7 +217,7 @@ In `activity/activity.ts`, `verdictOf` alone gives an entry its undo state, for 
 alike: `undoable`, `undone` (by whom) or `refused` (with a code). `activity.undo` writes an
 entry's `before` back, guarded by its `after`: a record value changed since is a CONFLICT; a
 config change puts back only what still holds its `after`, a CONFLICT when nothing does
-(`crm/config-changes.ts`, `undoLayerChange`). It covers record updates (an import's too), layer
+(`layer/config-changes.ts`, `undoLayerChange`). It covers record updates (an import's too), layer
 changes (a workspace plugin's while it isn't deleted), field and object settings, and a view's
 update or delete. Creates, deletes of records and plugins, schema changes and notes are final.
 Each entry is undone once (`reverts_activity_id`, unique). People undo their own record, field and object

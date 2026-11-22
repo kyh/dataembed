@@ -1,8 +1,8 @@
 import { ORPCError } from "@orpc/server";
-import { hasLiveColumn, isRequiredOnCreate } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { hasLiveColumn, isRequiredOnCreate } from "@repo/contract/field/field-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { attributeErrorData } from "@repo/contract/error-data";
-import { canonicalJson } from "@repo/contract/crm/value-text";
+import { canonicalJson } from "@repo/contract/value/value-text";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
 import type {
   ImportConflictPolicy,
@@ -18,11 +18,12 @@ import type { SourceRow } from "../postgres/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { NewObjectActivity } from "../activity/activity-log";
 import { recordActivity } from "../activity/activity-log";
-import { assertCan, capabilitiesOf } from "../crm/capabilities";
+import { assertCan, capabilitiesOf } from "../object/capabilities";
 import { liveColumnOf } from "../data-source/drift";
-import type { AttributeRow, ObjectRow } from "../crm/dto";
-import { badRequest, badValue, toClientError } from "../crm/errors";
-import { resolveAttributes } from "../crm/metadata";
+import type { AttributeRow } from "../field/field-dto";
+import type { ObjectRow } from "../object/object-dto";
+import { badRequest, badValue, toClientError } from "../errors";
+import { resolveAttributes } from "../object/metadata";
 import { requireKey } from "../object/object-key";
 import type { CanonicalUpdate, RecordScope, ValueWrite } from "./records";
 import { columnValues, loggedWrite, lookUpRows, parseValues, run, updatedEntries } from "./records";

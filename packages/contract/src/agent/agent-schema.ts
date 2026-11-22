@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { jsonObjectSchema } from "../crm/value-schema";
+import { jsonObjectSchema } from "../value/value-schema";
 
 export const AGENT_SESSION_KINDS = ["thread", "fill", "import"] as const;
 const agentSessionKindSchema = z.enum(AGENT_SESSION_KINDS);

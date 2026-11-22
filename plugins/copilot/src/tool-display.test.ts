@@ -5,7 +5,7 @@ import { agentCatalog, ownInputOf, procedureAt, SUBJECT_KEYS } from "@repo/contr
 
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 
 import {
   alwaysAllowNote,

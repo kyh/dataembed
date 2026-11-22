@@ -1,6 +1,6 @@
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonFromText } from "@repo/contract/crm/value-text";
+import type { Attribute } from "@repo/contract/field/field-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import { jsonFromText } from "@repo/contract/value/value-text";
 
 import { unguardFormula } from "@/lib/export-rows";
 

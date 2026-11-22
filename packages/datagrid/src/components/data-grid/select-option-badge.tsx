@@ -1,6 +1,6 @@
 "use client";
 
-import type { SelectOptionColor } from "@repo/contract/crm/attribute-schema";
+import type { SelectOptionColor } from "@repo/contract/field/field-schema";
 import type { RowHeight } from "@repo/contract/view/view-schema";
 import type * as React from "react";
 

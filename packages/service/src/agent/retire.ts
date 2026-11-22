@@ -4,7 +4,7 @@ import { agentSessions } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 import pMap from "p-map";
 
-import type { DbExecutor } from "../crm/db-executor";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import type { AgentPlatform } from "./platform";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { callerOf } from "./runtime";

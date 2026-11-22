@@ -1,5 +1,6 @@
 import slugify from "@sindresorhus/slugify";
 import nouns from "pluralize";
+import { z } from "zod";
 
 import type { RecordTotal } from "./record/record-schema";
 
@@ -94,3 +95,7 @@ export const asciiSlug = (text: string, separator: "_" | "-") =>
     decamelize: false,
     separator,
   });
+
+const uuidSchema = z.uuid();
+
+export const isUuid = (text: string) => uuidSchema.safeParse(text).success;
