@@ -9,6 +9,7 @@ import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { useTheme } from "next-themes";
 
 import type { SourceTables } from "@repo/contract/object/object-schema";
+import { SHORTCUTS } from "@/lib/shortcuts";
 
 import type { EditorSelection } from "./sql-statements";
 
@@ -52,8 +53,8 @@ const namespaceOf = (tables: SourceTables["tables"]) =>
 
 const BASIC_SETUP = { foldGutter: false, highlightActiveLine: false };
 
-const bound = (key: string, action: () => void) => ({
-  key,
+const bound = ({ defaultHotkey }: { defaultHotkey: string }, action: () => void) => ({
+  key: defaultHotkey.replaceAll("+", "-"),
   run: () => {
     action();
 
@@ -138,10 +139,7 @@ export const SqlEditor = ({
         upperCaseKeywords: true,
       }),
       Prec.highest(
-        keymap.of([
-          bound("Mod-Enter", run),
-          bound("Shift-Mod-Enter", runAll),
-        ]),
+        keymap.of([bound(SHORTCUTS.runQuery, run), bound(SHORTCUTS.runQueryAll, runAll)]),
       ),
       EditorView.contentAttributes.of({ "aria-label": "Query" }),
     ],

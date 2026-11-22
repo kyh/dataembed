@@ -31,6 +31,9 @@ import {
   savePlan,
   testPlan,
 } from "./connection-draft";
+import type { ConnectionFill } from "./connection-string";
+import { failureQuestion } from "./failure-question";
+import { PasteConnection } from "./paste-connection";
 import { TestResultPanel, Warning } from "./test-result";
 
 const SSL_MODES: { description: string; label: string; value: PostgresSslMode }[] = [
@@ -104,6 +107,8 @@ const ChoiceGroup = <T extends string>({
   </FieldSet>
 );
 
+const TEXT_FIELDS = ["host", "port", "database", "username", "password"] as const;
+
 const ConnectionFields = withForm({
   defaultValues: EMPTY_CONNECTION,
   props: {
@@ -113,8 +118,23 @@ const ConnectionFields = withForm({
   render: ({ disabled, form, secretsSet }) => {
     const textProps = { autoComplete: "off", disabled, spellCheck: false };
 
+    const fill = (values: ConnectionFill) => {
+      for (const field of TEXT_FIELDS) {
+        const value = values[field];
+
+        if (value !== undefined) {
+          form.setFieldValue(field, value);
+        }
+      }
+
+      if (values.sslMode) {
+        form.setFieldValue("sslMode", values.sslMode);
+      }
+    };
+
     return (
       <FieldGroup className="gap-4">
+        <PasteConnection disabled={disabled} onFill={fill} />
         <form.AppField name="name">
           {(field) => <field.TextField label="Name" placeholder="Production CRM" {...textProps} />}
         </form.AppField>
@@ -225,8 +245,8 @@ type Outcome =
 
 const NO_OUTCOME: Outcome = { kind: "none" };
 
-export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
-  const { orpc, slug } = useHost();
+export const ConnectionForm = ({ onClose, onSaved, source }: ConnectionFormProps) => {
+  const { askCopilot, orpc, slug } = useHost();
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
 
   const inForm = {
@@ -329,6 +349,11 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
     },
   });
 
+  const askAbout = (failure: Extract<TestConnectionResult, { ok: false }>) => {
+    askCopilot(failureQuestion(form.state.values, failure));
+    onClose();
+  };
+
   const runTest = () => {
     const plan = testPlan(form.state.values, source);
 
@@ -369,7 +394,9 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
           }
         />
       </div>
-      {outcome.kind === "tested" ? <TestResultPanel result={outcome.result} /> : null}
+      {outcome.kind === "tested" ? (
+        <TestResultPanel result={outcome.result} onAsk={askAbout} />
+      ) : null}
       {outcome.kind === "problem" ? <FieldError>{outcome.message}</FieldError> : null}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={runTest} loading={testing} disabled={busy}>

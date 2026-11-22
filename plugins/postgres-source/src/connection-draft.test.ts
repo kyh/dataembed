@@ -6,6 +6,7 @@ import type { PostgresConnection } from "@repo/contract/data-source/postgres-con
 
 import type { ConnectionDraft } from "./connection-draft";
 import { draftOfSource, EMPTY_CONNECTION, savePlan, testPlan } from "./connection-draft";
+import { failureQuestion } from "./failure-question";
 import { summarize } from "./summarize";
 
 const draft = (patch: Partial<ConnectionDraft>) =>
@@ -262,6 +263,27 @@ describe("a stored connection", () => {
     const { save, test: tested } = planned({}, OFF_WITH_CA);
     assert.deepEqual(tested, { input: { dataSource: "ds_1" }, kind: "test" });
     assert.equal(save.kind, "update");
+  });
+});
+
+describe("failureQuestion", () => {
+  test("names the failure and where the form points, never the user or password", () => {
+    const question = failureQuestion(
+      draft({ host: " db.example.com ", password: "hunter2", sslMode: "disable" }),
+      { kind: "auth", message: "password authentication failed", ok: false },
+    );
+
+    assert.equal(
+      question,
+      [
+        "Connecting a Postgres data source failed: The user or password was rejected.",
+        "The error: password authentication failed",
+        "Host db.example.com, port 5432, database crm, sslmode disable.",
+        "What's likely wrong, and how do I fix it?",
+      ].join("\n"),
+    );
+    assert.equal(question.includes("hunter2"), false);
+    assert.equal(question.includes("reader"), false);
   });
 });
 

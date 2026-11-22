@@ -24,6 +24,7 @@ import { useUndo } from "@/components/activity/use-undo";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { FieldInput } from "@/components/fields/field-input";
+import { useAside } from "@/components/layout/aside-provider";
 import { FieldValueView } from "@/components/fields/field-value";
 import { formatFieldValue } from "@/components/fields/format-field-value";
 import { showError } from "@/lib/show-error";
@@ -79,6 +80,8 @@ const fieldTypeOf = (type: string) => {
     : null;
 };
 
+const ignoreAsk = () => null;
+
 /**
  * What plugin UI reaches the app through (`useHost()`): built once per workspace, so it never
  * changes while the workspace's pages are open. What changes (the viewer's role, the page
@@ -89,11 +92,13 @@ export const PluginHostProvider = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const offerUndo = useUndo();
+  const askCopilot = useAside()?.ask ?? ignoreAsk;
 
   const host = useMemo<PluginHost>(
     () => ({
       applyAgentCalls: (calls) =>
         applyAgentCalls(queryClient, calls, () => router.replace(APP_ENTRY_PATH)),
+      askCopilot,
       components: COMPONENTS,
       fields: { format: formatFieldValue, type: fieldTypeOf },
       navigate: (href, options) => {
@@ -108,7 +113,7 @@ export const PluginHostProvider = ({ children }: { children: ReactNode }) => {
       showError,
       slug,
     }),
-    [offerUndo, queryClient, router, slug],
+    [askCopilot, offerUndo, queryClient, router, slug],
   );
 
   return <PluginHostContext value={host}>{children}</PluginHostContext>;

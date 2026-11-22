@@ -24,7 +24,7 @@ const AsideToggleButton = ({
   const workspace = useWorkspaceSlug();
   const open = isDesktop ? docked : openMobile;
   const hydrated = useIsHydrated();
-  const hint = useHotkeyLabel(SHORTCUTS.sidePanel);
+  const hint = useHotkeyLabel(SHORTCUTS.sidePanel.defaultHotkey);
 
   const layout = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }))
     .data?.layout;

@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useHotkey } from "@tanstack/react-hotkeys";
-import type { HotkeyChord } from "@tanstack/react-hotkeys";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { Kbd } from "@repo/ui/components/kbd";
@@ -34,6 +33,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useAskCopilot } from "@/components/layout/use-ask-copilot";
 import { downloadTable } from "@/lib/export-rows";
+import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
 
 import { SaveQueryDialog } from "./save-query-dialog";
@@ -52,9 +52,6 @@ import { useSqlRun } from "./use-sql-run";
 const TITLE = "SQL console";
 const ICON = <SquareTerminalIcon />;
 const EDITOR_HEIGHT = "h-40";
-const RUN = "Mod+Enter" satisfies HotkeyChord;
-const RUN_ALL = "Mod+Shift+Enter" satisfies HotkeyChord;
-const FORMAT = "Alt+Shift+F" satisfies HotkeyChord;
 
 const SqlEditor = dynamic(
   async () => {
@@ -282,9 +279,9 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
     record({ dataSource: source.id, ranAt: new Date().toISOString(), sql: statement.sql }),
   );
 
-  const runHint = useHotkeyLabel(RUN);
-  const runAllHint = useHotkeyLabel(RUN_ALL);
-  const formatHint = useHotkeyLabel(FORMAT);
+  const runHint = useHotkeyLabel(SHORTCUTS.runQuery.defaultHotkey);
+  const runAllHint = useHotkeyLabel(SHORTCUTS.runQueryAll.defaultHotkey);
+  const formatHint = useHotkeyLabel(SHORTCUTS.formatQuery.defaultHotkey);
   const running = run.phase === "running";
   const blank = sql.trim() === "";
 
@@ -324,7 +321,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
     }
   };
 
-  useHotkey(FORMAT, format, { ignoreInputs: false });
+  useHotkey(SHORTCUTS.formatQuery, format, { ignoreInputs: false });
 
   const openText = (text: string, dataSource: string) => {
     setSql(text);
