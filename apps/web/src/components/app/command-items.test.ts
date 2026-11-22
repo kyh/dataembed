@@ -54,7 +54,7 @@ const headings = (groups: CommandMenuGroup[]) => groups.map((group) => group.hea
 const labels = (groups: CommandMenuGroup[], heading: CommandMenuGroup["heading"]) =>
   groups.find((group) => group.heading === heading)?.items.map((item) => item.label) ?? [];
 
-test("the groups come in order: Records, Go to, Actions", () => {
+test("the groups come in order: Records, Go to, Actions, Help", () => {
   const groups = buildCommandGroups(
     sources({
       query: "a",
@@ -62,10 +62,10 @@ test("the groups come in order: Records, Go to, Actions", () => {
     }),
   );
 
-  assert.deepEqual(headings(groups), ["Records", "Go to", "Actions"]);
+  assert.deepEqual(headings(groups), ["Records", "Go to", "Actions", "Help"]);
 
   const blank = buildCommandGroups(sources());
-  assert.deepEqual(headings(blank), ["Go to", "Actions"]);
+  assert.deepEqual(headings(blank), ["Go to", "Actions", "Help"]);
   assert.deepEqual(labels(blank, "Go to"), [
     "Home",
     "Companies",
@@ -74,6 +74,7 @@ test("the groups come in order: Records, Go to, Actions", () => {
     ...SETTINGS_SECTIONS.map((section) => section.label),
   ]);
   assert.deepEqual(labels(blank, "Actions"), ["Web search"]);
+  assert.deepEqual(labels(blank, "Help"), ["Keyboard shortcuts"]);
 });
 
 test("records show only for a non-blank query, an object's at a time", () => {
@@ -91,10 +92,12 @@ test("records show only for a non-blank query, an object's at a time", () => {
   assert.deepEqual(headings(buildCommandGroups(sources({ query: "", results }))), [
     "Go to",
     "Actions",
+    "Help",
   ]);
   assert.deepEqual(headings(buildCommandGroups(sources({ query: "   ", results }))), [
     "Go to",
     "Actions",
+    "Help",
   ]);
 
   const [records] = buildCommandGroups(sources({ query: "globex", results }));
@@ -111,8 +114,20 @@ test("records show only for a non-blank query, an object's at a time", () => {
 
 test("actions appear only when the viewer may run them", () => {
   const groups = buildCommandGroups(sources({ mayRunActions: false }));
-  assert.deepEqual(headings(groups), ["Go to"]);
-  assert.deepEqual(headings(buildCommandGroups(sources({ actions: [] }))), ["Go to"]);
+  assert.deepEqual(headings(groups), ["Go to", "Help"]);
+  assert.deepEqual(headings(buildCommandGroups(sources({ actions: [] }))), ["Go to", "Help"]);
+});
+
+test("Keyboard shortcuts opens their list, and shows the key that does", () => {
+  const [help] = buildCommandGroups(sources({ query: "shortcuts" }));
+  assert.equal(help?.heading, "Help");
+  assert.deepEqual(
+    help.items.map((item) => [item.label, item.hint, item.run]),
+    [["Keyboard shortcuts", "?", { kind: "showShortcuts" }]],
+  );
+  assert.deepEqual(labels(buildCommandGroups(sources({ query: "hotkeys" })), "Help"), [
+    "Keyboard shortcuts",
+  ]);
 });
 
 test("the SQL console shows only when the viewer may query", () => {

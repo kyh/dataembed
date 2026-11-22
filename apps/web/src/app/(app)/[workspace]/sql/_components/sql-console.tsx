@@ -19,6 +19,7 @@ import { ExportMenu } from "@/components/app/export-menu";
 import { PageHeader } from "@/components/app/page-header";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { downloadTable } from "@/lib/export-rows";
+import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
 
 import type { SqlEditorHandle } from "./sql-editor";
@@ -140,7 +141,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
 
   const { setSql, sql } = useSqlDraft(workspace);
   const { run, start } = useSqlRun({ source, sql });
-  const runHint = useHotkeyLabel("Mod+Enter");
+  const runHint = useHotkeyLabel(SHORTCUTS.runQuery.defaultHotkey);
 
   const runAndPoint =
     start === null
