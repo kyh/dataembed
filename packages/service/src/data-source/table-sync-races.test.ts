@@ -51,8 +51,8 @@ describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () =>
   });
 
   test("a sync that loses an object's name to a rename picks a free one", async () => {
-    const ws = fixture.owner.workspace;
-    const things = await getObject(ws, "things");
+    const { workspace } = fixture.owner;
+    const things = await getObject(workspace, "things");
     await fixture.customer.unsafe(
       `CREATE TABLE ${fixture.S}.gadgets (id int PRIMARY KEY, name text)`,
     );
@@ -62,23 +62,27 @@ describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () =>
       fixture.owner.workspaceId,
       `PERFORM pg_sleep(${HOLD_S});`,
       async () => {
-        const renaming = updateObject(ws, { labelPlural: "Gadgets", object: things.object.id });
+        const renaming = updateObject(workspace, {
+          labelPlural: "Gadgets",
+          object: things.object.id,
+        });
+
         await heldWrite(objects);
 
-        return await Promise.all([renaming, syncDataSourceRef(ws, fixture.dataSourceId)]);
+        return await Promise.all([renaming, syncDataSourceRef(workspace, fixture.dataSourceId)]);
       },
       { on: "UPDATE", timing: "AFTER", when: `${newValueOf(objects.labelPlural)} = 'Gadgets'` },
     );
 
     assert.equal(renamed.object.labelPlural, "Gadgets");
     assert.deepEqual(synced, { added: 0, missing: 0, tables: 1 });
-    const gadgets = await getObject(ws, "gadgets");
+    const gadgets = await getObject(workspace, "gadgets");
     assert.equal(gadgets.object.labelPlural, `Gadgets (${fixture.schema})`);
   });
 
   test("a sync that loses a field's label to a rename picks a free one", async () => {
-    const ws = fixture.owner.workspace;
-    const things = await getObject(ws, "things");
+    const { workspace } = fixture.owner;
+    const things = await getObject(workspace, "things");
     const name = things.fields.find((field) => field.sourceColumn === "name");
     assert.ok(name);
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.things ADD COLUMN notes text`);
@@ -88,7 +92,7 @@ describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () =>
       fixture.owner.workspaceId,
       `PERFORM pg_sleep(${HOLD_S});`,
       async () => {
-        const renaming = updateField(ws, {
+        const renaming = updateField(workspace, {
           field: name.id,
           label: "Notes",
           object: things.object.id,
@@ -96,13 +100,13 @@ describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () =>
 
         await heldWrite(fieldTable);
 
-        return await Promise.all([renaming, syncDataSourceRef(ws, fixture.dataSourceId)]);
+        return await Promise.all([renaming, syncDataSourceRef(workspace, fixture.dataSourceId)]);
       },
       { on: "UPDATE", timing: "AFTER", when: `${newValueOf(fieldTable.label)} = 'Notes'` },
     );
 
     assert.deepEqual(synced, { added: 1, missing: 0, tables: 0 });
-    const { fields } = await getObject(ws, "things");
+    const { fields } = await getObject(workspace, "things");
     assert.deepEqual(
       fields
         .map((field) => [field.sourceColumn, field.label])

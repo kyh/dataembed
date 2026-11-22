@@ -86,41 +86,47 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
   });
 
   test("500 ids with no record cost one query more than a canonical id", async () => {
-    const ws = owner.workspace;
+    const { workspace } = owner;
     const missing = Array.from({ length: 500 }, (_, index) => String(100_000 + index));
 
     const canonical = await countTransactions(async () => {
-      await canonicalRecordIds(ws, "people", ["1"]);
+      await canonicalRecordIds(workspace, "people", ["1"]);
     });
 
     assert.ok(canonical >= 1 && canonical <= 2, `a canonical id cost ${canonical}`);
     assert.equal(
       await countTransactions(async () => {
-        await assert.rejects(canonicalRecordIds(ws, "people", missing), { code: "NOT_FOUND" });
-      }),
-      canonical + 1,
-    );
-    assert.equal(
-      await countTransactions(async () => {
-        await assert.rejects(canonicalRecordIds(ws, "people", ["01", "002", ...missing]), {
+        await assert.rejects(canonicalRecordIds(workspace, "people", missing), {
           code: "NOT_FOUND",
         });
       }),
       canonical + 1,
     );
-    assert.deepEqual(await canonicalRecordIds(ws, "people", ["01", "002", "3"]), ["1", "2", "3"]);
+    assert.equal(
+      await countTransactions(async () => {
+        await assert.rejects(canonicalRecordIds(workspace, "people", ["01", "002", ...missing]), {
+          code: "NOT_FOUND",
+        });
+      }),
+      canonical + 1,
+    );
+    assert.deepEqual(await canonicalRecordIds(workspace, "people", ["01", "002", "3"]), [
+      "1",
+      "2",
+      "3",
+    ]);
   });
 
   test("an update or a delete runs one transaction on the source, however its ids are spelled", async () => {
-    const ws = owner.workspace;
+    const { workspace } = owner;
     const missing = Array.from({ length: 500 }, (_, index) => String(100_000 + index));
 
     const canonical = await countTransactions(async () => {
-      await canonicalRecordIds(ws, "people", ["1"]);
+      await canonicalRecordIds(workspace, "people", ["1"]);
     });
 
     const update = (recordIds: readonly string[]) =>
-      updateRecords(ws, {
+      updateRecords(workspace, {
         object: "people",
         records: recordIds.map((recordId) => ({ recordId, values: { [nameId]: "x" } })),
       });
@@ -145,7 +151,7 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
     );
     assert.equal(
       await countTransactions(async (run) => {
-        const { deleted } = await deleteRecords(ws, {
+        const { deleted } = await deleteRecords(workspace, {
           object: "people",
           recordIds: [`0${11 + run}`],
         });

@@ -127,7 +127,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
   });
 
   test("text that isn't well-formed UTF-16 is refused before anything is written", async () => {
-    const ws = fixture.owner.workspace;
+    const { workspace } = fixture.owner;
     const events = await eventCount();
 
     const malformed = [
@@ -137,13 +137,16 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     ];
 
     for (const { label, values } of malformed) {
-      await assert.rejects(createRecord(ws, { object: "people", values }), invalidText(label));
       await assert.rejects(
-        updateRecords(ws, { object: "people", records: [{ recordId: "2", values }] }),
+        createRecord(workspace, { object: "people", values }),
         invalidText(label),
       );
       await assert.rejects(
-        updateRecords(ws, {
+        updateRecords(workspace, { object: "people", records: [{ recordId: "2", values }] }),
+        invalidText(label),
+      );
+      await assert.rejects(
+        updateRecords(workspace, {
           object: "people",
           records: [
             { recordId: "1", values: { [nameId]: "Annie" } },
