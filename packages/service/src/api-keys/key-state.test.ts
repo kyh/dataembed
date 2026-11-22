@@ -10,11 +10,11 @@ const YESTERDAY = new Date(NOW.getTime() - DAY_MS);
 
 const rowOf = ({
   creator,
-  issuer,
+  issuance,
   key,
 }: {
   creator?: Partial<KeyRow["creator"]>;
-  issuer?: Partial<KeyRow["issuer"]>;
+  issuance?: Partial<KeyRow["issuance"]>;
   key?: Partial<KeyRow["key"]>;
 } = {}) =>
   ({
@@ -24,7 +24,7 @@ const rowOf = ({
       userId: "ada",
       ...creator,
     },
-    issuer: {
+    issuance: {
       apiKeyId: "key",
       createdBy: "ada",
       creatorMemberId: "ada-member",
@@ -34,7 +34,7 @@ const rowOf = ({
       revokedAt: null,
       scope: "write",
       workspaceId: "workspace",
-      ...issuer,
+      ...issuance,
     },
     key: {
       createdAt: YESTERDAY,
@@ -59,7 +59,7 @@ describe("keyStateOf", () => {
   test("revoked wins over everything, then expired", () => {
     assert.equal(
       statusOf(
-        rowOf({ creator: GONE, issuer: { revokedAt: YESTERDAY }, key: { expiresAt: YESTERDAY } }),
+        rowOf({ creator: GONE, issuance: { revokedAt: YESTERDAY }, key: { expiresAt: YESTERDAY } }),
       ),
       "revoked",
     );

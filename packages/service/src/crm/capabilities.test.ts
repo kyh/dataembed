@@ -48,7 +48,7 @@ const row = (patch: Partial<AttributeRow> = {}) =>
     sourceType: "text",
     type: "text",
     updatedAt: new Date(0),
-    workspaceId: "org",
+    workspaceId: "workspace",
     ...patch,
   }) satisfies AttributeRow;
 

@@ -9,7 +9,7 @@ import type { CredentialWorkspace } from "./workspace-context";
 import { scopeRefusal } from "./procedure-access";
 import { credentialWorkspace, pluginWorkspace, sessionWorkspace } from "./workspace-context";
 
-const ORG = "org-1";
+const WORKSPACE_ID = "workspace-1";
 
 const keyOf = (scope: Scope, creatorRole: MemberRole) =>
   ({
@@ -19,7 +19,7 @@ const keyOf = (scope: Scope, creatorRole: MemberRole) =>
       id: "key-1",
       name: "Script",
       scope,
-      workspaceId: ORG,
+      workspaceId: WORKSPACE_ID,
     },
     kind: "api_key",
   }) satisfies CredentialPrincipal;
@@ -32,7 +32,7 @@ const grantOf = (scope: Scope, role: MemberRole) =>
       role,
       scope,
       userId: "user-1",
-      workspaceId: ORG,
+      workspaceId: WORKSPACE_ID,
     },
     kind: "oauth",
   }) satisfies CredentialPrincipal;
@@ -45,16 +45,16 @@ const fillJob = (scope: Scope) =>
     scope,
     sessionKind: "fill",
     userId: "user-1",
-    workspaceId: ORG,
+    workspaceId: WORKSPACE_ID,
   }) satisfies CredentialPrincipal;
 
 describe("workspace context", () => {
   test("a session holds its role's ceiling", () => {
     const person = { email: "ada@example.com", id: "user-1", name: "Ada" };
-    const asMember = sessionWorkspace(person, ORG, "member");
+    const asMember = sessionWorkspace(person, WORKSPACE_ID, "member");
     assert.equal(asMember.scope, "write");
     assert.deepEqual(asMember.actor, { id: "user-1", name: "Ada", type: "user" });
-    assert.equal(sessionWorkspace(person, ORG, "admin").scope, "admin");
+    assert.equal(sessionWorkspace(person, WORKSPACE_ID, "admin").scope, "admin");
   });
 
   test("a credential acts for its person, capped by their role now", () => {
@@ -68,7 +68,7 @@ describe("workspace context", () => {
           role: "member",
           scope: "write",
           userId: "user-1",
-          workspaceId: ORG,
+          workspaceId: WORKSPACE_ID,
         },
       ],
       [
@@ -80,7 +80,7 @@ describe("workspace context", () => {
           role: "owner",
           scope: "read",
           userId: "user-1",
-          workspaceId: ORG,
+          workspaceId: WORKSPACE_ID,
         },
       ],
       [
@@ -91,7 +91,7 @@ describe("workspace context", () => {
           role: "admin",
           sessionKind: "thread",
           userId: "user-1",
-          workspaceId: ORG,
+          workspaceId: WORKSPACE_ID,
         },
         {
           actor: { id: "user-1", name: "Copilot", type: "agent" },
@@ -99,7 +99,7 @@ describe("workspace context", () => {
           role: "admin",
           scope: "admin",
           userId: "user-1",
-          workspaceId: ORG,
+          workspaceId: WORKSPACE_ID,
         },
       ],
       [
@@ -111,7 +111,7 @@ describe("workspace context", () => {
           role: "owner",
           scope: "write",
           userId: "user-1",
-          workspaceId: ORG,
+          workspaceId: WORKSPACE_ID,
         },
       ],
     ];
@@ -124,14 +124,14 @@ describe("workspace context", () => {
   test("plugin code acts for nobody", () => {
     const plugin = { id: "enrich", name: "Enrich" };
     assert.deepEqual(
-      pluginWorkspace(plugin, sessionWorkspace({ id: "u", name: "Oz" }, ORG, "owner")),
+      pluginWorkspace(plugin, sessionWorkspace({ id: "u", name: "Oz" }, WORKSPACE_ID, "owner")),
       {
         actor: { id: "enrich", name: "Enrich", type: "plugin" },
         agentSession: null,
         role: null,
         scope: "write",
         userId: null,
-        workspaceId: ORG,
+        workspaceId: WORKSPACE_ID,
       },
     );
     assert.equal(

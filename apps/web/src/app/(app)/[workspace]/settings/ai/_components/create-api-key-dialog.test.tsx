@@ -31,7 +31,7 @@ const SUMMARY: WorkspaceSummary = {
   objectCount: 0,
   optionalPluginsOn: 0,
   ownDataSourceCount: 0,
-  workspace: { id: "org", name: "Workspace", role: "owner", slug: WORKSPACE },
+  workspace: { id: "workspace", name: "Workspace", role: "owner", slug: WORKSPACE },
 };
 
 const CREATED: CreatedApiKey = {

@@ -28,11 +28,11 @@ import {
   RUN_DEADLINE_MS,
 } from "./approval-state";
 
-const ORG = randomUUID();
+const WORKSPACE_ID = randomUUID();
 const NOW = new Date("2026-11-09T12:00:00Z");
 
 const person = (name: string, role: MemberRole) =>
-  sessionWorkspace({ id: `user-${name}`, name }, ORG, role);
+  sessionWorkspace({ id: `user-${name}`, name }, WORKSPACE_ID, role);
 
 const raesKey = (id: string, name: string) =>
   credentialWorkspace({
@@ -42,7 +42,7 @@ const raesKey = (id: string, name: string) =>
       id,
       name,
       scope: "admin",
-      workspaceId: ORG,
+      workspaceId: WORKSPACE_ID,
     },
     kind: "api_key",
   });
@@ -59,7 +59,7 @@ const copilot = (session: string) =>
     role: "owner",
     sessionKind: "thread",
     userId: "user-Rae",
-    workspaceId: ORG,
+    workspaceId: WORKSPACE_ID,
   });
 
 const RENAME = { name: "Renamed" };
@@ -76,7 +76,7 @@ const heldRow = async (own: JsonObject = RENAME, procedure = "workspace.rename")
     error: null,
     expiresAt: new Date(NOW.getTime() + APPROVAL_TTL_MS),
     id,
-    input: await sealSecret(JSON.stringify(own), approvalInputAad(ORG, id)),
+    input: await sealSecret(JSON.stringify(own), approvalInputAad(WORKSPACE_ID, id)),
     inputHash: hashApprovalInput(own),
     outcome: null,
     procedure,
@@ -88,7 +88,7 @@ const heldRow = async (own: JsonObject = RENAME, procedure = "workspace.rename")
     status: "pending",
     summary: "Rename the workspace",
     targets: null,
-    workspaceId: ORG,
+    workspaceId: WORKSPACE_ID,
   } satisfies StoredApproval;
 };
 
@@ -99,7 +99,10 @@ const answeredRow = async (asked: Partial<StoredApproval>) => {
     ...row,
     decidedAt: NOW,
     outcome: "Renamed.",
-    result: await sealSecret(JSON.stringify({ done: true }), approvalResultAad(ORG, row.id)),
+    result: await sealSecret(
+      JSON.stringify({ done: true }),
+      approvalResultAad(WORKSPACE_ID, row.id),
+    ),
     status: "approved",
   } satisfies StoredApproval;
 };
@@ -187,10 +190,15 @@ describe("an approval's state", () => {
 
   test("everyone reading an approval reads what it hits; a seal that won't open reads as none", async () => {
     const row = await heldRow();
-    const targets = await sealSecret("Acme; not found: 9", approvalTargetsAad(ORG, row.id));
+
+    const targets = await sealSecret(
+      "Acme; not found: 9",
+      approvalTargetsAad(WORKSPACE_ID, row.id),
+    );
+
     const sealed = await approvalView(member, { ...row, targets }, NOW, null);
     assert.equal(sealed.targets, "Acme; not found: 9");
-    const elsewhere = await sealSecret("Acme", approvalTargetsAad(ORG, randomUUID()));
+    const elsewhere = await sealSecret("Acme", approvalTargetsAad(WORKSPACE_ID, randomUUID()));
     const misplaced = await approvalView(member, { ...row, targets: elsewhere }, NOW, null);
     assert.equal(misplaced.targets, null);
   });
@@ -264,7 +272,7 @@ describe("deciding an approval", () => {
           ...renamed,
           input: await sealSecret(
             JSON.stringify({ name: "Swapped" }),
-            approvalInputAad(ORG, renamed.id),
+            approvalInputAad(WORKSPACE_ID, renamed.id),
           ),
         },
         readBack,
@@ -332,7 +340,7 @@ describe("deciding an approval", () => {
             role: "owner",
             scope: "admin",
             userId: "user-Rae",
-            workspaceId: ORG,
+            workspaceId: WORKSPACE_ID,
           },
           kind: "oauth",
         }),

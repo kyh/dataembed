@@ -54,7 +54,7 @@ const whereOf = (lookup: KeyLookup) => {
 
 const selectKeys = (lookup: KeyLookup) =>
   db
-    .select({ creator: standingColumns, issuer: apiKeyIssuances, key: keyColumns })
+    .select({ creator: standingColumns, issuance: apiKeyIssuances, key: keyColumns })
     .from(apiKeyIssuances)
     .innerJoin(
       apiKeys,
@@ -83,11 +83,11 @@ export interface StatedKey {
 }
 
 /** First match wins: revoked, expired, its creator gone. */
-export const keyStateOf = ({ creator, issuer, key }: KeyRow, now: Date) => {
-  if (issuer.revokedAt !== null) {
+export const keyStateOf = ({ creator, issuance, key }: KeyRow, now: Date) => {
+  if (issuance.revokedAt !== null) {
     return {
       refusal: REVOKED_REFUSAL,
-      revokedAt: issuer.revokedAt,
+      revokedAt: issuance.revokedAt,
       status: "revoked",
     } satisfies KeyState;
   }
@@ -113,7 +113,7 @@ export const keyStateOf = ({ creator, issuer, key }: KeyRow, now: Date) => {
 
     case "member": {
       return {
-        acting: { creatorId: standing.userId, creatorRole: standing.role, scope: issuer.scope },
+        acting: { creatorId: standing.userId, creatorRole: standing.role, scope: issuance.scope },
         status: "active",
       } satisfies KeyState;
     }
@@ -124,16 +124,16 @@ export const keyStateOf = ({ creator, issuer, key }: KeyRow, now: Date) => {
   }
 };
 
-const toApiKey = ({ creator, issuer, key }: KeyRow, state: KeyState) => {
+const toApiKey = ({ creator, issuance, key }: KeyRow, state: KeyState) => {
   const fields = {
     createdAt: key.createdAt.toISOString(),
     createdByName: creator.name,
-    id: issuer.apiKeyId,
-    issuedByName: issuer.issuedByName,
+    id: issuance.apiKeyId,
+    issuedByName: issuance.issuedByName,
     lastUsedAt: key.lastRequest?.toISOString() ?? null,
     name: key.name ?? "",
     prefix: `${key.start ?? API_KEY_PREFIX}…`,
-    scope: issuer.scope,
+    scope: issuance.scope,
   };
 
   const expiresAt = key.expiresAt?.toISOString() ?? null;

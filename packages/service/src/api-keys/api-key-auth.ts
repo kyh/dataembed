@@ -32,7 +32,7 @@ const authResult = ({ apiKey, row, state }: StatedKey) =>
           ...state.acting,
           id: apiKey.id,
           name: apiKey.name,
-          workspaceId: row.issuer.workspaceId,
+          workspaceId: row.issuance.workspaceId,
         },
         ok: true,
       }

@@ -35,7 +35,7 @@ const summaryAs = (role: MemberRole) =>
     objectCount: 0,
     optionalPluginsOn: 0,
     ownDataSourceCount: 0,
-    workspace: { id: "org", name: "Acme", role, slug: WORKSPACE },
+    workspace: { id: "workspace", name: "Acme", role, slug: WORKSPACE },
   }) satisfies WorkspaceSummary;
 
 const show = async (t: TestContext, role: MemberRole) => {
