@@ -41,7 +41,7 @@ export interface McpLeg {
   ownerKey: KeyAgent;
   /** K_read: the owner's, with read. */
   readKey: KeyAgent;
-  /** Removed by the owner's key in the team step. */
+  /** Removed by the owner's key in the members step. */
   spare: Person;
   workspace: { id: string; name: string; slug: string };
 }
@@ -919,7 +919,7 @@ const runPlugins = async (owner: Agent, object: string, approver: Approver) => {
   await callOk(owner, "ai_set_model", { model: null });
 };
 
-const manageTeam = async (owner: Agent, leg: McpLeg, invitee: string) => {
+const manageMembers = async (owner: Agent, leg: McpLeg, invitee: string) => {
   const approver = approverOf(leg);
 
   const invite = async () =>
@@ -1033,8 +1033,8 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   const records = await workWithRecords(owner, made.object, leg.workspace.slug);
   console.log("  use plugins");
   await runPlugins(owner, made.object, approver);
-  console.log("  manage the team");
-  await manageTeam(owner, leg, invitee);
+  console.log("  manage members");
+  await manageMembers(owner, leg, invitee);
   console.log("  manage keys");
   await manageKeys(leg);
   console.log("  rename the workspace");

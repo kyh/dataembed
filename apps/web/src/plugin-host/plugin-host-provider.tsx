@@ -24,7 +24,7 @@ import { SidebarNavigateContext } from "@/components/app/sidebar-navigate-contex
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { FieldInput } from "@/components/fields/field-input";
-import { FieldValueView } from "@/components/fields/field-value";
+import { HostFieldValue } from "@/components/fields/host-field-value";
 import { formatFieldValue } from "@/components/fields/format-field-value";
 import { showError } from "@/lib/show-error";
 import { applyAgentCalls } from "@/orpc/agent-calls";
@@ -59,7 +59,7 @@ const RecordLink = ({ children, className, object, recordId }: RecordLinkProps) 
 const COMPONENTS: HostComponents = {
   ActivityUndo,
   FieldInput,
-  FieldValue: FieldValueView,
+  FieldValue: HostFieldValue,
   Link,
   NavLink,
   ReadFallback,

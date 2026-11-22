@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/pop
 import { toast } from "@repo/ui/components/sonner";
 
 import { mayCall } from "@repo/contract/procedure-access";
-import type { WorkspaceMember, WorkspaceMembers } from "@repo/contract/member/member-schema";
+import type { WorkspaceMember } from "@repo/contract/member/member-schema";
 import { LocalDate } from "@/components/app/local-date";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
@@ -155,29 +155,27 @@ const ACTIONS_COLUMN = { label: "Actions", srOnly: true };
 
 const MembersTable = ({
   headingRef,
-  team,
+  manages,
+  members,
   workspaceName,
 }: {
   headingRef: HeadingRef;
-  team: WorkspaceMembers;
+  manages: boolean;
+  members: WorkspaceMember[];
   workspaceName: string;
-}) => {
-  const manages = mayCall(["invitations", "create"], team.viewerRole);
-
-  return (
-    <SettingsTable columns={manages ? [...MEMBER_COLUMNS, ACTIONS_COLUMN] : MEMBER_COLUMNS}>
-      {team.members.map((member) => (
-        <MemberRow
-          key={member.id}
-          headingRef={headingRef}
-          manages={manages}
-          member={member}
-          workspaceName={workspaceName}
-        />
-      ))}
-    </SettingsTable>
-  );
-};
+}) => (
+  <SettingsTable columns={manages ? [...MEMBER_COLUMNS, ACTIONS_COLUMN] : MEMBER_COLUMNS}>
+    {members.map((member) => (
+      <MemberRow
+        key={member.id}
+        headingRef={headingRef}
+        manages={manages}
+        member={member}
+        workspaceName={workspaceName}
+      />
+    ))}
+  </SettingsTable>
+);
 
 /**
  * The invite dialog mounts whatever the viewer's role: an invitation refused because they're no
@@ -190,13 +188,13 @@ export const MemberList = () => {
     orpc.workspaces.get.queryOptions({ input: { workspace: slug } }),
   ).data;
 
-  const team = useSuspenseQuery(
+  const { leave, members, viewerRole } = useSuspenseQuery(
     orpc.members.list.queryOptions({ input: { workspace: slug } }),
   ).data;
 
   const [inviting, setInviting] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const manages = mayCall(["invitations", "create"], team.viewerRole);
+  const manages = mayCall(["invitations", "create"], viewerRole);
   useFocusHeadingWhenControlsGo(headingRef, manages);
 
   return (
@@ -213,13 +211,18 @@ export const MemberList = () => {
         ) : null
       }
     >
-      <MembersTable headingRef={headingRef} team={team} workspaceName={workspace.name} />
+      <MembersTable
+        headingRef={headingRef}
+        manages={manages}
+        members={members}
+        workspaceName={workspace.name}
+      />
       {manages ? (
         <PendingInvitations />
       ) : (
         <AdminOnlyNote>Only owners and admins can invite people or change roles.</AdminOnlyNote>
       )}
-      <LeaveWorkspace leave={team.leave} workspaceName={workspace.name} />
+      <LeaveWorkspace leave={leave} workspaceName={workspace.name} />
       <InviteDialog
         finalFocus={headingRef}
         open={inviting}

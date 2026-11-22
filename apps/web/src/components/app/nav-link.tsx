@@ -21,7 +21,7 @@ interface NavLinkProps {
 const navLinkClassName =
   "flex h-7 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground/80 outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground";
 
-const NavLinkView = ({
+const NavLinkAnchor = ({
   active,
   children,
   className,
@@ -42,7 +42,7 @@ const ActiveNavLink = ({ matchPrefix, ...props }: NavLinkProps) => {
   const pathname = usePathname();
   const active = matchPrefix === true ? isAtOrBelow(pathname, props.href) : pathname === props.href;
 
-  return <NavLinkView active={active} {...props} />;
+  return <NavLinkAnchor active={active} {...props} />;
 };
 
 /**
@@ -50,7 +50,7 @@ const ActiveNavLink = ({ matchPrefix, ...props }: NavLinkProps) => {
  * highlighted version streams in behind Suspense; the shell prerenders the plain link.
  */
 export const NavLink = (props: NavLinkProps) => (
-  <Suspense fallback={<NavLinkView active={false} {...props} />}>
+  <Suspense fallback={<NavLinkAnchor active={false} {...props} />}>
     <ActiveNavLink {...props} />
   </Suspense>
 );
