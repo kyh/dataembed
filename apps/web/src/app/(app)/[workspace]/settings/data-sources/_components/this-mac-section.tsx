@@ -9,6 +9,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { Bridge } from "@repo/contract/bridge/bridge-schema";
 import { uniqueComputerName } from "@repo/contract/bridge/bridge-schema";
+import { postgresUrlOf } from "@repo/contract/data-source/postgres-connection";
 import { refusalReasonOf } from "@repo/contract/error-data";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -47,12 +48,7 @@ const stateLine = (state: DesktopBridgeState | null) => {
   }
 };
 
-const urlOf = (found: Found) => {
-  const user = found.user === null ? "" : `${encodeURIComponent(found.user)}@`;
-  const database = found.database === null ? "" : `/${encodeURIComponent(found.database)}`;
-
-  return `postgres://${user}${found.host}:${found.port}${database}`;
-};
+const urlOf = (found: Found) => postgresUrlOf(found);
 
 const FoundRow = ({ found, onAdd }: { found: Found; onAdd: () => void }) => (
   <li className="flex items-center gap-3 px-3 py-2 text-sm">

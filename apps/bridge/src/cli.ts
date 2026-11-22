@@ -2,6 +2,8 @@ import { spawn } from "node:child_process";
 import { hostname } from "node:os";
 import { parseArgs } from "node:util";
 
+import { postgresUrlOf } from "@repo/contract/data-source/postgres-connection";
+
 import { appOrigin, BridgeRefusedError, claim, standing, unpair } from "./client";
 import { configPath, pickPairing, readStore, withPairing, writeStore } from "./config";
 import { discover } from "./discover/discover";
@@ -160,12 +162,7 @@ const relayAll = async () => {
   );
 };
 
-const describeFound = (found: Found) => {
-  const user = found.user === null ? "" : `${encodeURIComponent(found.user)}@`;
-  const database = found.database === null ? "" : `/${encodeURIComponent(found.database)}`;
-
-  return `[${found.source}] ${found.name}: postgres://${user}${found.host}:${found.port}${database}`;
-};
+const describeFound = (found: Found) => `[${found.source}] ${found.name}: ${postgresUrlOf(found)}`;
 
 const discoverAll = async () => {
   const { found, places } = await discover();

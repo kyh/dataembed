@@ -5,6 +5,7 @@ import {
   connectionInput,
   connectionOfStored,
   postgresConnection,
+  postgresUrlOf,
   storedPartsOf,
 } from "./postgres-connection";
 
@@ -113,4 +114,24 @@ describe("postgresConnection", () => {
     assert.deepEqual(connection, { ...base, ca: null, port: 5432, sslMode: "verify-full" });
     assert.deepEqual(credentials, { password: "secret" });
   });
+});
+
+test("a found database's URL brackets an IPv6 address, and leaves out what isn't known", () => {
+  const found = { database: "crm", port: 5432, user: "kim" };
+
+  assert.equal(postgresUrlOf({ ...found, host: "::1" }), "postgres://kim@[::1]:5432/crm");
+  assert.equal(
+    postgresUrlOf({ ...found, host: "fd7a:115c:a1e0::1" }),
+    "postgres://kim@[fd7a:115c:a1e0::1]:5432/crm",
+  );
+  assert.equal(postgresUrlOf({ ...found, host: "[::1]" }), "postgres://kim@[::1]:5432/crm");
+  assert.equal(
+    postgresUrlOf({ database: null, host: "localhost", port: 5433, user: null }),
+    "postgres://localhost:5433",
+  );
+  assert.equal(
+    postgresUrlOf({ database: "my db", host: "127.0.0.1", port: 5432, user: "a@b" }),
+    "postgres://a%40b@127.0.0.1:5432/my%20db",
+  );
+  assert.equal(new URL(postgresUrlOf({ ...found, host: "::1" })).hostname, "[::1]");
 });
