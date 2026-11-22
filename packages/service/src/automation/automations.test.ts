@@ -386,7 +386,7 @@ describe("automations", { skip: dbSuiteSkip }, () => {
     assert.match(fake.session(run.eveSessionId).sent[0]?.text ?? "", /deleted since/u);
   });
 
-  test("a start that never lands gives its claimed changes back when the cron retires it", async () => {
+  test("a start that never lands gives its claimed changes back once, when the cron retires it", async () => {
     const { automation: made } = await watchingIndustry();
 
     const claimed = {
@@ -396,18 +396,25 @@ describe("automations", { skip: dbSuiteSkip }, () => {
       recordId: "7",
     };
 
-    await db.insert(agentSession).values({
-      automationClaim: { changes: [claimed], overflow: 2 },
-      automationId: made.id,
-      budgetCents: 100,
-      createdAt: new Date(Date.now() - 60 * 60 * 1000),
-      kind: "automation",
-      organizationId: fixture.organizationId,
-      principal: { kind: "person", userId: fixture.userId },
-      title: "Stranded",
-      userId: fixture.userId,
-    });
+    const [stranded] = await db
+      .insert(agentSession)
+      .values({
+        automationClaim: { changes: [claimed], overflow: 2 },
+        automationId: made.id,
+        budgetCents: 100,
+        createdAt: new Date(Date.now() - 60 * 60 * 1000),
+        kind: "automation",
+        organizationId: fixture.organizationId,
+        principal: { kind: "person", userId: fixture.userId },
+        title: "Stranded",
+        userId: fixture.userId,
+      })
+      .returning();
 
+    await runAgentCron(null, { organizationId: fixture.organizationId });
+    assert.equal(await queuedOf(fixture.workspace, made.id), 3);
+    const retired = await db.query.agentSession.findFirst({ where: { id: stranded?.id } });
+    assert.equal(retired?.automationClaim, null);
     await runAgentCron(null, { organizationId: fixture.organizationId });
     assert.equal(await queuedOf(fixture.workspace, made.id), 3);
   });

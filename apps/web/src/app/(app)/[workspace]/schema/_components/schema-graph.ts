@@ -13,6 +13,7 @@ interface DiagramField {
   id: string;
   isKey: boolean;
   isReference: boolean;
+  isTarget: boolean;
   type: string;
 }
 
@@ -32,22 +33,33 @@ export interface DiagramLink {
   source: string;
   sourceField: string;
   target: string;
-  /** The key field it points at, or null for the table as a whole. */
+  /** The field it points at, or null for the table as a whole. */
   targetField: string | null;
 }
 
-const fieldOf = (attribute: Attribute) =>
+const targetsOf = (diagram: ObjectDiagram) =>
+  new Set(
+    diagram.objects.flatMap(({ attributes }) =>
+      attributes.flatMap(({ config: { reference } }) =>
+        reference ? [`${reference.targetObjectId}:${reference.targetColumns[0]}`] : [],
+      ),
+    ),
+  );
+
+const fieldOf = (attribute: Attribute, targets: ReadonlySet<string>) =>
   ({
     column: attribute.columnName,
     id: attribute.id,
     isKey: attribute.isPrimaryKey,
     isReference: attribute.config.reference !== undefined,
+    isTarget: targets.has(`${attribute.objectId}:${attribute.columnName}`),
     type: `${attribute.sourceType}${attribute.isArray ? "[]" : ""}`,
   }) satisfies DiagramField;
 
 /** Each object a box of its live fields; each reference to an object in it, a link. */
 export const diagramOf = (diagram: ObjectDiagram) => {
   const byId = new Map(diagram.objects.map((entry) => [entry.object.id, entry]));
+  const targets = targetsOf(diagram);
 
   const tables = diagram.objects.map(
     ({ attributes, object }) =>
@@ -55,7 +67,7 @@ export const diagramOf = (diagram: ObjectDiagram) => {
         fields: attributes
           .filter(hasLiveColumn)
           .toSorted((a, b) => a.position - b.position)
-          .map(fieldOf),
+          .map((attribute) => fieldOf(attribute, targets)),
         hidden: object.isHidden,
         icon: object.icon,
         id: object.id,

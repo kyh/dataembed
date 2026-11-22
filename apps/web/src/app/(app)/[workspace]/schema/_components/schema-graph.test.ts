@@ -122,6 +122,39 @@ describe("the schema diagram's graph", () => {
     ]);
   });
 
+  test("a field a reference points at takes the link, key or not", () => {
+    const byName = makeAttribute({
+      config: {
+        reference: { columns: ["company"], targetColumns: ["name"], targetObjectId: "o-companies" },
+      },
+      id: "p-by-name",
+      objectId: "o-people",
+      slug: "company",
+    });
+
+    const unique = diagramOf({
+      objects: [
+        {
+          attributes: [
+            makeAttribute({ isPrimaryKey: true, objectId: "o-companies", slug: "id" }),
+            makeAttribute({ id: "c-name", objectId: "o-companies", position: 1, slug: "name" }),
+          ],
+          object: companies,
+        },
+        { attributes: [byName], object: people },
+      ],
+    });
+
+    assert.deepEqual(
+      unique.tables[0]?.fields.map(({ column, isTarget }) => [column, isTarget]),
+      [
+        ["id", false],
+        ["name", true],
+      ],
+    );
+    assert.equal(unique.links[0]?.targetField, "c-name");
+  });
+
   test("lays a referencing table out before the one it points at, none overlapping", () => {
     const positions = layOut(tables, links);
     const at = (id: string) => positions.get(id) ?? { x: Number.NaN, y: Number.NaN };

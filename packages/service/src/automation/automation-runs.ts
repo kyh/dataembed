@@ -1,14 +1,20 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
-import type { QueuedChange, StoredTrigger } from "@repo/contract/automation/automation-schema";
+import type {
+  AutomationClaim,
+  QueuedChange,
+  StoredTrigger,
+} from "@repo/contract/automation/automation-schema";
 import {
+  automationClaimSchema,
   MAX_HOOK_BODY_CHARS,
   MAX_QUEUED_CHANGES,
   PERIOD_MS,
   queuedChangeSchema,
   storedTriggerSchema,
 } from "@repo/contract/automation/automation-schema";
-import { and, eq, inArray, isNull, sql } from "@repo/db";
+import type { SQL } from "@repo/db";
+import { and, eq, inArray, isNotNull, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession, attribute, automation } from "@repo/db/drizzle-schema";
 import { member } from "@repo/db/drizzle-schema-auth";
@@ -16,6 +22,7 @@ import { z } from "zod";
 
 import type { RecordActivityBody } from "@repo/contract/activity/activity-schema";
 import { scheduleBackground } from "../background";
+import type { DbTransaction } from "../crm/db-executor";
 import type { ActingContext } from "../workspace/workspace-context";
 import { jobBudgetCents } from "../agent/budgets";
 import { startInsertedSession } from "../agent/launch";
@@ -105,34 +112,68 @@ const append = (automationId: string, changes: readonly QueuedChange[]) =>
     return true;
   });
 
-/** Puts a claim back at the front of its automation's queue: a start that failed, or never landed. */
-export const restoreClaim = (
-  automationId: string,
-  claimed: readonly QueuedChange[],
-  overflow: number,
-) =>
-  db.transaction(async (tx) => {
-    const [row] = await tx
-      .select()
-      .from(automation)
-      .where(and(eq(automation.id, automationId), isNull(automation.pausedAt)))
-      .for("update");
+const giveBackClaim = async (tx: DbTransaction, automationId: string, claim: AutomationClaim) => {
+  const [row] = await tx
+    .select()
+    .from(automation)
+    .where(and(eq(automation.id, automationId), isNull(automation.pausedAt)))
+    .for("update");
 
-    if (!row) {
-      return;
+  if (!row) {
+    return;
+  }
+
+  const queue = [...claim.changes, ...queueOf(row)];
+  const kept = queue.slice(0, MAX_QUEUED_CHANGES);
+
+  await tx
+    .update(automation)
+    .set({
+      queue: kept,
+      queueOverflow: row.queueOverflow + claim.overflow + queue.length - kept.length,
+      updatedAt: row.updatedAt,
+    })
+    .where(eq(automation.id, automationId));
+};
+
+/** Gives each retired session's claim back to its automation's queue, once. */
+export const releaseClaims = (sessions: SQL | undefined) =>
+  db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        automationClaim: agentSession.automationClaim,
+        automationId: agentSession.automationId,
+        id: agentSession.id,
+      })
+      .from(agentSession)
+      .where(
+        and(sessions, isNotNull(agentSession.deletedAt), isNotNull(agentSession.automationClaim)),
+      )
+      .for("update", { skipLocked: true });
+
+    if (rows.length === 0) {
+      return 0;
     }
 
-    const queue = [...claimed, ...queueOf(row)];
-    const kept = queue.slice(0, MAX_QUEUED_CHANGES);
-
     await tx
-      .update(automation)
-      .set({
-        queue: kept,
-        queueOverflow: row.queueOverflow + overflow + queue.length - kept.length,
-        updatedAt: row.updatedAt,
-      })
-      .where(eq(automation.id, automationId));
+      .update(agentSession)
+      .set({ automationClaim: null })
+      .where(
+        inArray(
+          agentSession.id,
+          rows.map((row) => row.id),
+        ),
+      );
+
+    for (const row of rows) {
+      const claim = automationClaimSchema.safeParse(row.automationClaim);
+
+      if (row.automationId !== null && claim.success) {
+        await giveBackClaim(tx, row.automationId, claim.data);
+      }
+    }
+
+    return rows.length;
   });
 
 const queueAndDrain = async (
@@ -382,7 +423,7 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
   try {
     return await startInsertedSession(runtime, claimed.session, message);
   } catch (error) {
-    await restoreClaim(automationId, claimed.queue, claimed.overflow);
+    await releaseClaims(eq(agentSession.id, claimed.session.id));
     throw error;
   }
 };

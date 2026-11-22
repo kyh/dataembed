@@ -206,7 +206,11 @@ export const markStarted = async (
   row: AgentSessionRow,
   eveSessionId: string,
 ) => {
-  const started = await write(row, ["starting"], { eveSessionId, status: "running" });
+  const started = await write(row, ["starting"], {
+    automationClaim: null,
+    eveSessionId,
+    status: "running",
+  });
 
   const current =
     started.row !== null && started.row.cancelRequestedAt !== null

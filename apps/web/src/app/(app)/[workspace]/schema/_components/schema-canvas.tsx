@@ -70,7 +70,7 @@ const TableBox = ({ data }: NodeProps<TableNode>) => {
               className="relative flex items-center gap-1.5 px-3 text-xs"
               style={{ height: ROW_HEIGHT }}
             >
-              {field.isKey ? (
+              {field.isTarget ? (
                 <Handle
                   type="target"
                   id={`${field.id}-in`}

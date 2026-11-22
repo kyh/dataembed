@@ -10,8 +10,7 @@ import type { AgentRuntime } from "./runtime";
 import { deploymentAgentRuntime } from "./runtime";
 import { reconcileJob, releaseJobSession } from "./session-state";
 import { pruneThreadEvents } from "./thread-archive";
-import { restoreClaim, sweepAutomations } from "../automation/automation-runs";
-import { automationClaimSchema } from "@repo/contract/automation/automation-schema";
+import { releaseClaims, sweepAutomations } from "../automation/automation-runs";
 
 const PURGE_BATCH = 10;
 const RELEASE_BATCH = 25;
@@ -74,19 +73,9 @@ const retireStrandedStarts = async (sweep: Sweep) => {
         isNull(agentSession.deletedAt),
       ),
     )
-    .returning({
-      automationClaim: agentSession.automationClaim,
-      automationId: agentSession.automationId,
-      id: agentSession.id,
-    });
+    .returning({ id: agentSession.id });
 
-  for (const { automationClaim, automationId } of rows) {
-    const claim = automationClaimSchema.safeParse(automationClaim);
-
-    if (automationId !== null && claim.success) {
-      await restoreClaim(automationId, claim.data.changes, claim.data.overflow);
-    }
-  }
+  await releaseClaims(sessionsOf(sweep));
 
   return rows.length;
 };
