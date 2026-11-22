@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { LockIcon } from "lucide-react";
 
 import type { FieldInputProps } from "@repo/plugin-sdk/app";
-import { appRegistry } from "@/plugins/registry";
+import { appRegistry } from "@/plugin-host/registry";
 
 import { FieldValueView } from "./field-value";
 

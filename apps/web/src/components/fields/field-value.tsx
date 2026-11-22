@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 
 import type { FieldValueProps } from "@repo/plugin-sdk/app";
-import { appRegistry } from "@/plugins/registry";
+import { appRegistry } from "@/plugin-host/registry";
 
 import { formatFieldValue } from "./format-field-value";
 

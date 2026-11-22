@@ -10,15 +10,15 @@ import type { DataGridFilterMenuProps } from "@repo/datagrid/components/data-gri
 import { DataGridFilterMenu } from "@repo/datagrid/components/data-grid/data-grid-filter-menu";
 import type { DataGridSortMenuProps } from "@repo/datagrid/components/data-grid/data-grid-sort-menu";
 import { DataGridSortMenu } from "@repo/datagrid/components/data-grid/data-grid-sort-menu";
-import { JustMeChip } from "@/components/layout/customized-chip";
-import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
-import type { PluginNeedingSetup } from "@/components/plugins/plugins-needing-setup";
+import { JustMeChip } from "@/components/layout/just-me-chip";
+import { PluginSetupNotice } from "@/plugin-host/plugin-setup-notice";
+import type { PluginNeedingSetup } from "@/plugin-host/plugins-needing-setup";
 
 import { ActiveJobs } from "./active-jobs";
 import { SearchBox } from "./search-box";
 import type { ViewCustomization } from "./use-view-customization";
 import type { ViewSaveStatus } from "./use-view-layer";
-import { useViewFrame } from "./view-frame";
+import { useViewFrame } from "./view-host-context";
 
 export interface ViewToolbarProps {
   children?: ReactNode;

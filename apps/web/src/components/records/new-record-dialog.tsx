@@ -22,7 +22,7 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { FieldInput, useHost } from "@repo/plugin-sdk/app";
 import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";
 
-import { useRecordsGrid } from "./records-context";
+import { useRecordsGrid } from "./records-grid-context";
 
 /** The fields a new record must be given: its table takes no row without them. */
 export const fieldsToAskOnCreate = (fields: Iterable<Field>) =>

@@ -18,8 +18,8 @@ import type { SlotId } from "@repo/contract/plugin/slots";
 import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";
 import { JsonSchemaForm } from "@/components/forms/json-schema-form";
 
+import { optionsEditorOf } from "./editable-section";
 import { useLayoutEditorContext } from "./layout-editor";
-import { optionsEditorOf } from "./section-frame";
 
 const mergedOptions = (current: JsonObject, changes: JsonObject) =>
   Object.fromEntries(

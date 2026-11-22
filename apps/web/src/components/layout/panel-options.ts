@@ -4,7 +4,7 @@ import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import type { z } from "zod";
 
-import { appRegistry } from "@/plugins/registry";
+import { appRegistry } from "@/plugin-host/registry";
 
 const refOptions = new WeakMap<z.ZodObject, ReadonlyMap<string, FieldRefOption>>();
 

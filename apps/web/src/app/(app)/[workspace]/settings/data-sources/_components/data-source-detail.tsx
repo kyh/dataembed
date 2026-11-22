@@ -26,8 +26,8 @@ import { ObjectVisibilitySwitch } from "@/app/(app)/[workspace]/settings/_compon
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
-import { ContributionBoundary, UnknownContribution } from "@/plugins/contribution-boundary";
-import { appRegistry } from "@/plugins/registry";
+import { ContributionBoundary, UnknownContribution } from "@/plugin-host/contribution-boundary";
+import { appRegistry } from "@/plugin-host/registry";
 
 import { ConnectSourceDialog } from "./connect-source-dialog";
 import { AccessPill, healthProblem, SourcePill, StatusPill } from "./data-source-badges";

@@ -244,7 +244,7 @@ and each answers what it changed, for undo.
   (`@repo/contract/layout`) places them, then applies both layers. `layouts.update` applies ops
   (hide, show, move, configure, reset) to Just-me; `layouts.saveForEveryone` is admin.
 - **In the app** a click saves to Just-me, best effort; a chip
-  (`apps/web/src/components/layout/customized-chip.tsx`) marks where the viewer differs from
+  (`apps/web/src/components/layout/just-me-chip.tsx`) marks where the viewer differs from
   everyone, with Reset and Save for everyone.
 
 ## Plugins
@@ -252,7 +252,7 @@ and each answers what it changed, for undo.
 **Bundled.** Eleven, compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
 core-views, core-record, core-home, core-nav, postgres-source, sales-sample, kanban, copilot,
 ai-fill, web-search, copilot-instructions. core-views is only a manifest; its table and chart
-bind in `apps/web/src/plugins/core-views.tsx`. Field types aren't a plugin: a closed set keyed by
+bind in `apps/web/src/plugin-host/core-views.tsx`. Field types aren't a plugin: a closed set keyed by
 `CORE_FIELD_TYPES`, held in `packages/field-types` (a library no plugin may import, with no
 manifest) and read by the host directly (`@repo/bundled-plugins/field-types`,
 `CORE_FIELD_BINDINGS`). Every plugin is a package (`plugins/<id>/src`): a manifest and, but for
@@ -271,7 +271,7 @@ core-views, a server entry, an app entry or both, each added beside the others i
 
 The runtime is `packages/service/src/plugin`: `registry.ts` validates them once, `plugins.ts`
 lists, configures and runs them, each call with its own context. In the browser,
-`apps/web/src/plugins/registry.ts` indexes the bindings, `ContributionBoundary` contains a crash,
+`apps/web/src/plugin-host/registry.ts` indexes the bindings, `ContributionBoundary` contains a crash,
 and `useHost()` gives plugin UI the oRPC utils, host components, navigation and the slug.
 
 **Workspace plugins** (`@repo/contract/plugin/workspace-plugin-schema.ts`) are built by an agent
@@ -282,12 +282,12 @@ panel, in an additive slot, is a spec or a frame. The runtime's `workspace-plugi
 manifest when written and again before everyone gets it; agents read the catalog with
 `plugins.manifestSchema`.
 
-- **Spec** (`@repo/contract/plugin/ui-spec.ts`, drawn by `apps/web/src/plugins/ui-spec`): a tree
+- **Spec** (`@repo/contract/plugin/ui-spec.ts`, drawn by `apps/web/src/plugin-host/ui-spec`): a tree
   of nodes from a closed catalog, drawn with the app's components. No code: named bindings read
   procedures and buttons call them, through the viewer's client (`procedureUtilsAt`), only those a
   frame may call. The catalog only grows (stored specs carry no version); a node this build can't
   draw is salvaged in place.
-- **Frame** (`@repo/contract/plugin/frame-bridge.ts`, `apps/web/src/plugins/frame`): author HTML in
+- **Frame** (`@repo/contract/plugin/frame-bridge.ts`, `apps/web/src/plugin-host/frame`): author HTML in
   an iframe sandboxed to `allow-scripts` (an opaque origin: no cookies, no storage) under a CSP that
   refuses fetches, reaching the app only through a `MessagePort` its document makes and posts to the
   page before any author code runs. The host takes only each window's first connect, and only with

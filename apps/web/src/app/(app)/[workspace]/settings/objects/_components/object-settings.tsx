@@ -44,7 +44,7 @@ import { inOrder, ReorderArrows } from "@/components/settings/reorder";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
-import { appRegistry } from "@/plugins/registry";
+import { appRegistry } from "@/plugin-host/registry";
 
 import { IconPicker } from "./icon-picker";
 import { ObjectFlags } from "@/app/(app)/[workspace]/settings/_components/object-flags";

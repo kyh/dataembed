@@ -3,8 +3,8 @@ import { requireMember } from "@/auth/require-member";
 import { backHome, FailureState } from "@/components/app/error-state";
 import { fetchRead, HydrateClient, orpc, prefetch, prefetchLayoutSettled } from "@/orpc/server";
 
-import type { RecordFrame } from "./record-view";
-import { RecordView } from "./record-view";
+import type { RecordFrame } from "./record-body";
+import { RecordView } from "./record-body";
 
 /**
  * A record's route, as its page and the peek render it, behind their own Suspense: URL data and

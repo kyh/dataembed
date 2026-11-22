@@ -29,9 +29,9 @@ import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import type { ReadState } from "@repo/plugin-sdk/read-state";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { ReadFallback } from "@/components/app/read-fallback";
-import { useActionRunner } from "@/components/plugins/action-runner";
 import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
+import { useActionRunner } from "@/plugin-host/action-runner";
 
 import { buildCommandGroups } from "./command-items";
 import type { CommandRun } from "./command-items";

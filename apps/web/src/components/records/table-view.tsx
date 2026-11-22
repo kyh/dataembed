@@ -29,12 +29,12 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useElementHeight } from "@/hooks/use-element-height";
 
 import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog";
-import { RecordsGridProvider } from "./records-context";
-import type { RecordsGridContextValue } from "./records-context";
 import { RecordsEmptyState } from "./records-empty-state";
+import { RecordsGridProvider } from "./records-grid-context";
+import type { RecordsGridContextValue } from "./records-grid-context";
 import { useExportRecords } from "./use-export-records";
 import { useRecordList } from "./use-record-list";
-import { useViewFrame } from "./view-frame";
+import { useViewFrame } from "./view-host-context";
 import { YoursMarker } from "./view-toolbar";
 
 const MAX_PASTE_ROWS = 50;

@@ -3,7 +3,8 @@ import { Suspense } from "react";
 import { NEW_WORKSPACE_PATH } from "@repo/contract/workspace/workspace-paths";
 
 import { requireUser } from "@/auth/require-user";
-import { NewWorkspace } from "@/components/team/new-workspace";
+
+import { NewWorkspace } from "./_components/new-workspace";
 
 export const metadata: Metadata = {
   title: "Create a workspace",

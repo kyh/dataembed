@@ -15,7 +15,7 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { invalidateReads } from "@/orpc/query-client";
 
-import { jobOnScreen } from "./job-on-screen";
+import { jobOnScreen } from "./job-visibility";
 import { useDismissedJobs } from "./use-dismissed-jobs";
 
 const POLL_MS = 5000;

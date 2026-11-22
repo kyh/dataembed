@@ -9,7 +9,7 @@ import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { View, ViewCommonConfig, ViewConfig } from "@repo/contract/view/view-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
-import { appRegistry } from "@/plugins/registry";
+import { appRegistry } from "@/plugin-host/registry";
 
 import {
   changesOptions,

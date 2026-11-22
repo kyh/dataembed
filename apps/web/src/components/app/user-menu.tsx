@@ -30,7 +30,7 @@ import { authClient } from "@/auth/auth-client";
 import { useLeaving } from "@/hooks/use-leaving";
 import { initialOf } from "@/lib/initial";
 
-import { SidebarNavigate } from "./sidebar-navigate";
+import { SidebarNavigate } from "./sidebar-navigate-context";
 import { useWorkspaceSlug } from "./workspace-provider";
 
 interface UserMenuProps {

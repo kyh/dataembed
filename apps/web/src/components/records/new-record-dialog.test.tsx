@@ -10,7 +10,7 @@ import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { FieldInput } from "@/components/fields/field-input";
 
 import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog";
-import { RecordsGridProvider } from "./records-context";
+import { RecordsGridProvider } from "./records-grid-context";
 
 const COMPANIES = makeObject({ labelSingular: "Company" });
 

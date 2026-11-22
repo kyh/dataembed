@@ -14,7 +14,7 @@ import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
-import { appRegistry } from "@/plugins/registry";
+import { appRegistry } from "@/plugin-host/registry";
 
 import { ConnectChoice, UseSampleButton } from "./connect-choice";
 import { ConnectSourceDialog } from "./connect-source-dialog";

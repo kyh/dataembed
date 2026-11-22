@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ChevronRightIcon } from "lucide-react";
 import { cn } from "cn";
 
-import { AsideToggle } from "@/components/layout/aside-toggle";
+import { AsideToggle } from "@/components/side-panel/side-panel-toggle";
 
 interface Crumb {
   href: string;

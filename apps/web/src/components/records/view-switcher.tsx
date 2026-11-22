@@ -51,8 +51,8 @@ import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { inOrder } from "@/components/settings/reorder";
 import { orpc } from "@/orpc/client";
-import type { ClientViewType } from "@/plugins/registry";
-import { appRegistry } from "@/plugins/registry";
+import type { ClientViewType } from "@/plugin-host/registry";
+import { appRegistry } from "@/plugin-host/registry";
 
 import type { NewViewTarget } from "./new-view-dialog";
 import { NewViewDialog } from "./new-view-dialog";

@@ -6,8 +6,9 @@ import { mayCall } from "@repo/contract/procedure-access";
 import { settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
-import { HomeView, HomeViewSkeleton } from "./_components/home-view";
 import { HydrateClient, orpc, prefetch, prefetchLayoutSettled } from "@/orpc/server";
+
+import { HomeView, HomeViewSkeleton } from "./_components/home";
 
 export const metadata: Metadata = {
   title: "Home",

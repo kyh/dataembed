@@ -13,21 +13,21 @@ import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import type { Layout, LayoutTarget } from "@repo/contract/layout/layout-schema";
 import { byDefaultPlace } from "@repo/contract/layout/resolve-layout";
 import { CustomizeButton } from "@/components/layout/customize-button";
-import { CustomizedChip } from "@/components/layout/customized-chip";
+import { CustomizedChip } from "@/components/layout/just-me-chip";
 import {
   LayoutEditorProvider,
   LayoutEditorToolbar,
   useLayoutEditor,
   useLayoutEditorContext,
 } from "@/components/layout/layout-editor";
+import { Slot } from "@/components/layout/layout-slot";
 import { panelOptionsParser } from "@/components/layout/panel-options";
-import { Slot } from "@/components/layout/slot";
-import { WorkspaceSwitcher } from "@/components/team/workspace-switcher";
+import { WorkspaceSwitcher } from "@/components/workspace/workspace-switcher";
 import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
 
 import { useOpenCommandMenu } from "./command-menu";
-import { SidebarNavigate } from "./sidebar-navigate";
+import { SidebarNavigate } from "./sidebar-navigate-context";
 import { useWorkspaceSlug } from "./workspace-provider";
 
 export const WorkspaceNameSkeleton = () => (

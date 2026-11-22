@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
-import { WorkspaceGeneral } from "@/components/team/workspace-general";
 import { HydrateClient } from "@/orpc/server";
+
+import { WorkspaceGeneral } from "./_components/workspace-general";
 
 export const metadata: Metadata = {
   title: "General",

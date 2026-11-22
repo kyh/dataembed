@@ -19,7 +19,7 @@ import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import { makeObject } from "@repo/plugin-sdk/testing";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { createQueryClient } from "@/orpc/query-client";
-import { appRegistry } from "@/plugins/registry";
+import { appRegistry } from "@/plugin-host/registry";
 
 import { NewViewDialog } from "./new-view-dialog";
 import type { ViewSaveOutcome } from "./use-view-layer";

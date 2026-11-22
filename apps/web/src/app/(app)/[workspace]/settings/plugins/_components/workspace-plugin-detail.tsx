@@ -18,7 +18,7 @@ import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { JustMeChip } from "@/components/layout/customized-chip";
+import { JustMeChip } from "@/components/layout/just-me-chip";
 import {
   SettingsBackLink,
   SettingsPanel,

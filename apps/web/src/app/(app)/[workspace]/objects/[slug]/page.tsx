@@ -3,9 +3,10 @@ import { objectHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
 import { backHome, FailureState } from "@/components/app/error-state";
-import { RecordsView, RecordsViewSkeleton } from "@/components/records/records-view";
 import { titleFromRead } from "@/lib/page-metadata";
 import { fetchQuery, fetchRead, HydrateClient, orpc, prefetch } from "@/orpc/server";
+
+import { RecordsView, RecordsViewSkeleton } from "./_components/object-page";
 
 export const generateMetadata = async ({ params }: PageProps<"/[workspace]/objects/[slug]">) => {
   const { slug, workspace } = await params;

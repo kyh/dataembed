@@ -12,7 +12,7 @@ import { columnPath } from "@repo/contract/view/view-layer";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
-import { fieldActionsFor } from "@/components/plugins/use-plugins";
+import { fieldActionsFor } from "@/plugin-host/use-plugins";
 
 import type { ViewCustomization } from "./use-view-customization";
 

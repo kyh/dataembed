@@ -11,7 +11,7 @@ import { CANCEL } from "@repo/datagrid/lib/data-grid-edit";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type { FieldCellProps } from "@repo/plugin-sdk/contributions/field-type-app";
 
-import { useRecordsGrid } from "./records-context";
+import { useRecordsGrid } from "./records-grid-context";
 
 /**
  * A field type's own cell in the records grid (`binding.Cell`), adapted from the grid's cell: the

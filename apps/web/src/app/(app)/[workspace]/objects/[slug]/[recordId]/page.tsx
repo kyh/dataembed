@@ -2,8 +2,8 @@ import { Suspense } from "react";
 
 import { valueText } from "@repo/contract/value/value-text";
 import { recordTitle } from "@repo/contract/record/record-title";
+import { RecordViewSkeleton } from "@/app/(app)/[workspace]/_components/record-body";
 import { RecordRoute } from "@/app/(app)/[workspace]/_components/record-route";
-import { RecordViewSkeleton } from "@/app/(app)/[workspace]/_components/record-view";
 import { titleFromRead } from "@/lib/page-metadata";
 import { fetchQuery, orpc } from "@/orpc/server";
 

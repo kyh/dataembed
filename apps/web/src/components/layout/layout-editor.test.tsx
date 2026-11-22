@@ -37,7 +37,7 @@ import { createQueryClient } from "@/orpc/query-client";
 import type { EditMode } from "./edit-mode";
 import type { LayoutEditor } from "./layout-editor";
 import { LayoutEditorProvider, LayoutEditorToolbar, useLayoutEditor } from "./layout-editor";
-import { Slot } from "./slot";
+import { Slot } from "./layout-slot";
 
 const ONE = "test/one";
 const TWO = "test/two";

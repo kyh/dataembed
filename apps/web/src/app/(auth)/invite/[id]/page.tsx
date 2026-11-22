@@ -4,15 +4,16 @@ import Link from "next/link";
 import { invitationPath } from "@repo/contract/workspace/workspace-paths";
 import { buttonVariants } from "@repo/ui/components/button";
 
+import { getSession } from "@/auth/auth-server";
 import { authPageHref } from "@/auth/next-path";
+import { fetchRead, HydrateClient, orpc } from "@/orpc/server";
+
 import {
   HomeButton,
   InvitationPanel,
   InvitationPanelSkeleton,
-} from "@/components/team/invitation-panel";
-import { InvitationView } from "@/components/team/invitation-view";
-import { getSession } from "@/lib/auth-server";
-import { fetchRead, HydrateClient, orpc } from "@/orpc/server";
+} from "./_components/invitation-card";
+import { InvitationView } from "./_components/invitation-page";
 
 export const metadata: Metadata = {
   title: "Invitation",

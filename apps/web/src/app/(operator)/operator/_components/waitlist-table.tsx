@@ -16,9 +16,9 @@ import type {
 } from "@repo/contract/waitlist/waitlist-schema";
 import { joinWaitlistInput } from "@repo/contract/waitlist/waitlist-schema";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { LocalDate } from "@/components/app/local-date";
 import { ReadFallback } from "@/components/app/read-fallback";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
-import { LocalDate } from "@/components/team/local-date";
 import { orpc } from "@/orpc/client";
 
 type Pending = Extract<WaitlistEntry, { status: "pending" }>;

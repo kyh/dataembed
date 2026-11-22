@@ -9,7 +9,7 @@ import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import type { AppIdentity as ConnectingApp } from "@repo/contract/connected-app/connected-app-schema";
 import { ScopePicker } from "@/components/scopes/scope-picker";
-import { ROLE_LABELS } from "@/components/team/team-labels";
+import { ROLE_LABELS } from "@/components/workspace/role-labels";
 
 import { AppIdentity } from "./app-identity";
 import { useOAuthAnswer } from "./use-oauth-answer";

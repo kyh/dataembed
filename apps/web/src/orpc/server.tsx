@@ -4,7 +4,7 @@ import { cache } from "react";
 import { io } from "next/cache";
 import { headers } from "next/headers";
 import { appRouter, createORPCContext } from "@repo/service";
-import { getSession } from "@/lib/auth-server";
+import { getSession } from "@/auth/auth-server";
 import { failureOf, isRetryable } from "@repo/contract/failure";
 import type { LayoutTarget } from "@repo/contract/layout/layout-schema";
 import { isWorkspacePluginId } from "@repo/contract/plugin/workspace-plugin-schema";

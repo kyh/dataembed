@@ -11,8 +11,8 @@ import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths
 import type { DataSourceFormProps } from "@repo/plugin-sdk/contributions/data-source-types";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
-import { ContributionBoundary, UnknownContribution } from "@/plugins/contribution-boundary";
-import { appRegistry } from "@/plugins/registry";
+import { ContributionBoundary, UnknownContribution } from "@/plugin-host/contribution-boundary";
+import { appRegistry } from "@/plugin-host/registry";
 
 const SAVES = [
   orpc.dataSources.connect,

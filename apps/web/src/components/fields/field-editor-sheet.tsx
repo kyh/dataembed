@@ -44,8 +44,8 @@ import {
 } from "@/components/schema/schema-change";
 import { NOTHING_PREVIEWED } from "@/components/schema/schema-change-state";
 import { orpc } from "@/orpc/client";
-import type { ClientFieldType } from "@/plugins/registry";
-import { appRegistry } from "@/plugins/registry";
+import type { ClientFieldType } from "@/plugin-host/registry";
+import { appRegistry } from "@/plugin-host/registry";
 
 const draftConfigOf = (field: Field) => {
   const { reference, ...parts } = field.config;

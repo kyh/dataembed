@@ -175,7 +175,7 @@ page for the area before you change it:
 apps/web/src/app/        routes: (marketing) · (auth) · (operator) · (app)/[workspace] · (docs) · api
 apps/web/agent/          the eve agent: model, instructions, channel, hooks, tools, sandbox
 apps/web/src/components/ what more than one route uses; a route's own pieces sit in its _components
-apps/web/src/plugins/    the plugin host, the in-app views, workspace plugins (ui-spec, frame)
+apps/web/src/plugin-host/ the registry, the in-app views, plugin actions, workspace plugins (ui-spec, frame)
 apps/web/scripts/        runtime-checks · mcp-e2e · agent-smoke
 apps/desktop/            the Mac app: a Tauri 2 shell in Rust (window, navigation, menu, updater)
 packages/contract/       the oRPC contract: schemas, access meta, the agent catalog, layers, layouts

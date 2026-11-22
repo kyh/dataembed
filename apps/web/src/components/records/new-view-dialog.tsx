@@ -32,7 +32,7 @@ import {
   submittableValues,
 } from "@/components/forms/json-schema";
 import { orpc } from "@/orpc/client";
-import type { ClientViewType } from "@/plugins/registry";
+import type { ClientViewType } from "@/plugin-host/registry";
 
 import type { ViewSaveOutcome } from "./use-view-layer";
 
