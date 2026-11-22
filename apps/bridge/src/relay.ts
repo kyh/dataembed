@@ -262,13 +262,15 @@ export const runRelay = async (pairing: Pairing, log: RelayLog, signal: AbortSig
 
   const reach = { failures: 0 };
 
-  const onFrames = (frames: readonly Frame[]) => {
+  const onReached = () => {
     if (reach.failures > 0) {
       log("reached the server again");
     }
 
     reach.failures = 0;
+  };
 
+  const onFrames = (frames: readonly Frame[]) => {
     for (const frame of frames) {
       route(frame);
     }
@@ -277,7 +279,7 @@ export const runRelay = async (pairing: Pairing, log: RelayLog, signal: AbortSig
   try {
     while (!signal.aborted) {
       try {
-        await poll(pairing, signal, onFrames);
+        await poll(pairing, signal, onFrames, onReached);
       } catch (error) {
         if (signal.aborted) {
           break;

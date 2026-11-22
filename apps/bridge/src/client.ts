@@ -95,17 +95,21 @@ export const standing = async (pairing: Pairing) => {
 
 /**
  * Hands each frame for this computer to `receive` as the server streams it, until the server ends
- * the poll (after holding it as long as it holds one) or `signal` aborts.
+ * the poll (after holding it as long as it holds one) or `signal` aborts. `reached` runs once the
+ * server answers.
  */
 export const poll = async (
   pairing: Pairing,
   signal: AbortSignal,
   receive: (frames: Frame[]) => void,
+  reached: () => void,
 ) => {
   const response = await call(pairing, "poll", {
     method: "POST",
     signal: AbortSignal.any([signal, AbortSignal.timeout(POLL_TIMEOUT_MS)]),
   });
+
+  reached();
 
   if (response.body === null) {
     return;
