@@ -3,11 +3,17 @@
 //! for, and the links (`dataembed://`, `postgres://`) the OS hands the app.
 
 mod bridge;
+mod copy;
+mod discover;
 mod frames;
 mod links;
 mod menu;
 mod navigation;
 mod notify;
+mod pg;
+mod protocol;
+mod secrets;
+mod sessions;
 mod updater;
 mod window;
 
@@ -66,6 +72,8 @@ pub fn run() {
             bridge::bridge_state,
             bridge::pair_bridge,
             bridge::unpair_bridge,
+            bridge::save_bridge_password,
+            bridge::discover_databases,
             notify::notify,
             links::take_connection,
         ])

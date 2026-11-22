@@ -10,6 +10,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "bridge_state",
             "pair_bridge",
             "unpair_bridge",
+            "save_bridge_password",
+            "discover_databases",
             "notify",
             "take_connection",
         ]),
