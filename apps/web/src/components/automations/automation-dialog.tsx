@@ -19,6 +19,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { useAppForm } from "@repo/ui/lib/form";
 
 import type {
+  Automation,
   AutomationPeriod,
   AutomationTrigger,
   RecordChangeKind,
@@ -66,6 +67,21 @@ const NO_AUTOMATION: AutomationDraft = {
   object: null,
   on: ["created"],
   prompt: "",
+};
+
+const draftOf = (automation: Automation) => {
+  const { trigger } = automation;
+
+  return {
+    connections: automation.connections.map((connection) => connection.id),
+    every: trigger.kind === "schedule" ? trigger.every : NO_AUTOMATION.every,
+    fields: trigger.kind === "records" ? trigger.fields.map((field) => field.id) : [],
+    kind: trigger.kind,
+    name: automation.name,
+    object: trigger.kind === "records" ? (trigger.object?.slug ?? null) : null,
+    on: trigger.kind === "records" ? trigger.on : NO_AUTOMATION.on,
+    prompt: automation.prompt,
+  } satisfies AutomationDraft;
 };
 
 const TRIGGER_KINDS = [
@@ -231,13 +247,91 @@ const CreatedHook = ({ secret, url }: { secret: string; url: string }) => (
   </div>
 );
 
-interface CreateAutomationDialogProps {
+const COPY = {
+  edit: {
+    description:
+      "Changes apply from its next run. A changed trigger drops the changes waiting for it.",
+    done: "is saved",
+    hookNote: "It keeps its URL and secret.",
+    submit: "Save changes",
+  },
+  new: {
+    description:
+      "The agent runs its prompt each time, as you, with at most write scope. Runs are AI use the workspace pays for.",
+    done: "is on",
+    hookNote: "Its URL and secret show once it's saved.",
+    submit: "Create automation",
+  },
+} as const;
+
+const fieldsOf = (value: AutomationDraft, workspace: string) => ({
+  connections: value.connections,
+  name: value.name.trim(),
+  prompt: value.prompt.trim(),
+  workspace,
+});
+
+const sameTrigger = (before: AutomationDraft, after: AutomationDraft) =>
+  JSON.stringify(triggerOf(before)) === JSON.stringify(triggerOf(after));
+
+const initialDraft = (editing: Automation | undefined, presetObject: string | undefined) =>
+  editing === undefined ? { ...NO_AUTOMATION, object: presetObject ?? null } : draftOf(editing);
+
+const titleOf = (editing: Automation | undefined) =>
+  editing === undefined ? "New automation" : `Change “${editing.name}”`;
+
+const SavedAutomation = ({
+  saved,
+  verb,
+}: {
+  saved: { automation: Automation; hookSecret: string | null };
+  verb: string;
+}) => {
+  const { automation, hookSecret } = saved;
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-col gap-6">
+      <DialogHeader>
+        <DialogTitle>
+          “{automation.name}” {verb}
+        </DialogTitle>
+        <DialogDescription>
+          {automation.trigger.kind === "webhook"
+            ? "It runs each time another service calls its webhook with the secret."
+            : `${automationTriggerSummary(automation.trigger)}, the agent runs its prompt.`}
+        </DialogDescription>
+      </DialogHeader>
+      {automation.trigger.kind === "webhook" && hookSecret !== null ? (
+        <div className="-mx-6 min-h-0 overflow-y-auto px-6">
+          <CreatedHook secret={hookSecret} url={automation.trigger.url} />
+        </div>
+      ) : null}
+      <DialogFooter>
+        <DialogClose render={<Button type="button" />}>Done</DialogClose>
+      </DialogFooter>
+    </div>
+  );
+};
+
+interface AutomationDialogProps {
+  /** The automation to change; none makes a new one. */
+  editing?: Automation;
+  /** A new automation's object slug, when it is made from that object's page. */
+  presetObject?: string;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 }
 
-/** Name an automation, say what it does and what wakes it; a webhook's secret shows once. */
-export const CreateAutomationDialog = ({ onOpenChange, open }: CreateAutomationDialogProps) => {
+/**
+ * Make an automation, or change one: what it does, what wakes it, which MCP servers it may use.
+ * A new webhook's secret shows once. Mount it keyed on its target, so each opening starts fresh.
+ */
+export const AutomationDialog = ({
+  editing,
+  onOpenChange,
+  open,
+  presetObject,
+}: AutomationDialogProps) => {
   const workspace = useWorkspaceSlug();
   const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
   const servers = useQuery(orpc.mcpServers.list.queryOptions({ input: { workspace } }));
@@ -246,8 +340,17 @@ export const CreateAutomationDialog = ({ onOpenChange, open }: CreateAutomationD
     orpc.automations.create.mutationOptions({ meta: { errorToast: false } }),
   );
 
+  const update = useMutation(
+    orpc.automations.update.mutationOptions({ meta: { errorToast: false } }),
+  );
+
+  const save = editing === undefined ? create : update;
+  const copy = COPY[editing === undefined ? "new" : "edit"];
+
+  const initial = initialDraft(editing, presetObject);
+
   const form = useAppForm({
-    defaultValues: NO_AUTOMATION,
+    defaultValues: initial,
     onSubmit: ({ value }) => {
       const trigger = triggerOf(value);
 
@@ -255,32 +358,33 @@ export const CreateAutomationDialog = ({ onOpenChange, open }: CreateAutomationD
         return;
       }
 
-      create.mutate({
-        connections: value.connections,
-        name: value.name.trim(),
-        prompt: value.prompt.trim(),
-        trigger,
-        workspace,
-      });
+      if (editing === undefined) {
+        create.mutate({ ...fieldsOf(value, workspace), trigger });
+
+        return;
+      }
+
+      const changed = { ...fieldsOf(value, workspace), automation: editing.id };
+      update.mutate(sameTrigger(initial, value) ? changed : { ...changed, trigger });
     },
   });
 
   const draft = useStore(form.store, (state) => state.values);
-  const busy = create.isPending;
+  const busy = save.isPending;
 
   const updatedObject =
     draft.kind === "records" && draft.on.includes("updated") ? draft.object : null;
 
   const objectOptions = (objects.data?.objects ?? [])
-    .filter((object) => !object.missing)
-    .map((object) => ({ label: object.labelPlural, value: object.slug }));
+    .filter((listed) => !listed.missing)
+    .map((listed) => ({ label: listed.labelPlural, value: listed.slug }));
 
   const serverOptions = (servers.data?.servers ?? []).map((server) => ({
     label: server.enabled ? server.name : `${server.name} (off)`,
     value: server.id,
   }));
 
-  const created = create.status === "success" ? create.data : null;
+  const created = save.status === "success" ? save.data : null;
 
   return (
     <FormDialog
@@ -291,38 +395,17 @@ export const CreateAutomationDialog = ({ onOpenChange, open }: CreateAutomationD
       busy={busy}
       onClose={() => {
         form.reset();
-        create.reset();
+        save.reset();
       }}
       onSubmit={() => form.handleSubmit()}
-      title="New automation"
-      description="The agent runs its prompt each time, as you, with at most write scope. Runs are AI use the workspace pays for."
+      title={titleOf(editing)}
+      description={copy.description}
       submit={
         <Button type="submit" disabled={!ready(draft)} loading={busy}>
-          Create automation
+          {copy.submit}
         </Button>
       }
-      done={
-        created ? (
-          <div className="flex min-h-0 min-w-0 flex-col gap-6">
-            <DialogHeader>
-              <DialogTitle>“{created.automation.name}” is on</DialogTitle>
-              <DialogDescription>
-                {created.automation.trigger.kind === "webhook"
-                  ? "It runs each time another service calls its webhook with the secret."
-                  : `${automationTriggerSummary(created.automation.trigger)}, the agent runs its prompt.`}
-              </DialogDescription>
-            </DialogHeader>
-            {created.automation.trigger.kind === "webhook" && created.hookSecret !== null ? (
-              <div className="-mx-6 min-h-0 overflow-y-auto px-6">
-                <CreatedHook secret={created.hookSecret} url={created.automation.trigger.url} />
-              </div>
-            ) : null}
-            <DialogFooter>
-              <DialogClose render={<Button type="button" />}>Done</DialogClose>
-            </DialogFooter>
-          </div>
-        ) : null
-      }
+      done={created ? <SavedAutomation saved={created} verb={copy.done} /> : null}
     >
       <div className="-mx-6 min-h-0 overflow-y-auto px-6">
         <FieldGroup>
@@ -404,8 +487,8 @@ export const CreateAutomationDialog = ({ onOpenChange, open }: CreateAutomationD
           ) : null}
           {draft.kind === "webhook" ? (
             <p className="text-sm text-muted-foreground">
-              Its URL and secret show once it&apos;s created. What a call sends reaches the next run
-              as data.
+              {editing?.trigger.kind === "webhook" ? COPY.edit.hookNote : COPY.new.hookNote} What a
+              call sends reaches the next run as data.
             </p>
           ) : null}
           {serverOptions.length > 0 ? (
@@ -423,7 +506,7 @@ export const CreateAutomationDialog = ({ onOpenChange, open }: CreateAutomationD
               )}
             </form.Field>
           ) : null}
-          {create.error ? <FieldError>{create.error.message}</FieldError> : null}
+          {save.error ? <FieldError>{save.error.message}</FieldError> : null}
         </FieldGroup>
       </div>
     </FormDialog>

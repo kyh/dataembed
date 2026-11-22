@@ -14,6 +14,8 @@ import { JustMeChip } from "@/components/layout/customized-chip";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 import type { PluginNeedingSetup } from "@/components/plugins/plugins-needing-setup";
 
+import { AutomateObjectButton } from "@/components/automations/automate-object-button";
+
 import { ActiveJobs } from "./active-jobs";
 import { SearchBox } from "./search-box";
 import type { ViewCustomization } from "./use-view-customization";
@@ -137,6 +139,8 @@ export const YoursMarker = ({ onReset, part }: { onReset: () => void; part: stri
 
 const ObjectJobs = () => <ActiveJobs object={useViewFrame().props.object} />;
 
+const ObjectAutomate = () => <AutomateObjectButton object={useViewFrame().props.object.slug} />;
+
 export const ViewToolbar = ({
   children,
   customization,
@@ -168,6 +172,7 @@ export const ViewToolbar = ({
       {children}
       <div className="ms-auto flex items-center gap-2">
         <ObjectJobs />
+        <ObjectAutomate />
         <PluginSetupNotice plugins={setupPlugins} />
         <ViewSaveChip
           mine={mine}

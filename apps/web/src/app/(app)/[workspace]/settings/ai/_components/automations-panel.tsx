@@ -18,8 +18,8 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
 import { orpc } from "@/orpc/client";
 
-import { automationTriggerSummary } from "./automation-trigger-summary";
-import { CreateAutomationDialog } from "./create-automation-dialog";
+import { AutomationDialog } from "@/components/automations/automation-dialog";
+import { automationTriggerSummary } from "@/components/automations/automation-trigger-summary";
 
 const RUN_STATUS_LABELS = {
   cancelled: "Cancelled",
@@ -75,11 +75,13 @@ const AutomationRow = ({
   automation,
   busy,
   onDelete,
+  onEdit,
   onToggle,
 }: {
   automation: Automation;
   busy: boolean;
   onDelete: () => void;
+  onEdit: () => void;
   onToggle: () => void;
 }) => {
   const paused = automation.status === "paused";
@@ -109,6 +111,9 @@ const AutomationRow = ({
       <td className="py-3 text-right align-top">
         {automation.canEdit ? (
           <div className="flex justify-end gap-1">
+            <Button type="button" variant="ghost" size="xs" onClick={onEdit}>
+              Edit<span className="sr-only"> {automation.name}</span>
+            </Button>
             <Button type="button" variant="ghost" size="xs" disabled={busy} onClick={onToggle}>
               {paused ? "Resume" : "Pause"}
               <span className="sr-only"> {automation.name}</span>
@@ -140,7 +145,7 @@ const AUTOMATION_COLUMNS = [
 /** The workspace's automations: what wakes each, whose it is, how its last run went. */
 export const AutomationsPanel = () => {
   const workspace = useWorkspaceSlug();
-  const [creating, setCreating] = useState(false);
+  const [opened, setOpened] = useState<{ automation?: Automation } | null>(null);
   const { data } = useSuspenseQuery(orpc.automations.list.queryOptions({ input: { workspace } }));
 
   const pause = useMutation(
@@ -198,7 +203,7 @@ export const AutomationsPanel = () => {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex justify-end">
-        <Button type="button" size="sm" onClick={() => setCreating(true)}>
+        <Button type="button" size="sm" onClick={() => setOpened({})}>
           <PlusIcon />
           New automation
         </Button>
@@ -216,12 +221,24 @@ export const AutomationsPanel = () => {
               automation={automation}
               busy={pendingOn(pause) === automation.id || pendingOn(resume) === automation.id}
               onDelete={() => confirmDelete(automation)}
+              onEdit={() => setOpened({ automation })}
               onToggle={() => toggle(automation)}
             />
           ))}
         </SettingsTable>
       )}
-      <CreateAutomationDialog open={creating} onOpenChange={setCreating} />
+      {opened === null ? null : (
+        <AutomationDialog
+          key={opened.automation?.id ?? "new"}
+          editing={opened.automation}
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setOpened(null);
+            }
+          }}
+        />
+      )}
     </div>
   );
 };
