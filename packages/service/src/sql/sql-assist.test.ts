@@ -3,22 +3,27 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
 
-import { ORPCError } from "@orpc/server";
+import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import { agentSession, aiSpend } from "@repo/db/drizzle-schema";
 
-import { aiUsage } from "../ai/usage";
 import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability";
-import { budgetSpent, sessionContext } from "../agent/eve-agent";
-import type { AgentRuntime } from "../agent/runtime";
-import { fakeEveRuntime } from "../testing/agent-sessions";
+import { AGENT_MODEL, setAgentModel } from "../ai/models";
+import { quickModel } from "../ai/one-shot";
+import { aiUsage } from "../ai/usage";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
-import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
-import { eveAuthOf, replyLines } from "../testing/fake-agent-platform";
+import { hasCode } from "../testing/errors";
+import {
+  CHOSEN_TEST_MODEL,
+  oneShotModels,
+  TEST_CALL_CENTS,
+  TEST_CATALOG,
+} from "../testing/one-shot-models";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { setPluginEnabled } from "../plugin/runtime";
-import { answerSql, assistSql, SQL_ASSIST_BUDGET_CENTS } from "./sql-assist";
+import { answerSql, assistSql } from "./sql-assist";
 
 const FIXTURE = (S: string) => `CREATE TABLE ${S}.deals (id int PRIMARY KEY, name text);`;
 
@@ -32,25 +37,29 @@ describe("answerSql", () => {
 
 describe("sql.assist", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
-  let fake: FakeAgentPlatform;
-  let runtime: AgentRuntime;
-  let afterResponse: () => Promise<void>;
+  let models: ReturnType<typeof oneShotModels>;
+
+  const workspace = () => fixture.owner.workspace;
 
   const ask = (instruction = "only the first ten") =>
-    assistSql(runtime, fixture.owner.workspace, {
+    assistSql(models.runtime, workspace(), {
       dataSource: fixture.dataSourceId,
       task: { instruction, kind: "edit", sql: `SELECT * FROM ${fixture.S}.deals` },
     });
+
+  const spentOn = async (feature: string) => {
+    const usage = await aiUsage(workspace());
+
+    return usage.byFeature.find((row) => row.feature === feature);
+  };
 
   before(async () => {
     fixture = await createConnectedFixture(FIXTURE);
   });
 
   beforeEach(() => {
-    ({ afterResponse, platform: fake, runtime } = fakeEveRuntime());
-    fake.respond((_message, turnId) =>
-      replyLines("```sql\nSELECT * FROM deals LIMIT 10\n```", turnId),
-    );
+    models = oneShotModels();
+    models.respond(() => "```sql\nSELECT * FROM deals LIMIT 10\n```");
   });
 
   after(async () => {
@@ -58,70 +67,101 @@ describe("sql.assist", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("an edit is a short session of the agent with no tools, answering the SQL alone", async () => {
+  test("an edit is one call on the workspace's model, reading the schema and the request, with no session", async () => {
     const { sql } = await ask();
     assert.equal(sql, "SELECT * FROM deals LIMIT 10");
 
-    const row = await db.query.agentSession.findFirst({
-      orderBy: { createdAt: "desc" },
-      where: { kind: "sql", organizationId: fixture.owner.organizationId },
-    });
+    const [asked] = models.asked;
+    assert.equal(models.asked.length, 1);
+    assert.equal(asked?.feature, "sql_edit");
+    assert.equal(asked.modelId, AGENT_MODEL);
+    assert.match(asked.instructions, /deals \((?:id, name|name, id)\)/u);
+    assert.match(asked.prompt, /<request>\nonly the first ten\n<\/request>/u);
 
-    assert.ok(row?.eveSessionId);
-    assert.equal(row.budgetCents, SQL_ASSIST_BUDGET_CENTS);
-    assert.equal(row.title, "Edit SQL");
-    const session = fake.session(row.eveSessionId);
-    const [sent] = session.sent;
-    assert.match(sent?.text ?? "", /deals \((?:id, name|name, id)\)/u);
-    assert.match(sent?.text ?? "", /What to change: only the first ten/u);
+    const sessions = await db
+      .select({ id: agentSession.id })
+      .from(agentSession)
+      .where(eq(agentSession.organizationId, workspace().organizationId));
 
-    const context = await sessionContext(eveAuthOf(session.caller));
-    assert.match(context, /SQL console/u);
-    assert.doesNotMatch(context, /activity_list/u);
-
-    await afterResponse();
-    const ended = await db.query.agentSession.findFirst({ where: { id: row.id } });
-    assert.equal(ended?.status, "ended");
-    assert.equal(fake.session(row.eveSessionId).ended, true);
+    assert.deepEqual(sessions, []);
   });
 
-  test("its spend is the workspace's AI use, under its own kind, and its budget stops it", async () => {
+  test("a completion runs on the quick model with the text either side of the caret, its leading space kept", async () => {
+    models.respond(() => " FROM deals");
+
+    const { sql } = await assistSql(models.runtime, workspace(), {
+      dataSource: fixture.dataSourceId,
+      task: { after: "\nLIMIT 5", before: "SELECT *", kind: "complete" },
+    });
+
+    assert.equal(sql, " FROM deals");
+    const asked = models.asked.at(-1);
+    assert.equal(asked?.feature, "sql_complete");
+    assert.equal(asked.modelId, quickModel().id);
+    assert.match(asked.prompt, /<before_caret>\nSELECT \*\n<\/before_caret>/u);
+    assert.match(asked.prompt, /<after_caret>\n\nLIMIT 5\n<\/after_caret>/u);
+  });
+
+  test("a fix runs on the model the workspace chose, with the error Postgres gave", async () => {
+    await setAgentModel(workspace(), CHOSEN_TEST_MODEL, TEST_CATALOG);
+
+    try {
+      await assistSql(models.runtime, workspace(), {
+        dataSource: fixture.dataSourceId,
+        task: { error: 'column "nme" does not exist', kind: "fix", sql: "SELECT nme FROM deals" },
+      });
+    } finally {
+      await setAgentModel(workspace(), null, TEST_CATALOG);
+    }
+
+    const asked = models.asked.at(-1);
+    assert.equal(asked?.feature, "sql_fix");
+    assert.equal(asked.modelId, CHOSEN_TEST_MODEL);
+    assert.match(asked.prompt, /<error>\ncolumn "nme" does not exist\n<\/error>/u);
+  });
+
+  test("each call's cost is the workspace's AI use, under its feature, priced from the listing", async () => {
+    await ask();
     await ask();
 
-    const row = await db.query.agentSession.findFirst({
-      orderBy: { createdAt: "desc" },
-      where: { kind: "sql", organizationId: fixture.owner.organizationId },
+    const rows = await db
+      .select({ agentSessionId: aiSpend.agentSessionId, cents: aiSpend.cents })
+      .from(aiSpend)
+      .where(
+        and(
+          eq(aiSpend.organizationId, workspace().organizationId),
+          eq(aiSpend.feature, "sql_edit"),
+        ),
+      );
+
+    assert.ok(rows.length >= 2);
+    assert.ok(rows.every((row) => row.agentSessionId === null && row.cents === TEST_CALL_CENTS));
+    assert.deepEqual(await spentOn("sql_edit"), {
+      costCents: Math.round(rows.length * TEST_CALL_CENTS),
+      feature: "sql_edit",
+      uses: rows.length,
     });
-
-    assert.ok(row?.eveSessionId);
-    const auth = eveAuthOf(fake.session(row.eveSessionId).caller);
-    assert.equal(await budgetSpent(auth, 0.1), false);
-    assert.equal(await budgetSpent(auth, SQL_ASSIST_BUDGET_CENTS / 100), true);
-
-    const usage = await aiUsage(fixture.owner.workspace);
-    assert.ok(
-      (usage.byKind.find(({ kind }) => kind === "sql")?.costCents ?? 0) >= SQL_ASSIST_BUDGET_CENTS,
-    );
   });
 
-  test("with AI off, or the copilot plugin off, it's refused", async () => {
+  test("with AI off, or the copilot plugin off, it's refused before the model is asked", async () => {
+    const asked = models.asked.length;
+
     await assert.rejects(
-      assistSql(null, fixture.owner.workspace, {
+      assistSql(null, workspace(), {
         dataSource: fixture.dataSourceId,
         task: { after: "", before: "SELECT ", kind: "complete" },
       }),
-      (error: Error) => error instanceof ORPCError && error.message === AGENT_UNAVAILABLE_MESSAGE,
+      hasCode("PRECONDITION_FAILED", AGENT_UNAVAILABLE_MESSAGE),
     );
 
-    await setPluginEnabled(fixture.owner.workspace, { enabled: false, pluginId: "copilot" });
+    await setPluginEnabled(workspace(), { enabled: false, pluginId: "copilot" });
 
     try {
-      await assert.rejects(
-        ask(),
-        (error: Error) => error instanceof ORPCError && error.code === "PRECONDITION_FAILED",
-      );
+      await assert.rejects(ask(), hasCode("PRECONDITION_FAILED"));
     } finally {
-      await setPluginEnabled(fixture.owner.workspace, { enabled: true, pluginId: "copilot" });
+      await setPluginEnabled(workspace(), { enabled: true, pluginId: "copilot" });
     }
+
+    assert.equal(models.asked.length, asked);
   });
 });

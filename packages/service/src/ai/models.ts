@@ -112,7 +112,8 @@ export const gatewayCatalog: ModelCatalog = async () => {
   }
 };
 
-const chosenModel = async (organizationId: string) => {
+/** The model a workspace's admins chose for its agents, or null for the default. */
+export const chosenModel = async (organizationId: string) => {
   const [row] = await db
     .select({ model: aiSettings.model })
     .from(aiSettings)

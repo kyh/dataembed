@@ -28,8 +28,6 @@ import { recordedThreadEvent } from "./thread-events";
 /** The session's caller as eve hands it back: `ctx.session.auth.current`. */
 export type EveAuth = Parameters<typeof eveCallerOf>[0];
 
-const isOneShot = (kind: AgentSessionRow["kind"]) => kind === "sql" || kind === "filter";
-
 const sessionRow = async (auth: EveAuth) => {
   const { agentSessionId, organizationId } = eveCallerOf(auth);
 
@@ -72,18 +70,6 @@ const sessionIntro = (
       ];
     }
 
-    case "sql": {
-      return [
-        `This session answers one request of dataembed's SQL console for ${forWhom}: "${title}". It has no tools and nobody answers questions: answer at once with the SQL alone, Postgres's dialect, no prose and no Markdown fences.`,
-      ];
-    }
-
-    case "filter": {
-      return [
-        `This session turns ${forWhom}'s description of the records they want into a filter for one view. It has no tools and reads no records: answer from the fields the message lists, once, with the JSON it asks for and nothing else.`,
-      ];
-    }
-
     default: {
       throw kind satisfies never;
     }
@@ -112,20 +98,12 @@ export const sessionContext = async (auth: EveAuth, now = new Date()) => {
   const [person, slug, instructions] = await Promise.all([
     db.query.user.findFirst({ columns: { name: true }, where: { id: userId } }),
     slugOf(organizationId),
-    isOneShot(row.kind) ? "" : agentInstructions(credentialWorkspace(acting.principal)),
+    agentInstructions(credentialWorkspace(acting.principal)),
   ]);
 
   const forWhom = `${person?.name ?? "a member"} (${role} of the workspace "${slug}")`;
 
   const today = `Today is ${now.toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`;
-
-  if (row.kind === "sql") {
-    return sessionIntro(row, forWhom).join("\n\n");
-  }
-
-  if (row.kind === "filter") {
-    return [...sessionIntro(row, forWhom), today].join("\n\n");
-  }
 
   return [
     ...sessionIntro(row, forWhom),
@@ -148,21 +126,14 @@ export const sessionOpening = async (auth: EveAuth) => {
   return history.length === 0 ? { title: row.title } : { history, title: row.title };
 };
 
-/**
- * An automation's run reaches outside only through the MCP servers it names, and a SQL console or
- * filter request not at all: no sandbox, fetch or search.
- */
+/** An automation's run reaches outside only through the MCP servers it names: no sandbox, fetch or search. */
 export const sessionReachesOut = async (auth: EveAuth) => {
   const row = await sessionRow(auth);
 
-  return row !== null && row.kind !== "automation" && !isOneShot(row.kind);
+  return row !== null && row.kind !== "automation";
 };
 
 const connectionsAllowed = async (row: AgentSessionRow) => {
-  if (isOneShot(row.kind)) {
-    return [];
-  }
-
   if (row.kind !== "automation") {
     return null;
   }
@@ -225,7 +196,7 @@ export const connectionHeaders = async (auth: EveAuth, serverId: string) => {
 export const agentToolNamesFor = async (auth: EveAuth) => {
   const [row, acting] = await Promise.all([sessionRow(auth), actingPrincipal(auth)]);
 
-  return acting.ok && row !== null && !isOneShot(row.kind)
+  return acting.ok && row !== null
     ? agentToolsFor(credentialWorkspace(acting.principal)).map((tool) => tool.name)
     : [];
 };

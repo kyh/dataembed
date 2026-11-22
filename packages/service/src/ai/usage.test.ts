@@ -1,23 +1,25 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession } from "@repo/db/drizzle-schema";
+import { agentSession, aiSpend } from "@repo/db/drizzle-schema";
 
 import { recordEveSessionCost } from "../agent/session-state";
 import { createAgentSession } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { violatesCheck } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { aiUsage } from "./usage";
 
-const costOf = async (workspace: TestWorkspace["workspace"], kind: string) => {
+const costOf = async (workspace: TestWorkspace["workspace"], feature: string) => {
   const usage = await aiUsage(workspace);
 
-  return usage.byKind.find((row) => row.kind === kind);
+  return usage.byFeature.find((row) => row.feature === feature);
 };
 
 describe("AI usage", { skip: dbSuiteSkip }, () => {
@@ -39,8 +41,8 @@ describe("AI usage", { skip: dbSuiteSkip }, () => {
     await recordEveSessionCost(thread, 1, 40);
     assert.deepEqual(await costOf(fixture.workspace, "thread"), {
       costCents: 50,
-      kind: "thread",
-      sessions: 1,
+      feature: "thread",
+      uses: 1,
     });
 
     await db.delete(agentSession).where(eq(agentSession.id, thread));
@@ -53,5 +55,31 @@ describe("AI usage", { skip: dbSuiteSkip }, () => {
     );
 
     assert.equal(nextMonth.totalCents, 0);
+  });
+
+  test("a one-shot call is a use of its own, in fractions of a cent, and only it goes without a session", async () => {
+    const { organizationId } = fixture;
+    await db.insert(aiSpend).values([
+      { cents: 0.4, feature: "sql_complete", organizationId },
+      { cents: 0.35, feature: "sql_complete", organizationId },
+    ]);
+
+    assert.deepEqual(await costOf(fixture.workspace, "sql_complete"), {
+      costCents: 1,
+      feature: "sql_complete",
+      uses: 2,
+    });
+
+    await assert.rejects(
+      db.insert(aiSpend).values({ cents: 1, feature: "thread", organizationId }),
+      violatesCheck("ai_spend_session_check"),
+    );
+
+    await assert.rejects(
+      db
+        .insert(aiSpend)
+        .values({ agentSessionId: randomUUID(), cents: 1, feature: "filter", organizationId }),
+      violatesCheck("ai_spend_session_check"),
+    );
   });
 });

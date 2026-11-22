@@ -464,7 +464,7 @@ export const recordEveSessionCost = async (
       await tx.insert(aiSpend).values({
         agentSessionId,
         cents: spent,
-        kind: before.kind,
+        feature: before.kind,
         organizationId: before.organizationId,
       });
     }

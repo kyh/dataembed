@@ -5,22 +5,17 @@ import { after, before, describe, test } from "node:test";
 
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { askFilterInput } from "@repo/contract/view/view-schema";
-import { db } from "@repo/db/drizzle-client";
-import type { Fact } from "eve/events";
 
 import { undoActivity } from "../activity/activity";
-import { budgetSpent } from "../agent/eve-agent";
-import type { AgentRuntime } from "../agent/runtime";
-import { BUDGET_HOOK } from "../agent/thread-events";
+import type { OneShotRuntime } from "../ai/one-shot";
 import { aiUsage } from "../ai/usage";
 import { getObject } from "../object/objects";
 import { setPluginEnabled } from "../plugin/runtime";
-import { fakeEveRuntime } from "../testing/agent-sessions";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import { eveAuthOf, replyLines } from "../testing/fake-agent-platform";
+import { oneShotModels, TEST_CALL_CENTS } from "../testing/one-shot-models";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { askFilter, parseFilterAnswer } from "./ask-filter";
 import { createView } from "./views";
@@ -50,11 +45,11 @@ const UNANSWERABLE = JSON.stringify({ conditions: [], unanswerable: "Not in this
 describe("Ask AI filter", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
   let deals: ObjectWithSchema;
-  const eve = fakeEveRuntime();
+  const models = oneShotModels();
 
   const workspace = () => fixture.owner.workspace;
 
-  const ask = (request: string, runtime: AgentRuntime | null = eve.runtime) =>
+  const ask = (request: string, runtime: OneShotRuntime | null = models.runtime) =>
     askFilter(
       runtime,
       workspace(),
@@ -82,25 +77,21 @@ describe("Ask AI filter", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("the model reads the fields and the request, never a record's value", async () => {
-    const sent: string[] = [];
-
-    eve.platform.respond((message, turnId) => {
-      sent.push(message.text);
-
-      return replyLines(UNANSWERABLE, turnId);
-    });
+  test("the model reads the fields, the request and today, never a record's value", async () => {
+    models.respond(() => UNANSWERABLE);
 
     await assert.rejects(ask("won deals over 100, biggest first"), hasCode("BAD_REQUEST"));
-    const [message = ""] = sent;
-    assert.match(message, /"slug":"stage"/u);
-    assert.match(message, /"options":\["lead","won","lost"\]/u);
-    assert.match(message, /won deals over 100, biggest first/u);
-    assert.doesNotMatch(message, /Secret Corp|Hidden Ltd/u);
+    const [asked] = models.asked;
+    assert.equal(asked?.feature, "filter");
+    assert.match(asked.prompt, /"slug":"stage"/u);
+    assert.match(asked.prompt, /"options":\["lead","won","lost"\]/u);
+    assert.match(asked.prompt, /<request>\nwon deals over 100, biggest first\n<\/request>/u);
+    assert.match(asked.instructions, /^Today is \d{4}-\d{2}-\d{2} \(UTC\)/mu);
+    assert.doesNotMatch(`${asked.instructions}\n${asked.prompt}`, /Secret Corp|Hidden Ltd/u);
   });
 
   test("its answer replaces the view's filter and sort for the asker alone, and one undo puts them back", async () => {
-    eve.platform.respond((_message, turnId) => replyLines(`Here you go:\n${ANSWER}`, turnId));
+    models.respond(() => `Here you go:\n${ANSWER}`);
     const { activityIds, view } = await ask("won deals over 100, biggest first");
     const stage = deals.attributes.find((attribute) => attribute.slug === "stage")?.id;
 
@@ -124,61 +115,38 @@ describe("Ask AI filter", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(back?.config.sorts, []);
   });
 
-  test("its spend is metered as a filter's, in ai_spend", async () => {
-    const rows = await db.query.agentSession.findMany({
-      where: { kind: "filter", organizationId: workspace().organizationId },
-    });
-
-    const [row] = rows;
-    assert.ok(row, "a filter session");
-    assert.equal(row.budgetCents, 10);
-    await budgetSpent(
-      eveAuthOf({
-        agentSessionId: row.id,
-        eveSessionNumber: row.eveSessionNumber,
-        organizationId: row.organizationId,
-        userId: workspace().userId,
-      }),
-      0.03,
-    );
+  test("each call's cost is metered as a filter's, in ai_spend, answered or not", async () => {
     const usage = await aiUsage(workspace());
-    assert.equal(usage.byKind.find((kind) => kind.kind === "filter")?.costCents, 3);
+    const filters = usage.byFeature.find((row) => row.feature === "filter");
+
+    assert.deepEqual(filters, {
+      costCents: Math.round(models.asked.length * TEST_CALL_CENTS),
+      feature: "filter",
+      uses: models.asked.length,
+    });
   });
 
-  test("refused when AI is off, the copilot is off, or the budget ran out; an unanswerable request says why", async () => {
+  test("refused when AI is off or the copilot is off; an unanswerable or unreadable answer says why", async () => {
     await assert.rejects(ask("anything", null), hasCode("PRECONDITION_FAILED", /isn't available/u));
 
-    const stoppedAtBudget: Fact[] = [
-      {
-        data: { cause: { hook: BUDGET_HOOK }, outcome: "cancelled", turnId: "turn_f" },
-        type: "turn.settled",
-      },
-    ];
-
-    eve.platform.respond(() => [stoppedAtBudget]);
-    await assert.rejects(ask("anything"), hasCode("PRECONDITION_FAILED", /AI budget/u));
-
-    eve.platform.respond((_message, turnId) =>
-      replyLines(
-        JSON.stringify({
-          conditions: [],
-          join: "and",
-          sorts: [],
-          unanswerable: "No field holds a city.",
-        }),
-        turnId,
-      ),
+    models.respond(() =>
+      JSON.stringify({
+        conditions: [],
+        join: "and",
+        sorts: [],
+        unanswerable: "No field holds a city.",
+      }),
     );
     await assert.rejects(ask("deals in Berlin"), hasCode("BAD_REQUEST", /No field holds a city/u));
 
-    eve.platform.respond((_message, turnId) =>
-      replyLines("I think you want the big ones.", turnId),
-    );
+    models.respond(() => "I think you want the big ones.");
     await assert.rejects(ask("big ones"), hasCode("BAD_REQUEST", /wasn't a filter/u));
 
+    const asked = models.asked.length;
     await setPluginEnabled(workspace(), { enabled: false, pluginId: "copilot" });
     await assert.rejects(ask("anything"), hasCode("PRECONDITION_FAILED"));
     await setPluginEnabled(workspace(), { enabled: true, pluginId: "copilot" });
+    assert.equal(models.asked.length, asked, "nothing asked of the model");
   });
 });
 

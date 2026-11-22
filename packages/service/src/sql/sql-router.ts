@@ -1,4 +1,4 @@
-import { deploymentAgentRuntime } from "../agent/runtime";
+import { deploymentOneShotRuntime } from "../ai/one-shot";
 import { runSqlExecute, runSqlExplain, runSqlQuery } from "./sql";
 import { assistSql } from "./sql-assist";
 import { os, requireWorkspace } from "../orpc";
@@ -7,9 +7,11 @@ import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
 const sql = os.sql.use(requireWorkspace);
 
 export const sqlRouter = {
-  assist: sql.assist.handler(({ context, input, signal }) =>
-    assistSql(deploymentAgentRuntime(), context.workspace, input, signal),
-  ),
+  assist: sql.assist.handler(async ({ context, input, signal }) => {
+    await takeRateLimit(RATE_LIMITS.aiAssist, context.workspace.userId);
+
+    return await assistSql(await deploymentOneShotRuntime(), context.workspace, input, signal);
+  }),
   execute: sql.execute.handler(async ({ context, input, signal }) => {
     await takeRateLimit(RATE_LIMITS.sqlQuery, context.workspace.userId);
 

@@ -7,6 +7,7 @@ import {
   AGENT_SESSION_STATUSES,
 } from "@repo/contract/agent/agent-schema";
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
+import { AI_FEATURES, ONE_SHOT_AI_FEATURES } from "@repo/contract/ai/ai-schema";
 import type {
   AutomationClaim,
   QueuedChange,
@@ -43,6 +44,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   primaryKey,
@@ -77,6 +79,7 @@ export const attributeDriftEnum = pgEnum("attribute_drift", ATTRIBUTE_DRIFTS);
 export const activityKindEnum = pgEnum("activity_kind", ACTIVITY_KINDS);
 export const layerTargetEnum = pgEnum("layer_target", LAYER_TARGET_KINDS);
 export const agentSessionKindEnum = pgEnum("agent_session_kind", AGENT_SESSION_KINDS);
+export const aiFeatureEnum = pgEnum("ai_feature", AI_FEATURES);
 export const agentSessionStatusEnum = pgEnum("agent_session_status", AGENT_SESSION_STATUSES);
 export const agentSessionEndingEnum = pgEnum("agent_session_ending", AGENT_SESSION_ENDINGS);
 export const approvalStatusEnum = pgEnum("approval_status", STORED_APPROVAL_STATUSES);
@@ -443,24 +446,32 @@ export const automation = pgTable.withRLS(
   ],
 );
 
+const ONE_SHOT_FEATURE_LIST = ONE_SHOT_AI_FEATURES.map((feature) => `'${feature}'`).join(", ");
+
 /**
- * AI spend as it is recorded, one row per increase of an agent session's cost: what usage and
- * billing count, by when it was spent. Kept when its session is purged, so `agent_session_id`
- * names no row then.
+ * AI spend as it is recorded: what usage and billing count, by when it was spent. One row per
+ * increase of an agent session's cost, or per one-shot model call, which has no session (a SQL
+ * console completion, edit or fix, an Ask AI filter). In cents to the ten-thousandth: a short
+ * call costs a fraction of one. Kept when its session is purged, so `agent_session_id` names no
+ * row then.
  */
 export const aiSpend = pgTable.withRLS(
   "ai_spend",
   {
-    agentSessionId: uuid("agent_session_id").notNull(),
-    cents: integer("cents").notNull(),
+    agentSessionId: uuid("agent_session_id"),
+    cents: numeric("cents", { mode: "number", precision: 14, scale: 4 }).notNull(),
+    feature: aiFeatureEnum("feature").notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
-    kind: agentSessionKindEnum("kind").notNull(),
     organizationId: organizationId(),
     recordedAt: timestamp("recorded_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     index("ai_spend_org_recorded_idx").on(table.organizationId, table.recordedAt),
     check("ai_spend_cents_check", sql`${table.cents} > 0`),
+    check(
+      "ai_spend_session_check",
+      sql`(${table.agentSessionId} is null) = (${table.feature} in (${sql.raw(ONE_SHOT_FEATURE_LIST)}))`,
+    ),
   ],
 );
 
