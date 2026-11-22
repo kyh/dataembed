@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { objectRefSchema } from "../object/object-ref";
 
-const JOB_KINDS = ["fill", "find_records"] as const;
+export const JOB_KINDS = ["fill", "find_records"] as const;
 export const jobKindSchema = z.enum(JOB_KINDS);
 
 export type JobKind = z.infer<typeof jobKindSchema>;

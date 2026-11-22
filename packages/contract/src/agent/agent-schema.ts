@@ -1,6 +1,8 @@
 import { z } from "zod";
 
-export const AGENT_SESSION_KINDS = ["thread", "fill", "find_records"] as const;
+import { JOB_KINDS } from "../job/job-schema";
+
+export const AGENT_SESSION_KINDS = ["thread", ...JOB_KINDS] as const;
 const agentSessionKindSchema = z.enum(AGENT_SESSION_KINDS);
 
 export type AgentSessionKind = z.infer<typeof agentSessionKindSchema>;
