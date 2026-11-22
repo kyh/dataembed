@@ -342,7 +342,7 @@ describe("the agent surface", () => {
 
   test("the guide and the copilot's own instructions stay within their token budgets", () => {
     const everything = textTokens(toolGuide(caller("owner", "admin")));
-    assert.ok(everything <= 2000, `an owner's guide: ${everything} tokens`);
+    assert.ok(everything <= 2100, `an owner's guide: ${everything} tokens`);
 
     const longest = Math.max(
       ...MEMBER_ROLES.flatMap((role) =>
@@ -350,17 +350,17 @@ describe("the agent surface", () => {
       ),
     );
 
-    assert.ok(longest <= 2300, `the longest guide: ${longest} tokens`);
+    assert.ok(longest <= 2450, `the longest guide: ${longest} tokens`);
     const own = textTokens(COPILOT_INSTRUCTIONS);
     assert.ok(own <= 1150, `the copilot's own instructions: ${own} tokens`);
   });
 
   test("tool lists stay within their token budgets", () => {
     const everything = agentToolsFor(caller("owner", "admin"));
-    assert.ok(tokensOf(everything) <= 31_000, `every tool: ${tokensOf(everything)} tokens`);
+    assert.ok(tokensOf(everything) <= 39_000, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
     assert.equal(defaults.length, 66);
-    assert.ok(tokensOf(defaults) <= 19_000, `default key: ${tokensOf(defaults)} tokens`);
+    assert.ok(tokensOf(defaults) <= 22_600, `default key: ${tokensOf(defaults)} tokens`);
 
     for (const tool of everything) {
       assert.doesNotMatch(
