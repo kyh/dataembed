@@ -10,6 +10,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "bridge_state",
             "pair_bridge",
             "unpair_bridge",
+            "notify",
+            "take_connection",
         ]),
     ))?;
     Ok(())

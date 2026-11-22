@@ -36,5 +36,12 @@
       "minimumSystemVersion": "13.3",
       "signingIdentity": "-"
     }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["dataembed", "postgres", "postgresql"]
+      }
+    }
   }
 }
