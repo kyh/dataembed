@@ -23,6 +23,21 @@ export const newPairing = () => {
   return { code: pairingCodeOfKey(key), key, secret };
 };
 
+/**
+ * What opens `url` in the default browser on `platform`, its arguments passed as they are, with no
+ * shell: Windows' `cmd /c start` would split a link at its `&`, so it goes to `rundll32`'s URL
+ * handler instead.
+ */
+export const browserCommand = (platform: NodeJS.Platform, url: string) => {
+  if (platform === "darwin") {
+    return { args: [url], file: "open" };
+  }
+
+  return platform === "win32"
+    ? { args: ["url.dll,FileProtocolHandler", url], file: "rundll32" }
+    : { args: [url], file: "xdg-open" };
+};
+
 /** The page an owner or admin confirms the pairing on: the key, never the secret. */
 export const pairingLink = (ask: PairingAsk, key: string) => {
   const link = new URL(BRIDGE_PAIR_PATH, ask.url);
