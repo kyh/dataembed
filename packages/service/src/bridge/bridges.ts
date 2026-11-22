@@ -1,5 +1,7 @@
+import { ORPCError } from "@orpc/server";
 import type { Bridge, CreateBridgeInput } from "@repo/contract/bridge/bridge-schema";
 import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
+import type { RefusalData } from "@repo/contract/error-data";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -176,12 +178,34 @@ const dropFrames = (row: BridgeRow) =>
     .delete(bridgeFrames)
     .where(and(eq(bridgeFrames.workspaceId, row.workspaceId), eq(bridgeFrames.bridgeId, row.id)));
 
-/** Whoever asks owns it from now: the new pairing is theirs. */
+const servedElsewhere = async ({ row }: ReadBridge) => {
+  const using = await sourcesUsing(row.workspaceId, [row.id]);
+  const sources = using.get(row.id) ?? [];
+
+  const serving =
+    sources.length === 0 ? "no data source yet" : sources.map(({ name }) => name).join(", ");
+
+  return new ORPCError("CONFLICT", {
+    data: { reason: "bridge-online" } satisfies RefusalData,
+    message: `${row.name} is online now, serving ${serving}: pairing it again stops that computer and moves them to the new one. Confirm to replace it, or pair this computer under another name.`,
+  });
+};
+
+/**
+ * Whoever asks owns it from now: the new pairing is theirs. One a computer serves now is paired
+ * again only on `replaceOnline`, the person's confirmation.
+ */
 export const pairBridge = async (
   workspace: WorkspaceContext,
-  input: { bridge: string; key?: string | undefined },
+  input: { bridge: string; key?: string | undefined; replaceOnline?: boolean | undefined },
 ) => {
-  const { row } = await requireBridgeRef(workspace.workspaceId, input.bridge);
+  const read = await requireBridgeRef(workspace.workspaceId, input.bridge);
+  const { row } = read;
+
+  if (statusOf(read).state === "online" && input.replaceOnline !== true) {
+    throw await servedElsewhere(read);
+  }
+
   const createdByMemberId = await membershipIdOf(workspace.workspaceId, workspace.userId);
 
   if (createdByMemberId === null) {

@@ -40,20 +40,25 @@ const SWEEP_EVERY: Duration = Duration::from_secs(30);
 const STOP_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Mirrored by `bridgeStateSchema` in `apps/web/src/lib/desktop-bridge.ts`, which parses it.
+/// `bridge` is the id of the bridge this app's own pairing names, so "Use this Mac" pairs that one
+/// again and never another computer's of the same name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "status", rename_all = "kebab-case")]
 pub enum BridgeState {
     Unpaired,
     Running {
+        bridge: String,
         name: String,
         tunnels: usize,
         workspace: String,
     },
     Reconnecting {
+        bridge: String,
         message: String,
         name: String,
     },
     Error {
+        bridge: Option<String>,
         message: String,
     },
 }
@@ -304,6 +309,7 @@ enum PollEnd {
 
 fn running(pairing: &Pairing, tunnels: usize) -> BridgeState {
     BridgeState::Running {
+        bridge: pairing.bridge.id.clone(),
         name: pairing.bridge.name.clone(),
         tunnels,
         workspace: pairing.workspace.name.clone(),
@@ -387,7 +393,13 @@ async fn pump<R: Runtime>(app: AppHandle<R>, pairing: Pairing, relay: Relay) {
         match poll_once(&app, &pairing, &relay).await {
             Ok(()) => failures = 0,
             Err(PollEnd::Refused(message)) => {
-                publish(&app, BridgeState::Error { message });
+                publish(
+                    &app,
+                    BridgeState::Error {
+                        bridge: Some(pairing.bridge.id.clone()),
+                        message,
+                    },
+                );
                 return;
             }
             Err(PollEnd::Failed(message)) => {
@@ -396,6 +408,7 @@ async fn pump<R: Runtime>(app: AppHandle<R>, pairing: Pairing, relay: Relay) {
                 publish(
                     &app,
                     BridgeState::Reconnecting {
+                        bridge: pairing.bridge.id.clone(),
                         message: format!("{message}; trying again in {wait}s"),
                         name: pairing.bridge.name.clone(),
                     },
@@ -530,7 +543,10 @@ pub async fn pair_bridge(app: AppHandle, webview: Webview, code: String) -> Brid
             start(&app, pairing);
             locked(&app.state::<Bridges>().state).clone()
         }
-        Err(message) => BridgeState::Error { message },
+        Err(message) => BridgeState::Error {
+            bridge: read_pairing(&app).map(|pairing| pairing.bridge.id),
+            message,
+        },
     }
 }
 
@@ -600,12 +616,14 @@ mod tests {
         );
         assert_eq!(
             wire(&BridgeState::Running {
+                bridge: "b1".into(),
                 name: "Kim's Mac".into(),
                 tunnels: 2,
                 workspace: "Acme".into(),
             }),
             json!({
                 "status": "running",
+                "bridge": "b1",
                 "name": "Kim's Mac",
                 "tunnels": 2,
                 "workspace": "Acme",
@@ -613,20 +631,30 @@ mod tests {
         );
         assert_eq!(
             wire(&BridgeState::Reconnecting {
+                bridge: "b1".into(),
                 message: "offline".into(),
                 name: "Kim's Mac".into(),
             }),
             json!({
                 "status": "reconnecting",
+                "bridge": "b1",
                 "message": "offline",
                 "name": "Kim's Mac",
             })
         );
         assert_eq!(
             wire(&BridgeState::Error {
+                bridge: Some("b1".into()),
                 message: "revoked".into()
             }),
-            json!({ "status": "error", "message": "revoked" })
+            json!({ "status": "error", "bridge": "b1", "message": "revoked" })
+        );
+        assert_eq!(
+            wire(&BridgeState::Error {
+                bridge: None,
+                message: "no code".into()
+            }),
+            json!({ "status": "error", "bridge": null, "message": "no code" })
         );
     }
 

@@ -14,7 +14,12 @@ import {
   frameReader,
   MAX_FRAME_PAYLOAD,
 } from "./bridge-frames";
-import { formatPairingCode, normalizePairingCode, pairingCodeOfKey } from "./bridge-schema";
+import {
+  formatPairingCode,
+  normalizePairingCode,
+  pairingCodeOfKey,
+  uniqueComputerName,
+} from "./bridge-schema";
 
 const TUNNEL = "1f0e2d3c-4b5a-4968-8776-655443322110";
 const OTHER = "00000000-0000-4000-8000-0000000000ff";
@@ -108,6 +113,18 @@ describe("a tunnel's frame order", () => {
         accept(data(seq, "x"));
       }
     }, FrameError);
+  });
+});
+
+describe("computer names", () => {
+  test("a name the workspace has, in any case, gets the first free number", () => {
+    assert.equal(uniqueComputerName("MacBook Pro", []), "MacBook Pro");
+    assert.equal(uniqueComputerName("MacBook Pro", ["Kim's Mac"]), "MacBook Pro");
+    assert.equal(uniqueComputerName("MacBook Pro", ["macbook pro"]), "MacBook Pro (2)");
+    assert.equal(
+      uniqueComputerName("MacBook Pro", ["MacBook Pro", "MacBook Pro (2)"]),
+      "MacBook Pro (3)",
+    );
   });
 });
 

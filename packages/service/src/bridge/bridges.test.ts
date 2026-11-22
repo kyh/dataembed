@@ -10,8 +10,9 @@ import {
   bridgeClaimSchema,
   bridgeStandingSchema,
   pairingCodeOfKey,
+  uniqueComputerName,
 } from "@repo/contract/bridge/bridge-schema";
-import { passwordAskOf } from "@repo/contract/error-data";
+import { passwordAskOf, refusalReasonOf } from "@repo/contract/error-data";
 import type { TableCopy } from "@repo/contract/table-copy/table-copy-schema";
 import { and, eq, like, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -731,6 +732,71 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       await customer.unsafe(
         `DROP SCHEMA IF EXISTS "${cloudSchema}" CASCADE; DROP SCHEMA IF EXISTS "${copiedSchema}" CASCADE`,
       );
+    }
+  });
+
+  test("two Macs of one name are two bridges: neither's sources move, and one online is replaced only on confirmation", async () => {
+    const { bridge: first, token: firstToken } = await pairBridge("MacBook Pro");
+    const pump = startPump(firstToken, knowing());
+
+    try {
+      await until(async () => {
+        const polled = await owner().bridges.list({ workspace: fixture.slug });
+
+        return polled.bridges.find((each) => each.id === first.id)?.status.state === "online";
+      }, "the first Mac polls");
+
+      await owner().dataSources.connect({
+        bridge: first.id,
+        connection: bridgedConnection,
+        name: "On the first Mac",
+        schemas: [schema],
+        workspace: fixture.slug,
+      });
+
+      const listed = await owner().bridges.list({ workspace: fixture.slug });
+
+      const name = uniqueComputerName(
+        "MacBook Pro",
+        listed.bridges.map((each) => each.name),
+      );
+
+      assert.equal(name, "MacBook Pro (2)");
+
+      const { bridge: second, token: secondToken } = await pairBridge(name);
+      assert.notEqual(second.id, first.id);
+
+      await assert.rejects(
+        owner().bridges.pair({ bridge: first.id, workspace: fixture.slug }),
+        (error: Error) => {
+          assert.equal(refusalReasonOf(error), "bridge-online");
+          assert.match(error.message, /MacBook Pro is online now, serving On the first Mac/u);
+
+          return true;
+        },
+      );
+
+      assert.equal(await statusCode(statusOf(firstToken)), 200, "the first Mac still serves");
+      assert.equal(await statusCode(statusOf(secondToken)), 200);
+
+      const served = await owner().bridges.list({ workspace: fixture.slug });
+
+      const sourcesOf = (id: string) =>
+        served.bridges.find((each) => each.id === id)?.dataSources.map((source) => source.name);
+
+      assert.deepEqual(sourcesOf(first.id), ["On the first Mac"]);
+      assert.deepEqual(sourcesOf(second.id), []);
+
+      const replaced = await owner().bridges.pair({
+        bridge: first.id,
+        replaceOnline: true,
+        workspace: fixture.slug,
+      });
+
+      assert.equal(replaced.bridge.status.state, "pairing");
+      assert.equal(await statusCode(statusOf(firstToken)), 401, "confirmed, it is replaced");
+    } finally {
+      await pump.stop();
     }
   });
 

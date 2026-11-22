@@ -5,6 +5,7 @@ import {
   BRIDGE_COMMAND,
   createBridgeInput,
   pairingCodeOfKey,
+  uniqueComputerName,
 } from "@repo/contract/bridge/bridge-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { useMayCall } from "@repo/plugin-sdk/app";
@@ -110,6 +111,21 @@ const computerName = contractRule(
   "Name the computer, at most 80 characters.",
 );
 
+const namesOf = (bridges: readonly Bridge[]) => bridges.map(({ name }) => name);
+
+const namedLike = (bridges: readonly Bridge[], name: string) =>
+  bridges.find((bridge) => nameKey(bridge.name) === nameKey(name));
+
+const replaceNote = (known: Bridge, unique: string) => {
+  const sources = known.dataSources.map(({ name }) => name).join(", ");
+  const moving = sources === "" ? "" : ` ${sources} move to this computer.`;
+  const left = `Left unchecked, this computer pairs as “${unique}”.`;
+
+  return known.status.state === "online"
+    ? `${known.name} is online now: replacing it stops that computer.${moving} ${left}`
+    : `Its old pairing stops.${moving} ${left}`;
+};
+
 const ConfirmPairingDialog = ({
   bridges,
   computer,
@@ -143,15 +159,19 @@ const ConfirmPairingDialog = ({
   );
 
   const form = useAppForm({
-    defaultValues: { name: computer.slice(0, 80) },
+    defaultValues: { name: computer.slice(0, 80), replace: false },
     onSubmit: ({ value }) => {
       const name = value.name.trim();
-      const known = bridges.find((bridge) => nameKey(bridge.name) === nameKey(name));
+      const known = namedLike(bridges, name);
 
-      if (known === undefined) {
-        create.mutate({ key: pairingKey, name, workspace });
+      if (known !== undefined && value.replace) {
+        pair.mutate({ bridge: known.id, key: pairingKey, replaceOnline: true, workspace });
       } else {
-        pair.mutate({ bridge: known.id, key: pairingKey, workspace });
+        create.mutate({
+          key: pairingKey,
+          name: uniqueComputerName(name, namesOf(bridges)),
+          workspace,
+        });
       }
     },
   });
@@ -183,11 +203,27 @@ const ConfirmPairingDialog = ({
           {(field) => (
             <field.TextField
               label="Computer"
-              description="What this workspace calls it. A name it already has pairs that computer again."
+              description="What this workspace calls it."
               maxLength={80}
             />
           )}
         </form.AppField>
+        <form.Subscribe selector={(state) => state.values.name.trim()}>
+          {(name) => {
+            const known = namedLike(bridges, name);
+
+            return known === undefined ? null : (
+              <form.AppField name="replace">
+                {(field) => (
+                  <field.CheckboxField
+                    label={`Replace “${known.name}”`}
+                    description={replaceNote(known, uniqueComputerName(name, namesOf(bridges)))}
+                  />
+                )}
+              </form.AppField>
+            );
+          }}
+        </form.Subscribe>
         {failure ? <FieldError>{failure.message}</FieldError> : null}
       </FieldGroup>
     </FormDialog>

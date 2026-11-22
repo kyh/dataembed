@@ -1,8 +1,11 @@
 "use client";
 
 import type { Bridge } from "@repo/contract/bridge/bridge-schema";
-import { nameKey } from "@repo/contract/workspace/display-name";
+import { uniqueComputerName } from "@repo/contract/bridge/bridge-schema";
+import { postgresUrlOf } from "@repo/contract/data-source/postgres-connection";
+import { refusalReasonOf } from "@repo/contract/error-data";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -45,12 +48,7 @@ const stateLine = (state: DesktopBridgeState | null) => {
   }
 };
 
-const urlOf = (found: Found) => {
-  const user = found.user === null ? "" : `${encodeURIComponent(found.user)}@`;
-  const database = found.database === null ? "" : `/${encodeURIComponent(found.database)}`;
-
-  return `postgres://${user}${found.host}:${found.port}${database}`;
-};
+const urlOf = (found: Found) => postgresUrlOf(found);
 
 const FoundRow = ({ found, onAdd }: { found: Found; onAdd: () => void }) => (
   <li className="flex items-center gap-3 px-3 py-2 text-sm">
@@ -114,7 +112,19 @@ const FoundList = ({
   );
 };
 
-const sameName = (bridge: Bridge, computer: string) => nameKey(bridge.name) === nameKey(computer);
+const ownBridgeOf = (state: DesktopBridgeState | null) => {
+  switch (state?.status) {
+    case "running":
+    case "reconnecting":
+    case "error": {
+      return state.bridge;
+    }
+
+    default: {
+      return null;
+    }
+  }
+};
 
 /**
  * In the Mac app: this Mac as a computer that serves the databases only it reaches, paired by one
@@ -152,6 +162,23 @@ export const ThisMacBridge = ({ bridges }: { bridges: readonly Bridge[] }) => {
 
   const pair = useMutation(
     orpc.bridges.pair.mutationOptions({
+      meta: { errorToast: false },
+      onError: (error, asked) => {
+        if (refusalReasonOf(error) !== "bridge-online") {
+          toast.error(error.message);
+
+          return;
+        }
+
+        alertDialog.open("Replace the computer serving it?", {
+          action: {
+            label: "Replace",
+            onClick: () => pair.mutate({ ...asked, replaceOnline: true }),
+            variant: "destructive",
+          },
+          description: error.message,
+        });
+      },
       onSuccess: ({ pairing }) => claimHere(pairing.code),
     }),
   );
@@ -164,15 +191,25 @@ export const ThisMacBridge = ({ bridges }: { bridges: readonly Bridge[] }) => {
   const serving = shown?.status === "running" || shown?.status === "reconnecting";
 
   const pairThisMac = async () => {
+    const own = ownBridgeOf(shown);
+    const known = bridges.find((bridge) => bridge.id === own);
+
+    if (known !== undefined) {
+      pair.mutate({ bridge: known.id, workspace });
+
+      return;
+    }
+
     const discovered = await desktop.discoverDatabases();
     const computer = discovered?.computer ?? "This Mac";
-    const known = bridges.find((bridge) => sameName(bridge, computer));
 
-    if (known === undefined) {
-      create.mutate({ name: computer, workspace });
-    } else {
-      pair.mutate({ bridge: known.id, workspace });
-    }
+    create.mutate({
+      name: uniqueComputerName(
+        computer,
+        bridges.map(({ name }) => name),
+      ),
+      workspace,
+    });
   };
 
   return (

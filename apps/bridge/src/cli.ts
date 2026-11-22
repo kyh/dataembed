@@ -2,12 +2,14 @@ import { spawn } from "node:child_process";
 import { hostname } from "node:os";
 import { parseArgs } from "node:util";
 
+import { postgresUrlOf } from "@repo/contract/data-source/postgres-connection";
+
 import { appOrigin, BridgeRefusedError, claim, standing, unpair } from "./client";
 import { configPath, pickPairing, readStore, withPairing, writeStore } from "./config";
 import { discover } from "./discover/discover";
 import type { Found } from "./discover/found";
 import type { PairingAsk } from "./pairing";
-import { newPairing, pairingLink, waitForClaim } from "./pairing";
+import { browserCommand, newPairing, pairingLink, waitForClaim } from "./pairing";
 import { runRelay } from "./relay";
 
 const DEFAULT_URL = "https://www.dataembed.com";
@@ -39,16 +41,11 @@ const stamp = () => new Date().toISOString().slice(11, 19);
 
 const computerName = () => hostname().replace(/\.local$/u, "") || "This computer";
 
-const BROWSER_OPENERS: Partial<Record<NodeJS.Platform, readonly [string, string[]]>> = {
-  darwin: ["open", []],
-  win32: ["cmd", ["/c", "start", ""]],
-};
-
 const openBrowser = (url: string) => {
-  const [file, args] = BROWSER_OPENERS[process.platform] ?? ["xdg-open", []];
+  const { args, file } = browserCommand(process.platform, url);
 
   try {
-    const opened = spawn(file, [...args, url], { detached: true, stdio: "ignore" });
+    const opened = spawn(file, args, { detached: true, shell: false, stdio: "ignore" });
     opened.once("error", () => null);
     opened.unref();
   } catch {
@@ -165,12 +162,7 @@ const relayAll = async () => {
   );
 };
 
-const describeFound = (found: Found) => {
-  const user = found.user === null ? "" : `${encodeURIComponent(found.user)}@`;
-  const database = found.database === null ? "" : `/${encodeURIComponent(found.database)}`;
-
-  return `[${found.source}] ${found.name}: postgres://${user}${found.host}:${found.port}${database}`;
-};
+const describeFound = (found: Found) => `[${found.source}] ${found.name}: ${postgresUrlOf(found)}`;
 
 const discoverAll = async () => {
   const { found, places } = await discover();

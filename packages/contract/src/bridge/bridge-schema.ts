@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { nameKey } from "../workspace/display-name";
+
 const bridgeStatusSchema = z.discriminatedUnion("state", [
   z.object({ expiresAt: z.string(), state: z.literal("pairing") }),
   z.object({ state: z.literal("expired") }),
@@ -68,7 +70,30 @@ export const bridgeRefInput = z.object({
     .describe("The bridge's id or name, as bridges_list shows it"),
 });
 
-export const pairBridgeInput = bridgeRefInput.extend({ key: pairingKeySchema.optional() });
+export const pairBridgeInput = bridgeRefInput.extend({
+  key: pairingKeySchema.optional(),
+  replaceOnline: z
+    .boolean()
+    .default(false)
+    .describe(
+      "true pairs it again even while another computer serves it, which then stops and its sources move to the new one: only once the user confirmed that",
+    ),
+});
+
+/**
+ * `name`, or the first of `name (2)`, `name (3)`… no bridge of `taken` has, whatever its case: two
+ * computers of one name (every "MacBook Pro") are two bridges, never one paired over the other.
+ */
+export const uniqueComputerName = (name: string, taken: readonly string[]) => {
+  const keys = new Set(taken.map(nameKey));
+  let candidate = name;
+
+  for (let number = 2; keys.has(nameKey(candidate)); number += 1) {
+    candidate = `${name} (${number})`;
+  }
+
+  return candidate;
+};
 
 export const BRIDGE_TOKEN_PREFIX = "deb_";
 

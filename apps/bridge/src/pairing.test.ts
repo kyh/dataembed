@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { PAIRING_SECRET_PATTERN, pairingCodeOfKey } from "@repo/contract/bridge/bridge-schema";
 
 import { BridgeRefusedError } from "./client";
-import { newPairing, pairingLink, waitForClaim } from "./pairing";
+import { browserCommand, newPairing, pairingLink, waitForClaim } from "./pairing";
 
 test("a pairing keeps its secret here and opens the page with its hash, which shows the same code", () => {
   const { code, key, secret } = newPairing();
@@ -31,6 +31,25 @@ test("a pairing keeps its secret here and opens the page with its hash, which sh
   );
 
   assert.equal(new URL(chosen).searchParams.get("workspace"), "acme-a1b2c3");
+});
+
+test("the link opens whole on every system, its & never read by a shell", () => {
+  const link = `https://app.example.com/bridge/pair?key=${"ab".repeat(32)}&computer=Kim%27s+PC`;
+
+  assert.deepEqual(browserCommand("win32", link), {
+    args: ["url.dll,FileProtocolHandler", link],
+    file: "rundll32",
+  });
+  assert.deepEqual(browserCommand("darwin", link), { args: [link], file: "open" });
+  assert.deepEqual(browserCommand("linux", link), { args: [link], file: "xdg-open" });
+
+  for (const platform of ["win32", "darwin", "linux"] as const) {
+    assert.equal(
+      browserCommand(platform, link).args.at(-1),
+      link,
+      `${platform} gets it in one piece`,
+    );
+  }
 });
 
 test("it claims until someone confirms, and stops at once on any other refusal", async () => {
