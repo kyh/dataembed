@@ -10,6 +10,7 @@ type CodeObject = Pick<
 type TableRef = Pick<CrmObject, "id" | "sourceSchema" | "sourceTable">;
 
 interface CodeColumn {
+  hasDefault: boolean;
   isArray: boolean;
   isNullable: boolean;
   name: string;
@@ -45,6 +46,7 @@ export const codeTableOf = (
         const target = reference ? targets.get(reference.targetObjectId) : undefined;
 
         return {
+          hasDefault: attribute.hasDefault,
           isArray: attribute.isArray,
           isNullable: attribute.isNullable,
           name: attribute.columnName,
@@ -440,5 +442,157 @@ export const ddlCode = (table: CodeTable) => {
     `CREATE TABLE ${qualified(table.schema, table.table)} (`,
     lines.map((line) => `  ${line}`).join(",\n"),
     ");",
+  ].join("\n");
+};
+
+const PRISMA_NAME = /^[A-Za-z][A-Za-z0-9_]*$/u;
+
+const prismaName = (name: string, fallback: string) => {
+  if (PRISMA_NAME.test(name)) {
+    return name;
+  }
+
+  const words = name.match(WORD)?.join("_") ?? "";
+
+  return PRISMA_NAME.test(words) ? words : `${fallback}_${words}`.replace(/_$/u, "");
+};
+
+const PRISMA_TYPES = new Map<string, { native?: string; type: string }>([
+  ["bool", { type: "Boolean" }],
+  ["bpchar", { native: "@db.Char", type: "String" }],
+  ["bytea", { type: "Bytes" }],
+  ["date", { native: "@db.Date", type: "DateTime" }],
+  ["float4", { native: "@db.Real", type: "Float" }],
+  ["float8", { type: "Float" }],
+  ["inet", { native: "@db.Inet", type: "String" }],
+  ["int2", { native: "@db.SmallInt", type: "Int" }],
+  ["int4", { type: "Int" }],
+  ["int8", { type: "BigInt" }],
+  ["json", { native: "@db.Json", type: "Json" }],
+  ["jsonb", { type: "Json" }],
+  ["numeric", { type: "Decimal" }],
+  ["text", { type: "String" }],
+  ["time", { native: "@db.Time", type: "DateTime" }],
+  ["timestamp", { native: "@db.Timestamp", type: "DateTime" }],
+  ["timestamptz", { native: "@db.Timestamptz", type: "DateTime" }],
+  ["uuid", { native: "@db.Uuid", type: "String" }],
+  ["varchar", { native: "@db.VarChar", type: "String" }],
+]);
+
+interface PrismaEnum {
+  name: string;
+  source: { name: string; schema: string };
+  values: string[];
+}
+
+const prismaTypeOf = (column: CodeColumn, enums: Map<string, PrismaEnum>) => {
+  const named = enumOf(column.sourceType);
+
+  if (named) {
+    const name = prismaName(named.name, "Enum");
+    enums.set(name, { name, source: named, values: column.options ?? [] });
+
+    return { native: null, type: name };
+  }
+
+  const known = PRISMA_TYPES.get(column.sourceType);
+
+  return known
+    ? { native: known.native ?? null, type: known.type }
+    : { native: null, type: `Unsupported(${literal(column.sourceType)})` };
+};
+
+const modifierOf = (column: CodeColumn) => {
+  if (column.isArray) {
+    return "[]";
+  }
+
+  return column.isNullable ? "?" : "";
+};
+
+const mapped = (name: string, source: string) =>
+  name === source ? [] : [`@map(${literal(source)})`];
+
+const enumBlock = (declared: PrismaEnum, multiSchema: boolean) => [
+  `enum ${declared.name} {`,
+  ...declared.values.map((value) => {
+    const name = prismaName(value, "value");
+
+    return `  ${[name, ...mapped(name, value)].join(" ")}`;
+  }),
+  ...(declared.name === declared.source.name ? [] : [`  @@map(${literal(declared.source.name)})`]),
+  ...(multiSchema ? [`  @@schema(${literal(declared.source.schema)})`] : []),
+  "}",
+];
+
+/** A model as `prisma db pull` names it: after the table and its columns, mapped where Prisma can't spell them. */
+export const prismaCode = (table: CodeTable) => {
+  const enums = new Map<string, PrismaEnum>();
+  const model = prismaName(table.table, "Model");
+  const single = table.primaryKey.length === 1 ? table.primaryKey[0] : undefined;
+  const multiSchema = !isPublic(table.schema);
+  const taken = new Set(table.columns.map((column) => prismaName(column.name, "column")));
+
+  const fields = table.columns.flatMap((column) => {
+    const name = prismaName(column.name, "column");
+    const { native, type } = prismaTypeOf(column, enums);
+
+    const attributes = [
+      ...(column.name === single ? ["@id"] : []),
+      ...(column.hasDefault ? ["@default(dbgenerated())"] : []),
+      ...mapped(name, column.name),
+      ...(native === null ? [] : [native]),
+    ];
+
+    const scalar = [name, `${type}${modifierOf(column)}`, ...attributes].join(" ");
+
+    if (!column.reference) {
+      return [scalar];
+    }
+
+    const target = prismaName(column.reference.table, "Model");
+    const relation = taken.has(target) ? `${target}_${name}` : target;
+    taken.add(relation);
+    const references = column.reference.columns.map((one) => prismaName(one, "column"));
+
+    return [
+      scalar,
+      `${relation} ${target}? @relation(fields: [${name}], references: [${references.join(", ")}])`,
+    ];
+  });
+
+  const keyFields = table.primaryKey.map((column) => prismaName(column, "column"));
+
+  return [
+    `model ${model} {`,
+    ...fields.map((field) => `  ${field}`),
+    ...(table.primaryKey.length > 1 || model !== table.table || multiSchema ? [""] : []),
+    ...(table.primaryKey.length > 1 ? [`  @@id([${keyFields.join(", ")}])`] : []),
+    ...(model === table.table ? [] : [`  @@map(${literal(table.table)})`]),
+    ...(multiSchema ? [`  @@schema(${literal(table.schema)})`] : []),
+    "}",
+    ...[...enums.values()].flatMap((declared) => ["", ...enumBlock(declared, multiSchema)]),
+  ].join("\n");
+};
+
+/** Kysely's table interface and the `Database` entry naming it; a column with a default is `Generated`. */
+export const kyselyCode = (table: CodeTable) => {
+  const name = pascalCase(table.table, "Row");
+  const generated = table.columns.some((column) => column.hasDefault);
+  const key = isPublic(table.schema) ? table.table : `${table.schema}.${table.table}`;
+
+  return [
+    ...(generated ? ['import type { Generated } from "kysely";', ""] : []),
+    `export interface ${name} {`,
+    ...table.columns.map((column) => {
+      const type = tsTypeOf(column);
+
+      return `  ${propertyKey(column.name)}: ${column.hasDefault ? `Generated<${type}>` : type};`;
+    }),
+    "}",
+    "",
+    "export interface Database {",
+    `  ${propertyKey(key)}: ${name};`,
+    "}",
   ].join("\n");
 };

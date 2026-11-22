@@ -18,7 +18,7 @@ An **object** is a table of a [data source](./data-sources.mdx), a **field** one
 An object's settings page has two more tabs, for everyone:
 
 - **Structure** reads the table from its database as it is now: its indexes (columns, unique, method, a partial index's condition), its constraints (primary key, foreign keys with the table they point at, unique, checks with their expression), its triggers, whether row-level security is on and its policies, and the enums its fields hold. It only reads, so it works on a read-only source too; a table gone from its database has none until a sync finds it again. Agents read the same with `objects_structure`.
-- **Code** writes the object's fields as a TypeScript type, a zod schema, a Drizzle `pgTable` and the table's `CREATE TABLE`, each with a copy button. They're written from the fields Dataembed knows, keyed by column: column defaults aren't in them.
+- **Code** writes the object's fields as a TypeScript type, a zod schema, a Drizzle `pgTable`, a Prisma model, Kysely table types and the table's `CREATE TABLE`, each with a copy button. They're written from the fields Dataembed knows, keyed by column: column defaults aren't in them (Prisma marks such a column `dbgenerated()`, Kysely `Generated`).
 
 The **schema diagram** (**Schema diagram** in **Settings → Objects**, or **⌘K** / **Ctrl+K**) draws every object as a box of its fields, keys marked, with a line for each reference to the object it points at. Drag to pan, scroll or pinch to zoom; click a box to open its records.
 
