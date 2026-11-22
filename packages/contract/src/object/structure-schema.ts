@@ -4,7 +4,7 @@ import { attributeSchema } from "../crm/attribute-schema";
 import { RELATION_KINDS } from "../data-source/data-source-schema";
 import { crmObjectSchema } from "./object-schema";
 
-export const FOREIGN_KEY_ACTIONS = [
+const FOREIGN_KEY_ACTIONS = [
   "no_action",
   "restrict",
   "cascade",
@@ -16,9 +16,9 @@ const foreignKeyActionSchema = z.enum(FOREIGN_KEY_ACTIONS);
 
 export type ForeignKeyAction = z.infer<typeof foreignKeyActionSchema>;
 
-export const TRIGGER_EVENTS = ["insert", "update", "delete", "truncate"] as const;
+const TRIGGER_EVENTS = ["insert", "update", "delete", "truncate"] as const;
 
-export const POLICY_COMMANDS = ["all", "select", "insert", "update", "delete"] as const;
+const POLICY_COMMANDS = ["all", "select", "insert", "update", "delete"] as const;
 
 const indexSchema = z.object({
   columns: z

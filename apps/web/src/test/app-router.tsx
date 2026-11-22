@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 
 const nowhere = () => null;
 
@@ -14,10 +15,14 @@ const ROUTER: AppRouterInstance = {
   replace: nowhere,
 };
 
+const NO_SEARCH = new URLSearchParams();
+
 /**
  * Stands in for Next's app router, which isn't mounted under node:test: `useRouter` throws without
- * one. Every navigation goes nowhere.
+ * one, and `useSearchParams` reads none. Every navigation goes nowhere.
  */
 export const TestRouter = ({ children }: { children: ReactNode }) => (
-  <AppRouterContext value={ROUTER}>{children}</AppRouterContext>
+  <AppRouterContext value={ROUTER}>
+    <SearchParamsContext value={NO_SEARCH}>{children}</SearchParamsContext>
+  </AppRouterContext>
 );
