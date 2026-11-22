@@ -69,11 +69,11 @@ export const viewLinkContract = {
     .meta(
       openapi({
         description:
-          "Checks a password-protected link's password; no credential needed. Answers the proof the page reads from its cookie, or null for a wrong password or a closed link.",
+          "Checks a password-protected link's password; no credential needed. The right one sets the page's cookie (httpOnly, for this link's path, a day), so the link opens in this browser; false for a wrong password or a closed link.",
         summary: "Unlock a view link",
       }),
       access({ callers: "anyone", kind: "read" }),
     )
     .input(unlockViewLinkInput)
-    .output(z.object({ proof: z.string().nullable().describe("Null: the password is wrong") })),
+    .output(z.object({ unlocked: z.boolean().describe("False: the password is wrong") })),
 };

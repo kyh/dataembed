@@ -1,7 +1,13 @@
 import { clientAddressOf } from "../auth/auth";
 import { allowAnyone, os, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeClientRateLimit } from "../rate-limit";
-import { listViewLinks, publishViewLink, revokeViewLink, unlockViewLink } from "./view-links";
+import {
+  listViewLinks,
+  publishViewLink,
+  revokeViewLink,
+  unlockViewLink,
+  viewLinkCookie,
+} from "./view-links";
 
 const UNKNOWN_ADDRESS = "unknown";
 
@@ -17,6 +23,12 @@ export const viewLinksRouter = {
       clientAddressOf(context.headers) ?? UNKNOWN_ADDRESS,
     );
 
-    return { proof: await unlockViewLink(input) };
+    const proof = await unlockViewLink(input);
+
+    if (proof !== null) {
+      context.resHeaders?.append("Set-Cookie", viewLinkCookie(input.token, proof));
+    }
+
+    return { unlocked: proof !== null };
   }),
 };

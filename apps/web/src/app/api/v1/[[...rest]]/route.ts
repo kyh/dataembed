@@ -9,14 +9,14 @@ import {
   crossOriginBlocked,
   isCrossOrigin,
   reportUnexpectedError,
-  streamsEndAfter,
+  handlerPlugins,
 } from "@/orpc/http";
 import { OPENAPI_PREFIX } from "@/orpc/openapi-spec";
 
 const handler = new OpenAPIHandler(appRouter, {
   clientInterceptors: [onError(reportUnexpectedError)],
   errorStatusMap: ERROR_STATUS_MAP,
-  plugins: streamsEndAfter(80_000),
+  plugins: handlerPlugins(80_000),
 });
 
 const handleRequest = async (req: NextRequest) => {

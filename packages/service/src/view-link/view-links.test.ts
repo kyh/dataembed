@@ -3,6 +3,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import { createRouterClient } from "@orpc/server";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { publishViewLinkInput } from "@repo/contract/view-link/view-link-schema";
 import type { PublishViewLinkInput } from "@repo/contract/view-link/view-link-schema";
@@ -14,6 +15,7 @@ import { listActivity, undoActivity } from "../activity/activity";
 import { authenticateApiKey } from "../api-keys/api-key-auth";
 import { createApiKey } from "../api-keys/api-keys";
 import { getObject } from "../object/objects";
+import { appRouter } from "../root-router";
 import { heldAs } from "../testing/approvals";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
@@ -29,6 +31,7 @@ import {
   readViewLink,
   revokeViewLink,
   unlockViewLink,
+  viewLinkCookieName,
   viewLinkIdOf,
   viewLinkToken,
 } from "./view-links";
@@ -160,6 +163,36 @@ describe("public view links on a connected Postgres", { skip: dbSuiteSkip }, () 
 
     const [stored] = await db.select().from(viewLink).where(eq(viewLink.id, link.id));
     assert.ok(stored?.passwordHash && !stored.passwordHash.includes("correct horse"));
+  });
+
+  test("unlocking sets the proof as an httpOnly cookie for the link's page alone, and answers only whether it did", async () => {
+    const { link } = await publish({ password: "correct horse" });
+    const token = tokenOf(link.url);
+
+    const unlock = async (password: string) => {
+      const resHeaders = new Headers();
+
+      const answer = await createRouterClient(appRouter, {
+        context: { headers: new Headers(), principal: { kind: "anonymous" }, resHeaders },
+      }).viewLinks.unlock({ password, token });
+
+      return { answer, cookie: resHeaders.get("set-cookie") };
+    };
+
+    assert.deepEqual(await unlock("wrong password"), { answer: { unlocked: false }, cookie: null });
+
+    const { answer, cookie } = await unlock("correct horse");
+    assert.deepEqual(answer, { unlocked: true });
+    const [pair = "", ...attributes] = (cookie ?? "").split("; ");
+    const [name, proof = ""] = pair.split("=");
+    assert.equal(name, viewLinkCookieName(token));
+    assert.equal(await kindAt(token, proof), "open");
+    assert.deepEqual(attributes.toSorted(), [
+      "HttpOnly",
+      "Max-Age=86400",
+      `Path=/share/${token}`,
+      "SameSite=Lax",
+    ]);
   });
 
   test("revoking closes it at once, and undo opens it again; publishing is final", async () => {
