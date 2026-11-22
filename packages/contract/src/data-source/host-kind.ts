@@ -17,7 +17,7 @@ const PRIVATE_NAME = /\.(?:local|localhost|internal|lan|home\.arpa|ts\.net)$/iu;
 export type HostKind = "local" | "private" | "public" | "service";
 
 export const hostKindOf = (typed: string) => {
-  const host = typed.trim().toLowerCase().replace(/^\[(.*)\]$/u, "$1");
+  const host = typed.trim().toLowerCase().replace(/^\[(?<inner>.*)\]$/u, "$<inner>");
 
   if (LOOPBACK_NAMES.has(host) || LOOPBACK_IPV4.test(host)) {
     return "local" satisfies HostKind;

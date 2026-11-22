@@ -100,10 +100,6 @@ export const externalConnectionOf = (
   statementTimeoutMs: STATEMENT_TIMEOUT_MS,
 });
 
-/**
- * `bridge`: the route through the bridge the details name, resolved in their workspace; through
- * it, the password is the one saved on its computer, never one typed here.
- */
 const testBridgedDetails = async (
   input: { accessMode: AccessMode; connection: ConnectionInput; schemas: readonly string[] },
   bridge: BridgeRoute,
@@ -127,6 +123,11 @@ const testBridgedDetails = async (
   return await source.reader.test(input.schemas);
 };
 
+/**
+ * `bridge`: the route through the bridge the details name, resolved in their workspace. Through
+ * it, a password typed goes to its computer, which keeps it, and the test signs in with the one
+ * kept there.
+ */
 export const testConnectionDetails = async (
   input: {
     accessMode: AccessMode;

@@ -10,6 +10,7 @@ export const ERROR_TITLES: Record<ConnectionErrorKind, string> = {
   blocked_host: "That connection isn't allowed",
   bridge_offline: "The bridge is offline",
   database_not_found: "No database by that name",
+  needs_password: "Its computer needs the password",
   permission: "The user lacks a permission it needs",
   timeout: "The server didn't answer in time",
   tls: "The encrypted connection failed",

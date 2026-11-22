@@ -93,6 +93,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   const schema = `crm_bridge_${randomBytes(4).toString("hex")}`;
   const S = `"${schema}"`;
   const { password, ...login } = customerEndpoint();
+
   const customerLogin = {
     database: login.database,
     host: login.host,
@@ -468,6 +469,7 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
   test("one computer serves two databases, and asks for a password only when one is missing", async () => {
     const second = `crm_two_${randomBytes(4).toString("hex")}`;
     await customer.unsafe(`CREATE DATABASE "${second}"`);
+
     const other = postgres(customerDatabaseUrl().replace(/\/[^/?]*(?=\?|$)/u, `/${second}`), {
       max: 1,
       onnotice: () => null,
@@ -542,7 +544,8 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
         ["First database", "Second database"],
       );
 
-      const standing = bridgeStandingSchema.parse(await (await statusOf(token)).json());
+      const answered = await statusOf(token);
+      const standing = bridgeStandingSchema.parse(await answered.json());
       assert.deepEqual(
         standing.dataSources.map((source) => source.database),
         [login.database, second],
@@ -553,14 +556,14 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       const again = startPump(token, forgetful);
 
       try {
-        const refused = await owner()
-          .records.list({ limit: 1, object: two.slug, workspace: fixture.slug })
-          .then(
-            () => null,
-            (error: unknown) => error,
-          );
+        await assert.rejects(
+          owner().records.list({ limit: 1, object: two.slug, workspace: fixture.slug }),
+          (error: Error) => {
+            assert.deepEqual(passwordAskOf(error), { dataSource: secondSource.id });
 
-        assert.deepEqual(passwordAskOf(refused), { dataSource: secondSource.id });
+            return true;
+          },
+        );
 
         const { dataSource: given } = await owner().dataSources.savePassword({
           dataSource: secondSource.id,

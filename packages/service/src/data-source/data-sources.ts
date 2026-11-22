@@ -147,7 +147,7 @@ const storingName = <T>(name: string, write: () => Promise<T>) =>
 export const routeOfDetails = async (
   workspace: WorkspaceContext,
   input: Pick<TestConnectionInput, "bridge" | "connection">,
-  source: { id: string | null; name: string } = { id: null, name: "This database" },
+  source?: { id: string | null; name: string },
 ) => {
   if (input.bridge === null) {
     return null;
@@ -156,7 +156,8 @@ export const routeOfDetails = async (
   const { row } = await requireBridgeRef(workspace.organizationId, input.bridge);
 
   return bridgeRoute(row, {
-    ...source,
+    id: source?.id ?? null,
+    name: source?.name ?? "This database",
     host: input.connection.host,
     port: input.connection.port,
   }) satisfies BridgeRoute;
@@ -366,6 +367,7 @@ export const updateConnection = async (
 ) => {
   const row = await requireConnected(workspace, input.dataSource);
   const settings = await settingsAfter(row, input);
+
   const bridge = await routeOfDetails(workspace, input, {
     id: row.id,
     name: settings.name ?? row.name,

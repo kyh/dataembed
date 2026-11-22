@@ -201,6 +201,7 @@ export const pairBridge = async (
   } catch (error) {
     throw uniqueViolationOf(error)?.constraint_name === PAIRING_INDEX ? pairedAlready() : error;
   }
+
   await dropFrames(row);
 
   return {

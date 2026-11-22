@@ -43,7 +43,6 @@ export const mintPairing = (key: string | undefined, now = new Date()) => {
   return { code, columns: pairingColumns(secretHash(code), now) };
 };
 
-/** What a claim's code or secret is stored as: null for what can be neither. */
 const claimHashOf = (typed: string) => {
   const code = normalizePairingCode(typed);
 

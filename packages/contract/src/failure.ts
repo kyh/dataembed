@@ -42,7 +42,7 @@ const orpcError = z.object({
   message: z.string(),
 });
 
-const KIND_BY_CODE: ReadonlyMap<string, Failure["kind"]> = new Map([
+const KIND_BY_CODE: ReadonlyMap<string, Exclude<Failure["kind"], "needs_password">> = new Map([
   ["NOT_FOUND", "missing"],
   ["FORBIDDEN", "forbidden"],
   ["UNAUTHORIZED", "forbidden"],

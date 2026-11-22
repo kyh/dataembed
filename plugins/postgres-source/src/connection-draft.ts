@@ -18,11 +18,13 @@ import type {
   PostgresSslMode,
 } from "@repo/contract/data-source/postgres-connection";
 
+import { isComputerHost } from "@repo/contract/data-source/host-kind";
+
 import type { ConnectionFill } from "./connection-string";
 
 /**
  * Where the database is: in the cloud, which the server reaches itself, or on a computer, whose
- * bridge runs its statements there and signs in with the password saved on it.
+ * bridge runs its statements there and signs in with the password kept on it.
  */
 export type ConnectionRoute = "bridge" | "direct";
 
@@ -58,9 +60,28 @@ export const EMPTY_CONNECTION: ConnectionDraft = {
   username: "",
 };
 
-/** A stored source as an editable draft; the password is write-only, so it starts blank. */
+/** Where a host is served from, as the form picks it until a person picks otherwise. */
+export const routeOfHost = (host: string) =>
+  (isComputerHost(host) ? "bridge" : "direct") satisfies ConnectionRoute;
+
+/**
+ * What a pasted string sets: its fields, and where its host is served from. A local host's
+ * database is reached from a computer, and speaks no TLS unless the string says it does.
+ */
+export const routedFill = (fill: ConnectionFill) => {
+  const route = routeOfHost(fill.host ?? "");
+
+  return {
+    ...fill,
+    route,
+    sslMode: fill.sslMode ?? (route === "bridge" ? "disable" : EMPTY_CONNECTION.sslMode),
+  } satisfies Partial<ConnectionDraft>;
+};
+
 export const draftOfPasted = (fill: ConnectionFill | null) =>
-  (fill === null ? EMPTY_CONNECTION : { ...EMPTY_CONNECTION, ...fill }) satisfies ConnectionDraft;
+  (fill === null
+    ? EMPTY_CONNECTION
+    : { ...EMPTY_CONNECTION, ...routedFill(fill) }) satisfies ConnectionDraft;
 
 export const draftOfSource = (source: DataSource) => {
   const settings = source.connection;
@@ -106,7 +127,7 @@ const inputOf = (draft: ConnectionDraft) => ({
     ca: draft.sslMode === "verify-full" && draft.ca.trim() !== "" ? draft.ca : null,
     database: draft.database,
     host: draft.host,
-    password: draft.route === "bridge" ? "" : draft.password,
+    password: draft.password,
     port: Number(draft.port),
     sslMode: draft.sslMode,
     username: draft.username,

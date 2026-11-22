@@ -50,6 +50,7 @@ const FAILURE_TITLES: Record<Failure["kind"], string> = {
   forbidden: "Not allowed",
   invalid: "Not found",
   missing: "Not found",
+  needs_password: "Its computer needs the password",
   stale: "Out of date",
   transient: "Something went wrong",
   unconfirmed: "Maybe saved",

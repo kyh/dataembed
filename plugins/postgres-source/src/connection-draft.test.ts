@@ -9,6 +9,7 @@ import {
   draftOfPasted,
   draftOfSource,
   EMPTY_CONNECTION,
+  routeOfHost,
   savePlan,
   testPlan,
 } from "./connection-draft";
@@ -335,17 +336,35 @@ describe("a connection through a bridge", () => {
     );
   });
 
-  test("moving a stored source onto a bridge needs no password here: it is saved on that computer", () => {
+  test("moving a stored source onto a bridge needs no password: one typed goes to that computer to keep", () => {
     const moved = savePlan(
       { ...STORED_DETAILS, bridge: "bridge-1", password: "typed", route: "bridge" },
       STORED,
     );
 
     assert.equal(moved.kind, "updateConnection");
-    assert.equal(moved.kind === "updateConnection" ? moved.input.connection.password : null, "");
+    assert.equal(
+      moved.kind === "updateConnection" ? moved.input.connection.password : null,
+      "typed",
+    );
 
     const tested = testPlan({ ...STORED_DETAILS, bridge: "bridge-1", route: "bridge" }, STORED);
     assert.equal(tested.kind === "testConnection" ? tested.input.connection.password : null, "");
+  });
+
+  test("a pasted local URL is served from a computer, without TLS unless it asks; a cloud one goes direct", () => {
+    const local = draftOfPasted({ database: "crm", host: "localhost", port: "54522" });
+    assert.equal(local.route, "bridge");
+    assert.equal(local.sslMode, "disable");
+
+    const tailnet = draftOfPasted({ host: "db.tail1234.ts.net", sslMode: "verify-full" });
+    assert.equal(tailnet.route, "bridge");
+    assert.equal(tailnet.sslMode, "verify-full");
+
+    const cloud = draftOfPasted({ host: "db.example.com" });
+    assert.equal(cloud.route, "direct");
+    assert.equal(cloud.sslMode, "verify-full");
+    assert.equal(routeOfHost("postgres"), "bridge", "a bare service name is a network's own");
   });
 
   test("its summary says which computer it is on", () => {
