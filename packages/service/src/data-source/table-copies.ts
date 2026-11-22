@@ -340,8 +340,6 @@ const runTableCopy = async (
       console.warn(`[copy] ${plan.to.name} wasn't synced after the copy`, error);
     }
 
-    await finishCopy(copyId, tables, null);
-
     await logBestEffort(
       workspace,
       [
@@ -357,6 +355,8 @@ const runTableCopy = async (
       ],
       "a table copy",
     );
+
+    await finishCopy(copyId, tables, null);
   } catch (error) {
     console.error("[copy] a table copy failed", error);
     const message = error instanceof Error ? error.message : "The copy failed.";

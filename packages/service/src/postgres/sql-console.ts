@@ -380,6 +380,10 @@ export const runSqlScript = (
       }
     }
 
+    if (stopped(options.signal)) {
+      throw stoppedError();
+    }
+
     try {
       await statements.track(sql.unsafe("COMMIT"));
     } catch (error) {

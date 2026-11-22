@@ -118,7 +118,12 @@ const asking = (complete: CompleteAt, waitMs: number) =>
           controller.signal,
         );
 
-        if (!controller.signal.aborted && view.state.doc === version && text !== "") {
+        const still =
+          view.state.doc === version &&
+          view.state.selection.main.empty &&
+          view.state.selection.main.head === head;
+
+        if (!controller.signal.aborted && still && text !== "") {
           view.dispatch({ effects: showGhost.of({ at: head, text }) });
         }
       } catch {
@@ -135,6 +140,11 @@ const asking = (complete: CompleteAt, waitMs: number) =>
       },
       update: (update: ViewUpdate) => {
         if (!update.docChanged) {
+          if (update.selectionSet) {
+            going?.abort();
+            debouncer.cancel();
+          }
+
           return;
         }
 

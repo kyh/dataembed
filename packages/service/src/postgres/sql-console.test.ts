@@ -338,6 +338,27 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
     assert.equal(made?.made, null);
   });
 
+  test("a script stopped part way commits nothing", async () => {
+    const source = createExternalSource(connection());
+
+    await assert.rejects(
+      source.sqlScript(
+        [
+          { from: 0, sql: `UPDATE ${S}.t SET name = 'stopped' WHERE id = 2` },
+          { from: 50, sql: "SELECT pg_sleep(20)" },
+        ],
+        { ...OPTIONS, reach: "write", signal: AbortSignal.timeout(300), timeoutMs: 30_000 },
+      ),
+      (error: Error) => error instanceof SqlError && error.code === "57014",
+    );
+
+    const [left] = await customer.unsafe(
+      `SELECT count(*)::int AS n FROM ${S}.t WHERE name = 'stopped'`,
+    );
+
+    assert.equal(left?.n, 0);
+  });
+
   test("a script's parameters are refused before anything runs", async () => {
     const source = createExternalSource(connection());
 

@@ -220,6 +220,12 @@ const queryMutationOptions = mutationOptions<SqlResult, Error, Sent<SqlQueryInpu
   mutationKey: orpc.sql.query.mutationKey(),
 });
 
+const executeMutationOptions = mutationOptions<SqlExecuteResult, Error, Sent<SqlExecuteInput>>({
+  meta: { errorToast: false },
+  mutationFn: ({ input, signal }) => orpc.sql.execute.call(input, { signal }),
+  mutationKey: orpc.sql.execute.mutationKey(),
+});
+
 const TRANSACTION_CONTROL =
   "BEGIN, COMMIT and ROLLBACK don't run here: each run is its own transaction. Turn on “In one transaction” to run a script all or nothing.";
 
@@ -244,10 +250,7 @@ export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent
   const workspace = useWorkspaceSlug();
   const query = useMutation(queryMutationOptions);
 
-  const execute = useMutation({
-    ...orpc.sql.execute.mutationOptions(),
-    meta: { errorToast: false },
-  });
+  const execute = useMutation(executeMutationOptions);
 
   const [run, setRun] = useState<SqlRun>({ phase: "idle" });
   const going = useRef<AbortController | null>(null);
@@ -289,7 +292,7 @@ export const useSqlRun = (source: SqlRunTarget["source"], onSent: (sent: SqlSent
       sql,
       "execute",
       signal,
-      () => execute.mutateAsync(input),
+      () => execute.mutateAsync({ input, signal }),
       ({ statements }) =>
         statements.reduce((total, each) => total + (each.rowCount ?? each.rows.length), 0),
     );
