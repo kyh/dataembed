@@ -41,7 +41,8 @@ export const postgresConnection = z.object({
   port: z.number().int().min(1).max(65_535).default(5432),
   sslMode: z
     .enum(POSTGRES_SSL_MODES, {
-      error: "sslMode is verify-full (add ca for a private CA) or disable (development only)",
+      error:
+        "sslMode is verify-full (add ca for a private CA) or disable (development, or through a bridge)",
     })
     .default("verify-full"),
   username: identifierSchema,

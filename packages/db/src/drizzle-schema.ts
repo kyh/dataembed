@@ -7,6 +7,7 @@ import {
   AGENT_SESSION_STATUSES,
 } from "@repo/contract/agent/agent-schema";
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
+import { FRAME_KINDS } from "@repo/contract/bridge/bridge-frames";
 import {
   APPROVAL_REQUESTER_KINDS,
   STORED_APPROVAL_STATUSES,
@@ -27,6 +28,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   bigint,
   boolean,
+  bytea,
   check,
   foreignKey,
   index,
@@ -74,11 +76,84 @@ export const approvalRequesterKindEnum = pgEnum(
 );
 
 export const accessScopeEnum = pgEnum("access_scope", SCOPES);
+export const bridgeFrameKindEnum = pgEnum("bridge_frame_kind", FRAME_KINDS);
+const FRAME_DIRECTIONS = ["to_bridge", "to_server"] as const;
+export const bridgeFrameDirectionEnum = pgEnum("bridge_frame_direction", FRAME_DIRECTIONS);
+
+/**
+ * A computer that relays data sources' Postgres connections (`bridge/bridges.ts`). One state at a
+ * time (`bridge_phase_check`): pairing (a one-use code's hash), paired (its credential's hash) or
+ * revoked. It acts for the member who made it, and only while that membership stands.
+ */
+export const bridge = pgTable.withRLS(
+  "bridge",
+  {
+    createdAt: createdAt(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    /** When it last asked for frames. */
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    /** Until when its last poll counts it online; a bridge that stops ends it then. */
+    onlineUntil: timestamp("online_until", { withTimezone: true }),
+    organizationId: organizationId(),
+    /** No FK on purpose, as `api_key_issuer.creator_member_id`: a rejoined member gets a new id. */
+    ownerMemberId: text("owner_member_id").notNull(),
+    pairedAt: timestamp("paired_at", { withTimezone: true }),
+    pairingCodeHash: text("pairing_code_hash"),
+    pairingExpiresAt: timestamp("pairing_expires_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    targetHost: text("target_host").notNull(),
+    targetPort: integer("target_port").notNull(),
+    tokenHash: text("token_hash"),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("bridge_org_id_idx").on(table.organizationId, table.id),
+    uniqueIndex("bridge_org_name_key_idx").on(table.organizationId, table.nameKey),
+    uniqueIndex("bridge_token_hash_idx").on(table.tokenHash),
+    uniqueIndex("bridge_pairing_code_hash_idx").on(table.pairingCodeHash),
+    check(
+      "bridge_phase_check",
+      sql`(${table.pairingCodeHash} is not null and ${table.pairingExpiresAt} is not null and ${table.tokenHash} is null and ${table.revokedAt} is null) or (${table.pairingCodeHash} is null and ${table.pairingExpiresAt} is null and ${table.tokenHash} is not null and ${table.pairedAt} is not null and ${table.revokedAt} is null) or (${table.pairingCodeHash} is null and ${table.pairingExpiresAt} is null and ${table.tokenHash} is null and ${table.revokedAt} is not null)`,
+    ),
+    check("bridge_target_port_check", sql`${table.targetPort} between 1 and 65535`),
+  ],
+);
+
+/**
+ * Bytes on their way through a bridge: deleted by the read that takes them, and pruned within
+ * minutes otherwise, so never a store of what they carry. Not UNLOGGED: drizzle-kit can't declare it.
+ */
+export const bridgeFrame = pgTable.withRLS(
+  "bridge_frame",
+  {
+    bridgeId: uuid("bridge_id").notNull(),
+    createdAt: createdAt(),
+    direction: bridgeFrameDirectionEnum("direction").notNull(),
+    kind: bridgeFrameKindEnum("kind").notNull(),
+    organizationId: organizationId(),
+    payload: bytea("payload").notNull(),
+    seq: integer("seq").notNull(),
+    tunnelId: uuid("tunnel_id").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.bridgeId, table.tunnelId, table.direction, table.seq] }),
+    index("bridge_frame_created_at_idx").on(table.createdAt),
+    foreignKey({
+      columns: [table.organizationId, table.bridgeId],
+      foreignColumns: [bridge.organizationId, bridge.id],
+      name: "bridge_frame_bridge_fk",
+    }).onDelete("cascade"),
+  ],
+);
 
 export const dataSource = pgTable.withRLS(
   "data_source",
   {
     accessMode: accessModeEnum("access_mode").default(DEFAULT_ACCESS_MODE).notNull(),
+    /** The bridge it connects through; null connects directly. */
+    bridgeId: uuid("bridge_id"),
     checkedAt: timestamp("checked_at", { withTimezone: true }).defaultNow().notNull(),
     /** Never a secret; parsed on every read (`connectionOfStored`). */
     connection: jsonb("connection").$type<JsonObject>().notNull(),
@@ -123,6 +198,12 @@ export const dataSource = pgTable.withRLS(
       "data_source_sync_error_check",
       sql`(${table.syncError} is null) = (${table.syncFailedAt} is null)`,
     ),
+    index("data_source_bridge_idx").on(table.organizationId, table.bridgeId),
+    foreignKey({
+      columns: [table.organizationId, table.bridgeId],
+      foreignColumns: [bridge.organizationId, bridge.id],
+      name: "data_source_bridge_fk",
+    }),
   ],
 );
 

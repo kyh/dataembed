@@ -8,6 +8,7 @@ import { activityContract } from "./activity/activity-contract";
 import { agentContract } from "./agent/agent-contract";
 import { aiContract, apiKeyContract } from "./ai/ai-contract";
 import { approvalContract } from "./approval/approval-contract";
+import { bridgeContract } from "./bridge/bridge-contract";
 import { dataSourceContract } from "./data-source/data-source-contract";
 import { jobContract } from "./job/job-contract";
 import { layoutContract } from "./layout/layout-contract";
@@ -28,6 +29,7 @@ export const contract = {
   apiKeys: apiKeyContract,
   approvals: approvalContract,
   attributes: attributeContract,
+  bridges: bridgeContract,
   connectedApps: connectedAppsContract,
   dataSources: dataSourceContract,
   jobs: jobContract,

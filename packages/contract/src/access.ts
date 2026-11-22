@@ -76,6 +76,7 @@ export type Namespace =
   | "apiKeys"
   | "approvals"
   | "attributes"
+  | "bridges"
   | "connectedApps"
   | "dataSources"
   | "jobs"
