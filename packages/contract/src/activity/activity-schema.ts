@@ -24,6 +24,8 @@ export const ACTIVITY_KINDS = [
   "view_deleted",
   "schema_changed",
   "records_imported",
+  "records_seeded",
+  "records_unseeded",
   "plugin_deleted",
   "attribute_updated",
   "object_updated",
@@ -112,7 +114,8 @@ const deletedViewSchema = z.object({
 
 /**
  * A view delete keeps the view and its layers, so its undo brings both back. An import batch
- * keeps no values, so it is never undone. A Just-me entry (`audience: "me"`) shows only to its owner.
+ * keeps no values, so it is never undone; a seed keeps its records' ids, so its undo deletes them. A
+ * Just-me entry (`audience: "me"`) shows only to its owner.
  */
 export const activityBodySchema = z.discriminatedUnion("kind", [
   ...recordActivityBodySchema.options,
@@ -152,6 +155,12 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     skipped: z.number().int(),
     updated: z.number().int(),
   }),
+  z.object({
+    count: z.number().int(),
+    kind: z.literal("records_seeded"),
+    recordIds: z.array(z.string()),
+  }),
+  z.object({ count: z.number().int(), kind: z.literal("records_unseeded") }),
   z.object({
     audience: audienceSchema,
     kind: z.literal("plugin_deleted"),

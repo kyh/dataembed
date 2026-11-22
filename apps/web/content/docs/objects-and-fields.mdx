@@ -1,6 +1,6 @@
 ---
 title: Objects and fields
-description: Tables as objects, columns as fields, rows as records. Field types, adding tables and columns, views, import.
+description: Tables as objects, columns as fields, rows as records. Field types, adding tables and columns, views, import, test records.
 modified: 2026-11-22
 ---
 
@@ -94,3 +94,14 @@ The row count is exact up to 10,000 records. Past that it is an estimate (**~1,2
 3. **Check** runs it without writing and lists failures by row (the header is row 1); then **Import**, or **Import N, leave out M**.
 
 Rows go in batches of 500, each all or none. Updated records can be undone; added ones are final.
+
+## Seed test records
+
+**Seed** on an object's toolbar fills its table with made-up records, up to 10,000 at a time, to try a view, a board or an automation on something that looks real. It needs a key, and the same right to add records as **Import**.
+
+- Each value fits its field: names, emails and companies by the field's name, numbers within the column's precision, dates in the last two years, a select's or enum's options, and a reference to one of the target's existing records (seed the target first). A key without a default counts on from the largest there.
+- A key with a default (a serial, a generated id) the table fills itself; an optional column a `CHECK` constraint names is left empty rather than guessed at.
+- Records go in batches of 500. If one fails, the batches before stand and the toast says why.
+- **Undo** removes the whole run, as long as none of its records was changed since in dataembed. Seeding wakes no automation.
+
+Agents seed with `records_seed` (write scope).

@@ -152,7 +152,7 @@ export const sqlConditionSchema = z.object({
         ctx.addIssue({ code: "custom", message: problem });
       }
     })
-    .describe("A Postgres boolean expression over the object's columns"),
+    .describe("A Postgres boolean expression"),
 });
 
 export type SqlCondition = z.infer<typeof sqlConditionSchema>;

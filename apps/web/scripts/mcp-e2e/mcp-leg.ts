@@ -75,6 +75,8 @@ const recordListOf = z.object({
 
 const searchOf = z.object({ results: z.array(recordRef) });
 
+const seededOf = z.object({ activityIds: z.array(z.string()).length(1), created: z.number() });
+
 const aggregateOf = z.object({
   groups: z.array(z.record(z.string(), z.unknown())),
   truncated: z.boolean(),
@@ -891,6 +893,31 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
   );
 
   assert.equal(unimported.record.values.budget ?? null, null, "the undo takes the budget back");
+
+  const seeded = seededOf.parse(await callOk(owner, "records_seed", { count: 3, object }));
+  assert.equal(seeded.created, 3, "a seed writes its count");
+
+  const sqlListed = recordListOf.parse(
+    await callOk(owner, "records_list", {
+      filter: { conditions: [{ sql: "name = 'Alpha' OR name = 'Beta'" }], join: "and" },
+      object,
+    }),
+  );
+
+  assert.deepEqual(
+    sqlListed.records.map((record) => record.id).toSorted(),
+    [alpha.id, beta.id].toSorted(),
+    "a SQL condition reads the records it holds for",
+  );
+
+  await callFails(
+    owner,
+    "records_list",
+    { filter: { conditions: [{ sql: "true; DELETE FROM projects" }], join: "and" }, object },
+    /one expression/u,
+  );
+
+  undoneOf.parse(await callOk(owner, "activity_undo", { activityIds: seeded.activityIds }));
 
   return [alpha.id, beta.id];
 };

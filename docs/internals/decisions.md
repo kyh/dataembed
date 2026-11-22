@@ -15,7 +15,9 @@ the owner: say so before you do.
 - **Activity is best effort, after COMMIT.** Our database can't join the source's transaction, and
   a write the source committed must never report failure; config writes log in their own.
 - **Undo writes `before` back, guarded by `after`**, and never undoes record creates or deletes,
-  an import's inserts or schema changes: their inverse would destroy or invent data.
+  an import's inserts or schema changes: their inverse would destroy or invent data. A seed's
+  records are the one exception: made-up test data, so its undo deletes them, refused whole once
+  any was changed since in dataembed (someone's work is then in it).
 - **Activity covers data and the config members shape** (views, layouts, workspace plugins, field
   and object settings), not admin settings: a plugin's enablement and settings and a data source's
   name and schemas. Those are admin-only and set back in Settings, and enabling a plugin or adding a

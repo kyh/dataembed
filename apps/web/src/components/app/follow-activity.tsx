@@ -13,6 +13,8 @@ const CHANGES_DATA: ActivityKind[] = [
   "record_updated",
   "record_deleted",
   "records_imported",
+  "records_seeded",
+  "records_unseeded",
   "schema_changed",
 ];
 

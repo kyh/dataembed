@@ -63,7 +63,7 @@ const settingsPhrase = (entry: SettingsEntry) =>
     verb: entry.revertsId === null ? "changed" : "undid a change to",
   }) satisfies EntryPhrase;
 
-const describe = (entry: ActivityEntry) => {
+const describeChange = (entry: Exclude<ActivityEntry, { kind: BatchKind }>) => {
   const record = `a ${entry.objectLabel?.toLowerCase() ?? "record"}`;
 
   switch (entry.kind) {
@@ -118,14 +118,53 @@ const describe = (entry: ActivityEntry) => {
       return settingsPhrase(entry);
     }
 
+    default: {
+      return entry satisfies never;
+    }
+  }
+};
+
+const BATCH_KINDS = ["records_imported", "records_seeded", "records_unseeded"] as const;
+
+type BatchKind = (typeof BATCH_KINDS)[number];
+
+type BatchEntry = Extract<ActivityEntry, { kind: BatchKind }>;
+
+const isBatch = (entry: ActivityEntry): entry is BatchEntry =>
+  BATCH_KINDS.some((kind) => kind === entry.kind);
+
+const countedRecords = (entry: BatchEntry, count: number, test: boolean) =>
+  [
+    formatCount(count),
+    test ? "test" : undefined,
+    entry.objectLabel?.toLowerCase(),
+    pluralNoun(count, "record"),
+  ]
+    .filter((word) => word !== undefined)
+    .join(" ");
+
+const batchPhrase = (entry: BatchEntry) => {
+  switch (entry.kind) {
     case "records_imported": {
       const count = entry.inserted + entry.updated;
 
       return {
-        subject: [formatCount(count), entry.objectLabel?.toLowerCase(), pluralNoun(count, "record")]
-          .filter((word) => word !== undefined)
-          .join(" "),
+        subject: countedRecords(entry, count, false),
         verb: "imported",
+      } satisfies EntryPhrase;
+    }
+
+    case "records_seeded": {
+      return {
+        subject: countedRecords(entry, entry.count, true),
+        verb: "seeded",
+      } satisfies EntryPhrase;
+    }
+
+    case "records_unseeded": {
+      return {
+        subject: countedRecords(entry, entry.count, true),
+        verb: "undid a seed of",
       } satisfies EntryPhrase;
     }
 
@@ -134,6 +173,9 @@ const describe = (entry: ActivityEntry) => {
     }
   }
 };
+
+const describe = (entry: ActivityEntry) =>
+  isBatch(entry) ? batchPhrase(entry) : describeChange(entry);
 
 export const ActivityPanel = () => {
   const { orpc, slug } = useHost();

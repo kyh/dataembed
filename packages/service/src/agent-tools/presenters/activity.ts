@@ -176,6 +176,13 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry) =
       return body;
     }
 
+    case "records_seeded":
+    case "records_unseeded": {
+      const body: JsonObject = { count: entry.count };
+
+      return body;
+    }
+
     case "plugin_deleted": {
       const body: JsonObject = { name: entry.name, pluginId: entry.pluginId };
 

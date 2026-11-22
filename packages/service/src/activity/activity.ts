@@ -42,6 +42,7 @@ import { undoLayerChange } from "../layer/layers";
 import { requireObjectRow } from "../crm/metadata";
 import { undoObjectChange } from "../object/objects";
 import { commentOnRecord, revertRecordUpdates } from "../record/records";
+import { undoSeed } from "../record/record-seed";
 import { undoViewDelete, undoViewUpdate } from "../view/views";
 
 interface ListedRow {
@@ -264,6 +265,7 @@ type UndoableBody = Kept<
         | "layer_updated"
         | "object_updated"
         | "record_updated"
+        | "records_seeded"
         | "view_deleted"
         | "view_updated";
     }
@@ -333,6 +335,16 @@ const byKind = (body: ActivityBody) => {
       return refused("final", "A deleted plugin can't be brought back.");
     }
 
+    case "records_seeded": {
+      return body.recordIds.length === 0
+        ? refused("no_change", "It added no records: there is nothing to undo.")
+        : undoable(body);
+    }
+
+    case "records_unseeded": {
+      return refused("final", "Seed again to bring test records back.");
+    }
+
     default: {
       throw body satisfies never;
     }
@@ -341,6 +353,7 @@ const byKind = (body: ActivityBody) => {
 
 const undoableByMaker = (body: ActivityBody) =>
   body.kind === "record_updated" ||
+  body.kind === "records_seeded" ||
   body.kind === "attribute_updated" ||
   body.kind === "object_updated";
 
@@ -563,15 +576,20 @@ type RecordUpdateEntry = UndoableEntry & {
   recordId: string;
 };
 
-type ConfigEntry = UndoableEntry & { body: Exclude<UndoableBody, { kind: "record_updated" }> };
+type SeedEntry = UndoableEntry & { body: Extract<UndoableBody, { kind: "records_seeded" }> };
+
+type ConfigEntry = UndoableEntry & {
+  body: Exclude<UndoableBody, { kind: "record_updated" | "records_seeded" }>;
+};
 
 interface UndoPlan {
   config: ConfigEntry[];
   records: RecordUpdateEntry[];
+  seeds: SeedEntry[];
 }
 
 const planOf = (entries: readonly UndoableEntry[]) => {
-  const plan: UndoPlan = { config: [], records: [] };
+  const plan: UndoPlan = { config: [], records: [], seeds: [] };
 
   for (const entry of entries) {
     const { body } = entry;
@@ -583,6 +601,11 @@ const planOf = (entries: readonly UndoableEntry[]) => {
         }
 
         plan.records.push({ ...entry, body, recordId: entry.row.recordId });
+        break;
+      }
+
+      case "records_seeded": {
+        plan.seeds.push({ ...entry, body });
         break;
       }
 
@@ -751,6 +774,16 @@ export const undoActivity = async (
 
   if (plan.records.length > 0 && plan.config.length > 0) {
     throw badRequest("Undo record changes and settings changes in separate calls.");
+  }
+
+  const [seed, ...moreSeeds] = plan.seeds;
+
+  if (seed !== undefined) {
+    if (moreSeeds.length > 0 || plan.records.length > 0 || plan.config.length > 0) {
+      throw badRequest("Undo a seed on its own, one at a time.");
+    }
+
+    return { activityIds: await undoSeed(workspace, seed.row, seed.body.recordIds) };
   }
 
   return {
