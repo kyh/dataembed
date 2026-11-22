@@ -221,7 +221,7 @@ describe("a frame's bridge", () => {
   });
 
   test("writes as the app's mutations do, and tells the frame when what it read changed", async (t) => {
-    const updated = { records: [{ id: "7", values: {} }] };
+    const updated = { activityIds: [], records: [{ id: "7", values: {} }] };
     fakeServer(t, (url) => Response.json({ json: url.endsWith("/list") ? PAGE : updated }));
     const { frame, heard, queryClient } = await bridged(t, ["records.list", "records.update"]);
     const written: unknown[] = [];
@@ -276,7 +276,7 @@ describe("a frame's bridge", () => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
 
     const answers = [
-      answering({ record: { id: "8", values: {} } }),
+      answering({ activityIds: [], records: [{ id: "8", values: {} }] }),
       answering({ code: "CONFLICT", defined: false, message: "Changed since" }, 409),
     ];
 
@@ -286,7 +286,7 @@ describe("a frame's bridge", () => {
     for (const [id, ok] of [true, false].entries()) {
       frame.post({
         id,
-        input: { object: "deals", values: {} },
+        input: { object: "deals", records: [{ values: {} }] },
         path: "records.create",
         type: "call",
       });
@@ -422,14 +422,14 @@ describe("a frame's bridge", () => {
   });
 
   test("writes and takes the viewer elsewhere only while they're using the panel", async (t) => {
-    const sent = fakeServer(t, answering({ record: { id: "8", values: {} } }));
+    const sent = fakeServer(t, answering({ activityIds: [], records: [{ id: "8", values: {} }] }));
     const viewer: Viewer = { ...AGREEING, acting: false };
     const { frame, heard } = await bridged(t, ["records.create"], viewer);
     frame.post({ to: { object: "deals" }, type: "navigate" });
     frame.post({ to: { object: "people", recordId: "7" }, type: "navigate" });
     frame.post({
       id: 1,
-      input: { object: "deals", values: {} },
+      input: { object: "deals", records: [{ values: {} }] },
       path: "records.create",
       type: "call",
     });
@@ -445,12 +445,12 @@ describe("a frame's bridge", () => {
     frame.post({ to: { object: "people", recordId: "7" }, type: "navigate" });
     frame.post({
       id: 2,
-      input: { object: "deals", values: {} },
+      input: { object: "deals", records: [{ values: {} }] },
       path: "records.create",
       type: "call",
     });
     assert.deepEqual(await frame.next(), {
-      data: { record: { id: "8", values: {} } },
+      data: { activityIds: [], records: [{ id: "8", values: {} }] },
       id: 2,
       ok: true,
       type: "result",
@@ -567,15 +567,15 @@ describe("a frame's bridge", () => {
     const { frame, hide } = await bridged(t, ["records.create"]);
     frame.post({
       id: 0,
-      input: { object: "companies", values: { name: "Initech" } },
+      input: { object: "companies", records: [{ values: { name: "Initech" } }] },
       path: "records.create",
       type: "call",
     });
     await fetching.promise;
     hide();
-    const record = { record: { id: "8", values: {} } };
-    server.resolve(Response.json({ json: record }));
-    assert.deepEqual(await frame.next(), { data: record, id: 0, ok: true, type: "result" });
+    const created = { activityIds: [], records: [{ id: "8", values: {} }] };
+    server.resolve(Response.json({ json: created }));
+    assert.deepEqual(await frame.next(), { data: created, id: 0, ok: true, type: "result" });
   });
 
   test("hidden, hears nothing of the cache, holding none of what the frame read", async (t) => {
