@@ -22,6 +22,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::net::tcp::OwnedWriteHalf;
 use tokio::sync::{Notify, mpsc};
+use tokio::task::JoinSet;
 
 use crate::frames::{self, Frame, FrameKind, FrameOrder, FrameReader, TunnelId};
 
@@ -146,12 +147,31 @@ fn touch(tunnels: &Tunnels, tunnel: &TunnelId) {
     }
 }
 
+/// Every tunnel's task, each holding its connection to the database, so stopping ends them all:
+/// a tunnel the server closed leaves the map before its task ends.
+type Tasks = Arc<Mutex<JoinSet<()>>>;
+
+#[derive(Clone, Default)]
+struct Relay {
+    tunnels: Tunnels,
+    tasks: Tasks,
+}
+
+/// Aborts a task when its owner ends, aborted or not.
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 /// A pairing relaying: its poll loop, the sweep of its idle tunnels, and the tunnels themselves.
 struct Running {
     pairing: Pairing,
     pump: JoinHandle<()>,
     sweep: JoinHandle<()>,
-    tunnels: Tunnels,
+    relay: Relay,
 }
 
 pub struct Bridges {
@@ -178,12 +198,17 @@ impl Bridges {
         }
     }
 
-    /// Stops relaying, answering what was relaying so its caller can tell the server.
+    /// Stops relaying, every tunnel's connection to the database with it (unpairing, pairing again,
+    /// quitting), answering what was relaying so its caller can tell the server.
     fn stop_running(&self) -> Option<(Pairing, Vec<TunnelId>)> {
         let running = locked(&self.running).take()?;
         running.pump.abort();
         running.sweep.abort();
-        let open = locked(&running.tunnels).drain().map(|(id, _)| id).collect();
+        locked(&running.relay.tasks).abort_all();
+        let open = locked(&running.relay.tunnels)
+            .drain()
+            .map(|(id, _)| id)
+            .collect();
         Some((running.pairing, open))
     }
 }
@@ -324,11 +349,11 @@ async fn run_tunnel<R: Runtime>(
     };
     let closed_by_server = Arc::new(AtomicBool::new(false));
     let (mut read, write) = stream.into_split();
-    let writer = tokio::spawn(write_incoming(
+    let writer = AbortOnDrop(tokio::spawn(write_incoming(
         write,
         receiver,
         Arc::clone(&closed_by_server),
-    ));
+    )));
     let mut seq: u32 = 1;
     let mut buffer = vec![0; READ_BUFFER];
     if post(&client, &pairing, &[Frame::open(tunnel, 0)])
@@ -373,13 +398,13 @@ async fn run_tunnel<R: Runtime>(
     if !closed_by_server.load(Ordering::SeqCst) {
         let _ = post(&client, &pairing, &[Frame::close(tunnel, seq, None)]).await;
     }
-    writer.abort();
+    drop(writer);
     locked(&tunnels).remove(&tunnel);
 }
 
 /// Each frame to its tunnel, in order; a tunnel the server opens starts relaying to the target.
-fn route<R: Runtime>(app: &AppHandle<R>, pairing: &Pairing, tunnels: &Tunnels, frame: Frame) {
-    let mut open = locked(tunnels);
+fn route<R: Runtime>(app: &AppHandle<R>, pairing: &Pairing, relay: &Relay, frame: Frame) {
+    let mut open = locked(&relay.tunnels);
     let tunnel = frame.tunnel;
     if !open.contains_key(&tunnel) {
         if frame.kind != FrameKind::Open || frame.seq != 0 {
@@ -397,10 +422,12 @@ fn route<R: Runtime>(app: &AppHandle<R>, pairing: &Pairing, tunnels: &Tunnels, f
         let entry = Tunnel::new(sender, Instant::now());
         let idle = Arc::clone(&entry.idle);
         open.insert(tunnel, entry);
-        tauri::async_runtime::spawn(run_tunnel(
+        let mut tasks = locked(&relay.tasks);
+        while tasks.try_join_next().is_some() {}
+        tasks.spawn(run_tunnel(
             app.clone(),
             pairing.clone(),
-            Arc::clone(tunnels),
+            Arc::clone(&relay.tunnels),
             tunnel,
             receiver,
             idle,
@@ -446,7 +473,7 @@ fn running(pairing: &Pairing, tunnels: usize) -> BridgeState {
 async fn poll_once<R: Runtime>(
     app: &AppHandle<R>,
     pairing: &Pairing,
-    tunnels: &Tunnels,
+    relay: &Relay,
 ) -> Result<(), PollEnd> {
     let client = app.state::<Bridges>().client.clone();
     let mut response = client
@@ -465,7 +492,7 @@ async fn poll_once<R: Runtime>(
     if !status.is_success() {
         return Err(PollEnd::Failed(format!("the server answered {status}")));
     }
-    publish(app, running(pairing, locked(tunnels).len()));
+    publish(app, running(pairing, locked(&relay.tunnels).len()));
     let mut reader = FrameReader::default();
     while let Some(chunk) = response
         .chunk()
@@ -476,7 +503,7 @@ async fn poll_once<R: Runtime>(
             .push(&chunk)
             .map_err(|error| PollEnd::Failed(error.to_string()))?;
         for frame in frames {
-            route(app, pairing, tunnels, frame);
+            route(app, pairing, relay, frame);
         }
     }
     Ok(())
@@ -494,10 +521,10 @@ async fn sweep(tunnels: Tunnels) {
     }
 }
 
-async fn pump<R: Runtime>(app: AppHandle<R>, pairing: Pairing, tunnels: Tunnels) {
+async fn pump<R: Runtime>(app: AppHandle<R>, pairing: Pairing, relay: Relay) {
     let mut failures: u32 = 0;
     loop {
-        match poll_once(&app, &pairing, &tunnels).await {
+        match poll_once(&app, &pairing, &relay).await {
             Ok(()) => failures = 0,
             Err(PollEnd::Refused(message)) => {
                 publish(&app, BridgeState::Error { message });
@@ -524,15 +551,14 @@ fn start<R: Runtime>(app: &AppHandle<R>, pairing: Pairing) {
     let bridges = app.state::<Bridges>();
     bridges.stop_running();
     publish(app, running(&pairing, 0));
-    let tunnels: Tunnels = Arc::default();
-    let pump =
-        tauri::async_runtime::spawn(pump(app.clone(), pairing.clone(), Arc::clone(&tunnels)));
-    let sweep = tauri::async_runtime::spawn(sweep(Arc::clone(&tunnels)));
+    let relay = Relay::default();
+    let pump = tauri::async_runtime::spawn(pump(app.clone(), pairing.clone(), relay.clone()));
+    let sweep = tauri::async_runtime::spawn(sweep(Arc::clone(&relay.tunnels)));
     *locked(&bridges.running) = Some(Running {
         pairing,
         pump,
         sweep,
-        tunnels,
+        relay,
     });
 }
 
@@ -699,6 +725,61 @@ mod tests {
             }),
             json!({ "status": "error", "message": "revoked" })
         );
+    }
+
+    #[test]
+    fn stopping_ends_every_tunnel_task_and_its_connection() {
+        let bridges = Bridges::new();
+        let relay = Relay::default();
+        let (sender, _receiver) = mpsc::unbounded_channel();
+        locked(&relay.tunnels).insert([1; 16], Tunnel::new(sender, Instant::now()));
+        let (held, ended) = tokio::sync::oneshot::channel::<()>();
+        let (closed_one, closed_ended) = tokio::sync::oneshot::channel::<()>();
+        tauri::async_runtime::block_on(async {
+            let mut tasks = locked(&relay.tasks);
+            // a tunnel still relaying, and one the server closed: out of the map, its task not done
+            tasks.spawn(async move {
+                let _connection = held;
+                std::future::pending::<()>().await;
+            });
+            tasks.spawn(async move {
+                let _connection = closed_one;
+                std::future::pending::<()>().await;
+            });
+        });
+        *locked(&bridges.running) = Some(Running {
+            pairing: Pairing {
+                bridge: PairedBridge {
+                    id: "b1".into(),
+                    name: "Kim's Mac".into(),
+                    target: Target {
+                        host: "localhost".into(),
+                        port: 10001,
+                    },
+                },
+                token: "deb_secret".into(),
+                url: "https://www.dataembed.com".into(),
+                workspace: Workspace {
+                    name: "Acme".into(),
+                    slug: "acme".into(),
+                },
+            },
+            pump: tauri::async_runtime::spawn(std::future::pending::<()>()),
+            sweep: tauri::async_runtime::spawn(std::future::pending::<()>()),
+            relay: relay.clone(),
+        });
+
+        let stopped = bridges.stop_running().map(|(_, open)| open);
+        assert_eq!(stopped, Some(vec![[1; 16]]));
+        assert_eq!(locked(&relay.tunnels).len(), 0);
+        let dropped = tauri::async_runtime::block_on(async {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                (ended.await.is_err(), closed_ended.await.is_err())
+            })
+            .await
+        });
+        assert_eq!(dropped.ok(), Some((true, true)));
+        assert!(bridges.stop_running().is_none());
     }
 
     #[test]
