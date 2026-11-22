@@ -20,13 +20,18 @@ import { DataGridViewMenu } from "@repo/datagrid/components/data-grid/data-grid-
 import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
 import { useSelectedRowIds } from "@repo/datagrid/hooks/use-data-grid-selection";
 import { getDisplayColumns } from "@repo/datagrid/lib/data-grid-columns";
-import type { RowAddResult, RowsDeleteOutcome } from "@repo/datagrid/lib/data-grid-types";
+import type {
+  CellPosition,
+  RowAddResult,
+  RowsDeleteOutcome,
+} from "@repo/datagrid/lib/data-grid-types";
 import { useReferenceLabels } from "@repo/plugin-sdk/app";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 import { ExportMenu } from "@/components/app/export-menu";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useElementHeight } from "@/hooks/use-element-height";
 
+import { CellPeek } from "./cell-peek-dialog";
 import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog";
 import { RecordsGridProvider } from "./records-context";
 import type { RecordsGridContextValue } from "./records-context";
@@ -72,6 +77,7 @@ export const TableView = ({
   const filtered = query.filter.conditions.length > 0 || query.search !== "";
   const listQuery = { ...query, object: object.id };
   const list = useRecordList(listQuery, object);
+  const [peek, setPeek] = useState<CellPosition | null>(null);
   const exact = useExactCount(listQuery, list.status);
   const total = exact.total ?? list.total;
   const references = useReferenceLabels(list.referenceLabels);
@@ -161,6 +167,7 @@ export const TableView = ({
         list.updateMany(updates);
       }
     },
+    onCellPeek: setPeek,
     onRedo: list.redo,
     onRowAdd: canAdd ? addOne : undefined,
     onRowsAdd:
@@ -312,6 +319,16 @@ export const TableView = ({
           )}
         </DataGridActionBar>
       </div>
+      {peek ? (
+        <CellPeek
+          attributesById={attributesById}
+          object={object}
+          onClose={() => setPeek(null)}
+          peek={peek}
+          referenceLabels={list.referenceLabels}
+          rows={list.rows}
+        />
+      ) : null}
       {asking ? (
         <NewRecordDialog
           fields={toAsk}

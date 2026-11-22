@@ -60,6 +60,8 @@ Both show the SQL first, under "Runs on the database". New columns are nullable 
 
 A record's **id** is its primary key as text (a JSON array for a composite key). A plain click on a link to a record opens it in a **sheet** over the page; links inside it stack (back, the breadcrumb, Escape). ⌘-, Ctrl-, Shift- or middle-click opens its page.
 
+**Space** on a focused cell shows its whole value in a window (a JSON field laid out, a reference as its record's name); Space or Escape closes it. Enter, F2 or typing edits the cell. A checkbox still toggles with Space. Columns pin to the start or end, and **Reset column** puts one you changed back to everyone's, from its header's menu.
+
 **Duplicate record**, in a row's right-click menu, creates a copy of each selected record with every value but its key and the columns your database fills in itself. A create is final: there's no Undo, so delete the copy to take it back.
 
 On a record's page or sheet, a field saves when you leave it or press Enter (⌘↵ / Ctrl+↵ in long text). Text it can't take stays, with the reason, until you fix it, press Escape or choose **Revert**. If someone changes the field while you type, it says so: Enter keeps yours, Escape takes theirs.

@@ -306,7 +306,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "core-views" }),
       (error: Error) =>
         hasCode("BAD_REQUEST")(error) &&
-        error.message === "Table and chart views is a core plugin, always on.",
+        error.message === "Table, chart and documents views is a core plugin, always on.",
     );
 
     const core = await db.query.pluginInstallation.findFirst({
