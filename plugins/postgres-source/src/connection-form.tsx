@@ -36,6 +36,7 @@ import type { ConnectionFormProps } from "@repo/plugin-sdk/contributions/connect
 import type { ConnectionRoute, SavePlan, TestPlan } from "./connection-draft";
 import {
   DRAFT_FIELDS,
+  draftOfPasted,
   draftOfSource,
   EMPTY_CONNECTION,
   savePlan,
@@ -43,7 +44,8 @@ import {
 } from "./connection-draft";
 import type { ConnectionFill } from "./connection-string";
 import { failureQuestion } from "./failure-question";
-import { PasteConnection } from "./paste-connection";
+import { parseConnectionString } from "./connection-string";
+import { NOT_OPENED, PasteConnection, readingOf } from "./paste-connection";
 import { TestResultPanel, Warning } from "./test-result";
 
 const SSL_MODES: { description: string; label: string; value: PostgresSslMode }[] = [
@@ -193,9 +195,10 @@ const ConnectionFields = withForm({
   defaultValues: EMPTY_CONNECTION,
   props: {
     disabled: false,
+    opened: NOT_OPENED,
     secretsSet: false,
   },
-  render: ({ disabled, form, secretsSet }) => {
+  render: ({ disabled, form, opened, secretsSet }) => {
     const textProps = { autoComplete: "off", disabled, spellCheck: false };
 
     const fill = (values: ConnectionFill) => {
@@ -220,7 +223,7 @@ const ConnectionFields = withForm({
 
     return (
       <FieldGroup className="gap-4">
-        <PasteConnection disabled={disabled} onFill={fill} />
+        <PasteConnection disabled={disabled} onFill={fill} opened={opened} />
         <form.AppField name="name">
           {(field) => <field.TextField label="Name" placeholder="Production CRM" {...textProps} />}
         </form.AppField>
@@ -376,9 +379,20 @@ type Outcome =
 
 const NO_OUTCOME: Outcome = { kind: "none" };
 
-export const ConnectionForm = ({ onClose, onSaved, source }: ConnectionFormProps) => {
+const openedFrom = (pasted: string | null) => {
+  if (pasted === null) {
+    return { fill: null, reading: NOT_OPENED };
+  }
+
+  const fill = parseConnectionString(pasted);
+
+  return { fill, reading: readingOf(fill) };
+};
+
+export const ConnectionForm = ({ onClose, onSaved, pasted, source }: ConnectionFormProps) => {
   const { askCopilot, orpc, slug } = useHost();
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
+  const opened = openedFrom(source === null ? pasted : null);
 
   const inForm = {
     meta: { errorToast: false },
@@ -462,7 +476,7 @@ export const ConnectionForm = ({ onClose, onSaved, source }: ConnectionFormProps
 
   const form = useAppForm({
     canSubmitWhenInvalid: true,
-    defaultValues: source ? draftOfSource(source) : EMPTY_CONNECTION,
+    defaultValues: source ? draftOfSource(source) : draftOfPasted(opened.fill),
     listeners: { onChange: () => setOutcome(NO_OUTCOME) },
     onSubmit: ({ value }) => {
       const plan = savePlan(value, source);
@@ -520,6 +534,7 @@ export const ConnectionForm = ({ onClose, onSaved, source }: ConnectionFormProps
         <ConnectionFields
           form={form}
           disabled={busy}
+          opened={opened.reading}
           secretsSet={
             source?.secretsSet === true && source.health.state !== "credentials_unreadable"
           }

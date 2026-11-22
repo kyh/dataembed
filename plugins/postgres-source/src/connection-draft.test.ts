@@ -5,7 +5,14 @@ import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { PostgresConnection } from "@repo/contract/data-source/postgres-connection";
 
 import type { ConnectionDraft } from "./connection-draft";
-import { draftOfSource, EMPTY_CONNECTION, savePlan, testPlan } from "./connection-draft";
+import {
+  draftOfPasted,
+  draftOfSource,
+  EMPTY_CONNECTION,
+  savePlan,
+  testPlan,
+} from "./connection-draft";
+import { parseConnectionString } from "./connection-string";
 import { failureQuestion } from "./failure-question";
 import { summarize } from "./summarize";
 
@@ -89,6 +96,23 @@ const caOf = (patch: Partial<ConnectionDraft>) => {
 };
 
 describe("a new connection", () => {
+  test("opened from a postgres:// link, starts with the fields the link names", () => {
+    const opened = draftOfPasted(
+      parseConnectionString("postgres://kim:s3cr%40t@db.example.com:6543/crm?sslmode=disable"),
+    );
+
+    assert.deepEqual(opened, {
+      ...EMPTY_CONNECTION,
+      database: "crm",
+      host: "db.example.com",
+      password: "s3cr@t",
+      port: "6543",
+      sslMode: "disable",
+      username: "kim",
+    });
+    assert.deepEqual(draftOfPasted(parseConnectionString("not a connection")), EMPTY_CONNECTION);
+  });
+
   test("is tested as the contract takes it: nested, trimmed, the port a number", () => {
     assert.deepEqual(
       testPlan(

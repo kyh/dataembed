@@ -18,6 +18,8 @@ import type {
   PostgresSslMode,
 } from "@repo/contract/data-source/postgres-connection";
 
+import type { ConnectionFill } from "./connection-string";
+
 /** How the server reaches the database: itself, or through a bridge on a computer that can. */
 export type ConnectionRoute = "bridge" | "direct";
 
@@ -54,6 +56,9 @@ export const EMPTY_CONNECTION: ConnectionDraft = {
 };
 
 /** A stored source as an editable draft; the password is write-only, so it starts blank. */
+export const draftOfPasted = (fill: ConnectionFill | null) =>
+  (fill === null ? EMPTY_CONNECTION : { ...EMPTY_CONNECTION, ...fill }) satisfies ConnectionDraft;
+
 export const draftOfSource = (source: DataSource) => {
   const settings = source.connection;
 

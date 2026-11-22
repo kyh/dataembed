@@ -20,38 +20,46 @@ const READABLE = "a postgres:// URL, a DATABASE_URL= line or a psql command";
 
 type Reading = { kind: "filled"; names: string } | { kind: "none" } | { kind: "unreadable" };
 
+export const NOT_OPENED: Reading = { kind: "none" };
+
 const namesOf = (fill: ConnectionFill) =>
   new Intl.ListFormat("en", { type: "conjunction" }).format(
     FIELD_NAMES.flatMap(([field, name]) => (Object.hasOwn(fill, field) ? [name] : [])),
   );
 
+export const readingOf = (fill: ConnectionFill | null) =>
+  (fill === null
+    ? { kind: "unreadable" }
+    : { kind: "filled", names: namesOf(fill) }) satisfies Reading;
+
 /**
  * Reads a connection string as it's pasted, or on Enter, into the fields below. It never keeps what
- * it read: the box empties, so a password in it doesn't stay on screen.
+ * it read: the box empties, so a password in it doesn't stay on screen. `opened` is how a string
+ * the form opened with read, as one a `postgres://` link brought.
  */
 export const PasteConnection = ({
   disabled,
   onFill,
+  opened,
 }: {
   disabled: boolean;
   onFill: (fill: ConnectionFill) => void;
+  opened: Reading;
 }) => {
   const id = useId();
   const [text, setText] = useState("");
-  const [reading, setReading] = useState<Reading>({ kind: "none" });
+  const [reading, setReading] = useState<Reading>(opened);
 
   const read = (pasted: string) => {
     const fill = parseConnectionString(pasted);
+    setReading(readingOf(fill));
 
     if (fill === null) {
-      setReading({ kind: "unreadable" });
-
       return false;
     }
 
     onFill(fill);
     setText("");
-    setReading({ kind: "filled", names: namesOf(fill) });
 
     return true;
   };

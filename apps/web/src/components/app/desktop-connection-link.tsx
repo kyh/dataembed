@@ -1,0 +1,63 @@
+"use client";
+
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { createAtom } from "@tanstack/react-store";
+import { toast } from "@repo/ui/components/sonner";
+
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useMayCall } from "@repo/plugin-sdk/app";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { desktopBridge } from "@/lib/desktop-bridge";
+
+/**
+ * The connection string a `postgres://` link brought, until the connect dialog it opens closes.
+ * Held in memory alone: it carries a password, so never in the URL or the browser's storage.
+ */
+export const pastedConnection = createAtom<string | null>(null);
+
+/**
+ * In the app: a `postgres://` link opened on this Mac opens Settings → Data sources with the
+ * connect dialog filled from it. The shell keeps the link until a page takes it, so this takes it
+ * as the workspace opens (a link that launched the app) and whenever the shell says one arrived.
+ * Renders nothing; in a browser tab, does nothing.
+ */
+export const DesktopConnectionLink = () => {
+  const router = useRouter();
+  const workspace = useWorkspaceSlug();
+  const mayConnect = useMayCall(["dataSources", "create"]);
+
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the shell's connection-link events, and the link it held before this page listened
+  useEffect(() => {
+    const bridge = desktopBridge();
+
+    if (bridge === null) {
+      return;
+    }
+
+    const take = async () => {
+      const connection = await bridge.takeConnection();
+
+      if (connection === null) {
+        return;
+      }
+
+      if (!mayConnect) {
+        toast.error("Only workspace owners and admins can connect a database.");
+
+        return;
+      }
+
+      pastedConnection.set(connection);
+      router.push(settingsHref(workspace, "data-sources"));
+    };
+
+    void take();
+
+    return bridge.onConnectionLink(() => {
+      void take();
+    });
+  }, [mayConnect, router, workspace]);
+
+  return null;
+};

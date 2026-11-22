@@ -441,38 +441,71 @@ in `packages/ui/src/lib/form.ts`.
 
 ## The Mac app
 
-`apps/desktop` is a Tauri 2 shell around the deployed web app: one window on `frontendDist`
+`apps/desktop` is a Tauri 2 shell around the deployed web app: windows on `frontendDist`
 (`https://www.dataembed.com`), or on `devUrl` under `pnpm dev:desktop`, and no screens of its own.
 A web deploy reaches every installed copy at its next page load; the shell changes only with a
 release. Paths here are in `apps/desktop/src-tauri`.
 
-- **The window** (`src/window.rs`, `src/navigation.rs`). It opens on `/workspaces`. Our origin,
+- **The windows** (`src/window.rs`, `src/navigation.rs`). `main` opens on `/workspaces`; File →
+  New Window (⌘N, macOS only: Windows and Linux have no menu) builds another from the same entry
+  on the front window's page, labelled `window-N` with the lowest N free, so
+  `tauri-plugin-window-state` (size, place, maximized, never visibility) brings each label back
+  where it was. Every window is built by the one `build`, so the rules below hold in each, and the
+  capability names `main` and `window-*`. A menu item, a link or a notification acts on the front
+  window: the focused one, else `main`, else any. Our origin,
   GitHub's (sign-in) and the apex that only redirects to www load in it, compared by origin, never
   by prefix; anything else is refused in place. WebKit asks about a frame's navigations too, without
   saying whose, so opening a refused one in the browser would let a plugin's frame send the person
   anywhere unasked: only a new-window request (`target="_blank"`, `window.open`) for a web page or
   `mailto:` reaches the system, and an off-site link must open in a new tab (`SiteLink` does). An
-  origin the web app embeds must be allowed there. No page gets a second window, the camera or the
-  microphone. The floor is macOS 13.3, the first whose WebKit is Safari 16.4, the web app's build
+  origin the web app embeds must be allowed there. No page opens a window of its own, or gets the
+  camera or the microphone. The floor is macOS 13.3, the first whose WebKit is Safari 16.4, the web app's build
   target; the updater doesn't check it, so raising it later strands older Macs on their version.
 - **The session.** The app signs in like a browser: the better-auth cookie and the site's storage
   sit in its own WebKit store, apart from any browser's. To the server it is a session like any tab,
   on `/api/orpc` with the cookie.
 - **The desktop bridge.** The web app reaches the shell only through
   `apps/web/src/lib/desktop-bridge.ts`, inert outside it: the commands `update_state`,
-  `check_for_updates`, `download_update`, `install_update`, `bridge_state`, `pair_bridge` and
-  `unpair_bridge`, and the events `update-state`, `bridge-state` and `menu-action` (Settings…, ⌘,
-  sends `open-settings`, which opens the workspace's settings from inside one; Bridge… sends
-  `open-bridges`). It parses every frame with zod against `UpdateState` (`src/updater.rs`) and
-  `BridgeState` (`src/bridge.rs`, which runs a data-source bridge while the app is open, its
-  credential in a 0600 file in the app's data folder). A page asking an older shell for the
-  bridge finds the command missing and says so. `capabilities/web-app.json` grants
+  `check_for_updates`, `download_update`, `install_update`, `bridge_state`, `pair_bridge`,
+  `unpair_bridge`, `notify` and `take_connection`, and the events `update-state`, `bridge-state`,
+  `connection-link` and `menu-action` (Settings…, ⌘, sends `open-settings`, which opens the
+  workspace's settings from inside one; Bridge… sends `open-bridges`). It parses every frame with
+  zod against `UpdateState` (`src/updater.rs`), `BridgeState` (`src/bridge.rs`, which runs a
+  data-source bridge while the app is open, its credential in a 0600 file in the app's data
+  folder, its tunnels each a task the relay aborts on unpair, a new pairing or quit, an idle one
+  closed after 10 minutes and `/api/bridge/stop` told as the app quits, as the CLI does) and
+  `NotifyOutcome` (`src/notify.rs`). A page asking an older shell for the bridge or a notification
+  finds the command missing and says so or does nothing. The commands that answer a page's origin
+  (`pair_bridge` claims from it; `notify` and `take_connection` refuse any other) read the asking
+  webview, not a window by label. `capabilities/web-app.json` grants
   exactly those, and only to the app URL, so a sign-in provider's page gets no IPC; every command is
   named in `build.rs`, and `removeUnusedCommands` drops the rest from the binary. Neither compiler
   sees the other side's strings, so `desktop-bridge.test.ts` reads the Rust and the capability as
   text and fails when a name differs. Installed copies
   lag the deployed web app: its side must keep working with every shell still in use, and renaming a
   command or an event breaks them.
+- **Notifications** (`src/notify.rs`, `components/app/desktop-notifications.tsx`). The web app
+  decides what is worth one: a workspace page in the app looks every 30 s, in the background too,
+  at the pending approvals (for whoever may approve) and the automation runs that ended, and asks
+  for each new one, the first look only learning what is there. The person's switch is in the
+  user menu, in the app's storage. The shell decides whether it shows: only while no window has
+  the focus, the page's path on our origin, plain text in its limits (`NOTICE_LIMITS` mirrors
+  them), five a minute, each tag once for 25 hours (every window on a workspace asks for the same).
+  A click opens the path in the asking window. macOS's own setting wins: the OS drops what it turned
+  off, and desktop Tauri has no permission to ask for.
+- **Links** (`src/links.rs`, `tauri-plugin-deep-link`, with single-instance forwarding a second
+  launch's link on Windows and Linux). `dataembed://acme/x` opens `/acme/x` in the front window,
+  through `navigation::route`, so nothing off our origin. A `postgres://` or `postgresql://` link
+  is a connection string with a password: it never enters a URL or a log. The shell holds it (5
+  minutes, taken once by a page of ours) and sends `connection-link` with no payload; the workspace
+  layout's `DesktopConnectionLink` takes it on that event and as it mounts (a link that launched the
+  app arrives before any page listens), keeps it in memory, and opens Settings → Data sources with
+  the plugin's connection form filled from it (`ConnectionFormProps.pasted`).
+- **Bundles.** macOS ships as the owner's signed DMG. `tauri.conf.json` also bundles Windows (MSI,
+  NSIS, per-user) and Linux (deb, AppImage; `linux/dataembed.desktop` adds the `%u` Tauri's own
+  entry leaves out, without which a link never reaches the app). `.github/workflows/desktop.yml`
+  runs clippy and the tests on all three (each compiles code the others leave out) and bundles
+  Linux and Windows unsigned; nothing publishes them.
 - **Updates.** Off under `tauri dev` and until `plugins.updater` in `tauri.conf.json` holds the
   public key (`src/lib.rs`). The shell checks once as it launches; a page reads what it found
   (`update_state`) as it loads, so a reload never asks the feed. The state is only what a page

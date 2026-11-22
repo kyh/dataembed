@@ -48,6 +48,27 @@ pub fn opens_externally(target: &Url) -> bool {
     EXTERNAL_SCHEMES.contains(&target.scheme())
 }
 
+/// Longer than any route the web app makes, so a page that asks for more is up to something else.
+const ROUTE_MAX: usize = 2048;
+
+/// `path` on the web app's origin, for a window to open: a notification's, or a `dataembed://`
+/// link's. Only an absolute path passes, never `//host` (another origin) or a backslash the web view
+/// may read as a slash, and the result must keep the app's origin.
+pub fn route(app_url: &Url, path: &str) -> Option<Url> {
+    let plain = path.len() <= ROUTE_MAX
+        && path.starts_with('/')
+        && !path.starts_with("//")
+        && !path.contains('\\')
+        && !path
+            .chars()
+            .any(|each| each.is_control() || each.is_whitespace());
+    if !plain {
+        return None;
+    }
+    let target = app_url.join(path).ok()?;
+    (target.origin() == app_url.origin()).then_some(target)
+}
+
 /// What the web app serves or makes itself, its exports among them: a `blob:` URL carries the
 /// origin that made it, so one from a plugin's frame (an opaque origin) never matches.
 pub fn may_download(target: &Url, app_url: &Url) -> bool {
@@ -140,6 +161,28 @@ mod tests {
         assert!(!opens_externally(&url("file:///Applications/")));
         assert!(!opens_externally(&url("javascript:alert(1)")));
         assert!(!opens_externally(&url("x-apple.systempreferences:")));
+    }
+
+    #[test]
+    fn routes_stay_on_the_app_origin() {
+        let app = url("https://www.dataembed.com/");
+        assert_eq!(
+            route(&app, "/acme/settings/ai?tab=1#approvals").map(String::from),
+            Some("https://www.dataembed.com/acme/settings/ai?tab=1#approvals".to_owned())
+        );
+        for refused in [
+            "",
+            "acme",
+            "//example.com/",
+            "/\\example.com/",
+            "https://example.com/",
+            "javascript:alert(1)",
+            "/acme\nx",
+            "/acme objects",
+        ] {
+            assert_eq!(route(&app, refused), None, "{refused:?}");
+        }
+        assert_eq!(route(&app, &format!("/{}", "a".repeat(ROUTE_MAX))), None);
     }
 
     #[test]

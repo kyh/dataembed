@@ -33,19 +33,44 @@ const bridgeStateSchema = z.discriminatedUnion("status", [
 
 export type DesktopBridgeState = z.infer<typeof bridgeStateSchema>;
 
+/** The shell's limits (`notify.rs`): it refuses a notice past them. */
+export const NOTICE_LIMITS = { body: 400, tag: 200, title: 120 } as const;
+
+export interface DesktopNotice {
+  body: string;
+  /** A path of the web app's, opened in this window when the notification is clicked. */
+  path: `/${string}`;
+  /** What the notice is about: the same tag is shown once, whichever window asks. */
+  tag: string;
+  title: string;
+}
+
+const notifyOutcomeSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("shown") }),
+  z.object({ status: z.literal("in-focus") }),
+  z.object({ status: z.literal("duplicate") }),
+  z.object({ status: z.literal("throttled") }),
+  z.object({ message: z.string(), status: z.literal("refused") }),
+]);
+
+type DesktopNotifyOutcome = z.infer<typeof notifyOutcomeSchema>;
+
 /** The shell's names for what the web app invokes and hears: Rust declares the same strings. */
 export const DESKTOP_COMMANDS = {
   bridgeState: "bridge_state",
   checkForUpdates: "check_for_updates",
   downloadUpdate: "download_update",
   installUpdate: "install_update",
+  notify: "notify",
   pairBridge: "pair_bridge",
+  takeConnection: "take_connection",
   unpairBridge: "unpair_bridge",
   updateState: "update_state",
 } as const;
 
 export const DESKTOP_EVENTS = {
   bridgeState: "bridge-state",
+  connectionLink: "connection-link",
   menuAction: "menu-action",
   updateState: "update-state",
 } as const;
@@ -70,6 +95,15 @@ export interface DesktopBridge {
   pairBridge: (code: string) => Promise<DesktopBridgeState>;
   unpairBridge: () => Promise<DesktopBridgeState>;
   onBridgeState: (listener: (state: DesktopBridgeState) => void) => () => void;
+  /**
+   * A native notification, shown only while no window of the app has the focus; null from an app
+   * released before it could show one.
+   */
+  notify: (notice: DesktopNotice) => Promise<DesktopNotifyOutcome | null>;
+  /** The connection string a `postgres://` link brought, once; null when there is none. */
+  takeConnection: () => Promise<string | null>;
+  /** A `postgres://` link arrived for this window: take it with `takeConnection`. */
+  onConnectionLink: (listener: () => void) => () => void;
 }
 
 const register = async <T>(event: string, schema: z.ZodType<T>, listener: (value: T) => void) => {
@@ -101,7 +135,7 @@ const subscribe = <T>(event: string, schema: z.ZodType<T>, listener: (value: T) 
 
 type UpdateCommand = Exclude<
   (typeof DESKTOP_COMMANDS)[keyof typeof DESKTOP_COMMANDS],
-  "bridge_state" | "pair_bridge" | "unpair_bridge"
+  "bridge_state" | "notify" | "pair_bridge" | "take_connection" | "unpair_bridge"
 >;
 
 const ask = async (command: UpdateCommand) => {
@@ -140,10 +174,29 @@ const tauriBridge: DesktopBridge = {
   checkForUpdates: async () => await ask(DESKTOP_COMMANDS.checkForUpdates),
   downloadUpdate: async () => await ask(DESKTOP_COMMANDS.downloadUpdate),
   installUpdate: async () => await ask(DESKTOP_COMMANDS.installUpdate),
+  notify: async (notice) => {
+    try {
+      return notifyOutcomeSchema.parse(await invoke<unknown>(DESKTOP_COMMANDS.notify, { notice }));
+    } catch {
+      return null;
+    }
+  },
+  onConnectionLink: (listener) =>
+    subscribe(DESKTOP_EVENTS.connectionLink, z.unknown(), () => listener()),
   onMenuAction: (listener) => subscribe(DESKTOP_EVENTS.menuAction, menuActionSchema, listener),
   onBridgeState: (listener) => subscribe(DESKTOP_EVENTS.bridgeState, bridgeStateSchema, listener),
   onUpdateState: (listener) => subscribe(DESKTOP_EVENTS.updateState, updateStateSchema, listener),
   pairBridge: async (code) => await askBridge(DESKTOP_COMMANDS.pairBridge, { code }),
+  takeConnection: async () => {
+    try {
+      return z
+        .string()
+        .nullable()
+        .parse(await invoke<unknown>(DESKTOP_COMMANDS.takeConnection));
+    } catch {
+      return null;
+    }
+  },
   unpairBridge: async () => await askBridge(DESKTOP_COMMANDS.unpairBridge),
   updateState: async () => await ask(DESKTOP_COMMANDS.updateState),
 };
