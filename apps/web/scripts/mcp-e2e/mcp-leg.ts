@@ -1330,7 +1330,10 @@ const manageBridges = async (leg: McpLeg) => {
   const computer = pairingSecret();
 
   const made = pairedBridgeSchema.parse(
-    await callApproved(approver, owner, "bridges_create", { key: computer.key, name: "E2E laptop" }),
+    await callApproved(approver, owner, "bridges_create", {
+      key: computer.key,
+      name: "E2E laptop",
+    }),
   );
 
   assert.equal(made.pairing.code, pairingCodeOfKey(computer.key), "the code its terminal shows");

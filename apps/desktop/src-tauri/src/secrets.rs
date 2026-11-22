@@ -193,7 +193,11 @@ mod tests {
             host: "100.101.102.103".into(),
             ..key.clone()
         };
-        assert_eq!(kept(&folder, &elsewhere), None, "another host is another login");
+        assert_eq!(
+            kept(&folder, &elsewhere),
+            None,
+            "another host is another login"
+        );
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

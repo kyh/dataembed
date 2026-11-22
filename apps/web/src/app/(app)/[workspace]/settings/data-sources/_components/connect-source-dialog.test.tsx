@@ -54,7 +54,9 @@ describe("the connect dialog", () => {
     t.mock.method(globalThis, "fetch", (url: string) => {
       sent.push(url);
 
-      return saved.promise;
+      return url.endsWith("/bridges/list")
+        ? Promise.resolve(Response.json({ json: { bridges: [] } }))
+        : saved.promise;
     });
     const openChanges: boolean[] = [];
     const client = createQueryClient();

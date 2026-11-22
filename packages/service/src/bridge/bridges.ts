@@ -18,7 +18,9 @@ const NAME_INDEX = "bridge_org_name_key_idx";
 const PAIRING_INDEX = "bridge_pairing_code_hash_idx";
 
 const pairedAlready = () =>
-  conflict("This computer's pairing is confirmed already: run pnpm bridge there again to pair anew.");
+  conflict(
+    "This computer's pairing is confirmed already: run pnpm bridge there again to pair anew.",
+  );
 
 interface ReadBridge {
   ownerName: string | null;

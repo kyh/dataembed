@@ -164,7 +164,11 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
 
     assert.equal(await statusCode(claim(secret)), 400, "nothing to claim before it is confirmed");
 
-    const made = await owner().bridges.create({ key, name: "Kim's desktop", workspace: fixture.slug });
+    const made = await owner().bridges.create({
+      key,
+      name: "Kim's desktop",
+      workspace: fixture.slug,
+    });
     assert.equal(made.pairing.code, pairingCodeOfKey(key));
     assert.equal(made.bridge.status.state, "pairing");
 
@@ -405,7 +409,10 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       assert.equal(tested.ok ? null : tested.kind, "needs_password");
       assert.match(
         tested.ok ? "" : tested.message,
-        new RegExp(`no password for localhost:${tls.port}: enter it, and it's kept on Relay laptop alone`, "u"),
+        new RegExp(
+          `no password for localhost:${tls.port}: enter it, and it's kept on Relay laptop alone`,
+          "u",
+        ),
       );
 
       const blocked = await owner().dataSources.testConnection({
@@ -501,7 +508,10 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
           workspace: fixture.slug,
         }),
         (error: Error) => {
-          assert.match(error.message, /Second database is on Two databases laptop, which has no password for/u);
+          assert.match(
+            error.message,
+            /Second database is on Two databases laptop, which has no password for/u,
+          );
 
           return true;
         },
@@ -518,7 +528,9 @@ describe("bridges", { skip: dbSuiteSkip }, () => {
       const { objects } = await owner().objects.list({ workspace: fixture.slug });
 
       const dealsOf = (sourceId: string) =>
-        objects.find((object) => object.dataSourceId === sourceId && object.sourceTable === "deals");
+        objects.find(
+          (object) => object.dataSourceId === sourceId && object.sourceTable === "deals",
+        );
 
       const [one, two] = [dealsOf(first.id), dealsOf(secondSource.id)];
       assert.ok(one && two);

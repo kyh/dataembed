@@ -9,15 +9,18 @@ const PRIVATE_IPV6 = /^f[cd][\da-f]{2}:/iu;
 
 const PRIVATE_NAME = /\.(?:local|localhost|internal|lan|home\.arpa|ts\.net)$/iu;
 
+type HostKind = "local" | "private" | "public" | "service";
+
 /**
  * Where a host is, as the connect form reads it: this computer (`local`), a private network, a VPN
  * or Tailscale (`private`), a bare name only a network's own DNS resolves (`service`), or the
  * internet (`public`). Only `public` is a cloud source's: the others are reached from a computer.
  */
-export type HostKind = "local" | "private" | "public" | "service";
-
 export const hostKindOf = (typed: string) => {
-  const host = typed.trim().toLowerCase().replace(/^\[(?<inner>.*)\]$/u, "$<inner>");
+  const host = typed
+    .trim()
+    .toLowerCase()
+    .replace(/^\[(?<inner>.*)\]$/u, "$<inner>");
 
   if (LOOPBACK_NAMES.has(host) || LOOPBACK_IPV4.test(host)) {
     return "local" satisfies HostKind;

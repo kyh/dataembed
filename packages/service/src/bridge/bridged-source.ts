@@ -19,8 +19,7 @@ const ignore = () => null;
 
 type BridgedSettings = Pick<PostgresConnection, "ca" | "database" | "sslMode" | "username">;
 
-/** What a local source's password is kept for on its computer. */
-export const loginKeyOf = (route: BridgeRoute, settings: BridgedSettings) =>
+const loginKeyOf = (route: BridgeRoute, settings: BridgedSettings) =>
   ({
     database: settings.database,
     host: route.target.host,

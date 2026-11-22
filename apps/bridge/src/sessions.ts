@@ -407,7 +407,9 @@ export const createSessions = (options: SessionsOptions) => {
     try {
       await options.passwords.keep(login, message.password);
       reply(tunnel, { type: "accepted" });
-      log(`kept the password for ${login.user} on ${login.database} at ${login.host}:${login.port}`);
+      log(
+        `kept the password for ${login.user} on ${login.database} at ${login.host}:${login.port}`,
+      );
     } catch (error) {
       reply(tunnel, {
         error: { code: "XX000", message: error instanceof Error ? error.message : String(error) },
