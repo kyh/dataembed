@@ -1,0 +1,105 @@
+name: Desktop
+
+# The app's shell on each system it ships to: clippy and the tests on that system (each compiles
+# code the others leave out), then its bundles, unsigned, kept as artifacts. Releases are the
+# owner's (`pnpm desktop:release`); nothing here signs, notarizes or publishes.
+on:
+  pull_request:
+    paths:
+      - apps/desktop/**
+      - .github/workflows/desktop.yml
+  push:
+    branches: [main]
+    paths:
+      - apps/desktop/**
+      - .github/workflows/desktop.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  desktop:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux (deb, AppImage)
+            os: ubuntu-22.04
+            build: pnpm tauri build --bundles deb,appimage
+            artifacts: |
+              apps/desktop/src-tauri/target/release/bundle/deb/*.deb
+              apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+          - name: Windows (MSI, NSIS)
+            os: windows-latest
+            build: pnpm tauri build --bundles msi,nsis
+            artifacts: |
+              apps/desktop/src-tauri/target/release/bundle/msi/*.msi
+              apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+          # The Mac's bundle is signed and notarized by the release alone: here, only its build.
+          - name: macOS (no bundle)
+            os: macos-latest
+            build: pnpm tauri build --no-bundle
+            artifacts: ""
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/setup@v2
+        with:
+          runtime: node@24
+          cache: true
+
+      - name: Install
+        run: pnpm install --frozen-lockfile --filter @repo/desktop...
+
+      # WebKitGTK for the compile; patchelf and librsvg for the AppImage.
+      - name: Linux system libraries
+        if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get update && sudo apt-get install -y
+          libwebkit2gtk-4.1-dev librsvg2-dev patchelf
+
+      # The version apps/desktop/rust-toolchain.toml pins.
+      - name: Rust toolchain
+        working-directory: apps/desktop
+        run: rustup toolchain install
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+          key: ${{ matrix.os }}
+
+      - name: Clippy
+        working-directory: apps/desktop
+        run: pnpm typecheck
+
+      - name: Format
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop
+        run: pnpm format
+
+      - name: Test
+        working-directory: apps/desktop
+        run: pnpm test
+
+      - name: Build
+        working-directory: apps/desktop
+        run: ${{ matrix.build }}
+
+      - name: Keep the bundles
+        if: matrix.artifacts != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: dataembed-${{ runner.os }}
+          path: ${{ matrix.artifacts }}
+          if-no-files-found: error
