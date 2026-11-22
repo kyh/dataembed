@@ -23,7 +23,7 @@ use crate::discover::{self, Found};
 use crate::frames::{Frame, FrameKind, FrameReader, TunnelId};
 use crate::protocol::{PROTOCOL, PROTOCOL_HEADER, ServerMessage};
 use crate::secrets::{self, LoginKey};
-use crate::sessions::{self, Context, Incoming, Link, Pool, Session};
+use crate::sessions::{self, Context, Copies, Incoming, Link, Pool, Session};
 
 /// The event the web app listens for (`apps/web/src/lib/desktop-bridge.ts`).
 const BRIDGE_STATE_EVENT: &str = "bridge-state";
@@ -128,6 +128,7 @@ struct Relay {
     tunnels: Tunnels,
     tasks: Tasks,
     pool: Pool,
+    copies: Copies,
 }
 
 /// A pairing relaying: its poll loop, the sweep of its idle tunnels, and the tunnels themselves.
@@ -136,6 +137,13 @@ struct Running {
     pump: JoinHandle<()>,
     sweep: JoinHandle<()>,
     relay: Relay,
+}
+
+/// What stopping a pairing ended, for the server to hear.
+struct Stopped {
+    copies: Vec<String>,
+    pairing: Pairing,
+    tunnels: Vec<TunnelId>,
 }
 
 pub struct Bridges {
@@ -162,19 +170,25 @@ impl Bridges {
         }
     }
 
-    /// Stops relaying, every tunnel's connection to the database with it (unpairing, pairing again,
-    /// quitting), answering what was relaying so its caller can tell the server.
-    fn stop_running(&self) -> Option<(Pairing, Vec<TunnelId>)> {
+    /// Stops relaying, every tunnel's connection to the database and every copy with it
+    /// (unpairing, pairing again, quitting), answering what was running so its caller can tell
+    /// the server.
+    fn stop_running(&self) -> Option<Stopped> {
         let running = locked(&self.running).take()?;
         running.pump.abort();
         running.sweep.abort();
         locked(&running.relay.tasks).abort_all();
+        let copies = running.relay.copies.stop();
         drop(running.relay.pool.drain());
-        let open = locked(&running.relay.tunnels)
+        let tunnels = locked(&running.relay.tunnels)
             .drain()
             .map(|(id, _)| id)
             .collect();
-        Some((running.pairing, open))
+        Some(Stopped {
+            copies,
+            pairing: running.pairing,
+            tunnels,
+        })
     }
 }
 
@@ -209,6 +223,7 @@ fn write_pairing<R: Runtime>(app: &AppHandle<R>, pairing: &Pairing) -> Result<()
 
 fn context_of<R: Runtime>(app: &AppHandle<R>, pairing: &Pairing, relay: &Relay) -> Context {
     Context {
+        copies: relay.copies.clone(),
         folder: app_folder(app).unwrap_or_default(),
         link: pairing.link(&app.state::<Bridges>().client),
         pool: relay.pool.clone(),
@@ -411,9 +426,20 @@ async fn pump<R: Runtime>(app: AppHandle<R>, pairing: Pairing, relay: Relay) {
     }
 }
 
+/// Tells the server the copies a stop ended stopped, in the background.
+fn report_stopped_later(client: &reqwest::Client, stopped: Option<Stopped>) {
+    let Some(stopped) = stopped.filter(|stopped| !stopped.copies.is_empty()) else {
+        return;
+    };
+    let link = stopped.pairing.link(client);
+    tauri::async_runtime::spawn(async move {
+        sessions::report_stopped(&link, &stopped.copies).await;
+    });
+}
+
 fn start<R: Runtime>(app: &AppHandle<R>, pairing: Pairing) {
     let bridges = app.state::<Bridges>();
-    bridges.stop_running();
+    report_stopped_later(&bridges.client, bridges.stop_running());
     publish(app, running(&pairing, 0));
     let relay = Relay::default();
     let pump = tauri::async_runtime::spawn(pump(app.clone(), pairing.clone(), relay.clone()));
@@ -430,18 +456,20 @@ fn start<R: Runtime>(app: &AppHandle<R>, pairing: Pairing) {
 /// marked stopped, so the server says so at once rather than when the poll's hold runs out.
 pub fn stop<R: Runtime>(app: &AppHandle<R>) {
     let bridges = app.state::<Bridges>();
-    let Some((pairing, open)) = bridges.stop_running() else {
+    let Some(stopped) = bridges.stop_running() else {
         return;
     };
-    let link = pairing.link(&bridges.client);
+    let link = stopped.pairing.link(&bridges.client);
     let told = tauri::async_runtime::block_on(tokio::time::timeout(STOP_TIMEOUT, async {
-        if !open.is_empty() {
-            let stopped: Vec<Frame> = open
+        if !stopped.tunnels.is_empty() {
+            let aborted: Vec<Frame> = stopped
+                .tunnels
                 .iter()
                 .map(|tunnel| Frame::abort(*tunnel, "STOPPED", "The bridge stopped."))
                 .collect();
-            let _ = link.post(&stopped).await;
+            let _ = link.post(&aborted).await;
         }
+        sessions::report_stopped(&link, &stopped.copies).await;
         link.request("stop")
             .timeout(STOP_TIMEOUT)
             .send()
@@ -529,13 +557,13 @@ pub async fn pair_bridge(app: AppHandle, webview: Webview, code: String) -> Brid
 /// Gives up the pairing here and tells the server, which revokes it.
 #[tauri::command]
 pub async fn unpair_bridge(app: AppHandle) -> BridgeState {
-    app.state::<Bridges>().stop_running();
+    let stopped = app.state::<Bridges>().stop_running();
     if let Some(pairing) = read_pairing(&app) {
-        let _ = pairing
-            .link(&app.state::<Bridges>().client)
-            .request("unpair")
-            .send()
-            .await;
+        let link = pairing.link(&app.state::<Bridges>().client);
+        if let Some(stopped) = stopped {
+            sessions::report_stopped(&link, &stopped.copies).await;
+        }
+        let _ = link.request("unpair").send().await;
     }
     if let Some(file) = pairing_file(&app) {
         let _ = fs::remove_file(file);
@@ -711,7 +739,7 @@ mod tests {
             relay: relay.clone(),
         });
 
-        let stopped = bridges.stop_running().map(|(_, open)| open);
+        let stopped = bridges.stop_running().map(|stopped| stopped.tunnels);
         assert_eq!(stopped, Some(vec![[1; 16]]));
         assert_eq!(locked(&relay.tunnels).len(), 0);
         let dropped = tauri::async_runtime::block_on(async {

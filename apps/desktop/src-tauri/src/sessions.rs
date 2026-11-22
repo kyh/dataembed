@@ -3,13 +3,15 @@
 //! back to a small pool once their tunnel closes, rolled back and reset, and close after a minute
 //! unused. The CLI's `apps/bridge/src/sessions.ts` does the same.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use tokio::sync::{Notify, mpsc};
+use tokio::task::JoinSet;
 
 use crate::frames::{self, Frame, FrameOrder, TunnelId};
 use crate::pg::{Canceller, Connection, Endpoint, Failure};
@@ -90,9 +92,54 @@ impl Link {
     }
 }
 
+/// The copies a relay runs, which stopping it ends: each a task of its own, aborted with its
+/// connections (the target's transaction rolls back), and the copies it ended named.
+#[derive(Clone, Default)]
+pub struct Copies {
+    tasks: Arc<Mutex<JoinSet<()>>>,
+    running: Arc<Mutex<HashSet<String>>>,
+}
+
+impl Copies {
+    pub fn spawn(&self, copy: String, work: impl Future<Output = ()> + Send + 'static) {
+        locked(&self.running).insert(copy.clone());
+        let running = Arc::clone(&self.running);
+        let mut tasks = locked(&self.tasks);
+        while tasks.try_join_next().is_some() {}
+        tasks.spawn(async move {
+            work.await;
+            locked(&running).remove(&copy);
+        });
+    }
+
+    /// Aborts every copy, answering the ones that hadn't ended.
+    pub fn stop(&self) -> Vec<String> {
+        locked(&self.tasks).abort_all();
+        locked(&self.running).drain().collect()
+    }
+}
+
+/// What the server is told of a copy the bridge stopped.
+pub const STOPPED_COPY: &str =
+    "The bridge stopped during the copy: run it again once the bridge runs.";
+
+/// Tells the server each of `copies` failed because the bridge stopped, as far as it can.
+pub async fn report_stopped(link: &Link, copies: &[String]) {
+    for copy in copies {
+        let _ = link
+            .report(&CopyReport::Finished {
+                copy: copy.clone(),
+                error: Some(STOPPED_COPY.to_owned()),
+                rows: vec![],
+            })
+            .await;
+    }
+}
+
 /// What a tunnel's task needs: how to answer, where its target is, and where passwords are kept.
 #[derive(Clone)]
 pub struct Context {
+    pub copies: Copies,
     pub folder: PathBuf,
     pub link: Link,
     pub pool: Pool,

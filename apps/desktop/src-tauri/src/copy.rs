@@ -230,7 +230,8 @@ async fn run_reported(
     .await
 }
 
-/// Connects both sides of `job` and starts it, or says why it can't.
+/// Connects both sides of `job` and starts it as one of the relay's copies (`Copies`), so
+/// stopping the relay ends it; or says why it can't start.
 pub async fn start(context: Context, job: CopyJob) -> Result<(), String> {
     if !job
         .tables
@@ -248,7 +249,8 @@ pub async fn start(context: Context, job: CopyJob) -> Result<(), String> {
         ))
         .await
         .map_err(|failure| failure.message())?;
-    tauri::async_runtime::spawn(async move {
+    let copies = context.copies.clone();
+    copies.spawn(job.copy.clone(), async move {
         let rows: Rows = Arc::new(Mutex::new(vec![None; job.tables.len()]));
         let outcome = run_reported(&context, &job, (&mut source, &mut target), &rows).await;
         if outcome.is_err() {
@@ -274,6 +276,7 @@ pub async fn start(context: Context, job: CopyJob) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sessions::Copies;
 
     #[test]
     fn a_cloud_side_must_be_public() {
@@ -342,5 +345,98 @@ mod tests {
             during,
             "none once it ended"
         );
+    }
+
+    /// Against a real Postgres when `TEST_POSTGRES_URL` names one.
+    fn database() -> Option<(Endpoint, crate::protocol::Login, String)> {
+        let text = std::env::var("TEST_POSTGRES_URL").ok()?;
+        let rest = text.strip_prefix("postgresql://")?;
+        let (credentials, place) = rest.split_once('@')?;
+        let (user, password) = credentials.split_once(':')?;
+        let (address, database) = place.split_once('/')?;
+        Some((
+            Endpoint {
+                address: address.parse().ok()?,
+                host: "127.0.0.1".into(),
+            },
+            crate::protocol::Login {
+                ca: None,
+                database: database.split('?').next()?.to_owned(),
+                ssl_mode: crate::protocol::SslMode::Disable,
+                user: user.to_owned(),
+            },
+            password.to_owned(),
+        ))
+    }
+
+    async fn scalar(connection: &mut Connection, sql: &str) -> Option<String> {
+        let answered = connection.execute(&one(sql)).await.ok()?;
+        answered.0.rows.first()?.first()?.clone()
+    }
+
+    #[test]
+    fn a_stop_during_a_copy_ends_it_writes_nothing_and_leaves_no_connection() {
+        let Some((endpoint, login, password)) = database() else {
+            eprintln!("TEST_POSTGRES_URL isn't set: no database to run against");
+            return;
+        };
+        tauri::async_runtime::block_on(async {
+            let connect = || Connection::connect(&endpoint, &login, Some(&password), false);
+            let (Ok(mut source), Ok(mut target), Ok(mut watcher)) =
+                (connect().await, connect().await, connect().await)
+            else {
+                panic!("no connections");
+            };
+            let schema = format!("bridge_stop_{}", std::process::id());
+            let made = format!("CREATE SCHEMA \"{schema}\"");
+            assert_eq!(watcher.simple(&made).await, Ok(()));
+            let pids = format!("{},{}", source.process_id(), target.process_id());
+            let job = CopyJob {
+                after: vec![],
+                before: vec![format!("CREATE TABLE \"{schema}\".copied (n int, pad text)")],
+                copy: "c1".into(),
+                source: CopySide::Remote,
+                statement_timeout_ms: 60_000,
+                tables: vec![crate::protocol::CopyTable {
+                    into: format!("COPY \"{schema}\".copied (n, pad) FROM STDIN"),
+                    out: "COPY (SELECT n, repeat('x', 2000) FROM generate_series(1, 20000) AS n WHERE pg_sleep(0.0001)::text = '') TO STDOUT".into(),
+                }],
+                target: CopySide::Remote,
+            };
+            assert_eq!(source.simple("BEGIN READ ONLY").await, Ok(()));
+            let rows: Rows = Arc::new(Mutex::new(vec![None]));
+            let moved = Arc::clone(&rows);
+            let copies = Copies::default();
+            copies.spawn("c1".into(), async move {
+                let _ = run_rows(&mut source, &mut target, &job, &moved).await;
+            });
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            assert!(
+                rows_now(&rows)[0].unwrap_or(0) > 0,
+                "rows were moving when it stopped"
+            );
+            assert_eq!(copies.stop(), vec!["c1".to_owned()]);
+            let _ = watcher.simple("SELECT pg_sleep(0.5)").await;
+            let left = scalar(
+                &mut watcher,
+                &format!("SELECT count(*) FROM pg_stat_activity WHERE pid IN ({pids})"),
+            )
+            .await;
+            assert_eq!(left.as_deref(), Some("0"), "both connections closed");
+            let table = scalar(
+                &mut watcher,
+                &format!("SELECT coalesce(to_regclass('\"{schema}\".copied')::text, 'none')"),
+            )
+            .await;
+            assert_eq!(
+                table.as_deref(),
+                Some("none"),
+                "the target's transaction rolled back"
+            );
+            let _ = watcher
+                .simple(&format!("DROP SCHEMA \"{schema}\" CASCADE"))
+                .await;
+            watcher.terminate().await;
+        });
     }
 }
