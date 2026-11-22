@@ -11,7 +11,7 @@ import {
   SheetTitle,
 } from "@repo/ui/components/sheet";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { ResolvedSection } from "@repo/contract/layout/layout-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
@@ -32,12 +32,12 @@ const mergedOptions = (current: JsonObject, changes: JsonObject) =>
  * the page shows it at once.
  */
 export const ConfigureSectionSheet = <S extends Exclude<SlotId, "shell.aside">>({
-  attributes,
+  fields,
   context,
   onClose,
   section,
 }: {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   context: SlotContexts[S];
   onClose: () => void;
   section: ResolvedSection;
@@ -82,7 +82,7 @@ export const ConfigureSectionSheet = <S extends Exclude<SlotId, "shell.aside">>(
         return (
           <div className="px-4 pb-4">
             <JsonSchemaForm
-              attributes={attributes}
+              fields={fields}
               schema={editor.schema}
               values={section.options}
               submitLabel="Apply"

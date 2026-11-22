@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { FilterVariant } from "../field/field-schema";
-import { attributeRefSchema } from "../field/field-ref";
+import { fieldRefSchema } from "../field/field-ref";
 
 const FILTER_OPERATORS = [
   "iLike",
@@ -159,16 +159,16 @@ export const conditionStatus = ({
 };
 
 interface ParsedCondition {
-  attributeId: string;
+  field: string;
   operator: FilterOperator;
   value: FilterValue;
 }
 
-const conditionProblem = ({ attributeId, operator, value }: ParsedCondition) => {
+const conditionProblem = ({ field, operator, value }: ParsedCondition) => {
   const status = conditionStatus({ operator, value });
 
   if (status.kind === "incomplete") {
-    return `${attributeId} ${operator} needs ${CONDITION_NEEDS[status.needs]}`;
+    return `${field} ${operator} needs ${CONDITION_NEEDS[status.needs]}`;
   }
 
   if (isValuelessOperator(operator)) {
@@ -192,7 +192,7 @@ const conditionProblem = ({ attributeId, operator, value }: ParsedCondition) => 
  */
 export const filterConditionSchema = z
   .object({
-    attributeId: attributeRefSchema,
+    field: fieldRefSchema,
     operator: filterOperatorSchema,
     value: filterValueSchema
       .default("")
@@ -216,16 +216,14 @@ export type FilterJoin = z.infer<typeof filterJoinSchema>;
 
 export const MAX_FILTER_CONDITIONS = 50;
 
-/** `attributeRefSchema` where a caller names fields, `attributeIdSchema` where it's stored. */
-export const filterGroupOf = (attributeId: z.ZodString) =>
+/** `fieldRefSchema` where a caller names fields, `fieldIdSchema` where it's stored. */
+export const filterGroupOf = (field: z.ZodString) =>
   z.object({
-    conditions: z
-      .array(filterConditionSchema.safeExtend({ attributeId }))
-      .max(MAX_FILTER_CONDITIONS),
+    conditions: z.array(filterConditionSchema.safeExtend({ field })).max(MAX_FILTER_CONDITIONS),
     join: filterJoinSchema.default("and"),
   });
 
-export const filterGroupSchema = filterGroupOf(attributeRefSchema);
+export const filterGroupSchema = filterGroupOf(fieldRefSchema);
 
 export type FilterGroup = z.infer<typeof filterGroupSchema>;
 
@@ -240,15 +238,15 @@ export const sortDirectionSchema = z.enum(["asc", "desc"]);
 export type SortDirection = z.infer<typeof sortDirectionSchema>;
 
 const sortItemSchema = z.object({
-  attributeId: attributeRefSchema,
   direction: sortDirectionSchema.default("asc"),
+  field: fieldRefSchema,
 });
 
 export type SortItem = z.infer<typeof sortItemSchema>;
 
 export const MAX_SORTS = 5;
 
-export const sortListOf = (attributeId: z.ZodString) =>
-  z.array(sortItemSchema.extend({ attributeId })).max(MAX_SORTS);
+export const sortListOf = (field: z.ZodString) =>
+  z.array(sortItemSchema.extend({ field })).max(MAX_SORTS);
 
-export const sortListSchema = sortListOf(attributeRefSchema);
+export const sortListSchema = sortListOf(fieldRefSchema);

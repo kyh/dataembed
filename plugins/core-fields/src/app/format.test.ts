@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import { formatDateForDisplay, formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
-import { makeAttribute } from "@repo/plugin-sdk/testing";
+import { makeField } from "@repo/plugin-sdk/testing";
 
 import {
   currencyFormatOf,
@@ -16,8 +16,8 @@ import {
   formatTimestamp,
 } from "./format";
 
-const field = (type: string, config: Attribute["config"] = {}) =>
-  makeAttribute({ config, slug: "field", type });
+const field = (type: string, config: Field["config"] = {}) =>
+  makeField({ config, slug: "field", type });
 
 const pinned = { viewer: false };
 const viewer = { viewer: true };

@@ -66,12 +66,12 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     const key = await insertKey("write");
     const client = await clientFor({ headers: bearer(key.token) });
 
-    const { attributes } = await client.objects.get({
+    const { fields } = await client.objects.get({
       object: "companies",
       workspace: fixture.slug,
     });
 
-    const name = attributes.find((candidate) => candidate.slug === "name");
+    const name = fields.find((candidate) => candidate.slug === "name");
     assert.ok(name);
 
     const {

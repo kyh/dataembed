@@ -25,18 +25,18 @@ import { draftToCommit, unlistedValues } from "./multi-select-draft";
 
 const Empty = () => <span className="text-muted-foreground/60">Empty</span>;
 
-export const CheckboxEditor = ({ attribute, onCommit, value }: FieldEditorProps) => (
+export const CheckboxEditor = ({ field, onCommit, value }: FieldEditorProps) => (
   <div className="flex h-8 items-center px-2">
     <Checkbox
-      aria-label={attribute.label}
+      aria-label={field.label}
       checked={value === true}
       onCheckedChange={(checked) => onCommit(checked)}
     />
   </div>
 );
 
-export const SelectEditor = ({ attribute, onCommit, value }: FieldEditorProps) => {
-  const options = attribute.config.options ?? [];
+export const SelectEditor = ({ field, onCommit, value }: FieldEditorProps) => {
+  const options = field.config.options ?? [];
   const current = valueText(value);
   const option = options.find((candidate) => candidate.value === current);
 
@@ -71,8 +71,8 @@ export const SelectEditor = ({ attribute, onCommit, value }: FieldEditorProps) =
   );
 };
 
-export const MultiSelectEditor = ({ attribute, onCommit, value }: FieldEditorProps) => {
-  const options = attribute.config.options ?? [];
+export const MultiSelectEditor = ({ field, onCommit, value }: FieldEditorProps) => {
+  const options = field.config.options ?? [];
   const saved = getOptionsCellValue(value);
   const [draft, setDraft] = useState<string[] | null>(null);
   const selected = draft ?? saved;
@@ -93,7 +93,7 @@ export const MultiSelectEditor = ({ attribute, onCommit, value }: FieldEditorPro
       return;
     }
 
-    const next = draft === null ? undefined : draftToCommit(attribute.config, draft, saved);
+    const next = draft === null ? undefined : draftToCommit(field.config, draft, saved);
 
     if (next !== undefined) {
       onCommit(next);

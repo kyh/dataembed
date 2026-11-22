@@ -166,7 +166,7 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
     );
     await source.applySchema(addColumn(deals, { kind: "choice", name: "tier", values: ["gold"] }));
     const stage = await columnOf("deals", "stage");
-    assert.equal(stage.attributeType, "select");
+    assert.equal(stage.fieldType, "select");
     assert.deepEqual(stage.enumValues, ["new", "it's won"]);
     const tier = await columnOf("deals", "tier");
     assert.deepEqual(tier.enumValues, ["gold"]);
@@ -192,7 +192,7 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
     const company = await columnOf("deals", "company_id");
     assert.equal(company.sourceType, "int4");
     assert.deepEqual(company.references, { column: "id", schema, table: "companies" });
-    assert.equal(company.attributeType, "record_reference");
+    assert.equal(company.fieldType, "record_reference");
     const tag = await columnOf("deals", "tag");
     assert.deepEqual(tag.references, {
       column: "code",

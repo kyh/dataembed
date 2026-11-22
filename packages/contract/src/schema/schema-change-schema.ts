@@ -1,14 +1,10 @@
 import { z } from "zod";
 
-import {
-  attributeConfigInputSchema,
-  attributeSchema,
-  attributeTypeSchema,
-} from "../field/field-schema";
+import { fieldConfigInputSchema, fieldSchema, fieldTypeSchema } from "../field/field-schema";
 import { objectRefSchema } from "../object/object-ref";
 import { dataSourceRefInput } from "../data-source/data-source-schema";
 import { identifierSchema } from "../data-source/postgres-connection";
-import { crmObjectSchema, updateAttributeInput, updateObjectInput } from "../object/object-schema";
+import { crmObjectSchema, updateFieldInput, updateObjectInput } from "../object/object-schema";
 import { asciiSlug } from "../text";
 
 /** Postgres's `NAMEDATALEN` - 1: it cuts longer names. */
@@ -44,13 +40,13 @@ export const toSqlName = (label: string) => {
 export const NEW_TABLE_COLUMNS = ["id", "created_at"] as const;
 
 export const newColumnSchema = z.object({
-  config: attributeConfigInputSchema
+  config: fieldConfigInputSchema
     .pick({ currency: true, max: true, options: true, reference: true })
     .default({})
     .describe("A select needs options (its CHECK list); a record_reference reference"),
-  label: updateAttributeInput.shape.label.describe("Field name (default: from name)"),
+  label: updateFieldInput.shape.label.describe("Field name (default: from name)"),
   name: columnNameSchema.describe("Column name"),
-  type: attributeTypeSchema.describe("Field type (not json)"),
+  type: fieldTypeSchema.describe("Field type (not json)"),
 });
 
 export type NewColumn = z.infer<typeof newColumnSchema>;
@@ -95,7 +91,7 @@ export const schemaPreviewSchema = z.object({
 export type SchemaPreview = z.infer<typeof schemaPreviewSchema>;
 
 export const schemaChangeResultSchema = z.object({
-  attributes: z.array(attributeSchema),
+  fields: z.array(fieldSchema),
   object: crmObjectSchema,
 });
 

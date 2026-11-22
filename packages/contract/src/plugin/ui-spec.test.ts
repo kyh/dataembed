@@ -236,7 +236,7 @@ describe("validateUiSpec", () => {
     ]);
 
     const byStage = {
-      input: { groupBy: [{ attributeId: "stage" }], object: "deals" },
+      input: { groupBy: [{ field: "stage" }], object: "deals" },
       procedure: "records.aggregate",
     };
 
@@ -288,7 +288,7 @@ describe("resolveInput", () => {
 
   test("puts the panel's record and object where the input refers to them, at any depth", () => {
     assert.deepEqual(resolveInput(UI_SPEC_FIXTURE.data.openDeals.input, context), {
-      filter: { conditions: [{ attributeId: "company", operator: "eq", value: "7" }] },
+      filter: { conditions: [{ field: "company", operator: "eq", value: "7" }] },
       limit: 5,
       object: "deals",
     });

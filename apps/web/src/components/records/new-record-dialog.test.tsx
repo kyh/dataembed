@@ -6,7 +6,7 @@ import type { TestContext } from "node:test";
 
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { FieldInput } from "@/components/fields/field-input";
 
 import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog";
@@ -14,7 +14,7 @@ import { RecordsGridProvider } from "./records-context";
 
 const COMPANIES = makeObject({ labelSingular: "Company" });
 
-const NAME = makeAttribute({ nullable: false, label: "Name", slug: "name" });
+const NAME = makeField({ nullable: false, label: "Name", slug: "name" });
 
 const mountDialog = async (
   t: TestContext,
@@ -55,10 +55,10 @@ describe("a new record", () => {
   test("asks for every field its table takes no row without, hidden ones too", () => {
     const asked = fieldsToAskOnCreate([
       NAME,
-      makeAttribute({ hidden: true, nullable: false, slug: "region" }),
-      makeAttribute({ hasDefault: true, nullable: false, isPrimaryKey: true, slug: "id" }),
-      makeAttribute({ slug: "notes" }),
-      makeAttribute({
+      makeField({ hidden: true, nullable: false, slug: "region" }),
+      makeField({ hasDefault: true, nullable: false, isPrimaryKey: true, slug: "id" }),
+      makeField({ slug: "notes" }),
+      makeField({
         nullable: false,
         slug: "created_by",
         writable: { create: false, update: false },
@@ -66,7 +66,7 @@ describe("a new record", () => {
     ]);
 
     assert.deepEqual(
-      asked.map((attribute) => attribute.slug),
+      asked.map((field) => field.slug),
       ["name", "region"],
     );
   });

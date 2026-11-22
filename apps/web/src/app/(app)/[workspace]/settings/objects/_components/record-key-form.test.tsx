@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 
@@ -31,9 +31,9 @@ describe("RecordKeyForm", () => {
         <WorkspaceSlug value={WORKSPACE}>
           <RecordKeyForm
             object={object}
-            attributes={[
-              makeAttribute({ label: "Email", slug: "email" }),
-              makeAttribute({ label: "Name", position: 1, slug: "name" }),
+            fields={[
+              makeField({ label: "Email", slug: "email" }),
+              makeField({ label: "Name", position: 1, slug: "name" }),
             ]}
           />
         </WorkspaceSlug>

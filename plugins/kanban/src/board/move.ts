@@ -66,8 +66,8 @@ const compareValues = (a: JsonValue | undefined, b: JsonValue | undefined) => {
 };
 
 export const compareRows = (sorts: readonly SortItem[]) => (a: RecordRow, b: RecordRow) => {
-  for (const { attributeId, direction } of sorts) {
-    const order = compareValues(a.values[attributeId], b.values[attributeId]);
+  for (const { field: fieldId, direction } of sorts) {
+    const order = compareValues(a.values[fieldId], b.values[fieldId]);
 
     if (order !== 0) {
       return direction === "asc" ? order : -order;

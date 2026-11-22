@@ -4,7 +4,7 @@ import type { LayerValues } from "../layer/layer-schema";
 import { keyedPath, keyOf } from "../layer/layers";
 import { typeIdSchema } from "../plugin/type-id";
 import { filterGroupSchema, sortListSchema } from "../filter/filter-schema";
-import { attributeRefSchema } from "../field/field-ref";
+import { fieldRefSchema } from "../field/field-ref";
 import type { JsonValue } from "../value/value-schema";
 import { isJsonObject } from "../value/value-schema";
 import type { ViewColumn, ViewConfig } from "./view-schema";
@@ -26,12 +26,12 @@ export interface LayeredView {
   type: string;
 }
 
-export const columnPath = (attributeId: string) => keyedPath("column", attributeId);
+export const columnPath = (fieldId: string) => keyedPath("column", fieldId);
 export const optionsPath = (viewType: string) => keyedPath("options", viewType);
 
 const columnsSchema = viewSharedConfigSchema.shape.columns;
 const columnSchema = columnsSchema.unwrap().element;
-const columnOrderSchema = z.array(attributeRefSchema);
+const columnOrderSchema = z.array(fieldRefSchema);
 
 export const columnValueOf = ({ hidden, pinned, width }: ViewColumn) => ({
   hidden,
@@ -51,10 +51,10 @@ export const viewValuesOf = ({ config = {}, type }: ViewLayerInput) => {
   }
 
   if (columns !== undefined) {
-    values.push(["columnOrder", columns.map((column) => column.attributeId)]);
+    values.push(["columnOrder", columns.map((column) => column.field)]);
 
     for (const column of columns) {
-      values.push([columnPath(column.attributeId), columnValueOf(column)]);
+      values.push([columnPath(column.field), columnValueOf(column)]);
     }
   }
 
@@ -97,18 +97,18 @@ const columnsOf = (values: Readonly<LayerValues>) => {
   const order = parsedOr(columnOrderSchema, values.columnOrder, []);
   const listed = new Set(order);
 
-  const columnOf = (attributeId: string) => {
-    const stored = byId.get(attributeId);
+  const columnOf = (fieldId: string) => {
+    const stored = byId.get(fieldId);
     const props = stored !== undefined && isJsonObject(stored) ? stored : {};
 
-    return parsedOr(columnSchema, { ...props, attributeId }, { attributeId, hidden: false });
+    return parsedOr(columnSchema, { ...props, field: fieldId }, { field: fieldId, hidden: false });
   };
 
   const unlisted = [...byId.keys()]
-    .filter((attributeId) => !listed.has(attributeId))
+    .filter((fieldId) => !listed.has(fieldId))
     .toSorted()
-    .flatMap((attributeId) => {
-      const column = columnOf(attributeId);
+    .flatMap((fieldId) => {
+      const column = columnOf(fieldId);
 
       return isDefaultColumn(column) ? [] : [column];
     });

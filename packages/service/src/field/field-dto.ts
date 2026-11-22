@@ -1,14 +1,13 @@
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
-import type { attribute } from "@repo/db/drizzle-schema";
+import type { fields } from "@repo/db/drizzle-schema";
 
 import { capabilitiesOf } from "../object/capabilities";
 
-export type AttributeRow = typeof attribute.$inferSelect;
+export type FieldRow = typeof fields.$inferSelect;
 
-export const toAttribute = (row: AttributeRow, object: CrmObject) => ({
+export const toField = (row: FieldRow, object: CrmObject) => ({
   ...capabilitiesOf(row, object),
-  columnName: row.columnName,
   config: row.config,
   description: row.description,
   missing: row.missing,
@@ -17,12 +16,13 @@ export const toAttribute = (row: AttributeRow, object: CrmObject) => ({
   isArray: row.isArray,
   hidden: row.hidden,
   nullable: row.nullable,
-  isPrimaryKey: isKeyColumn(object, row.columnName),
+  isPrimaryKey: isKeyColumn(object, row.sourceColumn),
   readOnly: row.readOnly,
   label: row.label,
   objectId: row.objectId,
   position: row.position,
   slug: row.slug,
+  sourceColumn: row.sourceColumn,
   sourceType: row.sourceType,
   type: row.type,
 });

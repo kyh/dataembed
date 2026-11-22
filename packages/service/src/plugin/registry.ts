@@ -1,10 +1,10 @@
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
-import type { AttributeRefOption } from "@repo/contract/field/field-ref";
+import type { FieldRefOption } from "@repo/contract/field/field-ref";
 import {
-  ATTRIBUTE_REF_KEY,
-  attributeRefOptions,
-  attributeRefOptionsOfJsonSchema,
+  FIELD_REF_KEY,
+  fieldRefOptions,
+  fieldRefOptionsOfJsonSchema,
 } from "@repo/contract/field/field-ref";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { isJsonObject, jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
@@ -45,7 +45,7 @@ export interface RegisteredContributionBase {
 }
 
 export interface RegisteredPanel extends RegisteredContributionBase {
-  attributeRefs: ReadonlyMap<string, AttributeRefOption>;
+  fieldRefs: ReadonlyMap<string, FieldRefOption>;
   declaration: PanelContribution;
   optionsSchema: JsonObject | null;
 }
@@ -107,18 +107,18 @@ const refMarks: (value: JsonValue) => number = (value: JsonValue) => {
   }
 
   return Object.entries(value).reduce<number>(
-    (count, [key, item]) => count + (key === ATTRIBUTE_REF_KEY ? 1 : refMarks(item)),
+    (count, [key, item]) => count + (key === FIELD_REF_KEY ? 1 : refMarks(item)),
     0,
   );
 };
 
 const propertiesSchema = z.object({ properties: z.record(z.string(), jsonValueSchema) });
 
-const attributeRefProblem = (json: JsonObject) => {
-  const refs = attributeRefOptionsOfJsonSchema(json);
+const fieldRefProblem = (json: JsonObject) => {
+  const refs = fieldRefOptionsOfJsonSchema(json);
 
   if (refMarks(json) !== refs.size) {
-    return "an attributeRef is nested; references go at the top level only";
+    return "a fieldRef is nested; references go at the top level only";
   }
 
   const properties = propertiesSchema.safeParse(json);
@@ -147,7 +147,7 @@ const optionsJsonSchema = (pluginId: string, what: string, options: z.ZodObject)
     );
   }
 
-  const problem = attributeRefProblem(json);
+  const problem = fieldRefProblem(json);
 
   if (problem) {
     throw loadError("bad_options_schema", pluginId, `${what} options: ${problem}`);
@@ -329,7 +329,7 @@ class RegistryBuilder {
 
       this.panels.set(base.id, {
         ...base,
-        attributeRefs: options ? attributeRefOptions(options) : new Map(),
+        fieldRefs: options ? fieldRefOptions(options) : new Map(),
         declaration,
         optionsSchema: options ? optionsJsonSchema(manifest.id, what, options) : null,
       });
@@ -396,10 +396,10 @@ class RegistryBuilder {
   checkFieldTypeNames() {
     const named = [...this.panels.values(), ...this.viewTypes.values()];
 
-    for (const { attributeRefs, declaration, pluginId } of named) {
-      requireFieldTypes(pluginId, `"${declaration.id}"`, declaration.when?.attributeTypes ?? []);
+    for (const { fieldRefs, declaration, pluginId } of named) {
+      requireFieldTypes(pluginId, `"${declaration.id}"`, declaration.when?.fieldTypes ?? []);
 
-      for (const [key, field] of attributeRefs) {
+      for (const [key, field] of fieldRefs) {
         requireFieldTypes(pluginId, `"${declaration.id}" option "${key}"`, field.types);
       }
     }

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import { db } from "@repo/db/drizzle-client";
-import { attribute, objects } from "@repo/db/drizzle-schema";
+import { fields as fieldTable, objects } from "@repo/db/drizzle-schema";
 import { getTableName } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 
@@ -14,7 +14,7 @@ import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace.fixture";
-import { updateAttribute } from "../field/fields";
+import { updateField } from "../field/fields";
 import { syncDataSourceRef } from "./data-sources";
 import { getObject, updateObject } from "../object/objects";
 
@@ -79,33 +79,33 @@ describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () =>
   test("a sync that loses a field's label to a rename picks a free one", async () => {
     const ws = fixture.owner.workspace;
     const things = await getObject(ws, "things");
-    const name = things.attributes.find((field) => field.columnName === "name");
+    const name = things.fields.find((field) => field.sourceColumn === "name");
     assert.ok(name);
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.things ADD COLUMN notes text`);
 
     const [, synced] = await withAppTrigger(
-      attribute,
+      fieldTable,
       fixture.owner.workspaceId,
       `PERFORM pg_sleep(${HOLD_S});`,
       async () => {
-        const renaming = updateAttribute(ws, {
-          attribute: name.id,
+        const renaming = updateField(ws, {
+          field: name.id,
           label: "Notes",
           object: things.object.id,
         });
 
-        await heldWrite(attribute);
+        await heldWrite(fieldTable);
 
         return await Promise.all([renaming, syncDataSourceRef(ws, fixture.dataSourceId)]);
       },
-      { on: "UPDATE", timing: "AFTER", when: `${newValueOf(attribute.label)} = 'Notes'` },
+      { on: "UPDATE", timing: "AFTER", when: `${newValueOf(fieldTable.label)} = 'Notes'` },
     );
 
     assert.deepEqual(synced, { added: 1, missing: 0, tables: 0 });
-    const { attributes } = await getObject(ws, "things");
+    const { fields } = await getObject(ws, "things");
     assert.deepEqual(
-      attributes
-        .map((field) => [field.columnName, field.label])
+      fields
+        .map((field) => [field.sourceColumn, field.label])
         .filter(([, label]) => /^notes/iu.test(label ?? "")),
       [
         ["name", "Notes"],

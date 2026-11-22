@@ -1,4 +1,4 @@
-import { attributeRef } from "@repo/contract/field/field-ref";
+import { fieldRef } from "@repo/contract/field/field-ref";
 import { aggregateFunctionSchema, timeBucketSchema } from "@repo/contract/record/aggregate-schema";
 import { chartKindSchema } from "@repo/contract/record/aggregate-series";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
@@ -26,11 +26,11 @@ export const chartOptions = z.object({
   bucket: timeBucketSchema
     .default("month")
     .describe("How a date field groups: by day, week, month, quarter or year"),
-  groupBy: attributeRef({ types: CHART_GROUP_TYPES }).describe(
+  groupBy: fieldRef({ types: CHART_GROUP_TYPES }).describe(
     "The field whose values are the chart's bars, points or slices",
   ),
   kind: chartKindSchema.default("bar"),
-  measure: attributeRef({ types: CHART_MEASURE_TYPES })
+  measure: fieldRef({ types: CHART_MEASURE_TYPES })
     .optional()
     .describe("The number field sum, avg, min and max measure"),
   measureFn: aggregateFunctionSchema

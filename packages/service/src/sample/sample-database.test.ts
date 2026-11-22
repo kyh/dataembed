@@ -102,7 +102,7 @@ const assertPresets = async (workspace: TestWorkspace["workspace"]) => {
     deals.views.map((view) => view.name),
     ["All deals", "Pipeline"],
   );
-  const stage = deals.attributes.find((attribute) => attribute.slug === "stage");
+  const stage = deals.fields.find((field) => field.slug === "stage");
   assert.deepEqual(
     stage?.config.options?.map((option) => option.label),
     ["Lead", "Qualified", "Proposal", "Won", "Lost"],

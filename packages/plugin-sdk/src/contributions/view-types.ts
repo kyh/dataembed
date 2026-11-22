@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from "react";
 import type { z } from "zod";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/filter/filter-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { View, ViewConfig, ViewSharedConfig } from "@repo/contract/view/view-schema";
@@ -32,7 +32,7 @@ export interface ViewHeaderProps {
 }
 
 export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject> {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   config: ViewConfig;
   /** The page header and the view switcher. */
   Header: ComponentType<ViewHeaderProps>;
@@ -43,7 +43,7 @@ export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject> {
    * that fails shows Not saved, with Retry and Discard, in the host's `Toolbar`.
    */
   onConfigChange: (change: (previous: ViewSharedConfig) => ViewSharedConfig) => void;
-  onEditField: (attribute: Attribute) => void;
+  onEditField: (field: Field) => void;
   /** Merged into the stored options, saved like `onConfigChange`. */
   onOptionsChange: (options: z.input<O>) => void;
   onSelectionChange: (recordIds: readonly string[]) => void;

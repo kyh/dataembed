@@ -44,13 +44,13 @@ export const nameTaken = (message: string, cause?: unknown) =>
 export const listChanged = (message: string) =>
   new ORPCError("BAD_REQUEST", { data: { reason: "list-changed" } satisfies RefusalData, message });
 
-export interface RefusedAttribute {
+export interface RefusedField {
   id: string;
   label: string;
 }
 
-export const badValue = (attribute: RefusedAttribute, message: string) =>
-  new ORPCError("BAD_REQUEST", { data: { attributeId: attribute.id }, message });
+export const badValue = (field: RefusedField, message: string) =>
+  new ORPCError("BAD_REQUEST", { data: { fieldId: field.id }, message });
 
 const warnedUnreadable = new Set<string>();
 
@@ -136,13 +136,13 @@ export const databaseUnavailable = (cause: unknown) =>
     message: "The database isn't available right now. Try again in a moment.",
   });
 
-export type ColumnAttribute = (column: string) => RefusedAttribute | null;
+export type ColumnField = (column: string) => RefusedField | null;
 
 /** Its reason tells a client to read the objects again. */
-export const tableChanged = (message: string, cause?: unknown, attribute?: RefusedAttribute) =>
+export const tableChanged = (message: string, cause?: unknown, field?: RefusedField) =>
   new ORPCError("PRECONDITION_FAILED", {
     cause,
-    data: { attributeId: attribute?.id, reason: "table-changed" } satisfies RefusalData,
+    data: { fieldId: field?.id, reason: "table-changed" } satisfies RefusalData,
     message,
   });
 
@@ -158,13 +158,13 @@ export const schemaRan = (message: string, cause: unknown) =>
     message,
   });
 
-export const toClientError = (cause: unknown, attributeOf?: ColumnAttribute) => {
+export const toClientError = (cause: unknown, fieldOf?: ColumnField) => {
   if (cause instanceof DataSourceError) {
-    const attribute = cause.column && attributeOf ? attributeOf(cause.column) : null;
-    const message = attribute ? `${attribute.label}: ${cause.message}` : cause.message;
+    const field = cause.column && fieldOf ? fieldOf(cause.column) : null;
+    const message = field ? `${field.label}: ${cause.message}` : cause.message;
 
     if (cause.code === "schema_mismatch") {
-      return tableChanged(message, cause, attribute ?? undefined);
+      return tableChanged(message, cause, field ?? undefined);
     }
 
     if (cause.code === "commit_lost") {
@@ -177,7 +177,7 @@ export const toClientError = (cause: unknown, attributeOf?: ColumnAttribute) => 
 
     return new ORPCError(CODE_BY_DATA_SOURCE_ERROR[cause.code], {
       cause,
-      data: attribute ? { attributeId: attribute.id } : undefined,
+      data: field ? { fieldId: field.id } : undefined,
       message,
     });
   }

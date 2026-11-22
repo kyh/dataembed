@@ -9,26 +9,26 @@ import { isGroupable, isMeasurable } from "@repo/contract/record/aggregate-schem
 
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { liveColumnOf } from "../data-source/drift";
-import type { AttributeRow } from "../field/field-dto";
+import type { FieldRow } from "../field/field-dto";
 import { badRequest } from "../errors";
 import type { RecordScope } from "./records";
 import {
   definitionOf,
   openScope,
   referenceLabelsOf,
-  requireAttribute,
+  requireField,
   rowsQueryOf,
   run,
   sourceFilterOf,
 } from "./records";
 import { viewConfigFor } from "../view/views";
 
-const aggregatedOf = (target: AttributeRow) => ({
+const aggregatedOf = (target: FieldRow) => ({
   ...target,
   filterVariant: definitionOf(target).filterVariant,
 });
 
-const groupingOf = (scope: RecordScope, target: AttributeRow, { bucket }: AggregateGrouping) => {
+const groupingOf = (scope: RecordScope, target: FieldRow, { bucket }: AggregateGrouping) => {
   const column = liveColumnOf(scope, target);
 
   if (!isGroupable(aggregatedOf(target))) {
@@ -49,7 +49,7 @@ const measureOf = (scope: RecordScope, measure: AggregateMeasure) => {
     return measure;
   }
 
-  const target = requireAttribute(scope, measure.attributeId);
+  const target = requireField(scope, measure.field);
   const column = liveColumnOf(scope, target);
 
   if (!isMeasurable(measure.fn, aggregatedOf(target))) {
@@ -64,7 +64,7 @@ const measureOf = (scope: RecordScope, measure: AggregateMeasure) => {
 
 const groupLabelsOf = (
   scope: RecordScope,
-  groupings: readonly AttributeRow[],
+  groupings: readonly FieldRow[],
   groups: AggregateResult["groups"],
 ) =>
   referenceLabelsOf(
@@ -88,11 +88,11 @@ export const aggregateRecords = async (
   const scope = await openScope(workspace, input.object);
 
   const view = input.viewId
-    ? await viewConfigFor(workspace, input.viewId, scope.object.id, scope.attributes)
+    ? await viewConfigFor(workspace, input.viewId, scope.object.id, scope.fields)
     : null;
 
   const groupings = input.groupBy.map((grouping) => {
-    const target = requireAttribute(scope, grouping.attributeId);
+    const target = requireField(scope, grouping.field);
 
     return { group: groupingOf(scope, target, grouping), target };
   });

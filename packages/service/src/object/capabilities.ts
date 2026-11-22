@@ -14,7 +14,7 @@ import {
 } from "@repo/contract/object/object-schema";
 
 import { registeredFieldType } from "../field/field-types";
-import type { AttributeRow } from "../field/field-dto";
+import type { FieldRow } from "../field/field-dto";
 import type { DataSourceRow } from "../data-source/data-source-dto";
 import type { ObjectRow } from "./object-dto";
 import { badRequest, forbidden, tableChanged } from "../errors";
@@ -192,11 +192,11 @@ export const assertCan = (
   }
 };
 
-export const isSortable = (row: AttributeRow) =>
+export const isSortable = (row: FieldRow) =>
   hasLiveColumn(row) && registeredFieldType(row.type)?.sortable === true;
 
 export const valueWriteRefusal = (
-  row: AttributeRow,
+  row: FieldRow,
   object: Pick<ObjectRow, "keyColumns">,
   mode: WriteMode,
 ) => {
@@ -204,7 +204,7 @@ export const valueWriteRefusal = (
     return `${row.label} is read-only.`;
   }
 
-  if (mode === "update" && isKeyColumn(object, row.columnName)) {
+  if (mode === "update" && isKeyColumn(object, row.sourceColumn)) {
     return `${row.label} is part of the record's key and can't be changed.`;
   }
 
@@ -218,12 +218,12 @@ const OBJECT_WRITE = {
 
 type ObjectWrites = Pick<CrmObject, "keyColumns" | "writeAccess">;
 
-const isWritable = (row: AttributeRow, object: ObjectWrites, mode: WriteMode) =>
+const isWritable = (row: FieldRow, object: ObjectWrites, mode: WriteMode) =>
   hasLiveColumn(row) &&
   valueWriteRefusal(row, object, mode) === null &&
   object.writeAccess[OBJECT_WRITE[mode]].allowed;
 
-export const capabilitiesOf = (row: AttributeRow, object: ObjectWrites) => {
+export const capabilitiesOf = (row: FieldRow, object: ObjectWrites) => {
   const filterable = hasLiveColumn(row);
 
   return {

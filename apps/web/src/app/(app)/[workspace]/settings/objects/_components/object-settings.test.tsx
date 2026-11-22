@@ -8,7 +8,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { Toaster } from "@repo/ui/components/sonner";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
@@ -26,9 +26,9 @@ const DEALS = makeObject({
   slug: "deals",
 });
 
-const ATTRIBUTES = [
-  makeAttribute({ label: "Name", position: 0, slug: "name" }),
-  makeAttribute({ label: "Stage", position: 1, slug: "stage" }),
+const FIELDS = [
+  makeField({ label: "Name", position: 0, slug: "name" }),
+  makeField({ label: "Stage", position: 1, slug: "stage" }),
 ];
 
 const ADMIN: WorkspaceSummary = {
@@ -42,8 +42,8 @@ const ADMIN: WorkspaceSummary = {
 const SAVED: CrmObject = { ...DEALS, description: "Every open opportunity" };
 
 const readsOf = (object: CrmObject) => ({
-  get: { attributes: ATTRIBUTES, object, views: [] },
-  list: { objects: [{ ...object, visibleFieldCount: ATTRIBUTES.length }], syncing: false },
+  get: { fields: FIELDS, object, views: [] },
+  list: { objects: [{ ...object, visibleFieldCount: FIELDS.length }], syncing: false },
 });
 
 const stubServer = (t: TestContext, reads: "answered" | "failed", saves: unknown[] = []) => {
@@ -51,7 +51,7 @@ const stubServer = (t: TestContext, reads: "answered" | "failed", saves: unknown
 
   const answers = new Map<string, object>([
     ["/api/orpc/activity/undo", { activityIds: ["undid-a1"] }],
-    ["/api/orpc/attributes/reorder", { activityIds: ["a1"], ok: true }],
+    ["/api/orpc/fields/reorder", { activityIds: ["a1"], ok: true }],
     ["/api/orpc/objects/update", { activityIds: [], object: SAVED }],
   ]);
 

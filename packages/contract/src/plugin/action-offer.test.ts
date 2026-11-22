@@ -65,15 +65,11 @@ describe("actionOfferProblem", () => {
     assert.equal(actionOfferProblem(action(), readOnly), null, "requiring nothing");
   });
 
-  test("an attribute action that requires update needs its column writable", () => {
-    const fill = action({ requires: ["update"], target: "attribute" });
-    const id = people({ attribute: field("ID", false) });
+  test("a field action that requires update needs its column writable", () => {
+    const fill = action({ requires: ["update"], target: "field" });
+    const id = people({ field: field("ID", false) });
     assert.equal(actionOfferProblem(fill, id), "ID can't be changed, so \"Act\" can't run on it.");
-    assert.equal(actionOfferProblem(fill, people({ attribute: field("Name") })), null);
-    assert.equal(
-      actionOfferProblem(action({ target: "attribute" }), id),
-      null,
-      "requiring nothing",
-    );
+    assert.equal(actionOfferProblem(fill, people({ field: field("Name") })), null);
+    assert.equal(actionOfferProblem(action({ target: "field" }), id), null, "requiring nothing");
   });
 });

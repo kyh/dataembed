@@ -1,15 +1,15 @@
-import type { RefAttribute } from "@repo/contract/field/field-ref";
+import type { RefField } from "@repo/contract/field/field-ref";
 import { findRef } from "@repo/contract/field/field-ref";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import { isUuid, listSome } from "@repo/contract/text";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, eq, inArray } from "@repo/db";
-import { attribute, dataSources, objects } from "@repo/db/drizzle-schema";
+import { fields as fieldTable, dataSources, objects } from "@repo/db/drizzle-schema";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 
 import { bindColumn } from "../postgres/type-map";
-import type { AttributeRow } from "../field/field-dto";
+import type { FieldRow } from "../field/field-dto";
 import type { DataSourceRow } from "../data-source/data-source-dto";
 import type { ObjectRow } from "./object-dto";
 import { badRequest, notFound } from "../errors";
@@ -57,12 +57,12 @@ export const requireObjectRow = async (executor: DbExecutor, workspaceId: string
   return row;
 };
 
-export const loadAttributeRowsByObject = async (
+export const loadFieldRowsByObject = async (
   executor: DbExecutor,
   workspaceId: string,
   objectIds: readonly string[],
 ) => {
-  const byObject = new Map<string, AttributeRow[]>(objectIds.map((id) => [id, []]));
+  const byObject = new Map<string, FieldRow[]>(objectIds.map((id) => [id, []]));
 
   if (objectIds.length === 0) {
     return byObject;
@@ -70,9 +70,9 @@ export const loadAttributeRowsByObject = async (
 
   const rows = await executor
     .select()
-    .from(attribute)
-    .where(and(eq(attribute.workspaceId, workspaceId), inArray(attribute.objectId, objectIds)))
-    .orderBy(asc(attribute.position), asc(attribute.createdAt));
+    .from(fieldTable)
+    .where(and(eq(fieldTable.workspaceId, workspaceId), inArray(fieldTable.objectId, objectIds)))
+    .orderBy(asc(fieldTable.position), asc(fieldTable.createdAt));
 
   for (const row of rows) {
     byObject.get(row.objectId)?.push(row);
@@ -81,12 +81,12 @@ export const loadAttributeRowsByObject = async (
   return byObject;
 };
 
-export const loadAttributeRows = async (
+export const loadFieldRows = async (
   executor: DbExecutor,
   workspaceId: string,
   objectId: string,
 ) => {
-  const byObject = await loadAttributeRowsByObject(executor, workspaceId, [objectId]);
+  const byObject = await loadFieldRowsByObject(executor, workspaceId, [objectId]);
 
   return byObject.get(objectId) ?? [];
 };
@@ -114,44 +114,37 @@ export const requireDataSourceRef = async (
 };
 
 /** Matched as the contract's `findRef` matches: by id, then slug. */
-export interface NamedAttribute extends RefAttribute {
+export interface NamedField extends RefField {
   hidden: boolean;
 }
 
-export const slugList = (attributes: readonly Pick<NamedAttribute, "slug">[]) =>
-  nameList(attributes.map((row) => row.slug));
+export const slugList = (fields: readonly Pick<NamedField, "slug">[]) =>
+  nameList(fields.map((row) => row.slug));
 
-export const noSuchAttribute = (
-  objectLabel: string,
-  attributes: readonly NamedAttribute[],
-  ref: string,
-) =>
+export const noSuchField = (objectLabel: string, fields: readonly NamedField[], ref: string) =>
   `${objectLabel} has no field "${ref.trim()}". Its fields: ${slugList(
-    attributes.filter((row) => !row.hidden),
+    fields.filter((row) => !row.hidden),
   )}.`;
 
-export const resolveAttribute = <TAttribute extends NamedAttribute>(
+export const resolveField = <TField extends NamedField>(
   objectLabel: string,
-  attributes: readonly TAttribute[],
+  fields: readonly TField[],
   ref: string,
 ) => {
-  const found = findRef(attributes, ref);
+  const found = findRef(fields, ref);
 
   if (found === null) {
-    throw badRequest(noSuchAttribute(objectLabel, attributes, ref));
+    throw badRequest(noSuchField(objectLabel, fields, ref));
   }
 
   return found;
 };
 
-const onceEach = <TAttribute extends NamedAttribute>(
-  objectLabel: string,
-  attributes: readonly TAttribute[],
-) => {
+const onceEach = <TField extends NamedField>(objectLabel: string, fields: readonly TField[]) => {
   const seen = new Set<string>();
 
   return (ref: string) => {
-    const found = resolveAttribute(objectLabel, attributes, ref);
+    const found = resolveField(objectLabel, fields, ref);
 
     if (seen.has(found.id)) {
       throw badRequest(`${found.label} is given more than once.`);
@@ -163,24 +156,24 @@ const onceEach = <TAttribute extends NamedAttribute>(
   };
 };
 
-export const resolveAttributes = <TAttribute extends NamedAttribute>(
+export const resolveFields = <TField extends NamedField>(
   objectLabel: string,
-  attributes: readonly TAttribute[],
+  fields: readonly TField[],
   refs: readonly string[],
-) => refs.map(onceEach(objectLabel, attributes));
+) => refs.map(onceEach(objectLabel, fields));
 
-export const resolveKeyedAttributes = <TAttribute extends NamedAttribute, TValue>(
+export const resolveKeyedFields = <TField extends NamedField, TValue>(
   objectLabel: string,
-  attributes: readonly TAttribute[],
+  fields: readonly TField[],
   values: Readonly<Record<string, TValue>>,
 ) => {
-  const resolve = onceEach(objectLabel, attributes);
+  const resolve = onceEach(objectLabel, fields);
 
-  return Object.entries(values).map(([ref, value]) => ({ attribute: resolve(ref), value }));
+  return Object.entries(values).map(([ref, value]) => ({ field: resolve(ref), value }));
 };
 
 export interface ObjectSchemaRows {
-  attributes: AttributeRow[];
+  fields: FieldRow[];
   dataSource: DataSourceRow;
   object: ObjectRow;
 }
@@ -189,7 +182,7 @@ export interface ObjectSchemaRows {
 export const loadObjectSchema = async (executor: DbExecutor, workspaceId: string, ref: string) => {
   const named = objectNamed(workspaceId, ref);
 
-  const [[found], attributes] = await Promise.all([
+  const [[found], fields] = await Promise.all([
     executor
       .select({ dataSource: dataSources, object: objects })
       .from(objects)
@@ -204,24 +197,24 @@ export const loadObjectSchema = async (executor: DbExecutor, workspaceId: string
       .limit(1),
     executor
       .select()
-      .from(attribute)
+      .from(fieldTable)
       .where(
         and(
-          eq(attribute.workspaceId, workspaceId),
+          eq(fieldTable.workspaceId, workspaceId),
           inArray(
-            attribute.objectId,
+            fieldTable.objectId,
             executor.select({ id: objects.id }).from(objects).where(named),
           ),
         ),
       )
-      .orderBy(asc(attribute.position), asc(attribute.createdAt)),
+      .orderBy(asc(fieldTable.position), asc(fieldTable.createdAt)),
   ]);
 
   if (!found) {
     throw await noSuchObject(executor, workspaceId, ref);
   }
 
-  return { attributes, dataSource: found.dataSource, object: found.object };
+  return { fields, dataSource: found.dataSource, object: found.object };
 };
 
 /** In the order of `objectIds`; an object deleted meanwhile is left out. */
@@ -234,7 +227,7 @@ export const loadObjectSchemas = async (
     return [];
   }
 
-  const [found, attributesOf] = await Promise.all([
+  const [found, fieldsOf] = await Promise.all([
     executor
       .select({ dataSource: dataSources, object: objects })
       .from(objects)
@@ -246,7 +239,7 @@ export const loadObjectSchemas = async (
         ),
       )
       .where(and(eq(objects.workspaceId, workspaceId), inArray(objects.id, objectIds))),
-    loadAttributeRowsByObject(executor, workspaceId, objectIds),
+    loadFieldRowsByObject(executor, workspaceId, objectIds),
   ]);
 
   const byId = new Map(found.map((row) => [row.object.id, row]));
@@ -255,7 +248,7 @@ export const loadObjectSchemas = async (
     const row = byId.get(id);
 
     return row
-      ? [{ attributes: attributesOf.get(id) ?? [], dataSource: row.dataSource, object: row.object }]
+      ? [{ fields: fieldsOf.get(id) ?? [], dataSource: row.dataSource, object: row.object }]
       : [];
   });
 };
@@ -267,11 +260,11 @@ export const sameColumns = (key: readonly string[] | null, columns: readonly str
 
 export const bindingOf = (
   object: Pick<ObjectRow, "keyColumns" | "sourceSchema" | "sourceTable">,
-  attributes: readonly AttributeRow[],
+  fields: readonly FieldRow[],
 ) => ({
-  columns: attributes.flatMap((row) =>
+  columns: fields.flatMap((row) =>
     hasLiveColumn(row)
-      ? [bindColumn({ isArray: row.isArray, name: row.columnName, sourceType: row.sourceType })]
+      ? [bindColumn({ isArray: row.isArray, name: row.sourceColumn, sourceType: row.sourceType })]
       : [],
   ),
   keyColumns: toKeyColumns(object.keyColumns ?? []),

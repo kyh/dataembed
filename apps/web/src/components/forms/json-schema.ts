@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { attributeRefOptionsOfJsonSchema } from "@repo/contract/field/field-ref";
+import { fieldRefOptionsOfJsonSchema } from "@repo/contract/field/field-ref";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
 import { keyLabel } from "@repo/contract/text";
@@ -55,7 +55,7 @@ export type SchemaFormItem =
     })
   | (ItemBase & { kind: "boolean" })
   | (ItemBase & { kind: "enum"; options: (string | number | boolean)[] })
-  | (ItemBase & { kind: "attribute"; many: boolean; types: readonly string[] });
+  | (ItemBase & { kind: "field"; many: boolean; types: readonly string[] });
 
 interface ParsedSchema {
   items: SchemaFormItem[];
@@ -144,14 +144,14 @@ export const parseObjectSchema: (schema: JsonObject) => ParsedSchema = (schema: 
   }
 
   const required = new Set(parsed.data.required);
-  const refs = attributeRefOptionsOfJsonSchema(schema);
+  const refs = fieldRefOptionsOfJsonSchema(schema);
   const items: SchemaFormItem[] = [];
   const unsupported: string[] = [];
 
   for (const [key, property] of Object.entries(parsed.data.properties)) {
     const base = baseOf(key, property, required.has(key));
     const ref = refs.get(key);
-    const item = ref ? { ...base, kind: "attribute" as const, ...ref } : toItem(base, property);
+    const item = ref ? { ...base, kind: "field" as const, ...ref } : toItem(base, property);
 
     if (item && !PATH_SYNTAX.test(key)) {
       items.push(item);
@@ -183,7 +183,7 @@ const formValueOf: (item: SchemaFormItem, value: JsonValue | undefined) => FormV
   value: JsonValue | undefined,
 ) => {
   switch (item.kind) {
-    case "attribute": {
+    case "field": {
       return item.many
         ? (idsSchema.safeParse(value).data ?? [])
         : (z.string().safeParse(value).data ?? null);

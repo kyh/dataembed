@@ -3,7 +3,7 @@ import { objectRefInput, writeRefusalOf } from "@repo/contract/object/object-sch
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { call } from "@orpc/server";
 
-import { describeAttribute } from "../../workspace/describe";
+import { describeField } from "../../workspace/describe";
 import { appRouter } from "../../root-router";
 import { objectSlugs } from "../object-index";
 import type { Presenters, PresentView } from "./presenter";
@@ -11,18 +11,16 @@ import { NO_INPUT, presenter, toJson } from "./presenter";
 import { presentView } from "./views";
 
 const presentObject = async (
-  { attributes, object, views }: ObjectWithSchema,
+  { fields, object, views }: ObjectWithSchema,
   presentFor: PresentView,
 ) => {
   const { workspaceId } = presentFor;
   const slugsById = await objectSlugs(workspaceId);
-  const attributeSlugs = new Map(attributes.map((attribute) => [attribute.id, attribute.slug]));
-  const label = attributes.find((attribute) => attribute.id === object.labelAttributeId);
+  const fieldSlugs = new Map(fields.map((field) => [field.id, field.slug]));
+  const label = fields.find((field) => field.id === object.labelFieldId);
 
   return {
-    attributes: attributes.map((attribute) =>
-      toJson(describeAttribute(attribute, slugsById, "full")),
-    ),
+    fields: fields.map((field) => toJson(describeField(field, slugsById, "full"))),
     object: {
       approxRecords: object.approxRows,
       canCreate: object.writeAccess.insert.allowed,
@@ -31,7 +29,7 @@ const presentObject = async (
       description: object.description,
       hidden: object.hidden,
       icon: object.icon,
-      labelAttribute: label?.slug ?? null,
+      labelField: label?.slug ?? null,
       missing: object.missing,
       name: object.labelPlural,
       keyColumns: object.keyColumns,
@@ -40,9 +38,7 @@ const presentObject = async (
       table: `${object.sourceSchema}.${object.sourceTable}`,
       writeRefusal: writeRefusalOf(object.writeAccess),
     },
-    views: views.map((view) =>
-      presentView(view, { links: presentFor, object, slugs: attributeSlugs }),
-    ),
+    views: views.map((view) => presentView(view, { links: presentFor, object, slugs: fieldSlugs })),
   } satisfies JsonObject;
 };
 

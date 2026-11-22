@@ -129,11 +129,11 @@ const RecordPicker = ({
 };
 
 const referencedOf = ({
-  attribute,
+  field,
   context,
   value,
-}: Pick<FieldCellProps, "attribute" | "context" | "value">) => {
-  const targetId = attribute.config.reference?.targetObjectId ?? "";
+}: Pick<FieldCellProps, "field" | "context" | "value">) => {
+  const targetId = field.config.reference?.targetObjectId ?? "";
   const recordId = referenceIdOf(value);
 
   return {

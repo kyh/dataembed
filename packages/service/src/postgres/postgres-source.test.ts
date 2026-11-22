@@ -574,7 +574,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       assert.equal(tableNamed("slow").privileges.insert, false);
     });
 
-    test("maps columns to kinds, casts and attribute types", () => {
+    test("maps columns to kinds, casts and field types", () => {
       const columns = Object.fromEntries(
         tableNamed("deals").columns.map((column) => [column.name, column]),
       );
@@ -586,7 +586,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         return [
           column.sourceType,
           column.kind,
-          column.attributeType,
+          column.fieldType,
           column.isArray,
           column.isUpdatable,
         ];

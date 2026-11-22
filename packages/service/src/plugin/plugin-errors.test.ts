@@ -50,9 +50,9 @@ describe("plugin failure messages", () => {
   });
 
   test("API callers get the plugin's name with the fixed sentence, as an internal error", () => {
-    const client = toPluginClientError(failedQuery(), "AI attributes");
+    const client = toPluginClientError(failedQuery(), "AI fields");
     assert.equal(client.code, "INTERNAL_SERVER_ERROR");
-    assert.equal(client.message, `AI attributes: ${DATABASE_ERROR_MESSAGE}`);
+    assert.equal(client.message, `AI fields: ${DATABASE_ERROR_MESSAGE}`);
     assert.ok(!client.message.includes(getTableName(activity)));
   });
 
@@ -72,7 +72,7 @@ describe("plugin failure messages", () => {
   test("service errors and plugin-authored messages are kept", () => {
     const forbidden = new ORPCError("FORBIDDEN", { message: "Only workspace admins can do this." });
     assert.equal(pluginFailureMessage(forbidden), "Only workspace admins can do this.");
-    assert.equal(toPluginClientError(forbidden, "AI attributes"), forbidden);
+    assert.equal(toPluginClientError(forbidden, "AI fields"), forbidden);
     assert.equal(
       pluginFailureMessage(new Error("Every search provider failed.\n  at x.ts:1")),
       "Every search provider failed.",

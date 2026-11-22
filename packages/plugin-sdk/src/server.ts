@@ -1,6 +1,6 @@
 import type { z } from "zod";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { FilterGroup } from "@repo/contract/filter/filter-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { IconName } from "@repo/contract/icon";
@@ -25,7 +25,7 @@ interface RecordsApi {
 }
 
 interface ObjectSchema {
-  attributes: Attribute[];
+  fields: Field[];
   object: CrmObject;
 }
 
@@ -70,8 +70,8 @@ export type ResolvedTarget =
     })
   | (ObjectSchema & {
       /** Of `object`. */
-      attribute: Attribute;
-      kind: "attribute";
+      field: Field;
+      kind: "field";
     });
 
 type ResolvedTargetOf<K extends ActionTargetKind> = Extract<ResolvedTarget, { kind: K }>;
@@ -104,7 +104,7 @@ interface ActionDefinition<
   }) => Promise<ActionOutcome>;
   icon: IconName;
   input: TInput;
-  /** Checked before listing or `execute` (an `attribute` action's `update`: on its field too). */
+  /** Checked before listing or `execute` (an `field` action's `update`: on its field too). */
   requires?: readonly ObjectCapability[];
   target: K;
   title: string;

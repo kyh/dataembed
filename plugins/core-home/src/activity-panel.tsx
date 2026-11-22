@@ -51,11 +51,11 @@ interface EntryPhrase {
   verb: string;
 }
 
-type SettingsEntry = Extract<ActivityEntry, { kind: "attribute_updated" | "object_updated" }>;
+type SettingsEntry = Extract<ActivityEntry, { kind: "field_updated" | "object_updated" }>;
 
 const settingsPhrase = (entry: SettingsEntry) =>
   ({
-    subject: `the ${entry.name} ${entry.kind === "attribute_updated" ? "field" : "object"}`,
+    subject: `the ${entry.name} ${entry.kind === "field_updated" ? "field" : "object"}`,
     verb: entry.revertsActivityId === null ? "changed" : "undid a change to",
   }) satisfies EntryPhrase;
 
@@ -109,7 +109,7 @@ const describe = (entry: ActivityEntry) => {
       return { subject: `the ${entry.name} plugin`, verb: "deleted" } satisfies EntryPhrase;
     }
 
-    case "attribute_updated":
+    case "field_updated":
     case "object_updated": {
       return settingsPhrase(entry);
     }

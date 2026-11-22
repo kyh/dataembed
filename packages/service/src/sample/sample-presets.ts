@@ -1,19 +1,19 @@
-import type { AttributeConfig, AttributeType } from "@repo/contract/field/field-schema";
+import type { FieldConfig, FieldType } from "@repo/contract/field/field-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
 import type { SampleFieldDisplay } from "@repo/plugin-sdk/contributions/samples";
 import { and, eq } from "@repo/db";
-import { attribute, objects } from "@repo/db/drizzle-schema";
+import { fields as fieldTable, objects } from "@repo/db/drizzle-schema";
 import type { DbExecutor, DbTransaction } from "@repo/db/drizzle-client";
 
 import type { RegisteredSample } from "../plugin/registry";
 import { getPluginRegistry } from "../plugin/registry";
 import type { DataSourceRow } from "../data-source/data-source-dto";
-import { loadAttributeRowsByObject } from "../object/metadata";
+import { loadFieldRowsByObject } from "../object/metadata";
 import { insertViewFromInput } from "../view/views";
 
 interface FieldDisplay {
-  config: AttributeConfig;
-  type: AttributeType;
+  config: FieldConfig;
+  type: FieldType;
 }
 
 const displayOf = (display: SampleFieldDisplay) => {
@@ -46,7 +46,7 @@ export const applyFieldDisplays = async (
   const sourceObjects = await objectsOf(executor, source);
   const byTable = new Map(sourceObjects.map((object) => [object.sourceTable, object]));
 
-  const attributes = await loadAttributeRowsByObject(
+  const fieldsByObject = await loadFieldRowsByObject(
     executor,
     source.workspaceId,
     sourceObjects.map((object) => object.id),
@@ -55,10 +55,12 @@ export const applyFieldDisplays = async (
   for (const [key, display] of Object.entries(fields)) {
     const [table = "", column = ""] = key.split(".");
     const object = byTable.get(table);
-    const row = object && attributes.get(object.id)?.find((field) => field.columnName === column);
+
+    const row =
+      object && fieldsByObject.get(object.id)?.find((field) => field.sourceColumn === column);
 
     if (row) {
-      await executor.update(attribute).set(displayOf(display)).where(eq(attribute.id, row.id));
+      await executor.update(fieldTable).set(displayOf(display)).where(eq(fieldTable.id, row.id));
     }
   }
 };
@@ -88,7 +90,7 @@ export const applySamplePresets = async (
 
   await applyFieldDisplays(executor, source, binding.fields ?? {});
 
-  const presented = await loadAttributeRowsByObject(
+  const presented = await loadFieldRowsByObject(
     executor,
     source.workspaceId,
     sourceObjects.map((object) => object.id),
@@ -101,7 +103,7 @@ export const applySamplePresets = async (
       await insertViewFromInput(
         executor,
         {
-          attributes: presented.get(object.id) ?? [],
+          fields: presented.get(object.id) ?? [],
           createdByUserId: null,
           object,
           workspaceId: source.workspaceId,

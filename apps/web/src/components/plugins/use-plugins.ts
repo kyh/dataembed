@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { ActionPlace } from "@repo/contract/plugin/action-offer";
 import { actionOfferProblem } from "@repo/contract/plugin/action-offer";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
@@ -36,12 +36,11 @@ export const useObjectActions = (objectId: string) => {
   return useMemo(() => query.data?.actions ?? [], [query.data]);
 };
 
-export const attributeActionsFor = (
+export const fieldActionsFor = (
   actions: readonly PluginActionInfo[],
   object: ActionPlace["object"],
-  attribute: Attribute,
+  field: Field,
 ) =>
   actions.filter(
-    (action) =>
-      action.target === "attribute" && actionOfferProblem(action, { attribute, object }) === null,
+    (action) => action.target === "field" && actionOfferProblem(action, { field, object }) === null,
   );

@@ -1,13 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import {
-  attributeConfigSchema,
-  attributeDeleteProblem,
-  attributeSchema,
-  newOptionColor,
-} from "./field-schema";
-import { makeAttribute } from "./field.fixture";
+import { fieldConfigSchema, fieldDeleteProblem, fieldSchema, newOptionColor } from "./field-schema";
+import { makeField } from "./field.fixture";
 
 describe("newOptionColor", () => {
   test("new options take the most distinct colors first, then cycle", () => {
@@ -18,7 +13,7 @@ describe("newOptionColor", () => {
   });
 });
 
-describe("attributeSchema", () => {
+describe("fieldSchema", () => {
   test("returns an enum's options as a sync stored them, past what an input may give", () => {
     const options = Array.from({ length: 250 }, (_, index) => ({
       color: newOptionColor(index),
@@ -26,10 +21,10 @@ describe("attributeSchema", () => {
       value: "x".repeat(index === 1 ? 300 : 2),
     }));
 
-    assert.equal(attributeConfigSchema.safeParse({ options }).success, false);
+    assert.equal(fieldConfigSchema.safeParse({ options }).success, false);
 
-    const attribute = attributeSchema.parse(
-      makeAttribute({
+    const field = fieldSchema.parse(
+      makeField({
         config: { options },
         filterVariant: "select",
         slug: "country",
@@ -37,11 +32,11 @@ describe("attributeSchema", () => {
       }),
     );
 
-    assert.deepEqual(attribute.config.options, options);
+    assert.deepEqual(field.config.options, options);
   });
 });
 
-describe("attributeDeleteProblem", () => {
+describe("fieldDeleteProblem", () => {
   test("a field is deleted only once its column is gone, a key field never", () => {
     const cases = [
       { expected: /still in its table.*hidden/u, isPrimaryKey: false, missing: false },
@@ -51,7 +46,7 @@ describe("attributeDeleteProblem", () => {
     ] as const;
 
     for (const { expected, isPrimaryKey, missing } of cases) {
-      const problem = attributeDeleteProblem({ isPrimaryKey, label: "Nickname", missing });
+      const problem = fieldDeleteProblem({ isPrimaryKey, label: "Nickname", missing });
 
       if (expected === null) {
         assert.equal(problem, null);

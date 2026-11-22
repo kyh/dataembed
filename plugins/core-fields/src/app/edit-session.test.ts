@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { AttributeConfig } from "@repo/contract/field/field-schema";
+import type { FieldConfig } from "@repo/contract/field/field-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
-import { makeAttribute } from "@repo/plugin-sdk/testing";
+import { makeField } from "@repo/plugin-sdk/testing";
 
 import type { EditAction, EditField, EditSession, InputKind } from "./edit-session";
 import { step, VIEWING, viewOf } from "./edit-session";
@@ -31,9 +31,9 @@ const UNFINISHED_DATE = "Close date: finish the date or clear it";
 const field = (
   kind: InputKind,
   value: JsonValue,
-  { config = {}, viewer = true }: { config?: AttributeConfig; viewer?: boolean } = {},
+  { config = {}, viewer = true }: { config?: FieldConfig; viewer?: boolean } = {},
 ) => ({
-  attribute: makeAttribute({ config, label: LABELS[kind], slug: kind, type: kind }),
+  field: makeField({ config, label: LABELS[kind], slug: kind, type: kind }),
   kind,
   value,
   viewer,
@@ -328,16 +328,16 @@ describe("an edit session", () => {
     const amount = field("currency", 1200, { config: { currency: "EUR" } });
     assert.equal(
       viewOf(VIEWING, amount).text,
-      formatCurrency(amount.attribute, 1200, { viewer: true }),
+      formatCurrency(amount.field, 1200, { viewer: true }),
     );
     assert.equal(viewOf(focused(amount), amount).text, "1200");
     assert.equal(viewOf(VIEWING, field("currency", null)).text, "");
     const revenue = field("number", 4200.5);
     assert.equal(
       viewOf(VIEWING, revenue).text,
-      formatNumber(revenue.attribute, 4200.5, { viewer: true }),
+      formatNumber(revenue.field, 4200.5, { viewer: true }),
     );
     const rating = field("rating", 4);
-    assert.equal(viewOf(VIEWING, rating).text, formatNumber(rating.attribute, 4, { viewer: true }));
+    assert.equal(viewOf(VIEWING, rating).text, formatNumber(rating.field, 4, { viewer: true }));
   });
 });

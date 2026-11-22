@@ -4,7 +4,7 @@ import { createElement } from "react";
 import type { ComponentType } from "react";
 import type { CellContext } from "@tanstack/react-table";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonValue, RecordRow } from "@repo/contract/value/value-schema";
 import { CANCEL } from "@repo/datagrid/lib/data-grid-edit";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
@@ -18,11 +18,11 @@ import { useRecordsGrid } from "./records-context";
  * commit writes like any cell edit.
  */
 export const GridFieldCell = ({
-  attribute,
+  field,
   Cell,
   cell: context,
 }: {
-  attribute: Attribute;
+  field: Field;
   Cell: ComponentType<FieldCellProps>;
   cell: CellContext<DataGridFeatures, RecordRow>;
 }) => {
@@ -30,7 +30,7 @@ export const GridFieldCell = ({
   const { cell, row } = context;
 
   return createElement(Cell, {
-    attribute,
+    field,
     context: fieldContext,
     editing:
       cell.getCanEdit() && cell.getEditSession()

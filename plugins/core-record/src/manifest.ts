@@ -1,10 +1,10 @@
-import { attributeRef } from "@repo/contract/field/field-ref";
+import { fieldRef } from "@repo/contract/field/field-ref";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
 const fieldsOptions = z.object({
-  attributes: z
-    .array(attributeRef())
+  fields: z
+    .array(fieldRef())
     .max(200)
     .default([])
     .meta({ title: "Fields to show, in order (none: every visible field)" }),

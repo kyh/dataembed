@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { attributeConfigPatchSchema, attributeSchema } from "../field/field-schema";
-import { attributeRefSchema } from "../field/field-ref";
+import { fieldConfigPatchSchema, fieldSchema } from "../field/field-schema";
+import { fieldRefSchema } from "../field/field-ref";
 import { objectRefSchema } from "./object-ref";
 import { objectIconSchema } from "../icon";
 import { viewSchema } from "../view/view-schema";
@@ -65,7 +65,7 @@ export const crmObjectSchema = z.object({
    * writes. Set once, by a person or by a sync finding the table's own key, and never changed.
    */
   keyColumns: keyColumnsSchema.nullable(),
-  labelAttributeId: z.string().nullable(),
+  labelFieldId: z.string().nullable(),
   labelPlural: z.string(),
   labelSingular: z.string(),
   missing: z.boolean(),
@@ -154,7 +154,7 @@ export const sourceTablesSchema = z.object({
 export type SourceTables = z.infer<typeof sourceTablesSchema>;
 
 export const objectWithSchemaSchema = z.object({
-  attributes: z.array(attributeSchema),
+  fields: z.array(fieldSchema),
   object: crmObjectSchema,
   views: z.array(viewSchema),
 });
@@ -183,7 +183,7 @@ export const updateObjectInput = z.object({
       "Hides the table from the sidebar, home page and command menu (it stays readable and writable)",
     ),
   icon: objectIconSchema.optional(),
-  labelAttribute: attributeRefSchema
+  labelField: fieldRefSchema
     .nullable()
     .optional()
     .describe("The field whose value names a record; null for none"),
@@ -202,15 +202,15 @@ export const setObjectKeyInput = z.object({
 
 export type SetObjectKeyInput = z.infer<typeof setObjectKeyInput>;
 
-export const attributeRefInput = z.object({
-  attribute: attributeRefSchema,
+export const fieldRefInput = z.object({
+  field: fieldRefSchema,
   object: objectRefSchema,
 });
 
-export type AttributeRefInput = z.infer<typeof attributeRefInput>;
+export type FieldRefInput = z.infer<typeof fieldRefInput>;
 
-export const updateAttributeInput = attributeRefInput.extend({
-  config: attributeConfigPatchSchema
+export const updateFieldInput = fieldRefInput.extend({
+  config: fieldConfigPatchSchema
     .optional()
     .describe("Only the parts to change; they are merged into the stored config"),
   description: z.string().max(500).nullable().optional(),
@@ -218,18 +218,18 @@ export const updateAttributeInput = attributeRefInput.extend({
   label: z.string().trim().min(1).max(MAX_LABEL_LENGTH).optional(),
 });
 
-export type UpdateAttributeInput = z.infer<typeof updateAttributeInput>;
+export type UpdateFieldInput = z.infer<typeof updateFieldInput>;
 
-export const reorderAttributesInput = z.object({
-  attributes: z
-    .array(attributeRefSchema)
+export const reorderFieldsInput = z.object({
+  fields: z
+    .array(fieldRefSchema)
     .min(1)
     .max(500)
     .describe("Every field of the object, in the new order"),
   object: objectRefSchema,
 });
 
-export type ReorderAttributesInput = z.infer<typeof reorderAttributesInput>;
+export type ReorderFieldsInput = z.infer<typeof reorderFieldsInput>;
 
 export const reorderObjectsInput = z.object({
   objects: z

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
-import { attributeRef } from "@repo/contract/field/field-ref";
+import { fieldRef } from "@repo/contract/field/field-ref";
 import type { SampleServerBinding } from "@repo/plugin-sdk/contributions/samples";
 import type { PluginLoadErrorCode } from "@repo/plugin-sdk/errors";
 import type { Contributes, PluginManifest } from "@repo/plugin-sdk/manifest";
@@ -47,7 +47,7 @@ const board = {
   description: "A board.",
   icon: "square-kanban",
   id: "board",
-  options: z.object({ groupBy: attributeRef({ types: ["select"] }) }),
+  options: z.object({ groupBy: fieldRef({ types: ["select"] }) }),
   title: "Board",
 } as const;
 
@@ -119,7 +119,7 @@ describe("plugin load errors", () => {
             panels: [
               {
                 ...panel,
-                options: z.object({ inner: z.object({ field: attributeRef() }).optional() }),
+                options: z.object({ inner: z.object({ field: fieldRef() }).optional() }),
               },
             ],
           }),
@@ -130,7 +130,7 @@ describe("plugin load errors", () => {
       registryWith([
         {
           manifest: testManifest("zz-defaulted", {
-            panels: [{ ...panel, options: z.object({ field: attributeRef().default("name") }) }],
+            panels: [{ ...panel, options: z.object({ field: fieldRef().default("name") }) }],
           }),
         },
       ]),
@@ -140,7 +140,7 @@ describe("plugin load errors", () => {
   test("a view type's options may require a field (no {} rule)", () => {
     const registry = registryWith([{ manifest: testManifest("zz-board", { viewTypes: [board] }) }]);
     assert.deepEqual(
-      registry.viewTypes.get("zz-board/board")?.attributeRefs,
+      registry.viewTypes.get("zz-board/board")?.fieldRefs,
       new Map([["groupBy", { many: false, types: ["select"] }]]),
     );
   });
@@ -213,7 +213,7 @@ describe("plugin load errors", () => {
       registryWith([
         {
           manifest: testManifest("zz-when", {
-            panels: [{ ...tab, when: { attributeTypes: ["zz-missing/type"] } }],
+            panels: [{ ...tab, when: { fieldTypes: ["zz-missing/type"] } }],
           }),
         },
       ]),
@@ -225,7 +225,7 @@ describe("plugin load errors", () => {
             panels: [
               {
                 ...tab,
-                options: z.object({ field: attributeRef({ types: ["gauge"] }).optional() }),
+                options: z.object({ field: fieldRef({ types: ["gauge"] }).optional() }),
               },
             ],
           }),
@@ -236,7 +236,7 @@ describe("plugin load errors", () => {
       registryWith([
         {
           manifest: testManifest("zz-select", {
-            panels: [{ ...tab, when: { attributeTypes: ["select"] } }],
+            panels: [{ ...tab, when: { fieldTypes: ["select"] } }],
           }),
         },
       ]),

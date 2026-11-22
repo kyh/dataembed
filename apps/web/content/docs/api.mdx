@@ -47,14 +47,14 @@ curl -X POST https://<your-dataembed>/api/v1/records/list \
     "object": "companies",
     "limit": 50,
     "filter": { "join": "and", "conditions": [
-      { "attributeId": "domain", "operator": "isEmpty" }
+      { "field": "domain", "operator": "isEmpty" }
     ] }
   }'
 # → { "rows": [{ "id": "…", "values": { "<field id>": … } }],
 #     "referenceLabels": {…}, "nextCursor": "…", "total": { "count": 12, "kind": "exact" } }
 ```
 
-Every operator but `isEmpty` and `isNotEmpty` takes a `value`: a condition without one is `BAD_REQUEST`, never read as matching every record. `total`, on the first page only, is `exact`, an `estimate` from table statistics, or `at_least` when counting stopped. `sorts` takes up to five `{ "attributeId", "direction" }`; `viewId` starts from a view's filter and sorts; `group` narrows to one column of a board; `timeZone` (IANA, default UTC) is what relative dates mean.
+Every operator but `isEmpty` and `isNotEmpty` takes a `value`: a condition without one is `BAD_REQUEST`, never read as matching every record. `total`, on the first page only, is `exact`, an `estimate` from table statistics, or `at_least` when counting stopped. `sorts` takes up to five `{ "field", "direction" }`; `viewId` starts from a view's filter and sorts; `group` narrows to one column of a board; `timeZone` (IANA, default UTC) is what relative dates mean.
 
 Create up to 100 records in one call, all or none:
 
@@ -67,7 +67,7 @@ curl -X POST https://<your-dataembed>/api/v1/records/create \
 
 `records.update` and `records.delete` take up to 500 records; `records.import` up to 500 rows, with `dryRun`. Counts and sums: `records.aggregate`; SQL: `sql.query` ([Query](./query.mdx)).
 
-**Plugin actions:** `plugins.listActions` lists those the caller can run on an object (or the workspace), with their inputs: none without the write scope, and one that changes records isn't listed where that write is refused. `plugins.runAction` takes the `target` its kind does (`object`, plus `recordIds` or `attributeId`; nothing for the workspace) and refuses any other field: a target or input it can't work with is `BAD_REQUEST`, saying what to fix. It answers within 40 seconds with `{ "kind": "result" }`, or with `{ "kind": "job" }` for longer work: follow it with `jobs.get` (`waitSeconds` waits for it to end), stop it with `jobs.cancel`.
+**Plugin actions:** `plugins.listActions` lists those the caller can run on an object (or the workspace), with their inputs: none without the write scope, and one that changes records isn't listed where that write is refused. `plugins.runAction` takes the `target` its kind does (`object`, plus `recordIds` or `field`; nothing for the workspace) and refuses any other field: a target or input it can't work with is `BAD_REQUEST`, saying what to fix. It answers within 40 seconds with `{ "kind": "result" }`, or with `{ "kind": "job" }` for longer work: follow it with `jobs.get` (`waitSeconds` waits for it to end), stop it with `jobs.cancel`.
 
 ## Values
 
@@ -111,7 +111,7 @@ Errors are JSON, the HTTP status matching `code`:
 | `PENDING_APPROVAL`    | Held for an owner or admin (above)                                                                                             |
 | `SQL_ERROR`           | `sql.query`: Postgres's message, its code and where                                                                            |
 
-A refusal a client acts on carries `data.reason`: `name-taken` (read the names again), `list-changed` (a reorder didn't name the list as it is), `not-a-member` (the caller left or was removed), `table-changed` (read the objects again; `attributeId` names the field), `schema-ran` (the change stands and a sync has started: don't make it again) or `may-have-saved` (`BAD_GATEWAY`: the connection broke while committing, so read what it wrote before writing again). A record write refused over one field carries `data.attributeId`.
+A refusal a client acts on carries `data.reason`: `name-taken` (read the names again), `list-changed` (a reorder didn't name the list as it is), `not-a-member` (the caller left or was removed), `table-changed` (read the objects again; `fieldId` names the field), `schema-ran` (the change stands and a sync has started: don't make it again) or `may-have-saved` (`BAD_GATEWAY`: the connection broke while committing, so read what it wrote before writing again). A record write refused over one field carries `data.fieldId`.
 
 Deleting a workspace answers `SERVICE_UNAVAILABLE` while any of its copilot threads or jobs can't be stopped yet, including one started during the delete: "N of the workspace's copilot threads and jobs couldn't be stopped yet, so the workspace wasn't deleted. Try again in a few minutes."
 

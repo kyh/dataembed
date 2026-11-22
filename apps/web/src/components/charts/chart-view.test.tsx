@@ -12,31 +12,31 @@ import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import type { AggregateResult } from "@repo/contract/record/aggregate-schema";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 import { ChartView } from "./chart-view";
 
 const WORKSPACE = "acme";
-const NAME = makeAttribute({ label: "Name", slug: "name" });
+const NAME = makeField({ label: "Name", slug: "name" });
 
-const CLOSED = makeAttribute({
+const CLOSED = makeField({
   filterVariant: "date",
   label: "Closed",
   slug: "closed",
   type: "date",
 });
 
-const AMOUNT = makeAttribute({
+const AMOUNT = makeField({
   filterVariant: "number",
   label: "Amount",
   slug: "amount",
   type: "currency",
 });
 
-const NOTES = makeAttribute({ filterVariant: "none", label: "Notes", slug: "notes", type: "json" });
-const ATTRIBUTES = [NAME, CLOSED, AMOUNT, NOTES];
+const NOTES = makeField({ filterVariant: "none", label: "Notes", slug: "notes", type: "json" });
+const FIELDS = [NAME, CLOSED, AMOUNT, NOTES];
 const OBJECT = makeObject();
 
 const OPTIONS: ChartOptions = {
@@ -73,8 +73,8 @@ const clientWith = (result: Answer) => {
 
   const input = aggregateRecordsInput.parse({
     filter: QUERY.filter,
-    groupBy: [{ attributeId: CLOSED.id, bucket: "quarter" }],
-    measures: [{ attributeId: AMOUNT.id, fn: "sum" }],
+    groupBy: [{ field: CLOSED.id, bucket: "quarter" }],
+    measures: [{ field: AMOUNT.id, fn: "sum" }],
     object: OBJECT.slug,
     search: QUERY.search,
     timeZone: QUERY.timeZone,
@@ -93,7 +93,7 @@ const clientWith = (result: Answer) => {
 
   client.setQueryData(
     orpc.objects.get.queryKey({ input: { object: OBJECT.slug, workspace: WORKSPACE } }),
-    { attributes: ATTRIBUTES, object: OBJECT, views: [] },
+    { fields: FIELDS, object: OBJECT, views: [] },
   );
 
   return client;
@@ -108,7 +108,7 @@ const render = (options: ChartOptions | null, result: Answer = RESULT) => {
         <WorkspaceSlug value={WORKSPACE}>
           <PluginHostContext value={fakeHost({ slug: WORKSPACE })}>
             <ChartView
-              attributes={ATTRIBUTES}
+              fields={FIELDS}
               config={emptyViewConfig()}
               Header={Header}
               object={OBJECT}

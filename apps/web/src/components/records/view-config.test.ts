@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { filterGroupSchema } from "@repo/contract/filter/filter-schema";
 import type { ViewConfig } from "@repo/contract/view/view-schema";
-import { makeAttribute } from "@repo/plugin-sdk/testing";
+import { makeField } from "@repo/plugin-sdk/testing";
 
 import type { ViewTypeOf } from "./view-config";
 import { changesOptions, newViewConfigOf, sanitizeDraft, sharedConfigChanges } from "./view-config";
@@ -13,21 +13,21 @@ const OTHER = "00000000-0000-4000-8000-000000000002";
 
 const config: ViewConfig = {
   columns: [
-    { attributeId: KEEP, hidden: false },
-    { attributeId: OTHER, hidden: false, width: 200 },
+    { field: KEEP, hidden: false },
+    { field: OTHER, hidden: false, width: 200 },
   ],
   filter: {
     conditions: [
-      { attributeId: OTHER, operator: "iLike", value: "x" },
-      { attributeId: KEEP, operator: "isNotEmpty", value: "" },
+      { field: OTHER, operator: "iLike", value: "x" },
+      { field: KEEP, operator: "isNotEmpty", value: "" },
     ],
     join: "and",
   },
   options: {},
   rowHeight: "short",
   sorts: [
-    { attributeId: OTHER, direction: "desc" },
-    { attributeId: KEEP, direction: "asc" },
+    { field: OTHER, direction: "desc" },
+    { field: KEEP, direction: "asc" },
   ],
 };
 
@@ -37,9 +37,9 @@ describe("newViewConfigOf", () => {
       ...config,
       filter: {
         conditions: [
-          { attributeId: KEEP, operator: "inArray", value: [] },
+          { field: KEEP, operator: "inArray", value: [] },
           ...config.filter.conditions,
-          { attributeId: OTHER, operator: "iLike", value: "" },
+          { field: OTHER, operator: "iLike", value: "" },
         ],
         join: "or",
       },
@@ -58,10 +58,7 @@ describe("sharedConfigChanges", () => {
     const draft: ViewConfig = {
       ...config,
       filter: {
-        conditions: [
-          ...config.filter.conditions,
-          { attributeId: KEEP, operator: "iLike", value: "" },
-        ],
+        conditions: [...config.filter.conditions, { field: KEEP, operator: "iLike", value: "" }],
         join: config.filter.join,
       },
     };
@@ -121,16 +118,16 @@ const noViewTypes: ViewTypeOf = () => {};
 
 describe("sanitizeDraft", () => {
   test("drops what names a field deleted elsewhere, so the grid's query stays valid", () => {
-    const left = [makeAttribute({ id: KEEP, slug: "keep" })];
+    const left = [makeField({ id: KEEP, slug: "keep" })];
     assert.deepEqual(sanitizeDraft(config, left, noViewTypes), {
-      columns: [{ attributeId: KEEP, hidden: false }],
+      columns: [{ field: KEEP, hidden: false }],
       filter: {
-        conditions: [{ attributeId: KEEP, operator: "isNotEmpty", value: "" }],
+        conditions: [{ field: KEEP, operator: "isNotEmpty", value: "" }],
         join: "and",
       },
       options: {},
       rowHeight: "short",
-      sorts: [{ attributeId: KEEP, direction: "asc" }],
+      sorts: [{ field: KEEP, direction: "asc" }],
     });
   });
 
@@ -139,26 +136,26 @@ describe("sanitizeDraft", () => {
       ...config,
       filter: {
         conditions: [
-          { attributeId: KEEP, operator: "inArray", value: ["won", "lost"] },
-          { attributeId: OTHER, operator: "iLike", value: "acme" },
+          { field: KEEP, operator: "inArray", value: ["won", "lost"] },
+          { field: OTHER, operator: "iLike", value: "acme" },
         ],
         join: "and",
       },
     };
 
-    const attributes = [
-      makeAttribute({
+    const fields = [
+      makeField({
         config: { options: [{ color: "green", label: "Won", value: "won" }] },
         filterVariant: "select",
         id: KEEP,
         slug: "keep",
         type: "select",
       }),
-      makeAttribute({ filterVariant: "number", id: OTHER, slug: "other", type: "number" }),
+      makeField({ filterVariant: "number", id: OTHER, slug: "other", type: "number" }),
     ];
 
-    assert.deepEqual(sanitizeDraft(draft, attributes, noViewTypes).filter.conditions, [
-      { attributeId: KEEP, operator: "inArray", value: ["won"] },
+    assert.deepEqual(sanitizeDraft(draft, fields, noViewTypes).filter.conditions, [
+      { field: KEEP, operator: "inArray", value: ["won"] },
     ]);
   });
 });

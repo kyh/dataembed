@@ -7,16 +7,16 @@ import { listActivity } from "../activity/activity";
 import { createRecords } from "../record/records";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 
-export const attributeOf = (object: ObjectWithSchema, columnName: string) => {
-  const found = object.attributes.find((candidate) => candidate.columnName === columnName);
-  assert.ok(found, `attribute for ${columnName}`);
+export const fieldOf = (object: ObjectWithSchema, columnName: string) => {
+  const found = object.fields.find((candidate) => candidate.sourceColumn === columnName);
+  assert.ok(found, `field for ${columnName}`);
 
   return found;
 };
 
-export const attributeId = (object: ObjectWithSchema, slug: string) => {
-  const found = object.attributes.find((candidate) => candidate.slug === slug);
-  assert.ok(found, `attribute ${slug}`);
+export const fieldId = (object: ObjectWithSchema, slug: string) => {
+  const found = object.fields.find((candidate) => candidate.slug === slug);
+  assert.ok(found, `field ${slug}`);
 
   return found.id;
 };
@@ -40,7 +40,7 @@ export const createRecord = async (
 
 interface LoggedChange {
   after: JsonValue;
-  attributeId: string;
+  fieldId: string;
   before?: JsonValue;
 }
 

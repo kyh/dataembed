@@ -88,12 +88,9 @@ describe("a workspace plugin's manifest", () => {
   });
 
   test("refuses a when naming no field type, yet still reads one stored so", () => {
-    const panel = { ...SPEC_PANEL, when: { attributeTypes: ["select", "kanban/board"] } };
+    const panel = { ...SPEC_PANEL, when: { fieldTypes: ["select", "kanban/board"] } };
     assert.equal(issuesOf(manifestOf([panel])).length, 1);
-    assert.deepEqual(
-      issuesOf(manifestOf([{ ...panel, when: { attributeTypes: ["select"] } }])),
-      [],
-    );
+    assert.deepEqual(issuesOf(manifestOf([{ ...panel, when: { fieldTypes: ["select"] } }])), []);
     assert.deepEqual(storedPanelSchema.parse(panel).when, panel.when);
   });
 

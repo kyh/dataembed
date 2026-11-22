@@ -23,7 +23,7 @@ const shortenedPartSchema = z.enum(["aiPrompt", "description", "options"]);
 
 export type ShortenedPart = z.infer<typeof shortenedPartSchema>;
 
-const describedAttributeSchema = z.object({
+const describedFieldSchema = z.object({
   aiPrompt: z.string().optional(),
   column: z.string(),
   createOnly: z.literal(true).optional(),
@@ -44,7 +44,7 @@ const describedAttributeSchema = z.object({
   type: z.string(),
 });
 
-export type DescribedAttribute = z.infer<typeof describedAttributeSchema>;
+export type DescribedField = z.infer<typeof describedFieldSchema>;
 
 const describedViewSchema = z.object({
   id: z.string(),
@@ -57,7 +57,7 @@ export type DescribedView = z.infer<typeof describedViewSchema>;
 
 const describedObjectSchema = z.object({
   approxRecords: z.number().optional(),
-  attributes: z.array(describedAttributeSchema),
+  fields: z.array(describedFieldSchema),
   canCreate: z.boolean(),
   canDelete: z.boolean(),
   canUpdate: z.boolean(),
@@ -65,9 +65,9 @@ const describedObjectSchema = z.object({
   description: z.string().optional(),
   hidden: z.literal(true).optional(),
   keyless: z.literal(true).optional(),
-  labelAttribute: z.string().nullable(),
+  labelField: z.string().nullable(),
   missing: z.literal(true).optional(),
-  moreAttributes: z.string().optional(),
+  moreFields: z.string().optional(),
   name: z.string(),
   singular: z.string(),
   slug: z.string(),

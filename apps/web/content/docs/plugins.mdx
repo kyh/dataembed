@@ -1,7 +1,7 @@
 ---
 title: Plugins
 description: The plugins Dataembed ships, and building your own by asking — panels as a UI spec or a sandboxed frame.
-modified: 2026-11-17
+modified: 2026-11-21
 ---
 
 The [field types](./objects-and-fields.mdx#field-types) are built in; every other feature ships as a plugin: view types, the sections of each page, actions, agent instructions, the data-source connection form. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state: **Ready**, **Off**, or **Needs configuration** with what's missing.
@@ -88,7 +88,7 @@ Everything runs as the viewer: a panel never shows what its viewer can't read.
                 "filter": {
                   "conditions": [
                     {
-                      "attributeId": "company",
+                      "field": "company",
                       "operator": "eq",
                       "value": { "$context": "recordId" }
                     }
@@ -104,13 +104,13 @@ Everything runs as the viewer: a panel never shows what its viewer can't read.
                 "filter": {
                   "conditions": [
                     {
-                      "attributeId": "company",
+                      "field": "company",
                       "operator": "eq",
                       "value": { "$context": "recordId" }
                     }
                   ]
                 },
-                "measures": [{ "fn": "sum", "attributeId": "amount" }]
+                "measures": [{ "fn": "sum", "field": "amount" }]
               }
             }
           },

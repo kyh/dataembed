@@ -30,8 +30,8 @@ export const csvImport: Check = {
     const person = run.member;
     const { slug } = await ownWorkspace(run, "Import", person);
     const client = api(person);
-    const { attributes } = await client.objects.get({ object: "companies", workspace: slug });
-    const domain = attributes.find((attribute) => attribute.slug === "domain");
+    const { fields } = await client.objects.get({ object: "companies", workspace: slug });
+    const domain = fields.find((field) => field.slug === "domain");
     assert.ok(domain, "companies have a domain");
 
     const companiesNamed = async (search: string) => {

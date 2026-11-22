@@ -5,7 +5,7 @@ import type { KeyboardEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Input } from "@repo/ui/components/input";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import { isRequiredOnCreate } from "@repo/contract/field/field-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 
@@ -17,15 +17,13 @@ import { columnWith } from "./use-move-card";
 
 /** The fields a new record can't be added without, beyond the two a card gives: its group and title. */
 export const fieldsCardCantGive = (
-  attributes: readonly Attribute[],
+  fields: readonly Field[],
   groupById: string,
   labelId: string | null,
 ) =>
-  attributes.filter(
-    (attribute) =>
-      attribute.id !== groupById &&
-      attribute.id !== labelId &&
-      isRequiredOnCreate(attribute, attribute.writable),
+  fields.filter(
+    (field) =>
+      field.id !== groupById && field.id !== labelId && isRequiredOnCreate(field, field.writable),
   );
 
 export const useAddCard = ({ columns, groupBy, object }: BoardWriteTargets) => {

@@ -41,7 +41,7 @@ const contributionsOf = (plugin: LoadedPlugin, registry: PluginRegistry) => {
     ...own(registry.panels.values()).map(
       ({ declaration, id, optionsSchema }) =>
         ({
-          attributeTypes: [...(declaration.when?.attributeTypes ?? [])],
+          fieldTypes: [...(declaration.when?.fieldTypes ?? [])],
           default: declaration.default ?? null,
           description: declaration.description ?? null,
           icon: declaration.icon,
@@ -66,7 +66,7 @@ const contributionsOf = (plugin: LoadedPlugin, registry: PluginRegistry) => {
     ...own(registry.viewTypes.values()).map(
       ({ declaration, id, optionsSchema }) =>
         ({
-          attributeTypes: [...(declaration.when?.attributeTypes ?? [])],
+          fieldTypes: [...(declaration.when?.fieldTypes ?? [])],
           description: declaration.description,
           icon: declaration.icon,
           id,

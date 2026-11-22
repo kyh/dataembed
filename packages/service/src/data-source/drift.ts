@@ -6,7 +6,7 @@ import { dataSources } from "@repo/db/drizzle-schema";
 
 import { DataSourceError } from "../postgres/errors";
 import { tableGoneMessage, tableName } from "../object/capabilities";
-import type { AttributeRow } from "../field/field-dto";
+import type { FieldRow } from "../field/field-dto";
 import type { ObjectRow } from "../object/object-dto";
 import { tableChanged } from "../errors";
 import { syncSoon } from "./table-sync";
@@ -23,9 +23,9 @@ export const assertTablePresent = (scope: DriftScope) => {
 };
 
 /** The column a statement names: a missing one is refused, before its type is, and never sent. */
-export const liveColumnOf = (scope: DriftScope, row: AttributeRow) => {
+export const liveColumnOf = (scope: DriftScope, row: FieldRow) => {
   if (hasLiveColumn(row)) {
-    return row.columnName;
+    return row.sourceColumn;
   }
 
   throw tableChanged(

@@ -70,10 +70,10 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     fixture = await createConnectedFixture(FIXTURE);
     const people = await getObject(fixture.owner.workspace, "people");
     objectId = people.object.id;
-    nameId = people.attributes.find((row) => row.columnName === "name")?.id ?? "";
-    emailId = people.attributes.find((row) => row.columnName === "email")?.id ?? "";
-    noteId = people.attributes.find((row) => row.columnName === "note")?.id ?? "";
-    extraId = people.attributes.find((row) => row.columnName === "extra")?.id ?? "";
+    nameId = people.fields.find((row) => row.sourceColumn === "name")?.id ?? "";
+    emailId = people.fields.find((row) => row.sourceColumn === "email")?.id ?? "";
+    noteId = people.fields.find((row) => row.sourceColumn === "note")?.id ?? "";
+    extraId = people.fields.find((row) => row.sourceColumn === "extra")?.id ?? "";
   });
 
   after(async () => {
@@ -121,7 +121,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
         object: "people",
         values: { [emailId]: "nameless@x.io" },
       }),
-      { code: "BAD_REQUEST", data: { attributeId: nameId }, message: /^Name: /u },
+      { code: "BAD_REQUEST", data: { fieldId: nameId }, message: /^Name: /u },
     );
     assert.equal(await rowCount(), 2);
   });
@@ -188,7 +188,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
       changes: [
         {
           after: "Noted",
-          attributeId: noteId,
+          fieldId: noteId,
           before: null,
           provenance: {
             evidence: "quoted \uFFFD and text",
@@ -273,7 +273,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     assert.equal(others.length, 0, "one entry for the one record");
     assert.equal(entry?.recordId, "1");
     assert.deepEqual(entry?.payload, {
-      changes: [{ after: "Ann B", attributeId: nameId, before: "Ann" }],
+      changes: [{ after: "Ann B", fieldId: nameId, before: "Ann" }],
     });
     assert.deepEqual(
       await canonicalRecordIds(fixture.owner.workspace, "people", ["1", "01", "001", "2"]),

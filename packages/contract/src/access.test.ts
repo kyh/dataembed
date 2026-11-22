@@ -56,7 +56,7 @@ const WRITE_ACCESS_CHANGES = [
 const SCHEMA_WRITES = [
   "objects.update",
   "objects.setKey",
-  "attributes.update",
+  "fields.update",
   "schema.change",
   "dataSources.sync",
 ];

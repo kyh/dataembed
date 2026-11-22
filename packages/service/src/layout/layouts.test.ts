@@ -3,7 +3,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { attributeRef } from "@repo/contract/field/field-ref";
+import { fieldRef } from "@repo/contract/field/field-ref";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type {
   Layout,
@@ -34,7 +34,7 @@ import {
 } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { deleteAttribute } from "../field/fields";
+import { deleteField } from "../field/fields";
 import { getLayout, saveLayoutForEveryone, updateLayout } from "./layouts";
 import { getObject } from "../object/objects";
 import { leaveWorkspace, removeMember } from "../workspace/team";
@@ -47,7 +47,7 @@ const pages = definePluginManifest({
         default: { order: 10 },
         icon: "list",
         id: "fields",
-        options: z.object({ attributes: z.array(attributeRef()).default([]) }),
+        options: z.object({ fields: z.array(fieldRef()).default([]) }),
         slot: "record.aside",
         title: "Fields",
       },
@@ -92,7 +92,7 @@ const extras = definePluginManifest({
         id: "revenue",
         slot: "record.tabs",
         title: "Revenue",
-        when: { attributeTypes: ["currency"] },
+        when: { fieldTypes: ["currency"] },
       },
     ],
   },
@@ -280,15 +280,15 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       ...record("deals"),
       ops: [
         { id: RELATED, op: "show" },
-        { id: FIELDS, op: "configure", options: { attributes: ["stage", "name"] } },
+        { id: FIELDS, op: "configure", options: { fields: ["stage", "name"] } },
       ],
     });
 
-    const fields = sectionOf(mine.layout, FIELDS);
-    const { attributes } = await getObject(fixture.workspace, "deals");
-    const idOf = (slug: string) => attributes.find((attribute) => attribute.slug === slug)?.id;
-    assert.deepEqual(fields.options, { attributes: [idOf("stage"), idOf("name")] });
-    assert.equal(fields.optionsFrom, "me");
+    const section = sectionOf(mine.layout, FIELDS);
+    const { fields } = await getObject(fixture.workspace, "deals");
+    const idOf = (slug: string) => fields.find((field) => field.slug === slug)?.id;
+    assert.deepEqual(section.options, { fields: [idOf("stage"), idOf("name")] });
+    assert.equal(section.optionsFrom, "me");
     assert.equal(sectionOf(mine.layout, RELATED).shown, true);
     assert.equal(sectionOf(mine.layout, RELATED).setBy, "me");
     assert.equal(mine.layout.layers.me.customized, true);
@@ -399,23 +399,23 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     assert.equal(sectionOf(on, SUMMARY).shown, true);
   });
 
-  test("a configured attribute that is deleted drops out on read", async () => {
+  test("a configured field that is deleted drops out on read", async () => {
     await saveForEveryone(fixture.workspace, {
       ...record("companies"),
-      ops: [{ id: FIELDS, op: "configure", options: { attributes: ["industry", "name"] } }],
+      ops: [{ id: FIELDS, op: "configure", options: { fields: ["industry", "name"] } }],
     });
-    const { attributes } = await getObject(fixture.workspace, "companies");
-    const name = attributes.find((attribute) => attribute.slug === "name");
+    const { fields } = await getObject(fixture.workspace, "companies");
+    const name = fields.find((field) => field.slug === "name");
     await alterSalesSample(fixture.workspaceId, "ALTER TABLE companies DROP COLUMN industry");
-    await deleteAttribute(fixture.workspace, { attribute: "industry", object: "companies" });
+    await deleteField(fixture.workspace, { field: "industry", object: "companies" });
     const afterDelete = await read(fixture.workspace);
-    assert.deepEqual(sectionOf(afterDelete, FIELDS).options, { attributes: [name?.id] });
+    assert.deepEqual(sectionOf(afterDelete, FIELDS).options, { fields: [name?.id] });
     await assert.rejects(
       saveForEveryone(fixture.workspace, {
         ...record("companies"),
-        ops: [{ id: FIELDS, op: "configure", options: { attributes: ["nope"] } }],
+        ops: [{ id: FIELDS, op: "configure", options: { fields: ["nope"] } }],
       }),
-      hasCode("BAD_REQUEST", /^ops\[0\] \(configure\): attributes: Companies has no field "nope"/u),
+      hasCode("BAD_REQUEST", /^ops\[0\] \(configure\): fields: Companies has no field "nope"/u),
     );
   });
 

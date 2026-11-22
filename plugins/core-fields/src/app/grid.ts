@@ -1,4 +1,4 @@
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import { DEFAULT_RATING_MAX } from "@repo/contract/field/select-options";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { isText } from "@repo/contract/value/value-schema";
@@ -9,20 +9,20 @@ import type { FieldGridBinding } from "@repo/plugin-sdk/contributions/field-type
 import { AMOUNT_EXPECTED, NUMBER_EXPECTED } from "../values";
 import { currencyFormatOf } from "./format";
 
-type Builtin = (attribute: Attribute) => CellOpts;
+type Builtin = (field: Field) => CellOpts;
 
 export const shortTextCell: Builtin = () => ({ variant: "short-text" });
 export const longTextCell: Builtin = () => ({ variant: "long-text" });
 export const numberCell: Builtin = () => ({ expected: NUMBER_EXPECTED, variant: "number" });
 
-export const currencyCell: Builtin = (attribute) => ({
+export const currencyCell: Builtin = (field) => ({
   expected: AMOUNT_EXPECTED,
-  formatOptions: currencyFormatOf(attribute),
+  formatOptions: currencyFormatOf(field),
   variant: "number",
 });
 
-export const ratingCell: Builtin = (attribute) => {
-  const max = attribute.config.max ?? DEFAULT_RATING_MAX;
+export const ratingCell: Builtin = (field) => {
+  const max = field.config.max ?? DEFAULT_RATING_MAX;
 
   return {
     expected: `enter a whole number from 1 to ${max}`,
@@ -37,13 +37,13 @@ export const checkboxCell: Builtin = () => ({ variant: "checkbox" });
 export const dateCell: Builtin = () => ({ variant: "date" });
 export const timestampCell: Builtin = () => ({ variant: "date", withTime: true });
 
-export const selectCell: Builtin = (attribute) => ({
-  options: attribute.config.options ?? [],
+export const selectCell: Builtin = (field) => ({
+  options: field.config.options ?? [],
   variant: "select",
 });
 
-export const multiSelectCell: Builtin = (attribute) => ({
-  options: attribute.config.options ?? [],
+export const multiSelectCell: Builtin = (field) => ({
+  options: field.config.options ?? [],
   variant: "multi-select",
 });
 

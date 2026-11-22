@@ -69,7 +69,7 @@ const testKit = definePluginServer(manifest, {
       icon: "table",
       input: z.object({}),
       requires: ["update"],
-      target: "attribute",
+      target: "field",
       title: "Column tool",
     },
     echo: {
@@ -196,7 +196,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   const update = (settings: Record<string, string | number | boolean | null>) =>
     updatePluginSettings(fixture.workspace, { pluginId: "test-kit", settings }, options);
 
-  const nameId = () => companies.attributes.find((attribute) => attribute.slug === "name")?.id;
+  const nameId = () => companies.fields.find((field) => field.slug === "name")?.id;
 
   const firstCompanyId = async () => {
     const { record } = await createRecord(fixture.workspace, {
@@ -367,13 +367,13 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       }),
       hasCode("BAD_REQUEST"),
     );
-    const nameAttribute = nameId() ?? "";
+    const nameField = nameId() ?? "";
     await assert.rejects(
       run({
         actionId: "column-tool",
         input: {},
         pluginId: "test-kit",
-        target: { attributeId: "id", object: "companies" },
+        target: { field: "id", object: "companies" },
       }),
       hasCode("BAD_REQUEST", /can't be changed, so "Column tool" can't run on it\.$/u),
     );
@@ -383,7 +383,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         actionId: "column-tool",
         input: {},
         pluginId: "test-kit",
-        target: { attributeId: people.attributes[0]?.id ?? "", object: "companies" },
+        target: { field: people.fields[0]?.id ?? "", object: "companies" },
       }),
       /has no field/u,
     );
@@ -410,7 +410,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         actionId: "column-tool",
         input: {},
         pluginId: "test-kit",
-        target: { attributeId: nameAttribute, object: "companies", recordIds: ["1"] },
+        target: { field: nameField, object: "companies", recordIds: ["1"] },
       }),
       hasCode("BAD_REQUEST", /takes no target\.recordIds\./u),
     );

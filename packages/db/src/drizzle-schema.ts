@@ -8,7 +8,7 @@ import {
 } from "@repo/contract/agent/agent-schema";
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 import { STORED_APPROVAL_STATUSES } from "@repo/contract/approval/approval-schema";
-import type { AttributeConfig } from "@repo/contract/field/field-schema";
+import type { FieldConfig } from "@repo/contract/field/field-schema";
 import type { Actor, JsonObject } from "@repo/contract/value/value-schema";
 import {
   ACCESS_MODES,
@@ -46,7 +46,7 @@ import { apiKeys, connectedApps, members, users, workspaces } from "./drizzle-sc
 /** The unique indexes on a name: a write that breaks one is answered as the name being taken. */
 export const NAME_INDEXES = {
   dataSource: "data_sources_name_index",
-  field: "attribute_name_index",
+  field: "fields_name_index",
   object: "objects_name_index",
 } as const;
 
@@ -119,7 +119,7 @@ export const dataSources = snakeCase.table.withRLS(
   ],
 );
 
-const labelAttributeColumn: () => AnyPgColumn = () => attribute.id;
+const labelFieldColumn: () => AnyPgColumn = () => fields.id;
 
 export const objects = snakeCase.table.withRLS(
   "objects",
@@ -140,7 +140,7 @@ export const objects = snakeCase.table.withRLS(
      * finds the table keyed); read as `KeyColumns` through `toKeyColumns`.
      */
     keyColumns: text().array(),
-    labelAttributeId: uuid().references(labelAttributeColumn, {
+    labelFieldId: uuid().references(labelFieldColumn, {
       onDelete: "set null",
     }),
     labelPlural: text().notNull(),
@@ -160,7 +160,7 @@ export const objects = snakeCase.table.withRLS(
     uniqueIndex().on(table.workspaceId, table.slug),
     uniqueIndex(NAME_INDEXES.object).on(table.workspaceId, table.labelPluralKey),
     uniqueIndex().on(table.workspaceId, table.id),
-    index().on(table.labelAttributeId),
+    index().on(table.labelFieldId),
     foreignKey({
       columns: [table.workspaceId, table.dataSourceId],
       foreignColumns: [dataSources.workspaceId, dataSources.id],
@@ -173,12 +173,11 @@ export const objects = snakeCase.table.withRLS(
   ],
 );
 
-export const attribute = snakeCase.table.withRLS(
-  "attribute",
+export const fields = snakeCase.table.withRLS(
+  "fields",
   {
     ...baseColumns,
-    columnName: text().notNull(),
-    config: jsonb().$type<AttributeConfig>().default({}).notNull(),
+    config: jsonb().$type<FieldConfig>().default({}).notNull(),
     description: text(),
     hasDefault: boolean().default(false).notNull(),
     hidden: boolean().default(false).notNull(),
@@ -192,6 +191,7 @@ export const attribute = snakeCase.table.withRLS(
     position: integer().default(0).notNull(),
     readOnly: boolean().default(false).notNull(),
     slug: text().notNull(),
+    sourceColumn: text().notNull(),
     sourceType: text().notNull(),
     /** A core field type (`text`, `select`, …): field types are core's. */
     type: text().notNull(),
@@ -200,7 +200,7 @@ export const attribute = snakeCase.table.withRLS(
   (table) => [
     uniqueIndex().on(table.objectId, table.slug),
     uniqueIndex(NAME_INDEXES.field).on(table.objectId, table.labelKey),
-    uniqueIndex().on(table.objectId, table.columnName),
+    uniqueIndex().on(table.objectId, table.sourceColumn),
     index().on(table.workspaceId, table.objectId),
     foreignKey({
       columns: [table.workspaceId, table.objectId],

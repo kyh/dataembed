@@ -4,15 +4,15 @@ import type { UiSpec } from "./ui-spec";
 export const UI_SPEC_FIXTURE = {
   data: {
     allDealsValue: {
-      input: { measures: [{ attributeId: "amount", fn: "sum" }], object: "deals" },
+      input: { measures: [{ field: "amount", fn: "sum" }], object: "deals" },
       procedure: "records.aggregate",
     },
     dealsByStage: {
       input: {
         filter: {
-          conditions: [{ attributeId: "company", operator: "eq", value: { $context: "recordId" } }],
+          conditions: [{ field: "company", operator: "eq", value: { $context: "recordId" } }],
         },
-        groupBy: [{ attributeId: "stage" }],
+        groupBy: [{ field: "stage" }],
         object: "deals",
       },
       procedure: "records.aggregate",
@@ -20,7 +20,7 @@ export const UI_SPEC_FIXTURE = {
     openDeals: {
       input: {
         filter: {
-          conditions: [{ attributeId: "company", operator: "eq", value: { $context: "recordId" } }],
+          conditions: [{ field: "company", operator: "eq", value: { $context: "recordId" } }],
         },
         limit: 5,
         object: "deals",

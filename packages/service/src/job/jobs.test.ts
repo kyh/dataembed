@@ -319,7 +319,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
         payload:
           kind === "comment"
             ? { message: "Source: example.com" }
-            : { changes: [{ after: "Fintech", attributeId: "industry", before: null }] },
+            : { changes: [{ after: "Fintech", fieldId: "industry", before: null }] },
         recordId,
         workspaceId: fixture.workspaceId,
       }) satisfies typeof activity.$inferInsert;
@@ -355,8 +355,8 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       workspaceId: fixture.workspaceId,
     });
 
-    const { attributes } = await getObject(fixture.workspace, "companies");
-    const nameId = attributes.find((attribute) => attribute.slug === "name")?.id ?? "";
+    const { fields } = await getObject(fixture.workspace, "companies");
+    const nameId = fields.find((field) => field.slug === "name")?.id ?? "";
 
     const { records } = await asJob.records.create({
       object: "companies",

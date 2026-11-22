@@ -120,7 +120,7 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
   });
 
   test("a key is set once: re-sending it changes nothing, another is refused", async () => {
-    const note = tickets.attributes.find((row) => row.columnName === "note");
+    const note = tickets.fields.find((row) => row.sourceColumn === "note");
     assert.ok(note);
 
     const activityOf = async () => {
@@ -179,7 +179,7 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
     const keyed = await getObject(fixture.owner.workspace, "pairs");
     assert.deepEqual(keyed.object.keyColumns, winner.object.keyColumns);
     assert.deepEqual(
-      keyed.attributes.filter((row) => row.isPrimaryKey).map((row) => row.columnName),
+      keyed.fields.filter((row) => row.isPrimaryKey).map((row) => row.sourceColumn),
       winner.object.keyColumns,
     );
     await designate(winner.object.keyColumns);

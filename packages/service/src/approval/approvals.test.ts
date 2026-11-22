@@ -28,7 +28,7 @@ import { connectTestApp } from "../testing/connected-apps";
 import { approvedRun, failureOf, heldAs } from "../testing/approvals";
 import { customerConnection } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { attributeId, createRecord } from "../testing/records";
+import { fieldId, createRecord } from "../testing/records";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace.fixture";
@@ -452,7 +452,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
 
     const { record } = await createRecord(fixture.workspace, {
       object: "companies",
-      values: { [attributeId(companies, "name")]: "Acme" },
+      values: { [fieldId(companies, "name")]: "Acme" },
     });
 
     const { principal } = await ownersKey("Cleanup script");

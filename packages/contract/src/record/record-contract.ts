@@ -35,7 +35,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          'Counts records, or sums, averages or finds the least or most of a field, per group: deals by stage is { groupBy: [{ attributeId: "stage" }], measures: [{ fn: "count" }, { fn: "sum", attributeId: "amount" }] }; a date groups by a bucket (month). filter, search and viewId work as in records_list. A group names its groupings by slug (a bucket as slug_month, its first day; a reference as { id, label }) and its measures count or fn_slug (sum_amount); truncated: more groups than limit.',
+          'Counts records, or sums, averages or finds the least or most of a field, per group: deals by stage is { groupBy: [{ field: "stage" }], measures: [{ fn: "count" }, { fn: "sum", field: "amount" }] }; a date groups by a bucket (month). filter, search and viewId work as in records_list. A group names its groupings by slug (a bucket as slug_month, its first day; a reference as { id, label }) and its measures count or fn_slug (sum_amount); truncated: more groups than limit.',
         summary: "Aggregate records",
       }),
       access(AGENT_READ),
@@ -82,7 +82,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          "Reads one record with its values in full (records_list and write results shorten long text, and name what they shortened in truncated). attributeIds reads only those fields (and the label), for a record too large to read whole.",
+          "Reads one record with its values in full (records_list and write results shorten long text, and name what they shortened in truncated). fields reads only those fields (and the label), for a record too large to read whole.",
         summary: "Get a record",
       }),
       access(AGENT_READ),
@@ -111,7 +111,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          'An object\'s records a page at a time, filtered, sorted and searched. A condition names a field by slug with an operator from workspace_describe\'s filterOperators: { attributeId: "industry", operator: "inArray", value: ["software"] }; a select takes option values, a reference the ids of records it points at. viewId starts from a saved view; group lists one column of a board. Each record has its id, label, url and non-empty values by slug; the first page has the total, nextCursor the next page.',
+          'An object\'s records a page at a time, filtered, sorted and searched. A condition names a field by slug with an operator from workspace_describe\'s filterOperators: { field: "industry", operator: "inArray", value: ["software"] }; a select takes option values, a reference the ids of records it points at. viewId starts from a saved view; group lists one column of a board. Each record has its id, label, url and non-empty values by slug; the first page has the total, nextCursor the next page.',
         summary: "List records",
       }),
       access(AGENT_READ),

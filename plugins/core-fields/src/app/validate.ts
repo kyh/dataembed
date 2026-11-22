@@ -1,4 +1,4 @@
-import { attributeConfigPatchSchema } from "@repo/contract/field/field-schema";
+import { fieldConfigPatchSchema } from "@repo/contract/field/field-schema";
 import type { FieldTypeAppBinding } from "@repo/plugin-sdk/contributions/field-type-app";
 
 import { DISTINCT_OPTIONS, distinctValues } from "../config";
@@ -7,7 +7,7 @@ type ValidateConfig = NonNullable<FieldTypeAppBinding["validateConfig"]>;
 
 /** The contract's check of the config's parts (all but the reference, which isn't a patch part). */
 export const validatePartsConfig: ValidateConfig = (config) => {
-  const parsed = attributeConfigPatchSchema.safeParse(config);
+  const parsed = fieldConfigPatchSchema.safeParse(config);
 
   return parsed.success ? null : (parsed.error.issues[0]?.message ?? "Check the field's settings.");
 };

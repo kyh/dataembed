@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { z } from "zod";
 
-import { attributeRef } from "@repo/contract/field/field-ref";
+import { fieldRef } from "@repo/contract/field/field-ref";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 
 import {
@@ -120,18 +120,18 @@ describe("schema-driven form", () => {
     );
   });
 
-  test("reads options that name attributes, one or a list", () => {
+  test("reads options that name fields, one or a list", () => {
     const { items, unsupported } = itemsOfZodSchema(
       z.object({
-        groupBy: attributeRef({ types: ["select", "status"] }),
-        shown: z.array(attributeRef()).default([]),
+        groupBy: fieldRef({ types: ["select", "status"] }),
+        shown: z.array(fieldRef()).default([]),
       }),
     );
 
     assert.deepEqual(unsupported, []);
     assert.deepEqual(
       items.map((item) =>
-        item.kind === "attribute" ? [item.key, item.many, item.types, item.required] : null,
+        item.kind === "field" ? [item.key, item.many, item.types, item.required] : null,
       ),
       [
         ["groupBy", false, ["select", "status"], true],

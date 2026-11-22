@@ -75,7 +75,7 @@ export const SelectOptionsConfig = ({ disabled, onChange, value }: FieldConfigFo
 
 /** The object a reference links to: its column's foreign key says which, so it is only shown. */
 export const ReferenceTargetConfig = ({
-  attribute,
+  field,
   disabled,
   onChange,
   value,
@@ -105,7 +105,7 @@ export const ReferenceTargetConfig = ({
               onChange({ ...value, reference: { targetObject: next } });
             }
           }}
-          disabled={disabled || attribute !== null}
+          disabled={disabled || field !== null}
         >
           <SelectTrigger id={id} className="w-full">
             <SelectValue placeholder="Choose an object">
@@ -130,7 +130,7 @@ export const ReferenceTargetConfig = ({
         <ReadFallback read={objects} loading={<Skeleton className="h-9 w-full" />} />
       )}
       <FieldDescription>
-        {attribute
+        {field
           ? "A reference follows its column's foreign key: change that in the database."
           : "Each record links to one record of that object. Linked records list it on their page."}
       </FieldDescription>

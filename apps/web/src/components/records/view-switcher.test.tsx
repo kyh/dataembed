@@ -13,7 +13,7 @@ import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import type { BundledPluginInfo, PluginStatus } from "@repo/contract/plugin/plugin-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";
@@ -24,10 +24,7 @@ const workspace = "acme-k3x9q0";
 
 const DEALS = makeObject({ labelPlural: "Deals", labelSingular: "Deal", slug: "deals" });
 
-const ATTRIBUTES = [
-  makeAttribute({ slug: "name" }),
-  makeAttribute({ slug: "stage", type: "select" }),
-];
+const FIELDS = [makeField({ slug: "name" }), makeField({ slug: "stage", type: "select" })];
 
 const ADMIN: WorkspaceSummary = {
   dataSourceCount: 1,
@@ -92,7 +89,7 @@ const Switcher = ({
   return (
     <ViewSwitcher
       active={active}
-      attributes={ATTRIBUTES}
+      fields={FIELDS}
       config={active.config}
       flush={() => Promise.resolve("saved")}
       object={DEALS}

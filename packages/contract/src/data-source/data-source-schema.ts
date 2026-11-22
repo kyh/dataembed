@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { AttributeType } from "../field/field-schema";
+import type { FieldType } from "../field/field-schema";
 import type { KeyColumns } from "../object/object-schema";
 import { connectionInput, identifierSchema, postgresConnection } from "./postgres-connection";
 
@@ -174,7 +174,7 @@ export const connectionFailureOf = (cause: unknown) => {
 };
 
 export interface IntrospectedColumn {
-  attributeType: AttributeType;
+  fieldType: FieldType;
   isArray: boolean;
   isGenerated: boolean;
   name: string;

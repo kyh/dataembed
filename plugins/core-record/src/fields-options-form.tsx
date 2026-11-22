@@ -6,7 +6,7 @@ import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { Icon } from "@repo/ui/components/icon";
 
-import { isVisibleAttribute } from "@repo/contract/field/field-schema";
+import { isVisibleField } from "@repo/contract/field/field-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 import type { PanelOptionsFormProps } from "@repo/plugin-sdk/contributions/panels";
 
@@ -20,23 +20,19 @@ export const FieldsOptionsForm = ({
 }: PanelOptionsFormProps<"record.aside" | "record.tabs", FieldsOptions>) => {
   const host = useHost();
   const id = useId();
-  const shownFields = fieldsToShow(context.attributes, options.attributes);
-  const shown = shownFields.map((attribute) => attribute.id);
+  const shownFields = fieldsToShow(context.fields, options.fields);
+  const shown = shownFields.map((field) => field.id);
 
   const rows = [
     ...shownFields,
-    ...context.attributes.filter(
-      (attribute) => isVisibleAttribute(attribute) && !shown.includes(attribute.id),
-    ),
+    ...context.fields.filter((field) => isVisibleField(field) && !shown.includes(field.id)),
   ];
 
   const write = (ids: readonly string[]) =>
-    onChange({ ...options, attributes: fieldsOption(context.attributes, ids) });
+    onChange({ ...options, fields: fieldsOption(context.fields, ids) });
 
-  const toggle = (attributeId: string, checked: boolean) =>
-    write(
-      checked ? [...shown, attributeId] : shown.filter((candidate) => candidate !== attributeId),
-    );
+  const toggle = (fieldId: string, checked: boolean) =>
+    write(checked ? [...shown, fieldId] : shown.filter((candidate) => candidate !== fieldId));
 
   const move = (at: number, by: -1 | 1) => {
     const next = [...shown];
@@ -52,32 +48,32 @@ export const FieldsOptionsForm = ({
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-2 text-sm font-medium">Show in this section</legend>
       <ul className="flex flex-col gap-1">
-        {rows.map((attribute) => {
-          const at = shown.indexOf(attribute.id);
-          const checkboxId = `${id}-${attribute.id}`;
+        {rows.map((field) => {
+          const at = shown.indexOf(field.id);
+          const checkboxId = `${id}-${field.id}`;
           const onlyOneShown = at !== -1 && shown.length === 1;
 
           return (
-            <li key={attribute.id} className="flex items-center gap-2 text-sm">
+            <li key={field.id} className="flex items-center gap-2 text-sm">
               <Checkbox
                 id={checkboxId}
                 checked={at !== -1}
                 disabled={onlyOneShown}
-                onCheckedChange={(checked) => toggle(attribute.id, checked)}
+                onCheckedChange={(checked) => toggle(field.id, checked)}
               />
               <label htmlFor={checkboxId} className="flex min-w-0 flex-1 items-center gap-1.5">
                 <Icon
-                  name={host.fields.type(attribute.type)?.icon}
+                  name={host.fields.type(field.type)?.icon}
                   className="size-3.5 shrink-0 text-muted-foreground"
                 />
-                <span className="truncate">{attribute.label}</span>
+                <span className="truncate">{field.label}</span>
               </label>
               {at === -1 ? null : (
                 <span className="flex">
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    aria-label={`Move ${attribute.label} up`}
+                    aria-label={`Move ${field.label} up`}
                     disabled={at === 0}
                     onClick={() => move(at, -1)}
                   >
@@ -86,7 +82,7 @@ export const FieldsOptionsForm = ({
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    aria-label={`Move ${attribute.label} down`}
+                    aria-label={`Move ${field.label} down`}
                     disabled={at === shown.length - 1}
                     onClick={() => move(at, 1)}
                   >

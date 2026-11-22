@@ -1,10 +1,10 @@
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { valueText } from "@repo/contract/value/value-text";
 import { appRegistry } from "@/plugins/registry";
 
 export const formatFieldValue = (
-  attribute: Attribute,
+  field: Field,
   value: JsonValue | undefined,
   { viewer = false }: { viewer?: boolean } = {},
 ) => {
@@ -12,7 +12,7 @@ export const formatFieldValue = (
     return "";
   }
 
-  const format = appRegistry.fieldType(attribute.type)?.binding.format;
+  const format = appRegistry.fieldType(field.type)?.binding.format;
 
-  return format ? format(attribute, value, { viewer }) : valueText(value);
+  return format ? format(field, value, { viewer }) : valueText(value);
 };

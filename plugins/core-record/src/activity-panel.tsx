@@ -29,7 +29,7 @@ import {
   commentInput,
   RECORD_ACTIVITY_KINDS,
 } from "@repo/contract/activity/activity-schema";
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import { sameJson, valueText } from "@repo/contract/value/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { ActivityUndo, ReadFallback, TimeAgo, useHost } from "@repo/plugin-sdk/app";
@@ -51,15 +51,15 @@ const isRecordKind = (kind: ActivityKind): kind is RecordActivityKind =>
   RECORD_ACTIVITY_KINDS.some((recordKind) => recordKind === kind);
 
 const ChangeValue = ({
-  attribute,
+  field,
   value,
 }: {
-  attribute: Attribute | undefined;
+  field: Field | undefined;
   value: RecordChange["after"];
 }) => {
   const { fields } = useHost();
   const hydrated = useIsHydrated();
-  const text = attribute ? fields.format(attribute, value, { viewer: hydrated }) : valueText(value);
+  const text = field ? fields.format(field, value, { viewer: hydrated }) : valueText(value);
 
   return text === "" ? <span className="italic">empty</span> : text;
 };
@@ -118,34 +118,28 @@ const ChangeProvenance = ({ provenance }: { provenance: ShownProvenance }) => {
   );
 };
 
-const ChangeLine = ({
-  attribute,
-  change,
-}: {
-  attribute: Attribute | undefined;
-  change: RecordChange;
-}) => {
+const ChangeLine = ({ field, change }: { field: Field | undefined; change: RecordChange }) => {
   const provenance = change.provenance ? provenanceShown(change.provenance) : null;
 
   return (
     <li className="flex flex-col gap-1 text-xs">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="font-medium">{attribute?.label ?? "A removed field"}</span>
+        <span className="font-medium">{field?.label ?? "A removed field"}</span>
         {sameJson(change.before, change.after) ? (
           <>
             <span className="max-w-60 truncate text-muted-foreground">
-              <ChangeValue attribute={attribute} value={change.after} />
+              <ChangeValue field={field} value={change.after} />
             </span>
             <span className="text-muted-foreground italic">set again</span>
           </>
         ) : (
           <>
             <span className="max-w-60 truncate text-muted-foreground line-through decoration-muted-foreground/50">
-              <ChangeValue attribute={attribute} value={change.before} />
+              <ChangeValue field={field} value={change.before} />
             </span>
             <ArrowRightIcon className="size-3 text-muted-foreground" />
             <span className="max-w-60 truncate">
-              <ChangeValue attribute={attribute} value={change.after} />
+              <ChangeValue field={field} value={change.after} />
             </span>
           </>
         )}
@@ -181,7 +175,7 @@ const summaryOf = (entry: ActivityEntry, object: CrmObject) => {
         : `updated ${entry.changes.length} fields`;
     }
 
-    case "attribute_updated":
+    case "field_updated":
     case "layer_updated":
     case "object_updated":
     case "plugin_deleted":
@@ -200,15 +194,15 @@ const summaryOf = (entry: ActivityEntry, object: CrmObject) => {
 };
 
 const UpdateLines = ({
-  attributesById,
+  fieldsById,
   entry,
 }: {
-  attributesById: ReadonlyMap<string, Attribute>;
+  fieldsById: ReadonlyMap<string, Field>;
   entry: Extract<ActivityEntry, { kind: "record_updated" }>;
 }) => {
   if (entry.cleared === true) {
     const labels = entry.changes.map(
-      ({ attributeId }) => attributesById.get(attributeId)?.label ?? "A removed field",
+      ({ fieldId }) => fieldsById.get(fieldId)?.label ?? "A removed field",
     );
 
     return (
@@ -221,22 +215,18 @@ const UpdateLines = ({
   return (
     <ul className="mt-1.5 flex flex-col gap-1">
       {entry.changes.map((change) => (
-        <ChangeLine
-          key={change.attributeId}
-          change={change}
-          attribute={attributesById.get(change.attributeId)}
-        />
+        <ChangeLine key={change.fieldId} change={change} field={fieldsById.get(change.fieldId)} />
       ))}
     </ul>
   );
 };
 
 const EntryItem = ({
-  attributesById,
+  fieldsById,
   entry,
   object,
 }: {
-  attributesById: ReadonlyMap<string, Attribute>;
+  fieldsById: ReadonlyMap<string, Field>;
   entry: ActivityEntry;
   object: CrmObject;
 }) => {
@@ -260,7 +250,7 @@ const EntryItem = ({
           </p>
         ) : null}
         {entry.kind === "record_updated" ? (
-          <UpdateLines attributesById={attributesById} entry={entry} />
+          <UpdateLines fieldsById={fieldsById} entry={entry} />
         ) : null}
       </div>
     </li>
@@ -355,11 +345,11 @@ const LoadMore = ({ list }: { list: PagedRead }) => {
 const PAGE_SIZE = 50;
 
 const Timeline = ({
-  attributesById,
+  fieldsById,
   object,
   recordId,
 }: {
-  attributesById: ReadonlyMap<string, Attribute>;
+  fieldsById: ReadonlyMap<string, Field>;
   object: CrmObject;
   recordId: string;
 }) => {
@@ -405,7 +395,7 @@ const Timeline = ({
     <div className="flex flex-col items-start gap-3">
       <ol className="relative w-full before:absolute before:top-3 before:bottom-3 before:left-3 before:w-px before:bg-border">
         {entries.map((entry) => (
-          <EntryItem key={entry.id} entry={entry} object={object} attributesById={attributesById} />
+          <EntryItem key={entry.id} entry={entry} object={object} fieldsById={fieldsById} />
         ))}
       </ol>
       <LoadMore list={query} />
@@ -414,13 +404,13 @@ const Timeline = ({
 };
 
 export const ActivityPanel = ({ context }: PanelProps<"record.aside" | "record.tabs">) => {
-  const { attributes, object, recordId } = context;
-  const attributesById = new Map(attributes.map((attribute) => [attribute.id, attribute]));
+  const { fields, object, recordId } = context;
+  const fieldsById = new Map(fields.map((field) => [field.id, field]));
 
   return (
     <div className="flex flex-col gap-4">
       <CommentBox object={object} recordId={recordId} />
-      <Timeline attributesById={attributesById} object={object} recordId={recordId} />
+      <Timeline fieldsById={fieldsById} object={object} recordId={recordId} />
     </div>
   );
 };

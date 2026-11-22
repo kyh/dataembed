@@ -5,7 +5,7 @@ import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import type { SampleFieldDisplay } from "@repo/plugin-sdk/contributions/samples";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { apiKeyIssuances, attribute } from "@repo/db/drizzle-schema";
+import { apiKeyIssuances, fields as fieldTable } from "@repo/db/drizzle-schema";
 import { members, users, workspaces } from "@repo/db/drizzle-schema-auth";
 
 import { createWorkspaceApiKey } from "../auth/api-keys";
@@ -161,7 +161,7 @@ export const salesField = async (workspaceId: string, table: string, column: str
 
   const field =
     object &&
-    (await db.query.attribute.findFirst({ where: { columnName: column, objectId: object.id } }));
+    (await db.query.fields.findFirst({ where: { objectId: object.id, sourceColumn: column } }));
 
   if (!field) {
     throw new Error(`No field for ${table}.${column} in the Sales sample.`);
@@ -190,7 +190,7 @@ export const addSalesColumn = async (
 
 export const dropSalesColumn = async (workspaceId: string, table: string, column: string) => {
   const { id } = await salesField(workspaceId, table, column);
-  await db.delete(attribute).where(eq(attribute.id, id));
+  await db.delete(fieldTable).where(eq(fieldTable.id, id));
   await alterSalesSample(workspaceId, `ALTER TABLE ${table} DROP COLUMN ${column}`);
 };
 

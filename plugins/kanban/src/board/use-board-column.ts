@@ -5,7 +5,7 @@ import type { RefObject } from "react";
 import { notifyManager, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import type { PluginHost } from "@repo/plugin-sdk/app";
@@ -19,8 +19,8 @@ import type { ColumnPages } from "./move";
 const PAGE_SIZE = 25;
 
 export interface ColumnListParams {
-  attributeIds: readonly string[];
-  groupBy: Pick<Attribute, "id">;
+  fieldIds: readonly string[];
+  groupBy: Pick<Field, "id">;
   object: Pick<CrmObject, "id">;
   query: ViewQuery;
   workspace: string;
@@ -28,17 +28,17 @@ export interface ColumnListParams {
 
 export const columnListOptions = (
   orpc: PluginHost["orpc"],
-  { attributeIds, groupBy, object, query, workspace }: ColumnListParams,
+  { fieldIds, groupBy, object, query, workspace }: ColumnListParams,
   column: Pick<BoardColumn, "value">,
 ) =>
   orpc.records.list.infiniteOptions({
     getNextPageParam: (last: RecordPage) => last.nextCursor ?? undefined,
     initialPageParam: undefined,
     input: (cursor: string | undefined) => ({
-      attributeIds: [...attributeIds],
+      fields: [...fieldIds],
       cursor,
       filter: query.filter,
-      group: { attributeId: groupBy.id, value: column.value },
+      group: { field: groupBy.id, value: column.value },
       limit: PAGE_SIZE,
       object: object.id,
       search: query.search,

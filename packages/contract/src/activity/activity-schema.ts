@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { storedAttributeConfigSchema } from "../field/field-schema";
+import { storedFieldConfigSchema } from "../field/field-schema";
 import { objectRefSchema } from "../object/object-ref";
 import { recordIdSchema } from "../record/record-ref";
 import { actorSchema, jsonValueSchema, provenanceSchema } from "../value/value-schema";
@@ -26,7 +26,7 @@ export const ACTIVITY_KINDS = [
   "schema_changed",
   "records_imported",
   "plugin_deleted",
-  "attribute_updated",
+  "field_updated",
   "object_updated",
 ] as const;
 
@@ -34,11 +34,11 @@ const activityKindSchema = z.enum(ACTIVITY_KINDS);
 
 export type ActivityKind = z.infer<typeof activityKindSchema>;
 
-const createdValueSchema = z.object({ after: jsonValueSchema, attributeId: z.string() });
+const createdValueSchema = z.object({ after: jsonValueSchema, fieldId: z.string() });
 
 const recordChangeSchema = z.object({
   after: jsonValueSchema,
-  attributeId: z.string(),
+  fieldId: z.string(),
   before: jsonValueSchema,
   provenance: provenanceSchema.optional(),
 });
@@ -60,7 +60,7 @@ const clearable = <
     z.object({ ...cleared, cleared: z.literal(true) }),
   ]);
 
-const clearedChangeSchema = z.object({ attributeId: z.string() });
+const clearedChangeSchema = z.object({ fieldId: z.string() });
 
 const recordActivityBodySchema = z.discriminatedUnion("kind", [
   clearable(
@@ -82,21 +82,21 @@ const viewSnapshotSchema = z.object({
 
 export type ViewSnapshot = z.infer<typeof viewSnapshotSchema>;
 
-const attributeSnapshotSchema = z.object({
-  config: storedAttributeConfigSchema.optional(),
+const fieldSnapshotSchema = z.object({
+  config: storedFieldConfigSchema.optional(),
   description: z.string().nullable().optional(),
   hidden: z.boolean().optional(),
   label: z.string().optional(),
   position: z.number().int().optional(),
 });
 
-export type AttributeSnapshot = z.infer<typeof attributeSnapshotSchema>;
+export type FieldSnapshot = z.infer<typeof fieldSnapshotSchema>;
 
 const objectSnapshotSchema = z.object({
   description: z.string().nullable().optional(),
   hidden: z.boolean().optional(),
   icon: z.string().optional(),
-  labelAttributeId: z.uuid().nullable().optional(),
+  labelFieldId: z.uuid().nullable().optional(),
   labelPlural: z.string().optional(),
   labelSingular: z.string().optional(),
   position: z.number().int().optional(),
@@ -160,10 +160,10 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     pluginId: z.string(),
   }),
   z.object({
-    after: attributeSnapshotSchema,
-    attributeId: z.uuid(),
-    before: attributeSnapshotSchema,
-    kind: z.literal("attribute_updated"),
+    after: fieldSnapshotSchema,
+    fieldId: z.uuid(),
+    before: fieldSnapshotSchema,
+    kind: z.literal("field_updated"),
     name: z.string(),
   }),
   z.object({
@@ -207,7 +207,7 @@ export type ConfigActivityBody = Extract<
   LoggedActivityBody,
   {
     kind:
-      | "attribute_updated"
+      | "field_updated"
       | "layer_updated"
       | "object_updated"
       | "view_created"

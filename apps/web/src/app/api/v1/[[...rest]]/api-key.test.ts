@@ -67,10 +67,10 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     const described = await post("/objects/get", token, { object: "companies" });
 
     const schema = z
-      .object({ attributes: z.array(z.object({ id: z.string(), slug: z.string() })) })
+      .object({ fields: z.array(z.object({ id: z.string(), slug: z.string() })) })
       .parse(await described.json());
 
-    const nameId = schema.attributes.find((attribute) => attribute.slug === "name")?.id ?? "";
+    const nameId = schema.fields.find((field) => field.slug === "name")?.id ?? "";
 
     const created = await post("/records/create", token, {
       object: "companies",

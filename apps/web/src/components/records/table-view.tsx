@@ -51,7 +51,7 @@ type TableViewProps = Omit<HostViewTypeProps, "onOptionsChange" | "options"> & {
  * board shows as a table"). Columns, column menus and record actions come from the page.
  */
 export const TableView = ({
-  attributes,
+  fields,
   config,
   Header,
   notice,
@@ -64,7 +64,7 @@ export const TableView = ({
 }: TableViewProps) => {
   const workspace = useWorkspaceSlug();
   const { clearSearch, grid: frameGrid, runAction, toolbar } = useViewFrame();
-  const { attributesById, columns, groupCellUpdates, recordActions } = frameGrid;
+  const { fieldsById, columns, groupCellUpdates, recordActions } = frameGrid;
   const { height, ref: gridAreaRef } = useElementHeight();
 
   const filtered = query.filter.conditions.length > 0 || query.search !== "";
@@ -85,13 +85,12 @@ export const TableView = ({
 
   const createRecord = list.create;
   const canAdd = object.writeAccess.insert.allowed && object.writeAccess.update.allowed;
-  const toAsk = fieldsToAskOnCreate(attributes);
+  const toAsk = fieldsToAskOnCreate(fields);
   const allRowsLoaded = list.status.kind === "ready" && list.status.more.kind === "none";
   const [asking, setAsking] = useState<RecordAsk | null>(null);
 
   const focusColumnId =
-    object.labelAttributeId ??
-    [...attributesById.values()].find((attribute) => attribute.writable.update)?.id;
+    object.labelFieldId ?? [...fieldsById.values()].find((field) => field.writable.update)?.id;
 
   const addRecord = async (values: Record<string, JsonValue>) => {
     const {
@@ -140,14 +139,14 @@ export const TableView = ({
     getRowId: (row) => row.id,
     maxRowsAdd: MAX_PASTE_ROWS,
     onCellsUpdate: (cells) => {
-      const { unreadable, updates } = groupCellUpdates(cells, attributesById);
+      const { unreadable, updates } = groupCellUpdates(cells, fieldsById);
       const [first] = unreadable;
 
       if (first) {
         const { name } = first.expected;
         toast.error(
           unreadable.length === 1
-            ? `${first.attribute.label} takes ${name}`
+            ? `${first.field.label} takes ${name}`
             : `${unreadable.length} fields take ${name}`,
           { description: first.expected.example },
         );
@@ -233,9 +232,9 @@ export const TableView = ({
             startExport(
               format,
               getDisplayColumns(grid.table).flatMap((column) => {
-                const attribute = attributesById.get(column.id);
+                const field = fieldsById.get(column.id);
 
-                return attribute ? [attribute] : [];
+                return field ? [field] : [];
               }),
             )
           }

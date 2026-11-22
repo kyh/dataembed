@@ -14,7 +14,7 @@ import { EMPTY_LAYOUT_DOC } from "./layout-schema";
 
 const ARRANGED = doc({
   items: {
-    [FIELDS]: { options: { attributes: ["name"] } },
+    [FIELDS]: { options: { fields: ["name"] } },
     [NOTES]: { hidden: false, slot: "record.tabs" },
     [RELATED]: { hidden: true },
   },

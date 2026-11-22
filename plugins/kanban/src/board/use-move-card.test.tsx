@@ -338,7 +338,7 @@ describe("a failed move", () => {
   test("takes back the count of a card that landed past the loaded ones", async () => {
     const board = await openBoard(
       { lead: ["c90"], won: ["c1", "c2"] },
-      { compare: compareRows([{ attributeId: "amount", direction: "asc" }]), more: ["won"] },
+      { compare: compareRows([{ field: "amount", direction: "asc" }]), more: ["won"] },
     );
 
     await board.move("c90", "won");

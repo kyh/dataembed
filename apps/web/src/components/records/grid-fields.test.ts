@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
-import { makeAttribute } from "@repo/plugin-sdk/testing";
+import type { Field } from "@repo/contract/field/field-schema";
+import { makeField } from "@repo/plugin-sdk/testing";
 
 import { gridFieldsOf, groupCellUpdates } from "./grid-fields";
 
-const attribute = (id: string, patch: Partial<Attribute> = {}) =>
-  makeAttribute({ id, slug: id, ...patch });
+const fieldNamed = (id: string, patch: Partial<Field> = {}) =>
+  makeField({ id, slug: id, ...patch });
 
-const byId = (...attributes: Attribute[]) => new Map(attributes.map((entry) => [entry.id, entry]));
+const byId = (...fields: Field[]) => new Map(fields.map((entry) => [entry.id, entry]));
 
 test("groups cell writes into one update per record", () => {
   const { unreadable, updates } = groupCellUpdates(
@@ -19,7 +19,7 @@ test("groups cell writes into one update per record", () => {
       { columnId: "due", rowId: "r2", value: "2026-03-05" },
       { columnId: "seen", rowId: "r2", value: null },
     ],
-    byId(attribute("name"), attribute("seen"), attribute("due")),
+    byId(fieldNamed("name"), fieldNamed("seen"), fieldNamed("due")),
   );
 
   assert.deepEqual(updates, [
@@ -30,7 +30,7 @@ test("groups cell writes into one update per record", () => {
 });
 
 test("writes a JSON field's text as the JSON it holds, and leaves out text that isn't JSON", () => {
-  const meta = attribute("meta", { filterVariant: "none", type: "json" });
+  const meta = fieldNamed("meta", { filterVariant: "none", type: "json" });
 
   const { unreadable, updates } = groupCellUpdates(
     [
@@ -39,7 +39,7 @@ test("writes a JSON field's text as the JSON it holds, and leaves out text that 
       { columnId: "meta", rowId: "r3", value: "{plan: pro" },
       { columnId: "name", rowId: "r3", value: "Acme" },
     ],
-    byId(meta, attribute("name")),
+    byId(meta, fieldNamed("name")),
   );
 
   assert.deepEqual(updates, [
@@ -48,22 +48,22 @@ test("writes a JSON field's text as the JSON it holds, and leaves out text that 
     { recordId: "r3", values: { name: "Acme" } },
   ]);
   assert.deepEqual(
-    unreadable.map((cell) => [cell.attribute, cell.expected.name]),
+    unreadable.map((cell) => [cell.field, cell.expected.name]),
     [[meta, "JSON"]],
   );
 });
 
-test("offers the filters and sorts the server takes, as each attribute says", () => {
+test("offers the filters and sorts the server takes, as each field says", () => {
   const { filterFields, sortFields } = gridFieldsOf([
-    attribute("name"),
-    attribute("meta", { filterVariant: "none", sortable: false, type: "json" }),
-    attribute("owner", { filterVariant: "none", sortable: false, type: "record_reference" }),
-    attribute("score", {
+    fieldNamed("name"),
+    fieldNamed("meta", { filterVariant: "none", sortable: false, type: "json" }),
+    fieldNamed("owner", { filterVariant: "none", sortable: false, type: "record_reference" }),
+    fieldNamed("score", {
       filterVariant: "number",
       sortable: false,
       type: "acme/score",
     }),
-    attribute("gone", { missing: true, filterVariant: null, sortable: false }),
+    fieldNamed("gone", { missing: true, filterVariant: null, sortable: false }),
   ]);
 
   assert.deepEqual(
@@ -83,9 +83,9 @@ test("offers the filters and sorts the server takes, as each attribute says", ()
 
 test("offers key fields last, so Add filter and Add sort start on another", () => {
   const { filterFields, sortFields } = gridFieldsOf([
-    attribute("id", { isPrimaryKey: true }),
-    attribute("name"),
-    attribute("email"),
+    fieldNamed("id", { isPrimaryKey: true }),
+    fieldNamed("name"),
+    fieldNamed("email"),
   ]);
 
   assert.deepEqual(

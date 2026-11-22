@@ -5,19 +5,15 @@ import { access } from "../access";
 import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
 import { SCHEMA_READS } from "../object/object-contract";
-import {
-  attributeRefInput,
-  reorderAttributesInput,
-  updateAttributeInput,
-} from "../object/object-schema";
-import { attributeSchema } from "./field-schema";
+import { fieldRefInput, reorderFieldsInput, updateFieldInput } from "../object/object-schema";
+import { fieldSchema } from "./field-schema";
 
-export const attributeContract = {
+export const fieldContract = {
   delete: workspaceBase
     .meta(
       openapi({
         description:
-          "Deletes a field whose column is gone from its table (missing in objects_get), and its settings for good: confirm with the user first. A column that comes back returns as a new field. A key field, or one whose column is still there, is refused: hide it with attributes_update (hidden).",
+          "Deletes a field whose column is gone from its table (missing in objects_get), and its settings for good: confirm with the user first. A column that comes back returns as a new field. A key field, or one whose column is still there, is refused: hide it with fields_update (hidden).",
         summary: "Delete a missing field",
       }),
       access({
@@ -30,7 +26,7 @@ export const attributeContract = {
         scope: "admin",
       }),
     )
-    .input(attributeRefInput)
+    .input(fieldRefInput)
     .output(z.object({ deleted: z.boolean() })),
 
   reorder: workspaceBase
@@ -48,7 +44,7 @@ export const attributeContract = {
         scope: "write",
       }),
     )
-    .input(reorderAttributesInput)
+    .input(reorderFieldsInput)
     .output(z.object({ activityIds: activityIdsSchema, ok: z.boolean() })),
 
   update: workspaceBase
@@ -66,6 +62,6 @@ export const attributeContract = {
         scope: "write",
       }),
     )
-    .input(updateAttributeInput)
-    .output(z.object({ activityIds: activityIdsSchema, attribute: attributeSchema })),
+    .input(updateFieldInput)
+    .output(z.object({ activityIds: activityIdsSchema, field: fieldSchema })),
 };

@@ -1,4 +1,4 @@
-import type { AttributeConfig } from "@repo/contract/field/field-schema";
+import type { FieldConfig } from "@repo/contract/field/field-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import { ACCESS_MODE_LABELS, canChangeSchema } from "@repo/contract/data-source/data-source-schema";
 import type {
@@ -11,7 +11,7 @@ import { humanize, singularNoun } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, objects, views } from "@repo/db/drizzle-schema";
+import { fields as fieldTable, objects, views } from "@repo/db/drizzle-schema";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 
 import type { DdlColumn, DdlTable } from "../postgres/ddl";
@@ -20,10 +20,10 @@ import type { SqlQuery } from "../postgres/sql";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { logBestEffort } from "../activity/activity-log";
 import { columnsRefusalOf, tableGoneMessage } from "../object/capabilities";
-import type { AttributeRow } from "../field/field-dto";
+import type { FieldRow } from "../field/field-dto";
 import type { DataSourceRow } from "../data-source/data-source-dto";
 import type { ObjectRow } from "../object/object-dto";
-import { toAttribute } from "../field/field-dto";
+import { toField } from "../field/field-dto";
 import { toCrmObject } from "../object/object-dto";
 import {
   badRequest,
@@ -34,15 +34,15 @@ import {
   tableChanged,
 } from "../errors";
 import type { RegisteredFieldType } from "../field/field-types";
-import { parseAttributeConfig, registeredFieldType } from "../field/field-types";
-import { loadAttributeRows, loadObjectSchema, requireDataSourceRef } from "../object/metadata";
-import { attributeLabelColumns, objectNameColumns } from "../object/metadata-store";
+import { parseFieldConfig, registeredFieldType } from "../field/field-types";
+import { loadFieldRows, loadObjectSchema, requireDataSourceRef } from "../object/metadata";
+import { fieldLabelColumns, objectNameColumns } from "../object/metadata-store";
 import { fieldLabelTaken, objectNameTaken, storableLabel } from "../names";
 import { openSource } from "../data-source/sources";
 import { syncAfterResponse, syncRecorded } from "../data-source/table-sync";
 
 interface PlannedColumn {
-  config: AttributeConfig;
+  config: FieldConfig;
   ddl: DdlColumn;
   definition: RegisteredFieldType;
   label: string | null;
@@ -95,7 +95,7 @@ const referenceColumn = async (
     );
   }
 
-  const key = schema.attributes.find((row) => row.columnName === keyColumn);
+  const key = schema.fields.find((row) => row.sourceColumn === keyColumn);
 
   if (!key || key.isArray || !isKeySourceType(key.sourceType)) {
     throw badRequest(`A reference can't point at ${target.labelPlural}'s key (${keyColumn}).`);
@@ -118,7 +118,7 @@ const ddlColumnOf = async (
   source: DataSourceRow,
   column: NewColumn,
   definition: RegisteredFieldType,
-  config: AttributeConfig,
+  config: FieldConfig,
 ) => {
   const { reference } = column.config;
 
@@ -156,7 +156,7 @@ const planColumn = async (
   const { reference: _reference, ...settings } = column.config;
 
   const config =
-    definition.type === "record_reference" ? {} : parseAttributeConfig(definition, settings);
+    definition.type === "record_reference" ? {} : parseFieldConfig(definition, settings);
 
   return {
     config,
@@ -197,16 +197,16 @@ const planColumns = async (
   return planned;
 };
 
-const takenBy = (attributes: readonly AttributeRow[], adding: readonly string[]) => {
+const takenBy = (fields: readonly FieldRow[], adding: readonly string[]) => {
   const added = new Set(adding);
   const labels = new Set<string>();
   const names = new Set<string>();
 
-  for (const row of attributes) {
+  for (const row of fields) {
     if (hasLiveColumn(row)) {
-      names.add(row.columnName);
+      names.add(row.sourceColumn);
       labels.add(row.labelKey);
-    } else if (!added.has(row.columnName)) {
+    } else if (!added.has(row.sourceColumn)) {
       labels.add(row.labelKey);
     }
   }
@@ -249,7 +249,7 @@ const planAddColumns = async (
   columns: readonly NewColumn[],
 ) => {
   const {
-    attributes,
+    fields,
     dataSource: source,
     object,
   } = await loadObjectSchema(db, workspace.workspaceId, ref);
@@ -258,7 +258,7 @@ const planAddColumns = async (
 
   const planned = await planColumns(workspace, source, columns, {
     ...takenBy(
-      attributes,
+      fields,
       columns.map((column) => column.name),
     ),
     objectLabel: object.labelPlural,
@@ -327,7 +327,7 @@ const planCreateTable = async (
   }
 
   const revived = existing
-    ? takenBy(await loadAttributeRows(db, workspace.workspaceId, existing.id), [
+    ? takenBy(await loadFieldRows(db, workspace.workspaceId, existing.id), [
         ...NEW_TABLE_COLUMNS,
         ...columns.map((column) => column.name),
       ])
@@ -401,20 +401,20 @@ const logSchemaChange = (workspace: WorkspaceContext, plan: Plan, objectId: stri
 const finishColumn = async (
   executor: DbExecutor,
   workspace: WorkspaceContext,
-  row: AttributeRow,
+  row: FieldRow,
   column: PlannedColumn,
 ) => {
   const label = column.label ?? row.label;
   const reference = column.ddl.kind === "reference";
 
   const [updated] = await executor
-    .update(attribute)
+    .update(fieldTable)
     .set({
       config: reference ? row.config : column.config,
-      ...attributeLabelColumns(label),
+      ...fieldLabelColumns(label),
       type: reference ? row.type : column.definition.type,
     })
-    .where(and(eq(attribute.workspaceId, workspace.workspaceId), eq(attribute.id, row.id)))
+    .where(and(eq(fieldTable.workspaceId, workspace.workspaceId), eq(fieldTable.id, row.id)))
     .returning();
 
   return updated ?? row;
@@ -447,10 +447,10 @@ const finish = (workspace: WorkspaceContext, plan: Plan, object: ObjectRow) =>
         ? await nameObject(tx, workspace, object, plan.label)
         : object;
 
-    const synced = await loadAttributeRows(tx, workspace.workspaceId, named.id);
-    const rows = new Map(synced.map((row) => [row.columnName, row]));
+    const synced = await loadFieldRows(tx, workspace.workspaceId, named.id);
+    const rows = new Map(synced.map((row) => [row.sourceColumn, row]));
     const projected = toCrmObject(named, plan.source);
-    const attributes = [];
+    const fields = [];
 
     for (const column of plan.columns) {
       const row = rows.get(column.name);
@@ -459,10 +459,10 @@ const finish = (workspace: WorkspaceContext, plan: Plan, object: ObjectRow) =>
         throw new Error(`The sync made no field of ${column.name}.`);
       }
 
-      attributes.push(toAttribute(await finishColumn(tx, workspace, row, column), projected));
+      fields.push(toField(await finishColumn(tx, workspace, row, column), projected));
     }
 
-    return { attributes, object: projected };
+    return { fields, object: projected };
   });
 
 const setUp = async (workspace: WorkspaceContext, plan: Plan) => {

@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import type { z } from "zod";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/value/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
@@ -22,7 +22,7 @@ export type FieldSaveResult =
   | { readonly kind: "refused"; readonly reason: string };
 
 export interface RecordSlotContext {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   object: CrmObject;
   record: RecordRow;
   recordId: string;
@@ -32,7 +32,7 @@ export interface RecordSlotContext {
    * those reads land and never rejects; `refused` carries the message people and agents read (the
    * error toast still shows it).
    */
-  save: (attribute: Attribute, value: JsonValue) => Promise<FieldSaveResult>;
+  save: (field: Field, value: JsonValue) => Promise<FieldSaveResult>;
 }
 
 /** A section may move only between additive slots of one surface, so a moved section's context type never changes. */

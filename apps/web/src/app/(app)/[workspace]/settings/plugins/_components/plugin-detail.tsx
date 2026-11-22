@@ -32,7 +32,7 @@ import type { PluginGone } from "./workspace-plugin-detail";
 import { WorkspacePluginPage } from "./workspace-plugin-detail";
 
 const TARGET_LABELS: Record<ActionTargetKind, string> = {
-  attribute: "Field menu",
+  field: "Field menu",
   object: "Object toolbar",
   records: "Selected records",
   workspace: "Workspace",

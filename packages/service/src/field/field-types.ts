@@ -3,8 +3,8 @@ import type {
   FieldTypeServerBinding,
 } from "@repo/bundled-plugins/field-types";
 import { FIELD_TYPES, SERVER_BINDINGS } from "@repo/bundled-plugins/field-types";
-import type { AttributeConfig, FilterVariant } from "@repo/contract/field/field-schema";
-import { attributeConfigSchema, CORE_ATTRIBUTE_TYPES } from "@repo/contract/field/field-schema";
+import type { FieldConfig, FilterVariant } from "@repo/contract/field/field-schema";
+import { fieldConfigSchema, CORE_FIELD_TYPES } from "@repo/contract/field/field-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { valueRefusalText } from "@repo/contract/value/value-text";
 import type { z } from "zod";
@@ -17,7 +17,7 @@ import { findUnstorableText } from "../record/storable-text";
 export interface RegisteredFieldType {
   /** A written "" is a value (text types), not a clear. */
   blankIsValue: boolean;
-  config: z.ZodType<AttributeConfig>;
+  config: z.ZodType<FieldConfig>;
   filterVariant: FilterVariant;
   label: string;
   ddlColumn: DdlColumnType;
@@ -25,13 +25,13 @@ export interface RegisteredFieldType {
   offered: boolean;
   sortable: boolean;
   type: string;
-  value: (config: AttributeConfig) => z.ZodType<JsonValue>;
+  value: (config: FieldConfig) => z.ZodType<JsonValue>;
 }
 
-const noConfig = attributeConfigSchema.transform(() => ({}));
+const noConfig = fieldConfigSchema.transform(() => ({}));
 
 const FIELD_TYPE_OF = new Map<string, RegisteredFieldType>(
-  CORE_ATTRIBUTE_TYPES.map((type) => {
+  CORE_FIELD_TYPES.map((type) => {
     const declaration: FieldTypeDeclaration = FIELD_TYPES[type];
     const binding: FieldTypeServerBinding = SERVER_BINDINGS[type];
 
@@ -56,8 +56,8 @@ const FIELD_TYPE_OF = new Map<string, RegisteredFieldType>(
 export const registeredFieldType = (type: string) => FIELD_TYPE_OF.get(type) ?? null;
 
 /** Its AI fill prompt (`ai`) is every type's, so no type's rules drop it. */
-export const parseAttributeConfig = (definition: RegisteredFieldType, config: ConfigValue) => {
-  const parsed = parseOrBadRequest(attributeConfigSchema, config, "config");
+export const parseFieldConfig = (definition: RegisteredFieldType, config: ConfigValue) => {
+  const parsed = parseOrBadRequest(fieldConfigSchema, config, "config");
   const normalized = definition.config.safeParse(parsed);
 
   if (!normalized.success) {
@@ -68,7 +68,7 @@ export const parseAttributeConfig = (definition: RegisteredFieldType, config: Co
 };
 
 interface ValueTarget {
-  config: AttributeConfig;
+  config: FieldConfig;
   id: string;
   nullable: boolean;
   label: string;

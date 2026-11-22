@@ -1,4 +1,4 @@
-import type { AttributeType, FilterVariant } from "@repo/contract/field/field-schema";
+import type { FieldType, FilterVariant } from "@repo/contract/field/field-schema";
 import type { DdlColumnType } from "@repo/contract/schema/ddl-column-type";
 import type { IconName } from "@repo/contract/icon";
 
@@ -124,4 +124,4 @@ export const FIELD_TYPES = {
     label: "URL",
     storage: { column: "text" },
   },
-} as const satisfies Record<AttributeType, FieldTypeDeclaration>;
+} as const satisfies Record<FieldType, FieldTypeDeclaration>;

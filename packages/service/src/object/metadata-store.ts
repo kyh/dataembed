@@ -1,32 +1,29 @@
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { eq } from "@repo/db";
-import { attribute, objects } from "@repo/db/drizzle-schema";
+import { fields, objects } from "@repo/db/drizzle-schema";
 
 import type { DbExecutor } from "@repo/db/drizzle-client";
 
-type NewAttributeRow = Omit<typeof attribute.$inferInsert, "labelKey">;
+type NewFieldRow = Omit<typeof fields.$inferInsert, "labelKey">;
 
 type NewObjectRow = Omit<typeof objects.$inferInsert, "labelPluralKey">;
 
 /** A name is written with the key its unique index compares (`names.ts`). */
-export const attributeLabelColumns = (label: string) => ({ label, labelKey: nameKey(label) });
+export const fieldLabelColumns = (label: string) => ({ label, labelKey: nameKey(label) });
 
 export const objectNameColumns = (labelPlural: string) => ({
   labelPlural,
   labelPluralKey: nameKey(labelPlural),
 });
 
-export const insertAttributeRows = async (
-  executor: DbExecutor,
-  rows: readonly NewAttributeRow[],
-) => {
+export const insertFieldRows = async (executor: DbExecutor, rows: readonly NewFieldRow[]) => {
   if (rows.length === 0) {
     return [];
   }
 
   return await executor
-    .insert(attribute)
-    .values(rows.map((row) => ({ ...row, ...attributeLabelColumns(row.label) })))
+    .insert(fields)
+    .values(rows.map((row) => ({ ...row, ...fieldLabelColumns(row.label) })))
     .returning();
 };
 

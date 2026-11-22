@@ -6,7 +6,7 @@ import { alertDialog } from "@repo/ui/components/alert-dialog";
 import type { AlertHandle } from "@repo/ui/components/alert-dialog";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { deleteRecordsPrompt, recordsChanged } from "@repo/contract/object/object-schema";
@@ -81,11 +81,11 @@ export const useRecordEditor = ({
     }),
   );
 
-  const save = async (attribute: Attribute, value: JsonValue) => {
+  const save = async (field: Field, value: JsonValue) => {
     try {
       await update.mutateAsync({
         object: object.id,
-        records: [{ recordId, values: { [attribute.id]: value } }],
+        records: [{ recordId, values: { [field.id]: value } }],
         workspace,
       });
 

@@ -16,7 +16,7 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { toast } from "@repo/ui/components/sonner";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
@@ -179,7 +179,7 @@ describe("useActionRunner", () => {
     const sent = holdRequests(t);
     const companies = makeObject({ labelPlural: "Companies", slug: "companies" });
 
-    const industry = makeAttribute({
+    const industry = makeField({
       config: { ai: { prompt: "The industry" } },
       label: "Industry",
       objectId: companies.id,
@@ -189,7 +189,7 @@ describe("useActionRunner", () => {
     const fill = {
       ...actionInfo("fill-column", "Fill with AI"),
       pluginId: "ai-enrich",
-      target: "attribute",
+      target: "field",
     } satisfies PluginActionInfo;
 
     const client = new QueryClient({
@@ -199,14 +199,14 @@ describe("useActionRunner", () => {
     client.setQueryData(orpc.workspace.get.queryKey({ input: { workspace: WORKSPACE } }), ADMIN);
     client.setQueryData(
       orpc.objects.get.queryKey({ input: { object: companies.slug, workspace: WORKSPACE } }),
-      { attributes: [industry], object: companies, views: [] },
+      { fields: [industry], object: companies, views: [] },
     );
 
     const page = await mount(
       <QueryClientProvider client={client}>
         <WorkspaceSlug value={WORKSPACE}>
           <PluginHostContext value={fakeHost({ orpc, slug: WORKSPACE })}>
-            <FillRunner action={fill} attributeId={industry.id} object={companies} />
+            <FillRunner action={fill} fieldId={industry.id} object={companies} />
           </PluginHostContext>
         </WorkspaceSlug>
       </QueryClientProvider>,
@@ -232,7 +232,7 @@ describe("useActionRunner", () => {
     await click("Fill with AI");
     await settledUntil(() => sent.some(({ url }) => url.endsWith("/plugins/runAction")));
     assert.ok(
-      sent.some(({ url }) => url.endsWith("/attributes/update")),
+      sent.some(({ url }) => url.endsWith("/fields/update")),
       "the prompt is saved",
     );
 
@@ -251,18 +251,18 @@ const ADMIN: WorkspaceSummary = {
 
 const FillRunner = ({
   action,
-  attributeId,
+  fieldId,
   object,
 }: {
   action: PluginActionInfo;
-  attributeId: string;
+  fieldId: string;
   object: CrmObject;
 }) => {
   const { dialog, run } = useActionRunner(object);
 
   return (
     <>
-      <button type="button" onClick={() => run(action, { attributeId, object: object.slug })}>
+      <button type="button" onClick={() => run(action, { field: fieldId, object: object.slug })}>
         Fill
       </button>
       {dialog}

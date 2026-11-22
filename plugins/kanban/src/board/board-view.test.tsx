@@ -5,19 +5,19 @@ import { renderToString } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { MutationOptions, QueryKey } from "@tanstack/react-query";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { RecordRow } from "@repo/contract/value/value-schema";
 import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 
 import { boardOptions } from "../manifest";
 import type { BoardOptions } from "../manifest";
 import { BoardView } from "./board-view";
 import type { ColumnPages } from "./move";
 
-const makeSelect = (overrides: Partial<Attribute> = {}) =>
-  makeAttribute({
+const makeSelect = (overrides: Partial<Field> = {}) =>
+  makeField({
     config: {
       options: [
         { color: "gray", label: "Lead", value: "lead" },
@@ -32,7 +32,7 @@ const makeSelect = (overrides: Partial<Attribute> = {}) =>
     ...overrides,
   });
 
-const NAME = makeAttribute({ slug: "name" });
+const NAME = makeField({ slug: "name" });
 
 const columnKey = (value: string | null) => ["records", "list", value] satisfies QueryKey;
 
@@ -75,16 +75,12 @@ const Pass = ({ children }: { children?: ReactNode }) => children;
 const Header = () => null;
 const Table = ({ notice }: { notice?: ReactNode }) => <div data-table="">{notice}</div>;
 
-const render = (
-  queryClient: QueryClient,
-  attributes: readonly Attribute[],
-  options: BoardOptions | null,
-) =>
+const render = (queryClient: QueryClient, fields: readonly Field[], options: BoardOptions | null) =>
   renderToString(
     <QueryClientProvider client={queryClient}>
       <PluginHostContext value={fakeHost({ orpc })}>
         <BoardView
-          attributes={attributes}
+          fields={fields}
           config={emptyViewConfig()}
           Header={Header}
           object={makeObject()}
@@ -163,7 +159,7 @@ const seeded = () => {
   const queryClient = new QueryClient();
   queryClient.setQueryData(
     columnKey("lead"),
-    columnPages([{ id: "acme", values: { "attr-name": "Acme", stage: "lead" } }]),
+    columnPages([{ id: "acme", values: { "field-name": "Acme", stage: "lead" } }]),
   );
   queryClient.setQueryData(columnKey("proposal"), columnPages([]));
   queryClient.setQueryData(columnKey(null), columnPages([]));
@@ -230,7 +226,7 @@ describe("a column hidden for being empty", () => {
 
 describe("a new card", () => {
   test("isn't offered while the table asks for a field a card can't give, which the board names", () => {
-    const amount = makeAttribute({ nullable: false, label: "Amount", slug: "amount" });
+    const amount = makeField({ nullable: false, label: "Amount", slug: "amount" });
     const asking = render(new QueryClient(), [makeSelect(), NAME, amount], onStage);
     assert.match(asking, /No new cards/u);
     assert.match(asking, /Amount/u);

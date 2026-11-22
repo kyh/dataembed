@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { CREDENTIAL_KINDS } from "../access";
-import { attributeRefSchema } from "../field/field-ref";
+import { fieldRefSchema } from "../field/field-ref";
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
 
@@ -59,7 +59,7 @@ export const recordRowSchema = z.object({
 export type RecordRow = z.infer<typeof recordRowSchema>;
 
 export const recordValuesInput = z
-  .record(attributeRefSchema, jsonValueSchema)
+  .record(fieldRefSchema, jsonValueSchema)
   .refine((values) => Object.keys(values).length <= 500, "At most 500 values at once")
   .describe(
     'By field slug: { "name": "Acme", "employees": 40 }; a select takes an option value, a reference the record\'s id, null clears one',

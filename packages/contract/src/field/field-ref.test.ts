@@ -4,35 +4,35 @@ import { describe, test } from "node:test";
 import { z } from "zod";
 
 import {
-  attributeRef,
-  attributeRefOptions,
-  attributeRefOptionsOfJsonSchema,
+  fieldRef,
+  fieldRefOptions,
+  fieldRefOptionsOfJsonSchema,
   findRef,
-  presentAttributeRefs,
-  resolveAttributeRefs,
-  sanitizeAttributeRefs,
+  presentFieldRefs,
+  resolveFieldRefs,
+  sanitizeFieldRefs,
 } from "./field-ref";
 import { jsonObjectSchema } from "../value/value-schema";
 
-const attributes = [
+const fields = [
   { id: "a-stage", label: "Stage", slug: "stage", type: "select" },
   { id: "a-priority", label: "Priority", slug: "priority", type: "select" },
   { id: "a-notes", label: "Notes", slug: "notes", type: "long_text" },
 ];
 
 const options = z.object({
-  fields: z.array(attributeRef()).max(200).default([]).meta({ title: "Fields to show" }),
-  groupBy: attributeRef({ types: ["select"] }),
+  fields: z.array(fieldRef()).max(200).default([]).meta({ title: "Fields to show" }),
+  groupBy: fieldRef({ types: ["select"] }),
   limit: z.number().default(10),
-  nested: z.object({ inner: attributeRef() }).optional(),
-  sortBy: attributeRef().optional(),
+  nested: z.object({ inner: fieldRef() }).optional(),
+  sortBy: fieldRef().optional(),
 });
 
-const refs = attributeRefOptions(options);
-const slugOf = (id: string) => attributes.find((attribute) => attribute.id === id)?.slug;
+const refs = fieldRefOptions(options);
+const slugOf = (id: string) => fields.find((field) => field.id === id)?.slug;
 const jsonSchema = jsonObjectSchema.parse(z.toJSONSchema(options, { io: "input" }));
 
-describe("attributeRef", () => {
+describe("fieldRef", () => {
   test("finds single and many references at the top level, and ignores nested ones", () => {
     const expected = new Map([
       ["fields", { many: true, types: [] }],
@@ -41,14 +41,14 @@ describe("attributeRef", () => {
     ]);
 
     assert.deepEqual(refs, expected);
-    assert.deepEqual(attributeRefOptionsOfJsonSchema(jsonSchema), expected);
-    assert.deepEqual(attributeRefOptionsOfJsonSchema({}), new Map());
+    assert.deepEqual(fieldRefOptionsOfJsonSchema(jsonSchema), expected);
+    assert.deepEqual(fieldRefOptionsOfJsonSchema({}), new Map());
   });
 
   test("a nullable reference is one too", () => {
     const nullable = z.object({
-      owner: attributeRef().nullable(),
-      watchers: z.array(attributeRef({ types: ["user"] })).nullable(),
+      owner: fieldRef().nullable(),
+      watchers: z.array(fieldRef({ types: ["user"] })).nullable(),
     });
 
     const expected = new Map([
@@ -56,9 +56,9 @@ describe("attributeRef", () => {
       ["watchers", { many: true, types: ["user"] }],
     ]);
 
-    assert.deepEqual(attributeRefOptions(nullable), expected);
+    assert.deepEqual(fieldRefOptions(nullable), expected);
     assert.deepEqual(
-      attributeRefOptionsOfJsonSchema(
+      fieldRefOptionsOfJsonSchema(
         jsonObjectSchema.parse(z.toJSONSchema(nullable, { io: "input" })),
       ),
       expected,
@@ -66,13 +66,13 @@ describe("attributeRef", () => {
   });
 });
 
-describe("resolveAttributeRefs", () => {
-  test("resolves by slug or id to the attribute's id", () => {
+describe("resolveFieldRefs", () => {
+  test("resolves by slug or id to the field's id", () => {
     assert.deepEqual(
-      resolveAttributeRefs(
+      resolveFieldRefs(
         { fields: ["notes", "a-stage"], groupBy: " stage ", limit: 3, sortBy: "priority" },
         refs,
-        attributes,
+        fields,
       ),
       {
         ok: true,
@@ -102,16 +102,16 @@ describe("resolveAttributeRefs", () => {
   });
 
   test("names what it can't resolve: an unknown name, or a type the field doesn't take", () => {
-    const wrongType = resolveAttributeRefs({ groupBy: "notes" }, refs, attributes);
+    const wrongType = resolveFieldRefs({ groupBy: "notes" }, refs, fields);
     assert.ok(!wrongType.ok);
     assert.equal(wrongType.reason, "wrong_type");
     assert.equal(wrongType.found?.id, "a-notes");
     assert.deepEqual(
-      wrongType.eligible.map((attribute) => attribute.slug),
+      wrongType.eligible.map((field) => field.slug),
       ["stage", "priority"],
     );
 
-    const unknown = resolveAttributeRefs({ fields: ["stage", "owner"] }, refs, attributes);
+    const unknown = resolveFieldRefs({ fields: ["stage", "owner"] }, refs, fields);
     assert.ok(!unknown.ok);
     assert.deepEqual(
       [unknown.reason, unknown.key, unknown.name, unknown.found],
@@ -120,22 +120,22 @@ describe("resolveAttributeRefs", () => {
   });
 
   test("leaves a value that isn't a reference to the options schema", () => {
-    assert.deepEqual(resolveAttributeRefs({ groupBy: 3 }, refs, attributes), {
+    assert.deepEqual(resolveFieldRefs({ groupBy: 3 }, refs, fields), {
       ok: true,
       options: { groupBy: 3 },
     });
   });
 });
 
-describe("sanitizeAttributeRefs", () => {
-  test("drops references to attributes that are gone or retyped, filtering lists", () => {
+describe("sanitizeFieldRefs", () => {
+  test("drops references to fields that are gone or retyped, filtering lists", () => {
     const remaining = [
       { id: "a-stage", label: "Stage", slug: "stage", type: "text" },
       { id: "a-notes", label: "Notes", slug: "notes", type: "long_text" },
     ];
 
     assert.deepEqual(
-      sanitizeAttributeRefs(
+      sanitizeFieldRefs(
         { fields: ["a-stage", "a-gone", "a-notes"], groupBy: "a-stage", limit: 3 },
         refs,
         remaining,
@@ -145,10 +145,10 @@ describe("sanitizeAttributeRefs", () => {
   });
 });
 
-describe("presentAttributeRefs", () => {
+describe("presentFieldRefs", () => {
   test("ids become slugs, and an unknown id stays", () => {
     assert.deepEqual(
-      presentAttributeRefs({ fields: ["a-notes", "a-gone"], groupBy: "a-stage" }, refs, slugOf),
+      presentFieldRefs({ fields: ["a-notes", "a-gone"], groupBy: "a-stage" }, refs, slugOf),
       { fields: ["notes", "a-gone"], groupBy: "stage" },
     );
   });

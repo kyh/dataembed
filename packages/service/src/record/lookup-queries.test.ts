@@ -74,7 +74,7 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
       name: "Lookups",
     });
     const people = await getObject(owner.workspace, "people");
-    nameId = people.attributes.find((row) => row.columnName === "name")?.id ?? "";
+    nameId = people.fields.find((row) => row.sourceColumn === "name")?.id ?? "";
   });
 
   after(async () => {

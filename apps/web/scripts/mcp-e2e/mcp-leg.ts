@@ -131,10 +131,10 @@ const writeRefusalOf = z.object({
   object: z.object({ writeRefusal: writeRefusalSchema.nullable() }),
 });
 
-const describedAttribute = z.object({ slug: z.string() }).loose();
+const describedField = z.object({ slug: z.string() }).loose();
 
 const presentedObjectOf = z.object({
-  attributes: z.array(describedAttribute),
+  fields: z.array(describedField),
   views: z.array(z.object({ config: z.unknown(), id: z.string() }).loose()),
 });
 
@@ -154,7 +154,7 @@ const workspacePluginOf = z.object({
 
 const boardOptionsOf = z.object({
   properties: z.object({
-    groupBy: z.object({ "x-dataembed-attribute": z.object({ types: z.array(z.string()) }) }),
+    groupBy: z.object({ "x-dataembed-field": z.object({ types: z.array(z.string()) }) }),
   }),
   required: z.array(z.string()),
 });
@@ -237,7 +237,7 @@ const readTheWorkspace = async (owner: Agent, reader: Agent) => {
     .plugin.contributions;
 
   const boardOptions = boardOptionsOf.parse(board?.options);
-  assert.deepEqual(boardOptions.properties.groupBy["x-dataembed-attribute"].types, ["select"]);
+  assert.deepEqual(boardOptions.properties.groupBy["x-dataembed-field"].types, ["select"]);
   assert.ok(boardOptions.required.includes("groupBy"), "a board needs its group-by field");
   await callOk(owner, "plugins_list_actions");
   assert.deepEqual(
@@ -261,7 +261,7 @@ const schemaPreviewOf = z.object({
   statements: z.array(z.string()),
 });
 
-const schemaAppliedOf = z.object({ attributes: z.array(z.object({ label: z.string() }).loose()) });
+const schemaAppliedOf = z.object({ fields: z.array(z.object({ label: z.string() }).loose()) });
 
 const keyedObjectOf = z.object({
   object: z.object({ keyColumns: z.array(z.string()).nullable() }),
@@ -359,7 +359,7 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
   );
 
   assert.deepEqual(
-    added.attributes.map((attribute) => attribute.label),
+    added.fields.map((field) => field.label),
     ["Priority"],
   );
   await callOk(owner, "data_sources_list");
@@ -437,40 +437,38 @@ const arrangeViews = async (owner: Agent, other: Agent, object: string) => {
 const buildSchema = async (owner: Agent, other: Agent) => {
   const object = "projects";
   await callOk(owner, "objects_list");
-  await callOk(owner, "objects_update", { labelAttribute: "name", object });
-  await callOk(owner, "attributes_update", {
-    attribute: "headcount",
+  await callOk(owner, "objects_update", { labelField: "name", object });
+  await callOk(owner, "fields_update", {
+    field: "headcount",
     config: { ai: { prompt: "How many people work at {{name}}?" } },
     object,
   });
-  await callOk(owner, "attributes_update", {
-    attribute: "headcount",
+  await callOk(owner, "fields_update", {
+    field: "headcount",
     config: { ai: { prompt: "How many employees does {{name}} have?" } },
     object,
   });
-  await callOk(owner, "attributes_update", {
-    attribute: "budget",
+  await callOk(owner, "fields_update", {
+    field: "budget",
     hidden: true,
     object,
   });
   const described = presentedObjectOf.parse(await callOk(owner, "objects_get", { object }));
 
-  const headcount = JSON.stringify(
-    described.attributes.find((attribute) => attribute.slug === "headcount"),
-  );
+  const headcount = JSON.stringify(described.fields.find((field) => field.slug === "headcount"));
 
   assert.match(headcount, /"type":"number"/u, "a prompt patch keeps the type");
   assert.match(headcount, /employees/u, "and changes the prompt");
-  await callOk(owner, "attributes_reorder", {
-    attributes: described.attributes.map((attribute) => attribute.slug).toReversed(),
+  await callOk(owner, "fields_reorder", {
+    fields: described.fields.map((field) => field.slug).toReversed(),
     object,
   });
 
   const { view } = viewOf.parse(
     await callOk(owner, "views_create", {
       config: {
-        columns: [{ attributeId: "name" }, { attributeId: "stage" }],
-        filter: { conditions: [{ attributeId: "stage", operator: "eq", value: "won" }] },
+        columns: [{ field: "name" }, { field: "stage" }],
+        filter: { conditions: [{ field: "stage", operator: "eq", value: "won" }] },
       },
       name: "Won projects",
       object,
@@ -552,16 +550,16 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
   ]);
   assert.deepEqual(idsIn(changed, "record.tabs"), [], "the only tab moved to the aside");
 
-  const attributes = ["name", "stage"];
+  const fields = ["name", "stage"];
 
   const mine = await layoutFrom(owner, "layouts_update", {
     ...page,
-    ops: [{ id: FIELDS_SECTION, op: "configure", options: { attributes } }],
+    ops: [{ id: FIELDS_SECTION, op: "configure", options: { fields } }],
   });
 
   assert.deepEqual(
     sectionIn(mine, "record.aside", FIELDS_SECTION)?.options,
-    { attributes },
+    { fields },
     "options read back by slug",
   );
 
@@ -572,7 +570,7 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
   const theirs = await layoutFrom(leg.adminKey.agent, "layouts_get", page);
   assert.deepEqual(
     sectionIn(theirs, "record.aside", FIELDS_SECTION)?.options,
-    { attributes: [] },
+    { fields: [] },
     "a change of one's own stays with its person",
   );
   assert.equal(
@@ -589,7 +587,7 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
   assert.deepEqual(promoted.customized, { everyone: true, me: false }, "saved, it isn't mine");
   assert.deepEqual(
     await fieldsOf(leg.adminKey.agent),
-    { attributes },
+    { fields },
     "saved for everyone, everyone gets it",
   );
 
@@ -600,7 +598,7 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
 
   assert.deepEqual(reset.customized, { everyone: false, me: false });
   assert.equal(sectionIn(reset, "record.aside", RELATED_SECTION)?.hiddenBy, undefined);
-  assert.deepEqual(await fieldsOf(leg.adminKey.agent), { attributes: [] }, "a reset is everyone's");
+  assert.deepEqual(await fieldsOf(leg.adminKey.agent), { fields: [] }, "a reset is everyone's");
 
   const sidebar = await layoutFrom(owner, "layouts_update", {
     ops: [{ id: SETTINGS_SECTION, op: "hide" }],
@@ -643,7 +641,7 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
   assert.ok(alpha && beta);
 
   const wonColumn = recordListOf.parse(
-    await callOk(owner, "records_list", { group: { attributeId: "stage", value: "won" }, object }),
+    await callOk(owner, "records_list", { group: { field: "stage", value: "won" }, object }),
   );
 
   assert.deepEqual(
@@ -688,7 +686,7 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
 
   const won = recordListOf.parse(
     await callOk(owner, "records_list", {
-      filter: { conditions: [{ attributeId: "stage", operator: "eq", value: "won" }] },
+      filter: { conditions: [{ field: "stage", operator: "eq", value: "won" }] },
       object,
     }),
   );
@@ -701,8 +699,8 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
 
   const byStage = aggregateOf.parse(
     await callOk(owner, "records_aggregate", {
-      groupBy: [{ attributeId: "stage" }],
-      measures: [{ fn: "count" }, { attributeId: "budget", fn: "sum" }],
+      groupBy: [{ field: "stage" }],
+      measures: [{ fn: "count" }, { field: "budget", fn: "sum" }],
       object,
     }),
   );
@@ -1012,8 +1010,8 @@ const deleteWhatWasMade = async (
   await callApprovedFails(
     approver,
     owner,
-    "attributes_delete",
-    { attribute: "budget", object: made.object },
+    "fields_delete",
+    { field: "budget", object: made.object },
     /still in its table/u,
   );
   await callApproved(approver, owner, "data_sources_delete", { dataSource: SOURCE });

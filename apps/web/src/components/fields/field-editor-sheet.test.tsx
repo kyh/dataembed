@@ -17,7 +17,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";
@@ -26,7 +26,7 @@ import { AddFieldSheet, FieldEditorSheet } from "./field-editor-sheet";
 
 const WORKSPACE = "workspace";
 const DEALS = makeObject({ labelPlural: "Deals", labelSingular: "Deal", slug: "deals" });
-const NAME = makeAttribute({ label: "Name", objectId: DEALS.id, slug: "name" });
+const NAME = makeField({ label: "Name", objectId: DEALS.id, slug: "name" });
 
 const ADMIN: WorkspaceSummary = {
   dataSourceCount: 1,
@@ -68,14 +68,14 @@ describe("the field sheets", () => {
   test("an edit can't be dismissed while it saves, then offers Undo", async (t) => {
     const saved = Promise.withResolvers<Response>();
     t.mock.method(globalThis, "fetch", (url: string) =>
-      answered(url, { "/attributes/update": () => saved.promise }),
+      answered(url, { "/fields/update": () => saved.promise }),
     );
     const closes: string[] = [];
     await mountSheet(
       t,
       <FieldEditorSheet
-        attribute={NAME}
-        attributes={[NAME]}
+        field={NAME}
+        fields={[NAME]}
         object={DEALS}
         onClose={() => closes.push("closed")}
       />,
@@ -88,7 +88,7 @@ describe("the field sheets", () => {
     assert.equal(buttonNamed("Close"), undefined, "nor does a close button show");
 
     await settled(() =>
-      saved.resolve(Response.json({ json: { activityIds: ["e1"], attribute: NAME } })),
+      saved.resolve(Response.json({ json: { activityIds: ["e1"], field: NAME } })),
     );
     await settledUntil(() => closes.length > 0);
     assert.ok(
@@ -117,7 +117,7 @@ describe("the field sheets", () => {
     await mountSheet(
       t,
       <AddFieldSheet
-        attributes={[NAME]}
+        fields={[NAME]}
         object={DEALS}
         open
         onOpenChange={(open) => openChanges.push(open)}

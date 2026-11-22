@@ -58,9 +58,9 @@ export const SHELL_SECTIONS = [
   section(DOCK, { order: 10, rank: 9, slot: "shell.aside", title: "Copilot" }),
 ];
 
-const fieldsOptions = z.strictObject({ attributes: z.array(z.string()).default([]) });
+const fieldsOptions = z.strictObject({ fields: z.array(z.string()).default([]) });
 
-/** Fields takes `{ attributes: string[] }` (default every one: `[]`); the others take nothing. */
+/** Fields takes `{ fields: string[] }` (default every one: `[]`); the others take nothing. */
 export const parseOptions: OptionsParser = (id, options) => {
   if (id !== FIELDS) {
     return { ok: true, options: {} };
@@ -70,7 +70,7 @@ export const parseOptions: OptionsParser = (id, options) => {
 
   return parsed.success
     ? { ok: true, options: parsed.data }
-    : { message: "attributes is a list of field ids", ok: false };
+    : { message: "fields is a list of field ids", ok: false };
 };
 
 /** For tests of placement only: options pass through unchecked. */

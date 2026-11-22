@@ -6,7 +6,7 @@ import {
   getNumberCellValue,
 } from "@repo/datagrid/lib/data-grid-values";
 
-import type { Attribute, AttributeType } from "@repo/contract/field/field-schema";
+import type { Field, FieldType } from "@repo/contract/field/field-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import {
   jsonFromText,
@@ -23,7 +23,7 @@ import { jsonCodec } from "./grid";
 
 /** The field types edited as text in a record's fields. */
 export type InputKind = Extract<
-  AttributeType,
+  FieldType,
   | "currency"
   | "date"
   | "email"
@@ -46,7 +46,7 @@ export type InputElement =
   | { readonly element: "textarea" };
 
 export interface EditField {
-  readonly attribute: Attribute;
+  readonly field: Field;
   readonly kind: InputKind;
   /** The saved value: it may change under a draft, which keeps its text. */
   readonly value: JsonValue;
@@ -174,14 +174,14 @@ const savedText = ({ kind, value, viewer }: EditField) => KINDS[kind].toText(val
 
 const isEmpty = (value: JsonValue) => value === null || value === "";
 
-const holds = (field: EditField, text: string, value: JsonValue) => {
-  const kind = KINDS[field.kind];
+const holds = (edit: EditField, text: string, value: JsonValue) => {
+  const kind = KINDS[edit.kind];
 
   if (value === null) {
     return text === "";
   }
 
-  return kind.same ? kind.same(text, value) : kind.toText(value, field.viewer) === text;
+  return kind.same ? kind.same(text, value) : kind.toText(value, edit.viewer) === text;
 };
 
 type Decision =
@@ -194,9 +194,9 @@ const KEEP: Decision = { kind: "keep" };
 const firstIssue = (rule: z.ZodType, value: JsonValue) =>
   rule.safeParse(value).error?.issues[0]?.message;
 
-const decide = (field: EditField, from: string, text: string, badInput: boolean) => {
-  const { label, config } = field.attribute;
-  const kind = KINDS[field.kind];
+const decide = (edit: EditField, from: string, text: string, badInput: boolean) => {
+  const { label, config } = edit.field;
+  const kind = KINDS[edit.kind];
 
   if (badInput) {
     return {
@@ -210,7 +210,7 @@ const decide = (field: EditField, from: string, text: string, badInput: boolean)
   }
 
   const value = text.trim() === "" ? null : kind.fromText(text);
-  const rule = SERVER_BINDINGS[field.kind].value(config);
+  const rule = SERVER_BINDINGS[edit.kind].value(config);
 
   if (value === undefined) {
     const reason = firstIssue(rule, text.trim()) ?? kind.unreadable;
@@ -218,7 +218,7 @@ const decide = (field: EditField, from: string, text: string, badInput: boolean)
     return { kind: "invalid", reason: valueRefusalText(label, reason) } satisfies Decision;
   }
 
-  if (holds(field, from, value) || holds(field, savedText(field), value)) {
+  if (holds(edit, from, value) || holds(edit, savedText(edit), value)) {
     return KEEP;
   }
 
@@ -235,8 +235,8 @@ const decide = (field: EditField, from: string, text: string, badInput: boolean)
   ) satisfies Decision;
 };
 
-const left = (field: EditField, from: string, text: string, badInput: boolean) => {
-  const decision = decide(field, from, text, badInput);
+const left = (edit: EditField, from: string, text: string, badInput: boolean) => {
+  const decision = decide(edit, from, text, badInput);
 
   switch (decision.kind) {
     case "keep": {
@@ -276,14 +276,14 @@ const onFocus = (session: EditSession) => {
   }
 };
 
-const onType = (session: EditSession, text: string, badInput: boolean, field: EditField) => {
+const onType = (session: EditSession, text: string, badInput: boolean, edit: EditField) => {
   switch (session.kind) {
     case "editing": {
       return drafted(session.from, text);
     }
 
     case "invalid": {
-      const decision = decide(field, session.from, text, badInput);
+      const decision = decide(edit, session.from, text, badInput);
 
       return decision.kind === "invalid"
         ? { ...session, reason: decision.reason, text }
@@ -293,7 +293,7 @@ const onType = (session: EditSession, text: string, badInput: boolean, field: Ed
     case "viewing":
     case "focused":
     case "saving": {
-      return drafted(savedText(field), text);
+      return drafted(savedText(edit), text);
     }
 
     default: {
@@ -302,15 +302,15 @@ const onType = (session: EditSession, text: string, badInput: boolean, field: Ed
   }
 };
 
-const onLeave = (session: EditSession, badInput: boolean, field: EditField) => {
+const onLeave = (session: EditSession, badInput: boolean, edit: EditField) => {
   switch (session.kind) {
     case "focused": {
-      return badInput ? left(field, savedText(field), "", true) : (session.awaiting ?? VIEWING);
+      return badInput ? left(edit, savedText(edit), "", true) : (session.awaiting ?? VIEWING);
     }
 
     case "editing":
     case "invalid": {
-      return left(field, session.from, session.text, badInput);
+      return left(edit, session.from, session.text, badInput);
     }
 
     case "viewing":
@@ -365,18 +365,18 @@ const onSettled = (session: EditSession, save: Saving, result: FieldSaveResult) 
   return awaiting ? FOCUSED : VIEWING;
 };
 
-export const step = (session: EditSession, action: EditAction, field: EditField) => {
+export const step = (session: EditSession, action: EditAction, edit: EditField) => {
   switch (action.kind) {
     case "focus": {
       return onFocus(session);
     }
 
     case "type": {
-      return onType(session, action.text, action.badInput, field);
+      return onType(session, action.text, action.badInput, edit);
     }
 
     case "leave": {
-      return onLeave(session, action.badInput, field);
+      return onLeave(session, action.badInput, edit);
     }
 
     case "discard": {
@@ -398,16 +398,16 @@ interface EditView {
   readonly text: string;
 }
 
-export const viewOf = (session: EditSession, field: EditField) => {
-  const saved = savedText(field);
+export const viewOf = (session: EditSession, edit: EditField) => {
+  const saved = savedText(edit);
 
   switch (session.kind) {
     case "viewing": {
-      const { display } = KINDS[field.kind];
+      const { display } = KINDS[edit.kind];
 
       const text =
-        display && !isEmpty(field.value)
-          ? display(field.attribute, field.value, { viewer: field.viewer })
+        display && !isEmpty(edit.value)
+          ? display(edit.field, edit.value, { viewer: edit.viewer })
           : saved;
 
       return { notice: NO_NOTICE, text };

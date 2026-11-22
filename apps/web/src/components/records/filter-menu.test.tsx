@@ -15,7 +15,7 @@ const FIELDS: FilterField[] = [{ id: "name", label: "Name", variant: "text" }];
 
 const PAST_PAUSE_MS = 400;
 
-const fresh: FilterCondition = { attributeId: "name", operator: "iLike", value: "" };
+const fresh: FilterCondition = { field: "name", operator: "iLike", value: "" };
 const typed = (value: string) => ({ ...fresh, value });
 
 const Controlled = ({

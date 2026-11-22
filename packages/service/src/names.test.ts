@@ -12,7 +12,7 @@ import { createConnectedFixture } from "./testing/connected-source";
 import { customerConnection } from "./testing/customer-database";
 import { dbSuiteSkip } from "./testing/db-suite";
 import { closeTestPools } from "./testing/workspace.fixture";
-import { updateAttribute } from "./field/fields";
+import { updateField } from "./field/fields";
 import { createDataSource, getDataSource, updateDataSource } from "./data-source/data-sources";
 import { getObject, listObjects, updateObject } from "./object/objects";
 
@@ -69,9 +69,9 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     );
     const imported = objects.find((object) => object.labelPlural === `People (${fixture.schema})`);
     assert.ok(imported);
-    const { attributes } = await getObject(fixture.owner.workspace, imported.id);
+    const { fields } = await getObject(fixture.owner.workspace, imported.id);
     assert.deepEqual(
-      attributes.map((attribute) => [attribute.columnName, attribute.label]),
+      fields.map((field) => [field.sourceColumn, field.label]),
       [
         ["name", "Name"],
         ["id", "Id"],
@@ -83,11 +83,11 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
 
   test("a field's label is unique in its object: renaming to a taken one is a CONFLICT naming it", async () => {
     const people = await getObject(fixture.owner.workspace, "people");
-    const jobTitle = people.attributes.find((attribute) => attribute.slug === "job_title");
+    const jobTitle = people.fields.find((field) => field.slug === "job_title");
     assert.ok(jobTitle);
 
-    const rename = (label: string, object = "people", attribute = jobTitle.id) =>
-      updateAttribute(fixture.owner.workspace, { attribute, label, object });
+    const rename = (label: string, object = "people", field = jobTitle.id) =>
+      updateField(fixture.owner.workspace, { field, label, object });
 
     for (const label of ["name", "NAME", " Name ", "Ｎａｍｅ"]) {
       await assert.rejects(
@@ -97,20 +97,20 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
       );
     }
 
-    const { attribute } = await rename("  Nick\tname  ");
-    assert.equal(attribute.label, "Nick name", "stored on one line");
+    const { field } = await rename("  Nick\tname  ");
+    assert.equal(field.label, "Nick name", "stored on one line");
     await assert.rejects(
       rename("EMAIL"),
       conflictSaying('People already has a field called "EMAIL"'),
     );
     const renamed = await rename("NICK NAME");
-    assert.equal(renamed.attribute.label, "NICK NAME");
+    assert.equal(renamed.field.label, "NICK NAME");
     await assert.rejects(
       rename(ZERO_WIDTH_JOINER),
       (error: Error) => "code" in error && error.code === "BAD_REQUEST",
     );
     const deals = await getObject(fixture.owner.workspace, "deals");
-    const amount = deals.attributes.find((field) => field.slug === "amount");
+    const amount = deals.fields.find((candidate) => candidate.slug === "amount");
     assert.ok(amount);
     await rename("Nick name", "deals", amount.id);
   });
@@ -119,13 +119,13 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     const deals = await getObject(fixture.owner.workspace, "deals");
 
     const fields = ["stage", "close_date", "company"].map((slug) =>
-      deals.attributes.find((attribute) => attribute.slug === slug),
+      deals.fields.find((field) => field.slug === slug),
     );
 
     const outcomes = await Promise.allSettled(
       ["Region", "REGION", "region"].map((label, index) =>
-        updateAttribute(fixture.owner.workspace, {
-          attribute: fields[index]?.id ?? "",
+        updateField(fixture.owner.workspace, {
+          field: fields[index]?.id ?? "",
           label,
           object: "deals",
         }),

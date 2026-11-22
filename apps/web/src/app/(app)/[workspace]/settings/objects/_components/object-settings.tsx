@@ -21,8 +21,8 @@ import { toFieldErrors } from "@repo/ui/lib/field-errors";
 import { useAppForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
-import { attributeDeleteProblem } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
+import { fieldDeleteProblem } from "@repo/contract/field/field-schema";
 import { refusalReasonOf } from "@repo/contract/error-data";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { keylessMessage, updateObjectInput } from "@repo/contract/object/object-schema";
@@ -53,8 +53,7 @@ import { RecordKeyForm } from "./record-key-form";
 
 const LABEL_TYPES = new Set(["text", "email", "url", "phone", "number"]);
 
-const candidateLabel = (attribute: Attribute) =>
-  attribute.hidden ? `${attribute.label} (hidden)` : attribute.label;
+const candidateLabel = (field: Field) => (field.hidden ? `${field.label} (hidden)` : field.label);
 
 const pluralName = contractRule(updateObjectInput.shape.labelPlural, "Enter a name.");
 const singularName = contractRule(updateObjectInput.shape.labelSingular, "Enter a name.");
@@ -62,7 +61,7 @@ const singularName = contractRule(updateObjectInput.shape.labelSingular, "Enter 
 interface ObjectDraft {
   description: string;
   icon: string;
-  labelAttributeId: string | null;
+  labelFieldId: string | null;
   plural: string;
   singular: string;
 }
@@ -71,7 +70,7 @@ const draftOf = (object: CrmObject) =>
   ({
     description: object.description ?? "",
     icon: object.icon,
-    labelAttributeId: object.labelAttributeId,
+    labelFieldId: object.labelFieldId,
     plural: object.labelPlural,
     singular: object.labelSingular,
   }) satisfies ObjectDraft;
@@ -86,14 +85,13 @@ const changesOf = (draft: ObjectDraft, object: CrmObject) => {
   return {
     description: description === object.description ? undefined : description,
     icon: draft.icon === object.icon ? undefined : objectIconSchema.safeParse(draft.icon).data,
-    labelAttribute:
-      draft.labelAttributeId === object.labelAttributeId ? undefined : draft.labelAttributeId,
+    labelField: draft.labelFieldId === object.labelFieldId ? undefined : draft.labelFieldId,
     labelPlural: plural === object.labelPlural ? undefined : plural,
     labelSingular: singular === object.labelSingular ? undefined : singular,
   };
 };
 
-const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: CrmObject }) => {
+const GeneralForm = ({ fields, object }: { fields: Field[]; object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
   const id = useId();
   const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
@@ -132,13 +130,11 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
     },
   });
 
-  const labelCandidates = attributes
+  const labelCandidates = fields
     .filter(
-      (attribute) =>
-        LABEL_TYPES.has(attribute.type) &&
-        (!attribute.hidden || attribute.id === object.labelAttributeId),
+      (field) => LABEL_TYPES.has(field.type) && (!field.hidden || field.id === object.labelFieldId),
     )
-    .map((attribute) => ({ label: candidateLabel(attribute), value: attribute.id }));
+    .map((field) => ({ label: candidateLabel(field), value: field.id }));
 
   const plural = useStore(form.store, (state) => state.values.plural);
 
@@ -206,7 +202,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
             />
           )}
         </form.AppField>
-        <form.AppField name="labelAttributeId">
+        <form.AppField name="labelFieldId">
           {(field) => (
             <field.SelectField
               label="Record name"
@@ -263,17 +259,17 @@ const FieldTypeName = ({ type }: { type: string }) => {
   );
 };
 
-const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: CrmObject }) => {
+const FieldsTable = ({ fields, object }: { fields: Field[]; object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
-  const [editing, setEditing] = useState<Attribute | null>(null);
+  const [editing, setEditing] = useState<Field | null>(null);
   const offerUndo = useUndo();
-  const reorder = useMutation(orpc.attributes.reorder.mutationOptions());
-  const stored = attributes.toSorted((a, b) => a.position - b.position);
+  const reorder = useMutation(orpc.fields.reorder.mutationOptions());
+  const stored = fields.toSorted((a, b) => a.position - b.position);
 
   const ordered =
-    reorder.isPending && reorder.variables ? inOrder(stored, reorder.variables.attributes) : stored;
+    reorder.isPending && reorder.variables ? inOrder(stored, reorder.variables.fields) : stored;
 
-  const ids = ordered.map((attribute) => attribute.id);
+  const ids = ordered.map((field) => field.id);
 
   return (
     <section className="flex min-w-0 flex-col gap-3">
@@ -299,16 +295,16 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
             </tr>
           </thead>
           <tbody className="divide-y">
-            {ordered.map((attribute, index) => (
-              <tr key={attribute.id} className={cn(attribute.hidden && "text-muted-foreground")}>
+            {ordered.map((field, index) => (
+              <tr key={field.id} className={cn(field.hidden && "text-muted-foreground")}>
                 <td className="px-3 py-1.5">
                   <ReorderArrows
                     ids={ids}
                     index={index}
-                    label={attribute.label}
+                    label={field.label}
                     onMove={(order) =>
                       reorder.mutate(
-                        { attributes: order, object: object.id, workspace },
+                        { fields: order, object: object.id, workspace },
                         {
                           onSuccess: ({ activityIds }) =>
                             offerUndo("Fields reordered", activityIds),
@@ -320,34 +316,34 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
                 </td>
                 <td className="px-3 py-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-medium">{attribute.label}</span>
-                    {attribute.id === object.labelAttributeId ? <Flag>Name</Flag> : null}
-                    {attribute.isPrimaryKey ? <Flag>Key</Flag> : null}
-                    {attribute.readOnly ? <Flag>Read-only</Flag> : null}
-                    {attribute.hidden ? <Flag>Hidden</Flag> : null}
-                    {attribute.missing ? <Flag tone="warn">Missing in source</Flag> : null}
+                    <span className="font-medium">{field.label}</span>
+                    {field.id === object.labelFieldId ? <Flag>Name</Flag> : null}
+                    {field.isPrimaryKey ? <Flag>Key</Flag> : null}
+                    {field.readOnly ? <Flag>Read-only</Flag> : null}
+                    {field.hidden ? <Flag>Hidden</Flag> : null}
+                    {field.missing ? <Flag tone="warn">Missing in source</Flag> : null}
                   </div>
-                  {attribute.description ? (
+                  {field.description ? (
                     <p className="max-w-md truncate text-xs text-muted-foreground">
-                      {attribute.description}
+                      {field.description}
                     </p>
                   ) : null}
                 </td>
                 <td className="px-3 py-1.5">
-                  <FieldTypeName type={attribute.type} />
+                  <FieldTypeName type={field.type} />
                 </td>
                 <td className="px-3 py-1.5 text-xs text-muted-foreground">
                   <span className="font-mono">
-                    {attribute.columnName} · {attribute.sourceType}
-                    {attribute.isArray ? "[]" : ""}
+                    {field.sourceColumn} · {field.sourceType}
+                    {field.isArray ? "[]" : ""}
                   </span>
                 </td>
                 <td className="px-3 py-1.5 text-right">
                   <Button
                     variant="ghost"
                     size="xs"
-                    aria-label={`Edit ${attribute.label}`}
-                    onClick={() => setEditing(attribute)}
+                    aria-label={`Edit ${field.label}`}
+                    onClick={() => setEditing(field)}
                   >
                     <PencilIcon />
                     Edit
@@ -359,9 +355,9 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
         </table>
       </div>
       <FieldEditorSheet
-        attribute={editing}
+        field={editing}
         onClose={() => setEditing(null)}
-        attributes={attributes}
+        fields={fields}
         object={object}
       />
     </section>
@@ -375,10 +371,10 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
     orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
   );
 
-  const mayDeleteFields = useMayCall(["attributes", "delete"]);
+  const mayDeleteFields = useMayCall(["fields", "delete"]);
   const maySetKey = useMayCall(["objects", "setKey"]);
   const mayHide = useMayCall(["objects", "update"]);
-  const { attributes, object } = schema.data;
+  const { fields, object } = schema.data;
 
   return (
     <SettingsSection
@@ -405,16 +401,15 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
       }
     >
       {maySetKey && object.keyColumns === null ? (
-        <RecordKeyForm object={object} attributes={attributes} />
+        <RecordKeyForm object={object} fields={fields} />
       ) : null}
       {!maySetKey && object.keyColumns === null ? (
         <AdminOnlyNote>{keylessMessage(object)}</AdminOnlyNote>
       ) : null}
-      <GeneralForm key={draftKeyOf(object)} object={object} attributes={attributes} />
+      <GeneralForm key={draftKeyOf(object)} object={object} fields={fields} />
       {mayHide ? <VisibilityForm object={object} /> : null}
-      <FieldsTable object={object} attributes={attributes} />
-      {!mayDeleteFields &&
-      attributes.some((attribute) => attributeDeleteProblem(attribute) === null) ? (
+      <FieldsTable object={object} fields={fields} />
+      {!mayDeleteFields && fields.some((field) => fieldDeleteProblem(field) === null) ? (
         <AdminOnlyNote>
           Only workspace admins can delete a field whose column is gone.
         </AdminOnlyNote>

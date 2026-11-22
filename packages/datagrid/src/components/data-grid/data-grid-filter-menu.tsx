@@ -118,7 +118,7 @@ const ConditionRow = ({
   onRemove,
 }: ConditionRowProps) => {
   const { condition, key } = item;
-  const field = fields.find((candidate) => candidate.id === condition.attributeId);
+  const field = fields.find((candidate) => candidate.id === condition.field);
   const rowId = `${menuId}-${key}`;
   const status = conditionStatus(condition);
 
@@ -134,7 +134,7 @@ const ConditionRow = ({
       <FieldPicker
         className="w-full"
         fields={fields}
-        selectedId={condition.attributeId}
+        selectedId={condition.field}
         onSelect={(next) => onConditionChange(index, getDefaultFilterCondition(next))}
       />
       {field ? (
@@ -149,7 +149,7 @@ const ConditionRow = ({
       <div className="min-w-0">
         {field ? (
           <DataGridFilterValue
-            key={`${condition.attributeId}:${condition.operator}`}
+            key={`${condition.field}:${condition.operator}`}
             condition={condition}
             field={field}
             inputId={`${rowId}-value`}

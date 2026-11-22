@@ -5,8 +5,9 @@ the owner: say so before you do.
 
 - **Postgres only.** Reads, writes, introspection, DDL, the SQL console and the sample speak one
   dialect; a second engine would double each.
-- **Prose says field; code says attribute.** Prose follows the [glossary](./glossary.md); code identifiers and MCP
-  tool names keep `attribute` (`attributes_*`): renaming a tool breaks agents already using it.
+- **Field everywhere.** Prose, code, the database and tool names say field (`fields`, `Field`,
+  `fields_update`), as the [glossary](./glossary.md) does: a second word for one thing is a
+  translation every reader and every agent pays for.
 - **Every table is browsable on connect.** Dataembed is a client for the database as it is; hiding
   a table only declutters, since access control belongs to the source's role.
 - **Values live only in source columns.** Our database holds config and the activity log, never a

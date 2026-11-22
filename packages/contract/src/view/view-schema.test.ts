@@ -1,15 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { attributeRef, attributeRefOptions } from "../field/field-ref";
+import { fieldRef, fieldRefOptions } from "../field/field-ref";
 import type { FilterVariant } from "../field/field-schema";
 import { hasLiveColumn } from "../field/field-schema";
-import type {
-  ViewAttribute,
-  ViewConfig,
-  viewSharedConfigSchema,
-  ViewTypeSpec,
-} from "./view-schema";
+import type { ViewField, ViewConfig, viewSharedConfigSchema, ViewTypeSpec } from "./view-schema";
 import {
   createViewInput,
   emptyViewConfig,
@@ -31,7 +26,7 @@ const DRIFTED = "00000000-0000-4000-8000-000000000006";
 const PRIORITY = "00000000-0000-4000-8000-000000000007";
 const META = "00000000-0000-4000-8000-000000000008";
 
-const column = (id: string, type: string, extra: Partial<ViewAttribute> = {}) =>
+const column = (id: string, type: string, extra: Partial<ViewField> = {}) =>
   ({
     config: {},
     missing: false,
@@ -40,9 +35,9 @@ const column = (id: string, type: string, extra: Partial<ViewAttribute> = {}) =>
     slug: id,
     type,
     ...extra,
-  }) satisfies ViewAttribute;
+  }) satisfies ViewField;
 
-const attributes: ViewAttribute[] = [
+const fields: ViewField[] = [
   column(NAME, "text"),
   column(STAGE, "select", {
     config: {
@@ -65,74 +60,74 @@ const VARIANTS = new Map<string, FilterVariant>([
   ["text", "text"],
 ]);
 
-const variantOf = (attribute: ViewAttribute) =>
-  (VARIANTS.get(attribute.type) ?? "text") satisfies FilterVariant;
+const variantOf = (field: ViewField) =>
+  (VARIANTS.get(field.type) ?? "text") satisfies FilterVariant;
 
-const isSortable = (attribute: ViewAttribute) => attribute.type !== "json";
+const isSortable = (field: ViewField) => field.type !== "json";
 
 const BOARD: ViewTypeSpec = {
-  attributeRefs: attributeRefOptions(
+  fieldRefs: fieldRefOptions(
     z.object({
-      groupBy: attributeRef({ types: ["select"] }),
-      shown: z.array(attributeRef()).default([]),
+      groupBy: fieldRef({ types: ["select"] }),
+      shown: z.array(fieldRef()).default([]),
     }),
   ),
 };
 
 const viewTypeOf = (type: string) => (type === "kanban/board" ? BOARD : undefined);
 
-const sanitize = (config: ViewConfig, kept: readonly ViewAttribute[] = attributes) =>
+const sanitize = (config: ViewConfig, kept: readonly ViewField[] = fields) =>
   sanitizeViewConfig(config, kept, { filterVariantOf: variantOf, isSortable, viewTypeOf });
 
 const config = (parts: Partial<ViewConfig>) => ({ ...emptyViewConfig(), ...parts });
 
 describe("sanitizeViewConfig", () => {
-  it("drops every reference to a deleted attribute: its column, conditions and sorts", () => {
+  it("drops every reference to a deleted field: its column, conditions and sorts", () => {
     const sanitized = sanitize(
       config({
         columns: [
-          { attributeId: NAME, hidden: false },
-          { attributeId: GONE, hidden: false, width: 200 },
+          { field: NAME, hidden: false },
+          { field: GONE, hidden: false, width: 200 },
         ],
         filter: {
           conditions: [
-            { attributeId: GONE, operator: "iLike", value: "x" },
-            { attributeId: NAME, operator: "isNotEmpty", value: "" },
+            { field: GONE, operator: "iLike", value: "x" },
+            { field: NAME, operator: "isNotEmpty", value: "" },
           ],
           join: "or",
         },
         rowHeight: "tall",
         sorts: [
-          { attributeId: GONE, direction: "desc" },
-          { attributeId: NAME, direction: "asc" },
+          { field: GONE, direction: "desc" },
+          { field: NAME, direction: "asc" },
         ],
       }),
     );
 
     assert.deepEqual(sanitized, {
-      columns: [{ attributeId: NAME, hidden: false }],
+      columns: [{ field: NAME, hidden: false }],
       filter: {
-        conditions: [{ attributeId: NAME, operator: "isNotEmpty", value: "" }],
+        conditions: [{ field: NAME, operator: "isNotEmpty", value: "" }],
         join: "or",
       },
       options: {},
       rowHeight: "tall",
-      sorts: [{ attributeId: NAME, direction: "asc" }],
+      sorts: [{ field: NAME, direction: "asc" }],
     });
   });
 
-  it("drops conditions the attribute's type no longer takes, and removed options' values", () => {
+  it("drops conditions the field's type no longer takes, and removed options' values", () => {
     const { filter } = sanitize(
       config({
         filter: {
           conditions: [
-            { attributeId: SCORE, operator: "iLike", value: "x" },
-            { attributeId: SCORE, operator: "gt", value: "lots" },
-            { attributeId: SCORE, operator: "gt", value: "10" },
-            { attributeId: STAGE, operator: "inArray", value: ["won", "lost"] },
-            { attributeId: STAGE, operator: "eq", value: "lost" },
-            { attributeId: DRIFTED, operator: "iLike", value: "x" },
-            { attributeId: NOTE, operator: "iLike", value: "x" },
+            { field: SCORE, operator: "iLike", value: "x" },
+            { field: SCORE, operator: "gt", value: "lots" },
+            { field: SCORE, operator: "gt", value: "10" },
+            { field: STAGE, operator: "inArray", value: ["won", "lost"] },
+            { field: STAGE, operator: "eq", value: "lost" },
+            { field: DRIFTED, operator: "iLike", value: "x" },
+            { field: NOTE, operator: "iLike", value: "x" },
           ],
           join: "and",
         },
@@ -140,16 +135,16 @@ describe("sanitizeViewConfig", () => {
     );
 
     assert.deepEqual(filter.conditions, [
-      { attributeId: SCORE, operator: "gt", value: "10" },
-      { attributeId: STAGE, operator: "inArray", value: ["won"] },
-      { attributeId: NOTE, operator: "iLike", value: "x" },
+      { field: SCORE, operator: "gt", value: "10" },
+      { field: STAGE, operator: "inArray", value: ["won"] },
+      { field: NOTE, operator: "iLike", value: "x" },
     ]);
   });
 
-  it("keeps an unfinished condition on a live attribute (an empty value always fits)", () => {
+  it("keeps an unfinished condition on a live field (an empty value always fits)", () => {
     const unfinished = [
-      { attributeId: SCORE, operator: "gt" as const, value: "" },
-      { attributeId: STAGE, operator: "inArray" as const, value: [] },
+      { field: SCORE, operator: "gt" as const, value: "" },
+      { field: STAGE, operator: "inArray" as const, value: [] },
     ];
 
     assert.deepEqual(
@@ -162,24 +157,24 @@ describe("sanitizeViewConfig", () => {
     const { sorts } = sanitize(
       config({
         sorts: [
-          { attributeId: DRIFTED, direction: "asc" },
-          { attributeId: META, direction: "asc" },
-          { attributeId: SCORE, direction: "desc" },
+          { field: DRIFTED, direction: "asc" },
+          { field: META, direction: "asc" },
+          { field: SCORE, direction: "desc" },
         ],
       }),
     );
 
-    assert.deepEqual(sorts, [{ attributeId: SCORE, direction: "desc" }]);
+    assert.deepEqual(sorts, [{ field: SCORE, direction: "desc" }]);
   });
 
   it("drops conditions on a type no longer known", () => {
     const { filter } = sanitizeViewConfig(
       config({
-        filter: { conditions: [{ attributeId: NOTE, operator: "iLike", value: "x" }], join: "and" },
+        filter: { conditions: [{ field: NOTE, operator: "iLike", value: "x" }], join: "and" },
       }),
-      attributes,
+      fields,
       {
-        filterVariantOf: (attribute) => (attribute.id === NOTE ? undefined : variantOf(attribute)),
+        filterVariantOf: (field) => (field.id === NOTE ? undefined : variantOf(field)),
         isSortable,
         viewTypeOf,
       },
@@ -188,7 +183,7 @@ describe("sanitizeViewConfig", () => {
     assert.deepEqual(filter.conditions, []);
   });
 
-  it("drops a type's reference to a deleted attribute", () => {
+  it("drops a type's reference to a deleted field", () => {
     const stored = config({
       options: { "kanban/board": { groupBy: STAGE, hideEmptyGroups: true, shown: [NAME, GONE] } },
     });
@@ -196,7 +191,7 @@ describe("sanitizeViewConfig", () => {
     assert.deepEqual(sanitize(stored).options, {
       "kanban/board": { groupBy: STAGE, hideEmptyGroups: true, shown: [NAME] },
     });
-    const withoutStage = attributes.filter((attribute) => attribute.id !== STAGE);
+    const withoutStage = fields.filter((field) => field.id !== STAGE);
     assert.deepEqual(sanitize(stored, withoutStage).options, {
       "kanban/board": { hideEmptyGroups: true, shown: [NAME] },
     });
@@ -209,13 +204,13 @@ describe("sanitizeViewConfig", () => {
 
   it("returns each part it drops nothing from as given", () => {
     const stored = config({
-      columns: [{ attributeId: NAME, hidden: false }],
+      columns: [{ field: NAME, hidden: false }],
       filter: {
-        conditions: [{ attributeId: STAGE, operator: "inArray", value: ["won"] }],
+        conditions: [{ field: STAGE, operator: "inArray", value: ["won"] }],
         join: "and",
       },
       options: { "kanban/board": { groupBy: STAGE, shown: [NAME] } },
-      sorts: [{ attributeId: SCORE, direction: "desc" }],
+      sorts: [{ field: SCORE, direction: "desc" }],
     });
 
     const kept = sanitize(stored);
@@ -228,7 +223,7 @@ describe("sanitizeViewConfig", () => {
       config({
         ...stored,
         filter: {
-          conditions: [{ attributeId: STAGE, operator: "inArray", value: ["won", "lost"] }],
+          conditions: [{ field: STAGE, operator: "inArray", value: ["won", "lost"] }],
           join: "and",
         },
       }),
@@ -239,10 +234,10 @@ describe("sanitizeViewConfig", () => {
   });
 });
 
-const attributeDescriptions = (parts: (typeof viewSharedConfigSchema)["shape"]) => [
-  parts.columns.unwrap().element.shape.attributeId.description,
-  parts.filter.unwrap().shape.conditions.element.shape.attributeId.description,
-  parts.sorts.unwrap().element.shape.attributeId.description,
+const fieldDescriptions = (parts: (typeof viewSharedConfigSchema)["shape"]) => [
+  parts.columns.unwrap().element.shape.field.description,
+  parts.filter.unwrap().shape.conditions.element.shape.field.description,
+  parts.sorts.unwrap().element.shape.field.description,
 ];
 
 describe("view config schemas", () => {
@@ -255,7 +250,7 @@ describe("view config schemas", () => {
       rowHeight: "short",
       sorts: [],
     });
-    empty.filter.conditions.push({ attributeId: "a", operator: "isEmpty", value: "" });
+    empty.filter.conditions.push({ field: "a", operator: "isEmpty", value: "" });
     assert.deepEqual(emptyViewConfig().filter.conditions, [], "each parse has its own");
   });
 
@@ -269,11 +264,11 @@ describe("view config schemas", () => {
     assert.deepEqual(viewConfigPatchSchema.parse({ options: { table: {} } }), {});
   });
 
-  it("a view's output names attributes by the id it stores; a new view's config by any ref", () => {
+  it("a view's output names fields by the id it stores; a new view's config by any ref", () => {
     const [id, ref] = ["Field id", "Field slug or id"];
-    assert.deepEqual(attributeDescriptions(viewSchema.shape.config.shape), [id, id, id]);
+    assert.deepEqual(fieldDescriptions(viewSchema.shape.config.shape), [id, id, id]);
     const created = createViewInput.shape.config.unwrap().shape;
-    assert.deepEqual(attributeDescriptions(created), [ref, ref, ref]);
+    assert.deepEqual(fieldDescriptions(created), [ref, ref, ref]);
   });
 
   it("a new view is a shared table unless it says otherwise", () => {
@@ -320,7 +315,7 @@ describe("changes for one person and for everyone", () => {
 describe("hasLiveColumn", () => {
   it("takes live columns, not a column gone from its table", () => {
     assert.deepEqual(
-      attributes.flatMap((attribute) => (hasLiveColumn(attribute) ? [attribute.id] : [])),
+      fields.flatMap((field) => (hasLiveColumn(field) ? [field.id] : [])),
       [NAME, STAGE, SCORE, NOTE, PRIORITY, META],
     );
   });

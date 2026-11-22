@@ -5,7 +5,7 @@ import type { JsonValue } from "@repo/contract/value/value-schema";
 
 import type { HostComponents, PluginHost } from "./app";
 
-export { makeAttribute } from "@repo/contract/field/field.fixture";
+export { makeField } from "@repo/contract/field/field.fixture";
 
 export { makeObject } from "@repo/contract/object/object.fixture";
 
@@ -44,7 +44,7 @@ export const fakeHost = (overrides: Partial<PluginHost> = {}) =>
     applyAgentCalls: () => Promise.resolve(),
     components: FAKE_COMPONENTS,
     fields: {
-      format: (_attribute, value) => plainText(value),
+      format: (_field, value) => plainText(value),
       type: () => null,
     },
     navigate: () => null,

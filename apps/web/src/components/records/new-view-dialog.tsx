@@ -17,7 +17,7 @@ import { FieldGroup } from "@repo/ui/components/field";
 import { busyClose } from "@repo/ui/lib/busy-close";
 import { useAppForm } from "@repo/ui/lib/form";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { View } from "@repo/contract/view/view-schema";
 import { createViewInput } from "@repo/contract/view/view-schema";
@@ -43,7 +43,7 @@ export type NewViewTarget =
 const viewName = contractRule(createViewInput.shape.name, "Enter a name.");
 
 interface NewViewDialogProps {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   flush: () => Promise<ViewSaveOutcome>;
   object: CrmObject;
   /** A view changed its type: what the change logged, to undo it. */
@@ -58,7 +58,7 @@ interface NewViewDialogProps {
  * only while open, keyed on its target: each type starts from its own defaults.
  */
 export const NewViewDialog = ({
-  attributes,
+  fields,
   flush,
   object,
   onChanged,
@@ -170,9 +170,7 @@ export const NewViewDialog = ({
             ) : null}
             {items.map((item) => (
               <form.AppField key={item.key} name={`options.${item.key}`}>
-                {() => (
-                  <SchemaFormItemControl attributes={attributes} disabled={busy} item={item} />
-                )}
+                {() => <SchemaFormItemControl fields={fields} disabled={busy} item={item} />}
               </form.AppField>
             ))}
           </FieldGroup>

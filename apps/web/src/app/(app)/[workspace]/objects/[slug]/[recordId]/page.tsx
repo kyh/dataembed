@@ -25,9 +25,7 @@ export const generateMetadata = async ({
       return { record, schema };
     },
     ({ record, schema }) =>
-      recordTitle(schema.object, schema.attributes, record.values, (_label, value) =>
-        valueText(value),
-      ),
+      recordTitle(schema.object, schema.fields, record.values, (_label, value) => valueText(value)),
     "Record",
   );
 };

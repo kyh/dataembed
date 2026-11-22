@@ -31,8 +31,8 @@ Prose, TSDoc and UI copy use the product's words ([glossary](docs/internals/glos
 **data source** is a connected Postgres; an **object** is a table as we show it, a **field** a
 column, a **record** a row; an **agent** acts over MCP, the **copilot** is the panel, a **thread**
 one conversation, a **job** AI work that runs on its own, an **approval** a held irreversible
-call. Code identifiers and tool names keep `attribute` for field. A file that imports the
-`Attribute` type imports `@repo/ui/components/field`'s `Field` primitive as `FormField`.
+call. Code identifiers and tool names use the same words. A file that imports the `Field` type
+imports `@repo/ui/components/field`'s `Field` primitive as `FormField`.
 
 ## Run it
 

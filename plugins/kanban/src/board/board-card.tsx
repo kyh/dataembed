@@ -13,7 +13,7 @@ import {
 } from "@repo/ui/components/dropdown-menu";
 import { KanbanItem, KanbanItemHandle } from "@repo/ui/components/kanban";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { RecordRow } from "@repo/contract/value/value-schema";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { FieldValue, RecordLink, useHost } from "@repo/plugin-sdk/app";
@@ -31,7 +31,7 @@ interface BoardCardProps {
   columns: readonly BoardColumn[];
   context: FieldValueContext;
   current: BoardColumn;
-  fields: readonly Attribute[];
+  fields: readonly Field[];
   movable: boolean;
   moveFocus: BoardMoveFocus;
   onMove: (recordId: string, column: BoardColumn) => void;
@@ -114,17 +114,17 @@ const BoardCardBody = ({
             </DropdownMenu>
           ) : null}
         </div>
-        {fields.map((attribute) =>
-          isEmpty(card.values[attribute.id]) ? null : (
-            <div key={attribute.id} className="flex min-w-0 items-baseline gap-2 text-xs">
-              <span className="shrink-0 text-muted-foreground">{attribute.label}</span>
+        {fields.map((field) =>
+          isEmpty(card.values[field.id]) ? null : (
+            <div key={field.id} className="flex min-w-0 items-baseline gap-2 text-xs">
+              <span className="shrink-0 text-muted-foreground">{field.label}</span>
               <div className="pointer-events-auto min-w-0 truncate">
                 <FieldValue
                   compact
-                  attribute={attribute}
+                  field={field}
                   context={context}
                   recordId={card.id}
-                  value={card.values[attribute.id]}
+                  value={card.values[field.id]}
                 />
               </div>
             </div>

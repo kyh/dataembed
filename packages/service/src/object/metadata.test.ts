@@ -1,25 +1,25 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { NamedAttribute } from "./metadata";
-import { resolveAttribute, resolveAttributes, resolveKeyedAttributes } from "./metadata";
+import type { NamedField } from "./metadata";
+import { resolveField, resolveFields, resolveKeyedFields } from "./metadata";
 
-const attribute = (id: string, slug: string, label: string, hidden = false) =>
+const field = (id: string, slug: string, label: string, hidden = false) =>
   ({
     id,
     hidden,
     label,
     slug,
     type: "text",
-  }) satisfies NamedAttribute;
+  }) satisfies NamedField;
 
-const ATTRIBUTES = [
-  attribute("a1", "name", "Name"),
-  attribute("a2", "stage", "Pipeline stage"),
-  attribute("a3", "street", "Straße"),
-  attribute("a4", "owner", "Deal owner"),
-  attribute("a5", "secret_score", "Score", true),
-  attribute("a6", "region", "Owner"),
+const FIELDS = [
+  field("a1", "name", "Name"),
+  field("a2", "stage", "Pipeline stage"),
+  field("a3", "street", "Straße"),
+  field("a4", "owner", "Deal owner"),
+  field("a5", "secret_score", "Score", true),
+  field("a6", "region", "Owner"),
 ];
 
 const refusedWith = (message: string) => (error: Error) =>
@@ -28,36 +28,36 @@ const refusedWith = (message: string) => (error: Error) =>
 const noField = (ref: string) =>
   refusedWith(`Deals has no field "${ref}". Its fields: name, stage, street, owner, region.`);
 
-describe("attribute references", () => {
+describe("field references", () => {
   test("by id or by slug, as written", () => {
-    assert.equal(resolveAttribute("Deals", ATTRIBUTES, "a4").id, "a4");
-    assert.equal(resolveAttribute("Deals", ATTRIBUTES, " owner ").id, "a4");
-    assert.equal(resolveAttribute("Deals", ATTRIBUTES, "region").id, "a6");
+    assert.equal(resolveField("Deals", FIELDS, "a4").id, "a4");
+    assert.equal(resolveField("Deals", FIELDS, " owner ").id, "a4");
+    assert.equal(resolveField("Deals", FIELDS, "region").id, "a6");
   });
 
   test("a label names no field: Owner is region's label and, case aside, another field's slug", () => {
     for (const ref of ["Owner", "OWNER", "Deal owner", "deal owner", "Pipeline stage", "Straße"]) {
-      assert.throws(() => resolveAttribute("Deals", ATTRIBUTES, ref), noField(ref), ref);
+      assert.throws(() => resolveField("Deals", FIELDS, ref), noField(ref), ref);
     }
   });
 
   test("a reference that names nothing is refused with the slugs", () => {
-    assert.equal(resolveAttribute("Deals", ATTRIBUTES, "secret_score").id, "a5");
-    assert.throws(() => resolveAttribute("Deals", ATTRIBUTES, "amount"), noField("amount"));
+    assert.equal(resolveField("Deals", FIELDS, "secret_score").id, "a5");
+    assert.throws(() => resolveField("Deals", FIELDS, "amount"), noField("amount"));
   });
 
-  test("one attribute named twice in a call is refused", () => {
+  test("one field named twice in a call is refused", () => {
     assert.deepEqual(
-      resolveAttributes("Deals", ATTRIBUTES, ["owner", "a1"]).map((row) => row.id),
+      resolveFields("Deals", FIELDS, ["owner", "a1"]).map((row) => row.id),
       ["a4", "a1"],
     );
     assert.throws(
-      () => resolveAttributes("Deals", ATTRIBUTES, ["name", "a1"]),
+      () => resolveFields("Deals", FIELDS, ["name", "a1"]),
       refusedWith("Name is given more than once."),
     );
     assert.deepEqual(
-      resolveKeyedAttributes("Deals", ATTRIBUTES, { owner: "Ada", street: "Main" }).map(
-        ({ attribute: row, value }) => [row.id, value],
+      resolveKeyedFields("Deals", FIELDS, { owner: "Ada", street: "Main" }).map(
+        ({ field: row, value }) => [row.id, value],
       ),
       [
         ["a4", "Ada"],
@@ -65,7 +65,7 @@ describe("attribute references", () => {
       ],
     );
     assert.throws(
-      () => resolveKeyedAttributes("Deals", ATTRIBUTES, { a1: "x", name: "y" }),
+      () => resolveKeyedFields("Deals", FIELDS, { a1: "x", name: "y" }),
       refusedWith("Name is given more than once."),
     );
   });

@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
-import type { Attribute } from "@repo/contract/field/field-schema";
-import { isVisibleAttribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
+import { isVisibleField } from "@repo/contract/field/field-schema";
 import { activeFilterGroup } from "@repo/contract/filter/filter-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
@@ -168,16 +168,13 @@ export const ObjectView = ({
   views,
 }: ObjectViewProps) => {
   const { object } = schema;
-  const visible = useMemo(() => schema.attributes.filter(isVisibleAttribute), [schema.attributes]);
+  const visible = useMemo(() => schema.fields.filter(isVisibleField), [schema.fields]);
 
-  const attributesById = useMemo(
-    () => new Map(visible.map((attribute) => [attribute.id, attribute])),
-    [visible],
-  );
+  const fieldsById = useMemo(() => new Map(visible.map((field) => [field.id, field])), [visible]);
 
   const { config, discard, flush, saveStatus, setOptions, update } = useViewLayer(
     view,
-    schema.attributes,
+    schema.fields,
   );
 
   const customization = useViewCustomization(view, flush);
@@ -185,7 +182,7 @@ export const ObjectView = ({
   const { plugins } = usePluginCatalog();
   const actions = useObjectActions(object.id);
   const { dialog: actionDialog, run: runAction } = useActionRunner(object);
-  const [editing, setEditing] = useState<Attribute | null>(null);
+  const [editing, setEditing] = useState<Field | null>(null);
   const [selected, setSelected] = useState<readonly string[]>([]);
   const { filterFields, sortFields } = useGridFields(visible);
 
@@ -208,7 +205,7 @@ export const ObjectView = ({
     [config.filter, config.sorts, searchText],
   );
 
-  const onEditField = useCallback((attribute: Attribute) => setEditing(attribute), []);
+  const onEditField = useCallback((field: Field) => setEditing(field), []);
   const [addingField, setAddingField] = useState(false);
   const [importing, setImporting] = useState(false);
   const mayAddField = useMayCall(["schema", "change"]) && object.takesColumns;
@@ -235,7 +232,7 @@ export const ObjectView = ({
       Header: FrameHeader,
       Original: OriginalTable,
       Toolbar: FrameToolbar,
-      attributes: schema.attributes,
+      fields: schema.fields,
       config,
       object,
       objects: objectsById,
@@ -255,26 +252,26 @@ export const ObjectView = ({
       onOptionsChange,
       options,
       query,
-      schema.attributes,
+      schema.fields,
       update,
       view,
     ],
   );
 
   const columns = useMemo(
-    () => buildRecordColumns({ attributes: visible, object, onAddField }),
+    () => buildRecordColumns({ fields: visible, object, onAddField }),
     [object, onAddField, visible],
   );
 
   const runColumnAction = useCallback(
-    (action: PluginActionInfo, attribute: Attribute) =>
-      runAction(action, { attributeId: attribute.id, object: object.id }),
+    (action: PluginActionInfo, field: Field) =>
+      runAction(action, { field: field.id, object: object.id }),
     [object.id, runAction],
   );
 
   const renderColumnMenuItems = useColumnMenu({
     actions,
-    attributesById,
+    fieldsById,
     customization,
     object,
     onEditField,
@@ -283,7 +280,7 @@ export const ObjectView = ({
 
   const grid = useMemo<TableGrid>(
     () => ({
-      attributesById,
+      fieldsById,
       columns,
       groupCellUpdates,
       recordActions: actions.filter(
@@ -291,7 +288,7 @@ export const ObjectView = ({
       ),
       renderColumnMenuItems,
     }),
-    [actions, attributesById, columns, object, renderColumnMenuItems],
+    [actions, fieldsById, columns, object, renderColumnMenuItems],
   );
 
   const frame = useMemo<ViewFrame>(
@@ -306,7 +303,7 @@ export const ObjectView = ({
         switcher: (
           <ViewSwitcher
             active={view}
-            attributes={schema.attributes}
+            fields={schema.fields}
             config={config}
             flush={flush}
             object={object}
@@ -356,7 +353,7 @@ export const ObjectView = ({
       renamingViewId,
       runAction,
       saveStatus,
-      schema.attributes,
+      schema.fields,
       searchText,
       sortFields,
       update,
@@ -369,21 +366,21 @@ export const ObjectView = ({
     <ViewFrameContext value={frame}>
       <ViewBody props={props} viewType={viewType} />
       <FieldEditorSheet
-        attribute={editing}
+        field={editing}
         onClose={() => setEditing(null)}
-        attributes={schema.attributes}
+        fields={schema.fields}
         object={object}
       />
       <AddFieldSheet
         open={addingField}
         onOpenChange={setAddingField}
-        attributes={schema.attributes}
+        fields={schema.fields}
         object={object}
       />
       <ImportDialog
         open={importing}
         onOpenChange={setImporting}
-        attributes={schema.attributes}
+        fields={schema.fields}
         object={object}
       />
       {actionDialog}

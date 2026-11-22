@@ -2,9 +2,9 @@ import { z } from "zod";
 
 import { layerPathSchema, MAX_LAYER_PATHS } from "../layer/layer-schema";
 import { typeIdSchema } from "../plugin/type-id";
-import type { AttributeRefOption } from "../field/field-ref";
-import { attributeIdSchema, attributeRefSchema, sanitizeAttributeRefs } from "../field/field-ref";
-import type { Attribute, FilterVariant } from "../field/field-schema";
+import type { FieldRefOption } from "../field/field-ref";
+import { fieldIdSchema, fieldRefSchema, sanitizeFieldRefs } from "../field/field-ref";
+import type { Field, FilterVariant } from "../field/field-schema";
 import { hasLiveColumn } from "../field/field-schema";
 import { keptCondition } from "../filter/filter-conditions";
 import type { FilterCondition, FilterGroup } from "../filter/filter-schema";
@@ -24,7 +24,7 @@ export const MIN_VIEW_COLUMN_WIDTH = 40;
 export const MAX_VIEW_COLUMN_WIDTH = 1200;
 
 const viewColumnSchema = z.object({
-  attributeId: attributeRefSchema,
+  field: fieldRefSchema,
   hidden: z.boolean().default(false),
   pinned: z.enum(["left", "right"]).optional(),
   width: z.number().int().min(MIN_VIEW_COLUMN_WIDTH).max(MAX_VIEW_COLUMN_WIDTH).optional(),
@@ -36,12 +36,12 @@ export const rowHeightSchema = z.enum(["short", "medium", "tall", "extra-tall"])
 
 export type RowHeight = z.infer<typeof rowHeightSchema>;
 
-const viewColumnsOf = (attributeId: z.ZodString) =>
+const viewColumnsOf = (field: z.ZodString) =>
   z
-    .array(viewColumnSchema.extend({ attributeId }))
+    .array(viewColumnSchema.extend({ field }))
     .max(500)
     .refine(
-      (columns) => new Set(columns.map((column) => column.attributeId)).size === columns.length,
+      (columns) => new Set(columns.map((column) => column.field)).size === columns.length,
       "Each field can appear in a view once",
     );
 
@@ -51,10 +51,10 @@ const viewTypeIdSchema = typeIdSchema.describe(
   "table, or a plugin's view type such as kanban/board",
 );
 
-const viewSharedConfigOf = (attributeId: z.ZodString) =>
+const viewSharedConfigOf = (field: z.ZodString) =>
   z.object({
-    columns: viewColumnsOf(attributeId).default([]),
-    filter: filterGroupOf(attributeId).default(
+    columns: viewColumnsOf(field).default([]),
+    filter: filterGroupOf(field).default(
       () =>
         ({
           conditions: [],
@@ -62,11 +62,11 @@ const viewSharedConfigOf = (attributeId: z.ZodString) =>
         }) satisfies FilterGroup,
     ),
     rowHeight: rowHeightSchema.default("short"),
-    sorts: sortListOf(attributeId).default([]),
+    sorts: sortListOf(field).default([]),
   });
 
 /** Stored with field ids; fields `columns` doesn't list render after it, visible. */
-export const viewSharedConfigSchema = viewSharedConfigOf(attributeIdSchema);
+export const viewSharedConfigSchema = viewSharedConfigOf(fieldIdSchema);
 
 export type ViewSharedConfig = z.infer<typeof viewSharedConfigSchema>;
 
@@ -84,7 +84,7 @@ export type ViewConfig = z.infer<typeof viewConfigSchema>;
  * the conditions.
  */
 export const viewConfigPatchSchema = z.object({
-  columns: viewColumnsOf(attributeRefSchema).optional(),
+  columns: viewColumnsOf(fieldRefSchema).optional(),
   filter: z
     .object({
       conditions: filterGroupSchema.shape.conditions.optional(),
@@ -97,18 +97,15 @@ export const viewConfigPatchSchema = z.object({
 
 export const emptyViewConfig = () => viewConfigSchema.parse({});
 
-export type ViewAttribute = Pick<
-  Attribute,
-  "config" | "id" | "label" | "missing" | "slug" | "type"
->;
+export type ViewField = Pick<Field, "config" | "id" | "label" | "missing" | "slug" | "type">;
 
 export interface ViewTypeSpec {
-  attributeRefs: ReadonlyMap<string, AttributeRefOption>;
+  fieldRefs: ReadonlyMap<string, FieldRefOption>;
 }
 
-export interface SanitizeViewContext<T extends ViewAttribute> {
-  filterVariantOf: (attribute: T) => FilterVariant | undefined;
-  isSortable: (attribute: T) => boolean;
+export interface SanitizeViewContext<T extends ViewField> {
+  filterVariantOf: (field: T) => FilterVariant | undefined;
+  isSortable: (field: T) => boolean;
   /** Undefined: a type this build lacks; its options are kept as stored. */
   viewTypeOf: (type: string) => ViewTypeSpec | undefined;
 }
@@ -124,28 +121,28 @@ const keptList = <T>(previous: T[], next: T[]) =>
  * as given, so what is keyed on it holds while another part changes (a column resized at
  * pointer-move rate).
  */
-export const sanitizeViewConfig = <T extends ViewAttribute>(
+export const sanitizeViewConfig = <T extends ViewField>(
   config: ViewConfig,
-  attributes: readonly T[],
+  fields: readonly T[],
   { filterVariantOf, isSortable, viewTypeOf }: SanitizeViewContext<T>,
 ) => {
-  const byId = new Map(attributes.map((attribute) => [attribute.id, attribute]));
+  const byId = new Map(fields.map((field) => [field.id, field]));
 
-  const sortable = (attributeId: string) => {
-    const attribute = byId.get(attributeId);
+  const sortable = (fieldId: string) => {
+    const field = byId.get(fieldId);
 
-    return attribute !== undefined && hasLiveColumn(attribute) && isSortable(attribute);
+    return field !== undefined && hasLiveColumn(field) && isSortable(field);
   };
 
   const kept = (condition: FilterCondition) => {
-    const attribute = byId.get(condition.attributeId);
-    const variant = attribute ? filterVariantOf(attribute) : undefined;
+    const field = byId.get(condition.field);
+    const variant = field ? filterVariantOf(field) : undefined;
 
-    if (attribute === undefined || variant === undefined) {
+    if (field === undefined || variant === undefined) {
       return [];
     }
 
-    const still = hasLiveColumn(attribute) ? keptCondition(attribute, variant, condition) : null;
+    const still = hasLiveColumn(field) ? keptCondition(field, variant, condition) : null;
 
     return still ? [still] : [];
   };
@@ -153,7 +150,7 @@ export const sanitizeViewConfig = <T extends ViewAttribute>(
   const options = (type: string, stored: JsonObject) => {
     const spec = viewTypeOf(type);
 
-    return spec ? sanitizeAttributeRefs(stored, spec.attributeRefs, attributes) : stored;
+    return spec ? sanitizeFieldRefs(stored, spec.fieldRefs, fields) : stored;
   };
 
   const conditions = keptList(config.filter.conditions, config.filter.conditions.flatMap(kept));
@@ -166,7 +163,7 @@ export const sanitizeViewConfig = <T extends ViewAttribute>(
   return {
     columns: keptList(
       config.columns,
-      config.columns.filter((column) => byId.has(column.attributeId)),
+      config.columns.filter((column) => byId.has(column.field)),
     ),
     filter:
       conditions === config.filter.conditions
@@ -178,7 +175,7 @@ export const sanitizeViewConfig = <T extends ViewAttribute>(
     rowHeight: config.rowHeight,
     sorts: keptList(
       config.sorts,
-      config.sorts.filter((sort) => sortable(sort.attributeId)),
+      config.sorts.filter((sort) => sortable(sort.field)),
     ),
   };
 };
@@ -191,7 +188,7 @@ export type ViewTypeState = z.infer<typeof viewTypeStateSchema>;
 export const viewSchema = z.object({
   config: viewConfigSchema,
   id: z.string(),
-  /** Layer paths of the viewer's own parts: `type`, `column:<attributeId>`, `options:<viewType>`… */
+  /** Layer paths of the viewer's own parts: `type`, `column:<fieldId>`, `options:<viewType>`… */
   mine: z.array(z.string()),
   name: z.string(),
   objectId: z.string(),
@@ -203,7 +200,7 @@ export const viewSchema = z.object({
 export type View = z.infer<typeof viewSchema>;
 
 export const createViewInput = z.object({
-  config: viewSharedConfigOf(attributeRefSchema)
+  config: viewSharedConfigOf(fieldRefSchema)
     .optional()
     .describe("Columns, filter, sorts and row height, fields by slug; missing parts start empty"),
   name: z.string().trim().min(1).max(80),

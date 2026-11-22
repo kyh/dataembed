@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { CHART_GROUP_TYPES, CHART_MEASURE_TYPES } from "@repo/bundled-plugins/core/core-views";
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
-import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/field/field-schema";
+import { CORE_FIELD_TYPES } from "@repo/contract/field/field-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import type { PluginAppDefinition } from "@repo/plugin-sdk/app";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
@@ -61,12 +61,12 @@ describe("plugin app registry", () => {
     assert.equal(appRegistry.fieldType("ai-enrich/missing"), null);
     assert.deepEqual(
       appRegistry.fieldTypes.map((fieldType) => fieldType.type),
-      [...CORE_ATTRIBUTE_TYPES],
+      [...CORE_FIELD_TYPES],
     );
   });
 
   test("binds every core type with an editor and a grid width", () => {
-    for (const type of CORE_ATTRIBUTE_TYPES) {
+    for (const type of CORE_FIELD_TYPES) {
       const fieldType = appRegistry.fieldType(type);
       assert.ok(fieldType, type);
       assert.ok(fieldType.binding.Editor, type);
@@ -90,8 +90,8 @@ describe("plugin app registry", () => {
     const chart = appRegistry.viewType("chart");
     assert.ok(chart);
     assert.equal(chart.Component, ChartView);
-    assert.deepEqual(chart.spec.attributeRefs.get("groupBy")?.types, CHART_GROUP_TYPES);
-    assert.deepEqual(chart.spec.attributeRefs.get("measure")?.types, CHART_MEASURE_TYPES);
+    assert.deepEqual(chart.spec.fieldRefs.get("groupBy")?.types, CHART_GROUP_TYPES);
+    assert.deepEqual(chart.spec.fieldRefs.get("measure")?.types, CHART_MEASURE_TYPES);
     const board = appRegistry.viewType("kanban/board");
     assert.ok(board);
     assert.notEqual(board.Component, TableView);
@@ -100,7 +100,7 @@ describe("plugin app registry", () => {
       appRegistry.viewTypes.map((viewType) => viewType.type),
       ["table", "chart", "kanban/board"],
     );
-    assert.deepEqual([...(board.spec.attributeRefs.get("groupBy")?.types ?? [])], ["select"]);
+    assert.deepEqual([...(board.spec.fieldRefs.get("groupBy")?.types ?? [])], ["select"]);
   });
 
   test("binds every bundled panel: core ones eagerly, the others lazily, each once", () => {

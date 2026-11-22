@@ -6,7 +6,7 @@ import { cn } from "cn";
 import { z } from "zod";
 
 import { findRef } from "@repo/contract/field/field-ref";
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { isText, jsonValueSchema } from "@repo/contract/value/value-schema";
@@ -220,7 +220,7 @@ const recordPageSchema = z.object({
 });
 
 interface BoundRecords {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   object: CrmObject;
   rows: z.infer<typeof recordPageSchema>["rows"];
 }
@@ -233,24 +233,24 @@ const useBoundRecords = (key: string) => {
     return unreadable(binding.reason);
   }
 
-  return joinReads(binding.read, object, (answer, { attributes, object: crmObject }) => {
+  return joinReads(binding.read, object, (answer, { fields, object: crmObject }) => {
     const page = recordPageSchema.safeParse(answer);
 
     return page.success
-      ? { data: { attributes, object: crmObject, rows: page.data.rows }, kind: "ready" }
+      ? { data: { fields, object: crmObject, rows: page.data.rows }, kind: "ready" }
       : unreadable(`${key} isn't a page of records`);
   }) satisfies ReadState<BoundRecords>;
 };
 
 const RecordList = ({ node }: { node: UiNodeOf<"recordList"> }) => {
-  const { fields } = useHost();
+  const host = useHost();
   const records = useBoundRecords(node.data);
 
   if (records.kind !== "ready") {
     return <ReadFallback read={records} loading={<Skeleton className="h-16 w-full" />} />;
   }
 
-  const { attributes, object, rows } = records.data;
+  const { fields, object, rows } = records.data;
 
   if (rows.length === 0) {
     return <Notice>{node.empty ?? `No ${object.labelPlural.toLowerCase()}`}</Notice>;
@@ -261,7 +261,7 @@ const RecordList = ({ node }: { node: UiNodeOf<"recordList"> }) => {
       {rows.map((row) => (
         <li key={row.id}>
           <RecordLink object={object} recordId={row.id} className="hover:underline">
-            {recordTitle(object, attributes, row.values, fields.format)}
+            {recordTitle(object, fields, row.values, host.fields.format)}
           </RecordLink>
         </li>
       ))}
@@ -270,20 +270,20 @@ const RecordList = ({ node }: { node: UiNodeOf<"recordList"> }) => {
 };
 
 const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
-  const { fields } = useHost();
+  const host = useHost();
   const records = useBoundRecords(node.data);
 
   if (records.kind !== "ready") {
     return <ReadFallback read={records} loading={<Skeleton className="h-16 w-full" />} />;
   }
 
-  const { attributes, object, rows } = records.data;
+  const { fields, object, rows } = records.data;
 
   if (rows.length === 0) {
     return <Notice>{node.empty ?? `No ${object.labelPlural.toLowerCase()}`}</Notice>;
   }
 
-  const columns = node.columns.flatMap((ref) => findRef(attributes, ref) ?? []);
+  const columns = node.columns.flatMap((ref) => findRef(fields, ref) ?? []);
 
   return (
     <div className="overflow-x-auto rounded-lg border">
@@ -291,9 +291,9 @@ const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
         <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
           <tr>
             <th className="px-3 py-2 font-medium">{object.labelSingular}</th>
-            {columns.map((attribute) => (
-              <th key={attribute.id} className="px-3 py-2 font-medium">
-                {attribute.label}
+            {columns.map((field) => (
+              <th key={field.id} className="px-3 py-2 font-medium">
+                {field.label}
               </th>
             ))}
           </tr>
@@ -303,12 +303,12 @@ const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
             <tr key={row.id} className="border-t">
               <td className="px-3 py-2">
                 <RecordLink object={object} recordId={row.id} className="hover:underline">
-                  {recordTitle(object, attributes, row.values, fields.format)}
+                  {recordTitle(object, fields, row.values, host.fields.format)}
                 </RecordLink>
               </td>
-              {columns.map((attribute) => (
-                <td key={attribute.id} className="px-3 py-2">
-                  {fields.format(attribute, row.values[attribute.id])}
+              {columns.map((field) => (
+                <td key={field.id} className="px-3 py-2">
+                  {host.fields.format(field, row.values[field.id])}
                 </td>
               ))}
             </tr>
@@ -329,11 +329,11 @@ const useBoundAggregate = (key: string) => {
 
   const input = aggregateRecordsInput.safeParse(binding.input);
 
-  return joinReads(binding.read, object, (answer, { attributes }) => {
+  return joinReads(binding.read, object, (answer, { fields }) => {
     const result = aggregateResultSchema.safeParse(answer);
 
     return input.success && result.success
-      ? { data: { attributes, input: input.data, result: result.data }, kind: "ready" }
+      ? { data: { fields, input: input.data, result: result.data }, kind: "ready" }
       : unreadable(`${key} isn't an aggregate of records`);
   }) satisfies Aggregate;
 };

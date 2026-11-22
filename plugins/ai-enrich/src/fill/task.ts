@@ -1,4 +1,4 @@
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RecordTotal } from "@repo/contract/record/record-schema";
 import { countLabel } from "@repo/contract/text";
@@ -9,7 +9,7 @@ export type FillScope =
   | { kind: "records"; recordIds: readonly string[] };
 
 export interface FillRequest {
-  attribute: Pick<Attribute, "label" | "slug" | "type">;
+  field: Pick<Field, "label" | "slug" | "type">;
   object: Pick<CrmObject, "labelPlural" | "labelSingular" | "slug">;
   prompt: string;
   scope: FillScope;
@@ -20,16 +20,16 @@ export const fillTotal = (scope: FillScope) =>
     ? { count: scope.recordIds.length, kind: "exact" }
     : scope.total) satisfies RecordTotal;
 
-const recordsLine = ({ attribute, object, scope }: FillRequest) => {
+const recordsLine = ({ field, object, scope }: FillRequest) => {
   const plural = object.labelPlural.toLowerCase();
 
   switch (scope.kind) {
     case "empty": {
-      return `Every one of the ${plural} whose ${attribute.label} is empty (${countLabel(scope.total)}): page through records_list on "${object.slug}" filtered on "${attribute.slug}" with the isEmpty operator.`;
+      return `Every one of the ${plural} whose ${field.label} is empty (${countLabel(scope.total)}): page through records_list on "${object.slug}" filtered on "${field.slug}" with the isEmpty operator.`;
     }
 
     case "all": {
-      return `Every one of the ${plural} (${countLabel(scope.total)}), replacing what ${attribute.label} holds now: page through records_list on "${object.slug}".`;
+      return `Every one of the ${plural} (${countLabel(scope.total)}), replacing what ${field.label} holds now: page through records_list on "${object.slug}".`;
     }
 
     case "records": {
@@ -43,17 +43,17 @@ const recordsLine = ({ attribute, object, scope }: FillRequest) => {
 };
 
 export const fillTask = (request: FillRequest) => {
-  const { attribute, object, prompt } = request;
+  const { field, object, prompt } = request;
   const singular = object.labelSingular.toLowerCase();
 
   return [
-    `Fill the field ${attribute.label} ("${attribute.slug}", a ${attribute.type} field) of ${object.labelPlural.toLowerCase()} ("${object.slug}").`,
+    `Fill the field ${field.label} ("${field.slug}", a ${field.type} field) of ${object.labelPlural.toLowerCase()} ("${object.slug}").`,
     `What to write in it, in the words of the person who asked:\n<prompt>\n${prompt}\n</prompt>`,
     `The records: ${recordsLine(request)}`,
     [
       `For each ${singular}:`,
       `- Read what you need of it, and research the answer the prompt asks for, on the web when it needs to.`,
-      `- Write only ${attribute.label}, with records_update (many records a call), in a value its type takes (workspace_describe lists its type, and a select field's options). Give provenance for it: the pages you used as sources, and a sentence or two of reasoning.`,
+      `- Write only ${field.label}, with records_update (many records a call), in a value its type takes (workspace_describe lists its type, and a select field's options). Give provenance for it: the pages you used as sources, and a sentence or two of reasoning.`,
       `- When you can't find an answer you trust, leave it as it is: never guess.`,
     ].join("\n"),
     `Change nothing else: no other field and no other record.`,

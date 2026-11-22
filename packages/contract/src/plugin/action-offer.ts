@@ -9,14 +9,14 @@ export interface OfferedAction {
 }
 
 export interface ActionPlace {
-  /** The field, for an `attribute` action. */
-  attribute?: { label: string; writable: { update: boolean } };
+  /** The field, for an `field` action. */
+  field?: { label: string; writable: { update: boolean } };
   object: Pick<CrmObject, "labelPlural" | "writeAccess">;
 }
 
 /** Why the action isn't offered at this place, or null when it is. */
 export const actionOfferProblem = (action: OfferedAction, place: ActionPlace) => {
-  const { attribute, object } = place;
+  const { field, object } = place;
 
   if (action.target === "workspace") {
     return `"${action.title}" runs on the workspace, not on ${object.labelPlural}.`;
@@ -30,8 +30,8 @@ export const actionOfferProblem = (action: OfferedAction, place: ActionPlace) =>
     }
   }
 
-  if (attribute && action.requires.includes("update") && !attribute.writable.update) {
-    return `${attribute.label} can't be changed, so "${action.title}" can't run on it.`;
+  if (field && action.requires.includes("update") && !field.writable.update) {
+    return `${field.label} can't be changed, so "${action.title}" can't run on it.`;
   }
 
   return null;

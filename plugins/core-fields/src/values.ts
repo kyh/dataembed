@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { AttributeConfig, AttributeType } from "@repo/contract/field/field-schema";
+import type { FieldConfig, FieldType } from "@repo/contract/field/field-schema";
 import { DEFAULT_RATING_MAX, selectOptionList } from "@repo/contract/field/select-options";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { isCalendarDate, jsonValueSchema } from "@repo/contract/value/value-schema";
@@ -21,10 +21,10 @@ const PHONE = /^\+?[\d\s().\-–]{3,40}(?:\s*(?:x|ext\.?)\s*\d{1,6})?$/iu;
 export const NUMBER_EXPECTED = "enter a number like 12000 or 0.5";
 export const AMOUNT_EXPECTED = "enter an amount like 12000 or 99.95, without a currency sign";
 
-const perConfig = <T>(build: (config: AttributeConfig) => T) => {
-  const built = new WeakMap<AttributeConfig, T>();
+const perConfig = <T>(build: (config: FieldConfig) => T) => {
+  const built = new WeakMap<FieldConfig, T>();
 
-  return (config: AttributeConfig) => {
+  return (config: FieldConfig) => {
     const cached = built.get(config);
 
     if (cached !== undefined) {
@@ -75,13 +75,13 @@ const booleanValue = z.union([
   z.stringbool({ case: "sensitive", falsy: ["false"], truthy: ["true"] }),
 ]);
 
-const optionValues = (config: AttributeConfig) =>
+const optionValues = (config: FieldConfig) =>
   new Set((config.options ?? []).map((option) => option.value));
 
 const isOption = (values: ReadonlySet<string>, value: string) =>
   values.size === 0 || values.has(value);
 
-export const allowedOptions = (config: AttributeConfig, items: readonly string[]) => {
+export const allowedOptions = (config: FieldConfig, items: readonly string[]) => {
   const values = optionValues(config);
 
   return items.filter((item) => isOption(values, item));
@@ -139,10 +139,10 @@ const referenceSchema = z.union([z.string().trim().min(1).max(1000), z.number()]
 export interface FieldTypeServerBinding {
   /** A written "" is a value (text types), not a clear. */
   blankIsValue?: true;
-  /** Normalizes the parsed attribute.config (defaults, refusals); default: the type takes none. */
-  config?: z.ZodType<AttributeConfig>;
+  /** Normalizes the parsed field.config (defaults, refusals); default: the type takes none. */
+  config?: z.ZodType<FieldConfig>;
   /** Validates one written non-null value from the field's config; its output is stored. */
-  value: (config: AttributeConfig) => z.ZodType<JsonValue>;
+  value: (config: FieldConfig) => z.ZodType<JsonValue>;
 }
 
 /** The rules the record service checks; the record editor checks a draft by the same ones. */
@@ -162,4 +162,4 @@ export const SERVER_BINDINGS = {
   text: { blankIsValue: true, value: () => textSchema },
   timestamp: { value: () => timestampSchema },
   url: { value: () => urlSchema },
-} satisfies Record<AttributeType, FieldTypeServerBinding>;
+} satisfies Record<FieldType, FieldTypeServerBinding>;

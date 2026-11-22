@@ -20,7 +20,7 @@ interface FieldValueViewProps extends FieldValueProps {
  * it.
  */
 export const FieldValueView = ({
-  attribute,
+  field,
   compact = false,
   context,
   empty = null,
@@ -28,12 +28,12 @@ export const FieldValueView = ({
   value,
 }: FieldValueViewProps) => {
   const hydrated = useIsHydrated();
-  const fieldType = appRegistry.fieldType(attribute.type);
+  const fieldType = appRegistry.fieldType(field.type);
   const Cell = fieldType?.binding.Cell;
 
   if (Cell) {
     return createElement(Cell, {
-      attribute,
+      field,
       context,
       editing: null,
       recordId,
@@ -41,7 +41,7 @@ export const FieldValueView = ({
     });
   }
 
-  const text = formatFieldValue(attribute, value, { viewer: hydrated });
+  const text = formatFieldValue(field, value, { viewer: hydrated });
 
   if (text === "") {
     return empty;

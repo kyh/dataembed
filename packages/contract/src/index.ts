@@ -12,8 +12,8 @@ import { approvalContract } from "./approval/approval-contract";
 import { dataSourceContract } from "./data-source/data-source-contract";
 import { jobContract } from "./job/job-contract";
 import { layoutContract } from "./layout/layout-contract";
+import { fieldContract } from "./field/field-contract";
 import { connectedAppsContract } from "./oauth/connected-apps-contract";
-import { attributeContract } from "./field/field-contract";
 import { objectContract } from "./object/object-contract";
 import { pluginContract } from "./plugin/plugin-contract";
 import { recordContract } from "./record/record-contract";
@@ -29,9 +29,9 @@ export const contract = {
   ai: aiContract,
   apiKeys: apiKeyContract,
   approvals: approvalContract,
-  attributes: attributeContract,
   connectedApps: connectedAppsContract,
   dataSources: dataSourceContract,
+  fields: fieldContract,
   jobs: jobContract,
   layouts: layoutContract,
   objects: objectContract,

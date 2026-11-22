@@ -33,7 +33,7 @@ export interface CellPosition {
 
 /**
  * A value as the grid reads it off a row. Data columns' accessors must return JSON values
- * (`RecordRow.values[attributeId]`); `undefined` means the row has no value for the column.
+ * (`RecordRow.values[fieldId]`); `undefined` means the row has no value for the column.
  */
 export type CellValue = JsonValue | undefined;
 

@@ -1,20 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
-import { makeAttribute } from "@repo/plugin-sdk/testing";
+import type { Field } from "@repo/contract/field/field-schema";
+import { makeField } from "@repo/plugin-sdk/testing";
 
 import { autoMapColumns, cellValue, importTargets, rowsOf } from "./map-columns";
 
-const attribute = (id: string, patch: Partial<Attribute> = {}) =>
-  makeAttribute({ id, slug: id, ...patch });
+const field = (id: string, patch: Partial<Field> = {}) => makeField({ id, slug: id, ...patch });
 
-const email = attribute("a-email", { columnName: "email_address", label: "Email", slug: "email" });
-const name = attribute("a-name", { columnName: "full_name", label: "Full name", slug: "name" });
-const tags = attribute("a-tags", { isArray: true, label: "Tags", sourceType: "_text" });
-const extra = attribute("a-extra", { label: "Extra", sourceType: "jsonb" });
+const email = field("a-email", { sourceColumn: "email_address", label: "Email", slug: "email" });
+const name = field("a-name", { sourceColumn: "full_name", label: "Full name", slug: "name" });
+const tags = field("a-tags", { isArray: true, label: "Tags", sourceType: "_text" });
+const extra = field("a-extra", { label: "Extra", sourceType: "jsonb" });
 
-const created = attribute("a-created", {
+const created = field("a-created", {
   label: "Created",
   writable: { create: false, update: false },
 });
@@ -44,7 +43,7 @@ describe("mapping a CSV's columns", () => {
     assert.equal(cellValue(extra, "not json"), "not json");
   });
 
-  test("rows carry each mapped, non-blank cell by attribute id", () => {
+  test("rows carry each mapped, non-blank cell by field id", () => {
     const rows = rowsOf(
       {
         headers: ["Email", "Name", "Ignored"],

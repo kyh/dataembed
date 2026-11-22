@@ -83,7 +83,7 @@ export const definePluginManifest = <
 
       seen.add(id);
 
-      if (when?.attributeTypes?.length === 0 || when?.objects?.length === 0) {
+      if (when?.fieldTypes?.length === 0 || when?.objects?.length === 0) {
         fail("invalid_manifest", `${kind} "${id}" has an empty when condition`);
       }
     }

@@ -212,7 +212,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.doesNotMatch(instructions, /^- (?:Read|Write) \(/mu);
 
       const named = instructions.match(
-        /\b(?:records|objects|attributes|views|layouts|data_sources|plugins|workspace|api_keys)_[a-z_]+\b/gu,
+        /\b(?:records|objects|fields|views|layouts|data_sources|plugins|workspace|api_keys)_[a-z_]+\b/gu,
       );
 
       assert.ok(named && named.length > 3);
@@ -389,7 +389,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       const client = await clientWith(`Scripts (${era})`, "read", { era });
       assert.match(
         await callError(client, "records_list", {
-          filter: { conditions: [{ attributeId: "shoe_size", operator: "eq", value: "9" }] },
+          filter: { conditions: [{ field: "shoe_size", operator: "eq", value: "9" }] },
           object: "people",
         }),
         /^People has no field "shoe_size"/u,

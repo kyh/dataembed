@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { attributeConfigSchema } from "@repo/contract/field/field-schema";
+import { fieldConfigSchema } from "@repo/contract/field/field-schema";
 import { DEFAULT_CURRENCY, DEFAULT_RATING_MAX } from "@repo/contract/field/select-options";
 
 /** A new option takes its name as its stored value, so a person reads a clash as a name. */
@@ -9,19 +9,19 @@ export const DISTINCT_OPTIONS = "Each option needs a different name (its stored 
 export const distinctValues = (options: readonly { value: string }[]) =>
   new Set(options.map((option) => option.value)).size === options.length;
 
-export const optionsConfig = attributeConfigSchema
+export const optionsConfig = fieldConfigSchema
   .refine((config) => distinctValues(config.options ?? []), DISTINCT_OPTIONS)
   .transform((config) => ({ options: config.options ?? [] }));
 
-export const currencyConfig = attributeConfigSchema.transform((config) => ({
+export const currencyConfig = fieldConfigSchema.transform((config) => ({
   currency: config.currency ?? DEFAULT_CURRENCY,
 }));
 
-export const ratingConfig = attributeConfigSchema.transform((config) => ({
+export const ratingConfig = fieldConfigSchema.transform((config) => ({
   max: config.max ?? DEFAULT_RATING_MAX,
 }));
 
-export const referenceConfig = attributeConfigSchema.transform((config, ctx) => {
+export const referenceConfig = fieldConfigSchema.transform((config, ctx) => {
   if (!config.reference) {
     ctx.addIssue({
       code: "custom",

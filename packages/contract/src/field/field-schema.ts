@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { objectRefSchema } from "../object/object-ref";
 
-export const CORE_ATTRIBUTE_TYPES = [
+export const CORE_FIELD_TYPES = [
   "text",
   "long_text",
   "number",
@@ -20,9 +20,9 @@ export const CORE_ATTRIBUTE_TYPES = [
   "json",
 ] as const;
 
-export const attributeTypeSchema = z.enum(CORE_ATTRIBUTE_TYPES);
+export const fieldTypeSchema = z.enum(CORE_FIELD_TYPES);
 
-export type AttributeType = z.infer<typeof attributeTypeSchema>;
+export type FieldType = z.infer<typeof fieldTypeSchema>;
 
 export const selectOptionColorSchema = z.enum([
   "gray",
@@ -101,7 +101,7 @@ export const aiFillConfigSchema = z.object({
 
 export const SELECT_OPTIONS_MAX = 200;
 
-const attributeConfigParts = {
+const fieldConfigParts = {
   ai: aiFillConfigSchema.optional(),
   currency: currencyCodeSchema.optional(),
   max: z.number(RATING_MAX).int(RATING_MAX).min(1, RATING_MAX).max(10, RATING_MAX).optional(),
@@ -109,30 +109,30 @@ const attributeConfigParts = {
 };
 
 /** One flat object of optional parts keeps it a closed type at the boundary. */
-export const attributeConfigSchema = z.object({
-  ...attributeConfigParts,
+export const fieldConfigSchema = z.object({
+  ...fieldConfigParts,
   reference: referenceConfigSchema.optional(),
 });
 
-export type AttributeConfig = z.infer<typeof attributeConfigSchema>;
+export type FieldConfig = z.infer<typeof fieldConfigSchema>;
 
 /** A reference names only its target object; the server derives its columns. */
-export const attributeConfigInputSchema = z.object({
-  ...attributeConfigParts,
+export const fieldConfigInputSchema = z.object({
+  ...fieldConfigParts,
   reference: z
     .object({ targetObject: objectRefSchema.describe("The object the reference points at") })
     .optional(),
 });
 
-export type AttributeConfigInput = z.infer<typeof attributeConfigInputSchema>;
+export type FieldConfigInput = z.infer<typeof fieldConfigInputSchema>;
 
 /**
  * Merged into the stored config (objects key by key, lists and values replace), then validated
  * whole. A reference's target can't change.
  */
-export const attributeConfigPatchSchema = z.object(attributeConfigParts);
+export const fieldConfigPatchSchema = z.object(fieldConfigParts);
 
-export const storedAttributeConfigSchema = attributeConfigSchema.extend({
+export const storedFieldConfigSchema = fieldConfigSchema.extend({
   options: z
     .array(z.object({ color: selectOptionColorSchema, label: z.string(), value: z.string() }))
     .optional(),
@@ -150,17 +150,16 @@ export const filterVariantSchema = z.enum([
 
 export type FilterVariant = z.infer<typeof filterVariantSchema>;
 
-const attributeCapabilitiesSchema = z.object({
+const fieldCapabilitiesSchema = z.object({
   filterVariant: filterVariantSchema.nullable(),
   sortable: z.boolean(),
   writable: z.object({ create: z.boolean(), update: z.boolean() }),
 });
 
-export type AttributeCapabilities = z.infer<typeof attributeCapabilitiesSchema>;
+export type FieldCapabilities = z.infer<typeof fieldCapabilitiesSchema>;
 
-export const attributeSchema = attributeCapabilitiesSchema.extend({
-  columnName: z.string(),
-  config: storedAttributeConfigSchema,
+export const fieldSchema = fieldCapabilitiesSchema.extend({
+  config: storedFieldConfigSchema,
   description: z.string().nullable(),
   hasDefault: z.boolean(),
   hidden: z.boolean(),
@@ -176,35 +175,34 @@ export const attributeSchema = attributeCapabilitiesSchema.extend({
   position: z.number(),
   readOnly: z.boolean(),
   slug: z.string(),
+  sourceColumn: z.string(),
   /** As Postgres spells it: `int4`, `text`. */
   sourceType: z.string(),
   type: z.string(),
 });
 
-export type Attribute = z.infer<typeof attributeSchema>;
+export type Field = z.infer<typeof fieldSchema>;
 
-export const hasLiveColumn = (attribute: Pick<Attribute, "missing">) => !attribute.missing;
+export const hasLiveColumn = (field: Pick<Field, "missing">) => !field.missing;
 
 /** A create must give it a value: a create may write it, and its column takes no null and has no default. */
 export const isRequiredOnCreate = (
-  column: Pick<Attribute, "hasDefault" | "nullable">,
-  writable: AttributeCapabilities["writable"],
+  column: Pick<Field, "hasDefault" | "nullable">,
+  writable: FieldCapabilities["writable"],
 ) => writable.create && !column.nullable && !column.hasDefault;
 
 /**
  * A sync adds a field for every column without one, so a field is deleted only once its column is
  * gone, a key field never. Null when it may be.
  */
-export const attributeDeleteProblem = (
-  attribute: Pick<Attribute, "isPrimaryKey" | "label" | "missing">,
-) => {
-  if (attribute.isPrimaryKey) {
-    return `${attribute.label} is a key column, which is never deleted.`;
+export const fieldDeleteProblem = (field: Pick<Field, "isPrimaryKey" | "label" | "missing">) => {
+  if (field.isPrimaryKey) {
+    return `${field.label} is a key column, which is never deleted.`;
   }
 
-  return attribute.missing
+  return field.missing
     ? null
-    : `${attribute.label}'s column is still in its table, so the next sync would add the field back: hide it instead (hidden).`;
+    : `${field.label}'s column is still in its table, so the next sync would add the field back: hide it instead (hidden).`;
 };
 
-export const isVisibleAttribute = (attribute: Pick<Attribute, "hidden">) => !attribute.hidden;
+export const isVisibleField = (field: Pick<Field, "hidden">) => !field.hidden;

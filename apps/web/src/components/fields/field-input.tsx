@@ -16,12 +16,12 @@ const Empty = () => <span className="text-muted-foreground/60">Empty</span>;
  * through a record picker); otherwise its value, read-only, with a lock beside plain text.
  */
 export const FieldInput = (props: FieldInputProps) => {
-  const { attribute, context, onCommit, recordId, value } = props;
-  const binding = appRegistry.fieldType(attribute.type)?.binding;
+  const { field, context, onCommit, recordId, value } = props;
+  const binding = appRegistry.fieldType(field.type)?.binding;
 
-  if (attribute.writable.update && binding?.Editor) {
+  if (field.writable.update && binding?.Editor) {
     return createElement(binding.Editor, {
-      attribute,
+      field,
       context,
       onCommit,
       recordId,

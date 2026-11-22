@@ -53,7 +53,7 @@ const checkedPresented = z.strictObject({
   dryRun: z.literal(true),
   failed: z.number(),
   failures: z.array(
-    z.strictObject({ attribute: z.string().optional(), message: z.string(), row: z.number() }),
+    z.strictObject({ field: z.string().optional(), message: z.string(), row: z.number() }),
   ),
 });
 
@@ -99,7 +99,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     fixture = await createConnectedFixture(FIXTURE);
     const described = await getObject(fixture.owner.workspace, "people");
     objectId = described.object.id;
-    teamId = described.attributes.find((row) => row.columnName === "team")?.id ?? "";
+    teamId = described.fields.find((row) => row.sourceColumn === "team")?.id ?? "";
   });
 
   beforeEach(async () => {
@@ -259,7 +259,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     );
     assert.deepEqual(
       edits.map((entry) => entry.payload),
-      [{ changes: [{ after: "z", attributeId: teamId, before: "a" }] }],
+      [{ changes: [{ after: "z", fieldId: teamId, before: "a" }] }],
       "only the field that changed, from what it held",
     );
   });
@@ -342,9 +342,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     assert.ok(checked.kind === "ran", checked.text);
     const presented = checkedPresented.parse(JSON.parse(checked.text));
     assert.equal(presented.inserted, 1);
-    assert.deepEqual(presented.failures, [
-      { attribute: "name", message: "Name is required.", row: 2 },
-    ]);
+    assert.deepEqual(presented.failures, [{ field: "name", message: "Name is required.", row: 2 }]);
     assert.equal(presented.object, "people");
     const refused = await importAsAgent(false, rows);
     assert.equal(refused.kind, "failed");

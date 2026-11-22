@@ -3,7 +3,7 @@ import "../../testing/test-env";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { attributeRef } from "@repo/contract/field/field-ref";
+import { fieldRef } from "@repo/contract/field/field-ref";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { Layout, LayoutContributionInfo } from "@repo/contract/layout/layout-schema";
 import { z } from "zod";
@@ -11,7 +11,7 @@ import { z } from "zod";
 import { presentLayout } from "./layouts";
 
 const fieldsSchema = jsonObjectSchema.parse(
-  z.toJSONSchema(z.object({ attributes: z.array(attributeRef()).default([]) }), { io: "input" }),
+  z.toJSONSchema(z.object({ fields: z.array(fieldRef()).default([]) }), { io: "input" }),
 );
 
 const contribution = (
@@ -52,7 +52,7 @@ const LAYOUT: Layout = {
           hiddenBy: null,
           icon: "list",
           id: "core-record/fields",
-          options: { attributes: ["a1", "a2", "gone"] },
+          options: { fields: ["a1", "a2", "gone"] },
           optionsFrom: "me",
           pluginId: "core-record",
           setBy: "me",
@@ -86,7 +86,7 @@ const SLUGS = new Map([
 ]);
 
 describe("presenters", () => {
-  test("a layout is compact: slugs for attributes, who hid what, whose options, the schemas", () => {
+  test("a layout is compact: slugs for fields, who hid what, whose options, the schemas", () => {
     assert.deepEqual(presentLayout(LAYOUT, SLUGS), {
       customized: { everyone: true, me: true },
       diagnostics: [],
@@ -97,7 +97,7 @@ describe("presenters", () => {
         "record.aside": [
           {
             id: "core-record/fields",
-            options: { attributes: ["name", "stage", "gone"] },
+            options: { fields: ["name", "stage", "gone"] },
             optionsFrom: "me",
             title: "Fields",
           },

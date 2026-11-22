@@ -7,7 +7,7 @@ import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { objectHref, recordHref } from "@repo/contract/workspace/workspace-paths";
@@ -50,14 +50,14 @@ export const RecordViewSkeleton = ({ frame }: { frame: RecordFrame }) => (
 );
 
 interface RecordPageProps {
-  attributes: Attribute[];
+  fields: Field[];
   frame: RecordFrame;
   object: CrmObject;
   recordId: string;
   slug: string;
 }
 
-const RecordPage = ({ attributes, frame, object, recordId, slug }: RecordPageProps) => {
+const RecordPage = ({ fields, frame, object, recordId, slug }: RecordPageProps) => {
   const workspace = useWorkspaceSlug();
   const router = useRouter();
 
@@ -68,10 +68,7 @@ const RecordPage = ({ attributes, frame, object, recordId, slug }: RecordPagePro
     recordId,
   });
 
-  const editor = useLayoutEditor(
-    { object: slug, surface: "record" },
-    panelOptionsParser(attributes),
-  );
+  const editor = useLayoutEditor({ object: slug, surface: "record" }, panelOptionsParser(fields));
 
   const gone = deleted || record.kind === "failed" || record.kind === "unavailable";
   useSetPageContext(
@@ -112,10 +109,10 @@ const RecordPage = ({ attributes, frame, object, recordId, slug }: RecordPagePro
   }
 
   const { record: row } = record.data;
-  const title = recordTitle(object, attributes, row.values, formatFieldValue);
+  const title = recordTitle(object, fields, row.values, formatFieldValue);
 
   const context: RecordSlotContext = {
-    attributes,
+    fields,
     object,
     record: row,
     recordId,
@@ -198,7 +195,7 @@ export const RecordView = ({
 
   return (
     <RecordPage
-      attributes={data.attributes}
+      fields={data.fields}
       frame={frame}
       object={data.object}
       recordId={recordId}

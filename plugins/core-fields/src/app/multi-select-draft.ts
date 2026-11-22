@@ -1,4 +1,4 @@
-import type { AttributeConfig } from "@repo/contract/field/field-schema";
+import type { FieldConfig } from "@repo/contract/field/field-schema";
 
 import { allowedOptions } from "../values";
 
@@ -14,7 +14,7 @@ export const unlistedValues = (options: readonly { value: string }[], saved: rea
  * no longer allows are left out: the record service refuses any list holding one.
  */
 export const draftToCommit = (
-  config: AttributeConfig,
+  config: FieldConfig,
   draft: readonly string[],
   saved: readonly string[],
 ) => (sameItems(draft, saved) ? undefined : allowedOptions(config, draft));

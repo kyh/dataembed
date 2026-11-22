@@ -12,7 +12,7 @@ import { heldAs } from "../testing/approvals";
 import { customerConnection } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import { attributeId, createRecord } from "../testing/records";
+import { fieldId, createRecord } from "../testing/records";
 import { routerClientFor, sessionClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
@@ -142,7 +142,7 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
     const workspace = theirs.slug;
 
     const companies = await getObject(theirs.workspace, "companies");
-    const nameId = attributeId(companies, "name");
+    const nameId = fieldId(companies, "name");
 
     const { record } = await createRecord(theirs.workspace, {
       object: "companies",

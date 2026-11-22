@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { createStore, useSelector } from "@tanstack/react-store";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { View, ViewConfig, ViewSharedConfig } from "@repo/contract/view/view-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -309,9 +309,9 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
  * Saves to the viewer's own layer after a pause, on leaving, and on `flush`. A refused save shows
  * as `saveStatus` failed until Retry (`flush`), the next change or `discard`; leaving sends what
  * waits and drops a refusal, best effort. Mount per view and type (`key`). `config` is sanitized
- * against `attributes` on every render, so a field deleted or changed anywhere drops out of it.
+ * against `fields` on every render, so a field deleted or changed anywhere drops out of it.
  */
-export const useViewLayer = (view: View, attributes: readonly Attribute[]) => {
+export const useViewLayer = (view: View, fields: readonly Field[]) => {
   const workspace = useWorkspaceSlug();
   const { mutateAsync: saveView } = useMutation(orpc.views.update.mutationOptions());
 
@@ -336,12 +336,12 @@ export const useViewLayer = (view: View, attributes: readonly Attribute[]) => {
 
   const draft = useSelector(store.state, (state) => state.draft);
   const saveStatus = useSelector(store.state, (state) => state.status);
-  const config = useMemo(() => sanitizeDraft(draft, attributes, viewTypeOf), [attributes, draft]);
+  const config = useMemo(() => sanitizeDraft(draft, fields, viewTypeOf), [fields, draft]);
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: mirrors the fields the latest render saw into the save store, for saves that run after it (on a timer, on unmount); goes when the view layer becomes an overlay of pending writes
   useEffect(() => {
-    store.prepareWith((next) => sanitizeDraft(next, attributes, viewTypeOf));
-  }, [attributes, store]);
+    store.prepareWith((next) => sanitizeDraft(next, fields, viewTypeOf));
+  }, [fields, store]);
 
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- nothing outside React: mirrors the stored view into the save store, which takes a change made elsewhere into the draft; goes when the view layer becomes an overlay of pending writes
   useEffect(() => {

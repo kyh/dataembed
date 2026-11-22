@@ -20,7 +20,7 @@ import { hasCode, tableChanged } from "../testing/errors";
 import { sessionClientFor } from "../testing/router-client";
 import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace.fixture";
-import { deleteAttribute, updateAttribute } from "../field/fields";
+import { deleteField, updateField } from "../field/fields";
 import { getObject, listObjects, listSourceTables } from "../object/objects";
 import { aggregateRecords } from "../record/record-aggregate";
 import { importRecords } from "../record/record-import";
@@ -107,7 +107,7 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
       tableChanged(/is gone from its database/u),
     );
     assert.deepEqual(
-      missing.attributes.map((attribute) => attribute.missing),
+      missing.fields.map((field) => field.missing),
       [true, true],
     );
     assert.equal(await missingNow("old_invoices"), false);
@@ -123,7 +123,7 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
     const back = await getObject(fixture.owner.workspace, "invoices");
     assert.equal(back.object.missing, false);
     assert.deepEqual(
-      back.attributes.map((attribute) => attribute.missing),
+      back.fields.map((field) => field.missing),
       [false, false],
     );
     assert.equal(await missingNow("old_invoices"), true);
@@ -242,9 +242,9 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     await until(async () => !(await syncingNow()), "it lands");
     assert.notEqual(await objectNamed("orders"), undefined, "orders appears");
     await until(async () => {
-      const { attributes } = await getObject(fixture.owner.workspace, "customers");
+      const { fields } = await getObject(fixture.owner.workspace, "customers");
 
-      return attributes.some((attribute) => attribute.columnName === "email");
+      return fields.some((field) => field.sourceColumn === "email");
     }, "the email column appears");
   });
 
@@ -340,10 +340,10 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     const object = "leads";
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.leads DROP COLUMN score`);
     await syncDataSourceRef(workspace, fixture.dataSourceId);
-    const { attributes } = await getObject(workspace, object);
-    const score = attributes.find((attribute) => attribute.columnName === "score");
+    const { fields } = await getObject(workspace, object);
+    const score = fields.find((field) => field.sourceColumn === "score");
     assert.equal(score?.missing, true);
-    const attributeId = score.id;
+    const fieldId = score.id;
     const completed = await listSourceTables(workspace, fixture.dataSourceId);
     assert.deepEqual(
       completed.tables.find((table) => table.name === "leads")?.columns.toSorted(),
@@ -354,27 +354,27 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     const refusesScore = (error: Error) =>
       tableChanged(/^Score no longer exists in .+\.leads: it can't be filtered/u)(error) &&
       error instanceof ORPCError &&
-      error.data?.attributeId === attributeId;
+      error.data?.fieldId === fieldId;
 
     const statements: [string, Refused][] = [
       [
         "filter",
         () =>
           listRecords(workspace, {
-            filter: { conditions: [{ attributeId, operator: "eq", value: "7" }], join: "and" },
+            filter: { conditions: [{ field: fieldId, operator: "eq", value: "7" }], join: "and" },
             object,
           }),
       ],
       [
         "sort",
-        () => listRecords(workspace, { object, sorts: [{ attributeId, direction: "asc" }] }),
+        () => listRecords(workspace, { object, sorts: [{ field: fieldId, direction: "asc" }] }),
       ],
       [
         "group",
         () =>
           aggregateRecords(
             workspace,
-            aggregateRecordsInput.parse({ groupBy: [{ attributeId }], object }),
+            aggregateRecordsInput.parse({ groupBy: [{ field: fieldId }], object }),
           ),
       ],
       [
@@ -382,7 +382,7 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
         () =>
           aggregateRecords(
             workspace,
-            aggregateRecordsInput.parse({ measures: [{ attributeId, fn: "sum" }], object }),
+            aggregateRecordsInput.parse({ measures: [{ field: fieldId, fn: "sum" }], object }),
           ),
       ],
       [
@@ -415,7 +415,7 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
 
     const page = await listRecords(workspace, { object });
     assert.deepEqual(
-      page.rows.map((row) => [row.id, attributeId in row.values]),
+      page.rows.map((row) => [row.id, fieldId in row.values]),
       [["1", false]],
     );
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.leads ADD COLUMN score int`);
@@ -454,7 +454,7 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
       const kept = await getObject(capped.owner.workspace, "zz_kept");
       assert.equal(kept.object.missing, false);
       assert.deepEqual(
-        kept.attributes.map((attribute) => attribute.missing),
+        kept.fields.map((field) => field.missing),
         [false, false],
       );
     } finally {
@@ -510,9 +510,9 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     const sync = () => syncDataSourceRef(workspace, fixture.dataSourceId);
 
     const nicknameOf = async () => {
-      const { attributes } = await getObject(workspace, "contacts");
+      const { fields } = await getObject(workspace, "contacts");
 
-      return attributes.find((attribute) => attribute.columnName === "nickname");
+      return fields.find((field) => field.sourceColumn === "nickname");
     };
 
     await fixture.customer.unsafe(
@@ -521,13 +521,13 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     await sync();
     const first = await nicknameOf();
     assert.ok(first);
-    await updateAttribute(workspace, { attribute: first.id, label: "Alias", object: "contacts" });
+    await updateField(workspace, { field: first.id, label: "Alias", object: "contacts" });
     await assert.rejects(
-      deleteAttribute(workspace, { attribute: first.id, object: "contacts" }),
+      deleteField(workspace, { field: first.id, object: "contacts" }),
       hasCode("BAD_REQUEST", /still in its table/u),
     );
     await assert.rejects(
-      deleteAttribute(workspace, { attribute: "id", object: "contacts" }),
+      deleteField(workspace, { field: "id", object: "contacts" }),
       hasCode("BAD_REQUEST", /key column/u),
     );
 
@@ -535,10 +535,9 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     await sync();
     const gone = await nicknameOf();
     assert.equal(gone?.missing, true);
-    assert.deepEqual(
-      await deleteAttribute(workspace, { attribute: first.id, object: "contacts" }),
-      { deleted: true },
-    );
+    assert.deepEqual(await deleteField(workspace, { field: first.id, object: "contacts" }), {
+      deleted: true,
+    });
     await sync();
     assert.equal(await nicknameOf(), undefined, "a sync doesn't bring back a gone column's field");
 

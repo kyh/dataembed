@@ -32,8 +32,8 @@ const columnsMany = (count: number) =>
     Array.from({ length: count }, (_, index) => [`column:${index}`, { value: 1 }]),
   );
 
-const SORT_NAME = [{ attributeId: "name", direction: "asc" }];
-const SORT_STAGE = [{ attributeId: "stage", direction: "desc" }];
+const SORT_NAME = [{ field: "name", direction: "asc" }];
+const SORT_STAGE = [{ field: "stage", direction: "desc" }];
 
 const layers = () =>
   ({

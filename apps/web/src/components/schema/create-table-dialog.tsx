@@ -167,16 +167,15 @@ const useCreateTable = (close: () => void) => {
       }
     }
 
-    const { attributes, object } = outcome.result;
+    const { fields, object } = outcome.result;
 
     if (csv) {
       const rows = rowsOf(
         csv.table,
         columns.map(
-          (column) =>
-            attributes.find((attribute) => attribute.columnName === column.name)?.id ?? null,
+          (column) => fields.find((field) => field.sourceColumn === column.name)?.id ?? null,
         ),
-        attributes,
+        fields,
       ).map((values, index) => ({ index, values }));
 
       const done = await importRun.start({

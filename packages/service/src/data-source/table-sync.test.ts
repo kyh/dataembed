@@ -25,12 +25,12 @@ import {
   syncDataSourceRef,
   updateConnection,
 } from "./data-sources";
-import { updateAttribute } from "../field/fields";
+import { updateField } from "../field/fields";
 import { describeWorkspace } from "../workspace/describe";
 import { getObject, listObjects, setObjectKey } from "../object/objects";
 import { getRecord, listRecords, updateRecords } from "../record/records";
 import { applySchemaChange } from "../schema/schema-ops";
-import { attributeOf, createRecord, recordTimeline } from "../testing/records";
+import { fieldOf, createRecord, recordTimeline } from "../testing/records";
 
 const schema = `crm_it_${randomBytes(4).toString("hex")}`;
 const S = `"${schema}"`;
@@ -67,10 +67,10 @@ INSERT INTO ${S}.audit_log (message) VALUES ('imported'), ('synced');
 `;
 
 const promptedFieldsOf = (objectId: string) =>
-  db.query.attribute.findMany({
+  db.query.fields.findMany({
     columns: { config: true, type: true, updatedAt: true },
-    orderBy: { columnName: "asc" },
-    where: { columnName: { in: ["plan_code", "tier"] }, objectId },
+    orderBy: { sourceColumn: "asc" },
+    where: { objectId, sourceColumn: { in: ["plan_code", "tier"] } },
   });
 
 describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
@@ -137,7 +137,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("connecting makes every table an object, with typed attributes and references", async () => {
+  test("connecting makes every table an object, with typed fields and references", async () => {
     const { objects } = await listObjects(fixture.workspace);
     const ofSource = objects.filter((object) => object.dataSourceId === dataSourceId);
     assert.deepEqual(ofSource.map((object) => object.slug).toSorted(), [
@@ -174,31 +174,31 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       "a connected source's first sync applies no sample presets",
     );
     assert.deepEqual(contacts.object.keyColumns, ["id"]);
-    assert.equal(contacts.object.labelAttributeId, attributeOf(contacts, "full_name").id);
+    assert.equal(contacts.object.labelFieldId, fieldOf(contacts, "full_name").id);
     assert.deepEqual(
-      contacts.attributes.slice(0, 3).map((row) => row.columnName),
+      contacts.fields.slice(0, 3).map((row) => row.sourceColumn),
       ["full_name", "id", "email"],
       "the label leads, the other columns keep the table's order",
     );
-    assert.equal(attributeOf(contacts, "full_name").description, "Name as the contact writes it");
-    assert.equal(attributeOf(contacts, "email").type, "email");
-    assert.equal(attributeOf(contacts, "tags").type, "multi_select");
-    assert.equal(attributeOf(contacts, "name_length").readOnly, true);
+    assert.equal(fieldOf(contacts, "full_name").description, "Name as the contact writes it");
+    assert.equal(fieldOf(contacts, "email").type, "email");
+    assert.equal(fieldOf(contacts, "tags").type, "multi_select");
+    assert.equal(fieldOf(contacts, "name_length").readOnly, true);
     assert.deepEqual(
-      attributeOf(contacts, "status").config.options?.map((option) => option.value),
+      fieldOf(contacts, "status").config.options?.map((option) => option.value),
       ["active", "churned"],
     );
-    const reference = attributeOf(contacts, "account_id");
+    const reference = fieldOf(contacts, "account_id");
     assert.equal(reference.type, "record_reference");
     assert.equal(reference.config.reference?.targetObjectId, accounts.object.id);
-    assert.equal(attributeOf(accounts, "tier").type, "select");
+    assert.equal(fieldOf(accounts, "tier").type, "select");
     assert.deepEqual(
-      attributeOf(accounts, "tier").config.options?.map((option) => option.color),
+      fieldOf(accounts, "tier").config.options?.map((option) => option.color),
       ["blue", "green", "amber"],
       "an enum's values take the colors new options take, in turn",
     );
-    assert.equal(attributeOf(accounts, "arr").type, "currency");
-    assert.equal(attributeOf(accounts, "website").type, "url");
+    assert.equal(fieldOf(accounts, "arr").type, "currency");
+    assert.equal(fieldOf(accounts, "website").type, "url");
 
     const auditLog = await getObject(fixture.workspace, "audit_log");
     assert.equal(auditLog.object.keyColumns, null);
@@ -209,12 +209,12 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
   });
 
   test("reads and writes the customer's rows through the record service", async () => {
-    const fullName = attributeOf(contacts, "full_name").id;
-    const status = attributeOf(contacts, "status").id;
+    const fullName = fieldOf(contacts, "full_name").id;
+    const status = fieldOf(contacts, "status").id;
 
     const page = await listRecords(fixture.workspace, {
       object: "contacts",
-      sorts: [{ attributeId: fullName, direction: "asc" }],
+      sorts: [{ field: fullName, direction: "asc" }],
     });
 
     assert.deepEqual(
@@ -230,7 +230,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       filter: {
         conditions: [
           {
-            attributeId: attributeOf(accounts, "tier").id,
+            field: fieldOf(accounts, "tier").id,
             operator: "inArray",
             value: ["enterprise"],
           },
@@ -264,9 +264,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       recordId: dana.id,
     });
 
-    assert.deepEqual(events[0]?.changes, [
-      { after: "churned", attributeId: status, before: "active" },
-    ]);
+    assert.deepEqual(events[0]?.changes, [{ after: "churned", fieldId: status, before: "active" }]);
 
     await assert.rejects(
       updateRecords(fixture.workspace, {
@@ -278,7 +276,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
 
     const { record } = await createRecord(fixture.workspace, {
       object: "accounts",
-      values: { [attributeOf(accounts, "name").id]: "Fabrikam" },
+      values: { [fieldOf(accounts, "name").id]: "Fabrikam" },
     });
 
     const [inserted] = await customer.unsafe(
@@ -310,7 +308,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
         records: [
           {
             recordId: first.id,
-            values: { [attributeOf(contacts, "email").id]: "new@example.com" },
+            values: { [fieldOf(contacts, "email").id]: "new@example.com" },
           },
         ],
       }),
@@ -377,7 +375,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(object.keyColumns, ["at", "message"]);
     const keyed = await getObject(fixture.workspace, "audit_log");
     assert.deepEqual(
-      keyed.attributes.filter((row) => row.isPrimaryKey).map((row) => row.columnName),
+      keyed.fields.filter((row) => row.isPrimaryKey).map((row) => row.sourceColumn),
       ["message", "at"],
     );
     const page = await listRecords(fixture.workspace, { object: "audit_log" });
@@ -395,14 +393,14 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
 
   test("sync turns a select whose CHECK list was dropped back into plain text", async () => {
     const imported = await getObject(fixture.workspace, "contacts");
-    assert.equal(attributeOf(imported, "status").type, "select");
+    assert.equal(fieldOf(imported, "status").type, "select");
     await customer.unsafe(`ALTER TABLE ${S}.contacts DROP CONSTRAINT contacts_status_check`);
     await syncDataSourceRef(fixture.workspace, dataSourceId);
     const synced = await getObject(fixture.workspace, "contacts");
-    const status = attributeOf(synced, "status");
+    const status = fieldOf(synced, "status");
     assert.equal(status.type, "text");
     assert.equal(status.config.options, undefined);
-    const tier = attributeOf(await getObject(fixture.workspace, "accounts"), "tier");
+    const tier = fieldOf(await getObject(fixture.workspace, "accounts"), "tier");
     assert.equal(tier.type, "select", "an enum keeps its options");
     await updateConnection(fixture.workspace, {
       accessMode: "read_write",
@@ -433,8 +431,8 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       tables: 0,
     });
     const synced = await getObject(fixture.workspace, "contacts");
-    assert.equal(attributeOf(synced, "tags").missing, true);
-    assert.equal(attributeOf(synced, "phone").type, "phone");
+    assert.equal(fieldOf(synced, "tags").missing, true);
+    assert.equal(fieldOf(synced, "phone").type, "phone");
     const page = await listRecords(fixture.workspace, { object: "contacts" });
     assert.equal(page.rows.length, 3);
     assert.deepEqual(
@@ -463,7 +461,7 @@ ALTER TABLE ${S}.contacts ADD COLUMN region_id int REFERENCES ${S}.regions (id);
     const synced = await getObject(fixture.workspace, "contacts");
 
     for (const column of ["account_id", "region_id"]) {
-      const reference = attributeOf(synced, column);
+      const reference = fieldOf(synced, column);
       assert.equal(reference.type, "record_reference", column);
       assert.equal(reference.config.reference?.targetObjectId, regions.object.id, column);
     }
@@ -472,7 +470,7 @@ ALTER TABLE ${S}.contacts ADD COLUMN region_id int REFERENCES ${S}.regions (id);
   test("sync turns a reference whose foreign key was dropped back into its plain type", async () => {
     await customer.unsafe(`ALTER TABLE ${S}.contacts DROP CONSTRAINT contacts_region_id_fkey`);
     await syncDataSourceRef(fixture.workspace, dataSourceId);
-    const regionId = attributeOf(await getObject(fixture.workspace, "contacts"), "region_id");
+    const regionId = fieldOf(await getObject(fixture.workspace, "contacts"), "region_id");
     assert.equal(regionId.type, "number");
     assert.deepEqual(regionId.config, {});
   });
@@ -493,18 +491,18 @@ ALTER TABLE ${S}.audit_log ADD COLUMN id serial PRIMARY KEY;`,
     const plans = await getObject(fixture.workspace, "plans");
     assert.deepEqual(plans.object.keyColumns, ["code"]);
     assert.deepEqual(
-      plans.attributes.filter((row) => row.isPrimaryKey).map((row) => row.columnName),
+      plans.fields.filter((row) => row.isPrimaryKey).map((row) => row.sourceColumn),
       ["code"],
     );
     const { record } = await getRecord(fixture.workspace, { object: "plans", recordId: "pro" });
-    assert.equal(record.values[attributeOf(plans, "name").id], "Pro");
-    const planCode = attributeOf(await getObject(fixture.workspace, "accounts"), "plan_code");
+    assert.equal(record.values[fieldOf(plans, "name").id], "Pro");
+    const planCode = fieldOf(await getObject(fixture.workspace, "accounts"), "plan_code");
     assert.equal(planCode.type, "record_reference");
     assert.equal(planCode.config.reference?.targetObjectId, plans.object.id);
     const auditLog = await getObject(fixture.workspace, "audit_log");
     assert.deepEqual(auditLog.object.keyColumns, ["at", "message"], "the designated key stays");
     assert.deepEqual(
-      auditLog.attributes.filter((row) => row.isPrimaryKey).map((row) => row.columnName),
+      auditLog.fields.filter((row) => row.isPrimaryKey).map((row) => row.sourceColumn),
       ["message", "at"],
     );
   });
@@ -513,9 +511,9 @@ ALTER TABLE ${S}.audit_log ADD COLUMN id serial PRIMARY KEY;`,
     const prompt = { ai: { prompt: "Which plan is {{name}} on?" } };
 
     for (const field of ["plan_code", "tier"]) {
-      await updateAttribute(fixture.workspace, {
-        attribute: field,
+      await updateField(fixture.workspace, {
         config: prompt,
+        field,
         object: "accounts",
       });
     }
@@ -528,10 +526,10 @@ ALTER TABLE ${S}.audit_log ADD COLUMN id serial PRIMARY KEY;`,
       "neither field is rewritten",
     );
     const synced = await getObject(fixture.workspace, "accounts");
-    assert.equal(attributeOf(synced, "plan_code").type, "record_reference");
-    assert.deepEqual(attributeOf(synced, "plan_code").config.ai, prompt.ai);
-    assert.equal(attributeOf(synced, "tier").type, "select");
-    assert.deepEqual(attributeOf(synced, "tier").config.ai, prompt.ai);
+    assert.equal(fieldOf(synced, "plan_code").type, "record_reference");
+    assert.deepEqual(fieldOf(synced, "plan_code").config.ai, prompt.ai);
+    assert.equal(fieldOf(synced, "tier").type, "select");
+    assert.deepEqual(fieldOf(synced, "tier").config.ai, prompt.ai);
   });
 
   test("a field whose type a person chose keeps it when its column gains a foreign key and loses it", async () => {
@@ -548,7 +546,7 @@ ALTER TABLE ${S}.audit_log ADD COLUMN id serial PRIMARY KEY;`,
     const brochureOf = async () => {
       const synced = await getObject(fixture.workspace, "accounts");
 
-      return attributeOf(synced, "brochure");
+      return fieldOf(synced, "brochure");
     };
 
     const added = await brochureOf();
@@ -588,7 +586,7 @@ ALTER TABLE ${S}.accounts ADD COLUMN level_code text REFERENCES ${S}.levels (cod
 
     await Promise.all([earlier, later]);
 
-    const levelCode = attributeOf(await getObject(fixture.workspace, "accounts"), "level_code");
+    const levelCode = fieldOf(await getObject(fixture.workspace, "accounts"), "level_code");
     assert.equal(levelCode.type, "record_reference");
     assert.equal(levelCode.config.reference?.targetObjectId, levels.object.id);
   });
@@ -621,7 +619,7 @@ ALTER TABLE ${S}.accounts ADD COLUMN level_code text REFERENCES ${S}.levels (cod
     const keyed = await getObject(fixture.workspace, "tiers");
     assert.deepEqual(keyed.object.keyColumns, ["name"]);
     assert.deepEqual(
-      keyed.attributes.filter((row) => row.isPrimaryKey).map((row) => row.columnName),
+      keyed.fields.filter((row) => row.isPrimaryKey).map((row) => row.sourceColumn),
       ["name"],
     );
   });

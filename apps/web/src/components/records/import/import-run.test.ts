@@ -52,7 +52,7 @@ const written = (input: ImportRecordsInput, activityIds: string[] = []) =>
 
 const failure = (index: number) =>
   ({
-    attributeId: null,
+    fieldId: null,
     index,
     message: "Name is required.",
   }) satisfies ImportFailure;

@@ -10,7 +10,7 @@ import type {
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { and, asc, count, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, dataSources, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
+import { fields as fieldTable, dataSources, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 import { pluralize } from "@repo/contract/text";
 import type { DbExecutor, DbTransaction } from "@repo/db/drizzle-client";
@@ -21,7 +21,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { insertActivity } from "../activity/activity-log";
 import type { ConfigChanges } from "../layer/config-changes";
 import { changedKeys, undoneKeys } from "../layer/config-changes";
-import type { AttributeRow } from "../field/field-dto";
+import type { FieldRow } from "../field/field-dto";
 import type { DataSourceRow } from "../data-source/data-source-dto";
 import type { ObjectRow } from "./object-dto";
 import { toCrmObject, toObjectSchema } from "./object-dto";
@@ -30,11 +30,11 @@ import { objectNameColumns } from "./metadata-store";
 import { objectNameTaken, storableLabel, withNameIndex } from "../names";
 import {
   bindingOf,
-  loadAttributeRowsByObject,
+  loadFieldRowsByObject,
   loadObjectSchema,
   noObjectNamed,
   requireDataSourceRef,
-  resolveAttribute,
+  resolveField,
 } from "./metadata";
 import { designateKey, keyText } from "./object-key";
 import { planReorder, positionCase } from "../reorder";
@@ -65,10 +65,10 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       .where(eq(objects.workspaceId, workspace.workspaceId))
       .orderBy(asc(objects.position), asc(objects.createdAt)),
     db
-      .select({ count: count(), objectId: attribute.objectId })
-      .from(attribute)
-      .where(and(eq(attribute.workspaceId, workspace.workspaceId), eq(attribute.hidden, false)))
-      .groupBy(attribute.objectId),
+      .select({ count: count(), objectId: fieldTable.objectId })
+      .from(fieldTable)
+      .where(and(eq(fieldTable.workspaceId, workspace.workspaceId), eq(fieldTable.hidden, false)))
+      .groupBy(fieldTable.objectId),
   ]);
 
   const accessModes = new Map(sources.map((source) => [source.id, source]));
@@ -112,7 +112,7 @@ export const listSourceTables = async (workspace: WorkspaceContext, ref: string)
     )
     .orderBy(asc(objects.sourceSchema), asc(objects.sourceTable));
 
-  const columns = await loadAttributeRowsByObject(
+  const columns = await loadFieldRowsByObject(
     db,
     workspace.workspaceId,
     rows.map((row) => row.id),
@@ -121,7 +121,7 @@ export const listSourceTables = async (workspace: WorkspaceContext, ref: string)
   return {
     defaultSchema: defaultSchemaOf(source),
     tables: rows.map(({ id, name, schema }) => ({
-      columns: (columns.get(id) ?? []).filter(hasLiveColumn).map((column) => column.columnName),
+      columns: (columns.get(id) ?? []).filter(hasLiveColumn).map((column) => column.sourceColumn),
       name,
       schema,
     })),
@@ -134,21 +134,21 @@ export const getObject = async (workspace: WorkspaceContext, ref: string) => {
   const views = await listViewsByObject(
     db,
     workspace,
-    new Map([[schema.object.id, schema.attributes]]),
+    new Map([[schema.object.id, schema.fields]]),
   );
 
   return { ...toObjectSchema(schema), views: views.get(schema.object.id) ?? [] };
 };
 
-const keyAttributes = (attributes: readonly AttributeRow[], keyColumns: KeyColumns) => {
+const keyFields = (fields: readonly FieldRow[], keyColumns: KeyColumns) => {
   if (new Set(keyColumns).size !== keyColumns.length) {
     throw badRequest("Each key column can appear once.");
   }
 
-  const columns = attributes.filter(hasLiveColumn);
+  const columns = fields.filter(hasLiveColumn);
 
   return keyColumns.map((column) => {
-    const row = columns.find((candidate) => candidate.columnName === column);
+    const row = columns.find((candidate) => candidate.sourceColumn === column);
 
     if (!row) {
       throw badRequest(`"${column}" is not a column of this object.`);
@@ -180,14 +180,14 @@ const scanKey = async (
 const verifyKey = async (
   source: DataSourceRow,
   object: ObjectRow,
-  attributes: readonly AttributeRow[],
-  key: readonly AttributeRow[],
+  fields: readonly FieldRow[],
+  key: readonly FieldRow[],
 ) => {
-  const columns = key.map((row) => row.columnName);
+  const columns = key.map((row) => row.sourceColumn);
   const single = columns.length === 1;
   const subject = keyText(columns);
 
-  const check = await scanKey(source, bindingOf(object, attributes), columns, () => {
+  const check = await scanKey(source, bindingOf(object, fields), columns, () => {
     const verb = single ? "is" : "are";
 
     return `Checking that ${subject} ${verb} unique took too long: the table may be too large to scan. Try again, or choose columns with a unique index.`;
@@ -210,7 +210,7 @@ const OBJECT_SNAPSHOT_KEYS = [
   "description",
   "icon",
   "hidden",
-  "labelAttributeId",
+  "labelFieldId",
   "labelPlural",
   "labelSingular",
   "position",
@@ -220,7 +220,7 @@ const objectSnapshotOf = (row: ObjectRow) => ({
   description: row.description,
   icon: row.icon,
   hidden: row.hidden,
-  labelAttributeId: row.labelAttributeId,
+  labelFieldId: row.labelFieldId,
   labelPlural: row.labelPlural,
   labelSingular: row.labelSingular,
   position: row.position,
@@ -259,15 +259,15 @@ const logObjectChanges = (
 /** Hiding only changes what everyone's sidebar lists: a hidden table is read and written as before. */
 export const updateObject = async (workspace: WorkspaceContext, input: UpdateObjectInput) => {
   const {
-    attributes,
+    fields,
     dataSource: source,
     object,
   } = await loadObjectSchema(db, workspace.workspaceId, input.object);
 
-  const labelAttributeId =
-    input.labelAttribute === undefined || input.labelAttribute === null
-      ? input.labelAttribute
-      : resolveAttribute(object.labelPlural, attributes, input.labelAttribute).id;
+  const labelFieldId =
+    input.labelField === undefined || input.labelField === null
+      ? input.labelField
+      : resolveField(object.labelPlural, fields, input.labelField).id;
 
   const labelPlural =
     input.labelPlural === undefined
@@ -288,7 +288,7 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
         description: input.description,
         icon: input.icon,
         hidden: input.hidden,
-        labelAttributeId,
+        labelFieldId,
         labelSingular,
         updatedAt: sql`now()`,
         ...(labelPlural !== undefined && objectNameColumns(labelPlural)),
@@ -327,7 +327,7 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
 
 export const setObjectKey = async (workspace: WorkspaceContext, input: SetObjectKeyInput) => {
   const {
-    attributes,
+    fields,
     dataSource: source,
     object,
   } = await loadObjectSchema(db, workspace.workspaceId, input.object);
@@ -339,7 +339,7 @@ export const setObjectKey = async (workspace: WorkspaceContext, input: SetObject
   }
 
   if (object.keyColumns === null) {
-    await verifyKey(source, object, attributes, keyAttributes(attributes, columns));
+    await verifyKey(source, object, fields, keyFields(fields, columns));
   }
 
   return { object: toCrmObject(await designateKey(db, object, columns), source) };
@@ -359,17 +359,17 @@ export const undoObjectChange = async (
   }
 
   const undone = undoneKeys(objectSnapshotOf(row), change, OBJECT_SNAPSHOT_KEYS, "The object");
-  const { labelAttributeId, labelPlural } = undone.after;
+  const { labelFieldId, labelPlural } = undone.after;
 
-  if (labelAttributeId !== undefined && labelAttributeId !== null) {
+  if (labelFieldId !== undefined && labelFieldId !== null) {
     const [named] = await tx
-      .select({ id: attribute.id })
-      .from(attribute)
+      .select({ id: fieldTable.id })
+      .from(fieldTable)
       .where(
         and(
-          eq(attribute.workspaceId, workspace.workspaceId),
-          eq(attribute.objectId, objectId),
-          eq(attribute.id, labelAttributeId),
+          eq(fieldTable.workspaceId, workspace.workspaceId),
+          eq(fieldTable.objectId, objectId),
+          eq(fieldTable.id, labelFieldId),
         ),
       );
 

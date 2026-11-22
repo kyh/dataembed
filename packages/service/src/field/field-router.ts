@@ -1,16 +1,10 @@
-import { deleteAttribute, reorderAttributes, updateAttribute } from "./fields";
+import { deleteField, reorderFields, updateField } from "./fields";
 import { os, requireWorkspace } from "../orpc";
 
-const attributes = os.attributes.use(requireWorkspace);
+const fields = os.fields.use(requireWorkspace);
 
-export const attributesRouter = {
-  delete: attributes.delete.handler(({ context, input }) =>
-    deleteAttribute(context.workspace, input),
-  ),
-  reorder: attributes.reorder.handler(({ context, input }) =>
-    reorderAttributes(context.workspace, input),
-  ),
-  update: attributes.update.handler(({ context, input }) =>
-    updateAttribute(context.workspace, input),
-  ),
+export const fieldRouter = {
+  delete: fields.delete.handler(({ context, input }) => deleteField(context.workspace, input)),
+  reorder: fields.reorder.handler(({ context, input }) => reorderFields(context.workspace, input)),
+  update: fields.update.handler(({ context, input }) => updateField(context.workspace, input)),
 };

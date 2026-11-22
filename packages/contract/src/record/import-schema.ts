@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { attributeRefSchema } from "../field/field-ref";
+import { fieldRefSchema } from "../field/field-ref";
 import { objectRefSchema } from "../object/object-ref";
 import { recordValuesInput } from "../value/value-schema";
 
@@ -23,7 +23,7 @@ export const importRecordsInput = z.object({
     .default(false)
     .describe("Write nothing: answer what the import would do, and which rows fail"),
   match: z
-    .array(attributeRefSchema)
+    .array(fieldRefSchema)
     .min(1)
     .max(MAX_IMPORT_MATCH)
     .optional()
@@ -38,7 +38,7 @@ export const importRecordsInput = z.object({
 export type ImportRecordsInput = z.infer<typeof importRecordsInput>;
 
 const importFailureSchema = z.object({
-  attributeId: z.string().nullable(),
+  fieldId: z.string().nullable(),
   index: z.number().int().nonnegative(),
   message: z.string(),
 });
@@ -47,7 +47,7 @@ export type ImportFailure = z.infer<typeof importFailureSchema>;
 
 /** Its message doesn't number the row: a caller numbers rows as it counts them. */
 export const importRefusedData = z.object({
-  attributeId: z.string().optional(),
+  fieldId: z.string().optional(),
   index: z.number().int().nonnegative(),
 });
 

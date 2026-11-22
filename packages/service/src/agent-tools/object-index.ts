@@ -1,4 +1,4 @@
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -8,21 +8,20 @@ import { toObjectSchema } from "../object/object-dto";
 import { loadObjectSchema } from "../object/metadata";
 
 export interface ObjectIndex {
-  attributes: readonly Attribute[];
-  labelAttribute: Attribute | null;
+  fields: readonly Field[];
+  labelField: Field | null;
   object: CrmObject;
   slugs: ReadonlyMap<string, string>;
 }
 
 export const openObjectIndex = async (workspaceId: string, reference: string) => {
-  const { attributes, object } = toObjectSchema(await loadObjectSchema(db, workspaceId, reference));
+  const { fields, object } = toObjectSchema(await loadObjectSchema(db, workspaceId, reference));
 
   return {
-    attributes,
-    labelAttribute:
-      attributes.find((attribute) => attribute.id === object.labelAttributeId) ?? null,
+    fields,
+    labelField: fields.find((field) => field.id === object.labelFieldId) ?? null,
     object,
-    slugs: new Map(attributes.map((attribute) => [attribute.id, attribute.slug])),
+    slugs: new Map(fields.map((field) => [field.id, field.slug])),
   } satisfies ObjectIndex;
 };
 

@@ -66,7 +66,7 @@ describe("the new view dialog", () => {
       <QueryClientProvider client={client}>
         <WorkspaceSlug value={WORKSPACE}>
           <NewViewDialog
-            attributes={[]}
+            fields={[]}
             flush={() => flushed.promise}
             object={DEALS}
             onChanged={({ activityIds }) => undoable.push(...activityIds)}

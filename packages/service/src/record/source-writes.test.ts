@@ -133,7 +133,7 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
       const loaded = await getObject(source, slug);
       objects.set(slug, {
         columns: new Map(
-          loaded.attributes.flatMap((row) => (row.columnName ? [[row.columnName, row.id]] : [])),
+          loaded.fields.flatMap((row) => (row.sourceColumn ? [[row.sourceColumn, row.id]] : [])),
         ),
         id: object.id,
       });

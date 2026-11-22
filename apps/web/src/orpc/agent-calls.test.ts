@@ -43,7 +43,7 @@ describe("applyAgentCalls", () => {
     await applyAgentCalls(queryClient, ran(["records", "update"]), stay);
     assert.deepEqual([list.fetches(), summary.fetches(), schema.fetches()], [1, 0, 0]);
 
-    await applyAgentCalls(queryClient, ran(["attributes", "update"]), stay);
+    await applyAgentCalls(queryClient, ran(["fields", "update"]), stay);
     assert.deepEqual([list.fetches(), summary.fetches(), schema.fetches()], [2, 0, 1]);
 
     await applyAgentCalls(queryClient, ran(["records", "update"], ["records", "create"]), stay);

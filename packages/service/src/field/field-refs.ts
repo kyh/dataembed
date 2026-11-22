@@ -1,6 +1,6 @@
-import type { AttributeRefOption, RefResolution } from "@repo/contract/field/field-ref";
+import type { FieldRefOption, RefResolution } from "@repo/contract/field/field-ref";
 
-import type { AttributeRow } from "./field-dto";
+import type { FieldRow } from "./field-dto";
 import { registeredFieldType } from "./field-types";
 import { slugList } from "../object/metadata";
 
@@ -10,9 +10,9 @@ export const fieldKind = (types: readonly string[]) => {
   return labels.length === 0 ? "field" : `${labels.join(" or ")} field`;
 };
 
-export const attributeRefRefusal = (
-  failure: Extract<RefResolution<AttributeRow>, { ok: false }>,
-  ref: Pick<AttributeRefOption, "types"> | undefined,
+export const fieldRefRefusal = (
+  failure: Extract<RefResolution<FieldRow>, { ok: false }>,
+  ref: Pick<FieldRefOption, "types"> | undefined,
   owner: string,
 ) => {
   const kind = fieldKind(ref?.types ?? []);

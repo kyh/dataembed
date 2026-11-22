@@ -43,8 +43,7 @@ interface SlotProps<S extends PageSlot> {
   slot: S;
 }
 
-const attributesOf = (context: SlotContexts[PageSlot]) =>
-  "attributes" in context ? context.attributes : [];
+const fieldsOf = (context: SlotContexts[PageSlot]) => ("fields" in context ? context.fields : []);
 
 const WorkspacePanel = lazy(async () => {
   const { WorkspacePanel: Panel } = await import("@/plugins/workspace-panel");
@@ -159,7 +158,7 @@ const EditSlot = <S extends PageSlot>({
       <AddSectionMenu slot={slot} />
       {configuring ? (
         <ConfigureSectionSheet
-          attributes={attributesOf(context)}
+          fields={fieldsOf(context)}
           context={context}
           section={configuring}
           onClose={() => setConfiguringId(null)}

@@ -9,27 +9,21 @@ import { Checkbox } from "@repo/ui/components/checkbox";
 import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-const keyColumnsOf = (attributes: Attribute[]) =>
-  attributes.filter(hasLiveColumn).toSorted((a, b) => a.position - b.position);
+const keyColumnsOf = (fields: Field[]) =>
+  fields.filter(hasLiveColumn).toSorted((a, b) => a.position - b.position);
 
 /**
  * Designates the record key of a table or view that has none, once, after a confirmation. Until it
  * has one its records can't be opened or edited; the server checks the chosen columns against the
  * live data (unique together, never empty) and says which check failed.
  */
-export const RecordKeyForm = ({
-  attributes,
-  object,
-}: {
-  attributes: Attribute[];
-  object: CrmObject;
-}) => {
+export const RecordKeyForm = ({ fields, object }: { fields: Field[]; object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
   const id = useId();
 
@@ -41,10 +35,10 @@ export const RecordKeyForm = ({
     }),
   );
 
-  const columns = keyColumnsOf(attributes);
+  const columns = keyColumnsOf(fields);
 
   const labelOf = (columnName: string) =>
-    columns.find((attribute) => attribute.columnName === columnName)?.label ?? columnName;
+    columns.find((field) => field.sourceColumn === columnName)?.label ?? columnName;
 
   const noKey: string[] = [];
 
@@ -96,23 +90,23 @@ export const RecordKeyForm = ({
 
           return (
             <ul className="flex flex-col gap-1.5" aria-label="Key columns">
-              {columns.map((attribute) => {
-                const columnName = attribute.columnName ?? "";
+              {columns.map((column) => {
+                const columnName = column.sourceColumn ?? "";
                 const position = picked.indexOf(columnName);
-                const checkboxId = `${id}-${attribute.id}`;
+                const checkboxId = `${id}-${column.id}`;
 
                 return (
-                  <li key={attribute.id} className="flex items-center gap-2 text-sm">
+                  <li key={column.id} className="flex items-center gap-2 text-sm">
                     <Checkbox
                       id={checkboxId}
                       checked={position !== -1}
                       onCheckedChange={(checked) => toggle(columnName, checked)}
                     />
                     <label htmlFor={checkboxId} className="flex min-w-0 items-center gap-2">
-                      <span className="font-medium">{attribute.label}</span>
+                      <span className="font-medium">{column.label}</span>
                       <span className="truncate font-mono text-xs text-muted-foreground">
                         {columnName}
-                        {attribute.sourceType ? ` · ${attribute.sourceType}` : ""}
+                        {column.sourceType ? ` · ${column.sourceType}` : ""}
                       </span>
                       {position !== -1 && picked.length > 1 ? (
                         <span className="text-xs text-muted-foreground">#{position + 1}</span>

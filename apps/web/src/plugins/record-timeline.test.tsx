@@ -8,13 +8,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { isText } from "@repo/contract/value/value-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { orpc } from "@/orpc/client";
 
 import { appRegistry } from "./registry";
 
 const COMPANIES = makeObject();
-const NAME = makeAttribute({ label: "Name", slug: "name" });
+const NAME = makeField({ label: "Name", slug: "name" });
 const RECORD_ID = "7";
 
 const entry = (id: string, body: JsonObject) =>
@@ -36,7 +36,7 @@ const note = (id: string, message: string) => entry(id, { kind: "comment", messa
 
 const update = (id: string, provenance: JsonObject) =>
   entry(id, {
-    changes: [{ after: "Acme Inc", attributeId: NAME.id, before: "Acme", provenance }],
+    changes: [{ after: "Acme Inc", fieldId: NAME.id, before: "Acme", provenance }],
     kind: "record_updated",
   });
 
@@ -68,7 +68,7 @@ const mountTimeline = async (t: TestContext) => {
       <PluginHostContext value={fakeHost({ orpc })}>
         <Panel
           context={{
-            attributes: [NAME],
+            fields: [NAME],
             object: COMPANIES,
             record: { id: RECORD_ID, values: {} },
             recordId: RECORD_ID,

@@ -11,48 +11,48 @@ import {
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { RecordRow } from "@repo/contract/value/value-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import { dataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
-import { makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { makeField, makeObject } from "@repo/plugin-sdk/testing";
 
 import { useColumnMenu } from "./use-column-menu";
 
-const NAME = makeAttribute({ label: "Name", slug: "name" });
+const NAME = makeField({ label: "Name", slug: "name" });
 const COMPANIES = makeObject();
 
 const ignore = () => null;
 
 const NameColumnMenu = ({
-  attribute,
+  field,
   mine,
   reset,
 }: {
-  attribute: Attribute;
+  field: Field;
   mine: readonly string[];
   reset: (paths?: readonly string[]) => void;
 }) => {
   const table = useTable({
-    columns: [{ accessorFn: (row: RecordRow) => row.values[attribute.id], id: attribute.id }],
+    columns: [{ accessorFn: (row: RecordRow) => row.values[field.id], id: field.id }],
     data: [],
     features: dataGridFeatures,
   });
 
   const items = useColumnMenu({
     actions: [],
-    attributesById: new Map([[attribute.id, attribute]]),
+    fieldsById: new Map([[field.id, field]]),
     customization: { mine, reset },
     object: COMPANIES,
     onEditField: ignore,
     onRunAction: ignore,
   });
 
-  const column = table.getColumn(attribute.id);
+  const column = table.getColumn(field.id);
 
   return (
     <DropdownMenu defaultOpen>
-      <DropdownMenuTrigger>{attribute.label}</DropdownMenuTrigger>
+      <DropdownMenuTrigger>{field.label}</DropdownMenuTrigger>
       <DropdownMenuContent>{column ? items(column) : null}</DropdownMenuContent>
     </DropdownMenu>
   );
@@ -71,12 +71,12 @@ const openMenu = async (t: TestContext, { mine = [], reset = ignore }: MenuOptio
     await settled(() => root.unmount());
     container.remove();
   });
-  await settled(() => root.render(<NameColumnMenu attribute={NAME} mine={mine} reset={reset} />));
+  await settled(() => root.render(<NameColumnMenu field={NAME} mine={mine} reset={reset} />));
 
   return menuItems();
 };
 
-describe("an attribute column's menu", () => {
+describe("a field column's menu", () => {
   test("offers Reset column while the column's settings are the viewer's own, and resets only it", async (t) => {
     const resets: (readonly string[] | undefined)[] = [];
 

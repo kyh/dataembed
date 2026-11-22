@@ -1,4 +1,4 @@
-import type { AttributeType } from "@repo/contract/field/field-schema";
+import type { FieldType } from "@repo/contract/field/field-schema";
 
 import type { ColumnKind } from "./source";
 
@@ -77,26 +77,26 @@ const CURRENCY_HINTS = ["amount", "price", "revenue", "arr", "mrr", "cost", "sal
 const hasHint = (tokens: ReadonlySet<string>, hints: readonly string[]) =>
   hints.some((hint) => tokens.has(hint));
 
-const textAttributeType = (name: string) => {
+const textFieldType = (name: string) => {
   const tokens = nameTokens(name);
 
   if (hasHint(tokens, EMAIL_HINTS)) {
-    return "email" satisfies AttributeType;
+    return "email" satisfies FieldType;
   }
 
   if (hasHint(tokens, PHONE_HINTS)) {
-    return "phone" satisfies AttributeType;
+    return "phone" satisfies FieldType;
   }
 
   if (hasHint(tokens, URL_HINTS)) {
-    return "url" satisfies AttributeType;
+    return "url" satisfies FieldType;
   }
 
-  return "text" satisfies AttributeType;
+  return "text" satisfies FieldType;
 };
 
 /** The field type a column suggests: foreign keys and CHECK lists are decided before this. */
-export const attributeTypeOf = ({
+export const fieldTypeOf = ({
   isArray,
   kind,
   name,
@@ -108,12 +108,12 @@ export const attributeTypeOf = ({
   sourceType: string;
 }) => {
   if (isArray) {
-    return (kind === "text" || kind === "enum" ? "multi_select" : "json") satisfies AttributeType;
+    return (kind === "text" || kind === "enum" ? "multi_select" : "json") satisfies FieldType;
   }
 
   switch (kind) {
     case "text": {
-      return textAttributeType(name);
+      return textFieldType(name);
     }
 
     case "number": {
@@ -121,32 +121,32 @@ export const attributeTypeOf = ({
         sourceType === "numeric" && hasHint(nameTokens(name), CURRENCY_HINTS)
           ? "currency"
           : "number"
-      ) satisfies AttributeType;
+      ) satisfies FieldType;
     }
 
     case "boolean": {
-      return "checkbox" satisfies AttributeType;
+      return "checkbox" satisfies FieldType;
     }
 
     case "date": {
-      return "date" satisfies AttributeType;
+      return "date" satisfies FieldType;
     }
 
     case "timestamp": {
-      return "timestamp" satisfies AttributeType;
+      return "timestamp" satisfies FieldType;
     }
 
     case "enum": {
-      return "select" satisfies AttributeType;
+      return "select" satisfies FieldType;
     }
 
     case "json": {
-      return "json" satisfies AttributeType;
+      return "json" satisfies FieldType;
     }
 
     case "uuid":
     case "other": {
-      return "text" satisfies AttributeType;
+      return "text" satisfies FieldType;
     }
 
     default: {

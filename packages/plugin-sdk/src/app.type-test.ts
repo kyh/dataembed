@@ -1,7 +1,7 @@
 import { lazy } from "react";
 import { z } from "zod";
 
-import { attributeRef } from "@repo/contract/field/field-ref";
+import { fieldRef } from "@repo/contract/field/field-ref";
 
 import type { AppBindings } from "./app";
 import { definePluginApp, useHost } from "./app";
@@ -11,8 +11,8 @@ import type { ViewTypeProps } from "./contributions/view-types";
 import { definePluginManifest } from "./manifest";
 import { definePluginServer } from "./server";
 
-const boardOptions = z.object({ groupBy: attributeRef({ types: ["select"] }) });
-const fieldsOptions = z.object({ attributes: z.array(attributeRef()).default([]) });
+const boardOptions = z.object({ groupBy: fieldRef({ types: ["select"] }) });
+const fieldsOptions = z.object({ fields: z.array(fieldRef()).default([]) });
 
 const manifest = definePluginManifest({
   category: "views",
@@ -44,8 +44,8 @@ type Bindings = AppBindings<typeof manifest>;
 
 const Board = ({ options }: ViewTypeProps<typeof boardOptions>) => options?.groupBy ?? null;
 
-const FieldsPanel = ({ options }: PanelProps<"record.aside", { attributes: string[] }>) =>
-  options.attributes.join(", ");
+const FieldsPanel = ({ options }: PanelProps<"record.aside", { fields: string[] }>) =>
+  options.fields.join(", ");
 
 const WrongBoard = ({ options }: { options: { groupBy: number } | null }) =>
   options?.groupBy ?? null;
@@ -230,7 +230,7 @@ export const homePanelWithWhen: PanelContribution = {
   id: "home-only",
   slot: "home.main",
   title: "Home only",
-  when: { attributeTypes: ["select"] },
+  when: { fieldTypes: ["select"] },
 };
 
 export const unknownSlot: PanelContribution = {

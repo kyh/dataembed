@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { AttributeConfig } from "@repo/contract/field/field-schema";
-import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/field/field-schema";
+import type { FieldConfig } from "@repo/contract/field/field-schema";
+import { CORE_FIELD_TYPES } from "@repo/contract/field/field-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 
-import { parseAttributeConfig, parseFieldValue, registeredFieldType } from "./field-types";
+import { parseFieldConfig, parseFieldValue, registeredFieldType } from "./field-types";
 import { toStorableProvenance, toStorableText } from "../record/storable-text";
 
 const fieldType = (type: string) => {
@@ -15,17 +15,17 @@ const fieldType = (type: string) => {
   return definition;
 };
 
-const parse = (type: string, value: JsonValue, config: AttributeConfig = {}, nullable = true) =>
+const parse = (type: string, value: JsonValue, config: FieldConfig = {}, nullable = true) =>
   parseFieldValue(fieldType(type), { config, id: "field", nullable, label: "Field" }, value);
 
-const rejects = (type: string, value: JsonValue, config: AttributeConfig = {}) =>
+const rejects = (type: string, value: JsonValue, config: FieldConfig = {}) =>
   assert.throws(() => parse(type, value, config), { code: "BAD_REQUEST" });
 
-const options: (...values: string[]) => AttributeConfig = (...values: string[]) => ({
+const options: (...values: string[]) => FieldConfig = (...values: string[]) => ({
   options: values.map((value) => ({ color: "gray", label: value, value })),
 });
 
-const message = (type: string, value: JsonValue, config: AttributeConfig = {}) => {
+const message = (type: string, value: JsonValue, config: FieldConfig = {}) => {
   try {
     parseFieldValue(
       fieldType(type),
@@ -42,7 +42,7 @@ const message = (type: string, value: JsonValue, config: AttributeConfig = {}) =
 describe("core field types", () => {
   test("register every core type with its filter variant and DDL column type", () => {
     const ddlColumns = Object.fromEntries(
-      CORE_ATTRIBUTE_TYPES.map((type) => [type, fieldType(type).ddlColumn]),
+      CORE_FIELD_TYPES.map((type) => [type, fieldType(type).ddlColumn]),
     );
 
     assert.deepEqual(ddlColumns, {
@@ -64,7 +64,7 @@ describe("core field types", () => {
     });
 
     const filterVariants = Object.fromEntries(
-      CORE_ATTRIBUTE_TYPES.map((type) => [type, fieldType(type).filterVariant]),
+      CORE_FIELD_TYPES.map((type) => [type, fieldType(type).filterVariant]),
     );
 
     assert.deepEqual(filterVariants, {
@@ -87,7 +87,7 @@ describe("core field types", () => {
   });
 
   test("are the core types alone: a type a stored field names that this build lacks is null", () => {
-    for (const type of CORE_ATTRIBUTE_TYPES) {
+    for (const type of CORE_FIELD_TYPES) {
       assert.equal(fieldType(type).type, type);
     }
 
@@ -96,35 +96,35 @@ describe("core field types", () => {
 
   test("json and references don't sort; json is import-only", () => {
     assert.deepEqual(
-      CORE_ATTRIBUTE_TYPES.filter((type) => !fieldType(type).sortable),
+      CORE_FIELD_TYPES.filter((type) => !fieldType(type).sortable),
       ["record_reference", "json"],
     );
     assert.deepEqual(
-      CORE_ATTRIBUTE_TYPES.filter((type) => !fieldType(type).offered),
+      CORE_FIELD_TYPES.filter((type) => !fieldType(type).offered),
       ["json"],
     );
   });
 
   test("apply config defaults and reject bad configs", () => {
-    assert.deepEqual(parseAttributeConfig(fieldType("currency"), {}), { currency: "USD" });
-    assert.deepEqual(parseAttributeConfig(fieldType("rating"), { currency: "EUR" }), { max: 5 });
-    assert.deepEqual(parseAttributeConfig(fieldType("text"), { max: 3 }), {});
-    assert.throws(() => parseAttributeConfig(fieldType("select"), options("a", "a")), {
+    assert.deepEqual(parseFieldConfig(fieldType("currency"), {}), { currency: "USD" });
+    assert.deepEqual(parseFieldConfig(fieldType("rating"), { currency: "EUR" }), { max: 5 });
+    assert.deepEqual(parseFieldConfig(fieldType("text"), { max: 3 }), {});
+    assert.throws(() => parseFieldConfig(fieldType("select"), options("a", "a")), {
       code: "BAD_REQUEST",
     });
-    assert.throws(() => parseAttributeConfig(fieldType("record_reference"), {}), {
+    assert.throws(() => parseFieldConfig(fieldType("record_reference"), {}), {
       code: "BAD_REQUEST",
     });
   });
 
   test("keep a field's AI prompt, whatever its type", () => {
     const ai = { prompt: "Rate the fit." };
-    assert.deepEqual(parseAttributeConfig(fieldType("rating"), { ai }), { ai, max: 5 });
-    assert.deepEqual(parseAttributeConfig(fieldType("text"), { ai, max: 3 }), { ai });
+    assert.deepEqual(parseFieldConfig(fieldType("rating"), { ai }), { ai, max: 5 });
+    assert.deepEqual(parseFieldConfig(fieldType("text"), { ai, max: 3 }), { ai });
   });
 
   test("a type without a normalizer takes no config: a plugin part given is dropped", () => {
-    assert.deepEqual(parseAttributeConfig(fieldType("text"), { plugin: { tone: "plain" } }), {});
+    assert.deepEqual(parseFieldConfig(fieldType("text"), { plugin: { tone: "plain" } }), {});
   });
 });
 
@@ -138,7 +138,7 @@ describe("value validation", () => {
   });
 
   test("errors list the accepted values and the expected number format", () => {
-    const stages: AttributeConfig = {
+    const stages: FieldConfig = {
       options: [
         { color: "gray", label: "Lead", value: "lead" },
         { color: "blue", label: "Qualified", value: "qualified" },
@@ -154,7 +154,7 @@ describe("value validation", () => {
       "Stage: Pick any of: lead (Lead), qualified (Qualified), won",
     );
 
-    const many: AttributeConfig = {
+    const many: FieldConfig = {
       options: Array.from({ length: 12 }, (_, index) => ({
         color: "gray" as const,
         label: `Step ${index}`,

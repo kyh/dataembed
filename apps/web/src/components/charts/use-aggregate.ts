@@ -3,7 +3,7 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type {
   AggregateRecordsInput,
   AggregateRecordsQuery,
@@ -17,7 +17,7 @@ import { orpc } from "@/orpc/client";
 
 /** What `records.aggregate` answered, with the fields of its object that label and format it. */
 export interface AggregateAnswer {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   input: AggregateRecordsInput;
   result: AggregateResult;
 }
@@ -51,8 +51,8 @@ export const useAggregate = (query: AggregateRecordsQuery) => {
     return unreadable(z.prettifyError(parsed.error));
   }
 
-  return joinReads(result, schema, (answer, { attributes }) => ({
-    data: { attributes, input: parsed.data, result: answer },
+  return joinReads(result, schema, (answer, { fields }) => ({
+    data: { fields, input: parsed.data, result: answer },
     kind: "ready",
   })) satisfies Aggregate;
 };

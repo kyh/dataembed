@@ -1,19 +1,16 @@
-import type {
-  AttributeSnapshot,
-  ConfigActivityBody,
-} from "@repo/contract/activity/activity-schema";
+import type { FieldSnapshot, ConfigActivityBody } from "@repo/contract/activity/activity-schema";
 import { findRef } from "@repo/contract/field/field-ref";
-import type { AttributeConfig } from "@repo/contract/field/field-schema";
-import { attributeDeleteProblem } from "@repo/contract/field/field-schema";
+import type { FieldConfig } from "@repo/contract/field/field-schema";
+import { fieldDeleteProblem } from "@repo/contract/field/field-schema";
 import type {
-  AttributeRefInput,
-  ReorderAttributesInput,
-  UpdateAttributeInput,
+  FieldRefInput,
+  ReorderFieldsInput,
+  UpdateFieldInput,
 } from "@repo/contract/object/object-schema";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
 import { and, asc, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
+import { fields as fieldTable, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 
 import { bindColumn } from "../postgres/type-map";
@@ -22,51 +19,46 @@ import { insertActivity } from "../activity/activity-log";
 import type { ConfigChanges } from "../layer/config-changes";
 import { changedKeys, undoneKeys } from "../layer/config-changes";
 import { mergeConfigPatch } from "../layer/config-patch";
-import type { AttributeRow } from "./field-dto";
-import { toAttribute } from "./field-dto";
+import type { FieldRow } from "./field-dto";
+import { toField } from "./field-dto";
 import { toCrmObject } from "../object/object-dto";
 import { badRequest, conflict, notFound } from "../errors";
-import { parseAttributeConfig } from "./field-types";
-import {
-  loadObjectSchema,
-  noSuchAttribute,
-  requireObjectRow,
-  resolveAttribute,
-} from "../object/metadata";
-import { attributeLabelColumns } from "../object/metadata-store";
+import { parseFieldConfig } from "./field-types";
+import { loadObjectSchema, noSuchField, requireObjectRow, resolveField } from "../object/metadata";
+import { fieldLabelColumns } from "../object/metadata-store";
 import { fieldLabelTaken, storableLabel, withNameIndex } from "../names";
 import { definitionOf } from "../record/records";
 import { planReorder, positionCase } from "../reorder";
 
-const requireAttributeOf = async (workspaceId: string, input: AttributeRefInput) => {
-  const { attributes, dataSource, object } = await loadObjectSchema(db, workspaceId, input.object);
+const requireFieldOf = async (workspaceId: string, input: FieldRefInput) => {
+  const { fields, dataSource, object } = await loadObjectSchema(db, workspaceId, input.object);
 
   return {
     dataSource,
     object,
-    row: resolveAttribute(object.labelPlural, attributes, input.attribute),
+    row: resolveField(object.labelPlural, fields, input.field),
   };
 };
 
-const optionValues = (config: AttributeConfig) =>
+const optionValues = (config: FieldConfig) =>
   (config.options ?? [])
     .map((option) => option.value)
     .toSorted()
     .join("\u0000");
 
-const optionsFromDatabase = (row: AttributeRow) =>
+const optionsFromDatabase = (row: FieldRow) =>
   row.type === "select" ||
   bindColumn({
     isArray: row.isArray,
-    name: row.columnName,
+    name: row.sourceColumn,
     sourceType: row.sourceType,
   }).kind === "enum";
 
-const nextConfig = (row: AttributeRow, patch: UpdateAttributeInput["config"] = {}) => {
+const nextConfig = (row: FieldRow, patch: UpdateFieldInput["config"] = {}) => {
   const definition = definitionOf(row);
 
   if (!optionsFromDatabase(row)) {
-    return parseAttributeConfig(definition, mergeConfigPatch(row.config, patch));
+    return parseFieldConfig(definition, mergeConfigPatch(row.config, patch));
   }
 
   const options = patch.options ?? row.config.options ?? [];
@@ -77,7 +69,7 @@ const nextConfig = (row: AttributeRow, patch: UpdateAttributeInput["config"] = {
     );
   }
 
-  const parsed = parseAttributeConfig(
+  const parsed = parseFieldConfig(
     definition,
     mergeConfigPatch({ ...row.config, options: undefined }, { ...patch, options: undefined }),
   );
@@ -85,9 +77,9 @@ const nextConfig = (row: AttributeRow, patch: UpdateAttributeInput["config"] = {
   return { ...parsed, options };
 };
 
-const ATTRIBUTE_SNAPSHOT_KEYS = ["config", "description", "hidden", "label", "position"] as const;
+const FIELD_SNAPSHOT_KEYS = ["config", "description", "hidden", "label", "position"] as const;
 
-const attributeSnapshotOf = (row: AttributeRow) => ({
+const fieldSnapshotOf = (row: FieldRow) => ({
   config: row.config,
   description: row.description,
   hidden: row.hidden,
@@ -95,35 +87,35 @@ const attributeSnapshotOf = (row: AttributeRow) => ({
   position: row.position,
 });
 
-const lockAttribute = async (executor: DbExecutor, workspaceId: string, id: string) => {
+const lockField = async (executor: DbExecutor, workspaceId: string, id: string) => {
   const [row] = await executor
     .select()
-    .from(attribute)
-    .where(and(eq(attribute.workspaceId, workspaceId), eq(attribute.id, id)))
+    .from(fieldTable)
+    .where(and(eq(fieldTable.workspaceId, workspaceId), eq(fieldTable.id, id)))
     .for("update");
 
   return row;
 };
 
-const logAttributeChanges = (
+const logFieldChanges = (
   executor: DbExecutor,
   workspace: WorkspaceContext,
-  changed: readonly { changes: ConfigChanges<AttributeSnapshot>; row: AttributeRow }[],
+  changed: readonly { changes: ConfigChanges<FieldSnapshot>; row: FieldRow }[],
   revertsActivityId?: string,
 ) =>
   insertActivity(
     executor,
     workspace,
     changed.map(({ changes, row }) => ({
-      body: { ...changes, attributeId: row.id, kind: "attribute_updated", name: row.label },
+      body: { ...changes, fieldId: row.id, kind: "field_updated", name: row.label },
       objectId: row.objectId,
       recordId: null,
       revertsActivityId,
     })),
   );
 
-export const updateAttribute = async (workspace: WorkspaceContext, input: UpdateAttributeInput) => {
-  const { dataSource, object, row } = await requireAttributeOf(workspace.workspaceId, input);
+export const updateField = async (workspace: WorkspaceContext, input: UpdateFieldInput) => {
+  const { dataSource, object, row } = await requireFieldOf(workspace.workspaceId, input);
 
   const label =
     input.label === undefined ? undefined : storableLabel(input.label, "A field's name");
@@ -133,18 +125,18 @@ export const updateAttribute = async (workspace: WorkspaceContext, input: Update
     () => fieldLabelTaken(object.labelPlural, label ?? row.label),
     () =>
       db.transaction(async (tx) => {
-        const locked = await lockAttribute(tx, workspace.workspaceId, row.id);
+        const locked = await lockField(tx, workspace.workspaceId, row.id);
 
         const [updated] = await tx
-          .update(attribute)
+          .update(fieldTable)
           .set({
             config: locked && input.config && nextConfig(locked, input.config),
             description: input.description,
             hidden: input.hidden,
             updatedAt: sql`now()`,
-            ...(label !== undefined && attributeLabelColumns(label)),
+            ...(label !== undefined && fieldLabelColumns(label)),
           })
-          .where(and(eq(attribute.workspaceId, workspace.workspaceId), eq(attribute.id, row.id)))
+          .where(and(eq(fieldTable.workspaceId, workspace.workspaceId), eq(fieldTable.id, row.id)))
           .returning();
 
         if (!locked || !updated) {
@@ -152,15 +144,13 @@ export const updateAttribute = async (workspace: WorkspaceContext, input: Update
         }
 
         const changes = changedKeys(
-          attributeSnapshotOf(locked),
-          attributeSnapshotOf(updated),
-          ATTRIBUTE_SNAPSHOT_KEYS,
+          fieldSnapshotOf(locked),
+          fieldSnapshotOf(updated),
+          FIELD_SNAPSHOT_KEYS,
         );
 
         const activityIds =
-          changes === null
-            ? []
-            : await logAttributeChanges(tx, workspace, [{ changes, row: updated }]);
+          changes === null ? [] : await logFieldChanges(tx, workspace, [{ changes, row: updated }]);
 
         return { activityIds, updated };
       }),
@@ -172,23 +162,23 @@ export const updateAttribute = async (workspace: WorkspaceContext, input: Update
 
   return {
     activityIds: written.activityIds,
-    attribute: toAttribute(written.updated, toCrmObject(object, dataSource)),
+    field: toField(written.updated, toCrmObject(object, dataSource)),
   };
 };
 
-export const undoAttributeChange = async (
+export const undoFieldChange = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
   entryId: string,
-  change: Extract<ConfigActivityBody, { kind: "attribute_updated" }>,
+  change: Extract<ConfigActivityBody, { kind: "field_updated" }>,
 ) => {
-  const row = await lockAttribute(tx, workspace.workspaceId, change.attributeId);
+  const row = await lockField(tx, workspace.workspaceId, change.fieldId);
 
   if (!row) {
     throw notFound("That field was deleted since.");
   }
 
-  const undone = undoneKeys(attributeSnapshotOf(row), change, ATTRIBUTE_SNAPSHOT_KEYS, "The field");
+  const undone = undoneKeys(fieldSnapshotOf(row), change, FIELD_SNAPSHOT_KEYS, "The field");
   const { label } = undone.after;
 
   const [updated] = await withNameIndex(
@@ -196,17 +186,17 @@ export const undoAttributeChange = async (
     () => conflict(`Another field is called "${label ?? row.label}" now.`),
     () =>
       tx
-        .update(attribute)
-        .set({ ...undone.after, ...(label !== undefined && attributeLabelColumns(label)) })
-        .where(and(eq(attribute.workspaceId, workspace.workspaceId), eq(attribute.id, row.id)))
+        .update(fieldTable)
+        .set({ ...undone.after, ...(label !== undefined && fieldLabelColumns(label)) })
+        .where(and(eq(fieldTable.workspaceId, workspace.workspaceId), eq(fieldTable.id, row.id)))
         .returning(),
   );
 
-  return logAttributeChanges(tx, workspace, [{ changes: undone, row: updated ?? row }], entryId);
+  return logFieldChanges(tx, workspace, [{ changes: undone, row: updated ?? row }], entryId);
 };
 
-export const deleteAttribute = async (workspace: WorkspaceContext, input: AttributeRefInput) => {
-  const { object, row } = await requireAttributeOf(workspace.workspaceId, input);
+export const deleteField = async (workspace: WorkspaceContext, input: FieldRefInput) => {
+  const { object, row } = await requireFieldOf(workspace.workspaceId, input);
   await db.transaction(async (tx) => {
     const [lockedObject] = await tx
       .select({ keyColumns: objects.keyColumns })
@@ -214,15 +204,15 @@ export const deleteAttribute = async (workspace: WorkspaceContext, input: Attrib
       .where(and(eq(objects.workspaceId, workspace.workspaceId), eq(objects.id, object.id)))
       .for("no key update");
 
-    const locked = await lockAttribute(tx, workspace.workspaceId, row.id);
+    const locked = await lockField(tx, workspace.workspaceId, row.id);
 
     if (!lockedObject || !locked) {
       throw notFound("No such field in this workspace.");
     }
 
-    const problem = attributeDeleteProblem({
+    const problem = fieldDeleteProblem({
       missing: locked.missing,
-      isPrimaryKey: isKeyColumn(lockedObject, locked.columnName),
+      isPrimaryKey: isKeyColumn(lockedObject, locked.sourceColumn),
       label: locked.label,
     });
 
@@ -231,42 +221,39 @@ export const deleteAttribute = async (workspace: WorkspaceContext, input: Attrib
     }
 
     await tx
-      .delete(attribute)
-      .where(and(eq(attribute.workspaceId, workspace.workspaceId), eq(attribute.id, locked.id)));
+      .delete(fieldTable)
+      .where(and(eq(fieldTable.workspaceId, workspace.workspaceId), eq(fieldTable.id, locked.id)));
   });
 
   return { deleted: true };
 };
 
-export const reorderAttributes = async (
-  workspace: WorkspaceContext,
-  input: ReorderAttributesInput,
-) => {
+export const reorderFields = async (workspace: WorkspaceContext, input: ReorderFieldsInput) => {
   const object = await requireObjectRow(db, workspace.workspaceId, input.object);
 
   const activityIds = await db.transaction(async (tx) => {
     const locked = await tx
       .select()
-      .from(attribute)
+      .from(fieldTable)
       .where(
-        and(eq(attribute.workspaceId, workspace.workspaceId), eq(attribute.objectId, object.id)),
+        and(eq(fieldTable.workspaceId, workspace.workspaceId), eq(fieldTable.objectId, object.id)),
       )
-      .orderBy(asc(attribute.position), asc(attribute.createdAt))
+      .orderBy(asc(fieldTable.position), asc(fieldTable.createdAt))
       .for("update");
 
-    const { ids, moved, ordered } = planReorder(locked, input.attributes, {
+    const { ids, moved, ordered } = planReorder(locked, input.fields, {
       find: (ref) => findRef(locked, ref),
       label: (row) => row.label,
       noun: `field of ${object.labelPlural}`,
-      unknown: (ref) => noSuchAttribute(object.labelPlural, locked, ref),
+      unknown: (ref) => noSuchField(object.labelPlural, locked, ref),
     });
 
     await tx
-      .update(attribute)
-      .set({ position: positionCase(attribute.id, ordered) })
-      .where(and(eq(attribute.workspaceId, workspace.workspaceId), inArray(attribute.id, ids)));
+      .update(fieldTable)
+      .set({ position: positionCase(fieldTable.id, ordered) })
+      .where(and(eq(fieldTable.workspaceId, workspace.workspaceId), inArray(fieldTable.id, ids)));
 
-    return await logAttributeChanges(
+    return await logFieldChanges(
       tx,
       workspace,
       moved.map(({ position, row }) => ({

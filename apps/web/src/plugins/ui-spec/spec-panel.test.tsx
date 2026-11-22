@@ -19,7 +19,7 @@ import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import type { HostComponents } from "@repo/plugin-sdk/app";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { NO_VALUE } from "@/components/charts/measure-text";
@@ -32,9 +32,9 @@ const COMPANY: SpecContext = { object: "companies", recordId: "7" };
 const FIXTURE = uiSpecSchema.parse(UI_SPEC_FIXTURE);
 
 const DEALS: ObjectWithSchema = {
-  attributes: [
-    makeAttribute({ id: "attr-name", label: "Name", objectId: "object-deals", slug: "name" }),
-    makeAttribute({ id: "attr-amount", label: "Amount", objectId: "object-deals", slug: "amount" }),
+  fields: [
+    makeField({ id: "field-name", label: "Name", objectId: "object-deals", slug: "name" }),
+    makeField({ id: "field-amount", label: "Amount", objectId: "object-deals", slug: "amount" }),
   ],
   object: makeObject({
     id: "object-deals",
@@ -49,8 +49,8 @@ const OPEN_DEALS: RecordPage = {
   nextCursor: null,
   referenceLabels: {},
   rows: [
-    { id: "42", values: { "attr-amount": 12_000, "attr-name": "Acme renewal" } },
-    { id: "43", values: { "attr-amount": 3000, "attr-name": "Globex pilot" } },
+    { id: "42", values: { "field-amount": 12_000, "field-name": "Acme renewal" } },
+    { id: "43", values: { "field-amount": 3000, "field-name": "Globex pilot" } },
   ],
   total: { count: 3, kind: "exact" },
 };

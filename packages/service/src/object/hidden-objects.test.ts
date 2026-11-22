@@ -78,7 +78,7 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
     assert.equal(customers?.hidden, undefined);
     assert.equal(customers?.table, `${fixture.schema}.customers`);
     assert.deepEqual(
-      customers?.attributes.map((attribute) => [attribute.slug, attribute.column]),
+      customers?.fields.map((field) => [field.slug, field.column]),
       [
         ["full_name", "Full Name"],
         ["id", "id"],

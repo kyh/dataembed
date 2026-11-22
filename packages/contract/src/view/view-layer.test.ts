@@ -15,12 +15,12 @@ const UNLISTED = "00000000-0000-4000-8000-000000000004";
 const BOARD: LayeredView = {
   config: {
     columns: [
-      { attributeId: STAGE, hidden: false, pinned: "left", width: 180 },
-      { attributeId: NAME, hidden: false },
-      { attributeId: OWNER, hidden: true },
+      { field: STAGE, hidden: false, pinned: "left", width: 180 },
+      { field: NAME, hidden: false },
+      { field: OWNER, hidden: true },
     ],
     filter: {
-      conditions: [{ attributeId: STAGE, operator: "inArray", value: ["won", "lost"] }],
+      conditions: [{ field: STAGE, operator: "inArray", value: ["won", "lost"] }],
       join: "or",
     },
     options: {
@@ -28,7 +28,7 @@ const BOARD: LayeredView = {
       "timeline/gantt": { start: NAME },
     },
     rowHeight: "tall",
-    sorts: [{ attributeId: NAME, direction: "desc" }],
+    sorts: [{ field: NAME, direction: "desc" }],
   },
   type: "kanban/board",
 };
@@ -45,7 +45,7 @@ describe("view layer values", () => {
   test("only the parts named become values, each column's props in full", () => {
     assert.deepEqual(
       viewValuesOf({
-        config: { columns: [{ attributeId: NAME, hidden: false }], rowHeight: "short" },
+        config: { columns: [{ field: NAME, hidden: false }], rowHeight: "short" },
       }),
       {
         [columnPath(NAME)]: { hidden: false },
@@ -81,7 +81,7 @@ describe("view layer values", () => {
 
   test("a column whose props no longer parse shows, visible, where its order puts it", () => {
     const values = { ...viewValuesOf(BOARD), [columnPath(STAGE)]: { width: 5 } };
-    assert.deepEqual(viewOf(values).config.columns[0], { attributeId: STAGE, hidden: false });
+    assert.deepEqual(viewOf(values).config.columns[0], { field: STAGE, hidden: false });
   });
 
   test("a Just-me column change resolves over Everyone's order", () => {
@@ -99,7 +99,7 @@ describe("view layer values", () => {
     assert.deepEqual(resolved.mine, [columnPath(NAME)]);
     assert.deepEqual(viewOf(resolved.values).config.columns, [
       BOARD.config.columns[0],
-      { attributeId: NAME, hidden: false, width: 320 },
+      { field: NAME, hidden: false, width: 320 },
       BOARD.config.columns[2],
     ]);
     assert.deepEqual(viewOf(resolveEntries({ everyone, me: {} }).values), BOARD);
@@ -114,9 +114,9 @@ describe("view layer values", () => {
     };
 
     assert.deepEqual(viewOf(values).config.columns, [
-      { attributeId: STAGE, hidden: false },
-      { attributeId: NAME, hidden: false, width: 90 },
-      { attributeId: OWNER, hidden: true },
+      { field: STAGE, hidden: false },
+      { field: NAME, hidden: false, width: 90 },
+      { field: OWNER, hidden: true },
     ]);
   });
 });

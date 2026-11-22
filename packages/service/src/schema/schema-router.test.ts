@@ -84,8 +84,8 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   const apply = (change: Change) => owner().schema.change({ ...change, workspace: workspace() });
 
   const added = async (change: Change) => {
-    const { attributes, object } = await apply(change);
-    const [field, ...more] = attributes;
+    const { fields, object } = await apply(change);
+    const [field, ...more] = fields;
     assert.ok(field && more.length === 0);
 
     return { field, object };
@@ -110,8 +110,8 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   };
 
   const fieldOf = async (object: string, slug: string) => {
-    const { attributes } = await owner().objects.get({ object, workspace: workspace() });
-    const found = attributes.find((one) => one.slug === slug);
+    const { fields } = await owner().objects.get({ object, workspace: workspace() });
+    const found = fields.find((one) => one.slug === slug);
     assert.ok(found, `${object}.${slug}`);
 
     return found;
@@ -201,7 +201,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   });
 
   test("columns take the field types asked for, through the next sync too", async () => {
-    const { attributes } = await apply(
+    const { fields } = await apply(
       toDeals(
         { name: "contact_email", type: "email" },
         { config: { max: 3 }, name: "score", type: "rating" },
@@ -209,7 +209,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     );
 
     assert.deepEqual(
-      attributes.map((one) => [one.columnName, one.type, one.label]),
+      fields.map((one) => [one.sourceColumn, one.type, one.label]),
       [
         ["contact_email", "email", "Contact email"],
         ["score", "rating", "Score"],
@@ -287,7 +287,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   });
 
   test("a new table is an object with its default view, and the change is logged", async () => {
-    const { attributes: made, object } = await apply({
+    const { fields: made, object } = await apply({
       columns: [
         { label: "Title", name: "title", type: "text" },
         {
@@ -306,19 +306,19 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     });
 
     assert.deepEqual(
-      made.map((one) => one.columnName),
+      made.map((one) => one.sourceColumn),
       ["title", "priority"],
     );
     assert.equal(object.labelPlural, "Support tickets");
     assert.deepEqual(await columnsOf("tickets"), ["id", "created_at", "title", "priority"]);
 
-    const { attributes, views } = await owner().objects.get({
+    const { fields, views } = await owner().objects.get({
       object: object.id,
       workspace: workspace(),
     });
 
     assert.deepEqual(
-      attributes.map((one) => [one.columnName, one.type, one.label]),
+      fields.map((one) => [one.sourceColumn, one.type, one.label]),
       [
         ["title", "text", "Title"],
         ["id", "text", "Id"],
@@ -491,9 +491,9 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
         [deals.id],
       );
       await until(async () => {
-        const { attributes } = await client.objects.get({ object: "deals", workspace: slug });
+        const { fields } = await client.objects.get({ object: "deals", workspace: slug });
 
-        return attributes.some((one) => one.columnName === "contact_email");
+        return fields.some((one) => one.sourceColumn === "contact_email");
       }, "the sync it started finds the column");
     });
   });

@@ -1,43 +1,43 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { AttributeConfig, AttributeType } from "@repo/contract/field/field-schema";
-import { attributeConfigSchema, CORE_ATTRIBUTE_TYPES } from "@repo/contract/field/field-schema";
+import type { FieldConfig, FieldType } from "@repo/contract/field/field-schema";
+import { fieldConfigSchema, CORE_FIELD_TYPES } from "@repo/contract/field/field-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import type { FieldTypeServerBinding } from "./values";
 import { SERVER_BINDINGS } from "./values";
 
-const bindingOf: (type: AttributeType) => FieldTypeServerBinding = (type: AttributeType) =>
+const bindingOf: (type: FieldType) => FieldTypeServerBinding = (type: FieldType) =>
   SERVER_BINDINGS[type];
 
-const parse = (type: AttributeType, value: JsonValue, config: AttributeConfig = {}) => {
+const parse = (type: FieldType, value: JsonValue, config: FieldConfig = {}) => {
   const parsed = bindingOf(type).value(config).safeParse(value);
 
   return parsed.success ? { stored: parsed.data } : { refused: parsed.error.issues[0]?.message };
 };
 
-const stored = (type: AttributeType, value: JsonValue, config: AttributeConfig = {}) => {
+const stored = (type: FieldType, value: JsonValue, config: FieldConfig = {}) => {
   const result = parse(type, value, config);
   assert.ok("stored" in result, `${type} takes ${JSON.stringify(value)}: ${result.refused}`);
 
   return result.stored;
 };
 
-const refused = (type: AttributeType, value: JsonValue, config: AttributeConfig = {}) => {
+const refused = (type: FieldType, value: JsonValue, config: FieldConfig = {}) => {
   const result = parse(type, value, config);
   assert.ok("refused" in result, `${type} refuses ${JSON.stringify(value)}`);
 
   return result.refused;
 };
 
-const options: (...values: string[]) => AttributeConfig = (...values: string[]) => ({
+const options: (...values: string[]) => FieldConfig = (...values: string[]) => ({
   options: values.map((value) => ({ color: "gray", label: value, value })),
 });
 
 describe("the core types", () => {
   test("keep a written blank as a value only for text", () => {
     assert.deepEqual(
-      CORE_ATTRIBUTE_TYPES.filter((type) => bindingOf(type).blankIsValue === true),
+      CORE_FIELD_TYPES.filter((type) => bindingOf(type).blankIsValue === true),
       ["text", "long_text"],
     );
   });
@@ -69,8 +69,8 @@ describe("values", () => {
   });
 });
 
-const normalize = (type: AttributeType, config: AttributeConfig) =>
-  bindingOf(type).config?.safeParse(attributeConfigSchema.parse(config)) ?? null;
+const normalize = (type: FieldType, config: FieldConfig) =>
+  bindingOf(type).config?.safeParse(fieldConfigSchema.parse(config)) ?? null;
 
 describe("config", () => {
   test("a currency drops parts it doesn't use", () => {

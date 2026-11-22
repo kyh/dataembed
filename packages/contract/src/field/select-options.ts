@@ -1,5 +1,5 @@
 import { listSome } from "../text";
-import type { AttributeConfig, SelectOption } from "./field-schema";
+import type { FieldConfig, SelectOption } from "./field-schema";
 
 export const DEFAULT_CURRENCY = "USD";
 
@@ -10,5 +10,5 @@ const OPTIONS_LISTED = 10;
 export const selectOptionText = (option: SelectOption) =>
   option.label === option.value ? option.value : `${option.value} (${option.label})`;
 
-export const selectOptionList = (config: AttributeConfig) =>
+export const selectOptionList = (config: FieldConfig) =>
   listSome((config.options ?? []).map(selectOptionText), OPTIONS_LISTED);

@@ -1,4 +1,4 @@
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type {
   SanitizeViewContext,
   ViewConfig,
@@ -9,7 +9,7 @@ import { activeFilterGroup } from "@repo/contract/filter/filter-schema";
 import { sameJson } from "@repo/contract/value/value-text";
 import { changedEntries } from "@repo/contract/layer/layers";
 
-export type ViewTypeOf = SanitizeViewContext<Attribute>["viewTypeOf"];
+export type ViewTypeOf = SanitizeViewContext<Field>["viewTypeOf"];
 
 /**
  * As the server reads a view: references to fields deleted or retyped, filters or sorts a field no
@@ -17,12 +17,12 @@ export type ViewTypeOf = SanitizeViewContext<Attribute>["viewTypeOf"];
  */
 export const sanitizeDraft = (
   draft: ViewConfig,
-  attributes: readonly Attribute[],
+  fields: readonly Field[],
   viewTypeOf: ViewTypeOf,
 ) =>
-  sanitizeViewConfig(draft, attributes, {
-    filterVariantOf: (attribute) => attribute.filterVariant ?? undefined,
-    isSortable: (attribute) => attribute.sortable,
+  sanitizeViewConfig(draft, fields, {
+    filterVariantOf: (field) => field.filterVariant ?? undefined,
+    isSortable: (field) => field.sortable,
     viewTypeOf,
   });
 

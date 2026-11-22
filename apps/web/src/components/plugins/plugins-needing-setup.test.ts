@@ -72,7 +72,7 @@ describe("pluginsNeedingSetup", () => {
   });
 
   test("actions on a field or on records count too, where the object is offered them", () => {
-    const column = plugin("column", [action("column", "attribute", ["update"])]);
+    const column = plugin("column", [action("column", "field", ["update"])]);
     const selection = plugin("selection", [action("selection", "records", ["update"])]);
     assert.deepEqual(ids(pluginsNeedingSetup([column, selection], writable)), [
       "column",

@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { hasLiveColumn, isRequiredOnCreate } from "@repo/contract/field/field-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
-import { attributeErrorData } from "@repo/contract/error-data";
+import { fieldErrorData } from "@repo/contract/error-data";
 import { canonicalJson } from "@repo/contract/value/value-text";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
 import type {
@@ -20,17 +20,15 @@ import type { NewObjectActivity } from "../activity/activity-log";
 import { recordActivity } from "../activity/activity-log";
 import { assertCan, capabilitiesOf } from "../object/capabilities";
 import { liveColumnOf } from "../data-source/drift";
-import type { AttributeRow } from "../field/field-dto";
+import type { FieldRow } from "../field/field-dto";
 import type { ObjectRow } from "../object/object-dto";
 import { badRequest, badValue, toClientError } from "../errors";
-import { resolveAttributes } from "../object/metadata";
+import { resolveFields } from "../object/metadata";
 import { requireKey } from "../object/object-key";
 import type { CanonicalUpdate, RecordScope, ValueWrite } from "./records";
 import { columnValues, loggedWrite, lookUpRows, parseValues, run, updatedEntries } from "./records";
 
-type Match =
-  | { attributes: AttributeRow[]; kind: "key" }
-  | { attribute: AttributeRow; kind: "value" };
+type Match = { fields: FieldRow[]; kind: "key" } | { field: FieldRow; kind: "value" };
 
 interface ParsedRow {
   index: number;
@@ -54,32 +52,32 @@ interface OutcomeRules {
   match: Match;
   object: Pick<ObjectRow, "labelPlural" | "labelSingular" | "keyColumns">;
   onConflict: ImportConflictPolicy;
-  required: readonly AttributeRow[];
+  required: readonly FieldRow[];
 }
 
-const keyAttributesOf = (scope: RecordScope) =>
+const keyFieldsOf = (scope: RecordScope) =>
   requireKey(scope.object).map(
     (column) =>
-      scope.attributes.find((row) => row.columnName === column && hasLiveColumn(row)) ?? null,
+      scope.fields.find((row) => row.sourceColumn === column && hasLiveColumn(row)) ?? null,
   );
 
 const matchOf = (scope: RecordScope, refs: readonly string[] | undefined) => {
-  const key = keyAttributesOf(scope);
-  const named = refs ? resolveAttributes(scope.object.labelPlural, scope.attributes, refs) : null;
+  const key = keyFieldsOf(scope);
+  const named = refs ? resolveFields(scope.object.labelPlural, scope.fields, refs) : null;
 
   const byKey =
     named === null || (named.length === key.length && named.every((row) => key.includes(row)));
 
   if (byKey) {
-    const attributes = key.filter((row) => row !== null);
+    const fields = key.filter((row) => row !== null);
 
-    if (attributes.length !== key.length) {
+    if (fields.length !== key.length) {
       throw badRequest(
         `A column of ${scope.object.labelPlural}' key has no field, so rows can't be matched by the key: match by another field.`,
       );
     }
 
-    return { attributes, kind: "key" } satisfies Match;
+    return { fields, kind: "key" } satisfies Match;
   }
 
   const [only] = named;
@@ -96,32 +94,30 @@ const matchOf = (scope: RecordScope, refs: readonly string[] | undefined) => {
     throw badValue(only, `${only.label} holds a list, so rows can't be matched by it.`);
   }
 
-  return { attribute: only, kind: "value" } satisfies Match;
+  return { field: only, kind: "value" } satisfies Match;
 };
 
 const failureOf = (scope: RecordScope, index: number, cause: unknown) => {
-  const refusal = toClientError(cause, scope.attributeOf);
+  const refusal = toClientError(cause, scope.fieldOf);
 
   if (!(refusal instanceof ORPCError) || refusal.code !== "BAD_REQUEST") {
     throw refusal;
   }
 
-  const data = attributeErrorData.safeParse(refusal.data);
+  const data = fieldErrorData.safeParse(refusal.data);
 
   return {
-    attributeId: data.success ? data.data.attributeId : null,
+    fieldId: data.success ? data.data.fieldId : null,
     index,
     message: refusal.message,
   };
 };
 
-const valueOf = (writes: readonly ValueWrite[], target: AttributeRow) =>
+const valueOf = (writes: readonly ValueWrite[], target: FieldRow) =>
   writes.find((write) => write.target.id === target.id)?.value ?? null;
 
 const requiredOf = (scope: RecordScope) =>
-  scope.attributes.filter((row) =>
-    isRequiredOnCreate(row, capabilitiesOf(row, scope.dto).writable),
-  );
+  scope.fields.filter((row) => isRequiredOnCreate(row, capabilitiesOf(row, scope.dto).writable));
 
 const lookUp = async (scope: RecordScope, match: Match, rows: readonly ParsedRow[]) => {
   const matched = new Map<number, { found: readonly SourceRow[]; text: string }>();
@@ -150,7 +146,7 @@ const lookUp = async (scope: RecordScope, match: Match, rows: readonly ParsedRow
   const texts = new Map<string, JsonValue>();
 
   for (const row of rows) {
-    const value = valueOf(row.writes, match.attribute);
+    const value = valueOf(row.writes, match.field);
 
     if (value !== null) {
       texts.set(canonicalJson(value), value);
@@ -160,7 +156,7 @@ const lookUp = async (scope: RecordScope, match: Match, rows: readonly ParsedRow
   const values = [...texts.values()];
 
   const found = await run(scope, () =>
-    scope.handle.reader.matchValues(scope.binding, match.attribute.columnName, values, []),
+    scope.handle.reader.matchValues(scope.binding, match.field.sourceColumn, values, []),
   );
 
   const byText = new Map<string, SourceRow[]>();
@@ -171,7 +167,7 @@ const lookUp = async (scope: RecordScope, match: Match, rows: readonly ParsedRow
   }
 
   for (const row of rows) {
-    const value = valueOf(row.writes, match.attribute);
+    const value = valueOf(row.writes, match.field);
 
     if (value !== null) {
       const text = canonicalJson(value);
@@ -182,14 +178,14 @@ const lookUp = async (scope: RecordScope, match: Match, rows: readonly ParsedRow
   return matched;
 };
 
-const matchName = (match: Match) => (match.kind === "value" ? match.attribute.label : "the key");
+const matchName = (match: Match) => (match.kind === "value" ? match.field.label : "the key");
 
 const matchNoun = (match: Match) =>
-  match.kind === "value" ? match.attribute.label.toLowerCase() : "key";
+  match.kind === "value" ? match.field.label.toLowerCase() : "key";
 
-const failed = (message: string, attribute: AttributeRow | null) =>
+const failed = (message: string, field: FieldRow | null) =>
   ({
-    attributeId: attribute?.id ?? null,
+    fieldId: field?.id ?? null,
     kind: "fail",
     message,
   }) satisfies RowOutcome;
@@ -198,7 +194,7 @@ const matchedOutcome = (
   row: ParsedRow,
   recordId: string,
   { match, object, onConflict }: OutcomeRules,
-  matchAttribute: AttributeRow | null,
+  matchField: FieldRow | null,
 ) => {
   switch (onConflict) {
     case "skip": {
@@ -208,12 +204,12 @@ const matchedOutcome = (
     case "error": {
       return failed(
         `A ${object.labelSingular.toLowerCase()} with this ${matchName(match).toLowerCase()} exists already (${recordId}).`,
-        matchAttribute,
+        matchField,
       );
     }
 
     case "update": {
-      const writes = row.writes.filter((write) => !isKeyColumn(object, write.target.columnName));
+      const writes = row.writes.filter((write) => !isKeyColumn(object, write.target.sourceColumn));
 
       return (
         writes.length === 0 ? { kind: "skip" } : { kind: "update", recordId, writes }
@@ -233,14 +229,14 @@ const rowOutcome = (
   rules: OutcomeRules,
 ) => {
   const { match } = rules;
-  const matchAttribute = match.kind === "value" ? match.attribute : (match.attributes[0] ?? null);
+  const matchField = match.kind === "value" ? match.field : (match.fields[0] ?? null);
 
   if (repeated) {
     return failed(
       found.length === 0
         ? `An earlier row has the same ${matchNoun(match)}, and one import can't create two ${rules.object.labelPlural.toLowerCase()} with it.`
         : "It matches the same record as an earlier row.",
-      matchAttribute,
+      matchField,
     );
   }
 
@@ -257,11 +253,11 @@ const rowOutcome = (
   if (others.length > 0 || record.id === null) {
     return failed(
       `It matches several ${rules.object.labelPlural.toLowerCase()} by ${matchName(match)}: match by a field whose values are unique.`,
-      matchAttribute,
+      matchField,
     );
   }
 
-  return matchedOutcome(row, record.id, rules, matchAttribute);
+  return matchedOutcome(row, record.id, rules, matchField);
 };
 
 const planOf = async (scope: RecordScope, input: ImportRecordsInput, match: Match) => {
@@ -273,7 +269,7 @@ const planOf = async (scope: RecordScope, input: ImportRecordsInput, match: Matc
       const writes = parseValues(scope, values, "create");
 
       if (writes.every((write) => write.value === null)) {
-        plan.failures.push({ attributeId: null, index, message: "It has no values." });
+        plan.failures.push({ fieldId: null, index, message: "It has no values." });
       } else {
         parsed.push({ index, writes });
       }
@@ -305,8 +301,8 @@ const planOf = async (scope: RecordScope, input: ImportRecordsInput, match: Matc
 
     switch (outcome.kind) {
       case "fail": {
-        const { attributeId, message } = outcome;
-        plan.failures.push({ attributeId, index: row.index, message });
+        const { fieldId, message } = outcome;
+        plan.failures.push({ fieldId, index: row.index, message });
         break;
       }
 
@@ -341,8 +337,8 @@ const refusedBatch = (failures: readonly [ImportFailure, ...ImportFailure[]]) =>
   const more = failures.length - 1;
   const data: ImportRefusedData = { index: first.index };
 
-  if (first.attributeId !== null) {
-    data.attributeId = first.attributeId;
+  if (first.fieldId !== null) {
+    data.fieldId = first.fieldId;
   }
 
   return new ORPCError("BAD_REQUEST", {

@@ -1,10 +1,10 @@
-import { attributeRef } from "@repo/contract/field/field-ref";
+import { fieldRef } from "@repo/contract/field/field-ref";
 import { SELECT_OPTIONS_MAX } from "@repo/contract/field/field-schema";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
 export const boardOptions = z.object({
-  groupBy: attributeRef({ types: ["select"] }).describe(
+  groupBy: fieldRef({ types: ["select"] }).describe(
     "The select field whose options are the board's columns",
   ),
   hiddenGroups: z
@@ -27,7 +27,7 @@ export const manifest = definePluginManifest({
         id: "board",
         options: boardOptions,
         title: "Board",
-        when: { attributeTypes: ["select"] },
+        when: { fieldTypes: ["select"] },
       },
     ],
   },

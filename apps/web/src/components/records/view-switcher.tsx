@@ -39,7 +39,7 @@ import { Tabs, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { cn } from "cn";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { View, ViewConfig } from "@repo/contract/view/view-schema";
 import { TABLE_VIEW_TYPE } from "@repo/contract/view/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -61,7 +61,7 @@ import { newViewConfigOf } from "./view-config";
 
 interface ViewSwitcherProps {
   active: View;
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   /** The open view's draft: "Duplicate" copies it. */
   config: ViewConfig;
   /** Saves the open view's pending changes (before its type is switched). */
@@ -125,13 +125,13 @@ const hasOptionsFor = (config: ViewConfig, viewType: ClientViewType) =>
   viewType.declaration.options.safeParse(config.options[viewType.type] ?? {}).success;
 
 const missingFieldsOf = (viewType: ClientViewType) =>
-  (viewType.declaration.when?.attributeTypes ?? [])
+  (viewType.declaration.when?.fieldTypes ?? [])
     .map((type) => appRegistry.fieldType(type)?.declaration.label.toLowerCase() ?? type)
     .join(" or ");
 
 export const ViewSwitcher = ({
   active,
-  attributes,
+  fields,
   config,
   flush,
   object,
@@ -166,7 +166,7 @@ export const ViewSwitcher = ({
       { onSuccess: ({ activityIds }) => offerUndo("Views reordered", activityIds) },
     );
 
-  const facts = whenFactsOf(object, attributes);
+  const facts = whenFactsOf(object, fields);
 
   const offIds = new Set(
     plugins.filter((plugin) => plugin.status.state === "disabled").map((plugin) => plugin.id),
@@ -518,7 +518,7 @@ export const ViewSwitcher = ({
       {dialog ? (
         <NewViewDialog
           key={`${dialog.kind}:${dialog.viewType.type}`}
-          attributes={attributes}
+          fields={fields}
           flush={flush}
           object={object}
           onChanged={(changed) => offerShownAs(dialog.viewType, changed)}

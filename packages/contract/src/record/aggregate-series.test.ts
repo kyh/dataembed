@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Attribute } from "../field/field-schema";
-import { makeAttribute } from "../field/field.fixture";
+import type { Field } from "../field/field-schema";
+import { makeField } from "../field/field.fixture";
 import type { JsonValue } from "../value/value-schema";
 import type { AggregateResult, AggregateSort } from "./aggregate-schema";
 import { aggregateSeries, aggregateTitle, bucketLabel, measureLabel } from "./aggregate-series";
 
-const STAGE = makeAttribute({
+const STAGE = makeField({
   config: {
     options: [
       { color: "blue", label: "Lead", value: "lead" },
@@ -21,7 +21,7 @@ const STAGE = makeAttribute({
   type: "select",
 });
 
-const AMOUNT = makeAttribute({
+const AMOUNT = makeField({
   filterVariant: "number",
   id: "amount",
   label: "Amount",
@@ -29,7 +29,7 @@ const AMOUNT = makeAttribute({
   type: "number",
 });
 
-const CLOSED = makeAttribute({
+const CLOSED = makeField({
   filterVariant: "date",
   id: "closed",
   label: "Closed",
@@ -37,7 +37,7 @@ const CLOSED = makeAttribute({
   type: "date",
 });
 
-const COMPANY = makeAttribute({
+const COMPANY = makeField({
   config: {
     reference: {
       columns: ["company_id"],
@@ -52,9 +52,9 @@ const COMPANY = makeAttribute({
   type: "record_reference",
 });
 
-const ATTRIBUTES = [STAGE, AMOUNT, CLOSED, COMPANY];
+const FIELDS = [STAGE, AMOUNT, CLOSED, COMPANY];
 
-const format = (target: Attribute, value: JsonValue) =>
+const format = (target: Field, value: JsonValue) =>
   target.config.options?.find((option) => option.value === value)?.label ?? String(value);
 
 const BY_GROUP: AggregateSort = { by: "group", direction: "asc" };
@@ -74,10 +74,10 @@ describe("aggregateSeries", () => {
         { keys: [null], values: [1, null] },
       ]),
       {
-        attributes: ATTRIBUTES,
+        fields: FIELDS,
         format,
-        groupBy: [{ attributeId: "stage" }],
-        measures: [{ fn: "count" }, { attributeId: "amount", fn: "sum" }],
+        groupBy: [{ field: "stage" }],
+        measures: [{ fn: "count" }, { field: "amount", fn: "sum" }],
         sort: BY_GROUP,
       },
     );
@@ -97,7 +97,7 @@ describe("aggregateSeries", () => {
 
   test("no grouping is one row; a reference reads as its record's label, a bucket as its period", () => {
     const options = {
-      attributes: ATTRIBUTES,
+      fields: FIELDS,
       format,
       measures: [{ fn: "count" as const }],
       sort: BY_GROUP,
@@ -118,7 +118,7 @@ describe("aggregateSeries", () => {
         ]),
         {
           ...options,
-          groupBy: [{ attributeId: "company" }],
+          groupBy: [{ field: "company" }],
         },
       ).rows.map((row) => row.label),
       ["Acme", "9"],
@@ -126,7 +126,7 @@ describe("aggregateSeries", () => {
     assert.deepEqual(
       aggregateSeries(result([{ keys: ["2024-04-01"], values: [2] }]), {
         ...options,
-        groupBy: [{ attributeId: "closed", bucket: "quarter" }],
+        groupBy: [{ field: "closed", bucket: "quarter" }],
       }).rows.map((row) => row.label),
       ["Q2 2024"],
     );
@@ -140,9 +140,9 @@ describe("aggregateSeries", () => {
         { keys: ["2024-02-01", "won"], values: [4] },
       ]),
       {
-        attributes: ATTRIBUTES,
+        fields: FIELDS,
         format,
-        groupBy: [{ attributeId: "closed", bucket: "month" }, { attributeId: "stage" }],
+        groupBy: [{ field: "closed", bucket: "month" }, { field: "stage" }],
         measures: [{ fn: "count" }],
         sort: BY_GROUP,
       },
@@ -171,9 +171,9 @@ describe("aggregateSeries", () => {
 
     const order = (sort: AggregateSort) =>
       aggregateSeries(groups, {
-        attributes: ATTRIBUTES,
+        fields: FIELDS,
         format,
-        groupBy: [{ attributeId: "stage" }],
+        groupBy: [{ field: "stage" }],
         measures: [{ fn: "count" }],
         sort,
       }).rows.map((row) => row.label);
@@ -206,17 +206,17 @@ test("aggregateTitle names the measures and what they're grouped by", () => {
   assert.equal(
     aggregateTitle(
       {
-        groupBy: [{ attributeId: "closed", bucket: "month" }, { attributeId: "stage" }],
-        measures: [{ attributeId: "amount", fn: "sum" }],
+        groupBy: [{ field: "closed", bucket: "month" }, { field: "stage" }],
+        measures: [{ field: "amount", fn: "sum" }],
       },
-      ATTRIBUTES,
+      FIELDS,
     ),
     "Sum of Amount by Closed and Stage",
   );
-  assert.equal(aggregateTitle({ groupBy: [], measures: [{ fn: "count" }] }, ATTRIBUTES), "Count");
+  assert.equal(aggregateTitle({ groupBy: [], measures: [{ fn: "count" }] }, FIELDS), "Count");
 });
 
-test("measureLabel names the measured field, or the attribute ref as written", () => {
-  assert.equal(measureLabel({ attributeId: "amount", fn: "avg" }, ATTRIBUTES), "Average of Amount");
-  assert.equal(measureLabel({ attributeId: "gone", fn: "max" }, ATTRIBUTES), "Max of gone");
+test("measureLabel names the measured field, or the field ref as written", () => {
+  assert.equal(measureLabel({ field: "amount", fn: "avg" }, FIELDS), "Average of Amount");
+  assert.equal(measureLabel({ field: "gone", fn: "max" }, FIELDS), "Max of gone");
 });

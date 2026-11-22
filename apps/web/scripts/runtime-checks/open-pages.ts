@@ -85,12 +85,12 @@ export const openViewTakesChanges: Check = {
     const person = run.member;
     const { slug } = await ownWorkspace(run, "Open view", person);
     const { deals, view } = await dealsView(person, slug, "table");
-    const name = deals.attributes.find((attribute) => attribute.slug === "name");
+    const name = deals.fields.find((field) => field.slug === "name");
     assert.ok(name, "deals have a name");
 
     const filterFor = (value: string) =>
       ({
-        conditions: [{ attributeId: name.id, operator: "iLike", value }],
+        conditions: [{ field: name.id, operator: "iLike", value }],
         join: "and",
       }) satisfies FilterGroup;
 
@@ -162,7 +162,7 @@ export const openBoardTakesChanges: Check = {
     const person = run.member;
     const { slug } = await ownWorkspace(run, "Open board", person);
     const { deals, view } = await dealsView(person, slug, "kanban/board");
-    const stage = deals.attributes.find((attribute) => attribute.slug === "stage");
+    const stage = deals.fields.find((field) => field.slug === "stage");
     const won = stage?.config.options?.find((option) => option.label === "Won");
     assert.ok(won, "deals have a Won stage");
 

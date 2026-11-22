@@ -10,22 +10,22 @@ import type { ViewSave } from "./use-view-layer";
 import { createViewEdits, nextViewSave } from "./use-view-layer";
 
 const BOARD = "kanban/board";
-const ATTRIBUTE = "00000000-0000-4000-8000-000000000001";
+const FIELD = "00000000-0000-4000-8000-000000000001";
 const short: ViewConfig = emptyViewConfig();
 const tall: ViewConfig = { ...short, rowHeight: "tall" };
 const medium: ViewConfig = { ...short, rowHeight: "medium" };
 
 const openDeals: ViewConfig["filter"] = {
-  conditions: [{ attributeId: ATTRIBUTE, operator: "iLike", value: "open" }],
+  conditions: [{ field: FIELD, operator: "iLike", value: "open" }],
   join: "and",
 };
 
-const byName: ViewConfig["sorts"] = [{ attributeId: ATTRIBUTE, direction: "asc" }];
+const byName: ViewConfig["sorts"] = [{ field: FIELD, direction: "asc" }];
 
 const unfinished = (config: ViewConfig) =>
   ({
     ...config,
-    filter: { conditions: [{ attributeId: ATTRIBUTE, operator: "iLike", value: "" }], join: "and" },
+    filter: { conditions: [{ field: FIELD, operator: "iLike", value: "" }], join: "and" },
   }) satisfies ViewConfig;
 
 const applied = (stored: ViewConfig, { config, options }: ViewSave) => ({
@@ -334,10 +334,10 @@ describe("the page's echo of this page's own saves", () => {
     const edits = editsOn(server);
     const done = save(edits, tall);
     await settle();
-    server.elsewhere({ columns: [{ attributeId: ATTRIBUTE, hidden: true }] });
+    server.elsewhere({ columns: [{ field: FIELD, hidden: true }] });
     server.answer(0);
     await done;
-    assert.deepEqual(edits.state.get().draft.columns, [{ attributeId: ATTRIBUTE, hidden: true }]);
+    assert.deepEqual(edits.state.get().draft.columns, [{ field: FIELD, hidden: true }]);
   });
 });
 

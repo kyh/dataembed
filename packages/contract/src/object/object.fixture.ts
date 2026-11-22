@@ -1,6 +1,6 @@
 import type { CrmObject } from "./object-schema";
 
-/** `object-1` (Companies), labelled by `makeAttribute({ slug: "name" })`; override what the test needs. */
+/** `object-1` (Companies), labelled by `makeField({ slug: "name" })`; override what the test needs. */
 export const makeObject = (overrides: Partial<CrmObject> = {}) =>
   ({
     approxRows: null,
@@ -9,7 +9,7 @@ export const makeObject = (overrides: Partial<CrmObject> = {}) =>
     icon: "building",
     id: "object-1",
     hidden: false,
-    labelAttributeId: "attr-name",
+    labelFieldId: "field-name",
     labelPlural: "Companies",
     labelSingular: "Company",
     missing: false,

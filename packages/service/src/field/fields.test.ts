@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import type { SelectOption } from "@repo/contract/field/field-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute as attributeTable } from "@repo/db/drizzle-schema";
+import { fields as fieldTable } from "@repo/db/drizzle-schema";
 
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
@@ -14,7 +14,7 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { backendOf, waiterOn } from "../testing/row-locks";
 import { closeTestPools } from "../testing/workspace.fixture";
-import { updateAttribute } from "./fields";
+import { updateField } from "./fields";
 import { getObject } from "../object/objects";
 
 const COUNTRIES = Array.from({ length: 250 }, (_, index) => `c${index}`);
@@ -42,17 +42,17 @@ const relabelled = (options: readonly SelectOption[]) =>
 describe("select options", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
 
-  const attributeOf = async (column: string) => {
-    const { attributes } = await getObject(fixture.owner.workspace, "customers");
-    const found = attributes.find((attribute) => attribute.columnName === column);
+  const fieldOf = async (column: string) => {
+    const { fields } = await getObject(fixture.owner.workspace, "customers");
+    const found = fields.find((field) => field.sourceColumn === column);
     assert.ok(found, column);
 
     return { options: found.config.options ?? [], type: found.type };
   };
 
   const setOptions = (column: string, options: SelectOption[]) =>
-    updateAttribute(fixture.owner.workspace, {
-      attribute: column,
+    updateField(fixture.owner.workspace, {
+      field: column,
       config: { options },
       object: "customers",
     });
@@ -68,10 +68,10 @@ describe("select options", { skip: dbSuiteSkip }, () => {
 
   test("an enum's and a CHECK list's options are relabelled, never added to", async () => {
     for (const column of ["tier", "tiers", "status"]) {
-      const { options, type } = await attributeOf(column);
+      const { options, type } = await fieldOf(column);
       assert.equal(type, column === "tiers" ? "multi_select" : "select", column);
       await setOptions(column, relabelled(options));
-      const saved = await attributeOf(column);
+      const saved = await fieldOf(column);
       assert.deepEqual(saved.options, relabelled(options), column);
       await assert.rejects(
         setOptions(column, [...options, EXTRA]),
@@ -82,44 +82,44 @@ describe("select options", { skip: dbSuiteSkip }, () => {
   });
 
   test("a text array's options are people's: added to, then added to again", async () => {
-    const tags = await attributeOf("tags");
+    const tags = await fieldOf("tags");
     assert.equal(tags.type, "multi_select");
     await setOptions("tags", [EXTRA]);
     await setOptions("tags", [EXTRA, VIP]);
-    const saved = await attributeOf("tags");
+    const saved = await fieldOf("tags");
     assert.deepEqual(saved.options, [EXTRA, VIP]);
   });
 
   test("an enum with more labels than an input may list keeps them through a config change", async () => {
-    const country = await attributeOf("country");
+    const country = await fieldOf("country");
     assert.equal(country.options.length, COUNTRIES.length);
 
-    const { attribute } = await updateAttribute(fixture.owner.workspace, {
-      attribute: "country",
+    const { field } = await updateField(fixture.owner.workspace, {
+      field: "country",
       config: { ai: { prompt: "The country {{name}} is based in" } },
       object: "customers",
     });
 
-    assert.equal(attribute.config.ai?.prompt, "The country {{name}} is based in");
+    assert.equal(field.config.ai?.prompt, "The country {{name}} is based in");
     assert.deepEqual(
-      attribute.config.options?.map((option) => option.value),
+      field.config.options?.map((option) => option.value),
       COUNTRIES,
     );
   });
 
   test("a patch merges onto the field as it is once locked, keeping a change made meanwhile", async () => {
-    const { attributes } = await getObject(fixture.owner.workspace, "customers");
-    const tags = attributes.find((field) => field.columnName === "tags");
+    const { fields } = await getObject(fixture.owner.workspace, "customers");
+    const tags = fields.find((field) => field.sourceColumn === "tags");
     assert.ok(tags);
 
     const { prompting } = await db.transaction(async (tx) => {
       await tx
-        .update(attributeTable)
+        .update(fieldTable)
         .set({ config: { options: [VIP] }, hidden: true })
-        .where(eq(attributeTable.id, tags.id));
+        .where(eq(fieldTable.id, tags.id));
 
-      const prompt = updateAttribute(fixture.owner.workspace, {
-        attribute: "tags",
+      const prompt = updateField(fixture.owner.workspace, {
+        field: "tags",
         config: { ai: { prompt: "Tags for {{name}}" } },
         object: "customers",
       });
@@ -129,7 +129,7 @@ describe("select options", { skip: dbSuiteSkip }, () => {
       return { prompting: prompt };
     });
 
-    const { activityIds, attribute: saved } = await prompting;
+    const { activityIds, field: saved } = await prompting;
     assert.deepEqual(saved.config.options, [VIP]);
     assert.equal(saved.config.ai?.prompt, "Tags for {{name}}");
     assert.equal(saved.hidden, true);

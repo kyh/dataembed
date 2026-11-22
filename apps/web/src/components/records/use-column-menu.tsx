@@ -6,24 +6,24 @@ import type { Column } from "@tanstack/react-table";
 import { DropdownMenuItem } from "@repo/ui/components/dropdown-menu";
 import { Icon } from "@repo/ui/components/icon";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { RecordRow } from "@repo/contract/value/value-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
-import { attributeActionsFor } from "@/components/plugins/use-plugins";
+import { fieldActionsFor } from "@/components/plugins/use-plugins";
 
 import type { ViewCustomization } from "./use-view-customization";
 
 interface ColumnMenuOptions {
   actions: PluginActionInfo[];
-  attributesById: ReadonlyMap<string, Attribute>;
+  fieldsById: ReadonlyMap<string, Field>;
   /** The viewer's own parts of the view: a column of theirs can be reset to everyone's. */
   customization: Pick<ViewCustomization, "mine" | "reset">;
   object: CrmObject;
-  onEditField: (attribute: Attribute) => void;
-  onRunAction: (action: PluginActionInfo, attribute: Attribute) => void;
+  onEditField: (field: Field) => void;
+  onRunAction: (action: PluginActionInfo, field: Field) => void;
 }
 
 /**
@@ -33,7 +33,7 @@ interface ColumnMenuOptions {
  */
 export const useColumnMenu = ({
   actions,
-  attributesById,
+  fieldsById,
   customization: { mine, reset },
   object,
   onEditField,
@@ -41,24 +41,24 @@ export const useColumnMenu = ({
 }: ColumnMenuOptions) =>
   useCallback(
     (column: Column<DataGridFeatures, RecordRow>) => {
-      const attribute = attributesById.get(column.id);
+      const field = fieldsById.get(column.id);
 
-      if (!attribute) {
+      if (!field) {
         return null;
       }
 
-      const path = columnPath(attribute.id);
+      const path = columnPath(field.id);
 
       return (
         <>
-          <DropdownMenuItem onClick={() => onEditField(attribute)}>
+          <DropdownMenuItem onClick={() => onEditField(field)}>
             <PencilIcon />
             Edit field
           </DropdownMenuItem>
-          {attributeActionsFor(actions, object, attribute).map((action) => (
+          {fieldActionsFor(actions, object, field).map((action) => (
             <DropdownMenuItem
               key={`${action.pluginId}:${action.id}`}
-              onClick={() => onRunAction(action, attribute)}
+              onClick={() => onRunAction(action, field)}
             >
               <Icon name={action.icon} />
               {action.title}
@@ -73,5 +73,5 @@ export const useColumnMenu = ({
         </>
       );
     },
-    [actions, attributesById, mine, object, onEditField, onRunAction, reset],
+    [actions, fieldsById, mine, object, onEditField, onRunAction, reset],
   );

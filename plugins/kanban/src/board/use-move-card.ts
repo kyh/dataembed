@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { RecordRow } from "@repo/contract/value/value-schema";
 import type { CrmObject, RecordNouns } from "@repo/contract/object/object-schema";
 import { recordsChanged } from "@repo/contract/object/object-schema";
@@ -25,7 +25,7 @@ interface MoveInFlight {
 
 export interface BoardWriteTargets {
   columns: readonly LoadedColumn[];
-  groupBy: Pick<Attribute, "id">;
+  groupBy: Pick<Field, "id">;
   object: Pick<CrmObject, "id">;
 }
 

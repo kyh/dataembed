@@ -1,4 +1,4 @@
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/value/value-schema";
 import { isJsonObject, isText } from "@repo/contract/value/value-schema";
 import { valueText } from "@repo/contract/value/value-text";
@@ -79,8 +79,8 @@ const isEmpty = (value: JsonValue | undefined) =>
   (Array.isArray(value) && value.length === 0);
 
 /** Any field can be the label: a list or JSON one reads as the grid shows it. */
-export const recordLabel = (labelAttributeId: string | null, record: Pick<RecordRow, "values">) =>
-  labelAttributeId === null ? null : valueText(record.values[labelAttributeId]) || null;
+export const recordLabel = (labelFieldId: string | null, record: Pick<RecordRow, "values">) =>
+  labelFieldId === null ? null : valueText(record.values[labelFieldId]) || null;
 
 export interface RecordLinks {
   origin: string;
@@ -97,8 +97,8 @@ export const recordUrl = (
     ? null
     : `${links.origin}${recordHref(links.workspace, object.slug, recordId)}`;
 
-export const referenceValue = (attribute: Attribute, value: JsonValue, labels: ReferenceLabels) => {
-  const targetObjectId = attribute.config.reference?.targetObjectId;
+export const referenceValue = (field: Field, value: JsonValue, labels: ReferenceLabels) => {
+  const targetObjectId = field.config.reference?.targetObjectId;
   const id = referenceIdOf(value);
 
   if (id === null) {
@@ -111,7 +111,7 @@ export const referenceValue = (attribute: Attribute, value: JsonValue, labels: R
 };
 
 interface CompactRecordOptions {
-  attributes?: readonly Attribute[];
+  fields?: readonly Field[];
   links: RecordLinks;
   referenceLabels: ReferenceLabels;
   /** Text longer than this is cut (`shortenedValue`); null tells every value whole. */
@@ -123,24 +123,24 @@ export const compactRecord = (
   record: RecordRow,
   options: CompactRecordOptions,
 ) => {
-  const visible = options.attributes ?? index.attributes.filter((attribute) => !attribute.hidden);
+  const visible = options.fields ?? index.fields.filter((field) => !field.hidden);
   const values: JsonObject = {};
   const truncated: JsonObject = {};
 
-  for (const attribute of visible) {
-    const value = record.values[attribute.id];
+  for (const field of visible) {
+    const value = record.values[field.id];
 
     if (value !== undefined && !isEmpty(value)) {
-      if (attribute.type === "record_reference") {
-        values[attribute.slug] = referenceValue(attribute, value, options.referenceLabels);
+      if (field.type === "record_reference") {
+        values[field.slug] = referenceValue(field, value, options.referenceLabels);
       } else if (options.textLimit === null) {
-        values[attribute.slug] = value;
+        values[field.slug] = value;
       } else {
         const shortened = shortenedValue(value, options.textLimit);
-        values[attribute.slug] = shortened.value;
+        values[field.slug] = shortened.value;
 
         if (shortened.cutFrom !== null) {
-          truncated[attribute.slug] = shortened.cutFrom;
+          truncated[field.slug] = shortened.cutFrom;
         }
       }
     }
@@ -148,7 +148,7 @@ export const compactRecord = (
 
   const compact: JsonObject = {
     id: record.id,
-    label: recordLabel(index.labelAttribute?.id ?? null, record),
+    label: recordLabel(index.labelField?.id ?? null, record),
     url: recordUrl(options.links, index.object, record.id),
     values,
   };

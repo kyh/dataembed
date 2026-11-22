@@ -88,9 +88,7 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry) =
       if (entry.cleared === true) {
         const body: JsonObject = {
           cleared: true,
-          fields: entry.changes.map(
-            (change) => slugs.get(change.attributeId) ?? change.attributeId,
-          ),
+          fields: entry.changes.map((change) => slugs.get(change.fieldId) ?? change.fieldId),
         };
 
         return body;
@@ -99,7 +97,7 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry) =
       const body: JsonObject = {
         changes: Object.fromEntries(
           entry.changes.map((change: LoggedValue) => [
-            slugs.get(change.attributeId) ?? change.attributeId,
+            slugs.get(change.fieldId) ?? change.fieldId,
             presentChange(change),
           ]),
         ),
@@ -182,10 +180,10 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry) =
       return body;
     }
 
-    case "attribute_updated": {
+    case "field_updated": {
       const body: JsonObject = {
         after: toJson(entry.after),
-        attributeId: entry.attributeId,
+        fieldId: entry.fieldId,
         before: toJson(entry.before),
         name: entry.name,
       };

@@ -156,7 +156,7 @@ const openBoards = (orpc: ReturnType<typeof createServer>["orpc"]) => {
 };
 
 const PLAIN: ColumnListParams = {
-  attributeIds: ["name", "stage"],
+  fieldIds: ["name", "stage"],
   groupBy: { id: "stage" },
   object: { id: "deals" },
   query: { filter: { conditions: [], join: "and" }, search: "", sorts: [], timeZone: "UTC" },
@@ -169,17 +169,17 @@ const REFINED = {
     query: {
       ...PLAIN.query,
       filter: {
-        conditions: [{ attributeId: "amount", operator: "gt", value: "0" }],
+        conditions: [{ field: "amount", operator: "gt", value: "0" }],
         join: "and",
       },
     },
   },
   sorted: {
     ...PLAIN,
-    attributeIds: [...PLAIN.attributeIds, "amount"],
-    query: { ...PLAIN.query, sorts: [{ attributeId: "amount", direction: "asc" }] },
+    fieldIds: [...PLAIN.fieldIds, "amount"],
+    query: { ...PLAIN.query, sorts: [{ field: "amount", direction: "asc" }] },
   },
-  wider: { ...PLAIN, attributeIds: [...PLAIN.attributeIds, "amount"] },
+  wider: { ...PLAIN, fieldIds: [...PLAIN.fieldIds, "amount"] },
 } satisfies Record<string, ColumnListParams>;
 
 describe("a plain board's failed move, with a refined board's move in flight", () => {

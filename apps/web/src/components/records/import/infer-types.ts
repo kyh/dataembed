@@ -1,4 +1,4 @@
-import type { AttributeType } from "@repo/contract/field/field-schema";
+import type { FieldType } from "@repo/contract/field/field-schema";
 import { isCalendarDate } from "@repo/contract/value/value-schema";
 import { isEmailText, isIsoTimestamp, isNumericText } from "@repo/contract/value/value-text";
 import { MAX_LABEL_LENGTH } from "@repo/contract/object/object-schema";
@@ -15,7 +15,7 @@ import type { CsvTable } from "./parse-csv";
 const SHORT_TEXT_CHARS = 200;
 const URL = /^https?:\/\/\S+$/iu;
 
-const CANDIDATES: readonly [AttributeType, (value: string) => boolean][] = [
+const CANDIDATES: readonly [FieldType, (value: string) => boolean][] = [
   ["checkbox", (value) => value === "true" || value === "false"],
   ["number", (value) => isNumericText(value) && !/^[-+]?0\d/u.test(value)],
   ["date", isCalendarDate],
@@ -33,12 +33,12 @@ export const inferType = (values: readonly string[]) => {
   });
 
   if (filled.length === 0) {
-    return "text" satisfies AttributeType;
+    return "text" satisfies FieldType;
   }
 
   const found = CANDIDATES.find(([, fits]) => filled.every(fits));
 
-  return (found ? found[0] : "long_text") satisfies AttributeType;
+  return (found ? found[0] : "long_text") satisfies FieldType;
 };
 
 const columnNamesOf = (headers: readonly string[]) => {

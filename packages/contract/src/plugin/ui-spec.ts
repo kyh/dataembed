@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { Access } from "../access";
 import { currencyCodeSchema } from "../field/field-schema";
-import { attributeRefSchema } from "../field/field-ref";
+import { fieldRefSchema } from "../field/field-ref";
 import { recordIdSchema } from "../record/record-ref";
 import type { JsonObject, JsonValue } from "../value/value-schema";
 import { isJsonObject, isText, jsonObjectSchema } from "../value/value-schema";
@@ -137,7 +137,7 @@ const recordListNodeSchema = z
 const recordTableNodeSchema = z
   .strictObject({
     columns: z
-      .array(attributeRefSchema)
+      .array(fieldRefSchema)
       .min(1)
       .max(UI_SPEC_LIMITS.columns)
       .describe("The fields to show, by slug; each record's title comes first"),

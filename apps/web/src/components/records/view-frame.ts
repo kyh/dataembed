@@ -3,7 +3,7 @@
 import { createContext, use } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { RecordRow } from "@repo/contract/value/value-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type { ColumnMenuItemsRenderer } from "@repo/datagrid/components/data-grid/data-grid-column-header";
@@ -22,7 +22,7 @@ import type { ViewToolbarProps } from "./view-toolbar";
  */
 export interface TableGrid {
   /** The visible ones, in order. */
-  attributesById: ReadonlyMap<string, Attribute>;
+  fieldsById: ReadonlyMap<string, Field>;
   columns: ColumnDef<DataGridFeatures, RecordRow>[];
   groupCellUpdates: typeof groupCellUpdates;
   recordActions: PluginActionInfo[];

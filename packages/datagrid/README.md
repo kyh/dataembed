@@ -182,7 +182,7 @@ view schema keeps. Without `view` the grid keeps its layout, sorts and row heigh
 
 - **Row ids.** `getRowId` is required. Edits, selection and focus are keyed by
   row id and column id, never by index, so server re-sorts and refetches can't misplace them.
-- **Values.** Data column accessors return JSON values (`RecordRow.values[attributeId]`);
+- **Values.** Data column accessors return JSON values (`RecordRow.values[fieldId]`);
   `undefined` means "no value". Writes are `JsonValue`: text and URLs are strings, numbers are
   numbers, checkboxes booleans, select an option value, multi-select a string array, dates
   `"YYYY-MM-DD"` (ISO instants for `withTime` date cells). Cleared cells become `null` (`false`

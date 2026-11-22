@@ -1,4 +1,4 @@
-import { presentAttributeRefs } from "@repo/contract/field/field-ref";
+import { presentFieldRefs } from "@repo/contract/field/field-ref";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import type { View, ViewConfig } from "@repo/contract/view/view-schema";
@@ -26,13 +26,13 @@ const presentLayerPaths = (paths: readonly string[], slugs: ReadonlyMap<string, 
   });
 
 const presentViewConfig = (config: ViewConfig, slugs: ReadonlyMap<string, string>) => {
-  const slug = (attributeId: string) => slugs.get(attributeId) ?? attributeId;
+  const slug = (fieldId: string) => slugs.get(fieldId) ?? fieldId;
 
   return toJson({
-    columns: config.columns.map((column) => ({ ...column, attributeId: slug(column.attributeId) })),
+    columns: config.columns.map((column) => ({ ...column, field: slug(column.field) })),
     filter: {
       conditions: config.filter.conditions.map((condition) => ({
-        attributeId: slug(condition.attributeId),
+        field: slug(condition.field),
         operator: condition.operator,
         value: condition.value,
       })),
@@ -40,7 +40,7 @@ const presentViewConfig = (config: ViewConfig, slugs: ReadonlyMap<string, string
     },
     rowHeight: config.rowHeight,
     sorts: config.sorts.map((sort) => ({
-      attributeId: slug(sort.attributeId),
+      field: slug(sort.field),
       direction: sort.direction,
     })),
   });
@@ -54,15 +54,13 @@ export const presentView = (
     slugs,
   }: { links: RecordLinks; object: Pick<CrmObject, "slug">; slugs: ReadonlyMap<string, string> },
 ) => {
-  const refs = getPluginRegistry().viewTypes.get(view.type)?.attributeRefs ?? new Map();
+  const refs = getPluginRegistry().viewTypes.get(view.type)?.fieldRefs ?? new Map();
 
   const presented: JsonObject = {
     config: presentViewConfig(view.config, slugs),
     id: view.id,
     name: view.name,
-    options: presentAttributeRefs(view.config.options[view.type] ?? {}, refs, (id) =>
-      slugs.get(id),
-    ),
+    options: presentFieldRefs(view.config.options[view.type] ?? {}, refs, (id) => slugs.get(id)),
     type: view.type,
     url: `${links.origin}${viewHref(links.workspace, object.slug, view.id)}`,
   };

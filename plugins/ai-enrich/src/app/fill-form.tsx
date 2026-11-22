@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import { AI_FILL_PROMPT_MAX_CHARS } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTarget } from "@repo/contract/plugin/plugin-schema";
@@ -15,7 +15,7 @@ import { Field as FormField, FieldLabel } from "@repo/ui/components/field";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { useAppForm } from "@repo/ui/lib/form";
 
-const fillable = (attribute: Attribute) => attribute.writable.update && !attribute.hidden;
+const fillable = (field: Field) => field.writable.update && !field.hidden;
 
 const useFillField = (object: CrmObject | null, target: ActionTarget) => {
   const { orpc, slug } = useHost();
@@ -26,21 +26,21 @@ const useFillField = (object: CrmObject | null, target: ActionTarget) => {
     enabled: objectRef !== "",
   });
 
-  const [chosenId, setChosenId] = useState<string | null>(target.attributeId ?? null);
-  const attributes = schema.data?.attributes.filter(fillable) ?? [];
-  const attribute = attributes.find((candidate) => candidate.id === chosenId) ?? null;
+  const [chosenId, setChosenId] = useState<string | null>(target.field ?? null);
+  const fields = schema.data?.fields.filter(fillable) ?? [];
+  const chosen = fields.find((candidate) => candidate.id === chosenId) ?? null;
 
-  return { attribute, attributes, choose: setChosenId };
+  return { chosen, choose: setChosenId, fields };
 };
 
 interface FieldPickerProps {
-  attributes: readonly Attribute[];
-  chosen: Attribute | null;
+  fields: readonly Field[];
+  chosen: Field | null;
   disabled: boolean;
-  onChoose: (attributeId: string | null) => void;
+  onChoose: (fieldId: string | null) => void;
 }
 
-const FieldPicker = ({ attributes, chosen, disabled, onChoose }: FieldPickerProps) => {
+const FieldPicker = ({ fields, chosen, disabled, onChoose }: FieldPickerProps) => {
   const id = useId();
 
   return (
@@ -50,7 +50,7 @@ const FieldPicker = ({ attributes, chosen, disabled, onChoose }: FieldPickerProp
         id={id}
         className="w-full"
         disabled={disabled}
-        items={attributes.map((attribute) => ({ label: attribute.label, value: attribute.id }))}
+        items={fields.map((field) => ({ label: field.label, value: field.id }))}
         placeholder="Choose a field…"
         value={chosen?.id ?? null}
         onValueChange={onChoose}
@@ -94,12 +94,12 @@ export const FillForm = ({
   target,
 }: ActionFormProps) => {
   const { orpc, slug } = useHost();
-  const { attribute, attributes, choose } = useFillField(object, target);
-  const mayEditFields = useMayCallOnceKnown(["attributes", "update"]);
-  const saving = useMutation(orpc.attributes.update.mutationOptions());
+  const { chosen, choose, fields } = useFillField(object, target);
+  const mayEditFields = useMayCallOnceKnown(["fields", "update"]);
+  const saving = useMutation(orpc.fields.update.mutationOptions());
 
-  const forColumn = action.target === "attribute";
-  const saved = attribute?.config.ai?.prompt ?? "";
+  const forColumn = action.target === "field";
+  const saved = chosen?.config.ai?.prompt ?? "";
   const busy = submitting || saving.isPending;
   const plural = (object?.labelPlural ?? "records").toLowerCase();
 
@@ -108,22 +108,20 @@ export const FillForm = ({
     onSubmit: ({ value }) => {
       const prompt = value.prompt.trim();
 
-      if (attribute === null || prompt === "" || busy) {
+      if (chosen === null || prompt === "" || busy) {
         return;
       }
 
       if (mayEditFields && prompt !== saved) {
         saving.mutate({
-          attribute: attribute.id,
+          field: chosen.id,
           config: { ai: { prompt } },
-          object: attribute.objectId,
+          object: chosen.objectId,
           workspace: slug,
         });
       }
 
-      onSubmit(
-        forColumn ? { onlyEmpty: value.onlyEmpty, prompt } : { attribute: attribute.id, prompt },
-      );
+      onSubmit(forColumn ? { onlyEmpty: value.onlyEmpty, prompt } : { field: chosen.id, prompt });
     },
   });
 
@@ -136,12 +134,12 @@ export const FillForm = ({
       }}
     >
       {forColumn ? null : (
-        <FieldPicker attributes={attributes} chosen={attribute} disabled={busy} onChoose={choose} />
+        <FieldPicker fields={fields} chosen={chosen} disabled={busy} onChoose={choose} />
       )}
       <form.AppField name="prompt">
         {(field) => (
           <field.TextareaField
-            label={`What should AI write in ${attribute?.label ?? "it"}?`}
+            label={`What should AI write in ${chosen?.label ?? "it"}?`}
             description={
               mayEditFields
                 ? `${PROMPT_HELP} The prompt is saved on the field for the next fill.`
@@ -172,7 +170,7 @@ export const FillForm = ({
         </Button>
         <form.Subscribe selector={(state) => state.values.prompt.trim() !== ""}>
           {(written) => (
-            <Button type="submit" disabled={attribute === null || !written || busy} loading={busy}>
+            <Button type="submit" disabled={chosen === null || !written || busy} loading={busy}>
               Fill with AI
             </Button>
           )}

@@ -21,15 +21,15 @@ import {
   valueWriteRefusal,
   writeAccessOf,
 } from "./capabilities";
-import { describeAttribute } from "../workspace/describe";
-import type { AttributeRow } from "../field/field-dto";
-import { toAttribute } from "../field/field-dto";
+import { describeField } from "../workspace/describe";
+import type { FieldRow } from "../field/field-dto";
+import { toField } from "../field/field-dto";
 import { getObject } from "./objects";
 import { getRecord, listRecords, updateRecords } from "../record/records";
 
-const row = (patch: Partial<AttributeRow> = {}) =>
+const row = (patch: Partial<FieldRow> = {}) =>
   ({
-    columnName: "name",
+    sourceColumn: "name",
     config: {},
     createdAt: new Date(0),
     description: null,
@@ -50,7 +50,7 @@ const row = (patch: Partial<AttributeRow> = {}) =>
     updatedAt: new Date(0),
     workspaceId: "workspace",
     ...patch,
-  }) satisfies AttributeRow;
+  }) satisfies FieldRow;
 
 type ObjectFacts = Parameters<typeof writeAccessOf>[0];
 
@@ -82,8 +82,7 @@ const readOnlySource: ObjectAccess = {
 
 const keyless: ObjectAccess = { keyColumns: null, writeAccess: accessOf({ keyColumns: null }) };
 
-const writes = (attribute: AttributeRow, object: ObjectAccess) =>
-  capabilitiesOf(attribute, object).writable;
+const writes = (field: FieldRow, object: ObjectAccess) => capabilitiesOf(field, object).writable;
 
 const WRITES: readonly ObjectCapability[] = ["insert", "update", "delete"];
 const NO_GRANTS = { deleteGranted: false, insertGranted: false, updateGranted: false };
@@ -306,7 +305,7 @@ describe("writable", () => {
   });
 
   test("a key column is set when a record is created, never changed after", () => {
-    const key = row({ columnName: "id" });
+    const key = row({ sourceColumn: "id" });
     assert.deepEqual(writes(key, writable), { create: true, update: false });
     assert.match(valueWriteRefusal(key, writable, "update") ?? "", /part of the record's key/u);
   });
@@ -359,7 +358,7 @@ describe("what agents are told", () => {
     icon: "box",
     id: "00000000-0000-4000-8000-000000000002",
     hidden: false,
-    labelAttributeId: null,
+    labelFieldId: null,
     labelPlural: "Things",
     labelSingular: "Thing",
     missing: false,
@@ -372,15 +371,14 @@ describe("what agents are told", () => {
     writeAccess: writable.writeAccess,
   };
 
-  const described = (attribute: AttributeRow) =>
-    describeAttribute(toAttribute(attribute, object), new Map(), "full");
+  const described = (field: FieldRow) => describeField(toField(field, object), new Map(), "full");
 
   test("a key column is created with its record, then fixed, and needed unless it has a default", () => {
-    const key = described(row({ columnName: "id", nullable: false }));
+    const key = described(row({ sourceColumn: "id", nullable: false }));
     assert.equal(key.createOnly, true);
     assert.equal(key.readOnly, undefined);
     assert.equal(key.required, true);
-    const generated = described(row({ columnName: "id", hasDefault: true, nullable: false }));
+    const generated = described(row({ sourceColumn: "id", hasDefault: true, nullable: false }));
     assert.equal(generated.required, undefined);
   });
 
@@ -414,7 +412,7 @@ INSERT INTO ${S}.owners VALUES (1, 'Zed'), (2, 'Amy');
 INSERT INTO ${S}.items VALUES (1, 'b', '{"n": 2}', 2), (2, 'a', '{"n": 1}', 1);
 `;
 
-describe("the record service does what attributes report", { skip: dbSuiteSkip }, () => {
+describe("the record service does what fields report", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
   const workspace = () => fixture.owner.workspace;
 
@@ -427,27 +425,27 @@ describe("the record service does what attributes report", { skip: dbSuiteSkip }
     await closeTestPools();
   });
 
-  test("records sort by every attribute reported sortable, and by no other", async () => {
-    const { attributes } = await getObject(workspace(), "items");
+  test("records sort by every field reported sortable, and by no other", async () => {
+    const { fields } = await getObject(workspace(), "items");
 
-    const sortedBy = (attributeId: string) =>
-      listRecords(workspace(), { object: "items", sorts: [{ attributeId, direction: "asc" }] });
+    const sortedBy = (fieldId: string) =>
+      listRecords(workspace(), { object: "items", sorts: [{ field: fieldId, direction: "asc" }] });
 
     await Promise.all(
-      attributes.map((attribute) =>
-        attribute.sortable
-          ? sortedBy(attribute.id)
-          : assert.rejects(sortedBy(attribute.id), hasCode("BAD_REQUEST")),
+      fields.map((field) =>
+        field.sortable
+          ? sortedBy(field.id)
+          : assert.rejects(sortedBy(field.id), hasCode("BAD_REQUEST")),
       ),
     );
-    const sortable = attributes.filter((attribute) => attribute.sortable).map(({ slug }) => slug);
+    const sortable = fields.filter((field) => field.sortable).map(({ slug }) => slug);
     assert.deepEqual(sortable.toSorted(), ["id", "name"]);
   });
 
   test("a JSON column reported writable takes a JSON value; its key doesn't change", async () => {
-    const { attributes } = await getObject(workspace(), "items");
-    const meta = attributes.find((attribute) => attribute.slug === "meta");
-    const key = attributes.find((attribute) => attribute.isPrimaryKey);
+    const { fields } = await getObject(workspace(), "items");
+    const meta = fields.find((field) => field.slug === "meta");
+    const key = fields.find((field) => field.isPrimaryKey);
     assert.ok(meta && key);
     assert.deepEqual(meta.writable, { create: true, update: true });
     await updateRecords(workspace(), {

@@ -1,7 +1,7 @@
 import type { WorkspaceInput } from "@repo/contract/base";
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonObject, RecordRow } from "@repo/contract/value/value-schema";
-import { attributeErrorData } from "@repo/contract/error-data";
+import { fieldErrorData } from "@repo/contract/error-data";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
 import { importRecordsInput, importRefusedData } from "@repo/contract/record/import-schema";
 import type { ListRecordsInput } from "@repo/contract/record/record-schema";
@@ -16,7 +16,7 @@ import {
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { call, ORPCError } from "@orpc/server";
 
-import { resolveAttribute, resolveAttributes } from "../../object/metadata";
+import { resolveField, resolveFields } from "../../object/metadata";
 import type { ORPCContext } from "../../orpc-context";
 import { appRouter } from "../../root-router";
 import { compactRecord, LIST_TEXT_LIMIT, recordLabel, recordUrl, referenceValue } from "../compact";
@@ -48,7 +48,7 @@ const writtenRecords = (index: ObjectIndex, records: readonly RecordRow[], view:
     object: index.object.slug,
     records: listed.map((record) => ({
       id: record.id,
-      label: recordLabel(index.labelAttribute?.id ?? null, record),
+      label: recordLabel(index.labelField?.id ?? null, record),
       url: recordUrl(view, index.object, record.id),
     })),
   };
@@ -60,8 +60,8 @@ const writtenRecords = (index: ObjectIndex, records: readonly RecordRow[], view:
   return presented;
 };
 
-const listedAttributes = (index: ObjectIndex, refs: readonly string[] | undefined) =>
-  refs ? resolveAttributes(index.object.labelPlural, index.attributes, refs) : undefined;
+const listedFields = (index: ObjectIndex, refs: readonly string[] | undefined) =>
+  refs ? resolveFields(index.object.labelPlural, index.fields, refs) : undefined;
 
 const presentRecordList = async (
   input: ListRecordsInput & WorkspaceInput,
@@ -73,14 +73,14 @@ const presentRecordList = async (
     input.object,
   );
 
-  const shown: readonly Attribute[] | undefined = listedAttributes(index, input.attributeIds);
+  const shown: readonly Field[] | undefined = listedFields(index, input.fields);
 
   return {
     nextCursor: page.nextCursor,
     object: index.object.slug,
     records: page.rows.map((row) =>
       compactRecord(index, row, {
-        attributes: shown,
+        fields: shown,
         links: view,
         referenceLabels: page.referenceLabels,
         textLimit: LIST_TEXT_LIMIT,
@@ -100,7 +100,7 @@ const presentRecord = async (
   } = await answerWithIndex(call(appRouter.records.get, input, { context }), view, input.object);
 
   const presented = compactRecord(index, record, {
-    attributes: listedAttributes(index, input.attributeIds),
+    fields: listedFields(index, input.fields),
     links: view,
     referenceLabels,
     textLimit: null,
@@ -120,11 +120,11 @@ const presentRelated = async (
       object: group.object.slug,
       records: group.rows.map((row) => ({
         id: row.id,
-        label: recordLabel(group.object.labelAttributeId, row),
+        label: recordLabel(group.object.labelFieldId, row),
         url: recordUrl(view, group.object, row.id),
       })),
       total: group.total,
-      via: group.attribute.slug,
+      via: group.field.slug,
     })),
   };
 };
@@ -165,29 +165,28 @@ const presentAggregate = async (
     input.object,
   );
 
-  const attributeOf = (ref: string) =>
-    resolveAttribute(index.object.labelPlural, index.attributes, ref);
+  const fieldOf = (ref: string) => resolveField(index.object.labelPlural, index.fields, ref);
 
-  const groupings = input.groupBy.map((grouping) => attributeOf(grouping.attributeId));
+  const groupings = input.groupBy.map((grouping) => fieldOf(grouping.field));
 
   const names = uniqueNames([
     ...input.groupBy.map((grouping, at) => {
-      const slug = groupings[at]?.slug ?? grouping.attributeId;
+      const slug = groupings[at]?.slug ?? grouping.field;
 
       return grouping.bucket ? `${slug}_${grouping.bucket}` : slug;
     }),
     ...input.measures.map((measure) =>
-      measure.fn === "count" ? "count" : `${measure.fn}_${attributeOf(measure.attributeId).slug}`,
+      measure.fn === "count" ? "count" : `${measure.fn}_${fieldOf(measure.field).slug}`,
     ),
   ]);
 
   return {
     groups: result.groups.map((group) => {
       const keys = group.keys.map((key, at) => {
-        const attribute = groupings[at];
+        const field = groupings[at];
 
-        return attribute?.type === "record_reference" && key !== null
-          ? referenceValue(attribute, key, result.referenceLabels)
+        return field?.type === "record_reference" && key !== null
+          ? referenceValue(field, key, result.referenceLabels)
           : key;
       });
 
@@ -211,7 +210,7 @@ const writeRecords = async <TResult>(
       throw error;
     }
 
-    const refused = attributeErrorData.safeParse(error.data);
+    const refused = fieldErrorData.safeParse(error.data);
 
     if (!refused.success) {
       throw error;
@@ -219,9 +218,8 @@ const writeRecords = async <TResult>(
 
     const index = await openObjectIndex(workspaceId, object);
 
-    const reference = index.attributes.find(
-      (attribute) =>
-        attribute.id === refused.data.attributeId && attribute.type === "record_reference",
+    const reference = index.fields.find(
+      (field) => field.id === refused.data.fieldId && field.type === "record_reference",
     );
 
     const targetId = reference?.config.reference?.targetObjectId;
@@ -313,11 +311,11 @@ const presentImport = async (
 
   return {
     ...result,
-    failures: result.failures.map(({ attributeId, index: at, message }) => {
+    failures: result.failures.map(({ fieldId, index: at, message }) => {
       const failure: JsonObject =
-        attributeId === null
+        fieldId === null
           ? { message, row: at + 1 }
-          : { attribute: index.slugs.get(attributeId) ?? attributeId, message, row: at + 1 };
+          : { field: index.slugs.get(fieldId) ?? fieldId, message, row: at + 1 };
 
       return failure;
     }),

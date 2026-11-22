@@ -28,7 +28,7 @@ import { undoWorkspacePluginChange } from "../plugin/workspace-plugins";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { adminRefusal, hasScope, scopeRefusal } from "../workspace/procedure-access";
 import type { ActivityRow } from "./activity-log";
-import { undoAttributeChange } from "../field/fields";
+import { undoFieldChange } from "../field/fields";
 import type { Refusal } from "../errors";
 import {
   badRequest,
@@ -257,7 +257,7 @@ type UndoableBody = Kept<
     ActivityBody,
     {
       kind:
-        | "attribute_updated"
+        | "field_updated"
         | "layer_updated"
         | "object_updated"
         | "record_updated"
@@ -293,7 +293,7 @@ const byKind = (body: ActivityBody) => {
       return body.cleared === true ? CLEARED : undoable(body);
     }
 
-    case "attribute_updated":
+    case "field_updated":
     case "object_updated":
     case "view_updated": {
       return undoable(body);
@@ -337,9 +337,7 @@ const byKind = (body: ActivityBody) => {
 };
 
 const undoableByMaker = (body: ActivityBody) =>
-  body.kind === "record_updated" ||
-  body.kind === "attribute_updated" ||
-  body.kind === "object_updated";
+  body.kind === "record_updated" || body.kind === "field_updated" || body.kind === "object_updated";
 
 const permissionRefusal = (workspace: WorkspaceContext, { body, row }: ParsedRow) => {
   if (!hasScope(workspace, "write")) {
@@ -581,7 +579,7 @@ const planOf = (entries: readonly UndoableEntry[]) => {
         break;
       }
 
-      case "attribute_updated":
+      case "field_updated":
       case "layer_updated":
       case "object_updated":
       case "view_updated":
@@ -665,8 +663,8 @@ const undoConfig = async (
         : undoViewDelete(tx, workspace, row.id, row.objectId, body);
     }
 
-    case "attribute_updated": {
-      return undoAttributeChange(tx, workspace, row.id, body);
+    case "field_updated": {
+      return undoFieldChange(tx, workspace, row.id, body);
     }
 
     case "object_updated": {
@@ -763,7 +761,7 @@ const clearedPayload = sql`(case ${activity.kind}
   when 'layer_updated' then ${activity.payload} || '{"after": {}, "before": {}}'::jsonb
   when 'view_deleted' then ${activity.payload} || '{"layers": []}'::jsonb
   else jsonb_set(${activity.payload}, '{changes}', coalesce((
-    select jsonb_agg(jsonb_build_object('attributeId', change->'attributeId', 'after', null) ||
+    select jsonb_agg(jsonb_build_object('fieldId', change->'fieldId', 'after', null) ||
       case when ${activity.kind} = 'record_updated' then '{"before": null}'::jsonb else '{}'::jsonb end)
     from jsonb_array_elements(${activity.payload}->'changes') as change
   ), '[]'::jsonb))

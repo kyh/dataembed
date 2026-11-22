@@ -18,7 +18,7 @@ export type GridView = Pick<ViewSharedConfig, "columns" | "rowHeight" | "sorts">
 /** The columns a view lays out, from the grid's column defs in definition order. */
 export interface ViewColumnIds {
   /** The data columns: a view lists these by id. */
-  attributeIds: readonly string[];
+  fieldIds: readonly string[];
   /** The utility columns before the first data column (select, open): they stay first, pinned. */
   leadingColumnIds: readonly string[];
 }
@@ -46,21 +46,21 @@ const getGridColumnLayout = (columns: ViewColumn[], leadingColumnIds: readonly s
 
   for (const column of columns) {
     if (column.hidden) {
-      columnVisibility[column.attributeId] = false;
+      columnVisibility[column.field] = false;
     }
 
     if (column.width !== undefined) {
-      columnSizing[column.attributeId] = column.width;
+      columnSizing[column.field] = column.width;
     }
   }
 
   return {
-    columnOrder: [...leadingColumnIds, ...columns.map((column) => column.attributeId)],
+    columnOrder: [...leadingColumnIds, ...columns.map((column) => column.field)],
     columnPinning: {
-      end: columns.flatMap((column) => (column.pinned === "right" ? [column.attributeId] : [])),
+      end: columns.flatMap((column) => (column.pinned === "right" ? [column.field] : [])),
       start: [
         ...leadingColumnIds,
-        ...columns.flatMap((column) => (column.pinned === "left" ? [column.attributeId] : [])),
+        ...columns.flatMap((column) => (column.pinned === "left" ? [column.field] : [])),
       ],
     },
     columnSizing,
@@ -73,33 +73,33 @@ const toViewColumnWidth = (size: number | undefined) =>
     ? undefined
     : Math.min(MAX_VIEW_COLUMN_WIDTH, Math.max(MIN_VIEW_COLUMN_WIDTH, Math.round(size)));
 
-const getPinnedSide = (pinning: ColumnPinningState, attributeId: string) => {
-  if (pinning.start.includes(attributeId)) {
+const getPinnedSide = (pinning: ColumnPinningState, fieldId: string) => {
+  if (pinning.start.includes(fieldId)) {
     return "left" satisfies ViewColumn["pinned"];
   }
 
-  return (pinning.end.includes(attributeId) ? "right" : undefined) satisfies ViewColumn["pinned"];
+  return (pinning.end.includes(fieldId) ? "right" : undefined) satisfies ViewColumn["pinned"];
 };
 
-const getViewColumns = (layout: GridColumnLayout, attributeIds: readonly string[]) => {
-  const known = new Set(attributeIds);
+const getViewColumns = (layout: GridColumnLayout, fieldIds: readonly string[]) => {
+  const known = new Set(fieldIds);
   const ordered = layout.columnOrder.filter((id) => known.has(id));
   const orderedSet = new Set(ordered);
-  const ids = [...ordered, ...attributeIds.filter((id) => !orderedSet.has(id))];
+  const ids = [...ordered, ...fieldIds.filter((id) => !orderedSet.has(id))];
 
-  return ids.map((attributeId) => {
+  return ids.map((fieldId) => {
     const column: ViewColumn = {
-      attributeId,
-      hidden: layout.columnVisibility[attributeId] === false,
+      field: fieldId,
+      hidden: layout.columnVisibility[fieldId] === false,
     };
 
-    const pinned = getPinnedSide(layout.columnPinning, attributeId);
+    const pinned = getPinnedSide(layout.columnPinning, fieldId);
 
     if (pinned) {
       column.pinned = pinned;
     }
 
-    const width = toViewColumnWidth(layout.columnSizing[attributeId]);
+    const width = toViewColumnWidth(layout.columnSizing[fieldId]);
 
     if (width !== undefined) {
       column.width = width;
@@ -110,11 +110,11 @@ const getViewColumns = (layout: GridColumnLayout, attributeIds: readonly string[
 };
 
 const getSortingState = (sorts: SortItem[]) =>
-  sorts.map(({ attributeId, direction }) => ({ desc: direction === "desc", id: attributeId }));
+  sorts.map(({ field: fieldId, direction }) => ({ desc: direction === "desc", id: fieldId }));
 
 const getSortItems = (sorting: SortingState) =>
   sorting.map(({ desc, id }) => ({
-    attributeId: id,
+    field: id,
     direction: desc ? "desc" : "asc",
   })) satisfies SortItem[];
 
@@ -132,7 +132,7 @@ export const getViewState = (view: GridView, { leadingColumnIds }: ViewColumnIds
  */
 export const getViewHandlers = (
   onViewChange: OnChangeFn<GridView>,
-  { attributeIds, leadingColumnIds }: ViewColumnIds,
+  { fieldIds, leadingColumnIds }: ViewColumnIds,
 ) => {
   const onLayoutChange =
     <K extends keyof GridColumnLayout>(key: K) =>
@@ -141,7 +141,7 @@ export const getViewHandlers = (
         const layout = getGridColumnLayout(previous.columns, leadingColumnIds);
         const next = { ...layout, [key]: functionalUpdate(updater, layout[key]) };
 
-        return { ...previous, columns: getViewColumns(next, attributeIds) };
+        return { ...previous, columns: getViewColumns(next, fieldIds) };
       });
 
   return {

@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Attribute } from "@repo/contract/field/field-schema";
-import { makeAttribute } from "@repo/plugin-sdk/testing";
+import type { Field } from "@repo/contract/field/field-schema";
+import { makeField } from "@repo/plugin-sdk/testing";
 
 import { CORE_FIELD_BINDINGS } from "./bindings";
 import { jsonCodec } from "./grid";
 
-const field = (type: keyof typeof CORE_FIELD_BINDINGS, config: Attribute["config"] = {}) =>
-  makeAttribute({ config, slug: "field", type });
+const field = (type: keyof typeof CORE_FIELD_BINDINGS, config: Field["config"] = {}) =>
+  makeField({ config, slug: "field", type });
 
-const cellOf = (type: keyof typeof CORE_FIELD_BINDINGS, config: Attribute["config"] = {}) => {
+const cellOf = (type: keyof typeof CORE_FIELD_BINDINGS, config: Field["config"] = {}) => {
   const { grid } = CORE_FIELD_BINDINGS[type];
 
   return "builtin" in grid ? grid.builtin(field(type, config)) : null;

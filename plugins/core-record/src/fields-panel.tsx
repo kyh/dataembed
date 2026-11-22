@@ -15,7 +15,7 @@ export const FieldsPanel = ({
   context,
   options,
 }: PanelProps<"record.aside" | "record.tabs", FieldsOptions>) => {
-  const { attributes, object, record, recordId, referenceLabels, save } = context;
+  const { fields, object, record, recordId, referenceLabels, save } = context;
   const host = useHost();
   const objects = useObjects();
   const references = useReferenceLabels(referenceLabels);
@@ -32,22 +32,22 @@ export const FieldsPanel = ({
   return (
     <div className="flex flex-col gap-4">
       <dl className="flex flex-col gap-0.5">
-        {fieldsToShow(attributes, options.attributes).map((attribute) => (
-          <div key={attribute.id} className="grid grid-cols-[8.5rem_1fr] items-start gap-2">
+        {fieldsToShow(fields, options.fields).map((field) => (
+          <div key={field.id} className="grid grid-cols-[8.5rem_1fr] items-start gap-2">
             <dt
               className="flex h-8 items-center gap-1.5 truncate text-xs text-muted-foreground"
-              title={attribute.description ?? attribute.label}
+              title={field.description ?? field.label}
             >
-              <Icon name={host.fields.type(attribute.type)?.icon} className="size-3.5 shrink-0" />
-              <span className="truncate">{attribute.label}</span>
+              <Icon name={host.fields.type(field.type)?.icon} className="size-3.5 shrink-0" />
+              <span className="truncate">{field.label}</span>
             </dt>
             <dd className="min-w-0">
               <FieldInput
-                attribute={attribute}
+                field={field}
                 context={fieldContext}
                 recordId={recordId}
-                value={record.values[attribute.id]}
-                onCommit={(value) => save(attribute, value)}
+                value={record.values[field.id]}
+                onCommit={(value) => save(field, value)}
               />
             </dd>
           </div>

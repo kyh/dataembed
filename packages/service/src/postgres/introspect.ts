@@ -1,4 +1,4 @@
-import type { AttributeType } from "@repo/contract/field/field-schema";
+import type { FieldType } from "@repo/contract/field/field-schema";
 import type { IntrospectedTable } from "@repo/contract/data-source/data-source-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { z } from "zod";
@@ -9,7 +9,7 @@ import { rowEstimatesSql } from "./compile";
 import type { TransactionScope } from "./transaction";
 import type { SqlQuery } from "./sql";
 import { arrayLiteral, qualifiedName } from "./sql";
-import { attributeTypeOf, isWritableType, pgTypeInfo } from "./type-map";
+import { fieldTypeOf, isWritableType, pgTypeInfo } from "./type-map";
 
 const MAX_RELATIONS = 2000;
 const MAX_COLUMNS = 500;
@@ -410,7 +410,7 @@ const introspectedTypeOf: (
   resolved: ResolvedType,
   context: ColumnContext,
   checkValues: string[] | null,
-) => AttributeType = (
+) => FieldType = (
   column: z.infer<typeof columnSchema>,
   resolved: ResolvedType,
   context: ColumnContext,
@@ -426,7 +426,7 @@ const introspectedTypeOf: (
     return "select";
   }
 
-  return attributeTypeOf({
+  return fieldTypeOf({
     isArray: resolved.isArray,
     kind,
     name: column.name,
@@ -444,7 +444,7 @@ const columnDetail = (column: z.infer<typeof columnSchema>, context: ColumnConte
   const isGenerated = column.generated !== "" || column.identity === "a";
 
   return {
-    attributeType: introspectedTypeOf(column, resolved, context, checkValues),
+    fieldType: introspectedTypeOf(column, resolved, context, checkValues),
     comment: column.comment,
     enumValues:
       resolved.enumOid === null ? checkValues : (context.enumLabels.get(resolved.enumOid) ?? null),

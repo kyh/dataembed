@@ -1,12 +1,12 @@
-import type { AttributeRefOption, RefAttribute } from "@repo/contract/field/field-ref";
-import { attributeRefOptions, sanitizeAttributeRefs } from "@repo/contract/field/field-ref";
+import type { FieldRefOption, RefField } from "@repo/contract/field/field-ref";
+import { fieldRefOptions, sanitizeFieldRefs } from "@repo/contract/field/field-ref";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import type { z } from "zod";
 
 import { appRegistry } from "@/plugins/registry";
 
-const refOptions = new WeakMap<z.ZodObject, ReadonlyMap<string, AttributeRefOption>>();
+const refOptions = new WeakMap<z.ZodObject, ReadonlyMap<string, FieldRefOption>>();
 
 const refOptionsOf = (schema: z.ZodObject) => {
   const known = refOptions.get(schema);
@@ -15,14 +15,14 @@ const refOptionsOf = (schema: z.ZodObject) => {
     return known;
   }
 
-  const refs = attributeRefOptions(schema);
+  const refs = fieldRefOptions(schema);
   refOptions.set(schema, refs);
 
   return refs;
 };
 
 /** A section this build doesn't ship keeps its options as stored (deploy skew). */
-export const panelOptionsParser = (attributes: readonly RefAttribute[]) =>
+export const panelOptionsParser = (fields: readonly RefField[]) =>
   ((id, options) => {
     const panel = appRegistry.panel(id);
 
@@ -36,9 +36,7 @@ export const panelOptionsParser = (attributes: readonly RefAttribute[]) =>
       return { ok: true, options: {} };
     }
 
-    const parsed = schema.safeParse(
-      sanitizeAttributeRefs(options ?? {}, refOptionsOf(schema), attributes),
-    );
+    const parsed = schema.safeParse(sanitizeFieldRefs(options ?? {}, refOptionsOf(schema), fields));
 
     if (!parsed.success) {
       return { message: parsed.error.issues[0]?.message ?? "Invalid options", ok: false };

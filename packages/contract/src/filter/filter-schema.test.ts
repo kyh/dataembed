@@ -18,7 +18,7 @@ import {
 import { viewConfigPatchSchema } from "../view/view-schema";
 
 const relative = (value: string) =>
-  filterConditionSchema.safeParse({ attributeId: "due", operator: "isRelativeToToday", value });
+  filterConditionSchema.safeParse({ field: "due", operator: "isRelativeToToday", value });
 
 describe("parseRelativeDate", () => {
   it("reads a signed count and a unit, singular or plural, as the compiler does", () => {
@@ -60,28 +60,22 @@ describe("filterConditionSchema", () => {
   });
 
   it("refuses a condition missing its value, naming the field, the operator and what it needs", () => {
-    const refused: [
-      { attributeId: string; operator: string; value?: string | string[] },
-      string,
-    ][] = [
-      [{ attributeId: "stage", operator: "eq" }, "stage eq needs a value"],
-      [{ attributeId: "name", operator: "iLike", value: "" }, "name iLike needs a value"],
-      [{ attributeId: "stage", operator: "inArray" }, "stage inArray needs a value"],
-      [{ attributeId: "stage", operator: "inArray", value: [] }, "stage inArray needs a value"],
+    const refused: [{ field: string; operator: string; value?: string | string[] }, string][] = [
+      [{ field: "stage", operator: "eq" }, "stage eq needs a value"],
+      [{ field: "name", operator: "iLike", value: "" }, "name iLike needs a value"],
+      [{ field: "stage", operator: "inArray" }, "stage inArray needs a value"],
+      [{ field: "stage", operator: "inArray", value: [] }, "stage inArray needs a value"],
       [
-        { attributeId: "stage", operator: "notInArray", value: ["", ""] },
+        { field: "stage", operator: "notInArray", value: ["", ""] },
         "stage notInArray needs a value",
       ],
+      [{ field: "amount", operator: "isBetween" }, "amount isBetween needs a from or to value"],
       [
-        { attributeId: "amount", operator: "isBetween" },
+        { field: "amount", operator: "isBetween", value: ["", " "] },
         "amount isBetween needs a from or to value",
       ],
       [
-        { attributeId: "amount", operator: "isBetween", value: ["", " "] },
-        "amount isBetween needs a from or to value",
-      ],
-      [
-        { attributeId: "due", operator: "isRelativeToToday" },
+        { field: "due", operator: "isRelativeToToday" },
         'due isRelativeToToday needs a relative date such as "-7 days"',
       ],
     ];
@@ -98,12 +92,12 @@ describe("filterConditionSchema", () => {
 
   it("takes a condition with its value, and one whose operator takes none", () => {
     const taken = [
-      { attributeId: "name", operator: "isEmpty" },
-      { attributeId: "name", operator: "iLike", value: " " },
-      { attributeId: "stage", operator: "inArray", value: ["won"] },
-      { attributeId: "amount", operator: "isBetween", value: ["10", ""] },
-      { attributeId: "amount", operator: "gt", value: 10 },
-      { attributeId: "won", operator: "eq", value: false },
+      { field: "name", operator: "isEmpty" },
+      { field: "name", operator: "iLike", value: " " },
+      { field: "stage", operator: "inArray", value: ["won"] },
+      { field: "amount", operator: "isBetween", value: ["10", ""] },
+      { field: "amount", operator: "gt", value: 10 },
+      { field: "won", operator: "eq", value: false },
     ];
 
     for (const condition of taken) {
@@ -120,7 +114,7 @@ describe("filterConditionSchema", () => {
     ];
 
     for (const [condition, message] of refused) {
-      const parsed = filterConditionSchema.safeParse({ attributeId: "stage", ...condition });
+      const parsed = filterConditionSchema.safeParse({ field: "stage", ...condition });
       assert.equal(parsed.error?.issues[0]?.message, message, JSON.stringify(condition));
     }
   });
@@ -181,10 +175,10 @@ describe("conditionStatus", () => {
 describe("activeFilterGroup", () => {
   const draft: FilterGroup = {
     conditions: [
-      { attributeId: "stage", operator: "inArray", value: [] },
-      { attributeId: "name", operator: "iLike", value: "acme" },
-      { attributeId: "name", operator: "iLike", value: "" },
-      { attributeId: "amount", operator: "isBetween", value: ["10", ""] },
+      { field: "stage", operator: "inArray", value: [] },
+      { field: "name", operator: "iLike", value: "acme" },
+      { field: "name", operator: "iLike", value: "" },
+      { field: "amount", operator: "isBetween", value: ["10", ""] },
     ],
     join: "or",
   };
@@ -192,8 +186,8 @@ describe("activeFilterGroup", () => {
   it("keeps the active conditions in order, and the join", () => {
     assert.deepEqual(activeFilterGroup(draft), {
       conditions: [
-        { attributeId: "name", operator: "iLike", value: "acme" },
-        { attributeId: "amount", operator: "isBetween", value: ["10", ""] },
+        { field: "name", operator: "iLike", value: "acme" },
+        { field: "amount", operator: "isBetween", value: ["10", ""] },
       ],
       join: "or",
     });
@@ -207,17 +201,17 @@ describe("activeFilterGroup", () => {
 
   it("drops exactly the conditions the schema refuses for a missing value", () => {
     const drafts: FilterCondition[] = [
-      { attributeId: "name", operator: "isEmpty", value: "" },
-      { attributeId: "name", operator: "iLike", value: "" },
-      { attributeId: "name", operator: "iLike", value: " " },
-      { attributeId: "stage", operator: "inArray", value: [] },
-      { attributeId: "stage", operator: "inArray", value: ["", ""] },
-      { attributeId: "stage", operator: "inArray", value: ["won", ""] },
-      { attributeId: "amount", operator: "isBetween", value: ["", ""] },
-      { attributeId: "amount", operator: "isBetween", value: ["", "20"] },
-      { attributeId: "due", operator: "isRelativeToToday", value: "" },
-      { attributeId: "due", operator: "isRelativeToToday", value: "12345 days" },
-      { attributeId: "due", operator: "isRelativeToToday", value: "-7 days" },
+      { field: "name", operator: "isEmpty", value: "" },
+      { field: "name", operator: "iLike", value: "" },
+      { field: "name", operator: "iLike", value: " " },
+      { field: "stage", operator: "inArray", value: [] },
+      { field: "stage", operator: "inArray", value: ["", ""] },
+      { field: "stage", operator: "inArray", value: ["won", ""] },
+      { field: "amount", operator: "isBetween", value: ["", ""] },
+      { field: "amount", operator: "isBetween", value: ["", "20"] },
+      { field: "due", operator: "isRelativeToToday", value: "" },
+      { field: "due", operator: "isRelativeToToday", value: "12345 days" },
+      { field: "due", operator: "isRelativeToToday", value: "-7 days" },
     ];
 
     for (const condition of drafts) {
@@ -231,14 +225,14 @@ describe("activeFilterGroup", () => {
 });
 
 describe("filter and sort limits", () => {
-  const condition = { attributeId: "name", operator: "isEmpty" } as const;
+  const condition = { field: "name", operator: "isEmpty" } as const;
 
   it("caps conditions and sorts, in a view's patch too", () => {
     const conditions = Array.from({ length: MAX_FILTER_CONDITIONS + 1 }, () => condition);
     assert.ok(!filterGroupSchema.safeParse({ conditions }).success);
     assert.ok(filterGroupSchema.safeParse({ conditions: conditions.slice(1) }).success);
     assert.ok(!viewConfigPatchSchema.safeParse({ filter: { conditions } }).success);
-    const sorts = Array.from({ length: MAX_SORTS + 1 }, () => ({ attributeId: "name" }));
+    const sorts = Array.from({ length: MAX_SORTS + 1 }, () => ({ field: "name" }));
     assert.ok(!sortListSchema.safeParse(sorts).success);
     assert.ok(sortListSchema.safeParse(sorts.slice(1)).success);
   });

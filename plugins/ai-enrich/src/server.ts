@@ -1,5 +1,5 @@
 import { findRef } from "@repo/contract/field/field-ref";
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { countLabel, listSome } from "@repo/contract/text";
 import type { ActionOutcome, PluginContext } from "@repo/plugin-sdk/server";
@@ -10,11 +10,11 @@ import type { FillScope } from "./fill/task";
 import { fillTask, fillTotal } from "./fill/task";
 import { manifest } from "./manifest";
 
-const promptFor = (attribute: Attribute, given: string | undefined) => {
-  const prompt = given ?? attribute.config.ai?.prompt;
+const promptFor = (field: Field, given: string | undefined) => {
+  const prompt = given ?? field.config.ai?.prompt;
 
   if (prompt === undefined) {
-    throw new ActionRefusalError(`Write a prompt: ${attribute.label} has none saved.`);
+    throw new ActionRefusalError(`Write a prompt: ${field.label} has none saved.`);
   }
 
   return prompt;
@@ -22,9 +22,9 @@ const promptFor = (attribute: Attribute, given: string | undefined) => {
 
 const LISTED_FIELDS = 40;
 
-const noSuchField = (object: CrmObject, attributes: readonly Attribute[], ref: string) => {
-  const fillable = attributes.flatMap((attribute) =>
-    !attribute.hidden && attribute.writable.update ? [attribute.slug] : [],
+const noSuchField = (object: CrmObject, fields: readonly Field[], ref: string) => {
+  const fillable = fields.flatMap((field) =>
+    !field.hidden && field.writable.update ? [field.slug] : [],
   );
 
   const which =
@@ -38,12 +38,12 @@ const noSuchField = (object: CrmObject, attributes: readonly Attribute[], ref: s
 const startFill = async (
   ctx: PluginContext,
   {
-    attribute,
+    field,
     object,
     prompt,
     scope,
   }: {
-    attribute: Attribute;
+    field: Field;
     object: CrmObject;
     prompt: string;
     scope: FillScope;
@@ -54,15 +54,15 @@ const startFill = async (
   const job = await ctx.agent.startJob({
     kind: "fill",
     objectId: object.id,
-    task: fillTask({ attribute, object, prompt, scope }),
-    title: `Fill ${attribute.label}`,
+    task: fillTask({ field, object, prompt, scope }),
+    title: `Fill ${field.label}`,
     total: total.count,
   });
 
   return {
     job,
     kind: "job",
-    message: `Filling ${attribute.label} for ${countLabel(total)} ${(total.count === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}.`,
+    message: `Filling ${field.label} for ${countLabel(total)} ${(total.count === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}.`,
   } satisfies ActionOutcome;
 };
 
@@ -71,13 +71,13 @@ export default definePluginServer(manifest, {
     "fill-column": {
       description:
         "Fills this field for each record with AI: the empty ones (or all), from a prompt (or the one saved on the field), citing the sources behind each value. It runs as a job.",
-      execute: async ({ ctx, input, target: { attribute, object } }) => {
-        const prompt = promptFor(attribute, input.prompt);
+      execute: async ({ ctx, input, target: { field, object } }) => {
+        const prompt = promptFor(field, input.prompt);
 
         const page = await ctx.records.list({
           filter: input.onlyEmpty
             ? {
-                conditions: [{ attributeId: attribute.id, operator: "isEmpty", value: "" }],
+                conditions: [{ field: field.id, operator: "isEmpty", value: "" }],
                 join: "and",
               }
             : undefined,
@@ -97,13 +97,13 @@ export default definePluginServer(manifest, {
           return {
             kind: "result",
             message: input.onlyEmpty
-              ? `Every one of the ${object.labelPlural.toLowerCase()} has ${attribute.label} already.`
+              ? `Every one of the ${object.labelPlural.toLowerCase()} has ${field.label} already.`
               : `There are no ${object.labelPlural.toLowerCase()} to fill.`,
           };
         }
 
         return startFill(ctx, {
-          attribute,
+          field,
           object,
           prompt,
           scope: { kind: input.onlyEmpty ? "empty" : "all", total },
@@ -112,29 +112,27 @@ export default definePluginServer(manifest, {
       icon: "sparkles",
       input: fillColumnInput,
       requires: ["update"],
-      target: "attribute",
+      target: "field",
       title: "Fill with AI",
     },
     "fill-records": {
       description:
         "Fills one field of the selected records with AI, from a prompt (or the one saved on the field), citing the sources behind each value. It runs as a job.",
-      execute: ({ ctx, input, target: { attributes, object, recordIds } }) => {
-        const attribute = findRef(attributes, input.attribute);
+      execute: ({ ctx, input, target: { fields, object, recordIds } }) => {
+        const field = findRef(fields, input.field);
 
-        if (!attribute) {
-          throw new ActionRefusalError(noSuchField(object, attributes, input.attribute));
+        if (!field) {
+          throw new ActionRefusalError(noSuchField(object, fields, input.field));
         }
 
-        if (!attribute.writable.update) {
-          throw new ActionRefusalError(
-            `${attribute.label} can't be changed, so it can't be filled.`,
-          );
+        if (!field.writable.update) {
+          throw new ActionRefusalError(`${field.label} can't be changed, so it can't be filled.`);
         }
 
         return startFill(ctx, {
-          attribute,
+          field,
           object,
-          prompt: promptFor(attribute, input.prompt),
+          prompt: promptFor(field, input.prompt),
           scope: { kind: "records", recordIds },
         });
       },

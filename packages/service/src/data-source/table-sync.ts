@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-import type { AttributeType } from "@repo/contract/field/field-schema";
+import type { FieldType } from "@repo/contract/field/field-schema";
 import { newOptionColor } from "@repo/contract/field/field-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
 import type { DataSourceSync } from "@repo/contract/data-source/data-source-schema";
@@ -8,19 +8,19 @@ import { isKeyColumn } from "@repo/contract/object/object-schema";
 import { humanize, singularNoun } from "@repo/contract/text";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, dataSources, objects, views } from "@repo/db/drizzle-schema";
+import { fields as fieldTable, dataSources, objects, views } from "@repo/db/drizzle-schema";
 import type { DbTransaction } from "@repo/db/drizzle-client";
 
 import { scheduleBackground } from "../background";
-import { attributeTypeOf } from "../postgres/type-map";
+import { fieldTypeOf } from "../postgres/type-map";
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../postgres/source";
-import type { AttributeRow } from "../field/field-dto";
+import type { FieldRow } from "../field/field-dto";
 import type { DataSourceRow } from "./data-source-dto";
 import type { ObjectRow } from "../object/object-dto";
 import { conflict, isUniqueViolation, notFound } from "../errors";
-import { loadAttributeRowsByObject, sameColumns } from "../object/metadata";
+import { loadFieldRowsByObject, sameColumns } from "../object/metadata";
 import {
-  insertAttributeRows,
+  insertFieldRows,
   insertObjectRow,
   nextPositionOf,
   objectNamesOf,
@@ -45,7 +45,7 @@ const LABEL_COLUMNS = [
 ];
 
 interface ImportColumn extends IntrospectedColumnDetail {
-  plainType: AttributeType;
+  plainType: FieldType;
 }
 
 interface ImportTable extends Omit<IntrospectedTableDetail, "columns"> {
@@ -65,17 +65,14 @@ const tableSnapshot = async (source: DataSourceRow) => {
       ...table,
       columns: table.columns.map((column) => ({
         ...column,
-        plainType:
-          column.attributeType === "record_reference"
-            ? attributeTypeOf(column)
-            : column.attributeType,
+        plainType: column.fieldType === "record_reference" ? fieldTypeOf(column) : column.fieldType,
       })),
     })),
     truncated,
   };
 };
 
-const configOf = (column: ImportColumn, type: AttributeType) => {
+const configOf = (column: ImportColumn, type: FieldType) => {
   if ((type === "select" || type === "multi_select") && column.enumValues) {
     return {
       options: column.enumValues.map((value, index) => ({
@@ -93,14 +90,14 @@ const configOf = (column: ImportColumn, type: AttributeType) => {
   return {};
 };
 
-type FieldType = Pick<AttributeRow, "config" | "type">;
+type FieldTyping = Pick<FieldRow, "config" | "type">;
 
 type ObjectsByTable = ReadonlyMap<string, ObjectRow>;
 
 const referenceOf = (column: ImportColumn, byTable: ObjectsByTable) => {
   const { references } = column;
 
-  if (column.attributeType !== "record_reference" || references === null) {
+  if (column.fieldType !== "record_reference" || references === null) {
     return null;
   }
 
@@ -119,7 +116,7 @@ const referenceOf = (column: ImportColumn, byTable: ObjectsByTable) => {
       },
     },
     type: "record_reference",
-  } satisfies FieldType | null;
+  } satisfies FieldTyping | null;
 };
 
 const labelColumnOf = (object: ObjectRow, columns: readonly ImportColumn[]) => {
@@ -139,7 +136,7 @@ const labelColumnOf = (object: ObjectRow, columns: readonly ImportColumn[]) => {
   );
 };
 
-const insertColumnAttributes = (
+const insertColumnFields = (
   tx: DbTransaction,
   object: ObjectRow,
   columns: readonly ImportColumn[],
@@ -147,7 +144,7 @@ const insertColumnAttributes = (
   startPosition: number,
   byTable: ObjectsByTable,
 ) =>
-  insertAttributeRows(
+  insertFieldRows(
     tx,
     columns.map((column, index) => {
       const slug = uniqueSlug(toSlug(column.name, "field"), taken.slugs);
@@ -155,7 +152,7 @@ const insertColumnAttributes = (
       const { name: label } = freeName(humanize(column.name), taken.labels, [column.name]);
 
       return {
-        columnName: column.name,
+        sourceColumn: column.name,
         description: column.comment,
         hasDefault: column.hasDefault,
         isArray: column.isArray,
@@ -242,7 +239,7 @@ const insertTableFields = async (
     ? [labelColumn, ...table.columns.filter((column) => column !== labelColumn)]
     : table.columns;
 
-  const attributes = await insertColumnAttributes(
+  const fields = await insertColumnFields(
     tx,
     object,
     columns,
@@ -251,10 +248,10 @@ const insertTableFields = async (
     byTable,
   );
 
-  const label = attributes.find((row) => row.columnName === labelColumn?.name);
+  const label = fields.find((row) => row.sourceColumn === labelColumn?.name);
 
   if (label) {
-    await tx.update(objects).set({ labelAttributeId: label.id }).where(eq(objects.id, object.id));
+    await tx.update(objects).set({ labelFieldId: label.id }).where(eq(objects.id, object.id));
   }
 
   await tx.insert(views).values({
@@ -296,7 +293,7 @@ const inNamingTransaction = async <T>(
   }
 };
 
-const syncedConfig = (row: AttributeRow, column: ImportColumn, type: AttributeType) => {
+const syncedConfig = (row: FieldRow, column: ImportColumn, type: FieldType) => {
   const fresh = configOf(column, type);
 
   if (fresh.options) {
@@ -319,7 +316,7 @@ const syncedConfig = (row: AttributeRow, column: ImportColumn, type: AttributeTy
   return fresh;
 };
 
-const ownTypeChangeOf = (row: AttributeRow, column: ImportColumn) => {
+const ownTypeChangeOf = (row: FieldRow, column: ImportColumn) => {
   const plain = column.plainType;
 
   if (row.sourceType !== column.sourceType || row.isArray !== column.isArray) {
@@ -337,7 +334,7 @@ const ownTypeChangeOf = (row: AttributeRow, column: ImportColumn) => {
   return plain === row.type ? null : { config: syncedConfig(row, column, plain), type: plain };
 };
 
-const derivedTypeOf = (row: AttributeRow, column: ImportColumn, byTable: ObjectsByTable) => {
+const derivedTypeOf = (row: FieldRow, column: ImportColumn, byTable: ObjectsByTable) => {
   const change = ownTypeChangeOf(row, column);
   const type = change?.type ?? row.type;
 
@@ -356,7 +353,7 @@ const derivedTypeOf = (row: AttributeRow, column: ImportColumn, byTable: Objects
     : change;
 };
 
-const typeChangeOf = (row: AttributeRow, column: ImportColumn, byTable: ObjectsByTable) => {
+const typeChangeOf = (row: FieldRow, column: ImportColumn, byTable: ObjectsByTable) => {
   const change = derivedTypeOf(row, column, byTable);
 
   return change && row.config.ai
@@ -364,7 +361,7 @@ const typeChangeOf = (row: AttributeRow, column: ImportColumn, byTable: ObjectsB
     : change;
 };
 
-const matchesColumn = (row: AttributeRow, column: ImportColumn) =>
+const matchesColumn = (row: FieldRow, column: ImportColumn) =>
   !row.missing &&
   row.hasDefault === column.hasDefault &&
   row.isArray === column.isArray &&
@@ -399,20 +396,20 @@ const syncObjectRow = async (
 const syncFields = async (
   tx: DbTransaction,
   object: ObjectRow,
-  attributes: readonly AttributeRow[],
+  fields: readonly FieldRow[],
   table: ImportTable | undefined,
   byTable: ObjectsByTable,
 ) => {
   const columns = new Map((table?.columns ?? []).map((column) => [column.name, column]));
   let missing = 0;
 
-  for (const row of attributes) {
-    const column = columns.get(row.columnName);
+  for (const row of fields) {
+    const column = columns.get(row.sourceColumn);
 
     if (!column) {
       if (!row.missing) {
         missing += 1;
-        await tx.update(attribute).set({ missing: true }).where(eq(attribute.id, row.id));
+        await tx.update(fieldTable).set({ missing: true }).where(eq(fieldTable.id, row.id));
       }
 
       continue;
@@ -426,7 +423,7 @@ const syncFields = async (
 
     if (retyped || !matchesColumn(row, column)) {
       await tx
-        .update(attribute)
+        .update(fieldTable)
         .set({
           ...change,
           hasDefault: column.hasDefault,
@@ -436,7 +433,7 @@ const syncFields = async (
           readOnly: !column.isUpdatable,
           sourceType: column.sourceType,
         })
-        .where(eq(attribute.id, row.id));
+        .where(eq(fieldTable.id, row.id));
     }
   }
 
@@ -444,17 +441,17 @@ const syncFields = async (
     return { added: 0, missing };
   }
 
-  const known = new Set(attributes.map((row) => row.columnName));
+  const known = new Set(fields.map((row) => row.sourceColumn));
   const added = table.columns.filter((column) => !known.has(column.name));
-  await insertColumnAttributes(
+  await insertColumnFields(
     tx,
     object,
     added,
     {
-      labels: new Set(attributes.map((row) => row.labelKey)),
-      slugs: new Set(attributes.map((row) => row.slug)),
+      labels: new Set(fields.map((row) => row.labelKey)),
+      slugs: new Set(fields.map((row) => row.slug)),
     },
-    nextPositionOf(attributes),
+    nextPositionOf(fields),
     byTable,
   );
 
@@ -504,7 +501,7 @@ const syncDataSource = async (
       }
     }
 
-    const attributesByObject = await loadAttributeRowsByObject(
+    const fieldsByObject = await loadFieldRowsByObject(
       tx,
       source.workspaceId,
       existing.map((object) => object.id),
@@ -517,7 +514,7 @@ const syncDataSource = async (
       const result = await syncFields(
         tx,
         object,
-        attributesByObject.get(object.id) ?? [],
+        fieldsByObject.get(object.id) ?? [],
         tables.get(objectTableKey(object)),
         byTable,
       );

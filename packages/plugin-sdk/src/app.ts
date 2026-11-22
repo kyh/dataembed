@@ -10,7 +10,7 @@ import type { ContractClient, ContractPath } from "@repo/contract";
 import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import type { AgentCall } from "@repo/contract/agent-catalog";
 import { approvalRefInput, approveInput } from "@repo/contract/approval/approval-schema";
-import type { Attribute } from "@repo/contract/field/field-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -148,7 +148,7 @@ export const PageContextValue: Context<PageContext> = createContext<PageContext>
 export const usePageContext = () => use(PageContextValue);
 
 export interface FieldValueProps {
-  attribute: Attribute;
+  field: Field;
   /** One line, clamped (cards, related rows). */
   compact?: boolean;
   context: FieldValueContext;
@@ -241,11 +241,7 @@ export interface PluginHost {
   applyAgentCalls: (calls: readonly AgentCall[]) => Promise<void>;
   components: HostComponents;
   fields: {
-    format: (
-      attribute: Attribute,
-      value: JsonValue | undefined,
-      options?: { viewer?: boolean },
-    ) => string;
+    format: (field: Field, value: JsonValue | undefined, options?: { viewer?: boolean }) => string;
     /** A field type's label, icon and line behaviour; null for a type this build lacks. */
     type: (type: string) => { icon: IconName; label: string; multiline: boolean } | null;
   };

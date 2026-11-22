@@ -186,7 +186,7 @@ describe("approvalGroups", () => {
   test("nested values keep their shape", () => {
     assert.deepEqual(
       rowsOf({
-        config: { filter: { join: "and" }, sorts: [{ attribute: "stage", direction: "asc" }] },
+        config: { filter: { join: "and" }, sorts: [{ field: "stage", direction: "asc" }] },
         scopes: ["read", "write"],
       }),
       [
@@ -210,7 +210,7 @@ describe("approvalGroups", () => {
                   items: [
                     {
                       fields: [
-                        { key: "attribute", label: "Attribute", value: shownAs("stage") },
+                        { key: "field", label: "Field", value: shownAs("stage") },
                         { key: "direction", label: "Direction", value: shownAs("asc") },
                       ],
                       kind: "fields",
@@ -355,7 +355,7 @@ describe("approvalGroups", () => {
       {
         config: { options: [{ color_name: "red" }] },
       },
-      "attributes_update",
+      "fields_update",
     );
 
     assert.deepEqual(shownFields(config?.value), [
@@ -374,7 +374,7 @@ describe("approvalGroups", () => {
     ]);
   });
 
-  test("a null clears a field or an attribute; in a value it is stored as a null", () => {
+  test("a null clears a field or a field; in a value it is stored as a null", () => {
     assert.deepEqual(rowsOf({ description: null }, "views_update"), [
       { key: "description", label: "Description", value: shownNone("(clear)") },
     ]);

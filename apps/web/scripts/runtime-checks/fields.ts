@@ -86,16 +86,16 @@ export const fieldEditor: Check = {
     await gone(sheet);
     await shown(toast(page, "Revenue saved").getByRole("button", { exact: true, name: "Undo" }));
 
-    const { attributes } = await api(run.owner).objects.get({
+    const { fields } = await api(run.owner).objects.get({
       object: "companies",
       workspace: slug,
     });
 
     const idOf = (label: string) => {
-      const attribute = attributes.find((candidate) => candidate.label === label);
-      assert.ok(attribute, `${label} exists`);
+      const field = fields.find((candidate) => candidate.label === label);
+      assert.ok(field, `${label} exists`);
 
-      return attribute.id;
+      return field.id;
     };
 
     await page.setViewportSize(EVERY_COLUMN);
@@ -200,8 +200,8 @@ const fieldWorkspace = async (run: Run, name: string) => {
   const addField = async (table: string, definition: string) => {
     await sample(`ALTER TABLE ${table} ADD COLUMN ${definition}`);
     const [column = ""] = definition.split(" ");
-    const { attributes } = await client.objects.get({ object: table, workspace: slug });
-    const field = attributes.find((attribute) => attribute.slug === column);
+    const { fields } = await client.objects.get({ object: table, workspace: slug });
+    const field = fields.find((candidate) => candidate.slug === column);
     assert.ok(field, `${table}.${column} is a field`);
 
     return field.id;
@@ -245,14 +245,14 @@ export const partTypedDate: Check = {
       workspace: slug,
     });
 
-    const stored = async (attribute: string) => {
+    const stored = async (field: string) => {
       const { record } = await client.records.get({
         object: "companies",
         recordId,
         workspace: slug,
       });
 
-      return record.values[attribute] ?? null;
+      return record.values[field] ?? null;
     };
 
     const { page } = await open(run, person, `/${slug}/objects/companies/${recordId}`);
@@ -343,8 +343,8 @@ export const multiSelectWithRemovedOption: Check = {
     );
 
     const tags = await addField("companies", "tags text[]");
-    await client.attributes.update({
-      attribute: tags,
+    await client.fields.update({
+      field: tags,
       config: { options: ["a", "b"].map(option) },
       object: "companies",
       workspace: slug,
@@ -408,13 +408,13 @@ export const relatedInViewersZone: Check = {
     const { addField, client, person, rowsIn, slug } = await fieldWorkspace(run, "Related zone");
     const people = await client.objects.get({ object: "people", workspace: slug });
     const metOn = await addField("people", "met_on timestamptz");
-    const company = people.attributes.find((attribute) => attribute.slug === "company");
+    const company = people.fields.find((field) => field.slug === "company");
     assert.ok(company, "people link to companies");
 
-    for (const attribute of people.attributes) {
-      if (["email", "job_title", "linkedin", "phone", "title"].includes(attribute.slug)) {
-        await client.attributes.update({
-          attribute: attribute.id,
+    for (const field of people.fields) {
+      if (["email", "job_title", "linkedin", "phone", "title"].includes(field.slug)) {
+        await client.fields.update({
+          field: field.id,
           hidden: true,
           object: people.object.id,
           workspace: slug,
@@ -452,8 +452,8 @@ const SAFE_16_DIGITS = 1_234_567_890_123_456;
 const LONG_DOUBLE = 123_456_789.1234567;
 const GRID_WRITE = "/api/orpc/records/update";
 
-const gridCell = (page: Page, recordId: string, attribute: string) =>
-  page.locator(`[role="gridcell"][data-row-id="${recordId}"][data-column-id="${attribute}"]`);
+const gridCell = (page: Page, recordId: string, field: string) =>
+  page.locator(`[role="gridcell"][data-row-id="${recordId}"][data-column-id="${field}"]`);
 
 const gridWrites = (page: Page) => {
   const writes: string[] = [];
@@ -512,13 +512,13 @@ export const connectedNumbers: Check = {
       workspace: slug,
     });
     const object = "measures";
-    const { attributes } = await client.objects.get({ object, workspace: slug });
+    const { fields } = await client.objects.get({ object, workspace: slug });
 
     const column = (name: string) => {
-      const attribute = attributes.find(({ slug: field }) => field === name);
-      assert.ok(attribute, `${name} is a field`);
+      const field = fields.find((candidate) => candidate.slug === name);
+      assert.ok(field, `${name} is a field`);
 
-      return attribute.id;
+      return field.id;
     };
 
     const [count, ratio, amount] = [column("count"), column("ratio"), column("amount")];
@@ -527,8 +527,8 @@ export const connectedNumbers: Check = {
     const { context, page } = await open(run, person, `/${slug}/objects/${object}`, EVERY_COLUMN);
     await context.grantPermissions(CLIPBOARD);
 
-    const shows = (recordId: string, attribute: string, text: string) =>
-      shown(gridCell(page, recordId, attribute).getByText(text, { exact: true }));
+    const shows = (recordId: string, field: string, text: string) =>
+      shown(gridCell(page, recordId, field).getByText(text, { exact: true }));
 
     await shows(long, count, "1,234,567,890,123,456");
     await shows(tiny, count, "9,007,199,254,740,993");
@@ -556,8 +556,8 @@ export const exactNumbers: Check = {
     const founded = await addField("companies", "founded date");
     await sample("ALTER TABLE companies ALTER COLUMN annual_revenue TYPE numeric");
 
-    const { attribute: worthField } = await client.attributes.update({
-      attribute: "annual_revenue",
+    const { field: worthField } = await client.fields.update({
+      field: "annual_revenue",
       label: "Worth",
       object: "companies",
       workspace: slug,
@@ -586,19 +586,19 @@ export const exactNumbers: Check = {
       workspace: slug,
     });
 
-    const stored = async (attribute: string) => {
+    const stored = async (field: string) => {
       const { record } = await client.records.get({
         object: "companies",
         recordId,
         workspace: slug,
       });
 
-      return record.values[attribute] ?? null;
+      return record.values[field] ?? null;
     };
 
     const { context, page } = await open(run, person, `/${slug}/objects/companies`, EVERY_COLUMN);
     await context.grantPermissions(CLIPBOARD);
-    const cellOf = (attribute: string) => gridCell(page, recordId, attribute);
+    const cellOf = (field: string) => gridCell(page, recordId, field);
     await shown(cellOf(shares).getByText("9,007,199,254,740,993", { exact: true }));
     await shown(cellOf(rate).getByText("-0.1234567890123456789", { exact: true }));
     await shown(cellOf(worth).getByText("$9,007,199,254,740,993.129", { exact: true }));
@@ -607,10 +607,10 @@ export const exactNumbers: Check = {
 
     const writes = gridWrites(page);
 
-    const closeUnchanged = async (attribute: string, digits: string) => {
-      await cellOf(attribute).click();
+    const closeUnchanged = async (field: string, digits: string) => {
+      await cellOf(field).click();
       await page.keyboard.press("Enter");
-      const editor = cellOf(attribute).getByRole("textbox");
+      const editor = cellOf(field).getByRole("textbox");
       assert.equal(await editor.inputValue(), digits, "the editor opens on the digits");
       await page.keyboard.press("Enter");
       await gone(editor);

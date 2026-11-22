@@ -30,8 +30,8 @@ import { toFieldErrors } from "@repo/ui/lib/field-errors";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useFieldContext } from "@repo/ui/lib/form-context";
 
-import { eligibleAttributes } from "@repo/contract/field/field-ref";
-import type { Attribute } from "@repo/contract/field/field-schema";
+import { eligibleFields } from "@repo/contract/field/field-ref";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import { changedEntries } from "@repo/contract/layer/layers";
 
@@ -44,18 +44,18 @@ import {
   zodOfJsonSchema,
 } from "./json-schema";
 
-interface AttributeControlProps {
-  attributes: readonly Attribute[];
+interface FieldControlProps {
+  fields: readonly Field[];
   disabled: boolean;
-  item: Extract<SchemaFormItem, { kind: "attribute" }>;
+  item: Extract<SchemaFormItem, { kind: "field" }>;
 }
 
-const AttributeChecklistControl = ({ attributes, disabled, item }: AttributeControlProps) => {
+const FieldChecklistControl = ({ fields, disabled, item }: FieldControlProps) => {
   const id = useId();
   const bound = useFieldContext<string[]>();
   const chosen = bound.state.value;
   const invalid = showsError(bound.state.meta);
-  const eligible = eligibleAttributes(item.types, attributes);
+  const eligible = eligibleFields(item.types, fields);
 
   return (
     <FieldSet data-invalid={invalid}>
@@ -64,23 +64,23 @@ const AttributeChecklistControl = ({ attributes, disabled, item }: AttributeCont
         <p className="text-sm text-muted-foreground">No fields to choose from.</p>
       ) : (
         <div className="flex flex-col gap-2">
-          {eligible.map((attribute) => (
-            <FormField key={attribute.id} orientation="horizontal">
+          {eligible.map((field) => (
+            <FormField key={field.id} orientation="horizontal">
               <Checkbox
-                id={`${id}-${attribute.id}`}
-                checked={chosen.includes(attribute.id)}
+                id={`${id}-${field.id}`}
+                checked={chosen.includes(field.id)}
                 disabled={disabled}
                 onCheckedChange={(checked) => {
                   bound.handleChange(
                     checked
-                      ? [...chosen, attribute.id]
-                      : chosen.filter((chosenId) => chosenId !== attribute.id),
+                      ? [...chosen, field.id]
+                      : chosen.filter((chosenId) => chosenId !== field.id),
                   );
                   bound.handleBlur();
                 }}
               />
-              <FieldLabel htmlFor={`${id}-${attribute.id}`} className="font-normal">
-                {attribute.label}
+              <FieldLabel htmlFor={`${id}-${field.id}`} className="font-normal">
+                {field.label}
               </FieldLabel>
             </FormField>
           ))}
@@ -92,10 +92,10 @@ const AttributeChecklistControl = ({ attributes, disabled, item }: AttributeCont
   );
 };
 
-const AttributeSelectControl = ({ attributes, disabled, item }: AttributeControlProps) => {
+const FieldSelectControl = ({ fields, disabled, item }: FieldControlProps) => {
   const bound = useFieldContext<string | null>();
-  const eligible = eligibleAttributes(item.types, attributes);
-  const selected = eligible.find((attribute) => attribute.id === bound.state.value) ?? null;
+  const eligible = eligibleFields(item.types, fields);
+  const selected = eligible.find((field) => field.id === bound.state.value) ?? null;
 
   return (
     <BoundField
@@ -115,9 +115,9 @@ const AttributeSelectControl = ({ attributes, disabled, item }: AttributeControl
           </SelectTrigger>
           <SelectContent>
             {item.required ? null : <SelectItem value={null}>None</SelectItem>}
-            {eligible.map((attribute) => (
-              <SelectItem key={attribute.id} value={attribute.id}>
-                {attribute.label}
+            {eligible.map((field) => (
+              <SelectItem key={field.id} value={field.id}>
+                {field.label}
               </SelectItem>
             ))}
           </SelectContent>
@@ -128,26 +128,22 @@ const AttributeSelectControl = ({ attributes, disabled, item }: AttributeControl
 };
 
 interface SchemaFormItemControlProps {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   disabled: boolean;
   item: SchemaFormItem;
 }
 
 /** A schema form item's control, inside the `form.AppField` that holds its value. */
-export const SchemaFormItemControl = ({
-  attributes,
-  disabled,
-  item,
-}: SchemaFormItemControlProps) => {
+export const SchemaFormItemControl = ({ fields, disabled, item }: SchemaFormItemControlProps) => {
   const description = item.description ?? undefined;
   const placeholder = item.placeholder ?? undefined;
 
   switch (item.kind) {
-    case "attribute": {
+    case "field": {
       return item.many ? (
-        <AttributeChecklistControl attributes={attributes} disabled={disabled} item={item} />
+        <FieldChecklistControl fields={fields} disabled={disabled} item={item} />
       ) : (
-        <AttributeSelectControl attributes={attributes} disabled={disabled} item={item} />
+        <FieldSelectControl fields={fields} disabled={disabled} item={item} />
       );
     }
 
@@ -209,7 +205,7 @@ export const SchemaFormItemControl = ({
 };
 
 interface JsonSchemaFormProps {
-  attributes?: readonly Attribute[];
+  fields?: readonly Field[];
   /** Shown beside the button, for a caller that turned its toast off. */
   error?: string | null;
   onCancel?: () => void;
@@ -225,10 +221,10 @@ interface JsonSchemaFormProps {
   values?: JsonObject;
 }
 
-const NO_ATTRIBUTES: readonly Attribute[] = [];
+const NO_FIELDS: readonly Field[] = [];
 
 export const JsonSchemaForm = ({
-  attributes = NO_ATTRIBUTES,
+  fields = NO_FIELDS,
   error,
   onCancel,
   onSubmit,
@@ -292,7 +288,7 @@ export const JsonSchemaForm = ({
             <form.AppField key={item.key} name={item.key}>
               {() => (
                 <SchemaFormItemControl
-                  attributes={attributes}
+                  fields={fields}
                   disabled={submitting || readOnly}
                   item={item}
                 />

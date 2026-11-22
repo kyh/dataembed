@@ -1,7 +1,4 @@
-import {
-  attributeRefOptionsOfJsonSchema,
-  presentAttributeRefs,
-} from "@repo/contract/field/field-ref";
+import { fieldRefOptionsOfJsonSchema, presentFieldRefs } from "@repo/contract/field/field-ref";
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { Layout, ResolvedSection } from "@repo/contract/layout/layout-schema";
 import {
@@ -25,11 +22,11 @@ export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>
 
   const presentSection = (section: ResolvedSection) => {
     const schema = contributions.get(section.id)?.optionsSchema ?? null;
-    const refs = schema === null ? new Map() : attributeRefOptionsOfJsonSchema(schema);
+    const refs = schema === null ? new Map() : fieldRefOptionsOfJsonSchema(schema);
 
     const presented: JsonObject = {
       id: section.id,
-      options: presentAttributeRefs(section.options, refs, slugOf),
+      options: presentFieldRefs(section.options, refs, slugOf),
       optionsFrom: section.optionsFrom,
       title: section.title,
     };

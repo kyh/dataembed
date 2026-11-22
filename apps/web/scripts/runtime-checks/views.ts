@@ -109,7 +109,7 @@ export const board: Check = {
     await api(run.owner).views.update({
       config: {
         filter: {
-          conditions: FIRST_DEALS.map((value) => ({ attributeId: "id", operator: "eq", value })),
+          conditions: FIRST_DEALS.map((value) => ({ field: "id", operator: "eq", value })),
           join: "or",
         },
       },

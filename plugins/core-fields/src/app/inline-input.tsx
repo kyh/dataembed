@@ -73,21 +73,21 @@ const EditNotice = ({
 };
 
 const InlineInput = ({
-  attribute,
+  field,
   input,
   kind,
   onCommit,
   value,
 }: FieldEditorProps & { input: InputElement; kind: InputKind }) => {
-  const field = { attribute, kind, value, viewer: useIsHydrated() };
+  const edit = { field, kind, value, viewer: useIsHydrated() };
   const [session, setSession] = useState<EditSession>(VIEWING);
   const inputRef = useRef<HTMLInputElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const noticeId = useId();
-  const { notice, text } = viewOf(session, field);
+  const { notice, text } = viewOf(session, edit);
 
   const element = () => inputRef.current ?? areaRef.current;
-  const dispatch = (action: EditAction) => setSession((current) => step(current, action, field));
+  const dispatch = (action: EditAction) => setSession((current) => step(current, action, edit));
 
   const clearPartTyped = () => {
     const node = element();
@@ -105,7 +105,7 @@ const InlineInput = ({
   const running = session.kind === "focused" ? session.awaiting : session;
 
   const leave = (badInput: boolean) => {
-    const next = step(session, { badInput, kind: "leave" }, field);
+    const next = step(session, { badInput, kind: "leave" }, edit);
     setSession(next);
 
     if (next.kind === "saving" && next !== running) {
@@ -123,7 +123,7 @@ const InlineInput = ({
     const { badInput } = event.currentTarget.validity;
 
     if (event.key === "Escape") {
-      const next = step(session, { badInput, kind: "discard" }, field);
+      const next = step(session, { badInput, kind: "discard" }, edit);
 
       if (next.kind === "focused") {
         event.stopPropagation();
@@ -138,7 +138,7 @@ const InlineInput = ({
     ) {
       event.preventDefault();
 
-      if (step(session, { badInput, kind: "leave" }, field).kind === "invalid") {
+      if (step(session, { badInput, kind: "leave" }, edit).kind === "invalid") {
         leave(badInput);
       } else {
         event.currentTarget.blur();
@@ -150,7 +150,7 @@ const InlineInput = ({
     "aria-busy": running?.kind === "saving" || undefined,
     "aria-describedby": notice.kind === "none" ? undefined : noticeId,
     "aria-invalid": notice.kind === "invalid" || undefined,
-    "aria-label": attribute.label,
+    "aria-label": field.label,
     onChange: (event: ChangeEvent<TextElement>) =>
       dispatch({
         badInput: event.currentTarget.validity.badInput,

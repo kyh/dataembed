@@ -55,7 +55,7 @@ tables have the same ids (`generateId: "uuid"`), and it sends none, so each need
 default. Ours, but `waitlist`, are keyed
 by `workspace_id`, and reference each other by composite `(workspace_id, id)` keys, so a
 row never points into another workspace. The `on delete set null` links between workspace
-tables are single-column (`objects.label_attribute_id`, `agent_sessions.object_id`,
+tables are single-column (`objects.label_field_id`, `agent_sessions.object_id`,
 `api_key_issuances.issued_by_connected_app_id`, `agent_session_id` on `approvals` and
 `activity`, and `approvals`' `api_key_id` and `connected_app_id`): their ids come from rows
 already resolved in the workspace, never from input. A column naming a row by its role says the
@@ -67,7 +67,7 @@ fails when a second push would change anything.
   `access_mode` (`read_only`, `read_write`, `schema_write`), `schemas[]`, health evidence (the
   last check, sync, claim and failure, written only by `data-source/source-health.ts`), and
   `sample_built_at`, set only on the workspace's sample.
-- `objects`, `attribute`: a table and its columns, with the key (`key_columns`), the writes the
+- `objects`, `fields`: a table and its columns, with the key (`key_columns`), the writes the
   database grants (`insert_granted`…), `missing`, `hidden`, a field `type` and `config`.
 - `views` (a name and a place) and `layers` (everything layered).
 - `activity`; `agent_sessions`, `thread_events` (a thread's history), `approvals` and
@@ -207,7 +207,7 @@ starts).
 
 An entry is a kind and its payload (`@repo/contract/activity/activity-schema.ts`): record
 created, updated, deleted, comment; `layer_updated`; view created, updated, deleted;
-`schema_changed`; `records_imported`; `plugin_deleted`; `attribute_updated`, `object_updated`
+`schema_changed`; `records_imported`; `plugin_deleted`; `field_updated`, `object_updated`
 (each setting that changed, before and after, `layer/config-changes.ts`). Config writes log in
 their own transaction, record writes after commit. A Just-me change is shown only to its person.
 Admin settings (a plugin's enablement and settings, a data source's name and schemas) and an
@@ -252,7 +252,7 @@ and each answers what it changed, for undo.
 core-views, core-record, core-home, core-nav, postgres-source, crm-starter, kanban, copilot,
 ai-enrich, web-search, copilot-instructions. core-views is only a manifest; its table and chart
 bind in `apps/web/src/plugins/core-views.tsx`. Field types aren't a plugin: a closed set keyed by
-`CORE_ATTRIBUTE_TYPES`, held in `plugins/core-fields` (a library under the plugin boundary, with
+`CORE_FIELD_TYPES`, held in `plugins/core-fields` (a library under the plugin boundary, with
 no manifest) and read by the host directly (`@repo/bundled-plugins/field-types`,
 `CORE_FIELD_BINDINGS`). Any other plugin
 (`plugins/<id>/src`) is a manifest and a server entry, an app entry or both, each added beside the

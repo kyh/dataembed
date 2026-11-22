@@ -3,26 +3,24 @@ import { describe, it } from "node:test";
 
 import { coerceFilterValue, getDefaultFilterCondition } from "./filter-utils";
 
-const ATTRIBUTE_ID = "6f1e9a52-3c1d-4f0e-9b8a-2d7c5e4f3a21";
+const FIELD_ID = "6f1e9a52-3c1d-4f0e-9b8a-2d7c5e4f3a21";
 
 describe("filter conditions", () => {
   it("starts a condition with the variant's default operator", () => {
+    assert.deepEqual(getDefaultFilterCondition({ id: FIELD_ID, label: "Name", variant: "text" }), {
+      field: FIELD_ID,
+      operator: "iLike",
+      value: "",
+    });
     assert.deepEqual(
-      getDefaultFilterCondition({ id: ATTRIBUTE_ID, label: "Name", variant: "text" }),
-      {
-        attributeId: ATTRIBUTE_ID,
-        operator: "iLike",
-        value: "",
-      },
+      getDefaultFilterCondition({ id: FIELD_ID, label: "Tags", variant: "multiSelect" }),
+      { field: FIELD_ID, operator: "inArray", value: [] },
     );
-    assert.deepEqual(
-      getDefaultFilterCondition({ id: ATTRIBUTE_ID, label: "Tags", variant: "multiSelect" }),
-      { attributeId: ATTRIBUTE_ID, operator: "inArray", value: [] },
-    );
-    assert.deepEqual(
-      getDefaultFilterCondition({ id: ATTRIBUTE_ID, label: "Notes", variant: "none" }),
-      { attributeId: ATTRIBUTE_ID, operator: "isEmpty", value: "" },
-    );
+    assert.deepEqual(getDefaultFilterCondition({ id: FIELD_ID, label: "Notes", variant: "none" }), {
+      field: FIELD_ID,
+      operator: "isEmpty",
+      value: "",
+    });
   });
 
   it("reshapes values when the operator changes", () => {

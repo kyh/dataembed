@@ -165,13 +165,13 @@ describe("resolveLayout: layers", () => {
   test("setBy, hiddenBy and optionsFrom name the layer each comes from", () => {
     const { slots } = layered(
       doc({
-        items: { [FIELDS]: { options: { attributes: ["a1"] } }, [RELATED]: { hidden: true } },
+        items: { [FIELDS]: { options: { fields: ["a1"] } }, [RELATED]: { hidden: true } },
       }),
-      doc({ items: { [FIELDS]: { options: { attributes: ["a2"] } } } }),
+      doc({ items: { [FIELDS]: { options: { fields: ["a2"] } } } }),
     );
 
     const fields = sectionIn(slots, FIELDS);
-    assert.deepEqual(fields.options, { attributes: ["a2"] });
+    assert.deepEqual(fields.options, { fields: ["a2"] });
     assert.equal(fields.optionsFrom, "me");
     assert.equal(fields.setBy, "me");
     assert.equal(fields.hiddenBy, null);
@@ -259,15 +259,15 @@ describe("resolveLayout: diagnostics", () => {
 
   test("options that fail their schema fall back to the layer below's", () => {
     const { diagnostics, slots } = layered(
-      doc({ items: { [FIELDS]: { options: { attributes: ["a1"] } } } }),
-      doc({ items: { [FIELDS]: { options: { attributes: "not a list" } } } }),
+      doc({ items: { [FIELDS]: { options: { fields: ["a1"] } } } }),
+      doc({ items: { [FIELDS]: { options: { fields: "not a list" } } } }),
     );
 
     assert.deepEqual(
       diagnostics.map(({ code, layer }) => [code, layer]),
       [["OPTIONS_INVALID", "me"]],
     );
-    assert.deepEqual(sectionIn(slots, FIELDS).options, { attributes: ["a1"] });
+    assert.deepEqual(sectionIn(slots, FIELDS).options, { fields: ["a1"] });
     assert.equal(sectionIn(slots, FIELDS).optionsFrom, "everyone");
   });
 

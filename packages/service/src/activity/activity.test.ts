@@ -31,7 +31,7 @@ import { sessionWorkspace } from "../workspace/workspace-context";
 import { clearOldActivityValues, commentOn, listActivity, undoActivity } from "./activity";
 import { createRecords, deleteRecords, getRecord, updateRecords } from "../record/records";
 import { createView, deleteView, saveViewForEveryone } from "../view/views";
-import { reorderAttributes, updateAttribute } from "../field/fields";
+import { reorderFields, updateField } from "../field/fields";
 import { getObject, listObjects, reorderObjects, updateObject } from "../object/objects";
 import { getWorkspaceSummary } from "../workspace/workspace";
 
@@ -489,7 +489,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     assert.ok((await clearOldActivityValues()) >= 1);
     const cleared = await entryOf(record.id, old);
     assert.ok(cleared.kind === "record_updated" && cleared.cleared === true);
-    assert.deepEqual(cleared.changes, [{ attributeId: nameId }]);
+    assert.deepEqual(cleared.changes, [{ fieldId: nameId }]);
     assert.ok(cleared.undo.state === "refused");
     assert.equal(cleared.undo.code, "cleared");
     const clearedCreate = await entryOf(record.id, created.id);
@@ -508,7 +508,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     });
 
     assert.deepEqual(kept.find((entry) => entry.id === recent)?.changes, [
-      { after: "Oldest", attributeId: nameId, before: "Older" },
+      { after: "Oldest", fieldId: nameId, before: "Older" },
     ]);
   });
 
@@ -521,7 +521,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
     const filtered = await saveViewForEveryone(fixture.workspace, {
       config: {
-        filter: { conditions: [{ attributeId: nameId, operator: "iLike", value: "Acme" }] },
+        filter: { conditions: [{ field: nameId, operator: "iLike", value: "Acme" }] },
       },
       object: "companies",
       view: view.id,
@@ -564,8 +564,8 @@ describe("activity", { skip: dbSuiteSkip }, () => {
   });
 
   const domainNow = async () => {
-    const { attributes } = await getObject(fixture.workspace, "companies");
-    const domain = attributes.find((row) => row.id === domainId);
+    const { fields } = await getObject(fixture.workspace, "companies");
+    const domain = fields.find((row) => row.id === domainId);
     assert.ok(domain);
 
     return domain;
@@ -575,16 +575,16 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     const original = await getObject(fixture.workspace, "companies");
     const { label } = await domainNow();
 
-    const renamed = await updateAttribute(fixture.workspace, {
-      attribute: domainId,
+    const renamed = await updateField(fixture.workspace, {
+      field: domainId,
       label: "Website",
       object: "companies",
     });
 
     assert.equal(renamed.activityIds.length, 1);
 
-    const unchanged = await updateAttribute(fixture.workspace, {
-      attribute: domainId,
+    const unchanged = await updateField(fixture.workspace, {
+      field: domainId,
       label: "Website",
       object: "companies",
     });
@@ -592,12 +592,12 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(unchanged.activityIds, [], "a write that changes nothing logs nothing");
 
     const { entries } = await listActivity(fixture.workspace, {
-      kinds: ["attribute_updated"],
+      kinds: ["field_updated"],
       limit: 5,
     });
 
     const [logged] = entries;
-    assert.ok(logged?.kind === "attribute_updated");
+    assert.ok(logged?.kind === "field_updated");
     assert.deepEqual(
       [logged.name, logged.before, logged.after, logged.undo.state],
       ["Website", { label }, { label: "Website" }, "undoable"],
@@ -607,8 +607,8 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     assert.equal(back.label, label);
     const redone = await undoActivity(fixture.workspace, { activityIds: undone.activityIds });
 
-    const twice = await updateAttribute(fixture.workspace, {
-      attribute: domainId,
+    const twice = await updateField(fixture.workspace, {
+      field: domainId,
       label: "Site",
       object: "companies",
     });
@@ -618,7 +618,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
       hasCode("CONFLICT", /changed again since/u),
     );
     await undoActivity(fixture.workspace, { activityIds: twice.activityIds });
-    await updateAttribute(fixture.workspace, { attribute: domainId, label, object: "companies" });
+    await updateField(fixture.workspace, { field: domainId, label, object: "companies" });
 
     const object = await updateObject(fixture.workspace, {
       icon: "landmark",
@@ -641,8 +641,8 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     const shown = await getObject(fixture.workspace, "companies");
     assert.equal(shown.object.hidden, false);
 
-    const members = await updateAttribute(member(), {
-      attribute: domainId,
+    const members = await updateField(member(), {
+      field: domainId,
       description: "Where they are online",
       object: "companies",
     });
@@ -654,15 +654,15 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
   test("a reorder logs each move, and its undo puts the old order back", async () => {
     const fieldOrder = async () => {
-      const { attributes } = await getObject(fixture.workspace, "companies");
+      const { fields } = await getObject(fixture.workspace, "companies");
 
-      return attributes.map((row) => row.id);
+      return fields.map((row) => row.id);
     };
 
     const was = await fieldOrder();
 
-    const moved = await reorderAttributes(fixture.workspace, {
-      attributes: was.toReversed(),
+    const moved = await reorderFields(fixture.workspace, {
+      fields: was.toReversed(),
       object: "companies",
     });
 

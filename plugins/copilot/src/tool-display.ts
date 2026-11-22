@@ -177,15 +177,15 @@ const fieldsOf = (input: JsonObject, freeForm: readonly string[]) => {
 };
 
 const recordFields = ({ recordId, values }: ProposedRecord) => {
-  const attributes = Object.entries(values);
+  const entries = Object.entries(values);
 
   const fields = labelled(
-    recordId === undefined ? attributes : [["recordId", recordId], ...attributes],
+    recordId === undefined ? entries : [["recordId", recordId], ...entries],
     (_key, value) => (value === null ? CLEAR : approvalValue(value, null)),
   );
 
   return (
-    attributes.length > 0 ? fields : [...fields, { key: "values", label: "Values", value: NONE }]
+    entries.length > 0 ? fields : [...fields, { key: "values", label: "Values", value: NONE }]
   ) satisfies readonly ApprovalField[];
 };
 

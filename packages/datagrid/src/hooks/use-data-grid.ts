@@ -121,7 +121,7 @@ const getViewColumnIds = <TData extends RowData>(
   const firstData = columns.findIndex(isData);
 
   return {
-    attributeIds: idsOf(columns.filter(isData)),
+    fieldIds: idsOf(columns.filter(isData)),
     leadingColumnIds: idsOf(firstData === -1 ? columns : columns.slice(0, firstData)),
   };
 };

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { attributeRefSchema } from "../field/field-ref";
+import { fieldRefSchema } from "../field/field-ref";
 import { objectRefSchema } from "../object/object-ref";
 import { recordIdSchema } from "../record/record-ref";
 import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema";
@@ -12,13 +12,13 @@ import { slotIdSchema } from "./slots";
 import { pluginIdSchema, pluginTierSchema, workspacePluginIdSchema } from "./type-id";
 import { workspacePluginDetailSchema, workspacePluginInfoSchema } from "./workspace-plugin-schema";
 
-export const actionTargetKindSchema = z.enum(["workspace", "object", "records", "attribute"]);
+export const actionTargetKindSchema = z.enum(["workspace", "object", "records", "field"]);
 
 export type ActionTargetKind = z.infer<typeof actionTargetKindSchema>;
 
 const actionTargetSchema = z
   .object({
-    attributeId: attributeRefSchema.optional(),
+    field: fieldRefSchema.optional(),
     object: objectRefSchema.optional(),
     recordIds: z.array(recordIdSchema).max(MAX_RECORDS_PER_WRITE).optional(),
   })
@@ -95,13 +95,13 @@ const contributionInfoBase = {
 const pluginContributionInfoSchema = z.discriminatedUnion("kind", [
   z.object({
     ...contributionInfoBase,
-    attributeTypes: z.array(z.string()),
+    fieldTypes: z.array(z.string()),
     kind: z.literal("viewTypes"),
     options: jsonObjectSchema,
   }),
   z.object({
     ...contributionInfoBase,
-    attributeTypes: z.array(z.string()),
+    fieldTypes: z.array(z.string()),
     default: z.object({ order: z.number() }).nullable(),
     kind: z.literal("panels"),
     options: jsonObjectSchema.nullable(),

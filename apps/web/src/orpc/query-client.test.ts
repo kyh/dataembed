@@ -156,10 +156,10 @@ describe("a mutation's invalidations", () => {
 
     const saved = run(
       queryClient,
-      orpc.attributes.reorder.mutationOptions({
+      orpc.fields.reorder.mutationOptions({
         mutationFn: () => Promise.resolve({ activityIds: [], ok: true }),
       }),
-      { attributes: ["a1"], object: "deals", workspace },
+      { fields: ["a1"], object: "deals", workspace },
     );
 
     await settle();
@@ -238,10 +238,10 @@ describe("a mutation's invalidations", () => {
     const refused = assert.rejects(
       run(
         queryClient,
-        orpc.attributes.reorder.mutationOptions({
+        orpc.fields.reorder.mutationOptions({
           mutationFn: () => Promise.reject(new ORPCError("FORBIDDEN")),
         }),
-        { attributes: ["a1"], object: "deals", workspace },
+        { fields: ["a1"], object: "deals", workspace },
       ),
     );
 

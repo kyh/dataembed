@@ -6,9 +6,9 @@ import type { FieldTypeDeclaration } from "@repo/bundled-plugins/field-types";
 import { FIELD_TYPES } from "@repo/bundled-plugins/field-types";
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import type { BundledId, InAppPluginId } from "@repo/bundled-plugins/manifests";
-import { attributeRefOptions } from "@repo/contract/field/field-ref";
-import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/field/field-schema";
-import type { AttributeType } from "@repo/contract/field/field-schema";
+import { fieldRefOptions } from "@repo/contract/field/field-ref";
+import { CORE_FIELD_TYPES } from "@repo/contract/field/field-schema";
+import type { FieldType } from "@repo/contract/field/field-schema";
 import type { ViewTypeSpec } from "@repo/contract/view/view-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import type { ActionFormProps, PluginAppDefinition } from "@repo/plugin-sdk/app";
@@ -42,7 +42,7 @@ export const PLUGIN_APPS = { ...BUNDLED_APPS, ...IN_APP_APPS } satisfies Record<
 export interface ClientFieldType {
   binding: FieldTypeAppBinding;
   declaration: FieldTypeDeclaration;
-  type: AttributeType;
+  type: FieldType;
 }
 
 export interface ClientViewType {
@@ -105,7 +105,7 @@ const viewTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf) =>
     Component: binding.Component,
     declaration,
     pluginId: manifest.id,
-    spec: { attributeRefs: attributeRefOptions(declaration.options) },
+    spec: { fieldRefs: fieldRefOptions(declaration.options) },
     type: contributionId(manifest, "viewTypes", declaration.id),
   }));
 
@@ -128,7 +128,7 @@ const connectionFormsOf = (manifest: PluginManifest, bindings: AppBindingsOf) =>
     }),
   );
 
-const fieldTypes = CORE_ATTRIBUTE_TYPES.map<ClientFieldType>((type) => ({
+const fieldTypes = CORE_FIELD_TYPES.map<ClientFieldType>((type) => ({
   binding: CORE_FIELD_BINDINGS[type],
   declaration: FIELD_TYPES[type],
   type,

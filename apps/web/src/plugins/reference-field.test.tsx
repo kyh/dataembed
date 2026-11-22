@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { ReadFallback } from "@/components/app/read-fallback";
 import { orpc } from "@/orpc/client";
 
@@ -23,7 +23,7 @@ const PEOPLE = makeObject({
   slug: "people",
 });
 
-const COMPANY = makeAttribute({
+const COMPANY = makeField({
   config: {
     reference: { columns: ["company_id"], targetColumns: ["id"], targetObjectId: COMPANIES.id },
   },
@@ -83,7 +83,7 @@ const openPicker = async (t: TestContext) => {
   const container = await mountField(
     t,
     <Editor
-      attribute={COMPANY}
+      field={COMPANY}
       context={{
         labelOf: () => "Acme",
         object: PEOPLE,
@@ -139,8 +139,8 @@ describe("a reference's settings", () => {
     const container = await mountField(
       t,
       <ConfigForm
-        attribute={null}
-        attributes={[]}
+        field={null}
+        fields={[]}
         disabled={false}
         object={PEOPLE}
         onChange={() => null}

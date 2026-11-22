@@ -90,14 +90,14 @@ describe("applyLayoutOps", () => {
 
   test("a reset empties the layer, or forgets one section; later ops apply on top", () => {
     const everyone = doc({
-      items: { [FIELDS]: { options: { attributes: ["a1"] } }, [RELATED]: { hidden: true } },
+      items: { [FIELDS]: { options: { fields: ["a1"] } }, [RELATED]: { hidden: true } },
       order: { "record.aside": [RELATED, FIELDS], "record.tabs": [RELATED] },
     });
 
     const layers = { everyone, me: doc() };
     assert.deepEqual(applied(apply([{ op: "reset" }], { layers })), EMPTY_LAYOUT_DOC);
     assert.deepEqual(applied(apply([{ id: RELATED, op: "reset" }], { layers })), {
-      items: { [FIELDS]: { options: { attributes: ["a1"] } } },
+      items: { [FIELDS]: { options: { fields: ["a1"] } } },
       order: { "record.aside": [FIELDS] },
     });
     assert.deepEqual(applied(apply([{ op: "reset" }, { id: ACTIVITY, op: "hide" }], { layers })), {
@@ -154,13 +154,13 @@ describe("applyLayoutOps", () => {
 
   test("configure validates the options and their size; they are stored as given", () => {
     assert.deepEqual(
-      applied(apply([{ id: FIELDS, op: "configure", options: { attributes: ["a2"] } }])).items,
-      { [FIELDS]: { options: { attributes: ["a2"] } } },
+      applied(apply([{ id: FIELDS, op: "configure", options: { fields: ["a2"] } }])).items,
+      { [FIELDS]: { options: { fields: ["a2"] } } },
     );
-    const invalid = refused(apply([{ id: FIELDS, op: "configure", options: { attributes: 3 } }]));
+    const invalid = refused(apply([{ id: FIELDS, op: "configure", options: { fields: 3 } }]));
     assert.match(
       invalid,
-      /^ops\[0\] \(configure\): The options of Fields don't fit: attributes is a list/u,
+      /^ops\[0\] \(configure\): The options of Fields don't fit: fields is a list/u,
     );
 
     const large = refused(
@@ -168,7 +168,7 @@ describe("applyLayoutOps", () => {
         {
           id: FIELDS,
           op: "configure",
-          options: { attributes: ["x".repeat(MAX_SECTION_OPTIONS_CHARS)] },
+          options: { fields: ["x".repeat(MAX_SECTION_OPTIONS_CHARS)] },
         },
       ]),
     );
