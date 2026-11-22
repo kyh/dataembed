@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { CheckIcon, CopyIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
 import { cn } from "cn";
+import { CheckIcon, CopyIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 
 const COPIED_MS = 1500;
 

@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
-import { CheckIcon } from "lucide-react";
 import { cn } from "cn";
+import { CheckIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { ShaderPanel } from "@/components/site/shader-panel";
 import { Text, TwoTone } from "@/components/site/text";
@@ -105,7 +105,7 @@ interface Row {
 const ROWS: Row[] = [
   {
     description:
-      "Connect a Postgres over verified TLS and every table opens as an object, read-write by default. Values stay real columns: edit cells inline, follow foreign keys in a side panel, import CSV after a dry run, export CSV or JSON.",
+      "Connect a Postgres over verified TLS and every table opens as an object, read-write by default. Values stay real columns: edit cells inline, open linked records in a record sheet over the page, import CSV after a dry run, export CSV or JSON.",
     still: <ConnectStill />,
     subtitle: "Read-write by default",
     title: "Every table, on connect",
@@ -119,7 +119,7 @@ const ROWS: Row[] = [
   },
   {
     description:
-      "The side-panel copilot, AI fill over a column, imports found on the web and plugin building all run on one agent, on the model your workspace picks, with web search, web fetch and a sandbox for code.",
+      "The side-panel copilot, AI fill over a column, records found on the web and plugin building all run on one agent, on the model your workspace picks, with web search, web fetch and a sandbox for code.",
     still: <FillStill />,
     subtitle: "On the model you pick",
     title: "One agent for every AI job",

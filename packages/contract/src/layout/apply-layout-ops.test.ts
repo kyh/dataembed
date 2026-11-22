@@ -9,8 +9,8 @@ import {
   ACTIVITY,
   doc,
   DOCK,
-  NOTES,
   FIELDS,
+  NOTES,
   parseOptions,
   RECORD_SECTIONS,
   RELATED,
@@ -55,26 +55,26 @@ describe("applyLayoutOps", () => {
 
   test("move writes the slot's whole sequence: before, after, or at the end", () => {
     assert.deepEqual(applied(apply([{ before: FIELDS, id: RELATED, op: "move" }])).order, {
-      "record.aside": [RELATED, FIELDS],
+      "record.sidebar": [RELATED, FIELDS],
     });
     assert.deepEqual(applied(apply([{ after: RELATED, id: FIELDS, op: "move" }])).order, {
-      "record.aside": [RELATED, FIELDS],
+      "record.sidebar": [RELATED, FIELDS],
     });
     assert.deepEqual(applied(apply([{ id: FIELDS, op: "move" }])).order, {
-      "record.aside": [RELATED, FIELDS],
+      "record.sidebar": [RELATED, FIELDS],
     });
   });
 
   test("a move to another slot updates both order lists and the item's slot", () => {
     const moved = applied(
-      apply([{ after: FIELDS, id: ACTIVITY, op: "move", slot: "record.aside" }], {
+      apply([{ after: FIELDS, id: ACTIVITY, op: "move", slot: "record.sidebar" }], {
         layers: { everyone: doc({ order: { "record.tabs": [ACTIVITY] } }), me: doc() },
       }),
     );
 
     assert.deepEqual(moved, {
-      items: { [ACTIVITY]: { slot: "record.aside" } },
-      order: { "record.aside": [FIELDS, ACTIVITY, RELATED] },
+      items: { [ACTIVITY]: { slot: "record.sidebar" } },
+      order: { "record.sidebar": [FIELDS, ACTIVITY, RELATED] },
     });
   });
 
@@ -90,15 +90,15 @@ describe("applyLayoutOps", () => {
 
   test("a reset empties the layer, or forgets one section; later ops apply on top", () => {
     const everyone = doc({
-      items: { [FIELDS]: { options: { attributes: ["a1"] } }, [RELATED]: { hidden: true } },
-      order: { "record.aside": [RELATED, FIELDS], "record.tabs": [RELATED] },
+      items: { [FIELDS]: { options: { fields: ["a1"] } }, [RELATED]: { hidden: true } },
+      order: { "record.sidebar": [RELATED, FIELDS], "record.tabs": [RELATED] },
     });
 
     const layers = { everyone, me: doc() };
     assert.deepEqual(applied(apply([{ op: "reset" }], { layers })), EMPTY_LAYOUT_DOC);
     assert.deepEqual(applied(apply([{ id: RELATED, op: "reset" }], { layers })), {
-      items: { [FIELDS]: { options: { attributes: ["a1"] } } },
-      order: { "record.aside": [FIELDS] },
+      items: { [FIELDS]: { options: { fields: ["a1"] } } },
+      order: { "record.sidebar": [FIELDS] },
     });
     assert.deepEqual(applied(apply([{ op: "reset" }, { id: ACTIVITY, op: "hide" }], { layers })), {
       items: { [ACTIVITY]: { hidden: true } },
@@ -114,13 +114,13 @@ describe("applyLayoutOps", () => {
   });
 
   test("the me layer reads where everyone's put the sections", () => {
-    const everyone = doc({ order: { "record.aside": [RELATED, FIELDS] } });
+    const everyone = doc({ order: { "record.sidebar": [RELATED, FIELDS] } });
 
     const mine = applied(
       apply([{ id: RELATED, op: "move" }], { audience: "me", layers: { everyone, me: doc() } }),
     );
 
-    assert.deepEqual(mine.order, { "record.aside": [FIELDS, RELATED] });
+    assert.deepEqual(mine.order, { "record.sidebar": [FIELDS, RELATED] });
   });
 
   test("an op that can't apply is refused, named by its index", () => {
@@ -154,13 +154,13 @@ describe("applyLayoutOps", () => {
 
   test("configure validates the options and their size; they are stored as given", () => {
     assert.deepEqual(
-      applied(apply([{ id: FIELDS, op: "configure", options: { attributes: ["a2"] } }])).items,
-      { [FIELDS]: { options: { attributes: ["a2"] } } },
+      applied(apply([{ id: FIELDS, op: "configure", options: { fields: ["a2"] } }])).items,
+      { [FIELDS]: { options: { fields: ["a2"] } } },
     );
-    const invalid = refused(apply([{ id: FIELDS, op: "configure", options: { attributes: 3 } }]));
+    const invalid = refused(apply([{ id: FIELDS, op: "configure", options: { fields: 3 } }]));
     assert.match(
       invalid,
-      /^ops\[0\] \(configure\): The options of Fields don't fit: attributes is a list/u,
+      /^ops\[0\] \(configure\): The options of Fields don't fit: fields is a list/u,
     );
 
     const large = refused(
@@ -168,7 +168,7 @@ describe("applyLayoutOps", () => {
         {
           id: FIELDS,
           op: "configure",
-          options: { attributes: ["x".repeat(MAX_SECTION_OPTIONS_CHARS)] },
+          options: { fields: ["x".repeat(MAX_SECTION_OPTIONS_CHARS)] },
         },
       ]),
     );
@@ -181,7 +181,7 @@ describe("applyLayoutOps", () => {
 
     const contributions = [
       ...RECORD_SECTIONS,
-      section(chart, { order: 30, rank: 20, slot: "record.aside", title: "Pipeline" }),
+      section(chart, { order: 30, rank: 20, slot: "record.sidebar", title: "Pipeline" }),
     ];
 
     const configure = refused(
@@ -199,13 +199,16 @@ describe("applyLayoutOps", () => {
           { contributions },
         ),
       ),
-      { items: { [chart]: { hidden: true } }, order: { "record.aside": [chart, FIELDS, RELATED] } },
+      {
+        items: { [chart]: { hidden: true } },
+        order: { "record.sidebar": [chart, FIELDS, RELATED] },
+      },
     );
   });
 
   test("a layer changes at most 100 sections", () => {
     const many = Array.from({ length: MAX_LAYOUT_SECTIONS + 1 }, (_, index) =>
-      section(`bulk/s${index}`, { order: index, slot: "record.aside", title: `S${index}` }),
+      section(`bulk/s${index}`, { order: index, slot: "record.sidebar", title: `S${index}` }),
     );
 
     const full = doc({

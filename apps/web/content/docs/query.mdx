@@ -1,7 +1,7 @@
 ---
 title: Query
 description: Ask your data questions — read-only SQL, counts and sums per group, charts, and exports.
-modified: 2026-11-13
+modified: 2026-11-21
 ---
 
 Four ways to get numbers and rows out, each open to every member, with the `read` scope for agents.
@@ -33,8 +33,8 @@ Agents run the same with `sql_query` (50 rows unless they ask for more; the API'
 {
   "workspace": "acme-k3x9q0",
   "object": "deals",
-  "groupBy": [{ "attributeId": "stage" }],
-  "measures": [{ "fn": "count" }, { "fn": "sum", "attributeId": "amount" }]
+  "groupBy": [{ "field": "stage" }],
+  "measures": [{ "fn": "count" }, { "fn": "sum", "field": "amount" }]
 }
 ```
 

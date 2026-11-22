@@ -1,9 +1,8 @@
-import type { InfiniteData } from "@tanstack/react-query";
-
-import type { SortItem } from "@repo/contract/crm/filter-schema";
-import type { JsonValue, RecordRow, recordValuesInput } from "@repo/contract/crm/value-schema";
-import type { RecordPage } from "@repo/contract/record/record-schema";
+import type { SortItem } from "@repo/contract/filter/filter-schema";
+import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
 import { withTotal } from "@repo/contract/record/record-schema";
+import type { JsonValue, recordValuesInput } from "@repo/contract/value/value-schema";
+import type { InfiniteData } from "@tanstack/react-query";
 import { z } from "zod";
 
 export type ColumnPages = InfiniteData<RecordPage, string | undefined>;
@@ -14,11 +13,11 @@ interface CardPlace {
 }
 
 interface PlacedCard extends CardPlace {
-  card: RecordRow;
+  card: CrmRecord;
 }
 
 export const hasCard = (data: ColumnPages | undefined, recordId: string) =>
-  data?.pages.some((page) => page.rows.some((row) => row.id === recordId)) ?? false;
+  data?.pages.some((page) => page.records.some((row) => row.id === recordId)) ?? false;
 
 const withoutCard: (data: ColumnPages | undefined, recordId: string) => ColumnPages | undefined = (
   data: ColumnPages | undefined,
@@ -31,7 +30,7 @@ const withoutCard: (data: ColumnPages | undefined, recordId: string) => ColumnPa
   return {
     ...data,
     pages: data.pages.map((page, index) => {
-      const next = { ...page, rows: page.rows.filter((row) => row.id !== recordId) };
+      const next = { ...page, records: page.records.filter((row) => row.id !== recordId) };
 
       return index === 0 ? withTotal(next, -1) : next;
     }),
@@ -65,9 +64,9 @@ const compareValues = (a: JsonValue | undefined, b: JsonValue | undefined) => {
   return textOf(a).localeCompare(textOf(b));
 };
 
-export const compareRows = (sorts: readonly SortItem[]) => (a: RecordRow, b: RecordRow) => {
-  for (const { attributeId, direction } of sorts) {
-    const order = compareValues(a.values[attributeId], b.values[attributeId]);
+export const compareRows = (sorts: readonly SortItem[]) => (a: CrmRecord, b: CrmRecord) => {
+  for (const { field: fieldId, direction } of sorts) {
+    const order = compareValues(a.values[fieldId], b.values[fieldId]);
 
     if (order !== 0) {
       return direction === "asc" ? order : -order;
@@ -79,12 +78,12 @@ export const compareRows = (sorts: readonly SortItem[]) => (a: RecordRow, b: Rec
 
 const hasMore = (data: ColumnPages) => (data.pages.at(-1)?.nextCursor ?? null) !== null;
 
-const firstCard: (data: ColumnPages, test: (card: RecordRow) => boolean) => PlacedCard | null = (
+const firstCard: (data: ColumnPages, test: (card: CrmRecord) => boolean) => PlacedCard | null = (
   data: ColumnPages,
-  test: (card: RecordRow) => boolean,
+  test: (card: CrmRecord) => boolean,
 ) => {
-  for (const [page, { rows }] of data.pages.entries()) {
-    for (const [row, card] of rows.entries()) {
+  for (const [page, { records }] of data.pages.entries()) {
+    for (const [row, card] of records.entries()) {
       if (test(card)) {
         return { card, page, row };
       }
@@ -96,12 +95,12 @@ const firstCard: (data: ColumnPages, test: (card: RecordRow) => boolean) => Plac
 
 const placeOf: (
   data: ColumnPages,
-  row: RecordRow,
-  compare: ((a: RecordRow, b: RecordRow) => number) | null,
+  row: CrmRecord,
+  compare: ((a: CrmRecord, b: CrmRecord) => number) | null,
 ) => CardPlace | null = (
   data: ColumnPages,
-  row: RecordRow,
-  compare: ((a: RecordRow, b: RecordRow) => number) | null,
+  row: CrmRecord,
+  compare: ((a: CrmRecord, b: CrmRecord) => number) | null,
 ) => {
   if (compare === null) {
     return { page: 0, row: 0 };
@@ -113,7 +112,7 @@ const placeOf: (
     return next;
   }
 
-  const lastLoaded = data.pages.flatMap((page) => page.rows).at(-1);
+  const lastLoaded = data.pages.flatMap((page) => page.records).at(-1);
 
   if (hasMore(data) && (lastLoaded === undefined || compare(row, lastLoaded) > 0)) {
     return null;
@@ -121,22 +120,22 @@ const placeOf: (
 
   const last = data.pages.length - 1;
 
-  return { page: last, row: data.pages[last]?.rows.length ?? 0 };
+  return { page: last, row: data.pages[last]?.records.length ?? 0 };
 };
 
-const withCardAt: (data: ColumnPages, row: RecordRow, at: CardPlace | null) => ColumnPages = (
+const withCardAt: (data: ColumnPages, row: CrmRecord, at: CardPlace | null) => ColumnPages = (
   data: ColumnPages,
-  row: RecordRow,
+  row: CrmRecord,
   at: CardPlace | null,
 ) => ({
   ...data,
   pages: data.pages.map((page, index) => {
-    const rows =
+    const records =
       index === at?.page
-        ? [...page.rows.slice(0, at.row), row, ...page.rows.slice(at.row)]
-        : page.rows;
+        ? [...page.records.slice(0, at.row), row, ...page.records.slice(at.row)]
+        : page.records;
 
-    const next = { ...page, rows };
+    const next = { ...page, records };
 
     return index === 0 ? withTotal(next, 1) : next;
   }),
@@ -144,24 +143,24 @@ const withCardAt: (data: ColumnPages, row: RecordRow, at: CardPlace | null) => C
 
 export const withCard: (
   data: ColumnPages | undefined,
-  row: RecordRow,
-  compare: ((a: RecordRow, b: RecordRow) => number) | null,
+  row: CrmRecord,
+  compare: ((a: CrmRecord, b: CrmRecord) => number) | null,
 ) => ColumnPages | undefined = (
   data: ColumnPages | undefined,
-  row: RecordRow,
-  compare: ((a: RecordRow, b: RecordRow) => number) | null,
+  row: CrmRecord,
+  compare: ((a: CrmRecord, b: CrmRecord) => number) | null,
 ) => (!data || data.pages.length === 0 ? data : withCardAt(data, row, placeOf(data, row, compare)));
 
 /**
  * The server cursor knows nothing of a card the board put into the loaded pages, so the next page
  * may bring it again: it keeps its first place, with the values read last.
  */
-export const cardsOf: (data: ColumnPages | undefined) => RecordRow[] = (
+export const cardsOf: (data: ColumnPages | undefined) => CrmRecord[] = (
   data: ColumnPages | undefined,
 ) => {
-  const byId = new Map<string, RecordRow>();
+  const byId = new Map<string, CrmRecord>();
 
-  for (const row of data?.pages.flatMap((page) => page.rows) ?? []) {
+  for (const row of data?.pages.flatMap((page) => page.records) ?? []) {
     byId.set(row.id, row);
   }
 
@@ -170,9 +169,9 @@ export const cardsOf: (data: ColumnPages | undefined) => RecordRow[] = (
 
 export interface CardMove {
   /** The sorts the columns' cards follow; null when the view has none (the card lands first). */
-  compare: ((a: RecordRow, b: RecordRow) => number) | null;
+  compare: ((a: CrmRecord, b: CrmRecord) => number) | null;
   from: ColumnPages | undefined;
-  row: RecordRow;
+  row: CrmRecord;
   to: ColumnPages | undefined;
 }
 
@@ -234,14 +233,14 @@ export const undoCardMove = (
 
 export const withStoredCard: (
   data: ColumnPages | undefined,
-  row: RecordRow,
-) => ColumnPages | undefined = (data: ColumnPages | undefined, row: RecordRow) =>
+  row: CrmRecord,
+) => ColumnPages | undefined = (data: ColumnPages | undefined, row: CrmRecord) =>
   data
     ? {
         ...data,
         pages: data.pages.map((page) => ({
           ...page,
-          rows: page.rows.map((existing) => (existing.id === row.id ? row : existing)),
+          records: page.records.map((existing) => (existing.id === row.id ? row : existing)),
         })),
       }
     : data;

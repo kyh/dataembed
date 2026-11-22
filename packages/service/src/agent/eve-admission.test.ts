@@ -6,8 +6,8 @@ import { after, before, describe, test } from "node:test";
 
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession } from "@repo/db/drizzle-schema";
-import { member } from "@repo/db/drizzle-schema-auth";
+import { agentSessions } from "@repo/db/drizzle-schema";
+import { members } from "@repo/db/drizzle-schema-auth";
 
 import { createAgentSession } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -45,11 +45,11 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
   before(async () => {
     fixture = await createTestWorkspace();
     creating = {
-      agentSessionId: await createAgentSession(fixture.organizationId, fixture.userId),
+      agentSessionId: await createAgentSession(fixture.workspaceId, fixture.userId),
       eveSessionId: null,
       eveSessionNumber: 1,
-      organizationId: fixture.organizationId,
       userId: fixture.userId,
+      workspaceId: fixture.workspaceId,
     };
     acting = { ...creating, eveSessionId: EVE_SESSION };
   });
@@ -73,7 +73,7 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
         attributes: {
           agentSessionId: creating.agentSessionId,
           eveSessionNumber: "1",
-          organizationId: fixture.organizationId,
+          workspaceId: fixture.workspaceId,
         },
         authenticator: "dataembed",
         issuer: "dataembed",
@@ -144,23 +144,23 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
   });
 
   test("another person's agent session is refused", async () => {
-    const other = await addMember(fixture.organizationId, "member", "Other");
+    const other = await addMember(fixture.workspaceId, "member", "Other");
     const borrowed = await mintEveToken({ ...acting, userId: other });
     assert.equal(await refusal(request("POST", session(), borrowed)), 403);
   });
 
   test("a removed member's session can't act but still stops", async () => {
-    const removed = await addMember(fixture.organizationId, "member", "Removed");
+    const removed = await addMember(fixture.workspaceId, "member", "Removed");
 
     const subject = {
       ...acting,
-      agentSessionId: await createAgentSession(fixture.organizationId, removed),
+      agentSessionId: await createAgentSession(fixture.workspaceId, removed),
       userId: removed,
     };
 
     await db
-      .delete(member)
-      .where(and(eq(member.organizationId, fixture.organizationId), eq(member.userId, removed)));
+      .delete(members)
+      .where(and(eq(members.workspaceId, fixture.workspaceId), eq(members.userId, removed)));
     const removedToken = await mintEveToken(subject);
     assert.equal(await refusal(request("POST", session(), removedToken)), 403);
     assert.equal(await refusal(request("GET", session("/stream"), removedToken)), 403);
@@ -173,13 +173,13 @@ describe("admitting requests to eve", { skip: dbSuiteSkip }, () => {
   test("a deleted thread's session can't act but still ends", async () => {
     const subject = {
       ...acting,
-      agentSessionId: await createAgentSession(fixture.organizationId, fixture.userId),
+      agentSessionId: await createAgentSession(fixture.workspaceId, fixture.userId),
     };
 
     await db
-      .update(agentSession)
+      .update(agentSessions)
       .set({ deletedAt: new Date() })
-      .where(eq(agentSession.id, subject.agentSessionId));
+      .where(eq(agentSessions.id, subject.agentSessionId));
     const deletedToken = await mintEveToken(subject);
     assert.equal(await refusal(request("POST", session(), deletedToken)), 403);
     await admitted(request("POST", session("/end"), deletedToken));

@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
-import { Geist } from "next/font/google";
 import { cn } from "cn";
+import { Geist } from "next/font/google";
+import type { ReactNode } from "react";
 
 const geist = Geist({
   display: "swap",

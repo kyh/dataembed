@@ -1,23 +1,23 @@
 import assert from "node:assert/strict";
 import { describe, mock, test } from "node:test";
-import type { ReactNode } from "react";
-import { renderToString } from "react-dom/server";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { MutationOptions, QueryKey } from "@tanstack/react-query";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { Field } from "@repo/contract/field/field-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { emptyViewConfig } from "@repo/contract/view/view-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { MutationOptions, QueryKey } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { renderToString } from "react-dom/server";
 
 import { boardOptions } from "../manifest";
 import type { BoardOptions } from "../manifest";
 import { BoardView } from "./board-view";
 import type { ColumnPages } from "./move";
 
-const makeSelect = (overrides: Partial<Attribute> = {}) =>
-  makeAttribute({
+const makeSelect = (overrides: Partial<Field> = {}) =>
+  makeField({
     config: {
       options: [
         { color: "gray", label: "Lead", value: "lead" },
@@ -32,19 +32,19 @@ const makeSelect = (overrides: Partial<Attribute> = {}) =>
     ...overrides,
   });
 
-const NAME = makeAttribute({ slug: "name" });
+const NAME = makeField({ slug: "name" });
 
 const columnKey = (value: string | null) => ["records", "list", value] satisfies QueryKey;
 
-const columnPages = (rows: RecordRow[]) =>
+const columnPages = (records: CrmRecord[]) =>
   ({
     pageParams: [undefined],
     pages: [
       {
         nextCursor: null,
+        records,
         referenceLabels: {},
-        rows,
-        total: { count: rows.length, kind: "exact" },
+        total: { count: records.length, kind: "exact" },
       },
     ],
   }) satisfies ColumnPages;
@@ -75,16 +75,12 @@ const Pass = ({ children }: { children?: ReactNode }) => children;
 const Header = () => null;
 const Table = ({ notice }: { notice?: ReactNode }) => <div data-table="">{notice}</div>;
 
-const render = (
-  queryClient: QueryClient,
-  attributes: readonly Attribute[],
-  options: BoardOptions | null,
-) =>
+const render = (queryClient: QueryClient, fields: readonly Field[], options: BoardOptions | null) =>
   renderToString(
     <QueryClientProvider client={queryClient}>
       <PluginHostContext value={fakeHost({ orpc })}>
         <BoardView
-          attributes={attributes}
+          fields={fields}
           config={emptyViewConfig()}
           Header={Header}
           object={makeObject()}
@@ -122,7 +118,7 @@ const onStage = boardOptions.parse({ groupBy: "stage" });
 
 describe("a board's group-by field", () => {
   test("that is hidden still groups the board, and the toolbar still names it", () => {
-    const html = render(new QueryClient(), [NAME, makeSelect({ isHidden: true })], onStage);
+    const html = render(new QueryClient(), [NAME, makeSelect({ hidden: true })], onStage);
     assert.doesNotMatch(html, new RegExp(GONE, "u"));
     assert.doesNotMatch(html, /data-table/u);
     assert.match(html, /aria-label="Lead, loading"/u);
@@ -151,7 +147,7 @@ describe("a board's group-by field", () => {
   test("the picker never offers a hidden select", () => {
     const html = render(
       new QueryClient(),
-      [NAME, makeSelect({ id: "phase", isHidden: true, label: "Phase", slug: "phase" })],
+      [NAME, makeSelect({ id: "phase", hidden: true, label: "Phase", slug: "phase" })],
       onStage,
     );
 
@@ -163,7 +159,7 @@ const seeded = () => {
   const queryClient = new QueryClient();
   queryClient.setQueryData(
     columnKey("lead"),
-    columnPages([{ id: "acme", values: { "attr-name": "Acme", stage: "lead" } }]),
+    columnPages([{ id: "acme", values: { "field-name": "Acme", stage: "lead" } }]),
   );
   queryClient.setQueryData(columnKey("proposal"), columnPages([]));
   queryClient.setQueryData(columnKey(null), columnPages([]));
@@ -230,7 +226,7 @@ describe("a column hidden for being empty", () => {
 
 describe("a new card", () => {
   test("isn't offered while the table asks for a field a card can't give, which the board names", () => {
-    const amount = makeAttribute({ isNullable: false, label: "Amount", slug: "amount" });
+    const amount = makeField({ nullable: false, label: "Amount", slug: "amount" });
     const asking = render(new QueryClient(), [makeSelect(), NAME, amount], onStage);
     assert.match(asking, /No new cards/u);
     assert.match(asking, /Amount/u);

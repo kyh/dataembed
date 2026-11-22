@@ -1,10 +1,10 @@
-import { attributeRef } from "@repo/contract/crm/attribute-ref";
+import { fieldRef } from "@repo/contract/field/field-ref";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
 const fieldsOptions = z.object({
-  attributes: z
-    .array(attributeRef())
+  fields: z
+    .array(fieldRef())
     .max(200)
     .default([])
     .meta({ title: "Fields to show, in order (none: every visible field)" }),
@@ -22,7 +22,7 @@ export const manifest = definePluginManifest({
         icon: "list",
         id: "fields",
         options: fieldsOptions,
-        slot: "record.aside",
+        slot: "record.sidebar",
         title: "Fields",
       },
       {
@@ -30,7 +30,7 @@ export const manifest = definePluginManifest({
         description: "Records on other objects that link to this one, by the field that links.",
         icon: "link",
         id: "related",
-        slot: "record.aside",
+        slot: "record.sidebar",
         title: "Related records",
       },
       {

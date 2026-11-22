@@ -8,18 +8,17 @@ import {
   filterJoinSchema,
   MAX_FILTER_CONDITIONS,
   OPERATORS_BY_VARIANT,
-} from "@repo/contract/crm/filter-schema";
-import type { FilterCondition, FilterGroup, FilterJoin } from "@repo/contract/crm/filter-schema";
-import { useHotkey } from "@tanstack/react-hotkeys";
-import { ListFilterIcon } from "lucide-react";
-import * as React from "react";
-
+} from "@repo/contract/filter/filter-schema";
+import type { FilterCondition, FilterGroup, FilterJoin } from "@repo/contract/filter/filter-schema";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Sortable, SortableContent, SortableOverlay } from "@repo/ui/components/sortable";
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { cn } from "cn";
+import { ListFilterIcon } from "lucide-react";
+import * as React from "react";
 
 import { useBufferedValue } from "../../hooks/use-buffered-value";
 import { useListKeys } from "../../hooks/use-list-keys";
@@ -118,7 +117,7 @@ const ConditionRow = ({
   onRemove,
 }: ConditionRowProps) => {
   const { condition, key } = item;
-  const field = fields.find((candidate) => candidate.id === condition.attributeId);
+  const field = fields.find((candidate) => candidate.id === condition.field);
   const rowId = `${menuId}-${key}`;
   const status = conditionStatus(condition);
 
@@ -134,7 +133,7 @@ const ConditionRow = ({
       <FieldPicker
         className="w-full"
         fields={fields}
-        selectedId={condition.attributeId}
+        selectedId={condition.field}
         onSelect={(next) => onConditionChange(index, getDefaultFilterCondition(next))}
       />
       {field ? (
@@ -149,7 +148,7 @@ const ConditionRow = ({
       <div className="min-w-0">
         {field ? (
           <DataGridFilterValue
-            key={`${condition.attributeId}:${condition.operator}`}
+            key={`${condition.field}:${condition.operator}`}
             condition={condition}
             field={field}
             inputId={`${rowId}-value`}
@@ -179,7 +178,7 @@ export interface DataGridFilterMenuProps {
  * each a field, an operator (per the field's filter variant) and a value; drag to reorder;
  * Ctrl/Cmd+Shift+F toggles it. Controlled — `onChange` gets every edit, incomplete conditions
  * included, and never drops one: picks at once, typing once it pauses, when the menu closes or
- * when it unmounts. Query `activeFilterGroup(value)` from `@repo/contract/crm/filter-schema`; a
+ * when it unmounts. Query `activeFilterGroup(value)` from `@repo/contract/filter/filter-schema`; a
  * row still missing its value says it isn't applied.
  */
 export const DataGridFilterMenu = ({ fields, onChange, value }: DataGridFilterMenuProps) => {

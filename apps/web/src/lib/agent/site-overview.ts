@@ -44,7 +44,7 @@ export const agentEndpoints = [
   {
     href: "/api/mcp",
     label: "/api/mcp",
-    text: "MCP server (Streamable HTTP, stateless) with a tool for each operation of the app an agent can do (`workspace_describe`, `records_list`, `records_update`, …), the same tools the app's own agent uses, limited to the credential's scope and its person's role — authenticated by signing in (OAuth 2.1, discovered from `/.well-known/oauth-protected-resource/api/mcp`) or with an API key (`Authorization: Bearer de_…`)",
+    text: "MCP server (Streamable HTTP, stateless) with a tool for each operation of the app an agent can do (`workspaces_describe`, `records_list`, `records_update`, …), the same tools the app's own agent uses, limited to the credential's scope and its person's role — authenticated by signing in (OAuth 2.1, discovered from `/.well-known/oauth-protected-resource/api/mcp`) or with an API key (`Authorization: Bearer de_…`)",
   },
   {
     href: "/openapi.json",

@@ -1,4 +1,4 @@
-import { listAllowances, revokeAllowance } from "./approval-allowances";
+import { os, requireWorkspace } from "../orpc";
 import {
   approveApproval,
   countPendingApprovals,
@@ -6,17 +6,15 @@ import {
   listApprovals,
   rejectApproval,
 } from "./approvals";
-import { os, requireWorkspace } from "../orpc";
 
 const inWorkspace = os.approvals.use(requireWorkspace);
 
-export const approvalsRouter = {
-  allowances: inWorkspace.allowances.handler(({ context }) => listAllowances(context.workspace)),
+export const approvalRouter = {
   approve: inWorkspace.approve.handler(({ context, input }) =>
     approveApproval(context.workspace, input),
   ),
   get: inWorkspace.get.handler(({ context, input }) =>
-    getApproval(context.workspace, input.approval),
+    getApproval(context.workspace, input.approvalId),
   ),
   list: inWorkspace.list.handler(({ context, input }) =>
     listApprovals(context.workspace, input.status),
@@ -25,9 +23,6 @@ export const approvalsRouter = {
     countPendingApprovals(context.workspace),
   ),
   reject: inWorkspace.reject.handler(({ context, input }) =>
-    rejectApproval(context.workspace, input.approval),
-  ),
-  revokeAllowance: inWorkspace.revokeAllowance.handler(({ context, input }) =>
-    revokeAllowance(context.workspace, input.allowance),
+    rejectApproval(context.workspace, input.approvalId),
   ),
 };

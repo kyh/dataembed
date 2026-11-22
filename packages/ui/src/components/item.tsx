@@ -1,11 +1,10 @@
-import * as React from "react";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
+import { Separator } from "@repo/ui/components/separator";
 import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";
 import { cn } from "cn";
-
-import { Separator } from "@repo/ui/components/separator";
+import * as React from "react";
 
 const ItemGroup = ({ className, ...props }: React.ComponentProps<"div">) => (
   // oxlint-disable jsx-a11y/prefer-tag-over-role -- a list element brings its own margin, padding and markers; the shadcn group is a plain div

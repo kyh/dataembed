@@ -40,10 +40,10 @@ and `pnpm dev:desktop` opens it for a person to look at.
 
 **The runtime suite.** `apps/web/scripts/runtime-checks.ts` runs 29 Playwright checks: plugins and
 workspace plugins, the command menu, views, layers and boards, layouts, fields, CSV import, the
-record peek, charts, the SQL console, data sources, the copilot, the waitlist, open pages taking
-outside changes and mobile. A console error or hydration warning fails a check. Start `next dev`,
-or `pnpm build` and `pnpm -F @repo/web build:agent` then `pnpm -F @repo/web start`, with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true` and
-`SAMPLE_DATABASE_URL`, then:
+record sheet, charts, the SQL console, data sources, the copilot, the waitlist, open pages taking
+outside changes and mobile. A console error or hydration warning fails a check. Start `next dev`, or
+`pnpm build` and `pnpm -F @repo/web build:agent` then `pnpm -F @repo/web start`, with
+`DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true` and `SAMPLE_DATABASE_URL`, then:
 
 ```sh
 RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks   # --only=4,24 for a subset
@@ -90,7 +90,7 @@ owner runs `pnpm agent:smoke` (below). An agent session never does: it spends re
   assertion there.
 - Test at one layer, the lowest one that fails without the change. Logic a component calls gets a
   unit test beside it; a component test (`*.test.tsx`, happy-dom through
-  `apps/web/src/test/client-render.ts`) is for a component wired to its hooks; a runtime check is
+  `@repo/ui/test/client-render`) is for a component wired to its hooks; a runtime check is
   for what only a browser shows.
 - A logic, data, state or protocol bug gets a failing test first, then the fix. A purely visual one
   gets before and after screenshots and no test.
@@ -101,5 +101,13 @@ owner runs `pnpm agent:smoke` (below). An agent session never does: it spends re
   it. The few files that still wait a fixed time (proving nothing arrives, or a real backend's
   timing) are counted in `oxlint.config.ts`'s allow lists; lower a count as soon as one goes.
 - A test sits beside what it tests and is named `<subject>.test.ts(x)`; test data is
-  `<name>.fixture.ts`. The web app's harness lives in `apps/web/src/test/`, a test directory, so
-  importing it doesn't make a component test belong there; the service's in `src/testing/`.
+  `<name>.fixture.ts`. The DOM harness lives in `packages/ui/src/test/` (the web app keeps only its
+  router, in `apps/web/src/test/`), a test directory, so importing it doesn't make a component test
+  belong there; the service's in `src/testing/`. A test of one package's code mounted by another
+  sits where the mounting code is and is named for that integration
+  (`plugin-host/registry-reference-field.test.tsx`).
+- A test's setup is a side-effect import, its first: `import "../testing/test-env"` in the service
+  (the service's `env` is parsed once, on import, so its variables must be set and `RESEND_API_KEY`
+  removed before anything loads `env.ts`), `import "@repo/ui/test/browser"` in a DOM test (happy-dom
+  must register before react-dom loads). The formatter sorts every other import and
+  keeps side-effect ones on top, so a setup imported for its names can land after what it sets up.

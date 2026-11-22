@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
 import { cn } from "cn";
+import type { ReactNode } from "react";
 
 /** The site's measure: a centered column with side gutters. */
 export const Wrapper = ({

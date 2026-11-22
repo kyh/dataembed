@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 /** A record write refused over one field, with no reason beside it. */
-export const attributeErrorData = z.object({ attributeId: z.string() });
+export const fieldErrorData = z.object({ fieldId: z.string() });
 
 const refusalDataSchema = z.discriminatedUnion("reason", [
-  z.object({ attributeId: z.string().optional(), reason: z.literal("table-changed") }),
+  z.object({ fieldId: z.string().optional(), reason: z.literal("table-changed") }),
   z.object({
     reason: z.enum(["name-taken", "list-changed", "not-a-member", "schema-ran", "may-have-saved"]),
   }),

@@ -4,19 +4,20 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import type { SelectOption } from "@repo/contract/crm/attribute-schema";
-import { selectOptionColorSchema } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import type { SelectOption } from "@repo/contract/field/field-schema";
+import { selectOptionColorSchema } from "@repo/contract/field/field-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity as activityTable, attribute as attributeTable } from "@repo/db/drizzle-schema";
-import { invitation as invitationTable } from "@repo/db/drizzle-schema-auth";
+import { activity as activityTable, fields as fieldTable } from "@repo/db/drizzle-schema";
+import { invitations } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { APP_URL } from "../auth/app-url";
 import { clearOldActivityValues } from "../activity/activity";
-import { updateAttribute } from "../object/attributes";
-import { recordHealth, startSync } from "../data-source/source-health";
+import { APP_URL } from "../auth/app-url";
+import { saveHealth, startSync } from "../data-source/source-health";
+import { updateField } from "../field/fields";
+import type { CredentialPrincipal } from "../orpc-context";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -32,7 +33,6 @@ import {
   dropSalesColumn,
   testKeyPrincipal,
 } from "../testing/workspace.fixture";
-import type { CredentialPrincipal } from "../orpc-context";
 import { callAgentTool } from "./call";
 import { MAX_READ_RESULT_CHARS } from "./compact";
 import { findAgentTool } from "./registry";
@@ -59,10 +59,10 @@ const labels = (page: z.infer<typeof pageSchema>) => page.records.map((record) =
 const domainMissing = (described: JsonValue) =>
   z
     .object({
-      attributes: z.array(z.object({ missing: z.literal(true).optional(), slug: z.string() })),
+      fields: z.array(z.object({ missing: z.literal(true).optional(), slug: z.string() })),
     })
     .parse(described)
-    .attributes.find((one) => one.slug === "domain")?.missing;
+    .fields.find((one) => one.slug === "domain")?.missing;
 
 const approvalAnswer = z.object({
   approval: z.object({ run: z.object({ result: z.json(), state: z.literal("succeeded") }) }),
@@ -107,15 +107,15 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
   let copilot: CredentialPrincipal;
 
   const approvedAnswer = async (principal: CredentialPrincipal, name: string, args: JsonObject) => {
-    const approval = await held(principal, name, args);
+    const approvalId = await held(principal, name, args);
 
     const owner = routerClientFor({
-      kind: "session",
+      kind: "user",
       session: fakeSession({ userId: fixture.userId }),
     });
 
-    await owner.approvals.approve({ approval, workspace: fixture.slug });
-    const read = approvalAnswer.parse(await ok(principal, "approvals_get", { approval }));
+    await owner.approvals.approve({ approvalId, workspace: fixture.slug });
+    const read = approvalAnswer.parse(await ok(principal, "approvals_get", { approvalId }));
 
     return read.approval.run.result;
   };
@@ -123,7 +123,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
   const idOf = async (object: string, name: string) => {
     const page = pageSchema.parse(
       await ok(copilot, "records_list", {
-        filter: { conditions: [{ attributeId: "name", operator: "eq", value: name }] },
+        filter: { conditions: [{ field: "name", operator: "eq", value: name }] },
         object,
       }),
     );
@@ -136,7 +136,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
 
   const checkIndustries = (options: readonly SelectOption[]) =>
     alterSalesSample(
-      fixture.organizationId,
+      fixture.workspaceId,
       `ALTER TABLE companies DROP CONSTRAINT companies_industry_check;
 ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   CHECK (industry IN (${options.map(({ value }) => `'${value}'`).join(", ")})) NOT VALID`,
@@ -145,8 +145,8 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
   before(async () => {
     fixture = await createTestWorkspace("Dana");
-    await connectSalesSample(fixture.organizationId);
-    copilot = await agentPrincipal(fixture.organizationId, fixture.userId, "owner");
+    await connectSalesSample(fixture.workspaceId);
+    copilot = await agentPrincipal(fixture.workspaceId, fixture.userId, "owner");
   });
 
   after(async () => {
@@ -161,7 +161,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     assert.ok(page.records.every((record) => "email" in record.values));
   });
 
-  test("workspace_describe names objects, attributes, options, references and data sources by slug", async () => {
+  test("workspaces_describe names objects, fields, options, references and data sources by slug", async () => {
     const described = z
       .object({
         actions: z.array(z.object({ actionId: z.string(), pluginId: z.string() })).optional(),
@@ -170,7 +170,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         filterOperators: z.record(z.string(), z.array(z.string())),
         objects: z.array(
           z.object({
-            attributes: z.array(
+            fields: z.array(
               z.object({
                 filter: z.string(),
                 hidden: z.literal(true).optional(),
@@ -180,25 +180,25 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
               }),
             ),
             dataSource: z.string(),
-            labelAttribute: z.string().nullable(),
+            labelField: z.string().nullable(),
             slug: z.string(),
             views: z.array(z.object({ id: z.string(), name: z.string() })),
           }),
         ),
       })
-      .parse(await ok(copilot, "workspace_describe"));
+      .parse(await ok(copilot, "workspaces_describe"));
 
     assert.deepEqual(
       described.objects.map((object) => object.slug),
       ["companies", "people", "deals"],
     );
     const companies = described.objects.find((object) => object.slug === "companies");
-    assert.equal(companies?.labelAttribute, "name");
-    const industry = companies?.attributes.find((attribute) => attribute.slug === "industry");
+    assert.equal(companies?.labelField, "name");
+    const industry = companies?.fields.find((field) => field.slug === "industry");
     assert.equal(industry?.filter, "select");
     assert.ok(industry?.options?.some((option) => option.startsWith("software")));
     const people = described.objects.find((object) => object.slug === "people");
-    const company = people?.attributes.find((attribute) => attribute.slug === "company");
+    const company = people?.fields.find((field) => field.slug === "company");
     assert.equal(company?.references, "companies");
     assert.equal(company?.filter, "reference");
     assert.deepEqual(described.filterOperators.reference, [
@@ -220,15 +220,15 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const schemaReader = z
       .object({ actions: z.unknown().optional() })
-      .parse(await ok(testKeyPrincipal(fixture, "read"), "workspace_describe"));
+      .parse(await ok(testKeyPrincipal(fixture, "read"), "workspaces_describe"));
 
     assert.equal(schemaReader.actions, undefined);
   });
 
-  test("workspace_describe of one object, by any spelling, flags hidden attributes", async () => {
-    await ok(copilot, "attributes_update", {
-      attribute: "job_title",
-      isHidden: true,
+  test("workspaces_describe of one object, by any spelling, flags hidden fields", async () => {
+    await ok(copilot, "fields_update", {
+      field: "job_title",
+      hidden: true,
       object: "people",
     });
 
@@ -237,25 +237,23 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         .object({
           objects: z.array(
             z.object({
-              attributes: z.array(
-                z.object({ hidden: z.literal(true).optional(), slug: z.string() }),
-              ),
+              fields: z.array(z.object({ hidden: z.literal(true).optional(), slug: z.string() })),
               slug: z.string(),
             }),
           ),
         })
-        .parse(await ok(copilot, "workspace_describe", { object: "People" }));
+        .parse(await ok(copilot, "workspaces_describe", { object: "People" }));
 
       assert.deepEqual(
         described.objects.map((object) => object.slug),
         ["people"],
       );
-      const jobTitle = described.objects[0]?.attributes.find((one) => one.slug === "job_title");
+      const jobTitle = described.objects[0]?.fields.find((one) => one.slug === "job_title");
       assert.equal(jobTitle?.hidden, true);
     } finally {
-      await ok(copilot, "attributes_update", {
-        attribute: "job_title",
-        isHidden: false,
+      await ok(copilot, "fields_update", {
+        field: "job_title",
+        hidden: false,
         object: "people",
       });
     }
@@ -265,7 +263,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     const software = pageSchema.parse(
       await ok(copilot, "records_list", {
         filter: {
-          conditions: [{ attributeId: "industry", operator: "inArray", value: ["software"] }],
+          conditions: [{ field: "industry", operator: "inArray", value: ["software"] }],
         },
         object: "companies",
       }),
@@ -287,9 +285,9 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const big = pageSchema.parse(
       await ok(copilot, "records_list", {
-        filter: { conditions: [{ attributeId: "employees", operator: "gt", value: 800 }] },
+        filter: { conditions: [{ field: "employees", operator: "gt", value: 800 }] },
         object: "companies",
-        sorts: [{ attributeId: "employees", direction: "desc" }],
+        sorts: [{ field: "employees", direction: "desc" }],
       }),
     );
 
@@ -302,10 +300,10 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const first = pageSchema.parse(
       await ok(copilot, "records_list", {
-        attributeIds: ["email"],
+        fields: ["email"],
         limit: 2,
         object: "people",
-        sorts: [{ attributeId: "name", direction: "asc" }],
+        sorts: [{ field: "name", direction: "asc" }],
       }),
     );
 
@@ -318,7 +316,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         cursor: first.nextCursor,
         limit: 2,
         object: "people",
-        sorts: [{ attributeId: "name", direction: "asc" }],
+        sorts: [{ field: "name", direction: "asc" }],
       }),
     );
 
@@ -354,9 +352,9 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   });
 
   test("a condition without its value is refused, by a read and a view alike: nothing lists every record", async () => {
-    const forgotten = { attributeId: "industry", operator: "eq" };
-    const blank = { attributeId: "name", operator: "iLike", value: "" };
-    const retail = { attributeId: "industry", operator: "eq", value: "retail" };
+    const forgotten = { field: "industry", operator: "eq" };
+    const blank = { field: "name", operator: "iLike", value: "" };
+    const retail = { field: "industry", operator: "eq", value: "retail" };
     assert.equal(
       await refused(copilot, "records_list", {
         filter: { conditions: [forgotten] },
@@ -399,7 +397,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   test("refusals and invalid values come back as tool errors saying what to fix", async () => {
     assert.match(
       await refused(copilot, "records_list", {
-        filter: { conditions: [{ attributeId: "revenue", operator: "gt", value: "1" }] },
+        filter: { conditions: [{ field: "revenue", operator: "gt", value: "1" }] },
         object: "companies",
       }),
       /^Companies has no field "revenue"\. Its fields: name, id,/u,
@@ -407,7 +405,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     assert.match(
       await refused(copilot, "records_list", {
         filter: {
-          conditions: [{ attributeId: "industry", operator: "inArray", value: "software" }],
+          conditions: [{ field: "industry", operator: "inArray", value: "software" }],
         },
         object: "companies",
       }),
@@ -419,7 +417,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     );
     assert.equal(
       await refused(copilot, "records_list", {
-        filter: { conditions: [{ attributeId: "name", operator: "inArray", value: ["Acme"] }] },
+        filter: { conditions: [{ field: "name", operator: "inArray", value: ["Acme"] }] },
         object: "companies",
       }),
       'Name can\'t be filtered with "inArray". It takes: iLike, notILike, startsWith, endsWith, eq, ne, isEmpty, isNotEmpty.',
@@ -428,8 +426,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     assert.match(
       await refused(copilot, "records_update", {
         object: "people",
-        recordId: ava,
-        values: { company: "Acme Corp" },
+        records: [{ recordId: ava, values: { company: "Acme Corp" } }],
       }),
       /^Company: .* Company takes the id of a record of companies: records_search with object "companies" finds it by name\.$/u,
     );
@@ -495,8 +492,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     const updated = z.object({ record: recordSchema }).parse(
       await ok(copilot, "records_update", {
         object: "people",
-        recordId: samId,
-        values: { job_title: "CEO" },
+        records: [{ recordId: samId, values: { job_title: "CEO" } }],
       }),
     );
 
@@ -527,13 +523,13 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       })
       .parse(await ok(copilot, "activity_list", { object: "people", recordId: samId }));
 
-    const session = copilot.kind === "agent" ? copilot.agentSessionId : null;
+    const session = copilot.kind === "agent_session" ? copilot.agentSessionId : null;
 
     assert.deepEqual(
       events.entries.map((event) => [event.kind, event.actor, event.agentSession]),
       [
-        ["record_updated", "Copilot (agent)", session],
-        ["record_created", "Copilot (agent)", session],
+        ["record_updated", "Copilot (agent_session)", session],
+        ["record_created", "Copilot (agent_session)", session],
       ],
     );
     assert.deepEqual(events.entries[0]?.changes?.job_title, { after: "CEO", before: "CFO" });
@@ -607,7 +603,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   });
 
   test("a write whose activity can't be logged is saved all the same", async () => {
-    const created = await withAppTrigger("activity", fixture.organizationId, REFUSE_FOR_GOOD, () =>
+    const created = await withAppTrigger(activityTable, fixture.workspaceId, REFUSE_FOR_GOOD, () =>
       ok(copilot, "records_create", {
         object: "deals",
         records: [{ values: { name: "Unlogged" } }],
@@ -659,9 +655,9 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     const updated = z
       .object({ count: z.number(), more: z.string(), records: z.array(z.json()) })
       .parse(
-        await ok(copilot, "records_update_many", {
+        await ok(copilot, "records_update", {
           object: "deals",
-          updates: ids.map((recordId, index) => ({ recordId, values: { name: `Bulk ${index}!` } })),
+          records: ids.map((recordId, index) => ({ recordId, values: { name: `Bulk ${index}!` } })),
         }),
       );
 
@@ -675,7 +671,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   test("a read too large to return is a tool error asking for less, never cut JSON", async () => {
     const slugs = Array.from({ length: 35 }, (_, index) => `part_${index}`);
     await alterSalesSample(
-      fixture.organizationId,
+      fixture.workspaceId,
       `CREATE TABLE essays (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, ${slugs.map((slug) => `${slug} text`).join(", ")})`,
       Object.fromEntries(slugs.map((slug) => [`essays.${slug}`, { type: "long_text" as const }])),
     );
@@ -696,12 +692,12 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     assert.match(
       message,
-      /^The result of records_get is too large to return \(\d[\d,]+ characters\)\. Ask for less: fewer fields \(attributeIds\)\. Nothing was cut or skipped\.$/u,
+      /^The result of records_get is too large to return \(\d[\d,]+ characters\)\. Ask for less: fewer fields \(fields\)\. Nothing was cut or skipped\.$/u,
     );
 
     const narrowed = z.object({ record: recordSchema }).parse(
       await ok(copilot, "records_get", {
-        attributeIds: slugs.slice(0, 5),
+        fields: slugs.slice(0, 5),
         object: wide.object.slug,
         recordId: created.record.id,
       }),
@@ -713,7 +709,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const page = pageSchema.parse(
       await ok(copilot, "records_list", {
-        attributeIds: slugs.slice(0, 5),
+        fields: slugs.slice(0, 5),
         object: wide.object.slug,
       }),
     );
@@ -735,7 +731,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       username: "nobody",
     };
 
-    const created = await outcomeOf(copilot, "data_sources_create", {
+    const created = await outcomeOf(copilot, "data_sources_connect", {
       connection,
       name: "Nowhere",
     });
@@ -747,11 +743,11 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   });
 
   test("plugin actions say why they can't run", async () => {
-    assert.deepEqual(await ok(copilot, "plugins_list_actions", { object: "companies" }), {
+    assert.deepEqual(await ok(copilot, "actions_list", { object: "companies" }), {
       actions: [],
     });
     assert.match(
-      await refused(copilot, "plugins_run_action", {
+      await refused(copilot, "actions_run", {
         actionId: "web-search",
         input: { query: "dataembed" },
         pluginId: "web-search",
@@ -759,7 +755,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       /^Web search has no action "web-search"\.$/u,
     );
     assert.match(
-      await refused(copilot, "plugins_run_action", {
+      await refused(copilot, "actions_run", {
         actionId: "nope",
         pluginId: "no-such-plugin",
       }),
@@ -772,7 +768,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const invited = z
       .object({ invitation: z.object({ email: z.string(), id: z.string(), url: z.string() }) })
-      .parse(await approvedAnswer(copilot, "workspace_invite", { email, role: "member" }));
+      .parse(await approvedAnswer(copilot, "invitations_create", { email, role: "member" }));
 
     assert.equal(invited.invitation.email, email);
     assert.equal(invited.invitation.url, `${APP_URL}/invite/${invited.invitation.id}`);
@@ -784,7 +780,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
             z.object({ email: z.string(), status: z.string(), url: z.string().optional() }),
           ),
         })
-        .parse(await ok(copilot, "workspace_invitations"))
+        .parse(await ok(copilot, "invitations_list"))
         .invitations.find((invitation) => invitation.email === email);
 
     assert.deepEqual(await listedOf(), {
@@ -793,11 +789,11 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       url: `${APP_URL}/invite/${invited.invitation.id}`,
     });
     await db
-      .update(invitationTable)
+      .update(invitations)
       .set({ expiresAt: new Date(Date.now() - 60_000) })
-      .where(eq(invitationTable.id, invited.invitation.id));
+      .where(eq(invitations.id, invited.invitation.id));
     assert.deepEqual(await listedOf(), { email, status: "expired" });
-    await approvedAnswer(copilot, "workspace_revoke_invitation", { email });
+    await approvedAnswer(copilot, "invitations_revoke", { email });
 
     const minted = z
       .object({
@@ -813,12 +809,12 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     await approvedAnswer(copilot, "api_keys_revoke", { key: "Agent's key" });
   });
 
-  test("objects_get names attributes like workspace_describe and view configs by slug", async () => {
+  test("objects_get names fields like workspaces_describe and view configs by slug", async () => {
     const view = z.object({ view: z.object({ id: z.string() }) }).parse(
       await ok(copilot, "views_create", {
         config: {
-          columns: [{ attributeId: "email" }],
-          filter: { conditions: [{ attributeId: "name", operator: "iLike", value: "a" }] },
+          columns: [{ field: "email" }],
+          filter: { conditions: [{ field: "name", operator: "iLike", value: "a" }] },
         },
         name: "Agent view",
         object: "people",
@@ -827,13 +823,13 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const object = z
       .object({
-        attributes: z.array(z.object({ references: z.string().optional(), slug: z.string() })),
-        object: z.object({ labelAttribute: z.string(), slug: z.string() }),
+        fields: z.array(z.object({ references: z.string().optional(), slug: z.string() })),
+        object: z.object({ labelField: z.string(), slug: z.string() }),
         views: z.array(
           z.object({
             config: z.object({
-              columns: z.array(z.object({ attributeId: z.string() })),
-              filter: z.object({ conditions: z.array(z.object({ attributeId: z.string() })) }),
+              columns: z.array(z.object({ field: z.string() })),
+              filter: z.object({ conditions: z.array(z.object({ field: z.string() })) }),
             }),
             id: z.string(),
           }),
@@ -841,18 +837,15 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       })
       .parse(await ok(copilot, "objects_get", { object: "people" }));
 
-    assert.equal(object.object.labelAttribute, "name");
-    assert.equal(
-      object.attributes.find((attribute) => attribute.slug === "company")?.references,
-      "companies",
-    );
+    assert.equal(object.object.labelField, "name");
+    assert.equal(object.fields.find((field) => field.slug === "company")?.references, "companies");
     const saved = object.views.find((candidate) => candidate.id === view.view.id);
     assert.deepEqual(
-      saved?.config.columns.map((column) => column.attributeId),
+      saved?.config.columns.map((column) => column.field),
       ["email"],
     );
     assert.deepEqual(
-      saved?.config.filter.conditions.map((condition) => condition.attributeId),
+      saved?.config.filter.conditions.map((condition) => condition.field),
       ["name"],
     );
     await ok(copilot, "views_update", {
@@ -1006,7 +999,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   });
 
   test("long text: lists and write results cut it and say so; records_get reads it whole", async () => {
-    await addSalesColumn(fixture.organizationId, "companies", "notes text", { type: "long_text" });
+    await addSalesColumn(fixture.workspaceId, "companies", "notes text", { type: "long_text" });
     const long = `${"Pricing tiers and renewal terms. ".repeat(145)}Discuss the 12% discount.`;
 
     try {
@@ -1023,7 +1016,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
       const listed = pageSchema.parse(
         await ok(copilot, "records_list", {
-          filter: { conditions: [{ attributeId: "name", operator: "eq", value: "Longform" }] },
+          filter: { conditions: [{ field: "name", operator: "eq", value: "Longform" }] },
           object: "companies",
         }),
       );
@@ -1039,7 +1032,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
       const narrow = z.object({ record: recordSchema }).parse(
         await ok(copilot, "records_get", {
-          attributeIds: ["notes"],
+          fields: ["notes"],
           object: "companies",
           recordId: id,
         }),
@@ -1049,8 +1042,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       assert.equal(narrow.record.label, "Longform");
       await ok(copilot, "records_update", {
         object: "companies",
-        recordId: id,
-        values: { notes: `${long} Signed.` },
+        records: [{ recordId: id, values: { notes: `${long} Signed.` } }],
       });
 
       const events = z
@@ -1073,13 +1065,11 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         before: long.length,
       });
 
-      for (const name of ["records_update", "records_update_many"]) {
-        assert.match(findAgentTool(name)?.description ?? "", /[Nn]ever write back/u, name);
-      }
+      assert.match(findAgentTool("records_update")?.description ?? "", /[Nn]ever write back/u);
 
       await approvedAnswer(copilot, "records_delete", { object: "companies", recordIds: [id] });
     } finally {
-      await dropSalesColumn(fixture.organizationId, "companies", "notes");
+      await dropSalesColumn(fixture.workspaceId, "companies", "notes");
     }
   });
 
@@ -1112,7 +1102,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const whole = z
       .object({ approval: z.object({ input: z.object({ recordIds: z.array(z.uuid()) }) }) })
-      .parse(await ok(copilot, "approvals_get", { approval: first }));
+      .parse(await ok(copilot, "approvals_get", { approvalId: first }));
 
     assert.equal(whole.approval.input.recordIds.length, 500);
   });
@@ -1140,15 +1130,15 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     const listing = z.object({ syncing: z.boolean().optional() });
     assert.equal(listing.parse(await ok(copilot, "objects_list")).syncing, undefined);
 
-    const source = await db.query.dataSource.findFirst({
-      where: { organizationId: fixture.organizationId },
+    const source = await db.query.dataSources.findFirst({
+      where: { workspaceId: fixture.workspaceId },
     });
 
     assert.ok(source);
     const attempt = await startSync(source, "asked");
     assert.ok(attempt);
     assert.equal(listing.parse(await ok(copilot, "objects_list")).syncing, true);
-    await recordHealth(attempt.source, { kind: "synced", startedAt: attempt.startedAt });
+    await saveHealth(attempt.source, { kind: "synced", startedAt: attempt.startedAt });
     assert.equal(listing.parse(await ok(copilot, "objects_list")).syncing, undefined);
   });
 
@@ -1184,7 +1174,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const people = pageSchema.parse(
       await ok(copilot, "records_list", {
-        filter: { conditions: [{ attributeId: "company", operator: "eq", value: globex }] },
+        filter: { conditions: [{ field: "company", operator: "eq", value: globex }] },
         object: "people",
       }),
     );
@@ -1195,7 +1185,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   test("a select filters by option value: a label is refused with the options, and a saved view drops a removed one", async () => {
     assert.equal(
       await refused(copilot, "records_list", {
-        filter: { conditions: [{ attributeId: "industry", operator: "eq", value: "Software" }] },
+        filter: { conditions: [{ field: "industry", operator: "eq", value: "Software" }] },
         object: "companies",
       }),
       'Industry has no option "Software". Filter by option values: software (Software), financial_services (Financial services), manufacturing (Manufacturing), healthcare (Healthcare), retail (Retail).',
@@ -1205,9 +1195,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       await ok(copilot, "views_create", {
         config: {
           filter: {
-            conditions: [
-              { attributeId: "industry", operator: "inArray", value: ["software", "retail"] },
-            ],
+            conditions: [{ field: "industry", operator: "inArray", value: ["software", "retail"] }],
           },
         },
         name: "Software and retail",
@@ -1217,7 +1205,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const updated = z
       .object({
-        attribute: z.object({
+        field: z.object({
           config: z.object({
             options: z.array(
               z.object({ color: selectOptionColorSchema, label: z.string(), value: z.string() }),
@@ -1226,14 +1214,14 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         }),
       })
       .parse(
-        await ok(copilot, "attributes_update", {
-          attribute: "industry",
+        await ok(copilot, "fields_update", {
+          field: "industry",
           config: {},
           object: "companies",
         }),
       );
 
-    const industry: SelectOption[] = updated.attribute.config.options;
+    const industry: SelectOption[] = updated.field.config.options;
 
     try {
       await checkIndustries(industry.filter((option) => option.value !== "retail"));
@@ -1257,7 +1245,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
               config: z.object({
                 filter: z.object({
                   conditions: z.array(
-                    z.object({ attributeId: z.string(), operator: z.string(), value: z.json() }),
+                    z.object({ field: z.string(), operator: z.string(), value: z.json() }),
                   ),
                 }),
               }),
@@ -1269,7 +1257,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
       assert.deepEqual(
         object.views.find((candidate) => candidate.id === view.id)?.config.filter.conditions,
-        [{ attributeId: "industry", operator: "inArray", value: ["software"] }],
+        [{ field: "industry", operator: "inArray", value: ["software"] }],
       );
     } finally {
       await checkIndustries(industry);
@@ -1285,13 +1273,13 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     }));
 
     await addSalesColumn(
-      fixture.organizationId,
+      fixture.workspaceId,
       "deals",
       `pipeline_step text CHECK (pipeline_step IN (${options.map(({ value }) => `'${value}'`).join(", ")}))`,
       { options, type: "select" },
     );
 
-    const attributeSchema = z.object({
+    const fieldSchema = z.object({
       options: z.array(z.string()),
       slug: z.string(),
       truncated: z.array(z.string()).optional(),
@@ -1299,49 +1287,45 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const stepOf = (described: JsonValue) =>
       z
-        .object({ objects: z.array(z.object({ attributes: z.array(z.json()), slug: z.string() })) })
+        .object({ objects: z.array(z.object({ fields: z.array(z.json()), slug: z.string() })) })
         .parse(described)
         .objects.find((object) => object.slug === "deals")
-        ?.attributes.map((one) => attributeSchema.safeParse(one).data)
+        ?.fields.map((one) => fieldSchema.safeParse(one).data)
         .find((one) => one?.slug === "pipeline_step");
 
     try {
-      const overview = stepOf(await ok(copilot, "workspace_describe"));
+      const overview = stepOf(await ok(copilot, "workspaces_describe"));
       assert.equal(overview?.options.length, 30);
       assert.deepEqual(overview?.truncated, ["options"]);
-      const one = stepOf(await ok(copilot, "workspace_describe", { object: "deals" }));
+      const one = stepOf(await ok(copilot, "workspaces_describe", { object: "deals" }));
       assert.equal(one?.options.length, 40);
       assert.equal(one?.options.at(-1), "stage_40 (Stage 40)");
       assert.equal(one?.truncated, undefined);
 
       const fromGet = z
-        .object({ attributes: z.array(z.json()) })
+        .object({ fields: z.array(z.json()) })
         .parse(await ok(copilot, "objects_get", { object: "deals" }))
-        .attributes.map((entry) => attributeSchema.safeParse(entry).data)
+        .fields.map((entry) => fieldSchema.safeParse(entry).data)
         .find((entry) => entry?.slug === "pipeline_step");
 
       assert.equal(fromGet?.options.length, 40);
     } finally {
-      await dropSalesColumn(fixture.organizationId, "deals", "pipeline_step");
+      await dropSalesColumn(fixture.workspaceId, "deals", "pipeline_step");
     }
   });
 
   test("a column's AI prompt is described: shortened in the overview, whole for its object", async () => {
     const prompt = `How many people work at {{name}}? ${"Count contractors too. ".repeat(20)}`;
 
-    const attribute = await addSalesColumn(
-      fixture.organizationId,
-      "deals",
-      "headcount_guess integer",
-    );
+    const field = await addSalesColumn(fixture.workspaceId, "deals", "headcount_guess integer");
 
-    await updateAttribute(fixture.workspace, {
-      attribute: attribute.id,
+    await updateField(fixture.workspace, {
+      field: field.id,
       config: { ai: { prompt } },
       object: "deals",
     });
 
-    const attributeSchema = z.object({
+    const fieldSchema = z.object({
       aiPrompt: z.string(),
       slug: z.string(),
       truncated: z.array(z.string()).optional(),
@@ -1349,50 +1333,47 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const guessOf = (described: JsonValue) =>
       z
-        .object({ objects: z.array(z.object({ attributes: z.array(z.json()), slug: z.string() })) })
+        .object({ objects: z.array(z.object({ fields: z.array(z.json()), slug: z.string() })) })
         .parse(described)
         .objects.find((object) => object.slug === "deals")
-        ?.attributes.map((one) => attributeSchema.safeParse(one).data)
+        ?.fields.map((one) => fieldSchema.safeParse(one).data)
         .find((one) => one?.slug === "headcount_guess");
 
     try {
-      const overview = guessOf(await ok(copilot, "workspace_describe"));
+      const overview = guessOf(await ok(copilot, "workspaces_describe"));
       assert.ok(overview && overview.aiPrompt.length < prompt.trim().length);
       assert.deepEqual(overview.truncated, ["aiPrompt"]);
-      const one = guessOf(await ok(copilot, "workspace_describe", { object: "deals" }));
+      const one = guessOf(await ok(copilot, "workspaces_describe", { object: "deals" }));
       assert.equal(one?.aiPrompt, prompt.trim());
       assert.equal(one?.truncated, undefined);
     } finally {
-      await dropSalesColumn(fixture.organizationId, "deals", "headcount_guess");
+      await dropSalesColumn(fixture.workspaceId, "deals", "headcount_guess");
     }
   });
 
-  test("an attribute whose column went missing is flagged", async () => {
-    const attributes = await db.query.attribute.findMany({
-      where: { organizationId: fixture.organizationId },
+  test("a field whose column went missing is flagged", async () => {
+    const fields = await db.query.fields.findMany({
+      where: { workspaceId: fixture.workspaceId },
     });
 
-    const domain = attributes.find((row) => row.slug === "domain");
+    const domain = fields.find((row) => row.slug === "domain");
     assert.ok(domain);
-    await db
-      .update(attributeTable)
-      .set({ drift: "missing" })
-      .where(eq(attributeTable.id, domain.id));
+    await db.update(fieldTable).set({ missing: true }).where(eq(fieldTable.id, domain.id));
 
     try {
       const described = z
         .object({ objects: z.array(z.json()) })
-        .parse(await ok(copilot, "workspace_describe", { object: "companies" }));
+        .parse(await ok(copilot, "workspaces_describe", { object: "companies" }));
 
       assert.equal(domainMissing(described.objects[0] ?? null), true);
       assert.equal(domainMissing(await ok(copilot, "objects_get", { object: "companies" })), true);
     } finally {
-      await db.update(attributeTable).set({ drift: "ok" }).where(eq(attributeTable.id, domain.id));
+      await db.update(fieldTable).set({ missing: false }).where(eq(fieldTable.id, domain.id));
     }
   });
 
   test("activity_list tells what a value written is based on: model, sources, evidence and reasoning", async () => {
-    await addSalesColumn(fixture.organizationId, "companies", "segment text");
+    await addSalesColumn(fixture.workspaceId, "companies", "segment text");
 
     try {
       const acme = await idOf("companies", "Acme Corp");
@@ -1406,9 +1387,13 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
       await ok(copilot, "records_update", {
         object: "companies",
-        provenance: { segment: provenance },
-        recordId: acme,
-        values: { segment: "Developer tools" },
+        records: [
+          {
+            provenance: { segment: provenance },
+            recordId: acme,
+            values: { segment: "Developer tools" },
+          },
+        ],
       });
 
       const { entries: events } = z
@@ -1423,12 +1408,12 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         provenance,
       });
     } finally {
-      await dropSalesColumn(fixture.organizationId, "companies", "segment");
+      await dropSalesColumn(fixture.workspaceId, "companies", "segment");
     }
   });
 
   test("activity_list tells a value set again apart from a change, and a record's first values from both", async () => {
-    await addSalesColumn(fixture.organizationId, "people", "summary text");
+    await addSalesColumn(fixture.workspaceId, "people", "summary text");
 
     try {
       const created = z.object({ record: recordSchema }).parse(
@@ -1439,12 +1424,12 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       );
 
       const recordId = created.record.id;
-      const later = { object: "people", recordId, values: { summary: "Later" } };
-      await ok(copilot, "records_update", later);
-      await ok(copilot, "records_update", later);
+      const later = { recordId, values: { summary: "Later" } };
+      await ok(copilot, "records_update", { object: "people", records: [later] });
+      await ok(copilot, "records_update", { object: "people", records: [later] });
       await ok(copilot, "records_update", {
-        ...later,
-        provenance: { summary: { evidence: "Checked again." } },
+        object: "people",
+        records: [{ ...later, provenance: { summary: { evidence: "Checked again." } } }],
       });
 
       const events = z
@@ -1476,12 +1461,12 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         ],
       );
     } finally {
-      await dropSalesColumn(fixture.organizationId, "people", "summary");
+      await dropSalesColumn(fixture.workspaceId, "people", "summary");
     }
   });
 
   test("activity_list names a cleared edit's fields, never its values, and who undid an edit", async () => {
-    await addSalesColumn(fixture.organizationId, "people", "summary text");
+    await addSalesColumn(fixture.workspaceId, "people", "summary text");
 
     try {
       const created = z.object({ record: recordSchema }).parse(
@@ -1494,7 +1479,10 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       const recordId = created.record.id;
 
       const write = (summary: string) =>
-        ok(copilot, "records_update", { object: "people", recordId, values: { summary } });
+        ok(copilot, "records_update", {
+          object: "people",
+          records: [{ recordId, values: { summary } }],
+        });
 
       await write("Old");
       await write("New");
@@ -1547,7 +1535,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         state: "refused",
       });
     } finally {
-      await dropSalesColumn(fixture.organizationId, "people", "summary");
+      await dropSalesColumn(fixture.workspaceId, "people", "summary");
     }
   });
 

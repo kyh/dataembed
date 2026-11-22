@@ -14,8 +14,8 @@ const creating = {
   agentSessionId: randomUUID(),
   eveSessionId: null,
   eveSessionNumber: 1,
-  organizationId: randomUUID(),
-  userId: "user-1",
+  userId: randomUUID(),
+  workspaceId: randomUUID(),
 };
 
 const acting = { ...creating, eveSessionId: "wrun_A" };
@@ -86,11 +86,11 @@ describe("eve tokens", () => {
     const claims = {
       agentSessionId: creating.agentSessionId,
       eveSessionNumber: creating.eveSessionNumber,
-      organizationId: creating.organizationId,
       sub: creating.userId,
+      workspaceId: creating.workspaceId,
     };
 
-    const { organizationId: _organizationId, ...noWorkspace } = claims;
+    const { workspaceId: _workspaceId, ...noWorkspace } = claims;
     const minted = await verifyEveToken(await signedAsOurs(claims));
     assert.equal(minted.ok, true, "the claims as minted");
 

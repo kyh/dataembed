@@ -1,6 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import type { Field } from "@repo/contract/field/field-schema";
+import type { ResolvedSection } from "@repo/contract/layout/layout-schema";
+import type { AdditiveSlotId } from "@repo/contract/plugin/slots";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";
 import { Button } from "@repo/ui/components/button";
 import {
   Sheet,
@@ -10,16 +14,12 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@repo/ui/components/sheet";
+import { useState } from "react";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import type { ResolvedSection } from "@repo/contract/layout/layout-schema";
-import type { SlotId } from "@repo/contract/plugin/slots";
-import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";
 import { JsonSchemaForm } from "@/components/forms/json-schema-form";
 
+import { optionsEditorOf } from "./editable-section";
 import { useLayoutEditorContext } from "./layout-editor";
-import { optionsEditorOf } from "./section-frame";
 
 const mergedOptions = (current: JsonObject, changes: JsonObject) =>
   Object.fromEntries(
@@ -31,13 +31,13 @@ const mergedOptions = (current: JsonObject, changes: JsonObject) =>
  * field offers the record's fields). Apply saves a `configure` op to the viewer's own layer;
  * the page shows it at once.
  */
-export const ConfigureSectionSheet = <S extends Exclude<SlotId, "shell.aside">>({
-  attributes,
+export const ConfigureSectionSheet = <S extends AdditiveSlotId>({
+  fields,
   context,
   onClose,
   section,
 }: {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   context: SlotContexts[S];
   onClose: () => void;
   section: ResolvedSection;
@@ -82,7 +82,7 @@ export const ConfigureSectionSheet = <S extends Exclude<SlotId, "shell.aside">>(
         return (
           <div className="px-4 pb-4">
             <JsonSchemaForm
-              attributes={attributes}
+              fields={fields}
               schema={editor.schema}
               values={section.options}
               submitLabel="Apply"

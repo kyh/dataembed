@@ -40,7 +40,7 @@ describe("a change's provenance", () => {
   test("shows its model, its reasoning and evidence, and its sources", () => {
     assert.deepEqual(
       provenanceShown({
-        actor: { id: "agent-1", name: "Copilot", type: "agent" },
+        actor: { id: "agent-1", name: "Copilot", kind: "agent_session" },
         evidence: "“Acme employs 40 people.”",
         model: "anthropic/claude-opus-5.5",
         reasoning: "Its About page says so.",
@@ -57,7 +57,7 @@ describe("a change's provenance", () => {
   });
 
   test("is nothing to show when it names only who wrote the value, or blanks", () => {
-    assert.equal(provenanceShown({ actor: { id: "u1", name: "Ada", type: "user" } }), null);
+    assert.equal(provenanceShown({ actor: { id: "u1", name: "Ada", kind: "user" } }), null);
     assert.equal(provenanceShown({ evidence: " ", model: "", reasoning: "\n", sources: [] }), null);
   });
 

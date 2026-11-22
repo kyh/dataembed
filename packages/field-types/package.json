@@ -1,0 +1,38 @@
+{
+  "name": "@repo/field-types",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./values": "./src/values.ts",
+    "./bindings": "./src/app/bindings.tsx"
+  },
+  "scripts": {
+    "clean": "git clean -xdf .cache .turbo node_modules",
+    "test": "node --import tsx --test 'src/**/*.test.ts'",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@base-ui/utils": "catalog:",
+    "@repo/contract": "workspace:^",
+    "@repo/datagrid": "workspace:*",
+    "@repo/plugin-sdk": "workspace:^",
+    "@repo/ui": "workspace:*",
+    "@tanstack/react-pacer": "catalog:",
+    "cn": "catalog:",
+    "lucide-react": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@kyh/tsconfig": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "catalog:",
+    "react": "catalog:"
+  }
+}

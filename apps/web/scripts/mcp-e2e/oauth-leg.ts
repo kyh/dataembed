@@ -9,9 +9,9 @@ import type {
 } from "@modelcontextprotocol/client";
 import { auth, DpopSession, UnauthorizedError } from "@modelcontextprotocol/client";
 import type { Scope } from "@repo/contract/access";
-import { SCOPES, scopeInfo } from "@repo/contract/access";
+import { scopeInfo, SCOPES } from "@repo/contract/access";
 import { agentToolsFor } from "@repo/service/agent-tools/registry";
-import { WORKSPACE_PARAM } from "@repo/service/oauth/workspace-pick";
+import { WORKSPACE_PARAM } from "@repo/service/connected-app/workspace-pick";
 import type { Browser } from "playwright";
 import { z } from "zod";
 
@@ -190,7 +190,11 @@ const signIn = async (
 };
 
 const toolSet = (scope: Scope) =>
-  agentToolsFor({ actor: { id: "app", name: "OAuth app", type: "oauth" }, role: "owner", scope })
+  agentToolsFor({
+    actor: { id: "app", kind: "connected_app", name: "OAuth app" },
+    role: "owner",
+    scope,
+  })
     .map((tool) => tool.name)
     .toSorted();
 
@@ -261,7 +265,7 @@ export const runOAuthLeg = async ({
   second,
   workspace,
 }: OAuthLeg) => {
-  await api(owner).workspace.get({ workspace: second.slug });
+  await api(owner).workspaces.get({ workspace: second.slug });
   const approver = { person: owner, workspace: workspace.slug };
 
   const client = memoryOAuthClient();
@@ -274,7 +278,7 @@ export const runOAuthLeg = async ({
   assert.ok(client.accessToken().startsWith("deo_"), "OAuth access tokens start with deo_");
   assert.match(client.tokenType() ?? "", /^bearer$/iu, "a token bound to no key");
   assert.deepEqual(await app.toolNames(), toolSet("write"), "the write tools");
-  const summary = workspaceOf.parse(await callOk(app, "workspace_get"));
+  const summary = workspaceOf.parse(await callOk(app, "workspaces_get"));
   assert.equal(summary.workspace.id, workspace.id, "the grant is for the picked workspace");
   await callOk(app, "records_list", { limit: 5, object: "companies" });
   await app.close();

@@ -1,53 +1,43 @@
-import type { Scope } from "@repo/contract/access";
+import type { CredentialKind, Scope } from "@repo/contract/access";
+import { CREDENTIAL_KINDS } from "@repo/contract/access";
 import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 
-import type { ApiKeyPrincipal } from "./api-keys/api-key-auth";
-import { authenticateApiKey, bearerToken, isApiKeyToken } from "./api-keys/api-key-auth";
+import type { ApiKeyPrincipal } from "./api-key/api-key-auth";
+import { authenticateApiKey, bearerToken, isApiKeyToken } from "./api-key/api-key-auth";
 import type { Session } from "./auth/auth";
 import { getAuth } from "./auth/auth";
-import type { OAuthPrincipal } from "./oauth/oauth-auth";
-import { isOAuthToken } from "./oauth/oauth-auth";
+import type { ConnectedAppPrincipal } from "./connected-app/connected-app-auth";
+import { isOAuthToken } from "./connected-app/connected-app-auth";
 
 /**
  * A bearer credential wins over a session cookie and never falls back to it, so a script's key
- * never inherits a browser's cookie. `oauth` comes only from the MCP server; `agent` only from an
- * eve tool call (`agent/session-principal.ts`, via `agent/eve-agent.ts`) or an approval's replay.
+ * never inherits a browser's cookie. `connected_app` comes only from the MCP server;
+ * `agent_session` only from an eve tool call (`agent/session-principal.ts`, via
+ * `agent/eve-agent.ts`) or an approval's replay. `user` is a person signed in.
  */
 export type RequestPrincipal =
   | { kind: "anonymous" }
   | { kind: "api_key"; key: ApiKeyPrincipal }
   | AgentRequestPrincipal
-  | { grant: OAuthPrincipal; kind: "oauth" }
+  | { grant: ConnectedAppPrincipal; kind: "connected_app" }
   | { kind: "rejected"; message: string }
-  | { kind: "session"; session: Session };
+  | { kind: "user"; session: Session };
 
 /** A bearer credential acting for a person: what MCP serves and what an approval holds. */
-export type CredentialPrincipal = Extract<
-  RequestPrincipal,
-  { kind: "agent" | "api_key" | "oauth" }
->;
-
-const IS_CREDENTIAL: Record<RequestPrincipal["kind"], boolean> = {
-  agent: true,
-  anonymous: false,
-  api_key: true,
-  oauth: true,
-  rejected: false,
-  session: false,
-};
+export type CredentialPrincipal = Extract<RequestPrincipal, { kind: CredentialKind }>;
 
 export const isCredential = (principal: RequestPrincipal): principal is CredentialPrincipal =>
-  IS_CREDENTIAL[principal.kind];
+  CREDENTIAL_KINDS.some((kind) => kind === principal.kind);
 
 export interface AgentRequestPrincipal {
   agentSessionId: string;
-  kind: "agent";
-  organizationId: string;
+  kind: "agent_session";
+  workspaceId: string;
   role: MemberRole;
-  /** The scope a job keeps from the call that started it; a thread holds the role's ceiling. */
-  scope?: Scope;
+  /** The scope a job keeps from the call that started it; null for a thread: the role's ceiling. */
+  scope: Scope | null;
   sessionKind: AgentSessionKind;
   userId: string;
 }
@@ -108,7 +98,7 @@ export const createORPCContext = async (opts: {
         ? await getAuth().api.getSession({ headers: opts.headers })
         : opts.session;
 
-    principal = session ? { kind: "session", session } : { kind: "anonymous" };
+    principal = session ? { kind: "user", session } : { kind: "anonymous" };
   }
 
   return { headers: opts.headers, principal };

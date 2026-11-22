@@ -68,12 +68,15 @@ export const mobile: Check = {
     await reload(page);
     await absent(page.getByRole("button", { exact: true, name: "Customize" }));
 
-    const aside = page.getByRole("main").locator("aside");
+    const recordSidebar = page.getByRole("main").locator("aside");
     const tabs = page.getByRole("main").getByRole("tablist");
-    const asideBox = await aside.boundingBox();
+    const recordSidebarBox = await recordSidebar.boundingBox();
     const tabsBox = await tabs.boundingBox();
-    assert.ok(asideBox && tabsBox, "the aside and the tabs show");
-    assert.ok(asideBox.y + asideBox.height <= tabsBox.y, "the aside sits above the tabs");
+    assert.ok(recordSidebarBox && tabsBox, "the record sidebar and the tabs show");
+    assert.ok(
+      recordSidebarBox.y + recordSidebarBox.height <= tabsBox.y,
+      "the record sidebar sits above the tabs",
+    );
     const overflow = await tabs.evaluate((element) => getComputedStyle(element).overflowX);
     assert.equal(overflow, "auto", "the tabs scroll");
     await assertNoSidewaysScroll(page);

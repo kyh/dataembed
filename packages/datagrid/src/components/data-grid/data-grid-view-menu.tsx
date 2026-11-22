@@ -1,9 +1,5 @@
 "use client";
 
-import { Subscribe } from "@tanstack/react-table";
-import type { RowData, Table } from "@tanstack/react-table";
-import { Settings2Icon } from "lucide-react";
-
 import { Button } from "@repo/ui/components/button";
 import {
   Faceted,
@@ -16,6 +12,9 @@ import {
   FacetedList,
   FacetedTrigger,
 } from "@repo/ui/components/faceted";
+import { Subscribe } from "@tanstack/react-table";
+import type { RowData, Table } from "@tanstack/react-table";
+import { Settings2Icon } from "lucide-react";
 
 import { getColumnLabel } from "../../lib/data-grid-columns";
 import type { DataGridFeatures } from "../../lib/data-grid-features";

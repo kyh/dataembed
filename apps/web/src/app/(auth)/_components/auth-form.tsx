@@ -1,21 +1,21 @@
 "use client";
 
-import { useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
+import { emailLocalPart } from "@repo/contract/workspace/display-name";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 import { FieldGroup } from "@repo/ui/components/field";
 import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useMutation } from "@tanstack/react-query";
 import { cn } from "cn";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
 import { z } from "zod";
 
-import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
-import { emailLocalPart } from "@repo/contract/workspace/display-name";
-import { safeNextPath } from "@/auth/next-path";
 import { authClient } from "@/auth/auth-client";
 import { authRefusalOf } from "@/auth/auth-refusal";
+import { safeNextPath } from "@/auth/next-path";
 import { WaitlistForm } from "@/components/waitlist/waitlist-form";
 import { useLeaving } from "@/hooks/use-leaving";
 import { usePageRestored } from "@/hooks/use-page-restored";

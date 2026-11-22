@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { after, describe, test } from "node:test";
 
+import { baseColumns } from "@repo/db/base-columns";
 import { db } from "@repo/db/drizzle-client";
 import * as drizzleSchema from "@repo/db/drizzle-schema-auth";
 import { getAuthTables } from "better-auth/db";
 import { getColumns, is, Table } from "drizzle-orm";
 
-import { apiKeyAuth } from "./api-keys";
+import { apiKeyAuth } from "./api-key-plugin";
 import { getAuth } from "./auth";
 
 const instances = { apiKeys: apiKeyAuth(), people: getAuth() };
@@ -22,46 +23,55 @@ const drizzleTables = new Map<string, Table>(
   ),
 );
 
-const fieldNamesOf = (authTable: ReturnType<typeof getAuthTables>[string]) =>
+type AuthTable = ReturnType<typeof getAuthTables>[string];
+
+const pairOf = (authTable: AuthTable | undefined) => {
+  const table = drizzleTables.get(`${authTable?.modelName}s`);
+  assert.ok(authTable && table, `no Drizzle export ${authTable?.modelName}s`);
+
+  return { authTable, table };
+};
+
+const fieldNamesOf = (authTable: AuthTable) =>
   Object.entries(authTable.fields).map(([key, field]) => field.fieldName ?? key);
+
+const baseColumnNames = new Set(Object.keys(baseColumns));
 
 const checkTables = (authTables: ReturnType<typeof getAuthTables>) => {
   for (const key of Object.keys(authTables)) {
     describe(key, () => {
-      const authTable = authTables[key];
-
-      test("does not declare fields better-auth does not know about", () => {
-        const table = drizzleTables.get(authTable?.modelName ?? "");
-
-        if (!authTable || !table) {
-          return;
-        }
-
-        const known = new Set([...fieldNamesOf(authTable), "id"]);
+      test("declares only the fields better-auth knows about, and the base columns", () => {
+        const { authTable, table } = pairOf(authTables[key]);
+        const known = new Set([...fieldNamesOf(authTable), ...baseColumnNames]);
         const extra = Object.keys(getColumns(table)).filter((property) => !known.has(property));
         assert.deepEqual(extra, []);
       });
 
-      test("matches better-auth on which fields are NOT NULL", () => {
-        const table = drizzleTables.get(authTable?.modelName ?? "");
+      test("has a uuid id that Postgres mints, since better-auth leaves it to the default", () => {
+        const { id } = getColumns(pairOf(authTables[key]).table);
+        assert.equal(id?.getSQLType(), "uuid");
+        assert.ok(id?.hasDefault);
+      });
 
-        if (!authTable || !table) {
-          return;
-        }
-
+      test("matches better-auth on which fields are NOT NULL, a base column always being so", () => {
+        const { authTable, table } = pairOf(authTables[key]);
         const columns = getColumns(table);
 
         const mismatched = Object.entries(authTable.fields)
-          .map(([fieldKey, field]) => ({
-            fieldName: field.fieldName ?? fieldKey,
-            required: field.required === true,
-          }))
-          .filter(({ fieldName, required }) => {
+          .map(([fieldKey, field]) => {
+            const fieldName = field.fieldName ?? fieldKey;
+
+            return {
+              fieldName,
+              notNull: field.required === true || baseColumnNames.has(fieldName),
+            };
+          })
+          .filter(({ fieldName, notNull }) => {
             const column = columns[fieldName];
 
-            return column !== undefined && column.notNull !== required;
+            return column !== undefined && column.notNull !== notNull;
           })
-          .map(({ fieldName, required }) => `${fieldName}: expected notNull=${required}`);
+          .map(({ fieldName, notNull }) => `${fieldName}: expected notNull=${notNull}`);
 
         assert.deepEqual(mismatched, []);
       });

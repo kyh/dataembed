@@ -1,16 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import {
-  agentCatalog,
-  ownInputOf,
-  procedureAt,
-  SUBJECT_FIELDS,
-} from "@repo/contract/agent-catalog";
-
+import { agentCatalog, ownInputOf, procedureAt, SUBJECT_KEYS } from "@repo/contract/agent-catalog";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 
 import {
   alwaysAllowNote,
@@ -71,7 +65,7 @@ describe("describeToolCall", () => {
       stopped: "Stopped: List records: companies",
     });
     assert.equal(
-      describeToolCall("workspace_remove_member", { email: "ada@acme.com" }).approval,
+      describeToolCall("members_remove", { email: "ada@acme.com" }).approval,
       "Remove a member: ada@acme.com",
     );
     assert.equal(
@@ -79,7 +73,7 @@ describe("describeToolCall", () => {
       "Delete records: people · 3 records",
     );
     assert.equal(
-      describeToolCall("plugins_run_action", {
+      describeToolCall("actions_run", {
         actionId: "find-records",
         pluginId: "web-search",
         target: { object: "companies" },
@@ -87,8 +81,8 @@ describe("describeToolCall", () => {
       "Run a plugin action: web-search · find-records · companies",
     );
     assert.equal(
-      describeToolCall("plugins_set_enabled", { enabled: false, pluginId: "ai-enrich" }).approval,
-      "Enable or disable a plugin: ai-enrich · off",
+      describeToolCall("plugins_set_enabled", { enabled: false, pluginId: "ai-fill" }).approval,
+      "Enable or disable a plugin: ai-fill · off",
     );
     assert.equal(
       describeToolCall("api_keys_revoke", { key: "Zapier sync" }).approval,
@@ -105,15 +99,14 @@ describe("describeToolCall", () => {
     assert.equal(describeToolCall("layouts_update", {}).icon, "add");
   });
 
-  test("every write can name its subject: its input has a field the title tells", () => {
+  test("every write can name its subject: its input has a key the title tells", () => {
     const told = new Set<string>([
-      ...SUBJECT_FIELDS,
+      ...SUBJECT_KEYS,
       "activityIds",
       "objects",
       "ops",
       "records",
       "recordIds",
-      "updates",
       "tables",
       "manifest",
       "target",
@@ -128,7 +121,10 @@ describe("describeToolCall", () => {
       const fields = Object.keys(ownInputOf(procedureAt(tool.path)).shape);
 
       if (fields.length === 0) {
-        assert.ok(["data_sources_create_sample", "workspace_leave"].includes(tool.name), tool.name);
+        assert.ok(
+          ["data_sources_connect_sample", "workspaces_leave"].includes(tool.name),
+          tool.name,
+        );
         continue;
       }
 
@@ -192,7 +188,7 @@ describe("approvalGroups", () => {
   test("nested values keep their shape", () => {
     assert.deepEqual(
       rowsOf({
-        config: { filter: { join: "and" }, sorts: [{ attribute: "stage", direction: "asc" }] },
+        config: { filter: { join: "and" }, sorts: [{ field: "stage", direction: "asc" }] },
         scopes: ["read", "write"],
       }),
       [
@@ -216,7 +212,7 @@ describe("approvalGroups", () => {
                   items: [
                     {
                       fields: [
-                        { key: "attribute", label: "Attribute", value: shownAs("stage") },
+                        { key: "field", label: "Field", value: shownAs("stage") },
                         { key: "direction", label: "Direction", value: shownAs("asc") },
                       ],
                       kind: "fields",
@@ -267,7 +263,7 @@ describe("approvalGroups", () => {
       ],
     ]);
     assert.deepEqual(
-      groupsOf("records_update_many", { updates: [{ recordId: "7", values: { record_id: "x" } }] }),
+      groupsOf("records_update", { records: [{ recordId: "7", values: { record_id: "x" } }] }),
       [
         [
           null,
@@ -290,13 +286,13 @@ describe("approvalGroups", () => {
 
     const [, values] = groupsOf("records_update", {
       object: "deals",
-      recordId: "7",
-      values: { meta },
+      records: [{ recordId: "7", values: { meta } }],
     });
 
     assert.deepEqual(values, [
       null,
       [
+        ["Record ID", shownAs("7")],
         [
           "Meta",
           {
@@ -344,7 +340,7 @@ describe("approvalGroups", () => {
     ];
 
     for (const [toolName, field, label] of [
-      ["plugins_run_action", "input", "Input"],
+      ["actions_run", "input", "Input"],
       ["plugins_update_settings", "settings", "Settings"],
       ["views_update", "options", "Options"],
     ]) {
@@ -361,7 +357,7 @@ describe("approvalGroups", () => {
       {
         config: { options: [{ color_name: "red" }] },
       },
-      "attributes_update",
+      "fields_update",
     );
 
     assert.deepEqual(shownFields(config?.value), [
@@ -380,20 +376,22 @@ describe("approvalGroups", () => {
     ]);
   });
 
-  test("a null clears a field or an attribute; in a value it is stored as a null", () => {
+  test("a null clears a setting or a field; in a value it is stored as a null", () => {
     assert.deepEqual(rowsOf({ description: null }, "views_update"), [
       { key: "description", label: "Description", value: shownNone("(clear)") },
     ]);
 
     const [, values] = groupsOf("records_update", {
       object: "deals",
-      recordId: "7",
-      values: { meta: { gone: null, list: [null, "kept"] }, stage: null },
+      records: [
+        { recordId: "7", values: { meta: { gone: null, list: [null, "kept"] }, stage: null } },
+      ],
     });
 
     assert.deepEqual(values, [
       null,
       [
+        ["Record ID", shownAs("7")],
         [
           "Meta",
           {
@@ -415,9 +413,9 @@ describe("approvalGroups", () => {
 
   test("a record write lists its records, each value by a label, under what they go to", () => {
     assert.deepEqual(
-      approvalGroups("records_update_many", {
+      approvalGroups("records_update", {
         object: "deals",
-        updates: [
+        records: [
           { recordId: "7", values: { deal_stage: "won", tags: ["a", "b"] } },
           { recordId: "8", values: { deal_stage: null } },
         ],
@@ -455,16 +453,19 @@ describe("approvalGroups", () => {
   });
 
   test("a write's input fields all show, values or none", () => {
-    assert.deepEqual(groupsOf("records_update", { object: "deals", recordId: "7", values: {} }), [
+    assert.deepEqual(
+      groupsOf("records_update", { object: "deals", records: [{ recordId: "7", values: {} }] }),
       [
-        null,
+        [null, [["Object", shownAs("deals")]]],
         [
-          ["Object", shownAs("deals")],
-          ["Record ID", shownAs("7")],
+          null,
+          [
+            ["Record ID", shownAs("7")],
+            ["Values", shownNone("(none)")],
+          ],
         ],
       ],
-      [null, [["Values", shownNone("(none)")]]],
-    ]);
+    );
     assert.deepEqual(
       groupsOf("records_create", {
         object: "deals",
@@ -502,18 +503,17 @@ describe("approvalGroups", () => {
 
 describe("heldOutcome", () => {
   const asked: Omit<Extract<Approval, { status: "expired" }>, "expiresAt" | "status"> = {
+    affectedRecords: null,
     agentSessionId: "s1",
     createdAt: "2026-11-09T10:00:00Z",
     id: "a1",
     input: { name: "Renamed" },
-    procedure: "workspace.rename",
-    requester: { kind: "agent", label: "Copilot via Rae" },
+    procedure: "workspaces.setName",
+    requester: { kind: "agent_session", label: "Copilot via Rae" },
     summary: "Rename the workspace",
-    targets: null,
   };
 
   const decided = { decidedAt: "2026-11-09T10:05:00Z", decidedByName: "Ada" };
-  const allowed = { ...decided, byAllowance: false };
   const waiting = `It can't be undone, so it waits for an owner or admin to allow it in ${AI_SETTINGS_LOCATION}.`;
   const blocked = "You can't approve this change. Only a workspace owner can do this.";
 
@@ -550,22 +550,26 @@ describe("heldOutcome", () => {
         { note: waiting, status: "pending" },
       ],
       [
-        { ...asked, ...allowed, run: { outcome: null, state: "succeeded" }, status: "approved" },
+        { ...asked, ...decided, run: { outcome: null, state: "succeeded" }, status: "approved" },
         { note: "Allowed by Ada: it ran.", status: "done" },
       ],
       [
         {
           ...asked,
-          ...allowed,
+          ...decided,
           run: { outcome: "Deleted 2 records.", state: "succeeded" },
           status: "approved",
         },
         { note: "Allowed by Ada: Deleted 2 records.", status: "done" },
       ],
       [
+        { ...asked, ...decided, run: { outcome: null, state: "succeeded" }, status: "allowed" },
+        { note: "Allowed by Ada: it ran.", status: "done" },
+      ],
+      [
         {
           ...asked,
-          ...allowed,
+          ...decided,
           decidedByName: null,
           run: { outcome: null, state: "succeeded" },
           status: "approved",
@@ -573,15 +577,15 @@ describe("heldOutcome", () => {
         { note: "Allowed: it ran.", status: "done" },
       ],
       [
-        { ...asked, ...allowed, run: { state: "running" }, status: "approved" },
+        { ...asked, ...decided, run: { state: "running" }, status: "approved" },
         { note: "Allowed by Ada: it's running.", status: "running" },
       ],
       [
-        { ...asked, ...allowed, run: { error: "Gone.", state: "failed" }, status: "approved" },
+        { ...asked, ...decided, run: { error: "Gone.", state: "failed" }, status: "approved" },
         { note: "Allowed, but the change failed: Gone.", status: "error" },
       ],
       [
-        { ...asked, ...allowed, run: { state: "unknown" }, status: "approved" },
+        { ...asked, ...decided, run: { state: "unknown" }, status: "approved" },
         {
           note: "Allowed by Ada, but it stopped before saying whether it ran.",
           status: "pending",
@@ -618,12 +622,13 @@ describe("heldOutcome", () => {
         },
         30_000,
       ],
-      [{ ...asked, ...allowed, run: { state: "running" }, status: "approved" }, 5000],
+      [{ ...asked, ...decided, run: { state: "running" }, status: "approved" }, 5000],
+      [{ ...asked, ...decided, run: { state: "running" }, status: "allowed" }, 5000],
       [
-        { ...asked, ...allowed, run: { outcome: null, state: "succeeded" }, status: "approved" },
+        { ...asked, ...decided, run: { outcome: null, state: "succeeded" }, status: "approved" },
         false,
       ],
-      [{ ...asked, ...allowed, run: { state: "unknown" }, status: "approved" }, false],
+      [{ ...asked, ...decided, run: { state: "unknown" }, status: "approved" }, false],
       [{ ...asked, ...decided, status: "rejected" }, false],
       [{ ...asked, expiresAt: "2026-11-10T10:00:00Z", status: "expired" }, false],
     ];

@@ -1,11 +1,11 @@
 "use client";
 
-import { createContext, use, useCallback, useMemo, useReducer, useState } from "react";
-import type { ReactNode } from "react";
-import { useRouter } from "next/navigation";
-import { useHotkey } from "@tanstack/react-hotkeys";
-import { useDebouncedValue } from "@tanstack/react-pacer";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import { isListed } from "@repo/contract/object/object-schema";
+import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
+import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
+import type { ReadState } from "@repo/plugin-sdk/read-state";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Button } from "@repo/ui/components/button";
 import {
   Command,
@@ -21,17 +21,17 @@ import {
 import { DialogClose } from "@repo/ui/components/dialog";
 import { Icon } from "@repo/ui/components/icon";
 import { Spinner } from "@repo/ui/components/spinner";
+import { useHotkey } from "@tanstack/react-hotkeys";
+import { useDebouncedValue } from "@tanstack/react-pacer";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { createContext, use, useCallback, useMemo, useReducer, useState } from "react";
+import type { ReactNode } from "react";
 
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import { isListed } from "@repo/contract/object/object-schema";
-import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
-import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
-import type { ReadState } from "@repo/plugin-sdk/read-state";
-import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { ReadFallback } from "@/components/app/read-fallback";
-import { useActionRunner } from "@/components/plugins/action-runner";
 import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
+import { useActionRunner } from "@/plugin-host/action-runner";
 
 import { buildCommandGroups } from "./command-items";
 import type { CommandRun } from "./command-items";
@@ -134,12 +134,12 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   const [query, setQuery] = useState("");
   const text = query.trim();
   const [searched] = useDebouncedValue(text, { wait: 200 });
-  const mayRunActions = useMayCallOnceKnown(["plugins", "runAction"]);
+  const mayRunActions = useMayCallOnceKnown(["actions", "run"]);
   const mayQuery = useMayCallOnceKnown(["sql", "query"]);
   const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } }));
 
   const actions = useQuery(
-    orpc.plugins.listActions.queryOptions({ enabled: mayRunActions, input: { workspace: slug } }),
+    orpc.actions.list.queryOptions({ enabled: mayRunActions, input: { workspace: slug } }),
   );
 
   const listed = (objects.data?.objects ?? []).filter(isListed);

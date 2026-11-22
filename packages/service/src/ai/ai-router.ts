@@ -1,5 +1,5 @@
-import { gatewayCatalog, listAgentModels, setAgentModel } from "./models";
 import { os, requireWorkspace } from "../orpc";
+import { gatewayCatalog, listAgentModels, setAgentModel } from "./models";
 
 const ai = os.ai.use(requireWorkspace);
 

@@ -1,12 +1,11 @@
 "use client";
 
+import { OBJECT_ICON_NAMES } from "@repo/contract/icon";
+import type { ObjectIconName } from "@repo/contract/icon";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { cn } from "cn";
-
-import { OBJECT_ICON_NAMES } from "@repo/contract/icon";
-import type { ObjectIconName } from "@repo/contract/icon";
 
 interface IconPickerProps {
   disabled?: boolean;

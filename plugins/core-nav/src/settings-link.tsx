@@ -1,12 +1,11 @@
 "use client";
 
-import { SettingsIcon } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { Badge } from "@repo/ui/components/badge";
-
 import { roleReaches } from "@repo/contract/access";
 import { settingsRootHref } from "@repo/contract/workspace/workspace-paths";
 import { NavLink, useHost, useWorkspaceRole } from "@repo/plugin-sdk/app";
+import { Badge } from "@repo/ui/components/badge";
+import { useQuery } from "@tanstack/react-query";
+import { SettingsIcon } from "lucide-react";
 
 const APPROVALS_POLL_MS = 30_000;
 

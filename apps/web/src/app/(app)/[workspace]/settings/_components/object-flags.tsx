@@ -9,11 +9,11 @@ import { Flag } from "@/components/settings/flag";
 export const ObjectFlags = ({
   object,
 }: {
-  object: Pick<CrmObject, "isHidden" | "missing" | "primaryKey">;
+  object: Pick<CrmObject, "hidden" | "missing" | "keyColumns">;
 }) => (
   <>
-    {object.isHidden ? <Flag>Hidden</Flag> : null}
-    {object.primaryKey === null ? <Flag>No key</Flag> : null}
+    {object.hidden ? <Flag>Hidden</Flag> : null}
+    {object.keyColumns === null ? <Flag>No key</Flag> : null}
     {object.missing ? <Flag tone="warn">Missing in source</Flag> : null}
   </>
 );

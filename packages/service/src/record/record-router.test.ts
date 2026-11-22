@@ -8,8 +8,8 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { asKey } from "../testing/people";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
-  connectSalesSample,
   closeTestPools,
+  connectSalesSample,
   createTestWorkspace,
   insertTestKey,
 } from "../testing/workspace.fixture";
@@ -20,9 +20,9 @@ describe("record writes through the router", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.organizationId);
+    await connectSalesSample(fixture.workspaceId);
     const companies = await getObject(fixture.workspace, "companies");
-    nameId = companies.attributes.find((row) => row.slug === "name")?.id ?? "";
+    nameId = companies.fields.find((row) => row.slug === "name")?.id ?? "";
   });
 
   after(async () => {
@@ -45,18 +45,17 @@ describe("record writes through the router", { skip: dbSuiteSkip }, () => {
     assert.ok(created);
     assert.equal(created.values[nameId], "Readable Co");
 
-    const { record } = await client.records.update({
+    const { records: unchanged } = await client.records.update({
       object: "companies",
-      recordId: created.id,
-      values: {},
+      records: [{ recordId: created.id, values: {} }],
       workspace: fixture.slug,
     });
 
-    assert.deepEqual(record, created);
+    assert.deepEqual(unchanged, [created]);
 
-    const { records } = await client.records.updateMany({
+    const { records } = await client.records.update({
       object: "companies",
-      updates: [
+      records: [
         { recordId: created.id, values: { [nameId]: "Read Co" } },
         { recordId: created.id, values: { [nameId]: "Renamed Co" } },
       ],
@@ -73,8 +72,7 @@ describe("record writes through the router", { skip: dbSuiteSkip }, () => {
     await assert.rejects(
       client.records.update({
         object: "companies",
-        recordId: "00000000-0000-4000-8000-000000000000",
-        values: {},
+        records: [{ recordId: "00000000-0000-4000-8000-000000000000", values: {} }],
         workspace: fixture.slug,
       }),
       { code: "NOT_FOUND" },

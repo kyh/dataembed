@@ -1,12 +1,11 @@
-import type { ComponentType } from "react";
-import type { z } from "zod";
-
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
-import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import type { CrmRecord, ReferenceLabels } from "@repo/contract/record/record-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
+import type { ComponentType } from "react";
+import type { z } from "zod";
 
 import type { ComponentBinding } from "./base";
 
@@ -22,9 +21,9 @@ export type FieldSaveResult =
   | { readonly kind: "refused"; readonly reason: string };
 
 export interface RecordSlotContext {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   object: CrmObject;
-  record: RecordRow;
+  record: CrmRecord;
   recordId: string;
   referenceLabels: ReferenceLabels;
   /**
@@ -32,16 +31,16 @@ export interface RecordSlotContext {
    * those reads land and never rejects; `refused` carries the message people and agents read (the
    * error toast still shows it).
    */
-  save: (attribute: Attribute, value: JsonValue) => Promise<FieldSaveResult>;
+  save: (field: Field, value: JsonValue) => Promise<FieldSaveResult>;
 }
 
 /** A section may move only between additive slots of one surface, so a moved section's context type never changes. */
 export interface SlotContexts {
   "home.main": Record<never, never>;
-  "record.aside": RecordSlotContext;
+  "record.sidebar": RecordSlotContext;
   "record.tabs": RecordSlotContext;
   /** The dock closes itself through this (the host's side-panel store). */
-  "shell.aside": { close: () => void };
+  "shell.sidePanel": { close: () => void };
   "shell.sidebar": Record<never, never>;
 }
 

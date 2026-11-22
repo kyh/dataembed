@@ -1,11 +1,12 @@
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { createElement, Fragment } from "react";
 import { z } from "zod";
 
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-
 import type { HostComponents, PluginHost } from "./app";
 
-export { makeAttribute, makeObject } from "@repo/contract/crm/crm.fixture";
+export { makeField } from "@repo/contract/field/field.fixture";
+
+export { makeObject } from "@repo/contract/object/object.fixture";
 
 const plainText = (value: JsonValue | undefined) => {
   const text = z.string().safeParse(value);
@@ -42,7 +43,7 @@ export const fakeHost = (overrides: Partial<PluginHost> = {}) =>
     applyAgentCalls: () => Promise.resolve(),
     components: FAKE_COMPONENTS,
     fields: {
-      format: (_attribute, value) => plainText(value),
+      format: (_field, value) => plainText(value),
       type: () => null,
     },
     navigate: () => null,

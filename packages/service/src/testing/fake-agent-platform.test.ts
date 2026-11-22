@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, test } from "node:test";
 
-import type { AgentCaller, AgentPlatformFailure, AgentStreamEvent } from "../agent/platform";
+import type { AgentCaller, AgentPlatformFailure, EveStreamEvent } from "../agent/platform";
 import { AgentPlatformError } from "../agent/platform";
 import type { FakeHookCall } from "./fake-agent-platform";
 import { createFakeAgentPlatform, replyLines } from "./fake-agent-platform";
@@ -11,8 +11,8 @@ const callerOf = (eveSessionNumber = 1) =>
   ({
     agentSessionId: randomUUID(),
     eveSessionNumber,
-    organizationId: randomUUID(),
     userId: "user-1",
+    workspaceId: randomUUID(),
   }) satisfies AgentCaller;
 
 const failureOf = async (work: Promise<unknown>) => {
@@ -27,7 +27,7 @@ const failureOf = async (work: Promise<unknown>) => {
   return "none" satisfies AgentPlatformFailure | "none";
 };
 
-const read = async (events: AsyncIterable<AgentStreamEvent>, count = Infinity) => {
+const read = async (events: AsyncIterable<EveStreamEvent>, count = Infinity) => {
   const seen: string[] = [];
 
   for await (const event of events) {
@@ -47,23 +47,28 @@ describe("the fake eve platform", () => {
   test("a create is keyed by its caller's numbered session, so a retry answers the same one", async () => {
     const platform = createFakeAgentPlatform();
     const caller = callerOf();
-    const first = await platform.createSession(caller, { text: "Hi" });
-    assert.deepEqual(await platform.createSession(caller, { text: "Hi" }), first);
-    const next = await platform.createSession({ ...caller, eveSessionNumber: 2 }, { text: "Hi" });
-    assert.notEqual(next.sessionId, first.sessionId);
-    assert.equal(platform.sessionFor(caller.agentSessionId, 1), first.sessionId);
-    assert.equal(platform.sessionFor(caller.agentSessionId, 2), next.sessionId);
-    assert.deepEqual(platform.session(first.sessionId).sent, [{ text: "Hi" }]);
+    const first = await platform.createEveSession(caller, { text: "Hi" });
+    assert.deepEqual(await platform.createEveSession(caller, { text: "Hi" }), first);
+
+    const next = await platform.createEveSession(
+      { ...caller, eveSessionNumber: 2 },
+      { text: "Hi" },
+    );
+
+    assert.notEqual(next.eveSessionId, first.eveSessionId);
+    assert.equal(platform.sessionFor(caller.agentSessionId, 1), first.eveSessionId);
+    assert.equal(platform.sessionFor(caller.agentSessionId, 2), next.eveSessionId);
+    assert.deepEqual(platform.session(first.eveSessionId).sent, [{ text: "Hi" }]);
   });
 
   test("a message is answered with its delivery's id, the one its turn records as consumed", async () => {
     const platform = createFakeAgentPlatform();
     const caller = callerOf();
-    const { deliveryId, sessionId } = await platform.createSession(caller, { text: "Hi" });
-    const steered = await platform.send(caller, sessionId, { text: "Also this" });
+    const { deliveryId, eveSessionId } = await platform.createEveSession(caller, { text: "Hi" });
+    const steered = await platform.send(caller, eveSessionId, { text: "Also this" });
 
     const consumed = platform
-      .session(sessionId)
+      .session(eveSessionId)
       .events.flatMap((event) =>
         event.type === "delivery.consumed" ? [event.data.deliveryId] : [],
       );
@@ -74,7 +79,7 @@ describe("the fake eve platform", () => {
   test("a message starts a turn, or steers the running one; a script answers it", async () => {
     const platform = createFakeAgentPlatform();
     const caller = callerOf();
-    const { sessionId: session } = await platform.createSession(caller, { text: "Hi" });
+    const { eveSessionId: session } = await platform.createEveSession(caller, { text: "Hi" });
     await platform.send(caller, session, { text: "Also this" });
     platform.respond((message, turnId) => replyLines(`You said: ${message.text}`, turnId));
     const events = platform.session(session).events.map((event) => event.type);
@@ -99,7 +104,7 @@ describe("the fake eve platform", () => {
   test("a stream reads from its line and follows until the session ends; progress takes a line", async () => {
     const platform = createFakeAgentPlatform();
     const caller = callerOf();
-    const { sessionId: session } = await platform.createSession(caller, { text: "Hi" });
+    const { eveSessionId: session } = await platform.createEveSession(caller, { text: "Hi" });
     const following = read(platform.stream(caller, session, { startIndex: -1 }));
     platform.progress(session, {
       data: { delta: "Th", kind: "text", partId: "part_1" },
@@ -120,7 +125,7 @@ describe("the fake eve platform", () => {
   test("an abort ends a stream that is following", async () => {
     const platform = createFakeAgentPlatform();
     const caller = callerOf();
-    const { sessionId: session } = await platform.createSession(caller, { text: "Hi" });
+    const { eveSessionId: session } = await platform.createEveSession(caller, { text: "Hi" });
     const stop = new AbortController();
     const following = read(platform.stream(caller, session, { signal: stop.signal }));
     stop.abort();
@@ -131,7 +136,7 @@ describe("the fake eve platform", () => {
   test("an ended session takes nothing more, and ending it again is gone", async () => {
     const platform = createFakeAgentPlatform();
     const caller = callerOf();
-    const { sessionId: session } = await platform.createSession(caller, { text: "Hi" });
+    const { eveSessionId: session } = await platform.createEveSession(caller, { text: "Hi" });
     assert.equal(await platform.end(caller, session), "ended");
     assert.equal(await platform.end(caller, session), "gone");
     assert.equal(await platform.end(caller, "sess_unknown"), "gone");
@@ -148,7 +153,7 @@ describe("the fake eve platform", () => {
       calls.push(call);
       await Promise.resolve();
     });
-    const { sessionId: session } = await platform.createSession(caller, { text: "Hi" });
+    const { eveSessionId: session } = await platform.createEveSession(caller, { text: "Hi" });
     assert.deepEqual(
       calls.map(({ event, position }) => `${position.line}.${position.index} ${event.type}`),
       ["0.0 session.started", "1.0 turn.started", "1.1 delivery.consumed"],
@@ -158,7 +163,7 @@ describe("the fake eve platform", () => {
     assert.deepEqual(first?.auth.attributes, {
       agentSessionId: caller.agentSessionId,
       eveSessionNumber: "3",
-      organizationId: caller.organizationId,
+      workspaceId: caller.workspaceId,
     });
     assert.equal(first?.auth.principalId, caller.userId);
   });
@@ -167,10 +172,10 @@ describe("the fake eve platform", () => {
     const platform = createFakeAgentPlatform();
     const caller = callerOf();
     platform.failNext("unavailable");
-    assert.equal(await failureOf(platform.createSession(caller, { text: "Hi" })), "unavailable");
-    const { sessionId } = await platform.createSession(caller, { text: "Hi" });
+    assert.equal(await failureOf(platform.createEveSession(caller, { text: "Hi" })), "unavailable");
+    const { eveSessionId } = await platform.createEveSession(caller, { text: "Hi" });
     platform.failNext("unavailable");
-    const sending = platform.send(caller, sessionId, { text: "Again" });
+    const sending = platform.send(caller, eveSessionId, { text: "Again" });
     assert.equal(await failureOf(sending), "unavailable");
   });
 });

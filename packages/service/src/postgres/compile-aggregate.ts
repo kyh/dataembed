@@ -7,15 +7,15 @@ import {
   MAX_AGGREGATE_MEASURES,
   TIME_BUCKETS,
 } from "@repo/contract/record/aggregate-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 
-import { assertBetween, queryError, validationError } from "./errors";
-import type { AggregateGroup, AggregateMeasure, AggregateQuery } from "./source";
 import type { PgColumn } from "./binding";
 import { columnOf, comparableOf, tableOf } from "./binding";
 import type { TextRow } from "./compile";
 import { filterAndSearch, whereClause } from "./compile";
+import { assertBetween, queryError, validationError } from "./errors";
 import { numberFromText, valueFromText } from "./normalize";
+import type { AggregateGroup, AggregateMeasure, AggregateQuery } from "./source";
 import type { SqlQuery } from "./sql";
 import { createParamList, quoteIdent } from "./sql";
 

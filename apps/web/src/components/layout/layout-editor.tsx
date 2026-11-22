@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, use, useEffect, useEffectEvent, useState } from "react";
-import type { ReactNode } from "react";
-import { ChevronDownIcon, Undo2Icon, UsersIcon } from "lucide-react";
-import { useMutation, useMutationState, useSuspenseQuery } from "@tanstack/react-query";
+import type { Layout, LayoutOp, LayoutTarget } from "@repo/contract/layout/layout-schema";
+import { placesSection, updateLayoutInput } from "@repo/contract/layout/layout-schema";
+import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
+import { SLOTS } from "@repo/contract/plugin/slots";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -12,12 +13,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
+import type { MoveFocus } from "@repo/ui/lib/move-focus";
+import { createMoveFocus } from "@repo/ui/lib/move-focus";
+import { useMutation, useMutationState, useSuspenseQuery } from "@tanstack/react-query";
+import { ChevronDownIcon, Undo2Icon, UsersIcon } from "lucide-react";
+import { createContext, use, useEffect, useEffectEvent, useState } from "react";
+import type { ReactNode } from "react";
 
-import type { Layout, LayoutOp, LayoutTarget } from "@repo/contract/layout/layout-schema";
-import { placesSection, updateLayoutInput } from "@repo/contract/layout/layout-schema";
-import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
-import { SLOTS } from "@repo/contract/plugin/slots";
-import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
@@ -25,10 +27,8 @@ import { orpc } from "@/orpc/client";
 import type { EditBlock, EditMode } from "./edit-mode";
 import { ownsEditMode, useEditMode } from "./edit-mode";
 import { previewLayout, titleIn } from "./layout-preview";
-import type { MoveFocus } from "@repo/ui/lib/move-focus";
-import { createMoveFocus } from "@repo/ui/lib/move-focus";
 
-export const useSurfaceLayout = (target: LayoutTarget) => {
+export const useLayout = (target: LayoutTarget) => {
   const workspace = useWorkspaceSlug();
 
   return useSuspenseQuery(orpc.layouts.get.queryOptions({ input: { ...target, workspace } })).data
@@ -130,7 +130,7 @@ const isOf = (target: LayoutTarget, input: LayoutTarget) =>
  * mode, one layout at a time, is `edit-mode.ts`.
  */
 export const useLayoutEditor = (target: LayoutTarget, parseOptions: OptionsParser) => {
-  const stored = useSurfaceLayout(target);
+  const stored = useLayout(target);
   const workspace = useWorkspaceSlug();
   const mayShare = useMayCall(["layouts", "saveForEveryone"]);
   const offerUndo = useUndo();
@@ -162,7 +162,7 @@ export const useLayoutEditor = (target: LayoutTarget, parseOptions: OptionsParse
 
   // oxlint-disable-next-line react/hook-use-state -- made once for the editor's life: nothing sets it
   const [moveFocus] = useState(createMoveFocus);
-  // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus that follows a "Move to" (`moveFocus`): after the frames' own effects, a frame of this commit has had its turn, so a section still followed mounted nowhere and is let go
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- DOM focus that follows a "Move to" (`moveFocus`): after the editable sections' own effects, each section of this commit has had its turn, so a section still followed mounted nowhere and is let go
   useEffect(() => {
     moveFocus.settled();
   });

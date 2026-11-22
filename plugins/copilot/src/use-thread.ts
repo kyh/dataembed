@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useReducer, useRef } from "react";
-import { useMutation } from "@tanstack/react-query";
 import { consumeAsyncIterator } from "@orpc/client";
-
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { useHost } from "@repo/plugin-sdk/app";
+import { useMutation } from "@tanstack/react-query";
+import { useEffect, useReducer, useRef } from "react";
 
 import { followFinishedCalls } from "./copilot-writes";
 import { sendLifecycle, threadReducer, threadStartedWith } from "./thread-state";
@@ -17,20 +16,20 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
   const reopen = useRef<(() => void) | null>(null);
 
   const sending = useMutation(
-    orpc.agent.sendMessage.mutationOptions<string>({
+    orpc.threads.sendMessage.mutationOptions<string>({
       ...sendLifecycle(dispatch),
       meta: { errorToast: false },
     }),
   );
 
   const interrupt = useMutation(
-    orpc.agent.interrupt.mutationOptions({
+    orpc.threads.interrupt.mutationOptions({
       onError: () => dispatch({ kind: "stopFailed" }),
       onMutate: () => dispatch({ kind: "stopRequested" }),
     }),
   );
 
-  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the thread's event stream (`agent.threadEvents`): open while this thread shows, aborted when it goes or another takes its place
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the thread's event stream (`threads.events`): open while this thread shows, aborted when it goes or another takes its place
   useEffect(() => {
     let connection = new AbortController();
 
@@ -51,8 +50,8 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
       dispatch({ kind: "reopen" });
       const finished = followFinishedCalls(threadId);
 
-      const events = orpc.agent.threadEvents.call(
-        { thread: threadId, workspace: slug },
+      const events = orpc.threads.events.call(
+        { threadId, workspace: slug },
         {
           context: {
             onRetry: live(() => dispatch({ kind: "streamError", retrying: true })),
@@ -93,7 +92,7 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
   }, [applyAgentCalls, orpc, slug, threadId]);
 
   const deliver = (text: string, context: JsonObject) =>
-    sending.mutate({ context, message: text, thread: threadId, workspace: slug });
+    sending.mutate({ context, message: text, threadId, workspace: slug });
 
   return {
     resend: (failed: Extract<Outgoing, { kind: "failed" }>) => {
@@ -107,6 +106,6 @@ export const useThread = (threadId: string, first: SentMessage | null) => {
     },
     sending: sending.isPending,
     state,
-    stop: () => interrupt.mutate({ thread: threadId, workspace: slug }),
+    stop: () => interrupt.mutate({ threadId, workspace: slug }),
   };
 };

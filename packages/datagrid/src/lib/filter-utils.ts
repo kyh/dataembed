@@ -1,18 +1,18 @@
-import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
-import type { FilterCondition, FilterOperator } from "@repo/contract/crm/filter-schema";
+import type { FilterVariant } from "@repo/contract/field/field-schema";
+import type { FilterCondition, FilterOperator } from "@repo/contract/filter/filter-schema";
 import {
   isListOperator,
   isValuelessOperator,
   OPERATORS_BY_VARIANT,
   parseRelativeDate,
-} from "@repo/contract/crm/filter-schema";
+} from "@repo/contract/filter/filter-schema";
 
 import type { CellSelectOption, SvgIcon } from "./data-grid-types";
 
 /** A field of the current object that the filter menu can target. */
 export interface FilterField {
   icon?: SvgIcon;
-  /** The field id; becomes `FilterCondition.attributeId`. */
+  /** The field id; becomes `FilterCondition.field`. */
   id: string;
   label: string;
   /** Options for `select` / `multiSelect` fields. */
@@ -49,5 +49,5 @@ export const coerceFilterValue = (operator: FilterOperator, value: FilterConditi
 export const getDefaultFilterCondition = (field: FilterField) => {
   const [operator = "isEmpty"] = OPERATORS_BY_VARIANT[field.variant];
 
-  return { attributeId: field.id, operator, value: coerceFilterValue(operator, "") };
+  return { field: field.id, operator, value: coerceFilterValue(operator, "") };
 };

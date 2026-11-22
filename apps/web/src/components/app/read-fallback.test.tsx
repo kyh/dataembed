@@ -1,11 +1,11 @@
-import "@/test/browser";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { renderToString } from "react-dom/server";
 
 import type { Failure } from "@repo/contract/failure";
 import { readFailureOf } from "@repo/plugin-sdk/read-state";
+import { renderToString } from "react-dom/server";
 
 import { ReadFallback } from "./read-fallback";
 import { PageFailure } from "./route-error";

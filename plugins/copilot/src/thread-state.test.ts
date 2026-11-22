@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { setImmediate as settled } from "node:timers/promises";
 
+import type { ThreadEvent, ThreadStopReason } from "@repo/contract/thread/thread-event-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
-
-import type { ThreadEvent, ThreadStopReason } from "@repo/contract/agent/thread-event-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
 
 import {
   EMPTY_THREAD,
@@ -95,7 +94,7 @@ const said = (id: string, text: string) =>
   ({
     id,
     kind: "message",
-    role: "person",
+    role: "user",
     text,
   }) satisfies ThreadEvent;
 
@@ -147,7 +146,7 @@ describe("a thread as the panel shows it", () => {
     const events: ThreadAction[] = [
       caughtUp,
       running,
-      { id: "m0", kind: "message", role: "person", text: "List files" },
+      { id: "m0", kind: "message", role: "user", text: "List files" },
       ask,
       listed,
       failure("Overloaded", true),

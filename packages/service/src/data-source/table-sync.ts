@@ -1,35 +1,37 @@
 import { isDeepStrictEqual } from "node:util";
 
-import type { AttributeType } from "@repo/contract/crm/attribute-schema";
-import { newOptionColor } from "@repo/contract/crm/attribute-schema";
-import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
 import type { DataSourceSync } from "@repo/contract/data-source/data-source-schema";
+import type { FieldType } from "@repo/contract/field/field-schema";
+import { newOptionColor } from "@repo/contract/field/field-schema";
+import { DEFAULT_CURRENCY } from "@repo/contract/field/select-options";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
 import { humanize, singularNoun } from "@repo/contract/text";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject, dataSource, view } from "@repo/db/drizzle-schema";
+import type { DbTransaction } from "@repo/db/drizzle-client";
+import { dataSources, fields as fieldTable, objects, views } from "@repo/db/drizzle-schema";
 
 import { scheduleBackground } from "../background";
-import { attributeTypeOf } from "../postgres/type-map";
-import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../postgres/source";
-import type { DbTransaction } from "../crm/db-executor";
-import type { AttributeRow, DataSourceRow, ObjectRow } from "../crm/dto";
-import { conflict, isUniqueViolation, notFound } from "../crm/errors";
-import { loadAttributeRowsByObject, sameColumns } from "../crm/metadata";
+import { conflict, isUniqueViolation, notFound } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { freeName, withSuffix } from "../names";
+import { loadFieldRowsByObject, sameColumns } from "../object/metadata";
 import {
-  insertAttributeRows,
+  insertFieldRows,
   insertObjectRow,
   nextPositionOf,
   objectNamesOf,
-} from "../crm/metadata-store";
-import { freeName, withSuffix } from "../crm/names";
+} from "../object/metadata-store";
+import type { ObjectRow } from "../object/object-dto";
 import { designateKey } from "../object/object-key";
+import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../postgres/source";
+import { fieldTypeOf } from "../postgres/type-map";
 import { prepareFirstObjects } from "../sample/sample-presets";
+import type { DataSourceRow } from "./data-source-dto";
 import { toSlug, uniqueSlug } from "./slugs";
+import { openSource } from "./source-handle";
 import type { SyncAttempt, SyncCandidate, SyncTrigger } from "./source-health";
-import { isSyncDue, isSyncing, recordHealth, startSync } from "./source-health";
-import { openSource } from "./sources";
+import { isSyncDue, isSyncing, saveHealth, startSync } from "./source-health";
 
 const LABEL_COLUMNS = [
   "name",
@@ -43,7 +45,7 @@ const LABEL_COLUMNS = [
 ];
 
 interface ImportColumn extends IntrospectedColumnDetail {
-  plainType: AttributeType;
+  plainType: FieldType;
 }
 
 interface ImportTable extends Omit<IntrospectedTableDetail, "columns"> {
@@ -63,17 +65,14 @@ const tableSnapshot = async (source: DataSourceRow) => {
       ...table,
       columns: table.columns.map((column) => ({
         ...column,
-        plainType:
-          column.attributeType === "record_reference"
-            ? attributeTypeOf(column)
-            : column.attributeType,
+        plainType: column.fieldType === "record_reference" ? fieldTypeOf(column) : column.fieldType,
       })),
     })),
     truncated,
   };
 };
 
-const configOf = (column: ImportColumn, type: AttributeType) => {
+const configOf = (column: ImportColumn, type: FieldType) => {
   if ((type === "select" || type === "multi_select") && column.enumValues) {
     return {
       options: column.enumValues.map((value, index) => ({
@@ -91,20 +90,20 @@ const configOf = (column: ImportColumn, type: AttributeType) => {
   return {};
 };
 
-type FieldType = Pick<AttributeRow, "config" | "type">;
+type FieldTyping = Pick<FieldRow, "config" | "type">;
 
 type ObjectsByTable = ReadonlyMap<string, ObjectRow>;
 
 const referenceOf = (column: ImportColumn, byTable: ObjectsByTable) => {
   const { references } = column;
 
-  if (column.attributeType !== "record_reference" || references === null) {
+  if (column.fieldType !== "record_reference" || references === null) {
     return null;
   }
 
   const target = byTable.get(tableKey(references.schema, references.table));
 
-  if (!target || !sameColumns(target.primaryKey, [references.column])) {
+  if (!target || !sameColumns(target.keyColumns, [references.column])) {
     return null;
   }
 
@@ -117,7 +116,7 @@ const referenceOf = (column: ImportColumn, byTable: ObjectsByTable) => {
       },
     },
     type: "record_reference",
-  } satisfies FieldType | null;
+  } satisfies FieldTyping | null;
 };
 
 const labelColumnOf = (object: ObjectRow, columns: readonly ImportColumn[]) => {
@@ -137,7 +136,7 @@ const labelColumnOf = (object: ObjectRow, columns: readonly ImportColumn[]) => {
   );
 };
 
-const insertColumnAttributes = (
+const insertColumnFields = (
   tx: DbTransaction,
   object: ObjectRow,
   columns: readonly ImportColumn[],
@@ -145,7 +144,7 @@ const insertColumnAttributes = (
   startPosition: number,
   byTable: ObjectsByTable,
 ) =>
-  insertAttributeRows(
+  insertFieldRows(
     tx,
     columns.map((column, index) => {
       const slug = uniqueSlug(toSlug(column.name, "field"), taken.slugs);
@@ -153,18 +152,18 @@ const insertColumnAttributes = (
       const { name: label } = freeName(humanize(column.name), taken.labels, [column.name]);
 
       return {
-        columnName: column.name,
+        sourceColumn: column.name,
         description: column.comment,
         hasDefault: column.hasDefault,
         isArray: column.isArray,
-        isNullable: column.isNullable,
-        isReadOnly: !column.isUpdatable,
         label,
+        nullable: column.nullable,
         objectId: object.id,
-        organizationId: object.organizationId,
         position: startPosition + index,
+        readOnly: !column.isUpdatable,
         slug,
         sourceType: column.sourceType,
+        workspaceId: object.workspaceId,
         ...(referenceOf(column, byTable) ?? {
           config: configOf(column, column.plainType),
           type: column.plainType,
@@ -175,11 +174,11 @@ const insertColumnAttributes = (
 
 const TABLE_FACTS = [
   "approxRows",
-  "canDelete",
-  "canInsert",
-  "canUpdate",
-  "drift",
+  "deleteGranted",
+  "insertGranted",
+  "missing",
   "relationKind",
+  "updateGranted",
 ] as const satisfies readonly (keyof ObjectRow)[];
 
 type TableFacts = Pick<ObjectRow, (typeof TABLE_FACTS)[number]>;
@@ -187,11 +186,11 @@ type TableFacts = Pick<ObjectRow, (typeof TABLE_FACTS)[number]>;
 const tableFactsOf = (table: ImportTable) =>
   ({
     approxRows: table.approxRows,
-    canDelete: table.privileges.delete,
-    canInsert: table.privileges.insert,
-    canUpdate: table.privileges.update,
-    drift: "ok",
+    deleteGranted: table.privileges.delete,
+    insertGranted: table.privileges.insert,
+    missing: false,
     relationKind: table.kind,
+    updateGranted: table.privileges.update,
   }) satisfies TableFacts;
 
 const matchesTable = (object: ObjectRow, facts: TableFacts) =>
@@ -215,12 +214,12 @@ const insertTableObject = async (
     icon: table.kind === "table" || table.kind === "partitioned_table" ? "table" : "eye",
     labelPlural,
     labelSingular: withSuffix(singularNoun(base), suffix),
-    organizationId: source.organizationId,
     position: taken.position,
-    primaryKey: table.primaryKey,
+    keyColumns: table.keyColumns,
     slug,
     sourceSchema: table.schema,
     sourceTable: table.name,
+    workspaceId: source.workspaceId,
   });
 
   taken.position += 1;
@@ -240,7 +239,7 @@ const insertTableFields = async (
     ? [labelColumn, ...table.columns.filter((column) => column !== labelColumn)]
     : table.columns;
 
-  const attributes = await insertColumnAttributes(
+  const fields = await insertColumnFields(
     tx,
     object,
     columns,
@@ -249,29 +248,26 @@ const insertTableFields = async (
     byTable,
   );
 
-  const label = attributes.find((row) => row.columnName === labelColumn?.name);
+  const label = fields.find((row) => row.sourceColumn === labelColumn?.name);
 
   if (label) {
-    await tx
-      .update(crmObject)
-      .set({ labelAttributeId: label.id })
-      .where(eq(crmObject.id, object.id));
+    await tx.update(objects).set({ labelFieldId: label.id }).where(eq(objects.id, object.id));
   }
 
-  await tx.insert(view).values({
-    createdBy: null,
+  await tx.insert(views).values({
+    createdByUserId: null,
     name: `All ${object.labelPlural.toLowerCase()}`,
     objectId: object.id,
-    organizationId: object.organizationId,
+    workspaceId: object.workspaceId,
   });
 };
 
-const lockObjectsOfSource = (tx: DbTransaction, organizationId: string, sourceId: string) =>
+const lockObjectsOfSource = (tx: DbTransaction, workspaceId: string, sourceId: string) =>
   tx
     .select()
-    .from(crmObject)
-    .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.dataSourceId, sourceId)))
-    .orderBy(asc(crmObject.position), asc(crmObject.createdAt))
+    .from(objects)
+    .where(and(eq(objects.workspaceId, workspaceId), eq(objects.dataSourceId, sourceId)))
+    .orderBy(asc(objects.position), asc(objects.createdAt))
     .for("no key update");
 
 const RACE_TRIES = 3;
@@ -297,7 +293,7 @@ const inNamingTransaction = async <T>(
   }
 };
 
-const syncedConfig = (row: AttributeRow, column: ImportColumn, type: AttributeType) => {
+const syncedConfig = (row: FieldRow, column: ImportColumn, type: FieldType) => {
   const fresh = configOf(column, type);
 
   if (fresh.options) {
@@ -320,7 +316,7 @@ const syncedConfig = (row: AttributeRow, column: ImportColumn, type: AttributeTy
   return fresh;
 };
 
-const ownTypeChangeOf = (row: AttributeRow, column: ImportColumn) => {
+const ownTypeChangeOf = (row: FieldRow, column: ImportColumn) => {
   const plain = column.plainType;
 
   if (row.sourceType !== column.sourceType || row.isArray !== column.isArray) {
@@ -338,7 +334,7 @@ const ownTypeChangeOf = (row: AttributeRow, column: ImportColumn) => {
   return plain === row.type ? null : { config: syncedConfig(row, column, plain), type: plain };
 };
 
-const derivedTypeOf = (row: AttributeRow, column: ImportColumn, byTable: ObjectsByTable) => {
+const derivedTypeOf = (row: FieldRow, column: ImportColumn, byTable: ObjectsByTable) => {
   const change = ownTypeChangeOf(row, column);
   const type = change?.type ?? row.type;
 
@@ -357,7 +353,7 @@ const derivedTypeOf = (row: AttributeRow, column: ImportColumn, byTable: Objects
     : change;
 };
 
-const typeChangeOf = (row: AttributeRow, column: ImportColumn, byTable: ObjectsByTable) => {
+const typeChangeOf = (row: FieldRow, column: ImportColumn, byTable: ObjectsByTable) => {
   const change = derivedTypeOf(row, column, byTable);
 
   return change && row.config.ai
@@ -365,12 +361,12 @@ const typeChangeOf = (row: AttributeRow, column: ImportColumn, byTable: ObjectsB
     : change;
 };
 
-const matchesColumn = (row: AttributeRow, column: ImportColumn) =>
-  row.drift === "ok" &&
+const matchesColumn = (row: FieldRow, column: ImportColumn) =>
+  !row.missing &&
   row.hasDefault === column.hasDefault &&
   row.isArray === column.isArray &&
-  row.isNullable === column.isNullable &&
-  row.isReadOnly === !column.isUpdatable &&
+  row.nullable === column.nullable &&
+  row.readOnly === !column.isUpdatable &&
   row.sourceType === column.sourceType;
 
 const syncObjectRow = async (
@@ -379,8 +375,8 @@ const syncObjectRow = async (
   table: ImportTable | undefined,
 ) => {
   if (!table) {
-    if (object.drift !== "missing") {
-      await tx.update(crmObject).set({ drift: "missing" }).where(eq(crmObject.id, object.id));
+    if (!object.missing) {
+      await tx.update(objects).set({ missing: true }).where(eq(objects.id, object.id));
     }
 
     return object;
@@ -389,31 +385,31 @@ const syncObjectRow = async (
   const facts = tableFactsOf(table);
 
   if (!matchesTable(object, facts)) {
-    await tx.update(crmObject).set(facts).where(eq(crmObject.id, object.id));
+    await tx.update(objects).set(facts).where(eq(objects.id, object.id));
   }
 
-  return object.primaryKey === null && table.primaryKey !== null
-    ? await designateKey(tx, object, table.primaryKey)
+  return object.keyColumns === null && table.keyColumns !== null
+    ? await designateKey(tx, object, table.keyColumns)
     : object;
 };
 
 const syncFields = async (
   tx: DbTransaction,
   object: ObjectRow,
-  attributes: readonly AttributeRow[],
+  fields: readonly FieldRow[],
   table: ImportTable | undefined,
   byTable: ObjectsByTable,
 ) => {
   const columns = new Map((table?.columns ?? []).map((column) => [column.name, column]));
   let missing = 0;
 
-  for (const row of attributes) {
-    const column = columns.get(row.columnName);
+  for (const row of fields) {
+    const column = columns.get(row.sourceColumn);
 
     if (!column) {
-      if (row.drift !== "missing") {
+      if (!row.missing) {
         missing += 1;
-        await tx.update(attribute).set({ drift: "missing" }).where(eq(attribute.id, row.id));
+        await tx.update(fieldTable).set({ missing: true }).where(eq(fieldTable.id, row.id));
       }
 
       continue;
@@ -427,17 +423,17 @@ const syncFields = async (
 
     if (retyped || !matchesColumn(row, column)) {
       await tx
-        .update(attribute)
+        .update(fieldTable)
         .set({
           ...change,
-          drift: "ok",
           hasDefault: column.hasDefault,
           isArray: column.isArray,
-          isNullable: column.isNullable,
-          isReadOnly: !column.isUpdatable,
+          missing: false,
+          nullable: column.nullable,
+          readOnly: !column.isUpdatable,
           sourceType: column.sourceType,
         })
-        .where(eq(attribute.id, row.id));
+        .where(eq(fieldTable.id, row.id));
     }
   }
 
@@ -445,17 +441,17 @@ const syncFields = async (
     return { added: 0, missing };
   }
 
-  const known = new Set(attributes.map((row) => row.columnName));
+  const known = new Set(fields.map((row) => row.sourceColumn));
   const added = table.columns.filter((column) => !known.has(column.name));
-  await insertColumnAttributes(
+  await insertColumnFields(
     tx,
     object,
     added,
     {
-      labels: new Set(attributes.map((row) => row.labelKey)),
-      slugs: new Set(attributes.map((row) => row.slug)),
+      labels: new Set(fields.map((row) => row.labelKey)),
+      slugs: new Set(fields.map((row) => row.slug)),
     },
-    nextPositionOf(attributes),
+    nextPositionOf(fields),
     byTable,
   );
 
@@ -481,7 +477,7 @@ const syncDataSource = async (
       return NOTHING_FOUND;
     }
 
-    const existing = await lockObjectsOfSource(tx, source.organizationId, source.id);
+    const existing = await lockObjectsOfSource(tx, source.workspaceId, source.id);
     const synced: ObjectRow[] = [];
 
     for (const object of existing) {
@@ -493,8 +489,8 @@ const syncDataSource = async (
     }
 
     const byTable = new Map(synced.map((object) => [objectTableKey(object), object]));
-    const { nameKeys, nextPosition, slugs } = await objectNamesOf(tx, source.organizationId);
-    const taken = { names: nameKeys, position: nextPosition, slugs };
+    const { labelPluralKeys, nextPosition, slugs } = await objectNamesOf(tx, source.workspaceId);
+    const taken = { names: labelPluralKeys, position: nextPosition, slugs };
     const created: { object: ObjectRow; table: ImportTable }[] = [];
 
     for (const [key, table] of tables) {
@@ -505,9 +501,9 @@ const syncDataSource = async (
       }
     }
 
-    const attributesByObject = await loadAttributeRowsByObject(
+    const fieldsByObject = await loadFieldRowsByObject(
       tx,
-      source.organizationId,
+      source.workspaceId,
       existing.map((object) => object.id),
     );
 
@@ -518,7 +514,7 @@ const syncDataSource = async (
       const result = await syncFields(
         tx,
         object,
-        attributesByObject.get(object.id) ?? [],
+        fieldsByObject.get(object.id) ?? [],
         tables.get(objectTableKey(object)),
         byTable,
       );
@@ -541,15 +537,15 @@ const syncDataSource = async (
 
 const assertSameSource = async (tx: DbTransaction, source: DataSourceRow) => {
   const [stored] = await tx
-    .select({ secretVersion: dataSource.secretVersion })
-    .from(dataSource)
-    .where(and(eq(dataSource.organizationId, source.organizationId), eq(dataSource.id, source.id)));
+    .select({ connectionVersion: dataSources.connectionVersion })
+    .from(dataSources)
+    .where(and(eq(dataSources.workspaceId, source.workspaceId), eq(dataSources.id, source.id)));
 
   if (!stored) {
     throw notFound("That data source was disconnected.");
   }
 
-  if (stored.secretVersion !== source.secretVersion) {
+  if (stored.connectionVersion !== source.connectionVersion) {
     throw conflict(
       `The connection of "${source.name}" was changed while it synced: nothing was read from the old one.`,
     );
@@ -559,7 +555,7 @@ const assertSameSource = async (tx: DbTransaction, source: DataSourceRow) => {
 /**
  * Syncs of one source commit one at a time, in the order they claimed. Each records its outcome
  * with the statement that locks the source's row, and only while no sync claimed after it has
- * committed (`recordHealth`). One that reads its tables slower than a later one is skipped, not
+ * committed (`saveHealth`). One that reads its tables slower than a later one is skipped, not
  * refused: its caller asked for the tables as they were then or later, and the later sync's are.
  * The outcome is its transaction's first statement, before any name is taken, so its tables and
  * its outcome commit together or not at all.
@@ -567,7 +563,7 @@ const assertSameSource = async (tx: DbTransaction, source: DataSourceRow) => {
 export const syncUnderClaim = async ({ source, startedAt }: SyncAttempt) => {
   try {
     return await syncDataSource(source, async (tx) => {
-      const recorded = await recordHealth(source, { kind: "synced", startedAt }, tx);
+      const recorded = await saveHealth(source, { kind: "synced", startedAt }, tx);
 
       if (!recorded) {
         await assertSameSource(tx, source);
@@ -576,7 +572,7 @@ export const syncUnderClaim = async ({ source, startedAt }: SyncAttempt) => {
       return recorded;
     });
   } catch (error) {
-    await recordHealth(source, { cause: error, kind: "syncFailed", startedAt });
+    await saveHealth(source, { cause: error, kind: "syncFailed", startedAt });
     throw error;
   }
 };

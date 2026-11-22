@@ -1,7 +1,9 @@
-import { buttonNamed, mount, settled, settledUntil } from "@/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+
+import { buttonNamed, mount, settled, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const EMAIL = "operator@example.com";

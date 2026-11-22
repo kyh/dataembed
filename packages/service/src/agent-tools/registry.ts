@@ -1,7 +1,7 @@
-import type { AgentToolInfo } from "@repo/contract/agent-catalog";
-import { agentCatalog, toolDescription } from "@repo/contract/agent-catalog";
 import type { Tool, ToolAnnotations } from "@modelcontextprotocol/server";
 import { specTypeSchemas } from "@modelcontextprotocol/server";
+import type { AgentToolInfo } from "@repo/contract/agent-catalog";
+import { agentCatalog, toolDescription } from "@repo/contract/agent-catalog";
 import { z } from "zod";
 
 import type { ProcedureCaller } from "../workspace/procedure-access";

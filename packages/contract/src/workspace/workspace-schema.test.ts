@@ -2,15 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { WORKSPACE_NAME_MAX_LENGTH } from "./display-name";
-import { deleteWorkspaceInput, roleInSentence, workspaceNameInput } from "./workspace-schema";
-
-describe("roleInSentence", () => {
-  test("uses the right article", () => {
-    assert.equal(roleInSentence("member"), "a member");
-    assert.equal(roleInSentence("admin"), "an admin");
-    assert.equal(roleInSentence("owner"), "an owner");
-  });
-});
+import { deleteWorkspaceInput, workspaceNameInput } from "./workspace-schema";
 
 const nameIssues = (name: string) =>
   workspaceNameInput.safeParse({ name }).error?.issues.map((issue) => [issue.path, issue.message]);

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { setImmediate as settled } from "node:timers/promises";
-import { ORPCError } from "@orpc/client";
-import { InfiniteQueryObserver, keepPreviousData, QueryClient } from "@tanstack/react-query";
-import type { InfiniteData } from "@tanstack/react-query";
 
+import { ORPCError } from "@orpc/client";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import type { GridRowsStatus } from "@repo/datagrid/lib/data-grid-rows-status";
+import { InfiniteQueryObserver, keepPreviousData, QueryClient } from "@tanstack/react-query";
+import type { InfiniteData } from "@tanstack/react-query";
 
 import { rowsStatusOf } from "./rows-status";
 
@@ -36,7 +36,7 @@ const createList = () => {
         answer.resolve({
           nextCursor: next ?? null,
           referenceLabels: {},
-          rows: [{ id: pageParam ?? "first", values: {} }],
+          records: [{ id: pageParam ?? "first", values: {} }],
           total: pageParam === undefined ? { count: 3, kind: "exact" } : null,
         }),
     });

@@ -1,6 +1,6 @@
+import { Logo } from "@repo/ui/components/logo";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Logo } from "@repo/ui/components/logo";
 
 import { noIndex } from "@/lib/page-metadata";
 import { siteConfig } from "@/lib/site-config";

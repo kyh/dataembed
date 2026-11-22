@@ -7,14 +7,14 @@ import {
   activityEntrySchema,
   activityIdsSchema,
   activityPageSchema,
-  commentInput,
+  addNoteInput,
   listActivityInput,
   MAX_UNDO_ENTRIES,
   undoActivityInput,
 } from "./activity-schema";
 
 export const activityContract = {
-  comment: workspaceBase
+  addNote: workspaceBase
     .meta(
       openapi({
         description: "Adds a note to a record's timeline, as the person this credential acts for.",
@@ -22,7 +22,7 @@ export const activityContract = {
       }),
       access({ callers: "agents", invalidates: ["activity"], kind: "write", scope: "write" }),
     )
-    .input(commentInput)
+    .input(addNoteInput)
     .output(z.object({ entry: activityEntrySchema })),
 
   list: workspaceBase
@@ -46,7 +46,7 @@ export const activityContract = {
       access({
         callers: "agents",
         destructive: true,
-        invalidates: ["activity", "layouts", "objects", "plugins", "records"],
+        invalidates: ["activity", "actions", "layouts", "objects", "plugins", "records"],
         kind: "write",
         scope: "write",
       }),

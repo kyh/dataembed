@@ -8,8 +8,8 @@ import react from "ultracite/oxlint/react";
 
 const nextPackages = ["apps/web/**", "packages/service/**"];
 
-const pluginBoundary = {
-  files: ["plugins/**"],
+const pluginApiBoundary = {
+  files: ["plugins/**", "packages/field-types/**"],
   rules: {
     "no-restricted-imports": [
       "error",
@@ -25,23 +25,27 @@ const pluginBoundary = {
         patterns: [
           {
             group: ["@repo/service", "@repo/service/**", "@repo/db", "@repo/db/**"],
-            message: "Plugins reach the app only through PluginContext (@repo/plugin-sdk/server).",
+            message:
+              "Plugin API code reaches the app only through PluginContext (@repo/plugin-sdk/server).",
           },
           {
             group: [
               "@repo/bundled-plugins",
               "@repo/bundled-plugins/**",
+              "@repo/field-types",
+              "@repo/field-types/**",
               "@repo/plugin-*",
               "@repo/plugin-*/**",
               "!@repo/plugin-sdk",
               "!@repo/plugin-sdk/**",
             ],
-            message: "A plugin imports no other plugin and not the composition root.",
+            message:
+              "Plugin API code imports no plugin, not core's field types and not the composition root.",
           },
           {
             group: ["@/**"],
             message:
-              "Plugin UI uses the host API (useHost, FieldValue, RecordLink…) from @repo/plugin-sdk/app.",
+              "Plugin API UI takes the host's hooks and components (useHost, FieldValue, RecordLink…) from @repo/plugin-sdk/app.",
           },
           { group: ["@orpc/client/**"], message: "Use useHost().orpc." },
           {
@@ -65,7 +69,7 @@ export default defineConfig({
   jsPlugins: [...landmines.jsPlugins, "./packages/lint/src/index.ts"],
   options: { denyWarnings: true, reportUnusedDisableDirectives: "error" },
   overrides: [
-    pluginBoundary,
+    pluginApiBoundary,
     eveToolSlots,
     { files: nextPackages, plugins: next.plugins, rules: next.rules },
   ],
@@ -77,8 +81,8 @@ export default defineConfig({
       "error",
       {
         allow: {
-          "apps/web/src/components/records/filter-menu.test.tsx": 1,
-          "apps/web/src/plugins/frame/frame-bridge-host.test.ts": 10,
+          "apps/web/src/plugin-host/frame/frame-bridge-host.test.ts": 10,
+          "packages/datagrid/src/components/data-grid/data-grid-filter-menu.test.tsx": 1,
           "packages/service/src/postgres/driver-patch.test.ts": 1,
           "packages/service/src/testing/pg-proxy.test.ts": 3,
         },
@@ -94,6 +98,7 @@ export default defineConfig({
       },
     ],
     "no-await-in-loop": "off",
+    "sort-imports": ["error", { ignoreCase: true, ignoreDeclarationSort: true }],
     "typescript/consistent-type-assertions": ["error", { assertionStyle: "never" }],
   },
 });

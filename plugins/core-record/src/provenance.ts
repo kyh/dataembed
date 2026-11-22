@@ -1,4 +1,4 @@
-import type { Provenance } from "@repo/contract/crm/value-schema";
+import type { Provenance } from "@repo/contract/value/value-schema";
 
 type Source = NonNullable<Provenance["sources"]>[number];
 

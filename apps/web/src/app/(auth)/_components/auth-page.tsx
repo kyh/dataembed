@@ -1,12 +1,13 @@
-import { Suspense } from "react";
-import Link from "next/link";
 import { githubSignInEnabled, sendsEmail } from "@repo/service/auth/auth";
+import Link from "next/link";
+import { Suspense } from "react";
+
+import type { PageSearchParams } from "@/auth/next-path";
+import { authPageHref, oauthQueryOf, safeNextPath } from "@/auth/next-path";
 
 import type { AuthFormType } from "./auth-form";
 import { AuthForm } from "./auth-form";
 import { AuthFormSkeleton } from "./auth-form-skeleton";
-import type { PageSearchParams } from "@/auth/next-path";
-import { authPageHref, oauthQueryOf, safeNextPath } from "@/auth/next-path";
 import { attemptOnLoad } from "./sign-in-attempt";
 
 interface AuthPageProps {
@@ -32,7 +33,7 @@ const Form = async ({ searchParams, type }: AuthPageProps & { type: AuthFormType
  * arrives in one piece, with what the deployment offers (GitHub, a password reset), streamed into
  * a skeleton of its own size while the heading stays in the prerendered shell.
  */
-export const AuthFormSlot = ({ searchParams, type }: AuthPageProps & { type: AuthFormType }) => (
+export const ServerAuthForm = ({ searchParams, type }: AuthPageProps & { type: AuthFormType }) => (
   <Suspense fallback={<AuthFormSkeleton type={type} />}>
     <Form searchParams={searchParams} type={type} />
   </Suspense>

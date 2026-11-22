@@ -4,27 +4,30 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import { ORPCError } from "@orpc/server";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import { refusalReasonOf } from "@repo/contract/error-data";
-import type { newColumnSchema, schemaChangeInput } from "@repo/contract/schema/schema-op-schema";
-import { ORPCError } from "@orpc/server";
+import type {
+  changeSchemaInput,
+  newColumnSchema,
+} from "@repo/contract/schema/schema-change-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { dataSource } from "@repo/db/drizzle-schema";
-import { member } from "@repo/db/drizzle-schema-auth";
+import { dataSources } from "@repo/db/drizzle-schema";
+import { members } from "@repo/db/drizzle-schema-auth";
 import type { z } from "zod";
 
-import { recordHealth, startSync } from "../data-source/source-health";
+import { saveHealth, startSync } from "../data-source/source-health";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { approvedRun } from "../testing/approvals";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
-import { customerDatabaseUrl } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode, tableChanged } from "../testing/errors";
 import type { PgProxy } from "../testing/pg-proxy";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { routerClientFor, sessionClientFor } from "../testing/router-client";
+import { sourceDatabaseUrl } from "../testing/source-database";
 import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
@@ -36,7 +39,7 @@ const FIXTURE = (S: string) => `
   INSERT INTO ${S}.deals VALUES (1, 'First');
 `;
 
-type Change = z.input<typeof schemaChangeInput>;
+type Change = z.input<typeof changeSchemaInput>;
 
 type Column = z.input<typeof newColumnSchema>;
 
@@ -64,9 +67,9 @@ const ranButNotSetUp = (error: Error) => {
   return true;
 };
 
-const schemaChangesOn = async (organizationId: string, column: string) => {
+const schemaChangesOn = async (workspaceId: string, column: string) => {
   const logged = await db.query.activity.findMany({
-    where: { kind: "schema_changed", organizationId },
+    where: { kind: "schema_changed", workspaceId },
   });
 
   return logged.filter((entry) => JSON.stringify(entry.payload).includes(column));
@@ -81,15 +84,15 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   const apply = (change: Change) => owner().schema.change({ ...change, workspace: workspace() });
 
   const added = async (change: Change) => {
-    const { attributes, object } = await apply(change);
-    const [field, ...more] = attributes;
+    const { fields, object } = await apply(change);
+    const [field, ...more] = fields;
     assert.ok(field && more.length === 0);
 
     return { field, object };
   };
 
   const setAccess = (accessMode: AccessMode) =>
-    db.update(dataSource).set({ accessMode }).where(eq(dataSource.id, fixture.dataSourceId));
+    db.update(dataSources).set({ accessMode }).where(eq(dataSources.id, fixture.dataSourceId));
 
   const columnsOf = async (table: string) => {
     const rows = await fixture.customer.unsafe(
@@ -107,8 +110,8 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   };
 
   const fieldOf = async (object: string, slug: string) => {
-    const { attributes } = await owner().objects.get({ object, workspace: workspace() });
-    const found = attributes.find((one) => one.slug === slug);
+    const { fields } = await owner().objects.get({ object, workspace: workspace() });
+    const found = fields.find((one) => one.slug === slug);
     assert.ok(found, `${object}.${slug}`);
 
     return found;
@@ -131,12 +134,12 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   before(async () => {
     fixture = await createConnectedFixture(FIXTURE);
     colleague = await createTestWorkspace("Colleague");
-    await db.insert(member).values({
+    await db.insert(members).values({
       createdAt: new Date(),
       id: randomUUID(),
-      organizationId: fixture.owner.organizationId,
       role: "member",
       userId: colleague.userId,
+      workspaceId: fixture.owner.workspaceId,
     });
     await setAccess("schema_write");
   });
@@ -198,7 +201,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   });
 
   test("columns take the field types asked for, through the next sync too", async () => {
-    const { attributes } = await apply(
+    const { fields } = await apply(
       toDeals(
         { name: "contact_email", type: "email" },
         { config: { max: 3 }, name: "score", type: "rating" },
@@ -206,7 +209,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     );
 
     assert.deepEqual(
-      attributes.map((one) => [one.columnName, one.type, one.label]),
+      fields.map((one) => [one.sourceColumn, one.type, one.label]),
       [
         ["contact_email", "email", "Contact email"],
         ["score", "rating", "Score"],
@@ -235,11 +238,11 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   });
 
   test("the sync after a change records how it went on the source: a failure shown before is cleared", async () => {
-    const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+    const row = await db.query.dataSources.findFirst({ where: { id: fixture.dataSourceId } });
     assert.ok(row);
     const attempt = await startSync(row, "asked");
     assert.ok(attempt);
-    await recordHealth(row, {
+    await saveHealth(row, {
       cause: new Error("x"),
       kind: "syncFailed",
       startedAt: attempt.startedAt,
@@ -284,7 +287,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   });
 
   test("a new table is an object with its default view, and the change is logged", async () => {
-    const { attributes: made, object } = await apply({
+    const { fields: made, object } = await apply({
       columns: [
         { label: "Title", name: "title", type: "text" },
         {
@@ -303,19 +306,19 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     });
 
     assert.deepEqual(
-      made.map((one) => one.columnName),
+      made.map((one) => one.sourceColumn),
       ["title", "priority"],
     );
     assert.equal(object.labelPlural, "Support tickets");
     assert.deepEqual(await columnsOf("tickets"), ["id", "created_at", "title", "priority"]);
 
-    const { attributes, views } = await owner().objects.get({
+    const { fields, views } = await owner().objects.get({
       object: object.id,
       workspace: workspace(),
     });
 
     assert.deepEqual(
-      attributes.map((one) => [one.columnName, one.type, one.label]),
+      fields.map((one) => [one.sourceColumn, one.type, one.label]),
       [
         ["title", "text", "Title"],
         ["id", "text", "Id"],
@@ -329,7 +332,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     );
 
     const logged = await db.query.activity.findMany({
-      where: { kind: "schema_changed", organizationId: fixture.owner.organizationId },
+      where: { kind: "schema_changed", workspaceId: fixture.owner.workspaceId },
     });
 
     const created = logged.find((entry) => entry.objectId === object.id);
@@ -344,12 +347,12 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.deals DROP COLUMN nickname`);
     await fixture.sync();
     const gone = await fieldOf("deals", "nickname");
-    assert.equal(gone.drift, "missing");
+    assert.equal(gone.missing, true);
 
     const { field } = await added(toDeals({ name: "nickname", type: "text" }));
 
     assert.equal(field.id, synced.id);
-    assert.equal(field.drift, "ok");
+    assert.equal(field.missing, false);
     assert.equal(await hasColumn("deals", "nickname"), true);
   });
 
@@ -379,11 +382,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   });
 
   test("an agent's change waits for approval, and is logged as its session's once it runs", async () => {
-    const copilot = await agentPrincipal(
-      fixture.owner.organizationId,
-      fixture.owner.userId,
-      "owner",
-    );
+    const copilot = await agentPrincipal(fixture.owner.workspaceId, fixture.owner.userId, "owner");
 
     const ran = await approvedRun(
       owner(),
@@ -432,13 +431,13 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
       workspace: workspace(),
     });
 
-    const logged = await schemaChangesOn(fixture.owner.organizationId, "remarks");
+    const logged = await schemaChangesOn(fixture.owner.workspaceId, "remarks");
     assert.deepEqual(
       logged.map((entry) => entry.objectId),
       [deals.id],
     );
     await until(async () => {
-      const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+      const row = await db.query.dataSources.findFirst({ where: { id: fixture.dataSourceId } });
 
       return row?.syncClaimedAt === null;
     }, "the sync it started ends");
@@ -449,14 +448,14 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     let proxied: ConnectedFixture;
 
     before(async () => {
-      proxy = await startPgProxy(targetOf(customerDatabaseUrl()));
+      proxy = await startPgProxy(targetOf(sourceDatabaseUrl()));
       proxied = await createConnectedFixture(FIXTURE, {
         via: { host: "127.0.0.1", port: proxy.port },
       });
       await db
-        .update(dataSource)
+        .update(dataSources)
         .set({ accessMode: "schema_write" })
-        .where(eq(dataSource.id, proxied.dataSourceId));
+        .where(eq(dataSources.id, proxied.dataSourceId));
     });
 
     after(async () => {
@@ -486,15 +485,15 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
 
       assert.equal(columns.length, 1);
       const { object: deals } = await client.objects.get({ object: "deals", workspace: slug });
-      const logged = await schemaChangesOn(proxied.owner.organizationId, "contact_email");
+      const logged = await schemaChangesOn(proxied.owner.workspaceId, "contact_email");
       assert.deepEqual(
         logged.map((entry) => entry.objectId),
         [deals.id],
       );
       await until(async () => {
-        const { attributes } = await client.objects.get({ object: "deals", workspace: slug });
+        const { fields } = await client.objects.get({ object: "deals", workspace: slug });
 
-        return attributes.some((one) => one.columnName === "contact_email");
+        return fields.some((one) => one.sourceColumn === "contact_email");
       }, "the sync it started finds the column");
     });
   });

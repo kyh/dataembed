@@ -1,11 +1,10 @@
 "use client";
 
-import { ArrowRightIcon, CheckIcon } from "lucide-react";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { Icon } from "@repo/ui/components/icon";
-
 import { isListed } from "@repo/contract/object/object-schema";
 import { Link, useHost, useMayCall, useObjects } from "@repo/plugin-sdk/app";
+import { Icon } from "@repo/ui/components/icon";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { ArrowRightIcon, CheckIcon } from "lucide-react";
 
 import type { Step } from "./steps";
 import { memberSteps, SETUP_PROCEDURE, setupSteps } from "./steps";
@@ -47,7 +46,7 @@ const SetupSteps = () => {
   const { orpc, slug } = useHost();
 
   const summary = useSuspenseQuery(
-    orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
+    orpc.workspaces.get.queryOptions({ input: { workspace: slug } }),
   ).data;
 
   return <StepCards steps={setupSteps(slug, { ownDatabase: summary.ownDataSourceCount > 0 })} />;

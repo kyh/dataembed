@@ -1,33 +1,33 @@
 "use client";
 
-import { useState } from "react";
-import type { ReactNode } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { PencilIcon, PlugZapIcon, RefreshCwIcon, UnplugIcon } from "lucide-react";
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
-import type { AlertHandle } from "@repo/ui/components/alert-dialog";
-import { Button } from "@repo/ui/components/button";
-import { Icon } from "@repo/ui/components/icon";
-import { toast } from "@repo/ui/components/sonner";
-import { cn } from "cn";
-
 import type { DataSource, SourceHealth } from "@repo/contract/data-source/data-source-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { pluralize } from "@repo/contract/text";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { alertDialog } from "@repo/ui/components/alert-dialog";
+import type { AlertHandle } from "@repo/ui/components/alert-dialog";
+import { Button } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
+import { toast } from "@repo/ui/components/sonner";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { cn } from "cn";
+import { PencilIcon, PlugZapIcon, RefreshCwIcon, UnplugIcon } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import type { ReactNode } from "react";
+
+import { ObjectFlags } from "@/app/(app)/[workspace]/settings/_components/object-flags";
+import { ObjectVisibilitySwitch } from "@/app/(app)/[workspace]/settings/_components/object-visibility-switch";
 import { ErrorState } from "@/components/app/error-state";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { ObjectFlags } from "@/app/(app)/[workspace]/settings/_components/object-flags";
-import { ObjectVisibilitySwitch } from "@/app/(app)/[workspace]/settings/_components/object-visibility-switch";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
+import { SettingsBackLink, SettingsPage } from "@/components/settings/settings-page";
 import { orpc } from "@/orpc/client";
-import { ContributionBoundary, UnknownContribution } from "@/plugins/contribution-boundary";
-import { appRegistry } from "@/plugins/registry";
+import { ContributionBoundary, UnknownContribution } from "@/plugin-host/contribution-boundary";
+import { appRegistry } from "@/plugin-host/registry";
 
 import { ConnectSourceDialog } from "./connect-source-dialog";
 import { AccessPill, healthProblem, SourcePill, StatusPill } from "./data-source-badges";
@@ -102,12 +102,12 @@ const SourceFacts = ({ source }: { source: DataSource }) => (
 );
 
 const SourceConnection = ({ source }: { source: DataSource }) => {
-  const form = appRegistry.connectionForm;
+  const form = appRegistry.dataSourceType;
   const title = form?.title ?? "Connection details";
-  const Details = form?.binding.ConnectionDetails;
+  const Details = form?.binding.DataSourceDetails;
 
   return (
-    <ContributionBoundary id={form?.id ?? "connection-form"} title={title}>
+    <ContributionBoundary id={form?.id ?? "data-source-type"} title={title}>
       {Details ? <Details source={source} /> : <UnknownContribution title={title} />}
     </ContributionBoundary>
   );
@@ -261,7 +261,7 @@ const SourceActions = ({ actions, offered, onDisconnected, source }: SourceActio
   const [dialog, setDialog] = useState<AlertHandle | null>(null);
 
   const disconnect = useMutation(
-    orpc.dataSources.delete.mutationOptions({
+    orpc.dataSources.disconnect.mutationOptions({
       onSuccess: () => {
         dialog?.close();
         onDisconnected();
@@ -303,11 +303,17 @@ const SourceActions = ({ actions, offered, onDisconnected, source }: SourceActio
   );
 };
 
-const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () => void }) => {
+const SourceDetail = ({
+  dataSourceId,
+  onDisconnected,
+}: {
+  dataSourceId: string;
+  onDisconnected: () => void;
+}) => {
   const workspace = useWorkspaceSlug();
 
   const source = useSuspenseQuery(
-    orpc.dataSources.get.queryOptions({ input: { dataSource: id, workspace } }),
+    orpc.dataSources.get.queryOptions({ input: { dataSource: dataSourceId, workspace } }),
   );
 
   const { dataSource } = source.data;
@@ -318,7 +324,7 @@ const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () =
   const sample = dataSource.sample !== null;
 
   const offered: OfferedActions = {
-    disconnect: useMayCall(["dataSources", "delete"]),
+    disconnect: useMayCall(["dataSources", "disconnect"]),
     edit: useMayCall(["dataSources", "updateConnection"]) && !sample,
     sync: useMayCall(["dataSources", "sync"]),
     test: useMayCall(["dataSources", "test"]),
@@ -327,7 +333,7 @@ const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () =
   const mayHide = useMayCall(["objects", "update"]);
 
   return (
-    <SettingsSection
+    <SettingsPage
       title={
         <span className="flex flex-wrap items-center gap-2">
           <SettingsBackLink
@@ -372,7 +378,7 @@ const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () =
           source={dataSource}
         />
       ) : null}
-    </SettingsSection>
+    </SettingsPage>
   );
 };
 
@@ -380,14 +386,16 @@ const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () =
  * Once disconnected, the source's read is dropped: read again it would answer NOT_FOUND, and the
  * page, rendered again on the way out, would suspend on it.
  */
-export const DataSourceDetail = ({ id }: { id: string }) => {
+export const DataSourceDetail = ({ dataSourceId }: { dataSourceId: string }) => {
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   const [disconnected, setDisconnected] = useState(false);
 
   const onDisconnected = () => {
     setDisconnected(true);
-    queryClient.removeQueries({ queryKey: orpc.dataSources.key({ input: { dataSource: id } }) });
+    queryClient.removeQueries({
+      queryKey: orpc.dataSources.key({ input: { dataSource: dataSourceId } }),
+    });
   };
 
   if (disconnected) {
@@ -401,5 +409,5 @@ export const DataSourceDetail = ({ id }: { id: string }) => {
     );
   }
 
-  return <SourceDetail id={id} onDisconnected={onDisconnected} />;
+  return <SourceDetail dataSourceId={dataSourceId} onDisconnected={onDisconnected} />;
 };

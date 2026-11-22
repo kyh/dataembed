@@ -1,5 +1,5 @@
-import { applySchemaChange, previewSchemaChange } from "./schema-ops";
 import { os, requireWorkspace } from "../orpc";
+import { applySchemaChange, previewSchemaChange } from "./schema-ops";
 
 const schema = os.schema.use(requireWorkspace);
 

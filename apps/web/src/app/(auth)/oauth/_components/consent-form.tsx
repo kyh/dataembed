@@ -1,15 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { Button } from "@repo/ui/components/button";
-
 import type { Scope } from "@repo/contract/access";
 import { roleCeiling, SCOPE_INFOS, scopeReaches, scopesUpTo } from "@repo/contract/access";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
+import type { AppIdentity as ConnectingApp } from "@repo/contract/connected-app/connected-app-schema";
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
-import type { AppIdentity as ConnectingApp } from "@repo/contract/oauth/connected-apps-schema";
+import { Button } from "@repo/ui/components/button";
+import { useState } from "react";
+
 import { ScopePicker } from "@/components/scopes/scope-picker";
-import { ROLE_LABELS } from "@/components/team/team-labels";
+import { ROLE_LABELS } from "@/components/workspace/role-labels";
 
 import { AppIdentity } from "./app-identity";
 import { useOAuthAnswer } from "./use-oauth-answer";

@@ -1,35 +1,29 @@
 "use client";
 
-import { useId } from "react";
-import { KeyRoundIcon } from "lucide-react";
-import { useMutation } from "@tanstack/react-query";
+import type { Field } from "@repo/contract/field/field-schema";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useMutation } from "@tanstack/react-query";
+import { KeyRoundIcon } from "lucide-react";
+import { useId } from "react";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-const keyColumnsOf = (attributes: Attribute[]) =>
-  attributes.filter(hasLiveColumn).toSorted((a, b) => a.position - b.position);
+const keyColumnsOf = (fields: Field[]) =>
+  fields.filter(hasLiveColumn).toSorted((a, b) => a.position - b.position);
 
 /**
  * Designates the record key of a table or view that has none, once, after a confirmation. Until it
  * has one its records can't be opened or edited; the server checks the chosen columns against the
  * live data (unique together, never empty) and says which check failed.
  */
-export const RecordKeyForm = ({
-  attributes,
-  object,
-}: {
-  attributes: Attribute[];
-  object: CrmObject;
-}) => {
+export const RecordKeyForm = ({ fields, object }: { fields: Field[]; object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
   const id = useId();
 
@@ -41,24 +35,24 @@ export const RecordKeyForm = ({
     }),
   );
 
-  const columns = keyColumnsOf(attributes);
+  const columns = keyColumnsOf(fields);
 
   const labelOf = (columnName: string) =>
-    columns.find((attribute) => attribute.columnName === columnName)?.label ?? columnName;
+    columns.find((field) => field.sourceColumn === columnName)?.label ?? columnName;
 
   const noKey: string[] = [];
 
   const form = useAppForm({
-    defaultValues: { primaryKey: noKey },
-    onSubmit: ({ value: { primaryKey } }) => {
+    defaultValues: { keyColumns: noKey },
+    onSubmit: ({ value: { keyColumns } }) => {
       alertDialog.open("Save this record key?", {
         action: {
           label: "Save key",
           onClick: async () => {
-            await designate.mutateAsync({ object: object.id, primaryKey, workspace });
+            await designate.mutateAsync({ object: object.id, keyColumns, workspace });
           },
         },
-        description: `${primaryKey.map(labelOf).join(", ")} will identify each ${object.labelSingular.toLowerCase()}. A key can't be changed once it's saved.`,
+        description: `${keyColumns.map(labelOf).join(", ")} will identify each ${object.labelSingular.toLowerCase()}. A key can't be changed once it's saved.`,
       });
     },
   });
@@ -85,7 +79,7 @@ export const RecordKeyForm = ({
           saved.
         </p>
       </div>
-      <form.Field name="primaryKey">
+      <form.Field name="keyColumns">
         {(field) => {
           const picked = field.state.value;
 
@@ -96,23 +90,23 @@ export const RecordKeyForm = ({
 
           return (
             <ul className="flex flex-col gap-1.5" aria-label="Key columns">
-              {columns.map((attribute) => {
-                const columnName = attribute.columnName ?? "";
+              {columns.map((column) => {
+                const columnName = column.sourceColumn ?? "";
                 const position = picked.indexOf(columnName);
-                const checkboxId = `${id}-${attribute.id}`;
+                const checkboxId = `${id}-${column.id}`;
 
                 return (
-                  <li key={attribute.id} className="flex items-center gap-2 text-sm">
+                  <li key={column.id} className="flex items-center gap-2 text-sm">
                     <Checkbox
                       id={checkboxId}
                       checked={position !== -1}
                       onCheckedChange={(checked) => toggle(columnName, checked)}
                     />
                     <label htmlFor={checkboxId} className="flex min-w-0 items-center gap-2">
-                      <span className="font-medium">{attribute.label}</span>
+                      <span className="font-medium">{column.label}</span>
                       <span className="truncate font-mono text-xs text-muted-foreground">
                         {columnName}
-                        {attribute.sourceType ? ` · ${attribute.sourceType}` : ""}
+                        {column.sourceType ? ` · ${column.sourceType}` : ""}
                       </span>
                       {position !== -1 && picked.length > 1 ? (
                         <span className="text-xs text-muted-foreground">#{position + 1}</span>
@@ -126,7 +120,7 @@ export const RecordKeyForm = ({
         }}
       </form.Field>
       <div className="flex justify-end">
-        <form.Subscribe selector={(state) => state.values.primaryKey.length > 0}>
+        <form.Subscribe selector={(state) => state.values.keyColumns.length > 0}>
           {(picked) => (
             <Button type="submit" size="sm" disabled={!picked} loading={designate.isPending}>
               Save key

@@ -1,20 +1,20 @@
 import { z } from "zod";
 
-import { attributeTypeSchema } from "../crm/attribute-schema";
+import { fieldTypeSchema } from "../field/field-schema";
 import { slugSchema } from "../object/object-schema";
 
 /** UI availability only: authorization stays in access meta and PluginContext. */
 export interface ContributionWhen {
   /** Field types (non-empty): offered only on objects with a field of one of them. */
-  attributeTypes?: readonly string[];
+  fieldTypes?: readonly string[];
   /** Object slugs (non-empty): offered only on those objects. */
   objects?: readonly string[];
 }
 
 export const contributionWhenSchema: z.ZodType<ContributionWhen, ContributionWhen> = z
   .strictObject({
-    attributeTypes: z
-      .array(attributeTypeSchema)
+    fieldTypes: z
+      .array(fieldTypeSchema)
       .min(1)
       .max(20)
       .optional()
@@ -30,28 +30,24 @@ export const contributionWhenSchema: z.ZodType<ContributionWhen, ContributionWhe
 
 /** A stored condition is read as written: a type this build lacks matches no field, the rest still do. */
 export const storedWhenSchema = z.object({
-  attributeTypes: z.array(z.string()).optional(),
+  fieldTypes: z.array(z.string()).optional(),
   objects: z.array(z.string()).optional(),
 });
 
 export interface WhenFacts {
   /** Hidden ones included. */
-  attributeTypes: ReadonlySet<string>;
+  fieldTypes: ReadonlySet<string>;
   objectSlug: string | null;
 }
 
-export const whenFactsOf = (
-  object: { slug: string } | null,
-  attributes: readonly { type: string }[],
-) =>
+export const whenFactsOf = (object: { slug: string } | null, fields: readonly { type: string }[]) =>
   ({
-    attributeTypes: new Set(attributes.map((attribute) => attribute.type)),
+    fieldTypes: new Set(fields.map((field) => field.type)),
     objectSlug: object?.slug ?? null,
   }) satisfies WhenFacts;
 
 export const whenHolds = (when: ContributionWhen | undefined, facts: WhenFacts) =>
-  (when?.attributeTypes === undefined ||
-    when.attributeTypes.some((type) => facts.attributeTypes.has(type))) &&
+  (when?.fieldTypes === undefined || when.fieldTypes.some((type) => facts.fieldTypes.has(type))) &&
   (when?.objects === undefined ||
     (facts.objectSlug !== null && when.objects.includes(facts.objectSlug)));
 

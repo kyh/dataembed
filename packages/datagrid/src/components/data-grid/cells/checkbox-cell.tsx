@@ -1,9 +1,8 @@
 "use client";
 
+import { Checkbox } from "@repo/ui/components/checkbox";
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
-
-import { Checkbox } from "@repo/ui/components/checkbox";
 
 import { getColumnLabel } from "../../../lib/data-grid-columns";
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";

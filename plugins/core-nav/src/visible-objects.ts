@@ -1,7 +1,7 @@
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
 
-export const visibleObjects = <T extends Pick<CrmObject, "isHidden" | "missing" | "slug">>(
+export const visibleObjects = <T extends Pick<CrmObject, "hidden" | "missing" | "slug">>(
   objects: readonly T[],
   hidden: readonly string[],
 ) => {

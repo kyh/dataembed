@@ -6,9 +6,6 @@ import type {
 import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import postgres from "postgres";
 
-import { CONNECTION_ERROR_MESSAGES } from "./errors";
-import type { ConnectionCode, DataSourceErrorCode } from "./errors";
-import type { AggregateQuery, CountQuery, ListQuery, ObjectBinding, SourceReader } from "./source";
 import {
   compileCappedCount,
   compileGetMany,
@@ -22,9 +19,12 @@ import {
 } from "./compile";
 import { compileAggregate, readAggregate } from "./compile-aggregate";
 import { causesOf, toDataSourceError } from "./driver-error";
+import { CONNECTION_ERROR_MESSAGES } from "./errors";
+import type { ConnectionCode, DataSourceErrorCode } from "./errors";
 import { introspectSchemas } from "./introspect";
 import type { Operations } from "./operation";
 import { firstNumber, firstRow, matchIn } from "./operation";
+import type { AggregateQuery, CountQuery, ListQuery, ObjectBinding, SourceReader } from "./source";
 import type { SqlQuery } from "./sql";
 import { arrayLiteral } from "./sql";
 
@@ -139,16 +139,16 @@ export const createPostgresReader = (operations: Operations) => {
     const unfiltered = (query.filter?.conditions.length ?? 0) === 0 && !query.search?.text.trim();
 
     return await read(
-      async (scope) => {
+      async (tx) => {
         if (unfiltered) {
-          const estimate = await firstNumber(scope, compileRowEstimate(query.object), "n", -1);
+          const estimate = await firstNumber(tx, compileRowEstimate(query.object), "n", -1);
 
           if (estimate > cap) {
             return { count: Math.round(estimate), kind: "estimate" };
           }
         }
 
-        const counted = await firstNumber(scope, capped, "n", 0);
+        const counted = await firstNumber(tx, capped, "n", 0);
 
         return counted > cap ? { count: cap, kind: "at_least" } : { count: counted, kind: "exact" };
       },
@@ -158,14 +158,14 @@ export const createPostgresReader = (operations: Operations) => {
 
   const aggregate = async (query: AggregateQuery) => {
     const compiled = compileAggregate(query);
-    const rows = await read((scope) => scope.query(compiled));
+    const rows = await read((tx) => tx.query(compiled));
 
     return readAggregate(compiled, rows);
   };
 
   const checkKey = async (object: ObjectBinding, columns: string[]) => {
     const compiled = compileKeyCheck(object, columns);
-    const row = await read((scope) => firstRow(scope, compiled));
+    const row = await read((tx) => firstRow(tx, compiled));
 
     return { duplicates: Number(row?.duplicates ?? 0), nulls: Number(row?.nulls ?? 0) };
   };
@@ -174,9 +174,9 @@ export const createPostgresReader = (operations: Operations) => {
     try {
       const checksSchema = options.accessMode === "schema_write" && schemas !== undefined;
 
-      const [facts, privilege] = await read(async (scope) => [
-        await firstRow(scope, TEST_QUERY),
-        checksSchema ? await firstRow(scope, schemaPrivilegeQuery(schemas)) : undefined,
+      const [facts, privilege] = await read(async (tx) => [
+        await firstRow(tx, TEST_QUERY),
+        checksSchema ? await firstRow(tx, schemaPrivilegeQuery(schemas)) : undefined,
       ]);
 
       const warnings = [
@@ -209,14 +209,14 @@ export const createPostgresReader = (operations: Operations) => {
       }
 
       const compiled = compileGetMany(object, recordIds, select);
-      const rows = await read((scope) => scope.query(compiled));
+      const rows = await read((tx) => tx.query(compiled));
 
       return rows.map((row) => readRow(compiled.plan, row));
     },
-    introspect: (schemas) => read((scope) => introspectSchemas(scope, schemas)),
+    introspect: (schemas) => read((tx) => introspectSchemas(tx, schemas)),
     list: async (query: ListQuery) => {
       const compiled = compileList(query);
-      const rows = await read((scope) => scope.query(compiled));
+      const rows = await read((tx) => tx.query(compiled));
 
       return {
         nextCursor: nextCursorOf(compiled, rows),
@@ -229,7 +229,7 @@ export const createPostgresReader = (operations: Operations) => {
         return [];
       }
 
-      return await read((scope) => matchIn(scope, object, recordIds, select));
+      return await read((tx) => matchIn(tx, object, recordIds, select));
     },
     matchValues: async (object, column, values, select) => {
       if (values.length === 0) {
@@ -237,7 +237,7 @@ export const createPostgresReader = (operations: Operations) => {
       }
 
       const compiled = compileMatchValues(object, column, values, select);
-      const rows = await read((scope) => scope.query(compiled));
+      const rows = await read((tx) => tx.query(compiled));
 
       return rows.map((row) => ({
         at: Number(row[MATCHED_AT_ALIAS]),

@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { SIGN_UP_GATE } from "@repo/service/auth/sign-up-gate";
 import { sampleAvailable } from "@repo/service/sample/sample-database";
+import Link from "next/link";
 
 import { ShaderPanel } from "@/components/site/shader-panel";
 import { siteButtonVariants } from "@/components/site/site-button";

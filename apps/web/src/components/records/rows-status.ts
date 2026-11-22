@@ -1,8 +1,7 @@
-import type { InfiniteQueryObserverResult } from "@tanstack/react-query";
-
 import type { RecordTotal } from "@repo/contract/record/record-schema";
 import type { GridRowsStatus } from "@repo/datagrid/lib/data-grid-rows-status";
 import { nextPageOf, readStateOf } from "@repo/plugin-sdk/read-state";
+import type { InfiniteQueryObserverResult } from "@tanstack/react-query";
 
 /** What `useInfiniteQuery` answers that the grid's status reads. */
 export type ListRead = Pick<

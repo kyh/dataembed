@@ -1,14 +1,5 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { CodeIcon, LayoutTemplateIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
-import type { AlertHandle } from "@repo/ui/components/alert-dialog";
-import { Badge } from "@repo/ui/components/badge";
-import { Button } from "@repo/ui/components/button";
-import { Icon } from "@repo/ui/components/icon";
-
 import type {
   StoredPanel,
   WorkspacePluginDetail,
@@ -16,14 +7,19 @@ import type {
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { alertDialog } from "@repo/ui/components/alert-dialog";
+import type { AlertHandle } from "@repo/ui/components/alert-dialog";
+import { Badge } from "@repo/ui/components/badge";
+import { Button } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
+import { useMutation } from "@tanstack/react-query";
+import { CodeIcon, LayoutTemplateIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
+import { useState } from "react";
+
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { JustMeChip } from "@/components/layout/customized-chip";
-import {
-  SettingsBackLink,
-  SettingsPanel,
-  SettingsSection,
-} from "@/components/settings/settings-nav";
+import { JustMeChip } from "@/components/layout/just-me-chip";
+import { SettingsBackLink, SettingsCard, SettingsPage } from "@/components/settings/settings-page";
 import { orpc } from "@/orpc/client";
 
 import { ContributionRow } from "./contribution-row";
@@ -221,7 +217,7 @@ export const WorkspacePluginPage = ({
   };
 
   return (
-    <SettingsSection
+    <SettingsPage
       title={
         <span className="flex items-center gap-2">
           <SettingsBackLink href={settingsHref(workspace, "plugins")} label="All plugins" />
@@ -254,7 +250,7 @@ export const WorkspacePluginPage = ({
         )}
       </div>
       <Diagnostics plugin={plugin} />
-      <SettingsPanel
+      <SettingsCard
         title="What it adds"
         description="Sections on its pages. Place, hide or move them with Customize on each page."
       >
@@ -263,7 +259,7 @@ export const WorkspacePluginPage = ({
             <PanelRow key={panel.id} panel={panel} />
           ))}
         </ul>
-      </SettingsPanel>
-    </SettingsSection>
+      </SettingsCard>
+    </SettingsPage>
   );
 };

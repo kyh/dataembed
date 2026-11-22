@@ -1,15 +1,19 @@
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { Field } from "@repo/contract/field/field-schema";
+import { activeFilterGroup } from "@repo/contract/filter/filter-schema";
+import { changedEntries } from "@repo/contract/layer/layers";
+import { sameJson } from "@repo/contract/value/value-text";
 import type {
   SanitizeViewContext,
+  ViewCommonConfig,
   ViewConfig,
-  ViewSharedConfig,
 } from "@repo/contract/view/view-schema";
-import { sanitizeViewConfig, viewSharedConfigSchema } from "@repo/contract/view/view-schema";
-import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
-import { sameJson } from "@repo/contract/crm/value-text";
-import { changedEntries } from "@repo/contract/layer/layers";
+import {
+  commonConfigOf,
+  sanitizeViewConfig,
+  viewCommonConfigSchema,
+} from "@repo/contract/view/view-schema";
 
-export type ViewTypeOf = SanitizeViewContext<Attribute>["viewTypeOf"];
+export type ViewTypeOf = SanitizeViewContext<Field>["viewTypeOf"];
 
 /**
  * As the server reads a view: references to fields deleted or retyped, filters or sorts a field no
@@ -17,12 +21,12 @@ export type ViewTypeOf = SanitizeViewContext<Attribute>["viewTypeOf"];
  */
 export const sanitizeDraft = (
   draft: ViewConfig,
-  attributes: readonly Attribute[],
+  fields: readonly Field[],
   viewTypeOf: ViewTypeOf,
 ) =>
-  sanitizeViewConfig(draft, attributes, {
-    filterVariantOf: (attribute) => attribute.filterVariant ?? undefined,
-    isSortable: (attribute) => attribute.sortable,
+  sanitizeViewConfig(draft, fields, {
+    filterVariantOf: (field) => field.filterVariant ?? undefined,
+    isSortable: (field) => field.sortable,
     viewTypeOf,
   });
 
@@ -32,26 +36,19 @@ export const savableConfig = (config: ViewConfig) => ({
   filter: activeFilterGroup(config.filter),
 });
 
-export const sharedConfigOf = ({ columns, filter, rowHeight, sorts }: ViewSharedConfig) => ({
-  columns,
-  filter,
-  rowHeight,
-  sorts,
-});
+/** What Duplicate starts from: the common parts a view would store. */
+export const newViewConfigOf = (config: ViewConfig) => commonConfigOf(savableConfig(config));
 
-/** What Duplicate starts from: the shared parts a view would store. */
-export const newViewConfigOf = (config: ViewConfig) => sharedConfigOf(savableConfig(config));
+type CommonPart = keyof ViewCommonConfig;
 
-type SharedPart = keyof ViewSharedConfig;
-
-const storedPart = (config: ViewConfig, part: SharedPart) => {
-  const parsed = viewSharedConfigSchema.shape[part].safeParse(savableConfig(config)[part]);
+const storedPart = (config: ViewConfig, part: CommonPart) => {
+  const parsed = viewCommonConfigSchema.shape[part].safeParse(savableConfig(config)[part]);
 
   return parsed.success ? JSON.stringify(parsed.data) : null;
 };
 
-export const sharedConfigChanges = (saved: ViewConfig, next: ViewConfig) => {
-  const changed = (part: SharedPart) => {
+export const commonConfigChanges = (saved: ViewConfig, next: ViewConfig) => {
+  const changed = (part: CommonPart) => {
     const json = storedPart(next, part);
 
     return json === null || json !== storedPart(saved, part);

@@ -1,19 +1,19 @@
 import { z } from "zod";
 
+import { fieldRefSchema } from "../field/field-ref";
+import { filterGroupSchema, sortListSchema } from "../filter/filter-schema";
 import type { LayerValues } from "../layer/layer-schema";
 import { keyedPath, keyOf } from "../layer/layers";
 import { typeIdSchema } from "../plugin/type-id";
-import { filterGroupSchema, sortListSchema } from "../crm/filter-schema";
-import { attributeRefSchema } from "../crm/ref-schema";
-import type { JsonValue } from "../crm/value-schema";
-import { isJsonObject } from "../crm/value-schema";
+import type { JsonValue } from "../value/value-schema";
+import { isJsonObject } from "../value/value-schema";
 import type { ViewColumn, ViewConfig } from "./view-schema";
 import {
   emptyViewConfig,
   rowHeightSchema,
   TABLE_VIEW_TYPE,
+  viewCommonConfigSchema,
   viewConfigSchema,
-  viewSharedConfigSchema,
 } from "./view-schema";
 
 export interface ViewLayerInput {
@@ -26,12 +26,12 @@ export interface LayeredView {
   type: string;
 }
 
-export const columnPath = (attributeId: string) => keyedPath("column", attributeId);
+export const columnPath = (fieldId: string) => keyedPath("column", fieldId);
 export const optionsPath = (viewType: string) => keyedPath("options", viewType);
 
-const columnsSchema = viewSharedConfigSchema.shape.columns;
+const columnsSchema = viewCommonConfigSchema.shape.columns;
 const columnSchema = columnsSchema.unwrap().element;
-const columnOrderSchema = z.array(attributeRefSchema);
+const columnOrderSchema = z.array(fieldRefSchema);
 
 export const columnValueOf = ({ hidden, pinned, width }: ViewColumn) => ({
   hidden,
@@ -42,39 +42,39 @@ export const columnValueOf = ({ hidden, pinned, width }: ViewColumn) => ({
 const isDefaultColumn = ({ hidden, pinned, width }: ViewColumn) =>
   !hidden && pinned === undefined && width === undefined;
 
-export const viewFieldsOf = ({ config = {}, type }: ViewLayerInput) => {
+export const viewValuesOf = ({ config = {}, type }: ViewLayerInput) => {
   const { columns, filter, options, rowHeight, sorts } = config;
-  const fields: [string, JsonValue][] = [];
+  const values: [string, JsonValue][] = [];
 
   if (type !== undefined) {
-    fields.push(["type", type]);
+    values.push(["type", type]);
   }
 
   if (columns !== undefined) {
-    fields.push(["columnOrder", columns.map((column) => column.attributeId)]);
+    values.push(["columnOrder", columns.map((column) => column.field)]);
 
     for (const column of columns) {
-      fields.push([columnPath(column.attributeId), columnValueOf(column)]);
+      values.push([columnPath(column.field), columnValueOf(column)]);
     }
   }
 
   if (filter !== undefined) {
-    fields.push(["filter", filter]);
+    values.push(["filter", filter]);
   }
 
   if (sorts !== undefined) {
-    fields.push(["sorts", sorts]);
+    values.push(["sorts", sorts]);
   }
 
   if (rowHeight !== undefined) {
-    fields.push(["rowHeight", rowHeight]);
+    values.push(["rowHeight", rowHeight]);
   }
 
   for (const [viewType, typeOptions] of Object.entries(options ?? {})) {
-    fields.push([optionsPath(viewType), typeOptions]);
+    values.push([optionsPath(viewType), typeOptions]);
   }
 
-  return Object.fromEntries(fields);
+  return Object.fromEntries(values);
 };
 
 const parsedOr = <T>(schema: z.ZodType<T>, value: JsonValue | undefined, fallback: T) => {
@@ -83,32 +83,32 @@ const parsedOr = <T>(schema: z.ZodType<T>, value: JsonValue | undefined, fallbac
   return parsed.success ? parsed.data : fallback;
 };
 
-const keyedUnder = (fields: Readonly<LayerValues>, name: string) =>
+const keyedUnder = (values: Readonly<LayerValues>, name: string) =>
   new Map(
-    Object.entries(fields).flatMap(([path, value]) => {
+    Object.entries(values).flatMap(([path, value]) => {
       const key = keyOf(path, name);
 
       return key === null ? [] : [[key, value]];
     }),
   );
 
-const columnsOf = (fields: Readonly<LayerValues>) => {
-  const byId = keyedUnder(fields, "column");
-  const order = parsedOr(columnOrderSchema, fields.columnOrder, []);
+const columnsOf = (values: Readonly<LayerValues>) => {
+  const byId = keyedUnder(values, "column");
+  const order = parsedOr(columnOrderSchema, values.columnOrder, []);
   const listed = new Set(order);
 
-  const columnOf = (attributeId: string) => {
-    const stored = byId.get(attributeId);
+  const columnOf = (fieldId: string) => {
+    const stored = byId.get(fieldId);
     const props = stored !== undefined && isJsonObject(stored) ? stored : {};
 
-    return parsedOr(columnSchema, { ...props, attributeId }, { attributeId, hidden: false });
+    return parsedOr(columnSchema, { ...props, field: fieldId }, { field: fieldId, hidden: false });
   };
 
   const unlisted = [...byId.keys()]
-    .filter((attributeId) => !listed.has(attributeId))
+    .filter((fieldId) => !listed.has(fieldId))
     .toSorted()
-    .flatMap((attributeId) => {
-      const column = columnOf(attributeId);
+    .flatMap((fieldId) => {
+      const column = columnOf(fieldId);
 
       return isDefaultColumn(column) ? [] : [column];
     });
@@ -116,26 +116,26 @@ const columnsOf = (fields: Readonly<LayerValues>) => {
   return parsedOr(columnsSchema, [...[...listed].map(columnOf), ...unlisted], []);
 };
 
-const optionsOf = (fields: Readonly<LayerValues>) => {
-  const byType = [...keyedUnder(fields, "options")].filter(
+const optionsOf = (values: Readonly<LayerValues>) => {
+  const byType = [...keyedUnder(values, "options")].filter(
     ([viewType]) => typeIdSchema.safeParse(viewType).success,
   );
 
   return parsedOr(viewConfigSchema.shape.options, Object.fromEntries(byType), {});
 };
 
-/** A part no field sets, or whose stored value no longer parses, is the empty view's. */
-export const viewOf = (fields: Readonly<LayerValues>) => {
+/** A part no path sets, or whose stored value no longer parses, is the empty view's. */
+export const viewOf = (values: Readonly<LayerValues>) => {
   const empty = emptyViewConfig();
 
   return {
     config: {
-      columns: columnsOf(fields),
-      filter: parsedOr(filterGroupSchema, fields.filter, empty.filter),
-      options: optionsOf(fields),
-      rowHeight: parsedOr(rowHeightSchema, fields.rowHeight, empty.rowHeight),
-      sorts: parsedOr(sortListSchema, fields.sorts, empty.sorts),
+      columns: columnsOf(values),
+      filter: parsedOr(filterGroupSchema, values.filter, empty.filter),
+      options: optionsOf(values),
+      rowHeight: parsedOr(rowHeightSchema, values.rowHeight, empty.rowHeight),
+      sorts: parsedOr(sortListSchema, values.sorts, empty.sorts),
     },
-    type: parsedOr(typeIdSchema, fields.type, TABLE_VIEW_TYPE),
+    type: parsedOr(typeIdSchema, values.type, TABLE_VIEW_TYPE),
   };
 };

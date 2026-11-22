@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { toast } from "@repo/ui/components/sonner";
-
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import { formatCount } from "@repo/contract/text";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { toast } from "@repo/ui/components/sonner";
+import { useEffect, useRef, useState } from "react";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import type { ExportFormat } from "@/lib/export-rows";
 import { downloadTable, MAX_EXPORT_ROWS } from "@/lib/export-rows";
@@ -17,21 +17,21 @@ import type { ObjectViewQuery } from "./use-record-list";
 const EXPORT_PAGE_SIZE = 200;
 
 interface ReadOptions {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   onPage: (loaded: number) => void;
   query: ObjectViewQuery;
   signal: AbortSignal;
   workspace: string;
 }
 
-const readRows = async ({ attributes, onPage, query, signal, workspace }: ReadOptions) => {
+const readRows = async ({ fields, onPage, query, signal, workspace }: ReadOptions) => {
   const rows: JsonValue[][] = [];
   let cursor: string | undefined;
 
   do {
     const page = await orpc.records.list.call(
       {
-        attributeIds: attributes.map((attribute) => attribute.id),
+        fields: fields.map((field) => field.id),
         cursor,
         filter: query.filter,
         limit: Math.min(EXPORT_PAGE_SIZE, MAX_EXPORT_ROWS - rows.length),
@@ -44,8 +44,8 @@ const readRows = async ({ attributes, onPage, query, signal, workspace }: ReadOp
       { signal },
     );
 
-    for (const row of page.rows) {
-      rows.push(attributes.map((attribute) => row.values[attribute.id] ?? null));
+    for (const row of page.records) {
+      rows.push(fields.map((field) => row.values[field.id] ?? null));
     }
 
     cursor = page.nextCursor ?? undefined;
@@ -65,7 +65,7 @@ export const useExportRecords = (query: ObjectViewQuery, name: string) => {
 
   const cancel = () => running.current?.abort();
 
-  const start = async (format: ExportFormat, attributes: readonly Attribute[]) => {
+  const start = async (format: ExportFormat, fields: readonly Field[]) => {
     if (running.current) {
       return;
     }
@@ -77,7 +77,7 @@ export const useExportRecords = (query: ObjectViewQuery, name: string) => {
 
     try {
       read = await readRows({
-        attributes,
+        fields,
         onPage: setProgress,
         query,
         signal: controller.signal,
@@ -96,11 +96,7 @@ export const useExportRecords = (query: ObjectViewQuery, name: string) => {
 
     running.current = null;
     setProgress(null);
-    downloadTable(
-      { columns: attributes.map((attribute) => attribute.label), rows: read.rows },
-      format,
-      name,
-    );
+    downloadTable({ columns: fields.map((field) => field.label), rows: read.rows }, format, name);
 
     if (read.more) {
       toast.warning(`Exported the first ${formatCount(MAX_EXPORT_ROWS)} rows`, {

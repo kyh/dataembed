@@ -1,8 +1,5 @@
 "use client";
 
-import type { RowData } from "@tanstack/react-table";
-import * as React from "react";
-
 import {
   Select,
   SelectContent,
@@ -10,6 +7,8 @@ import {
   SelectItem,
   SelectTrigger,
 } from "@repo/ui/components/select";
+import type { RowData } from "@tanstack/react-table";
+import * as React from "react";
 
 import { getColumnLabel } from "../../../lib/data-grid-columns";
 import { COMMIT } from "../../../lib/data-grid-edit";

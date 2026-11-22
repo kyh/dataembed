@@ -1,13 +1,15 @@
-import { mount, settled, settledUntil } from "@/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
+
+import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { mount, settled, settledUntil } from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { z } from "zod";
 
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
-import type { RecordPage } from "@repo/contract/record/record-schema";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";
@@ -33,8 +35,8 @@ const ALL: ObjectViewQuery = {
 const rpcBody = z.object({ json: z.unknown() });
 const listInput = z.object({ search: z.string() });
 
-const pageOf = (rows: RecordRow[]) =>
-  ({ nextCursor: null, referenceLabels: {}, rows, total: null }) satisfies RecordPage;
+const pageOf = (records: CrmRecord[]) =>
+  ({ nextCursor: null, records, referenceLabels: {}, total: null }) satisfies RecordPage;
 
 const serve = (t: TestContext) => {
   const saves: PromiseWithResolvers<Response>[] = [];
@@ -54,7 +56,7 @@ const serve = (t: TestContext) => {
       );
     }
 
-    if (procedure === "records.updateMany") {
+    if (procedure === "records.update") {
       const save = Promise.withResolvers<Response>();
       saves.push(save);
 
@@ -79,7 +81,7 @@ const serve = (t: TestContext) => {
           { status: 400 },
         ),
       ),
-    store: (index: number, records: RecordRow[]) => {
+    store: (index: number, records: CrmRecord[]) => {
       for (const record of records) {
         table.set(record.id, record);
       }
@@ -140,8 +142,8 @@ describe("the grid's saves", () => {
     const server = serve(t);
     const grid = await openList(t);
 
-    await settled(() => grid.list().updateMany([{ recordId: "1", values: { name: "Ada L" } }]));
-    await settled(() => grid.list().updateMany([{ recordId: "2", values: { name: "Bob B" } }]));
+    await settled(() => grid.list().update([{ recordId: "1", values: { name: "Ada L" } }]));
+    await settled(() => grid.list().update([{ recordId: "2", values: { name: "Bob B" } }]));
     assert.deepEqual(grid.list().rows, [
       row("1", { ...ada.values, name: "Ada L" }),
       row("2", { ...bob.values, name: "Bob B" }),
@@ -161,7 +163,7 @@ describe("the grid's saves", () => {
     const server = serve(t);
     const grid = await openList(t);
 
-    await settled(() => grid.list().updateMany([{ recordId: "1", values: { name: "Ada L" } }]));
+    await settled(() => grid.list().update([{ recordId: "1", values: { name: "Ada L" } }]));
     await grid.show({ ...ALL, search: "a" });
     await settledUntil(() => grid.list().rows.length === 1);
     assert.deepEqual(grid.list().rows, [row("1", { ...ada.values, name: "Ada L" })]);
@@ -179,4 +181,4 @@ describe("the grid's saves", () => {
   });
 });
 
-const pagesWith = (rows: RecordRow[]) => ({ pageParams: [undefined], pages: [pageOf(rows)] });
+const pagesWith = (rows: CrmRecord[]) => ({ pageParams: [undefined], pages: [pageOf(rows)] });

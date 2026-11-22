@@ -1,10 +1,5 @@
 "use client";
 
-import { Subscribe } from "@tanstack/react-table";
-import type { RowData, Table } from "@tanstack/react-table";
-import { CopyIcon, EraserIcon, ScissorsIcon, Trash2Icon } from "lucide-react";
-import * as React from "react";
-
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,6 +7,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
+import { Subscribe } from "@tanstack/react-table";
+import type { RowData, Table } from "@tanstack/react-table";
+import { CopyIcon, EraserIcon, ScissorsIcon, Trash2Icon } from "lucide-react";
+import * as React from "react";
 
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import { getSelectionTargetRows } from "../../lib/data-grid-selection";

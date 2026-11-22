@@ -6,7 +6,7 @@ import { after, describe, test } from "node:test";
 
 import { eq, inArray, like, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { oauthClient, rateLimit, user } from "@repo/db/drizzle-schema-auth";
+import { oauthClients, rateLimits, users } from "@repo/db/drizzle-schema-auth";
 
 import { dbSuiteSkip } from "../testing/db-suite";
 import { cookieOf, removePeople } from "../testing/people";
@@ -65,8 +65,8 @@ const statuses = async (count: number, path: string, request: AuthRequest) => {
 const counted = async (ip: string, path: string) => {
   const rows = await db
     .select()
-    .from(rateLimit)
-    .where(eq(rateLimit.key, `${ip}|${path}`));
+    .from(rateLimits)
+    .where(eq(rateLimits.key, `${ip}|${path}`));
 
   return rows.length > 0;
 };
@@ -89,13 +89,17 @@ const signUp = async () => {
 
 describe("auth rate limits", { skip: dbSuiteSkip }, () => {
   after(async () => {
-    const users = await db.select({ id: user.id }).from(user).where(inArray(user.email, emails));
-    await removePeople(users.map((row) => row.id));
+    const people = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(inArray(users.email, emails));
+
+    await removePeople(people.map((row) => row.id));
 
     if (used.size > 0) {
       await db
-        .delete(rateLimit)
-        .where(or(...[...used].map((ip) => like(rateLimit.key, `${ip}|%`))));
+        .delete(rateLimits)
+        .where(or(...[...used].map((ip) => like(rateLimits.key, `${ip}|%`))));
     }
 
     await closeTestPools();
@@ -160,7 +164,7 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
 
     assert.deepEqual(registered.slice(10), [429]);
     assert.ok(registered.slice(0, 10).every((status) => status < 300));
-    await db.delete(oauthClient).where(eq(oauthClient.name, "Rate limited client"));
+    await db.delete(oauthClients).where(eq(oauthClients.name, "Rate limited client"));
 
     const tokenIp = freshIp();
 

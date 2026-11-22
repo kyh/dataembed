@@ -1,19 +1,19 @@
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
 import { ownSlugOf } from "../workspace/resolve-workspace";
 import { credentialWorkspace } from "../workspace/workspace-context";
-import { MAX_READ_RESULT_CHARS } from "./compact";
 import type { AgentCallOutcome } from "./call-outcome";
 import { invalidInputMessage, outcomeOfError } from "./call-outcome";
+import { MAX_READ_RESULT_CHARS } from "./compact";
 import type { AgentTool, AgentToolInput } from "./registry";
 
-const viewOf = async (principal: CredentialPrincipal, origin: string) => ({
-  organizationId: credentialWorkspace(principal).organizationId,
+const linksFor = async (principal: CredentialPrincipal, origin: string) => ({
   origin,
   workspace: await ownSlugOf(principal),
+  workspaceId: credentialWorkspace(principal).workspaceId,
 });
 
 const NARROWING_INPUTS = new Map([
-  ["attributeIds", "fewer fields (attributeIds)"],
+  ["fields", "fewer fields (fields)"],
   ["filter", "a filter"],
   ["limit", "a smaller limit"],
   ["object", "one object (object)"],
@@ -46,7 +46,10 @@ export const callAgentTool = async (
   const context: ORPCContext = { headers: new Headers(), principal };
 
   try {
-    const presented = await tool.present(args, { context, view: await viewOf(principal, origin) });
+    const presented = await tool.present(args, {
+      context,
+      links: await linksFor(principal, origin),
+    });
 
     if (!presented.ok) {
       return {

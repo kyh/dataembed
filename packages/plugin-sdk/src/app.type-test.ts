@@ -1,25 +1,32 @@
+import { fieldRef } from "@repo/contract/field/field-ref";
 import { lazy } from "react";
 import { z } from "zod";
 
-import { attributeRef } from "@repo/contract/crm/attribute-ref";
-
 import type { AppBindings } from "./app";
 import { definePluginApp, useHost } from "./app";
-import type { ConnectionFormAppBinding } from "./contributions/connection-forms";
+import type { DataSourceTypeAppBinding } from "./contributions/data-source-types";
 import type { PanelContribution, PanelProps } from "./contributions/panels";
 import type { ViewTypeProps } from "./contributions/view-types";
 import { definePluginManifest } from "./manifest";
 import { definePluginServer } from "./server";
 
-const boardOptions = z.object({ groupBy: attributeRef({ types: ["select"] }) });
-const fieldsOptions = z.object({ attributes: z.array(attributeRef()).default([]) });
+const boardOptions = z.object({ groupBy: fieldRef({ types: ["select"] }) });
+const fieldsOptions = z.object({ fields: z.array(fieldRef()).default([]) });
 
 const manifest = definePluginManifest({
   category: "views",
   contributes: {
-    connectionForms: [{ description: "A test form.", icon: "database", id: "test", title: "Test" }],
+    dataSourceTypes: [
+      { description: "A test data source type.", icon: "database", id: "test", title: "Test" },
+    ],
     panels: [
-      { icon: "list", id: "fields", options: fieldsOptions, slot: "record.aside", title: "Fields" },
+      {
+        icon: "list",
+        id: "fields",
+        options: fieldsOptions,
+        slot: "record.sidebar",
+        title: "Fields",
+      },
     ],
     samples: [{ description: "Sales.", icon: "database", id: "sales", tables: [], title: "Sales" }],
     viewTypes: [
@@ -44,39 +51,39 @@ type Bindings = AppBindings<typeof manifest>;
 
 const Board = ({ options }: ViewTypeProps<typeof boardOptions>) => options?.groupBy ?? null;
 
-const FieldsPanel = ({ options }: PanelProps<"record.aside", { attributes: string[] }>) =>
-  options.attributes.join(", ");
+const FieldsPanel = ({ options }: PanelProps<"record.sidebar", { fields: string[] }>) =>
+  options.fields.join(", ");
 
 const WrongBoard = ({ options }: { options: { groupBy: number } | null }) =>
   options?.groupBy ?? null;
 
-const form: ConnectionFormAppBinding = {
-  ConnectionDetails: () => null,
-  ConnectionForm: () => null,
+const dataSourceType: DataSourceTypeAppBinding = {
+  DataSourceDetails: () => null,
+  DataSourceForm: () => null,
   summarize: () => null,
 };
 
-const connectionForms = { test: form };
+const dataSourceTypes = { test: dataSourceType };
 const panels = { fields: { Component: FieldsPanel } };
 const viewTypes = { board: { Component: Board } };
 
 export const complete = definePluginApp(manifest, {
-  connectionForms,
+  dataSourceTypes,
   panels,
   viewTypes,
 });
 
 // @ts-expect-error -- the declared view type "board" has no binding
-export const missingViewType: Bindings = { connectionForms, panels };
+export const missingViewType: Bindings = { dataSourceTypes, panels };
 
 // @ts-expect-error -- the declared panel "fields" has no binding
-export const missingPanel: Bindings = { connectionForms, viewTypes };
+export const missingPanel: Bindings = { dataSourceTypes, viewTypes };
 
-// @ts-expect-error -- the declared connection form "test" has no binding
-export const missingConnectionForm: Bindings = { panels, viewTypes };
+// @ts-expect-error -- the declared data source type "test" has no binding
+export const missingDataSourceType: Bindings = { panels, viewTypes };
 
 export const undeclaredId: Bindings = {
-  connectionForms,
+  dataSourceTypes,
   panels: {
     ...panels,
     // @ts-expect-error -- "gauge" isn't a declared panel
@@ -86,7 +93,7 @@ export const undeclaredId: Bindings = {
 };
 
 export const mistypedOptions: Bindings = {
-  connectionForms,
+  dataSourceTypes,
   panels,
   viewTypes: {
     board: {
@@ -97,7 +104,7 @@ export const mistypedOptions: Bindings = {
 };
 
 export const loadedViewType: Bindings = {
-  connectionForms,
+  dataSourceTypes,
   panels,
   viewTypes: {
     board: {
@@ -108,7 +115,7 @@ export const loadedViewType: Bindings = {
 };
 
 export const lazyViewType: Bindings = {
-  connectionForms,
+  dataSourceTypes,
   panels,
   viewTypes: {
     board: {
@@ -230,7 +237,7 @@ export const homePanelWithWhen: PanelContribution = {
   id: "home-only",
   slot: "home.main",
   title: "Home only",
-  when: { attributeTypes: ["select"] },
+  when: { fieldTypes: ["select"] },
 };
 
 export const unknownSlot: PanelContribution = {
@@ -262,4 +269,4 @@ export const useRawCall = () =>
   useHost().orpc.records.update.call;
 
 /** A stream has no query to bypass, so its `call` stays. */
-export const useStreamCall = () => useHost().orpc.agent.threadEvents.call;
+export const useStreamCall = () => useHost().orpc.threads.events.call;

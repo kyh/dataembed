@@ -1,20 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import type { KeyboardEvent } from "react";
-import Link from "next/link";
-import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  ChevronDownIcon,
-  CopyIcon,
-  GripVerticalIcon,
-  PencilIcon,
-  PlusIcon,
-  RepeatIcon,
-  Trash2Icon,
-} from "lucide-react";
-import { useMutation } from "@tanstack/react-query";
+import type { Field } from "@repo/contract/field/field-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { BundledPluginSummary } from "@repo/contract/plugin/plugin-schema";
+import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
+import type { View, ViewConfig } from "@repo/contract/view/view-schema";
+import { TABLE_VIEW_TYPE } from "@repo/contract/view/view-schema";
+import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -37,22 +30,29 @@ import {
 } from "@repo/ui/components/sortable";
 import { Tabs, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import { useMutation } from "@tanstack/react-query";
 import { cn } from "cn";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ChevronDownIcon,
+  CopyIcon,
+  GripVerticalIcon,
+  PencilIcon,
+  PlusIcon,
+  RepeatIcon,
+  Trash2Icon,
+} from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import type { KeyboardEvent } from "react";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { View, ViewConfig } from "@repo/contract/view/view-schema";
-import { TABLE_VIEW_TYPE } from "@repo/contract/view/view-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
-import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
-import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
-import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { inOrder } from "@/components/settings/reorder";
 import { orpc } from "@/orpc/client";
-import type { ClientViewType } from "@/plugins/registry";
-import { appRegistry } from "@/plugins/registry";
+import type { ClientViewType } from "@/plugin-host/registry";
+import { appRegistry } from "@/plugin-host/registry";
 
 import type { NewViewTarget } from "./new-view-dialog";
 import { NewViewDialog } from "./new-view-dialog";
@@ -61,7 +61,7 @@ import { newViewConfigOf } from "./view-config";
 
 interface ViewSwitcherProps {
   active: View;
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   /** The open view's draft: "Duplicate" copies it. */
   config: ViewConfig;
   /** Saves the open view's pending changes (before its type is switched). */
@@ -70,7 +70,7 @@ interface ViewSwitcherProps {
   onRenamingChange: (viewId: string | null) => void;
   onSelect: (viewId: string) => void;
   /** Empty until read: no view type is offered until then, nor one whose plugin is off. */
-  plugins: readonly BundledPluginInfo[];
+  plugins: readonly BundledPluginSummary[];
   /** Held above the view that remounts, so a new view opens with its name ready to type. */
   renamingId: string | null;
   views: readonly View[];
@@ -125,13 +125,13 @@ const hasOptionsFor = (config: ViewConfig, viewType: ClientViewType) =>
   viewType.declaration.options.safeParse(config.options[viewType.type] ?? {}).success;
 
 const missingFieldsOf = (viewType: ClientViewType) =>
-  (viewType.declaration.when?.attributeTypes ?? [])
+  (viewType.declaration.when?.fieldTypes ?? [])
     .map((type) => appRegistry.fieldType(type)?.declaration.label.toLowerCase() ?? type)
     .join(" or ");
 
 export const ViewSwitcher = ({
   active,
-  attributes,
+  fields,
   config,
   flush,
   object,
@@ -166,7 +166,7 @@ export const ViewSwitcher = ({
       { onSuccess: ({ activityIds }) => offerUndo("Views reordered", activityIds) },
     );
 
-  const facts = whenFactsOf(object, attributes);
+  const facts = whenFactsOf(object, fields);
 
   const offIds = new Set(
     plugins.filter((plugin) => plugin.status.state === "disabled").map((plugin) => plugin.id),
@@ -518,7 +518,7 @@ export const ViewSwitcher = ({
       {dialog ? (
         <NewViewDialog
           key={`${dialog.kind}:${dialog.viewType.type}`}
-          attributes={attributes}
+          fields={fields}
           flush={flush}
           object={object}
           onChanged={(changed) => offerShownAs(dialog.viewType, changed)}

@@ -27,11 +27,25 @@ quietly undo, with its reason. Changing one is the owner's call: say so before y
 
 ## Words
 
-Prose, TSDoc and UI copy use the product's words ([glossary](docs/internals/glossary.md)): a
-**data source** is a connected Postgres; an **object** is a table as we show it, a **field** a
-column, a **record** a row; an **agent** acts over MCP, the **copilot** is the panel, a **thread**
-one conversation, a **job** AI work that runs on its own, an **approval** a held irreversible
-call. Code identifiers and tool names keep `attribute` for field.
+Prose, TSDoc, UI copy, code, the database and tool names use the product's words
+([glossary](docs/internals/glossary.md)): a **data source** is a connected Postgres; an **object**
+is a table as we show it, a **field** a column, a **record** a row; an **agent** acts over MCP,
+the **copilot** is the panel, a **thread** one conversation, a **job** AI work that runs on its
+own, an **approval** a held irreversible call. A library's noun stays in its wiring: better-auth's
+organization is our workspace. A file that imports the `Field` type imports
+`@repo/ui/components/field`'s `Field` primitive as `FormField`.
+
+Names follow [naming.md](docs/internals/naming.md). The rules most often hit:
+
+- Tables plural snake_case, exported as their camelCase; columns derived, never typed;
+  `<target>_id`, `<participle>_at`, bare booleans; state in one status column.
+- Namespaces are plural nouns (`records`, `members.setRole`); verbs `list` `get` `create`
+  `update` `delete`, `remove` for members, `revoke` for credentials; a write that takes several
+  takes a batch keyed by the plural noun; MCP and OpenAPI names derive from router keys.
+- Types `<Noun>`, `<Noun>Summary`, `<Noun>Detail`; schemas `<verb><Noun>Input`; `xOf` derives,
+  a verb acts, `toX` builds a DTO; constants carry their unit (`_MS`, `_DAYS`).
+- A folder per namespace (`api-key/api-key-contract.ts`), no product-named bins; a component is
+  named for what it renders, in a file of that name.
 
 ## Run it
 
@@ -45,8 +59,8 @@ pnpm dev:desktop      # the Mac app's window on the local web app, which it star
 Node 24, and [rustup](https://rustup.rs): the gate compiles the Mac app's Rust (on Linux it needs
 WebKitGTK too). In a cloud sandbox read
 [Fresh clone and cloud sessions](docs/operations/development.md#fresh-clone-and-cloud-sessions)
-first: Postgres won't run as root, and turbo can fail with `Exec format error`; both have a
-one-line fix there. The same page has headless sign-in, every command and every env rule.
+first: Postgres won't run as root, and turbo can fail with `Exec format error`; both have a one-line
+fix there. The same page has headless sign-in, every command and every env rule.
 
 ## Hit every surface
 
@@ -61,7 +75,7 @@ calling work done, walk this list and say which entries applied.
   the most one that should not.
 - **Layers.** Defaults, Everyone, Just me. A config change says which layer it writes, shows which
   layer a value comes from, and resets.
-- **Ways in.** What the object page does, the record page, the record peek, the board, the command
+- **Ways in.** What the object page does, the record page, the record sheet, the board, the command
   menu and a spec or frame panel often do too.
 - **Reverse states.** A way in needs a way out and a way to see it: Undo for a reversible write,
   an approval for one that isn't, show for hide. A one-way door is a bug.
@@ -71,7 +85,7 @@ calling work done, walk this list and say which entries applied.
   undo.
 - **States of a read.** Loading, empty, refused, failed (`readStateOf`, `ReadFallback`), and
   narrow screens.
-- **What agents are told.** Tool descriptions, the instructions, `workspace.describe`. They are
+- **What agents are told.** Tool descriptions, the instructions, `workspaces.describe`. They are
   budgeted in tokens (`agent-surface.test.ts`).
 - **The Mac app.** It shows the deployed web app, so a web change reaches it with the deploy, while
   the shell (`apps/desktop`) changes only with a release and installed copies lag. What may load in
@@ -103,8 +117,8 @@ calling work done, walk this list and say which entries applied.
   window can't be driven headless: its logic is unit-tested in Rust, and `pnpm dev:desktop` opens
   it for a person to look at.
 - **Before a push to main**, commit and run `pnpm ci:local`: CI's three jobs on this machine, at
-  once, each in a worktree of HEAD on throwaway databases. A push to main deploys; `pnpm deploy:check` waits for
-  it and asks production whether it answers.
+  once, each in a worktree of HEAD on throwaway databases. A push to main deploys;
+  `pnpm deploy:check` waits for it and asks production whether it answers.
 - **A schema change reaches production before its code does**: code that reads a new column fails
   until the column exists. `pnpm db:push-remote --dry-run` lists what production lacks, and
   `pnpm db:push-remote` pushes it when every statement only adds. A drop, a rename, a changed column
@@ -166,6 +180,7 @@ page for the area before you change it:
 | records, table sync, drift, activity, undo, counts        | [drift-and-undo.md](docs/internals/drift-and-undo.md) |
 | the agent, threads, jobs, approvals, the relay            | [copilot.md](docs/internals/copilot.md)               |
 | data sources, plugins, layers, auth (anything structural) | [overview.md](docs/internals/overview.md)             |
+| a name: a table, a procedure, a type, a file              | [naming.md](docs/internals/naming.md)                 |
 | the Mac app, its bridge, a release                        | [overview.md](docs/internals/overview.md#the-mac-app) |
 
 ## Where code lives
@@ -174,22 +189,24 @@ page for the area before you change it:
 apps/web/src/app/        routes: (marketing) · (auth) · (operator) · (app)/[workspace] · (docs) · api
 apps/web/agent/          the eve agent: model, instructions, channel, hooks, tools, sandbox
 apps/web/src/components/ what more than one route uses; a route's own pieces sit in its _components
-apps/web/src/plugins/    the plugin host, the in-app views, workspace plugins (ui-spec, frame)
+apps/web/src/plugin-host/ the registry, the in-app views, plugin actions, workspace plugins (ui-spec, frame)
 apps/web/scripts/        runtime-checks · mcp-e2e · agent-smoke
 apps/desktop/            the Mac app: a Tauri 2 shell in Rust (window, navigation, menu, updater)
 packages/contract/       the oRPC contract: schemas, access meta, the agent catalog, layers, layouts
-packages/service/        implements it: a folder per contract domain, its router beside its code; crm/ shared, postgres/ the customer database
+packages/service/        implements it: a folder per contract domain, its router beside its code; postgres/ the customer database
 packages/db/             Drizzle schema and client, local Supabase config
 packages/plugin-sdk/     the plugin API (manifest · server · app · contributions)
 packages/bundled-plugins/ the composition root for first-party plugins
 packages/ui/             shadcn base-vega primitives, the form kit, charts, AI components
 packages/datagrid/       the vendored tablecn data grid (TanStack Table v9)
 packages/lint/           the repo's own oxlint rules
-plugins/*                the first-party plugins, and core-fields: core's field types, a library with no manifest
+packages/field-types/    core's field types: a library the host reads, not a plugin
+plugins/*                the first-party plugins, one package each (core-views is only a manifest)
 ```
 
-Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`, `plugins/*`,
-`bundled-plugins`, `service`, and `web` on top. Only server code imports `@repo/service`.
+Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`, `field-types`,
+`plugins/*`, `bundled-plugins`, `service`, and `web` on top. Only server code imports
+`@repo/service`.
 
 ## Conventions
 
@@ -232,7 +249,7 @@ Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`,
   (`PluginContext` on the server, `useHost()` in the browser). Lint and
   `packages/bundled-plugins/src/boundaries.test.ts` hold it.
 - **Auth gating is per page.** Every workspace page calls `requireMember(workspace, path)` behind
-  `<Suspense>` or its own `loading.tsx` (the `@peek` slot's empty pages render nothing, so gate
+  `<Suspense>` or its own `loading.tsx` (the `@modal` slot's empty pages render nothing, so gate
   nothing); `apps/web/src/proxy.ts` is only an optimistic redirect.
 - **Cache Components are on.** Request data (`headers()`, the session, `params`, `searchParams`)
   sits inside `<Suspense>`; no route segment `dynamic` or `revalidate`; what the server's

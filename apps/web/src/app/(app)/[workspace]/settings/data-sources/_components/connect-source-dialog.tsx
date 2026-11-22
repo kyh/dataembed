@@ -1,20 +1,24 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { matchMutation, useIsMutating } from "@tanstack/react-query";
+import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
+import type { DataSourceFormProps } from "@repo/plugin-sdk/contributions/data-source-types";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/components/dialog";
 import { toast } from "@repo/ui/components/sonner";
 import { busyClose } from "@repo/ui/lib/busy-close";
+import { matchMutation, useIsMutating } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 
-import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
-import type { ConnectionFormProps } from "@repo/plugin-sdk/contributions/connection-forms";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
-import { ContributionBoundary, UnknownContribution } from "@/plugins/contribution-boundary";
-import { appRegistry } from "@/plugins/registry";
+import { ContributionBoundary, UnknownContribution } from "@/plugin-host/contribution-boundary";
+import { appRegistry } from "@/plugin-host/registry";
 
-const SAVES = [orpc.dataSources.create, orpc.dataSources.update, orpc.dataSources.updateConnection];
+const SAVES = [
+  orpc.dataSources.connect,
+  orpc.dataSources.update,
+  orpc.dataSources.updateConnection,
+];
 
 const useSaving = () =>
   useIsMutating({
@@ -33,7 +37,7 @@ interface ConnectSourceDialogProps {
 
 /**
  * Connects a Postgres database, or edits a stored one. The dialog is the app's; its body
- * (description, fields, footer) is the `ConnectionForm` a plugin binds. A new source opens its
+ * (description, fields, footer) is the `DataSourceForm` a plugin binds. A new source opens its
  * page once saved, unless the caller takes it elsewhere (`onConnected`). It holds while a save the
  * plugin's form sent is out, which it reads from the mutation cache, so the form stays to show how
  * the save ends.
@@ -46,11 +50,11 @@ export const ConnectSourceDialog = ({
 }: ConnectSourceDialogProps) => {
   const router = useRouter();
   const workspace = useWorkspaceSlug();
-  const form = appRegistry.connectionForm;
+  const form = appRegistry.dataSourceType;
   const title = form?.title ?? "a database";
-  const Form = form?.binding.ConnectionForm;
+  const Form = form?.binding.DataSourceForm;
 
-  const onSaved: ConnectionFormProps["onSaved"] = ({ created, dataSource }) => {
+  const onSaved: DataSourceFormProps["onSaved"] = ({ created, dataSource }) => {
     onOpenChange(false);
 
     if (created) {
@@ -79,7 +83,7 @@ export const ConnectSourceDialog = ({
           <DialogTitle>{source ? `Edit ${source.name}` : `Connect ${title}`}</DialogTitle>
         </DialogHeader>
         {open ? (
-          <ContributionBoundary id={form?.id ?? "connection-form"} title={title}>
+          <ContributionBoundary id={form?.id ?? "data-source-type"} title={title}>
             {Form ? (
               <Form onSaved={onSaved} source={source ?? null} />
             ) : (

@@ -8,8 +8,8 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
-  connectSalesSample,
   closeTestPools,
+  connectSalesSample,
   createTestWorkspace,
 } from "../testing/workspace.fixture";
 import {
@@ -18,14 +18,14 @@ import {
   listPlugins,
   runPluginAction,
   updatePluginSettings,
-} from "./runtime";
+} from "./plugins";
 
 describe("first-party plugins without the deployment's agent", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.organizationId);
+    await connectSalesSample(fixture.workspaceId);
   });
 
   after(async () => {
@@ -51,10 +51,10 @@ describe("first-party plugins without the deployment's agent", { skip: dbSuiteSk
         ["core-home", "core", ON],
         ["core-nav", "core", ON],
         ["postgres-source", "core", ON],
-        ["crm-starter", "core", ON],
+        ["sales-sample", "core", ON],
         ["kanban", "default", ON],
         ["copilot", "default", UNREADY],
-        ["ai-enrich", "default", UNREADY],
+        ["ai-fill", "default", UNREADY],
         ["web-search", "default", UNREADY],
         ["copilot-instructions", "default", ON],
       ],

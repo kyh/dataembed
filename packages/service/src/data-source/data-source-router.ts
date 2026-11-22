@@ -1,37 +1,38 @@
+import { os, requireWorkspace } from "../orpc";
+import { testConnectionDetails } from "../postgres/open";
+import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
+import type { WorkspaceContext } from "../workspace/workspace-context";
 import {
-  createDataSource,
-  createSample,
-  deleteDataSource,
+  connectDataSource,
+  connectSample,
+  disconnectDataSource,
   getDataSource,
   listDataSources,
+  listSourceTables,
   syncDataSourceRef,
   testDataSource,
   updateConnection,
   updateDataSource,
 } from "./data-sources";
-import { testConnectionDetails } from "../postgres/open";
-import { os, requireWorkspace } from "../orpc";
-import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
-import type { WorkspaceContext } from "../workspace/workspace-context";
 
 const dataSources = os.dataSources.use(requireWorkspace);
 
 const takeConnectionAttempt = (workspace: WorkspaceContext) =>
   takeRateLimit(RATE_LIMITS.connection, workspace.userId);
 
-export const dataSourcesRouter = {
-  create: dataSources.create.handler(async ({ context, input }) => {
+export const dataSourceRouter = {
+  connect: dataSources.connect.handler(async ({ context, input }) => {
     await takeConnectionAttempt(context.workspace);
 
-    return await createDataSource(context.workspace, input);
+    return await connectDataSource(context.workspace, input);
   }),
-  createSample: dataSources.createSample.handler(async ({ context }) => {
+  connectSample: dataSources.connectSample.handler(async ({ context }) => {
     await takeRateLimit(RATE_LIMITS.sample, context.workspace.userId);
 
-    return await createSample(context.workspace);
+    return await connectSample(context.workspace);
   }),
-  delete: dataSources.delete.handler(({ context, input }) =>
-    deleteDataSource(context.workspace, input.dataSource),
+  disconnect: dataSources.disconnect.handler(({ context, input }) =>
+    disconnectDataSource(context.workspace, input.dataSource),
   ),
   get: dataSources.get.handler(({ context, input }) =>
     getDataSource(context.workspace, input.dataSource),
@@ -39,6 +40,9 @@ export const dataSourcesRouter = {
   list: dataSources.list.handler(({ context }) => listDataSources(context.workspace)),
   sync: dataSources.sync.handler(({ context, input }) =>
     syncDataSourceRef(context.workspace, input.dataSource),
+  ),
+  tables: dataSources.tables.handler(({ context, input }) =>
+    listSourceTables(context.workspace, input.dataSource),
   ),
   test: dataSources.test.handler(({ context, input }) =>
     testDataSource(context.workspace, input.dataSource),

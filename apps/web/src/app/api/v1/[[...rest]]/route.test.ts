@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+
 import { NextRequest } from "next/server";
 import { z } from "zod";
 
@@ -28,14 +29,14 @@ const assertJsonError = async (response: Response, status: number, code: string)
 describe("REST endpoint", () => {
   test("keeps the origin guard, and refuses in JSON", async () => {
     await assertJsonError(
-      await post("/workspace/get", "{}", { origin: "https://evil.example" }),
+      await post("/workspaces/get", "{}", { origin: "https://evil.example" }),
       403,
       "FORBIDDEN",
     );
   });
 
   test("answers a caller with neither a session nor an API key with a JSON 401", async () => {
-    await assertJsonError(await post("/workspace/get", "{}"), 401, "UNAUTHORIZED");
+    await assertJsonError(await post("/workspaces/get", "{}"), 401, "UNAUTHORIZED");
   });
 
   test("answers a malformed body with a JSON 400", async () => {
@@ -47,7 +48,7 @@ describe("REST endpoint", () => {
   });
 
   test("serves no CORS headers", async () => {
-    const response = await post("/workspace/get", "{}");
+    const response = await post("/workspaces/get", "{}");
     const allowed = [...response.headers].filter(([name]) => name.startsWith("access-control"));
 
     assert.deepEqual(allowed, []);

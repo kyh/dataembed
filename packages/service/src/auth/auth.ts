@@ -1,26 +1,25 @@
+import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
 import {
   displayName,
   emailLocalPart,
   hasVisibleText,
   PERSON_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
-import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
-import { db } from "@repo/db/drizzle-client";
 import { betterAuth } from "better-auth";
 import { APIError, getIP } from "better-auth/api";
-import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { nextCookies } from "better-auth/next-js";
 import { oAuthProxy, organization } from "better-auth/plugins";
 
-import { retireSessions } from "../agent/retire";
+import { retireAgentSessions } from "../agent/retire";
 import { deploymentAgentRuntime } from "../agent/runtime";
-import { createPersonalWorkspace } from "../workspace/team";
-import { env } from "../env";
-import { revokePersonGrants } from "../oauth/connected-apps";
 import { startBackground } from "../background";
+import { revokePersonConnectedApps } from "../connected-app/connected-apps";
+import { env } from "../env";
+import { createPersonalWorkspace } from "../member/members";
 import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url";
+import { advancedDatabase, authDatabase, workspaceSchema } from "./auth-schema";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";
-import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth";
+import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth-provider-plugin";
 import type { EmailMessage } from "./send-email";
 import { deliverEmail, EMAIL_MODE, emailModeWarning } from "./send-email";
 import { assertSignUpAllowed } from "./sign-up-gate";
@@ -86,9 +85,9 @@ export const sendsEmail = EMAIL_MODE.kind !== "off";
 export const clientAddressOf = (headers: Headers) =>
   getIP(headers, { advanced: { ipAddress: clientIp.ipAddress } });
 
-const workspaces = organization();
+const workspacePlugin = organization({ schema: workspaceSchema });
 
-export const DISABLED_ORGANIZATION_PATHS = Object.values(workspaces.endpoints).map(
+export const DISABLED_WORKSPACE_PATHS = Object.values(workspacePlugin.endpoints).map(
   (endpoint) => endpoint.path,
 );
 
@@ -110,12 +109,11 @@ export const createAuth = ({ verifyAddresses = EMAIL_MODE.kind === "resend" } = 
           }, "auth");
         },
       },
+      database: advancedDatabase,
       ipAddress: clientIp.ipAddress,
     },
     baseURL: APP_URL,
-    database: drizzleAdapter(db, {
-      provider: "pg",
-    }),
+    database: authDatabase(),
     databaseHooks: {
       user: {
         create: {
@@ -145,7 +143,7 @@ export const createAuth = ({ verifyAddresses = EMAIL_MODE.kind === "resend" } = 
         },
         delete: {
           before: async (user) => {
-            await retireSessions(deploymentAgentRuntime(), { userId: user.id });
+            await retireAgentSessions(deploymentAgentRuntime(), { userId: user.id });
           },
         },
         update: {
@@ -167,12 +165,12 @@ export const createAuth = ({ verifyAddresses = EMAIL_MODE.kind === "resend" } = 
         },
       },
     },
-    disabledPaths: [...DISABLED_ORGANIZATION_PATHS, ...DISABLED_OAUTH_PATHS],
+    disabledPaths: [...DISABLED_WORKSPACE_PATHS, ...DISABLED_OAUTH_PATHS],
     emailAndPassword: {
       enabled: true,
       minPasswordLength: PASSWORD_MIN_LENGTH,
       onPasswordReset: async ({ user }) => {
-        await revokePersonGrants(user.id);
+        await revokePersonConnectedApps(user.id);
       },
       onExistingUserSignUp: async ({ user }) => {
         await deliverEmail({
@@ -214,7 +212,7 @@ export const createAuth = ({ verifyAddresses = EMAIL_MODE.kind === "resend" } = 
       ...(oAuthProxyProductionUrl
         ? ([oAuthProxy({ currentURL: APP_URL, productionURL: oAuthProxyProductionUrl })] as const)
         : ([] as const)),
-      workspaces,
+      workspacePlugin,
       ...oauthPlugins(),
       nextCookies(),
     ],

@@ -1,14 +1,15 @@
 import { z } from "zod";
 
-import { attributeConfigPatchSchema, attributeSchema } from "../crm/attribute-schema";
-import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
+import { fieldRefSchema } from "../field/field-ref";
+import { fieldConfigPatchSchema, fieldSchema } from "../field/field-schema";
 import { objectIconSchema } from "../icon";
-import { viewSchema } from "../view/view-schema";
 import { formatCount } from "../text";
+import { viewSchema } from "../view/view-schema";
+import { objectRefSchema } from "./object-ref";
 
-export const objectCapabilitySchema = z.enum(["insert", "update", "delete"]);
+export const recordWriteSchema = z.enum(["create", "update", "delete"]);
 
-export type ObjectCapability = z.infer<typeof objectCapabilitySchema>;
+export type RecordWrite = z.infer<typeof recordWriteSchema>;
 
 /**
  * Checked in this order, and each refuses every write: the table is gone; Postgres or dataembed
@@ -49,26 +50,26 @@ export const toKeyColumns = (columns: readonly string[]) => {
   return (first === undefined ? null : [first, ...rest]) satisfies KeyColumns | null;
 };
 
-export const isKeyColumn = (object: { primaryKey: readonly string[] | null }, columnName: string) =>
-  object.primaryKey?.includes(columnName) ?? false;
+export const isKeyColumn = (object: { keyColumns: readonly string[] | null }, columnName: string) =>
+  object.keyColumns?.includes(columnName) ?? false;
 
 export const crmObjectSchema = z.object({
-  approxRows: z.number().nullable(),
+  approxRecords: z.number().nullable(),
   dataSourceId: z.string(),
   description: z.string().nullable(),
   icon: z.string(),
+  hidden: z.boolean(),
   id: z.string(),
-  isHidden: z.boolean(),
-  labelAttributeId: z.string().nullable(),
-  labelPlural: z.string(),
-  labelSingular: z.string(),
-  missing: z.boolean(),
-  position: z.number(),
   /**
    * Null while keyless: its rows are listed with display-only ids, with no record pages and no
    * writes. Set once, by a person or by a sync finding the table's own key, and never changed.
    */
-  primaryKey: keyColumnsSchema.nullable(),
+  keyColumns: keyColumnsSchema.nullable(),
+  labelFieldId: z.string().nullable(),
+  labelPlural: z.string(),
+  labelSingular: z.string(),
+  missing: z.boolean(),
+  position: z.number(),
   slug: z.string(),
   sourceSchema: z.string(),
   sourceTable: z.string(),
@@ -78,8 +79,8 @@ export const crmObjectSchema = z.object({
    */
   takesColumns: z.boolean(),
   writeAccess: z.object({
+    create: writeAccessSchema,
     delete: writeAccessSchema,
-    insert: writeAccessSchema,
     update: writeAccessSchema,
   }),
 });
@@ -88,7 +89,7 @@ export type CrmObject = z.infer<typeof crmObjectSchema>;
 
 /** The refusal the object's refused writes share, or null when every write is allowed. */
 export const writeRefusalOf = (access: CrmObject["writeAccess"]) => {
-  for (const write of objectCapabilitySchema.options) {
+  for (const write of recordWriteSchema.options) {
     const answer = access[write];
 
     if (!answer.allowed) {
@@ -99,16 +100,24 @@ export const writeRefusalOf = (access: CrmObject["writeAccess"]) => {
   return null;
 };
 
+/** Whether the object's records take each write, as agents are told it. */
+export const allowedWritesOf = (access: CrmObject["writeAccess"]) =>
+  ({
+    create: access.create.allowed,
+    delete: access.delete.allowed,
+    update: access.update.allowed,
+  }) satisfies Record<RecordWrite, boolean>;
+
 const REFUSED_VERBS = {
+  create: "created",
   delete: "deleted",
-  insert: "created",
   update: "edited",
-} as const satisfies Record<ObjectCapability, string>;
+} as const satisfies Record<RecordWrite, string>;
 
 /** How a refused write is worded, wherever it is refused: running it, or offering what needs it. */
 export const refusedWriteMessage = (
   object: Pick<CrmObject, "labelPlural">,
-  write: ObjectCapability,
+  write: RecordWrite,
   refusal: WriteRefusal,
 ) => `Records of ${object.labelPlural} can't be ${REFUSED_VERBS[write]}. ${refusal.message}`;
 
@@ -116,8 +125,8 @@ export const refusedWriteMessage = (
 export const keylessMessage = (object: Pick<CrmObject, "labelPlural">) =>
   `${object.labelPlural} has no key, so its records can be listed but not opened or changed until an owner or admin sets one.`;
 
-export const isListed = (object: Pick<CrmObject, "isHidden" | "missing">) =>
-  !object.isHidden && !object.missing;
+export const isListed = (object: Pick<CrmObject, "hidden" | "missing">) =>
+  !object.hidden && !object.missing;
 
 export type RecordNouns = Pick<CrmObject, "labelPlural" | "labelSingular">;
 
@@ -137,28 +146,19 @@ export const deleteRecordsPrompt = (object: RecordNouns, count: number) => ({
       : `Delete ${recordCount(object, count)}?`,
 });
 
-export const listedObjectSchema = crmObjectSchema.extend({
+export const objectSummarySchema = crmObjectSchema.extend({
   visibleFieldCount: z.number(),
 });
 
-export type ListedObject = z.infer<typeof listedObjectSchema>;
+export type ObjectSummary = z.infer<typeof objectSummarySchema>;
 
-/** A data source's tables as SQL names them: what a query is completed from. */
-export const sourceTablesSchema = z.object({
-  /** The schema an unqualified table name is read from. */
-  defaultSchema: z.string(),
-  tables: z.array(z.object({ columns: z.array(z.string()), name: z.string(), schema: z.string() })),
-});
-
-export type SourceTables = z.infer<typeof sourceTablesSchema>;
-
-export const objectWithSchemaSchema = z.object({
-  attributes: z.array(attributeSchema),
+export const objectDetailSchema = z.object({
+  fields: z.array(fieldSchema),
   object: crmObjectSchema,
   views: z.array(viewSchema),
 });
 
-export type ObjectWithSchema = z.infer<typeof objectWithSchemaSchema>;
+export type ObjectDetail = z.infer<typeof objectDetailSchema>;
 
 /** Set when made, never changed. */
 export const slugSchema = z
@@ -180,14 +180,14 @@ export const updateObjectInput = z.object({
     .nullable()
     .optional()
     .describe("What the object holds; null clears it"),
-  icon: objectIconSchema.optional().describe("The icon shown beside the object's name"),
-  isHidden: z
+  hidden: z
     .boolean()
     .optional()
     .describe(
       "Hides the table from the sidebar, home page and command menu (it stays readable and writable)",
     ),
-  labelAttribute: attributeRefSchema
+  icon: objectIconSchema.optional().describe("The icon shown beside the object's name"),
+  labelField: fieldRefSchema
     .nullable()
     .optional()
     .describe("The field whose value names a record; null for none"),
@@ -213,20 +213,20 @@ export type UpdateObjectInput = z.infer<typeof updateObjectInput>;
 export const setObjectKeyInput = z.object({
   object: objectRefSchema,
   /** Accepted only when the columns are unique together and never NULL in the live table. */
-  primaryKey: z.array(z.string().min(1)).min(1).max(8).describe("Key column names, in order"),
+  keyColumns: z.array(z.string().min(1)).min(1).max(8).describe("Key column names, in order"),
 });
 
 export type SetObjectKeyInput = z.infer<typeof setObjectKeyInput>;
 
-export const attributeRefInput = z.object({
-  attribute: attributeRefSchema,
+export const fieldRefInput = z.object({
+  field: fieldRefSchema,
   object: objectRefSchema,
 });
 
-export type AttributeRefInput = z.infer<typeof attributeRefInput>;
+export type FieldRefInput = z.infer<typeof fieldRefInput>;
 
-export const updateAttributeInput = attributeRefInput.extend({
-  config: attributeConfigPatchSchema
+export const updateFieldInput = fieldRefInput.extend({
+  config: fieldConfigPatchSchema
     .optional()
     .describe("Only the parts to change; they are merged into the stored config"),
   description: z
@@ -235,7 +235,7 @@ export const updateAttributeInput = attributeRefInput.extend({
     .nullable()
     .optional()
     .describe("What the field holds; null clears it"),
-  isHidden: z.boolean().optional().describe("Hidden fields are left out everywhere in the app"),
+  hidden: z.boolean().optional().describe("Hidden fields are left out everywhere in the app"),
   label: z
     .string()
     .trim()
@@ -245,18 +245,18 @@ export const updateAttributeInput = attributeRefInput.extend({
     .describe("The field's name, unique among the object's fields. Its slug stays"),
 });
 
-export type UpdateAttributeInput = z.infer<typeof updateAttributeInput>;
+export type UpdateFieldInput = z.infer<typeof updateFieldInput>;
 
-export const reorderAttributesInput = z.object({
-  attributes: z
-    .array(attributeRefSchema)
+export const reorderFieldsInput = z.object({
+  fields: z
+    .array(fieldRefSchema)
     .min(1)
     .max(500)
     .describe("Every field of the object, in the new order"),
   object: objectRefSchema,
 });
 
-export type ReorderAttributesInput = z.infer<typeof reorderAttributesInput>;
+export type ReorderFieldsInput = z.infer<typeof reorderFieldsInput>;
 
 export const reorderObjectsInput = z.object({
   objects: z

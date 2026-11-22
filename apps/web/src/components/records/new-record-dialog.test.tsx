@@ -1,20 +1,22 @@
-import { buttonNamed, click, mount, settled, typeInto } from "@/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
+import { buttonNamed, click, mount, settled, typeInto } from "@repo/ui/test/client-render";
+
 import { FieldInput } from "@/components/fields/field-input";
 
 import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog";
-import { RecordsGridProvider } from "./records-context";
+import { RecordsGridContext } from "./records-grid-context";
 
 const COMPANIES = makeObject({ labelSingular: "Company" });
 
-const NAME = makeAttribute({ isNullable: false, label: "Name", slug: "name" });
+const NAME = makeField({ nullable: false, label: "Name", slug: "name" });
 
 const mountDialog = async (
   t: TestContext,
@@ -24,7 +26,7 @@ const mountDialog = async (
 
   const page = await mount(
     <PluginHostContext value={{ ...host, components: { ...host.components, FieldInput } }}>
-      <RecordsGridProvider
+      <RecordsGridContext
         value={{
           fieldContext: {
             labelOf: () => "",
@@ -44,7 +46,7 @@ const mountDialog = async (
             return Promise.resolve();
           }}
         />
-      </RecordsGridProvider>
+      </RecordsGridContext>
     </PluginHostContext>,
   );
 
@@ -55,18 +57,18 @@ describe("a new record", () => {
   test("asks for every field its table takes no row without, hidden ones too", () => {
     const asked = fieldsToAskOnCreate([
       NAME,
-      makeAttribute({ isHidden: true, isNullable: false, slug: "region" }),
-      makeAttribute({ hasDefault: true, isNullable: false, isPrimaryKey: true, slug: "id" }),
-      makeAttribute({ slug: "notes" }),
-      makeAttribute({
-        isNullable: false,
+      makeField({ hidden: true, nullable: false, slug: "region" }),
+      makeField({ hasDefault: true, nullable: false, isPrimaryKey: true, slug: "id" }),
+      makeField({ slug: "notes" }),
+      makeField({
+        nullable: false,
         slug: "created_by",
         writable: { create: false, update: false },
       }),
     ]);
 
     assert.deepEqual(
-      asked.map((attribute) => attribute.slug),
+      asked.map((field) => field.slug),
       ["name", "region"],
     );
   });

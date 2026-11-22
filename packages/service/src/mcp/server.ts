@@ -1,16 +1,16 @@
-import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { CallToolResult, JSONValue } from "@modelcontextprotocol/server";
 import {
   createMcpHandler,
   DEFAULT_MAX_REQUEST_BODY_SIZE,
-  isJSONRPCRequest,
   isJsonContentType,
+  isJSONRPCRequest,
   isLegacyRequest,
   PARSE_ERROR,
   readRequestBody,
   Server,
   WebStandardStreamableHTTPServerTransport,
 } from "@modelcontextprotocol/server";
+import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { AccessTokenAuthorization } from "better-auth/oauth2";
 import {
   createDpopReplayStore,
@@ -24,7 +24,7 @@ import { callAgentTool } from "../agent-tools/call";
 import type { AgentCallOutcome } from "../agent-tools/call-outcome";
 import type { AgentTool } from "../agent-tools/registry";
 import { agentToolsFor, findAgentTool, listedTool } from "../agent-tools/registry";
-import { authenticateApiKey, isApiKeyToken } from "../api-keys/api-key-auth";
+import { authenticateApiKey, isApiKeyToken } from "../api-key/api-key-auth";
 import { getAuth } from "../auth/auth";
 import {
   authenticateOAuthToken,
@@ -32,7 +32,7 @@ import {
   MCP_RESOURCE,
   MCP_RESOURCE_METADATA_URL,
   OAUTH_SCOPES,
-} from "../oauth/oauth-auth";
+} from "../connected-app/connected-app-auth";
 import type { CredentialPrincipal } from "../orpc-context";
 import { countCredentialRequests, RATE_LIMITS } from "../rate-limit";
 import type { CredentialWorkspace } from "../workspace/workspace-context";
@@ -256,7 +256,7 @@ const authenticate = async (request: Request, authorization: AccessTokenAuthoriz
     return (
       refusal
         ? { ok: false, ...refusal }
-        : { ok: true, principal: { grant: result.grant, kind: "oauth" } }
+        : { ok: true, principal: { grant: result.grant, kind: "connected_app" } }
     ) satisfies Authenticated;
   }
 

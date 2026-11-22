@@ -4,9 +4,9 @@ import { z } from "zod";
 import { access } from "../access";
 import { publicBase, sessionBase } from "../base";
 import {
+  joinWaitlistInput,
   OPERATOR_PATH,
   waitlistApprovedSchema,
-  waitlistEmailInput,
   waitlistEntriesSchema,
 } from "./waitlist-schema";
 
@@ -32,7 +32,7 @@ export const waitlistContract = {
         reason: OPERATORS_ONLY,
       }),
     )
-    .input(waitlistEmailInput)
+    .input(joinWaitlistInput)
     .output(waitlistApprovedSchema),
 
   join: publicBase
@@ -48,7 +48,7 @@ export const waitlistContract = {
         kind: "write",
       }),
     )
-    .input(waitlistEmailInput)
+    .input(joinWaitlistInput)
     .output(z.object({ joined: z.literal(true) })),
 
   list: operatorBase

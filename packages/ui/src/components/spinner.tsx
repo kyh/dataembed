@@ -1,5 +1,5 @@
-import { Loader2Icon } from "lucide-react";
 import { cn } from "cn";
+import { Loader2Icon } from "lucide-react";
 
 /** A spinning loader (the registry's spinner); it holds still under reduced motion. */
 export const Spinner = ({ className, ...props }: React.ComponentProps<"svg">) => (

@@ -1,10 +1,9 @@
 "use client";
 
-import type { RowData } from "@tanstack/react-table";
-import * as React from "react";
-
 import { Popover, PopoverContent } from "@repo/ui/components/popover";
 import { Textarea } from "@repo/ui/components/textarea";
+import type { RowData } from "@tanstack/react-table";
+import * as React from "react";
 
 import { getColumnLabel } from "../../../lib/data-grid-columns";
 import { insertTextAtSelection } from "../../../lib/data-grid-dom";

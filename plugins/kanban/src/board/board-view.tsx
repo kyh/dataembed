@@ -1,8 +1,13 @@
 "use client";
 
-import { useCallback, useId, useMemo, useRef, useState } from "react";
-import type { ReactNode, RefObject } from "react";
-import { EllipsisIcon, EyeOffIcon, LockIcon, PlusIcon } from "lucide-react";
+import type { Field, SelectOptionColor } from "@repo/contract/field/field-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
+import { mergeReferenceLabels } from "@repo/contract/record/record-schema";
+import { recordTitle } from "@repo/contract/record/record-title";
+import { countLabel, pluralize, pluralNoun } from "@repo/contract/text";
+import { ReadFallback, useHost, useReferenceLabels } from "@repo/plugin-sdk/app";
+import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
+import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 import { Button } from "@repo/ui/components/button";
 import {
   DropdownMenu,
@@ -17,15 +22,9 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { Switch } from "@repo/ui/components/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { cn } from "cn";
-
-import type { Attribute, SelectOptionColor } from "@repo/contract/crm/attribute-schema";
-import type { RecordRow } from "@repo/contract/crm/value-schema";
-import { mergeReferenceLabels } from "@repo/contract/record/record-schema";
-import { recordTitle } from "@repo/contract/record/record-title";
-import { countLabel, pluralNoun, pluralize } from "@repo/contract/text";
-import { ReadFallback, useHost, useReferenceLabels } from "@repo/plugin-sdk/app";
-import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
-import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
+import { EllipsisIcon, EyeOffIcon, LockIcon, PlusIcon } from "lucide-react";
+import { useCallback, useId, useMemo, useRef, useState } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import type { boardOptions, BoardOptions } from "../manifest";
 import { BoardCard, CardPreview } from "./board-card";
@@ -59,7 +58,7 @@ import { useMoveCard } from "./use-move-card";
 
 type BoardViewProps = ViewTypeProps<typeof boardOptions>;
 
-const NO_CARDS: readonly RecordRow[] = [];
+const NO_CARDS: readonly CrmRecord[] = [];
 
 const DOT_CLASS_NAMES: Record<SelectOptionColor, string> = {
   amber: "bg-amber-500",
@@ -74,26 +73,26 @@ const DOT_CLASS_NAMES: Record<SelectOptionColor, string> = {
   teal: "bg-teal-500",
 };
 
-const isSelect = (attribute: Attribute) => attribute.filterVariant === "select";
+const isSelect = (field: Field) => field.filterVariant === "select";
 
-const canGroupBy = (attribute: Attribute) => isSelect(attribute) && !attribute.isHidden;
+const canGroupBy = (field: Field) => isSelect(field) && !field.hidden;
 
-const cardId = (card: RecordRow) => card.id;
+const cardId = (card: CrmRecord) => card.id;
 
 const GroupBySelect = ({
-  attributes,
+  fields,
   onPick,
   value,
 }: {
-  attributes: readonly Attribute[];
-  onPick: (attributeId: string) => void;
+  fields: readonly Field[];
+  onPick: (fieldId: string) => void;
   value: string | null;
 }) => {
-  const choices = attributes
+  const choices = fields
     .filter(canGroupBy)
-    .map((attribute) => ({ label: attribute.label, value: attribute.id }));
+    .map((field) => ({ label: field.label, value: field.id }));
 
-  const chosen = attributes.find((attribute) => attribute.id === value);
+  const chosen = fields.find((field) => field.id === value);
 
   return (
     <ItemSelect
@@ -111,16 +110,16 @@ const GroupBySelect = ({
 };
 
 const MissingGroupBy = ({
-  attributes,
+  fields,
   onPick,
 }: {
-  attributes: readonly Attribute[];
-  onPick: (attributeId: string) => void;
+  fields: readonly Field[];
+  onPick: (fieldId: string) => void;
 }) => (
   <span className="flex flex-wrap items-center gap-2">
     This board&apos;s group-by field is gone.
-    {attributes.some(canGroupBy) ? (
-      <GroupBySelect attributes={attributes} onPick={onPick} value={null} />
+    {fields.some(canGroupBy) ? (
+      <GroupBySelect fields={fields} onPick={onPick} value={null} />
     ) : (
       <span>Add a select field to group by.</span>
     )}
@@ -154,9 +153,9 @@ interface ColumnProps {
   adding: boolean;
   columns: readonly BoardColumn[];
   context: FieldValueContext;
-  cards: readonly RecordRow[];
+  cards: readonly CrmRecord[];
   column: BoardColumn;
-  fields: readonly Attribute[];
+  fields: readonly Field[];
   movable: boolean;
   moveFocus: BoardMoveFocus;
   newCard: { add: (label: string) => Promise<void>; pending: boolean } | null;
@@ -165,7 +164,7 @@ interface ColumnProps {
   onMove: (recordId: string, column: BoardColumn) => void;
   params: ColumnListParams;
   scroller: RefObject<HTMLDivElement | null>;
-  titleOf: (card: RecordRow) => string;
+  titleOf: (card: CrmRecord) => string;
 }
 
 const Column = ({
@@ -294,7 +293,7 @@ const HiddenEmptyColumn = ({ column, params }: Pick<ColumnProps, "column" | "par
 };
 
 const Board = ({
-  attributes,
+  fields,
   config,
   groupBy,
   Header,
@@ -305,21 +304,21 @@ const Board = ({
   options,
   query,
   Toolbar,
-}: BoardViewProps & { groupBy: Attribute; options: BoardOptions }) => {
+}: BoardViewProps & { groupBy: Field; options: BoardOptions }) => {
   const host = useHost();
   const hideEmptyId = useId();
   const scroller = useRef<HTMLDivElement>(null);
 
   const label = useMemo(
-    () => attributes.find((attribute) => attribute.id === object.labelAttributeId) ?? null,
-    [attributes, object.labelAttributeId],
+    () => fields.find((field) => field.id === object.labelFieldId) ?? null,
+    [fields, object.labelFieldId],
   );
 
   const labelId = label?.id ?? null;
 
-  const fields = useMemo(
-    () => cardFieldsOf(config, attributes, groupBy.id, labelId),
-    [config, attributes, groupBy.id, labelId],
+  const cardFields = useMemo(
+    () => cardFieldsOf(config, fields, groupBy.id, labelId),
+    [config, fields, groupBy.id, labelId],
   );
 
   const { hiddenGroups } = options;
@@ -329,19 +328,19 @@ const Board = ({
     [groupBy, hiddenGroups],
   );
 
-  const attributeIds = [
+  const fieldIds = [
     ...new Set([
       ...(label ? [label.id] : []),
       groupBy.id,
-      ...fields.map((field) => field.id),
-      ...query.sorts.map((sort) => sort.attributeId),
+      ...cardFields.map((field) => field.id),
+      ...query.sorts.map((sort) => sort.field),
     ]),
   ];
 
-  const idsKey = attributeIds.join(",");
+  const idsKey = fieldIds.join(",");
 
   const params = useMemo<ColumnListParams>(
-    () => ({ attributeIds: idsKey.split(","), groupBy, object, query, workspace: host.slug }),
+    () => ({ fieldIds: idsKey.split(","), groupBy, object, query, workspace: host.slug }),
     [groupBy, host.slug, idsKey, object, query],
   );
 
@@ -379,8 +378,8 @@ const Board = ({
   const [moveFocus] = useState(createBoardMoveFocus);
 
   const titleOf = useCallback(
-    (card: RecordRow) => recordTitle(object, attributes, card.values, host.fields.format),
-    [object, attributes, host.fields.format],
+    (card: CrmRecord) => recordTitle(object, fields, card.values, host.fields.format),
+    [object, fields, host.fields.format],
   );
 
   const labels = useMemo(
@@ -440,10 +439,10 @@ const Board = ({
   );
 
   const movable = groupBy.writable.update;
-  const asked = fieldsCardCantGive(attributes, groupBy.id, labelId);
+  const asked = fieldsCardCantGive(fields, groupBy.id, labelId);
   const canAdd = groupBy.writable.create && label?.writable.create === true && asked.length === 0;
   const firstKey = shown[0] ? columnKeyOf(shown[0]) : null;
-  const fieldChoices = cardFieldChoices(attributes, fields, groupBy.id, label?.id ?? null);
+  const fieldChoices = cardFieldChoices(fields, cardFields, groupBy.id, label?.id ?? null);
 
   return (
     <>
@@ -456,7 +455,7 @@ const Board = ({
       />
       <Toolbar>
         <GroupBySelect
-          attributes={attributes}
+          fields={fields}
           onPick={(groupById) => onOptionsChange(withGroupBy(options, groupById))}
           value={groupBy.id}
         />
@@ -465,19 +464,19 @@ const Board = ({
             Fields
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-52">
-            {fieldChoices.map(({ attribute, checked, disabled }) => (
+            {fieldChoices.map(({ field, checked, disabled }) => (
               <DropdownMenuCheckboxItem
-                key={attribute.id}
+                key={field.id}
                 checked={checked}
                 disabled={disabled}
                 onCheckedChange={(next) =>
                   onConfigChange((previous) => ({
                     ...previous,
-                    columns: withFieldHidden(previous.columns, attribute.id, !next),
+                    columns: withFieldHidden(previous.columns, field.id, !next),
                   }))
                 }
               >
-                {attribute.label}
+                {field.label}
               </DropdownMenuCheckboxItem>
             ))}
             {fieldChoices.some((choice) => choice.disabled) ? (
@@ -530,7 +529,7 @@ const Board = ({
         <p className="px-4 pb-2 text-xs text-muted-foreground">
           No new cards: a new {object.labelSingular.toLowerCase()} needs{" "}
           {new Intl.ListFormat("en", { type: "conjunction" }).format(
-            asked.map((attribute) => attribute.label),
+            asked.map((field) => field.label),
           )}
           , which a card can&apos;t give. Add one from the table.
         </p>
@@ -570,7 +569,7 @@ const Board = ({
                       column={column}
                       columns={columns}
                       context={context}
-                      fields={fields}
+                      fields={cardFields}
                       movable={movable}
                       moveFocus={moveFocus}
                       newCard={
@@ -606,19 +605,19 @@ const Board = ({
 };
 
 export const BoardView = (props: BoardViewProps) => {
-  const { attributes, onOptionsChange, options, Original } = props;
+  const { fields, onOptionsChange, options, Original } = props;
 
   const groupBy =
     options === null
       ? undefined
-      : attributes.find((attribute) => attribute.id === options.groupBy && isSelect(attribute));
+      : fields.find((field) => field.id === options.groupBy && isSelect(field));
 
   if (options === null || !groupBy) {
     return (
       <Original
         notice={
           <MissingGroupBy
-            attributes={attributes}
+            fields={fields}
             onPick={(groupById) => onOptionsChange(withGroupBy(options, groupById))}
           />
         }

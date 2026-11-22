@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
 import { cn } from "cn";
+import type { ReactNode } from "react";
 
 /**
  * A still of the product on a shader panel. Decorative, since the section's text says the same,

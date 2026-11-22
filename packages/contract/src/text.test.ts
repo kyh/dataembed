@@ -5,10 +5,11 @@ import {
   asciiSlug,
   countLabel,
   cutText,
-  fieldLabel,
   firstLine,
   formatCount,
   humanize,
+  isUuid,
+  keyLabel,
   listSome,
   pluralize,
   pluralNoun,
@@ -144,12 +145,12 @@ describe("asciiSlug", () => {
   });
 });
 
-describe("fieldLabel", () => {
+describe("keyLabel", () => {
   test("humanizes a key, spelling initialisms in capitals", () => {
-    assert.equal(fieldLabel("recordIds"), "Record IDs");
-    assert.equal(fieldLabel("api_key"), "API key");
-    assert.equal(fieldLabel("imageUrl"), "Image URL");
-    assert.equal(fieldLabel("onlyEmpty"), "Only empty");
+    assert.equal(keyLabel("recordIds"), "Record IDs");
+    assert.equal(keyLabel("api_key"), "API key");
+    assert.equal(keyLabel("imageUrl"), "Image URL");
+    assert.equal(keyLabel("onlyEmpty"), "Only empty");
 
     const labels = {
       apiKeyId: "API key ID",
@@ -162,16 +163,16 @@ describe("fieldLabel", () => {
     };
 
     for (const [key, label] of Object.entries(labels)) {
-      assert.equal(fieldLabel(key), label);
+      assert.equal(keyLabel(key), label);
     }
   });
 
   test("an initialism is a whole word, by Unicode", () => {
-    assert.equal(fieldLabel("idée"), "Idée");
-    assert.equal(fieldLabel("identity"), "Identity");
+    assert.equal(keyLabel("idée"), "Idée");
+    assert.equal(keyLabel("identity"), "Identity");
 
     for (const word of ["Caña", "Urlé", "Apiño", "Sslé", "Éid", "Ide\u0301e", "Id\u0301"]) {
-      assert.equal(fieldLabel(word), word);
+      assert.equal(keyLabel(word), word);
     }
   });
 });
@@ -190,5 +191,13 @@ describe("humanize", () => {
   test("a name with no words in it comes back as it is", () => {
     assert.equal(humanize(""), "");
     assert.equal(humanize("__"), "__");
+  });
+});
+
+describe("isUuid", () => {
+  test("tells an id from a slug or a name", () => {
+    assert.equal(isUuid("00000000-0000-4000-8000-000000000001"), true);
+    assert.equal(isUuid("people"), false);
+    assert.equal(isUuid("Production CRM"), false);
   });
 });

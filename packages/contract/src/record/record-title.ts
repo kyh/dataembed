@@ -1,14 +1,14 @@
-import type { Attribute } from "../crm/attribute-schema";
-import type { JsonValue } from "../crm/value-schema";
+import type { Field } from "../field/field-schema";
 import type { CrmObject } from "../object/object-schema";
+import type { JsonValue } from "../value/value-schema";
 
 export const recordTitle = (
   object: CrmObject,
-  attributes: readonly Attribute[],
+  fields: readonly Field[],
   values: Readonly<Record<string, JsonValue>>,
-  format: (attribute: Attribute, value: JsonValue | undefined) => string,
+  format: (field: Field, value: JsonValue | undefined) => string,
 ) => {
-  const label = attributes.find((attribute) => attribute.id === object.labelAttributeId);
+  const label = fields.find((field) => field.id === object.labelFieldId);
   const text = label ? format(label, values[label.id]) : "";
 
   return text === "" ? `Untitled ${object.labelSingular.toLowerCase()}` : text;

@@ -1,6 +1,5 @@
-import { z } from "zod";
-
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
+import { z } from "zod";
 
 import type { PageSearchParams } from "@/auth/next-path";
 import { firstSearchParam } from "@/auth/next-path";

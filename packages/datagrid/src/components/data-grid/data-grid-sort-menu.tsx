@@ -1,16 +1,15 @@
 "use client";
 
-import type { SortDirection, SortItem } from "@repo/contract/crm/filter-schema";
-import { MAX_SORTS } from "@repo/contract/crm/filter-schema";
-import { useHotkey } from "@tanstack/react-hotkeys";
-import { ArrowDownUpIcon } from "lucide-react";
-import * as React from "react";
-
+import type { SortDirection, SortItem } from "@repo/contract/filter/filter-schema";
+import { MAX_SORTS } from "@repo/contract/filter/filter-schema";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Sortable, SortableContent, SortableOverlay } from "@repo/ui/components/sortable";
+import { useHotkey } from "@tanstack/react-hotkeys";
+import { ArrowDownUpIcon } from "lucide-react";
+import * as React from "react";
 
 import type { SvgIcon } from "../../lib/data-grid-types";
 import { FieldPicker, getIsRemoveKey, MenuRow } from "./data-grid-menu-parts";
@@ -22,38 +21,38 @@ const DIRECTION_ITEMS: { label: string; value: SortDirection }[] = [
 
 export interface SortField {
   icon?: SvgIcon;
-  /** The field id; becomes `SortItem.attributeId`. */
+  /** The field id; becomes `SortItem.field`. */
   id: string;
   label: string;
 }
 
-const getSortKey = (sort: SortItem) => sort.attributeId;
+const getSortKey = (sort: SortItem) => sort.field;
 
 interface SortRowProps {
   fields: SortField[];
   menuId: string;
-  onRemove: (attributeId: string) => void;
-  onSortChange: (attributeId: string, sort: SortItem) => void;
+  onRemove: (fieldId: string) => void;
+  onSortChange: (fieldId: string, sort: SortItem) => void;
   sort: SortItem;
   sortedIds: Set<string>;
 }
 
 const SortRow = ({ fields, menuId, onRemove, onSortChange, sort, sortedIds }: SortRowProps) => {
-  const label = fields.find((field) => field.id === sort.attributeId)?.label ?? "Unknown field";
+  const label = fields.find((field) => field.id === sort.field)?.label ?? "Unknown field";
 
   return (
     <MenuRow
-      value={sort.attributeId}
-      id={`${menuId}-${sort.attributeId}`}
+      value={sort.field}
+      id={`${menuId}-${sort.field}`}
       label={`${label} sort`}
       className="flex items-center gap-2"
-      onRemove={() => onRemove(sort.attributeId)}
+      onRemove={() => onRemove(sort.field)}
     >
       <FieldPicker
         className="w-44"
-        fields={fields.filter((field) => field.id === sort.attributeId || !sortedIds.has(field.id))}
-        selectedId={sort.attributeId}
-        onSelect={(field) => onSortChange(sort.attributeId, { ...sort, attributeId: field.id })}
+        fields={fields.filter((field) => field.id === sort.field || !sortedIds.has(field.id))}
+        selectedId={sort.field}
+        onSelect={(field) => onSortChange(sort.field, { ...sort, field: field.id })}
       />
       <ItemSelect
         size="sm"
@@ -62,7 +61,7 @@ const SortRow = ({ fields, menuId, onRemove, onSortChange, sort, sortedIds }: So
         className="w-32"
         items={DIRECTION_ITEMS}
         value={sort.direction}
-        onValueChange={(direction) => onSortChange(sort.attributeId, { ...sort, direction })}
+        onValueChange={(direction) => onSortChange(sort.field, { ...sort, direction })}
       />
     </MenuRow>
   );
@@ -92,15 +91,14 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
     const [field] = unsortedFields;
 
     if (field && value.length < MAX_SORTS) {
-      onChange([...value, { attributeId: field.id, direction: "asc" }]);
+      onChange([...value, { field: field.id, direction: "asc" }]);
     }
   };
 
-  const onRemove = (attributeId: string) =>
-    onChange(value.filter((sort) => sort.attributeId !== attributeId));
+  const onRemove = (fieldId: string) => onChange(value.filter((sort) => sort.field !== fieldId));
 
-  const onSortChange = (attributeId: string, next: SortItem) =>
-    onChange(value.map((sort) => (sort.attributeId === attributeId ? next : sort)));
+  const onSortChange = (fieldId: string, next: SortItem) =>
+    onChange(value.map((sort) => (sort.field === fieldId ? next : sort)));
 
   const onTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (getIsRemoveKey(event) && value.length > 0) {
@@ -142,7 +140,7 @@ export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuPr
             >
               {value.map((sort) => (
                 <SortRow
-                  key={sort.attributeId}
+                  key={sort.field}
                   fields={fields}
                   menuId={menuId}
                   onRemove={onRemove}

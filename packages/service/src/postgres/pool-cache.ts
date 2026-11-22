@@ -3,12 +3,12 @@ import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connec
 import { LRUCache } from "lru-cache";
 import postgres from "postgres";
 
-import { assertBetween, connectionKindOf, validationError } from "./errors";
 import type { HostTrust, ResolvedHost } from "./connect";
 import { resolveHost, tlsOptionsFor } from "./connect";
+import { assertBetween, connectionKindOf, validationError } from "./errors";
 import { DEADLINE_GRACE_MS } from "./limits";
 
-export interface ExternalConnection {
+export interface SourceConnection {
   accessMode: AccessMode;
   ca: string | null;
   cacheKey: string;
@@ -51,8 +51,8 @@ const requireText = (value: string, label: string) => {
 
 type PoolSizing = "pool" | "side";
 
-const createExternalSql = (
-  connection: ExternalConnection,
+const createSourceSql = (
+  connection: SourceConnection,
   target: ResolvedHost,
   sizing: PoolSizing = "pool",
 ) => {
@@ -91,7 +91,7 @@ const createExternalSql = (
   );
 };
 
-const drainSecondsOf = (connection: ExternalConnection) =>
+const drainSecondsOf = (connection: SourceConnection) =>
   Math.ceil((connection.statementTimeoutMs + DEADLINE_GRACE_MS) / 1000);
 
 interface PoolEntry {
@@ -122,13 +122,13 @@ const removeEntry = (cacheKey: string, entry: PoolEntry, timeout = entry.drainS)
   return endEntry(entry, timeout);
 };
 
-const resolveTarget = (connection: ExternalConnection) =>
+const resolveTarget = (connection: SourceConnection) =>
   resolveHost(connection, { trust: connection.trust });
 
-const openPool = async (connection: ExternalConnection) => {
+const openPool = async (connection: SourceConnection) => {
   const target = await resolveTarget(connection);
 
-  return { sql: createExternalSql(connection, target), target };
+  return { sql: createSourceSql(connection, target), target };
 };
 
 const forgetOnFailure = async (cacheKey: string, entry: PoolEntry) => {
@@ -141,7 +141,7 @@ const forgetOnFailure = async (cacheKey: string, entry: PoolEntry) => {
   }
 };
 
-const openEntry = (connection: ExternalConnection) => {
+const openEntry = (connection: SourceConnection) => {
   const entry: PoolEntry = {
     checkedAt: Date.now(),
     drainS: drainSecondsOf(connection),
@@ -154,7 +154,7 @@ const openEntry = (connection: ExternalConnection) => {
   return entry;
 };
 
-const revalidate = async (connection: ExternalConnection, entry: PoolEntry) => {
+const revalidate = async (connection: SourceConnection, entry: PoolEntry) => {
   entry.checkedAt = Date.now();
   let moved: boolean;
 
@@ -174,7 +174,7 @@ const revalidate = async (connection: ExternalConnection, entry: PoolEntry) => {
   }
 };
 
-export const getExternalPool = async (connection: ExternalConnection) => {
+export const getSourcePool = async (connection: SourceConnection) => {
   const cached = pools.get(connection.cacheKey);
 
   if (cached && Date.now() - cached.checkedAt > RESOLVE_TTL_MS) {
@@ -186,7 +186,7 @@ export const getExternalPool = async (connection: ExternalConnection) => {
   return sql;
 };
 
-export const evictExternalPool = async (cacheKey: string) => {
+export const evictSourcePool = async (cacheKey: string) => {
   const entry = pools.peek(cacheKey);
 
   if (entry) {
@@ -194,13 +194,13 @@ export const evictExternalPool = async (cacheKey: string) => {
   }
 };
 
-export const closeExternalPools = async () => {
+export const closeSourcePools = async () => {
   const entries = [...pools.values()];
   pools.clear();
   await Promise.all(entries.map((entry) => endEntry(entry, CLOSE_TIMEOUT_S)));
 };
 
-const sideAddressOf = async (connection: ExternalConnection) => {
+const sideAddressOf = async (connection: SourceConnection) => {
   const entry = pools.peek(connection.cacheKey);
 
   if (entry) {
@@ -216,10 +216,10 @@ const sideAddressOf = async (connection: ExternalConnection) => {
 
 /** For work that must not wait behind, or be lost with, the pool's connections. */
 export const withSideConnection = async <T>(
-  connection: ExternalConnection,
+  connection: SourceConnection,
   work: (sql: DataSourceSql) => Promise<T>,
 ) => {
-  const sql = createExternalSql(connection, await sideAddressOf(connection), "side");
+  const sql = createSourceSql(connection, await sideAddressOf(connection), "side");
 
   try {
     return await work(sql);

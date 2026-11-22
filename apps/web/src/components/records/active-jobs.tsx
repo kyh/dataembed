@@ -1,21 +1,21 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { BanIcon, CheckIcon, CircleAlertIcon, LoaderCircleIcon } from "lucide-react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Job } from "@repo/contract/job/job-schema";
+import { isJobActive } from "@repo/contract/job/job-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import { formatCount } from "@repo/contract/text";
 import { Button } from "@repo/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Progress } from "@repo/ui/components/progress";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BanIcon, CheckIcon, CircleAlertIcon, LoaderCircleIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
 
-import type { Job } from "@repo/contract/job/job-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import { isJobActive } from "@repo/contract/job/job-schema";
-import { formatCount } from "@repo/contract/text";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { invalidateReads } from "@/orpc/query-client";
 
-import { jobOnScreen } from "./job-on-screen";
+import { jobVisibilityOf } from "./job-visibility";
 import { useDismissedJobs } from "./use-dismissed-jobs";
 
 const POLL_MS = 5000;
@@ -90,7 +90,7 @@ const JobRow = ({ job, onDismiss }: { job: Job; onDismiss: () => void }) => {
             variant="ghost"
             size="xs"
             loading={cancel.isPending}
-            onClick={() => cancel.mutate({ job: job.id, workspace })}
+            onClick={() => cancel.mutate({ jobId: job.id, workspace })}
           >
             Cancel
           </Button>
@@ -115,7 +115,7 @@ const runningProgress = (jobs: readonly Job[]) =>
 /**
  * The jobs on an object, for its records page: a count that opens to each one's progress and its
  * Cancel, read again every few seconds while one is at work, then how each ended, as
- * `jobOnScreen` decides. Nothing on the page writes what a job changes, so its records are read
+ * `jobVisibilityOf` decides. Nothing on the page writes what a job changes, so its records are read
  * again here: the object's as a running job moves on, and every object's once it stops running,
  * since its agent may have written others too.
  */
@@ -130,7 +130,7 @@ export const ActiveJobs = ({ object }: { object: CrmObject }) => {
   });
 
   const jobs = data?.jobs ?? [];
-  const shown = jobs.filter((job) => jobOnScreen(job, dismissed, dataUpdatedAt) !== "hidden");
+  const shown = jobs.filter((job) => jobVisibilityOf(job, dismissed, dataUpdatedAt) !== "hidden");
   const lastRunning = useRef<ReadonlyMap<string, number>>(new Map());
   // oxlint-disable-next-line dataembed/no-unexplained-effect -- the query cache's records: a job writes them on the server, where no client mutation's `invalidates` applies, so a poll of the jobs that shows one moved on or stopped reads them again
   useEffect(() => {

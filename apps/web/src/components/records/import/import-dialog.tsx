@@ -1,6 +1,15 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { MAX_UNDO_ENTRIES } from "@repo/contract/activity/activity-schema";
+import type { Field } from "@repo/contract/field/field-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import { recordCount } from "@repo/contract/object/object-schema";
+import type {
+  ImportConflictPolicy,
+  ImportCounts,
+  ImportFailure,
+} from "@repo/contract/record/import-schema";
+import { formatCount, pluralize } from "@repo/contract/text";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -16,17 +25,8 @@ import { Progress, ProgressLabel } from "@repo/ui/components/progress";
 import { toast } from "@repo/ui/components/sonner";
 import { Spinner } from "@repo/ui/components/spinner";
 import { busyClose } from "@repo/ui/lib/busy-close";
+import { useId, useMemo, useState } from "react";
 
-import { MAX_UNDO_ENTRIES } from "@repo/contract/activity/activity-schema";
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import { recordCount } from "@repo/contract/object/object-schema";
-import type {
-  ImportConflictPolicy,
-  ImportCounts,
-  ImportFailure,
-} from "@repo/contract/record/import-schema";
-import { formatCount, pluralize } from "@repo/contract/text";
 import { useUndo } from "@/components/activity/use-undo";
 
 import type { CsvFile } from "./csv-file-input";
@@ -64,7 +64,7 @@ const sampleOf = (file: CsvFile, index: number) =>
 const anyLanded = (written: ImportCounts) =>
   written.inserted + written.updated + written.skipped > 0;
 
-const itemOf = (attribute: Attribute) => ({ label: attribute.label, value: attribute.id });
+const itemOf = (field: Field) => ({ label: field.label, value: field.id });
 
 const MappingRow = ({
   disabled,
@@ -76,9 +76,9 @@ const MappingRow = ({
 }: {
   disabled: boolean;
   header: string;
-  onChange: (attributeId: string | null) => void;
+  onChange: (fieldId: string | null) => void;
   sample: string;
-  targets: readonly Attribute[];
+  targets: readonly Field[];
   value: string | null;
 }) => (
   <li className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3">
@@ -140,7 +140,7 @@ const RunProgress = ({ run }: { run: Extract<ImportRun, { phase: "checking" | "i
 const MatchFields = ({
   disabled,
   keyLabel,
-  matchAttribute,
+  matchField,
   matchable,
   onConflict,
   onMatchByChange,
@@ -149,8 +149,8 @@ const MatchFields = ({
 }: {
   disabled: boolean;
   keyLabel: string;
-  matchAttribute: Attribute | undefined;
-  matchable: readonly Attribute[];
+  matchField: Field | undefined;
+  matchable: readonly Field[];
   onConflict: ImportConflictPolicy;
   onConflictChange: (next: ImportConflictPolicy) => void;
   onMatchByChange: (next: string) => void;
@@ -171,7 +171,7 @@ const MatchFields = ({
             { label: keyLabel ? `Key (${keyLabel})` : "Key", value: KEY },
             ...matchable.map(itemOf),
           ]}
-          value={matchAttribute?.id ?? KEY}
+          value={matchField?.id ?? KEY}
           onValueChange={onMatchByChange}
         />
       </div>
@@ -366,19 +366,19 @@ const RunActions = ({
 };
 
 const ImportFlow = ({
-  attributes,
+  fields,
   file,
   importRun,
   object,
   onDone,
 }: {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   file: CsvFile;
   importRun: ReturnType<typeof useImportRun>;
   object: CrmObject;
   onDone: () => void;
 }) => {
-  const targets = useMemo(() => importTargets(attributes), [attributes]);
+  const targets = useMemo(() => importTargets(fields), [fields]);
 
   const [mapping, setMapping] = useState<ColumnMapping>(() =>
     autoMapColumns(file.table.headers, targets),
@@ -406,12 +406,12 @@ const ImportFlow = ({
 
   const mapped = targets.filter((target) => mapping.includes(target.id));
   const matchable = mapped.filter((target) => !target.isArray && !target.isPrimaryKey);
-  const matchAttribute = matchable.find((target) => target.id === matchBy);
+  const matchField = matchable.find((target) => target.id === matchBy);
 
   const request: ImportRequest<"check"> = {
     mode: "check",
     object: object.id,
-    options: { match: matchAttribute ? [matchAttribute.id] : undefined, onConflict },
+    options: { match: matchField ? [matchField.id] : undefined, onConflict },
     rows,
   };
 
@@ -482,15 +482,15 @@ const ImportFlow = ({
               sample={samples[index] ?? ""}
               targets={targets}
               value={mapping[index] ?? null}
-              onChange={(attributeId) =>
+              onChange={(fieldId) =>
                 change(() =>
                   setMapping((previous) =>
                     previous.map((current, at) => {
                       if (at === index) {
-                        return attributeId;
+                        return fieldId;
                       }
 
-                      return current === attributeId ? null : current;
+                      return current === fieldId ? null : current;
                     }),
                   ),
                 )
@@ -504,7 +504,7 @@ const ImportFlow = ({
             .filter((target) => target.isPrimaryKey)
             .map((target) => target.label)
             .join(", ")}
-          matchAttribute={matchAttribute}
+          matchField={matchField}
           matchable={matchable}
           onConflict={onConflict}
           onConflictChange={(next) => change(() => setOnConflict(next))}
@@ -533,13 +533,13 @@ const ImportFlow = ({
 };
 
 interface ImportDialogProps {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   object: CrmObject;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 }
 
-export const ImportDialog = ({ attributes, object, onOpenChange, open }: ImportDialogProps) => {
+export const ImportDialog = ({ fields, object, onOpenChange, open }: ImportDialogProps) => {
   const [file, setFile] = useState<CsvFile | null>(null);
   const importRun = useImportRun();
   const importing = importRun.run.phase === "importing";
@@ -557,7 +557,7 @@ export const ImportDialog = ({ attributes, object, onOpenChange, open }: ImportD
       <DialogContent className="sm:max-w-2xl" {...close.content}>
         {file ? (
           <ImportFlow
-            attributes={attributes}
+            fields={fields}
             file={file}
             importRun={importRun}
             object={object}

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-
 import { settingsRootHref, workspaceOfPath } from "@repo/contract/workspace/workspace-paths";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+
 import { desktopBridge } from "@/lib/desktop-bridge";
 
 /**

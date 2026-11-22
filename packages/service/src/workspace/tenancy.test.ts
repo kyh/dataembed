@@ -5,15 +5,15 @@ import { after, before, describe, test } from "node:test";
 
 import { db } from "@repo/db/drizzle-client";
 
-import { authenticateApiKey } from "../api-keys/api-key-auth";
-import { createApiKey } from "../api-keys/api-keys";
+import { authenticateApiKey } from "../api-key/api-key-auth";
+import { createApiKey } from "../api-key/api-keys";
 import { getObject } from "../object/objects";
 import { heldAs } from "../testing/approvals";
-import { customerConnection } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import { attributeId, createRecord } from "../testing/records";
+import { createRecord, fieldId } from "../testing/records";
 import { routerClientFor, sessionClientFor } from "../testing/router-client";
+import { sourceConnection } from "../testing/source-database";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   closeTestPools,
@@ -45,23 +45,23 @@ const BY_ID_CALLS: {
   },
   {
     call: (client, workspace, theirs) =>
-      client.approvals.get({ approval: theirs.approval, workspace }),
+      client.approvals.get({ approvalId: theirs.approval, workspace }),
     label: "approvals.get",
   },
   {
     call: (client, workspace, theirs) =>
-      client.approvals.approve({ approval: theirs.approval, workspace }),
+      client.approvals.approve({ approvalId: theirs.approval, workspace }),
     label: "approvals.approve",
   },
   {
     call: (client, workspace, theirs) =>
-      client.approvals.reject({ approval: theirs.approval, workspace }),
+      client.approvals.reject({ approvalId: theirs.approval, workspace }),
     label: "approvals.reject",
   },
   {
     call: (client, workspace, theirs) =>
-      client.approvals.revokeAllowance({ allowance: theirs.allowance, workspace }),
-    label: "approvals.revokeAllowance",
+      client.allowances.revoke({ allowanceId: theirs.allowance, workspace }),
+    label: "allowances.revoke",
   },
   {
     call: (client, workspace, theirs) =>
@@ -101,7 +101,7 @@ const BY_ID_CALLS: {
   {
     call: (client, workspace, theirs) =>
       client.dataSources.updateConnection({
-        ...customerConnection(theirs.schema),
+        ...sourceConnection(theirs.schema),
         accessMode: "schema_write",
         dataSource: theirs.dataSource,
         workspace,
@@ -110,8 +110,8 @@ const BY_ID_CALLS: {
   },
   {
     call: (client, workspace, theirs) =>
-      client.dataSources.delete({ dataSource: theirs.dataSource, workspace }),
-    label: "dataSources.delete",
+      client.dataSources.disconnect({ dataSource: theirs.dataSource, workspace }),
+    label: "dataSources.disconnect",
   },
 ];
 
@@ -137,12 +137,12 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
   before(async () => {
     mine = await createTestWorkspace("Mine");
     theirs = await createTestWorkspace("Theirs");
-    await connectSalesSample(mine.organizationId);
-    const dataSource = await connectSalesSample(theirs.organizationId);
+    await connectSalesSample(mine.workspaceId);
+    const dataSource = await connectSalesSample(theirs.workspaceId);
     const workspace = theirs.slug;
 
     const companies = await getObject(theirs.workspace, "companies");
-    const nameId = attributeId(companies, "name");
+    const nameId = fieldId(companies, "name");
 
     const { record } = await createRecord(theirs.workspace, {
       object: "companies",
@@ -153,8 +153,7 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
       activityIds: [activity],
     } = await theirOwner().records.update({
       object: "companies",
-      recordId: record.id,
-      values: { [nameId]: "Theirs Renamed Co" },
+      records: [{ recordId: record.id, values: { [nameId]: "Theirs Renamed Co" } }],
       workspace,
     });
 
@@ -168,15 +167,15 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
 
     const key = await theirAdminKey();
     const allowed = await heldAs(key.apiKeys.revoke({ key: "No such key", workspace }));
-    await theirOwner().approvals.approve({ always: true, approval: allowed.id, workspace });
+    await theirOwner().approvals.approve({ always: true, approvalId: allowed.id, workspace });
 
     const {
       allowances: [allowance],
-    } = await theirOwner().approvals.allowances({ workspace });
+    } = await theirOwner().allowances.list({ workspace });
 
     assert.ok(allowance, "the allowance");
 
-    const pending = await heldAs(key.workspace.rename({ name: "Never renamed", workspace }));
+    const pending = await heldAs(key.workspaces.setName({ name: "Never renamed", workspace }));
 
     theirIds = {
       activity,
@@ -184,7 +183,7 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
       approval: pending.id,
       dataSource: dataSource.id,
       object: companies.object.id,
-      schema: salesSchemaOf(theirs.organizationId),
+      schema: salesSchemaOf(theirs.workspaceId),
       view: view.id,
     };
   });
@@ -205,17 +204,17 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
     const workspace = theirs.slug;
 
     const { approval } = await theirOwner().approvals.get({
-      approval: theirIds.approval,
+      approvalId: theirIds.approval,
       workspace,
     });
 
     assert.equal(approval.status, "pending");
-    const { allowances } = await theirOwner().approvals.allowances({ workspace });
+    const { allowances } = await theirOwner().allowances.list({ workspace });
     assert.deepEqual(
       allowances.map(({ id }) => id),
       [theirIds.allowance],
     );
-    const view = await db.query.view.findFirst({ where: { id: theirIds.view } });
+    const view = await db.query.views.findFirst({ where: { id: theirIds.view } });
     assert.equal(view?.name, "Their view");
 
     const { dataSource } = await theirOwner().dataSources.get({
@@ -224,7 +223,7 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
     });
 
     assert.deepEqual([dataSource.name, dataSource.accessMode], ["Sales", "read_write"]);
-    const { workspace: renamed } = await theirOwner().workspace.get({ workspace });
+    const { workspace: renamed } = await theirOwner().workspaces.get({ workspace });
     assert.equal(renamed.name, "Theirs's workspace");
 
     const undone = await theirOwner().activity.undo({

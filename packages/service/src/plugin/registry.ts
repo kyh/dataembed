@@ -1,18 +1,19 @@
+import { ORPCError } from "@orpc/server";
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
-import type { AttributeRefField } from "@repo/contract/crm/attribute-ref";
+import type { ActionTargetKind } from "@repo/contract/action/action-schema";
+import type { FieldRefOption } from "@repo/contract/field/field-ref";
 import {
-  ATTRIBUTE_REF_KEY,
-  attributeRefFields,
-  attributeRefFieldsOfJsonSchema,
-} from "@repo/contract/crm/attribute-ref";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { isJsonObject, jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
+  FIELD_REF_KEY,
+  fieldRefOptions,
+  fieldRefOptionsOfJsonSchema,
+} from "@repo/contract/field/field-ref";
 import type { IconName } from "@repo/contract/icon";
-import type { ObjectCapability } from "@repo/contract/object/object-schema";
-import type { ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
+import type { RecordWrite } from "@repo/contract/object/object-schema";
 import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
 import { contributionId } from "@repo/contract/plugin/type-id";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
+import { isJsonObject, jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
 import type { PanelContribution } from "@repo/plugin-sdk/contributions/panels";
 import type {
   SampleContribution,
@@ -27,11 +28,10 @@ import type {
   PluginServerDefinition,
   ResolvedTarget,
 } from "@repo/plugin-sdk/server";
-import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
-import { firstIssueText } from "../crm/errors";
-import { registeredFieldType } from "../crm/field-types";
+import { firstIssueText } from "../errors";
+import { registeredFieldType } from "../field/field-types";
 import type { RegisteredViewType } from "../view/view-types";
 import { toRegisteredViewType } from "../view/view-types";
 import { inputJsonSchema } from "./json-schema";
@@ -45,7 +45,7 @@ export interface RegisteredContributionBase {
 }
 
 export interface RegisteredPanel extends RegisteredContributionBase {
-  attributeRefs: ReadonlyMap<string, AttributeRefField>;
+  fieldRefs: ReadonlyMap<string, FieldRefOption>;
   declaration: PanelContribution;
   optionsSchema: JsonObject | null;
 }
@@ -64,7 +64,7 @@ export interface RegisteredAction {
   prepare: (
     input: JsonObject,
   ) => (args: { ctx: PluginContext; target: ResolvedTarget }) => Promise<ActionOutcome>;
-  requires: readonly ObjectCapability[];
+  requires: readonly RecordWrite[];
   target: ActionTargetKind;
   title: string;
 }
@@ -107,26 +107,26 @@ const refMarks: (value: JsonValue) => number = (value: JsonValue) => {
   }
 
   return Object.entries(value).reduce<number>(
-    (count, [key, item]) => count + (key === ATTRIBUTE_REF_KEY ? 1 : refMarks(item)),
+    (count, [key, item]) => count + (key === FIELD_REF_KEY ? 1 : refMarks(item)),
     0,
   );
 };
 
 const propertiesSchema = z.object({ properties: z.record(z.string(), jsonValueSchema) });
 
-const attributeRefProblem = (json: JsonObject) => {
-  const fields = attributeRefFieldsOfJsonSchema(json);
+const fieldRefProblem = (json: JsonObject) => {
+  const refs = fieldRefOptionsOfJsonSchema(json);
 
-  if (refMarks(json) !== fields.size) {
-    return "an attributeRef is nested; references go at the top level only";
+  if (refMarks(json) !== refs.size) {
+    return "a fieldRef is nested; references go at the top level only";
   }
 
   const properties = propertiesSchema.safeParse(json);
 
-  for (const [key, field] of fields) {
+  for (const [key, ref] of refs) {
     const property = properties.success ? properties.data.properties[key] : undefined;
 
-    if (!field.many && property !== undefined && isJsonObject(property) && "default" in property) {
+    if (!ref.many && property !== undefined && isJsonObject(property) && "default" in property) {
       return `the single reference "${key}" has a default`;
     }
   }
@@ -147,7 +147,7 @@ const optionsJsonSchema = (pluginId: string, what: string, options: z.ZodObject)
     );
   }
 
-  const problem = attributeRefProblem(json);
+  const problem = fieldRefProblem(json);
 
   if (problem) {
     throw loadError("bad_options_schema", pluginId, `${what} options: ${problem}`);
@@ -329,14 +329,14 @@ class RegistryBuilder {
 
       this.panels.set(base.id, {
         ...base,
-        attributeRefs: options ? attributeRefFields(options) : new Map(),
+        fieldRefs: options ? fieldRefOptions(options) : new Map(),
         declaration,
         optionsSchema: options ? optionsJsonSchema(manifest.id, what, options) : null,
       });
     }
   }
 
-  addSamplesAndConnectionForms({ definition, plugin }: Collected) {
+  addSamplesAndDataSourceTypes({ definition, plugin }: Collected) {
     const { manifest } = plugin;
 
     for (const declaration of manifest.contributes.samples ?? []) {
@@ -355,11 +355,11 @@ class RegistryBuilder {
       this.samples.push({ ...base, binding, declaration });
     }
 
-    for (const declaration of manifest.contributes.connectionForms ?? []) {
+    for (const declaration of manifest.contributes.dataSourceTypes ?? []) {
       this.claim(
-        "connectionForms",
+        "dataSourceTypes",
         manifest.id,
-        contributionId(manifest, "connectionForms", declaration.id),
+        contributionId(manifest, "dataSourceTypes", declaration.id),
       );
     }
   }
@@ -396,10 +396,10 @@ class RegistryBuilder {
   checkFieldTypeNames() {
     const named = [...this.panels.values(), ...this.viewTypes.values()];
 
-    for (const { attributeRefs, declaration, pluginId } of named) {
-      requireFieldTypes(pluginId, `"${declaration.id}"`, declaration.when?.attributeTypes ?? []);
+    for (const { fieldRefs, declaration, pluginId } of named) {
+      requireFieldTypes(pluginId, `"${declaration.id}"`, declaration.when?.fieldTypes ?? []);
 
-      for (const [key, field] of attributeRefs) {
+      for (const [key, field] of fieldRefs) {
         requireFieldTypes(pluginId, `"${declaration.id}" option "${key}"`, field.types);
       }
     }
@@ -428,7 +428,7 @@ export const createPluginRegistry = (
     const collected = { definition, plugin: loadPlugin(definition, manifest, rank) };
     builder.plugins.set(manifest.id, collected.plugin);
     builder.addViewTypesAndPanels(collected);
-    builder.addSamplesAndConnectionForms(collected);
+    builder.addSamplesAndDataSourceTypes(collected);
   }
 
   builder.checkFieldTypeNames();

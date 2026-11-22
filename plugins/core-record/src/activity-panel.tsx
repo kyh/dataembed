@@ -1,22 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import type { LucideIcon } from "lucide-react";
-import {
-  ArrowRightIcon,
-  MessageSquareIcon,
-  PencilIcon,
-  PlusIcon,
-  SparklesIcon,
-  Trash2Icon,
-} from "lucide-react";
-import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { useIsHydrated } from "@base-ui/utils/hydration";
-import { Button } from "@repo/ui/components/button";
-import { Skeleton } from "@repo/ui/components/skeleton";
-import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
-import { useAppForm } from "@repo/ui/lib/form";
-
 import type {
   ActivityEntry,
   ActivityKind,
@@ -26,22 +10,37 @@ import type {
 } from "@repo/contract/activity/activity-schema";
 import {
   ACTIVITY_VALUES_KEPT_DAYS,
-  commentInput,
+  addNoteInput,
   RECORD_ACTIVITY_KINDS,
 } from "@repo/contract/activity/activity-schema";
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { sameJson, valueText } from "@repo/contract/crm/value-text";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { sameJson, valueText } from "@repo/contract/value/value-text";
 import { ActivityUndo, ReadFallback, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import type { PagedRead } from "@repo/plugin-sdk/read-state";
 import { nextPageOf, readStateOf } from "@repo/plugin-sdk/read-state";
+import { Button } from "@repo/ui/components/button";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
+import { useAppForm } from "@repo/ui/lib/form";
+import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
+import type { LucideIcon } from "lucide-react";
+import {
+  ArrowRightIcon,
+  MessageSquareIcon,
+  PencilIcon,
+  PlusIcon,
+  SparklesIcon,
+  Trash2Icon,
+} from "lucide-react";
+import { useState } from "react";
 
 import type { ShownProvenance } from "./provenance";
 import { provenanceShown } from "./provenance";
 
 const KIND_ICONS: Record<RecordActivityKind, LucideIcon> = {
-  comment: MessageSquareIcon,
+  note_added: MessageSquareIcon,
   record_created: PlusIcon,
   record_deleted: Trash2Icon,
   record_updated: PencilIcon,
@@ -51,15 +50,15 @@ const isRecordKind = (kind: ActivityKind): kind is RecordActivityKind =>
   RECORD_ACTIVITY_KINDS.some((recordKind) => recordKind === kind);
 
 const ChangeValue = ({
-  attribute,
+  field,
   value,
 }: {
-  attribute: Attribute | undefined;
+  field: Field | undefined;
   value: RecordChange["after"];
 }) => {
   const { fields } = useHost();
   const hydrated = useIsHydrated();
-  const text = attribute ? fields.format(attribute, value, { viewer: hydrated }) : valueText(value);
+  const text = field ? fields.format(field, value, { viewer: hydrated }) : valueText(value);
 
   return text === "" ? <span className="italic">empty</span> : text;
 };
@@ -118,34 +117,28 @@ const ChangeProvenance = ({ provenance }: { provenance: ShownProvenance }) => {
   );
 };
 
-const ChangeLine = ({
-  attribute,
-  change,
-}: {
-  attribute: Attribute | undefined;
-  change: RecordChange;
-}) => {
+const ChangeLine = ({ field, change }: { field: Field | undefined; change: RecordChange }) => {
   const provenance = change.provenance ? provenanceShown(change.provenance) : null;
 
   return (
     <li className="flex flex-col gap-1 text-xs">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="font-medium">{attribute?.label ?? "A removed field"}</span>
+        <span className="font-medium">{field?.label ?? "A removed field"}</span>
         {sameJson(change.before, change.after) ? (
           <>
             <span className="max-w-60 truncate text-muted-foreground">
-              <ChangeValue attribute={attribute} value={change.after} />
+              <ChangeValue field={field} value={change.after} />
             </span>
             <span className="text-muted-foreground italic">set again</span>
           </>
         ) : (
           <>
             <span className="max-w-60 truncate text-muted-foreground line-through decoration-muted-foreground/50">
-              <ChangeValue attribute={attribute} value={change.before} />
+              <ChangeValue field={field} value={change.before} />
             </span>
             <ArrowRightIcon className="size-3 text-muted-foreground" />
             <span className="max-w-60 truncate">
-              <ChangeValue attribute={attribute} value={change.after} />
+              <ChangeValue field={field} value={change.after} />
             </span>
           </>
         )}
@@ -167,12 +160,12 @@ const summaryOf = (entry: ActivityEntry, object: CrmObject) => {
       return `deleted this ${noun}`;
     }
 
-    case "comment": {
+    case "note_added": {
       return "left a note";
     }
 
     case "record_updated": {
-      if (entry.revertsId !== null) {
+      if (entry.revertsActivityId !== null) {
         return "undid an edit";
       }
 
@@ -181,7 +174,7 @@ const summaryOf = (entry: ActivityEntry, object: CrmObject) => {
         : `updated ${entry.changes.length} fields`;
     }
 
-    case "attribute_updated":
+    case "field_updated":
     case "layer_updated":
     case "object_updated":
     case "plugin_deleted":
@@ -200,15 +193,15 @@ const summaryOf = (entry: ActivityEntry, object: CrmObject) => {
 };
 
 const UpdateLines = ({
-  attributesById,
+  fieldsById,
   entry,
 }: {
-  attributesById: ReadonlyMap<string, Attribute>;
+  fieldsById: ReadonlyMap<string, Field>;
   entry: Extract<ActivityEntry, { kind: "record_updated" }>;
 }) => {
   if (entry.cleared === true) {
     const labels = entry.changes.map(
-      ({ attributeId }) => attributesById.get(attributeId)?.label ?? "A removed field",
+      ({ fieldId }) => fieldsById.get(fieldId)?.label ?? "A removed field",
     );
 
     return (
@@ -221,22 +214,18 @@ const UpdateLines = ({
   return (
     <ul className="mt-1.5 flex flex-col gap-1">
       {entry.changes.map((change) => (
-        <ChangeLine
-          key={change.attributeId}
-          change={change}
-          attribute={attributesById.get(change.attributeId)}
-        />
+        <ChangeLine key={change.fieldId} change={change} field={fieldsById.get(change.fieldId)} />
       ))}
     </ul>
   );
 };
 
 const EntryItem = ({
-  attributesById,
+  fieldsById,
   entry,
   object,
 }: {
-  attributesById: ReadonlyMap<string, Attribute>;
+  fieldsById: ReadonlyMap<string, Field>;
   entry: ActivityEntry;
   object: CrmObject;
 }) => {
@@ -254,33 +243,33 @@ const EntryItem = ({
           <TimeAgo value={entry.createdAt} className="text-xs text-muted-foreground" />
           <ActivityUndo entry={entry} className="h-auto px-1" />
         </p>
-        {entry.kind === "comment" ? (
+        {entry.kind === "note_added" ? (
           <p className="mt-1.5 rounded-md border bg-muted/40 px-3 py-2 text-sm whitespace-pre-wrap">
             {entry.message}
           </p>
         ) : null}
         {entry.kind === "record_updated" ? (
-          <UpdateLines attributesById={attributesById} entry={entry} />
+          <UpdateLines fieldsById={fieldsById} entry={entry} />
         ) : null}
       </div>
     </li>
   );
 };
 
-const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string }) => {
+const NoteForm = ({ object, recordId }: { object: CrmObject; recordId: string }) => {
   const { orpc, slug } = useHost();
-  const comment = useMutation(orpc.activity.comment.mutationOptions());
+  const addNote = useMutation(orpc.activity.addNote.mutationOptions());
   const postHint = useHotkeyLabel("Mod+Enter");
 
   const form = useAppForm({
     defaultValues: { message: "" },
     onSubmit: ({ formApi, value }) => {
-      comment.mutate(
+      addNote.mutate(
         { message: value.message.trim(), object: object.id, recordId, workspace: slug },
         { onSuccess: () => formApi.reset() },
       );
     },
-    validators: { onSubmit: commentInput.pick({ message: true }) },
+    validators: { onSubmit: addNoteInput.pick({ message: true }) },
   });
 
   return (
@@ -289,7 +278,7 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
       onSubmit={(event) => {
         event.preventDefault();
 
-        if (!comment.isPending) {
+        if (!addNote.isPending) {
           void form.handleSubmit();
         }
       }}
@@ -310,7 +299,7 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
         <span className="px-1 text-xs text-muted-foreground">{postHint} to post</span>
         <form.Subscribe selector={(state) => state.values.message.trim() !== ""}>
           {(written) => (
-            <Button type="submit" size="sm" disabled={!written} loading={comment.isPending}>
+            <Button type="submit" size="sm" disabled={!written} loading={addNote.isPending}>
               Post note
             </Button>
           )}
@@ -355,11 +344,11 @@ const LoadMore = ({ list }: { list: PagedRead }) => {
 const PAGE_SIZE = 50;
 
 const Timeline = ({
-  attributesById,
+  fieldsById,
   object,
   recordId,
 }: {
-  attributesById: ReadonlyMap<string, Attribute>;
+  fieldsById: ReadonlyMap<string, Field>;
   object: CrmObject;
   recordId: string;
 }) => {
@@ -405,7 +394,7 @@ const Timeline = ({
     <div className="flex flex-col items-start gap-3">
       <ol className="relative w-full before:absolute before:top-3 before:bottom-3 before:left-3 before:w-px before:bg-border">
         {entries.map((entry) => (
-          <EntryItem key={entry.id} entry={entry} object={object} attributesById={attributesById} />
+          <EntryItem key={entry.id} entry={entry} object={object} fieldsById={fieldsById} />
         ))}
       </ol>
       <LoadMore list={query} />
@@ -413,14 +402,14 @@ const Timeline = ({
   );
 };
 
-export const ActivityPanel = ({ context }: PanelProps<"record.aside" | "record.tabs">) => {
-  const { attributes, object, recordId } = context;
-  const attributesById = new Map(attributes.map((attribute) => [attribute.id, attribute]));
+export const ActivityPanel = ({ context }: PanelProps<"record.sidebar" | "record.tabs">) => {
+  const { fields, object, recordId } = context;
+  const fieldsById = new Map(fields.map((field) => [field.id, field]));
 
   return (
     <div className="flex flex-col gap-4">
-      <CommentBox object={object} recordId={recordId} />
-      <Timeline attributesById={attributesById} object={object} recordId={recordId} />
+      <NoteForm object={object} recordId={recordId} />
+      <Timeline fieldsById={fieldsById} object={object} recordId={recordId} />
     </div>
   );
 };

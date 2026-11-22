@@ -1,7 +1,7 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import dynamic from "next/dynamic";
 
 /**
  * recharts is large and only a chart needs it, while view types bind eagerly with the records

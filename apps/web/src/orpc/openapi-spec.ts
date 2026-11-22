@@ -1,10 +1,10 @@
+import { OpenAPIGenerator } from "@orpc/openapi";
+import { ZodToJsonSchemaConverter } from "@orpc/zod";
 import { accessAt } from "@repo/contract";
 import { isIrreversible, SCOPE_INFOS } from "@repo/contract/access";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import { appRouter } from "@repo/service";
 import { ERROR_STATUS_MAP } from "@repo/service/error-status";
-import { OpenAPIGenerator } from "@orpc/openapi";
-import { ZodToJsonSchemaConverter } from "@orpc/zod";
 
 import { siteConfig } from "@/lib/site-config";
 

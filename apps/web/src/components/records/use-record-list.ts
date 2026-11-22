@@ -1,6 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import type { RecordNouns } from "@repo/contract/object/object-schema";
+import { recordsChanged } from "@repo/contract/object/object-schema";
+import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
+import { mergeReferenceLabels, withTotal } from "@repo/contract/record/record-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
+import { toast } from "@repo/ui/components/sonner";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -8,19 +14,18 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type { InfiniteData } from "@tanstack/react-query";
-import { toast } from "@repo/ui/components/sonner";
+import { useMemo, useState } from "react";
 
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
-import type { RecordNouns } from "@repo/contract/object/object-schema";
-import { recordsChanged } from "@repo/contract/object/object-schema";
-import type { RecordPage } from "@repo/contract/record/record-schema";
-import { mergeReferenceLabels, withTotal } from "@repo/contract/record/record-schema";
-import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
 import { toastUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-import { listRows, storeRecords, usePendingValues, withPendingValues } from "./optimistic-writes";
+import {
+  inRecordPages,
+  storeRecords,
+  usePendingValues,
+  withPendingValues,
+} from "./optimistic-writes";
 import { rowsStatusOf } from "./rows-status";
 import type { ActivityIds, UndoDirection, UndoStep } from "./undo-steps";
 import { undoSteps } from "./undo-steps";
@@ -28,7 +33,7 @@ import type { NewRowsAt } from "./written-records";
 import { withCreatedRows } from "./written-records";
 
 const PAGE_SIZE = 100;
-const NO_ROWS: RecordRow[] = [];
+const NO_ROWS: CrmRecord[] = [];
 
 type ListData = InfiniteData<RecordPage, string | undefined>;
 
@@ -149,7 +154,7 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
   const pages = useMemo(() => query.data?.pages ?? [], [query.data]);
 
   const loadedRows = useMemo(
-    () => pages.flatMap((page) => page.rows.map((row) => withPendingValues(row, pending))),
+    () => pages.flatMap((page) => page.records.map((row) => withPendingValues(row, pending))),
     [pages, pending],
   );
 
@@ -162,7 +167,7 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
     queryClient.setQueryData(queryKey, update);
 
   const save = useMutation(
-    orpc.records.updateMany.mutationOptions<typeof queryKey>({
+    orpc.records.update.mutationOptions<typeof queryKey>({
       meta,
       onMutate: async () => {
         await queryClient.cancelQueries({ queryKey });
@@ -170,8 +175,8 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
         return queryKey;
       },
       onSuccess: ({ records }, _input, startedOn) => {
-        storeRecords(queryClient, startedOn, listRows, records);
-        storeRecords(queryClient, queryKey, listRows, records);
+        storeRecords(queryClient, startedOn, inRecordPages, records);
+        storeRecords(queryClient, queryKey, inRecordPages, records);
       },
     }),
   );
@@ -179,14 +184,14 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
   const saved = async (updates: RecordUpdate[]) => {
     const { activityIds, records } = await save.mutateAsync({
       object: params.object,
-      updates,
+      records: updates,
       workspace,
     });
 
     return { activityIds, message: recordsChanged(nouns, records.length, "updated") };
   };
 
-  const updateMany = (updates: RecordUpdate[]) => {
+  const update = (updates: RecordUpdate[]) => {
     void undo.wrote(saved(updates));
   };
 
@@ -195,10 +200,10 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
       meta,
       onSuccess: ({ records: added }) => {
         setList((data) => {
-          const placed = withCreatedRows(data?.pages.map((page) => page.rows) ?? [], added, at);
+          const placed = withCreatedRows(data?.pages.map((page) => page.records) ?? [], added, at);
 
           return mapPages(data, (page, index) => {
-            const next = { ...page, rows: placed[index] ?? page.rows };
+            const next = { ...page, records: placed[index] ?? page.records };
 
             return index === 0 ? withTotal(next, added.length) : next;
           });
@@ -223,7 +228,7 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
         const gone = new Set(recordIds);
         setList((data) =>
           mapPages(data, (page, index) => {
-            const next = { ...page, rows: page.rows.filter((row) => !gone.has(row.id)) };
+            const next = { ...page, records: page.records.filter((row) => !gone.has(row.id)) };
 
             return index === 0 ? withTotal(next, -deleted) : next;
           }),
@@ -242,6 +247,6 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
     status,
     total,
     undo: undo.undo,
-    updateMany,
+    update,
   };
 };

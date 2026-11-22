@@ -4,10 +4,10 @@ import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
 import { SCHEMA_READS } from "../object/object-contract";
 import {
+  changeSchemaInput,
   schemaChangeResultSchema,
-  schemaChangeInput,
   schemaPreviewSchema,
-} from "./schema-op-schema";
+} from "./schema-change-schema";
 
 export const schemaContract = {
   change: workspaceBase
@@ -19,19 +19,13 @@ export const schemaContract = {
       }),
       access({
         callers: "agents",
-        invalidates: [
-          "activity",
-          "dataSources",
-          ...SCHEMA_READS,
-          "plugins.listActions",
-          "workspace.get",
-        ],
+        invalidates: ["activity", "dataSources", ...SCHEMA_READS, "actions.list", "workspaces.get"],
         irreversible: true,
         kind: "write",
         scope: "admin",
       }),
     )
-    .input(schemaChangeInput)
+    .input(changeSchemaInput)
     .output(schemaChangeResultSchema),
 
   preview: workspaceBase
@@ -43,6 +37,6 @@ export const schemaContract = {
       }),
       access(AGENT_READ),
     )
-    .input(schemaChangeInput)
+    .input(changeSchemaInput)
     .output(schemaPreviewSchema),
 };

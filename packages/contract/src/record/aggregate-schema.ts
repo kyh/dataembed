@@ -1,8 +1,9 @@
 import { z } from "zod";
 
-import type { FilterVariant } from "../crm/attribute-schema";
-import { filterGroupSchema, sortDirectionSchema } from "../crm/filter-schema";
-import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
+import { fieldRefSchema } from "../field/field-ref";
+import type { FilterVariant } from "../field/field-schema";
+import { filterGroupSchema, sortDirectionSchema } from "../filter/filter-schema";
+import { objectRefSchema } from "../object/object-ref";
 import { listRecordsInput, referenceLabelsSchema } from "./record-schema";
 
 export const AGGREGATE_FUNCTIONS = ["count", "sum", "avg", "min", "max"] as const;
@@ -28,7 +29,7 @@ export const MAX_AGGREGATE_GROUPINGS = 2;
 export const MAX_AGGREGATE_MEASURES = 5;
 export const MAX_AGGREGATE_GROUPS = 500;
 
-export interface AggregatedAttribute {
+export interface AggregatedField {
   config: { reference?: { columns: readonly string[] } };
   filterVariant: FilterVariant | null;
   isArray: boolean;
@@ -43,29 +44,29 @@ const GROUPABLE_VARIANTS: ReadonlySet<FilterVariant> = new Set([
   "text",
 ]);
 
-export const isGroupable = (attribute: AggregatedAttribute) => {
-  if (attribute.isArray) {
+export const isGroupable = (field: AggregatedField) => {
+  if (field.isArray) {
     return false;
   }
 
-  return attribute.type === "record_reference"
-    ? attribute.config.reference?.columns.length === 1
-    : attribute.filterVariant !== null && GROUPABLE_VARIANTS.has(attribute.filterVariant);
+  return field.type === "record_reference"
+    ? field.config.reference?.columns.length === 1
+    : field.filterVariant !== null && GROUPABLE_VARIANTS.has(field.filterVariant);
 };
 
 export const isMeasurable = (
   fn: Exclude<AggregateFunction, "count">,
-  attribute: Pick<AggregatedAttribute, "filterVariant" | "isArray">,
+  field: Pick<AggregatedField, "filterVariant" | "isArray">,
 ) =>
-  !attribute.isArray &&
-  (attribute.filterVariant === "number" ||
-    ((fn === "min" || fn === "max") && attribute.filterVariant === "date"));
+  !field.isArray &&
+  (field.filterVariant === "number" ||
+    ((fn === "min" || fn === "max") && field.filterVariant === "date"));
 
 const aggregateGroupingSchema = z.object({
-  attributeId: attributeRefSchema,
   bucket: timeBucketSchema
     .optional()
     .describe("For a date: group by its day, week, month, quarter or year"),
+  field: fieldRefSchema,
 });
 
 export type AggregateGrouping = z.infer<typeof aggregateGroupingSchema>;
@@ -73,8 +74,8 @@ export type AggregateGrouping = z.infer<typeof aggregateGroupingSchema>;
 const aggregateMeasureSchema = z.discriminatedUnion("fn", [
   z.object({ fn: z.literal("count") }),
   z.object({
-    attributeId: attributeRefSchema.describe("A number (sum, avg, min, max) or a date (min, max)"),
-    fn: z.enum(["sum", "avg", "min", "max"]).describe("What to compute over attributeId"),
+    field: fieldRefSchema.describe("A number (sum, avg, min, max) or a date (min, max)"),
+    fn: z.enum(["sum", "avg", "min", "max"]).describe("What to compute over field"),
   }),
 ]);
 

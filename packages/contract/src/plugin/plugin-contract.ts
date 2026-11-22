@@ -3,16 +3,12 @@ import { z } from "zod";
 
 import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
-import { jsonObjectSchema } from "../crm/value-schema";
+import { jsonObjectSchema } from "../value/value-schema";
 import {
-  actionResultSchema,
-  bundledPluginInfoSchema,
-  listActionsInput,
-  pluginActionInfoSchema,
+  bundledPluginSummarySchema,
   pluginDetailSchema,
-  pluginInfoSchema,
   pluginRefInput,
-  runActionInput,
+  pluginSummarySchema,
   setPluginEnabledInput,
   updatePluginSettingsInput,
 } from "./plugin-schema";
@@ -25,14 +21,14 @@ import {
 
 const WORKSPACE_PLUGIN_READS = ["plugins", "layouts", "activity"] as const;
 
-const changedPlugin = z.object({ plugin: bundledPluginInfoSchema });
+const changedPlugin = z.object({ plugin: bundledPluginSummarySchema });
 
 export const pluginContract = {
   create: workspaceBase
     .meta(
       openapi({
         description:
-          "Builds a plugin whose panels add sections to pages: home.main, shell.sidebar, record.aside or record.tabs (record panels take when: { objects }). The manifest follows plugins_manifest_schema: read it first. It is the person's own (Just me, version mine) until an owner or admin saves it for everyone. Prefer a spec body: nodes of the app's catalog showing data its bindings read through read tools (records.list), a node showing one with { $data: key, path }, a record panel's input naming its record with { $context: \"recordId\" } or \"object\". A frame body (HTML with inline scripts calling its declared procedures through window.dataembed) is only for what the catalog can't draw. Give default.order to place a panel. A manifest that can't work is refused, naming each problem and where: fix them and call again.",
+          "Builds a plugin whose panels add sections to pages: home.main, shell.sidebar, record.sidebar or record.tabs (record panels take when: { objects }). The manifest follows plugins_manifest_schema: read it first. It is the person's own (Just me, version mine) until an owner or admin saves it for everyone. Prefer a spec body: nodes of the app's catalog showing data its bindings read through read tools (records.list), a node showing one with { $data: key, path }, a record panel's input naming its record with { $context: \"recordId\" } or \"object\". A frame body (HTML with inline scripts calling its declared procedures through window.dataembed) is only for what the catalog can't draw. Give default.order to place a panel. A manifest that can't work is refused, naming each problem and where: fix them and call again.",
         summary: "Build a plugin",
       }),
       access({
@@ -69,7 +65,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "One plugin. A bundled one (origin bundled): its tier (core: always on; default: on until an admin turns it off), its status (state enabled, disabled or needs_configuration: on but lacking setup, reason says why; byDefault: following its tier), settings (JSON Schema and values), actions, and contributions (view types, page sections, connection forms, sample databases) with their option schemas. A workspace plugin (origin workspace, id ws-…): its panels' bodies, which version the person sees (version: mine, only theirs; mine_over_everyone, theirs over everyone's; or everyone), and diagnostics: what of it doesn't work now.",
+          "One plugin. A bundled one (origin bundled): its tier (core: always on; default: on until an admin turns it off), its status (state enabled, disabled or needs_configuration: on but lacking setup, reason says why; byDefault: following its tier), settings (JSON Schema and values), actions, and contributions (view types, page sections, data source types, sample databases) with their option schemas. A workspace plugin (origin workspace, id ws-…): its panels' bodies, which version the person sees (version: mine, only theirs; mine_over_everyone, theirs over everyone's; or everyone), and diagnostics: what of it doesn't work now.",
         summary: "Get a plugin",
       }),
       access(AGENT_READ),
@@ -86,19 +82,7 @@ export const pluginContract = {
       }),
       access(AGENT_READ),
     )
-    .output(z.object({ plugins: z.array(pluginInfoSchema) })),
-
-  listActions: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "The plugin actions you can run with plugins_run_action: for an object (on it, its records or a field), or without one the workspace-wide ones. Each has its target kind and its input's JSON Schema. Only on, ready plugins' actions that can run there are listed.",
-        summary: "List plugin actions",
-      }),
-      access(AGENT_READ),
-    )
-    .input(listActionsInput)
-    .output(z.object({ actions: z.array(pluginActionInfoSchema) })),
+    .output(z.object({ plugins: z.array(pluginSummarySchema) })),
 
   manifestSchema: workspaceBase
     .meta(
@@ -130,25 +114,6 @@ export const pluginContract = {
     .input(workspacePluginRefInput)
     .output(workspacePluginResetSchema),
 
-  runAction: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Runs a plugin action on what its target kind (plugins_list_actions) names: workspace → no target; object → target.object; records → target.object and target.recordIds (at least one); attribute → target.object and target.attributeId. A target field its kind doesn't take is refused, not ignored, and a call the action can't work with is refused with what to fix. input follows the action's JSON Schema. It answers within 40 seconds with its result, or with the job it started for longer work (follow it with jobs_get). Actions may use paid AI or search services and may change records.",
-        summary: "Run a plugin action",
-      }),
-      access({
-        callers: "agents",
-        destructive: true,
-        invalidates: ["records", "jobs"],
-        kind: "write",
-        openWorld: true,
-        scope: "write",
-      }),
-    )
-    .input(runActionInput)
-    .output(actionResultSchema),
-
   saveForEveryone: workspaceBase
     .meta(
       openapi({
@@ -178,7 +143,7 @@ export const pluginContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
-        invalidates: ["plugins", "layouts", "objects.get", "workspace.get"],
+        invalidates: ["plugins", "actions", "layouts", "objects.get", "workspaces.get"],
         kind: "write",
         scope: "admin",
       }),
@@ -191,7 +156,7 @@ export const pluginContract = {
       openapi({
         description:
           "Replaces a workspace plugin's whole manifest (plugins_get's plugin without origin, version, updatedAt and diagnostics) for the person only: over everyone's version, theirs shows instead (mine_over_everyone) until plugins_reset. Checked as plugins_create checks it.",
-        summary: "Change a workspace plugin",
+        summary: "Update a workspace plugin",
       }),
       access({
         callers: "agents",
@@ -214,7 +179,7 @@ export const pluginContract = {
       access({
         callers: "agents",
         idempotent: true,
-        invalidates: ["plugins"],
+        invalidates: ["plugins", "actions"],
         kind: "write",
         scope: "admin",
       }),

@@ -1,24 +1,24 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { RotateCcwIcon } from "lucide-react";
-import { Button } from "@repo/ui/components/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
-
-import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
+import type { FilterGroup, SortItem } from "@repo/contract/filter/filter-schema";
 import type { DataGridFilterMenuProps } from "@repo/datagrid/components/data-grid/data-grid-filter-menu";
 import { DataGridFilterMenu } from "@repo/datagrid/components/data-grid/data-grid-filter-menu";
 import type { DataGridSortMenuProps } from "@repo/datagrid/components/data-grid/data-grid-sort-menu";
 import { DataGridSortMenu } from "@repo/datagrid/components/data-grid/data-grid-sort-menu";
-import { JustMeChip } from "@/components/layout/customized-chip";
-import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
-import type { PluginNeedingSetup } from "@/components/plugins/plugins-needing-setup";
+import { Button } from "@repo/ui/components/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import { RotateCcwIcon } from "lucide-react";
+import type { ReactNode } from "react";
+
+import { JustMeChip } from "@/components/layout/just-me-chip";
+import { PluginSetupNotice } from "@/plugin-host/plugin-setup-notice";
+import type { PluginNeedingSetup } from "@/plugin-host/plugins-needing-setup";
 
 import { ActiveJobs } from "./active-jobs";
 import { SearchBox } from "./search-box";
 import type { ViewCustomization } from "./use-view-customization";
 import type { ViewSaveStatus } from "./use-view-layer";
-import { useViewFrame } from "./view-frame";
+import { useViewHost } from "./view-host-context";
 
 export interface ViewToolbarProps {
   children?: ReactNode;
@@ -135,7 +135,7 @@ export const YoursMarker = ({ onReset, part }: { onReset: () => void; part: stri
   </Tooltip>
 );
 
-const ObjectJobs = () => <ActiveJobs object={useViewFrame().props.object} />;
+const ObjectJobs = () => <ActiveJobs object={useViewHost().props.object} />;
 
 export const ViewToolbar = ({
   children,

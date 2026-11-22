@@ -19,7 +19,7 @@ const column = (fill: ColumnFill = {}) => ({
   identity: null,
   name: "started_at",
   notNull: false,
-  table: "agent_session",
+  table: "agent_sessions",
   ...fill,
 });
 
@@ -42,7 +42,7 @@ const asked = (unresolved: MissingHint[], mode: PushMode = "guarded") =>
   planOf({ status: "missing_hints", unresolved }, mode);
 
 const create: MissingHint = {
-  entity: ["public", "thread_event"],
+  entity: ["public", "thread_events"],
   kind: "table",
   type: "rename_or_create",
 };
@@ -57,17 +57,20 @@ const loss: MissingHint = {
 test("a push that only adds is applied, named statement by statement", () => {
   assert.deepEqual(
     ok(
-      { table: { name: "thread_event" }, type: "create_table" },
+      { table: { name: "thread_events" }, type: "create_table" },
       { column: column({ default: "now()", notNull: true }), type: "add_column" },
-      { index: { name: "thread_event_created_idx", table: "thread_event" }, type: "create_index" },
+      {
+        index: { name: "thread_events_created_at_index", table: "thread_events" },
+        type: "create_index",
+      },
       { type: "alter_enum" },
     ),
     {
       kind: "apply",
       statements: [
-        "create_table thread_event",
-        "add_column agent_session.started_at",
-        "create_index thread_event.thread_event_created_idx",
+        "create_table thread_events",
+        "add_column agent_sessions.started_at",
+        "create_index thread_events.thread_events_created_at_index",
         "alter_enum (unnamed)",
       ],
     },
@@ -110,8 +113,8 @@ test("a NOT NULL column with nothing to fill existing rows is refused", () => {
 
 test("a create-or-rename question is answered create; a data loss is refused", () => {
   assert.deepEqual(asked([create]), {
-    created: ["table public.thread_event"],
-    hints: [{ entity: ["public", "thread_event"], kind: "table", type: "create" }],
+    created: ["table public.thread_events"],
+    hints: [{ entity: ["public", "thread_events"], kind: "table", type: "create" }],
     kind: "answer",
     losses: [],
   });
@@ -125,22 +128,22 @@ test("unguarded, the owner's push takes it all, naming what a guarded one refuse
   const statements = [
     { table: { name: "legacy" }, type: "drop_table" },
     { column: column({ notNull: true }), type: "add_column" },
-    { table: { name: "thread_event" }, type: "create_table" },
+    { table: { name: "thread_events" }, type: "create_table" },
   ];
 
   assert.deepEqual(explained(statements, "unguarded"), {
     kind: "apply",
     statements: [
       "drop_table legacy: not an addition",
-      "add_column agent_session.started_at: NOT NULL with no default",
-      "create_table thread_event",
+      "add_column agent_sessions.started_at: NOT NULL with no default",
+      "create_table thread_events",
     ],
   });
 });
 
 test("unguarded, a data loss is confirmed with only the question's own fields, and named", () => {
   const retyped: MissingHint = {
-    entity: ["public", "thread", "title"],
+    entity: ["public", "agent_sessions", "title"],
     kind: "column",
     reason: "type_change",
     reason_details: { from: "text", to: "integer" },
@@ -148,14 +151,17 @@ test("unguarded, a data loss is confirmed with only the question's own fields, a
   };
 
   assert.deepEqual(asked([create, loss, retyped], "unguarded"), {
-    created: ["table public.thread_event"],
+    created: ["table public.thread_events"],
     hints: [
-      { entity: ["public", "thread_event"], kind: "table", type: "create" },
+      { entity: ["public", "thread_events"], kind: "table", type: "create" },
       { entity: ["public", "legacy"], kind: "table", type: "confirm_data_loss" },
-      { entity: ["public", "thread", "title"], kind: "column", type: "confirm_data_loss" },
+      { entity: ["public", "agent_sessions", "title"], kind: "column", type: "confirm_data_loss" },
     ],
     kind: "answer",
-    losses: ["table public.legacy (it has rows)", "column public.thread.title (text to integer)"],
+    losses: [
+      "table public.legacy (it has rows)",
+      "column public.agent_sessions.title (text to integer)",
+    ],
   });
 });
 

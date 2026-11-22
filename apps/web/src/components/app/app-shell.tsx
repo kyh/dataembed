@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import type { ReactNode } from "react";
-import { MenuIcon, SearchIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { MenuIcon, SearchIcon } from "lucide-react";
+import { useState } from "react";
+import type { ReactNode } from "react";
 
 import {
   AppSidebar,
@@ -49,12 +49,12 @@ const SearchButton = () => {
 };
 
 interface AppShellProps {
-  aside: ReactNode;
   children: ReactNode;
+  sidePanel: ReactNode;
   sidebar: SidebarSlots;
 }
 
-export const AppShell = ({ aside, children, sidebar }: AppShellProps) => {
+export const AppShell = ({ children, sidePanel, sidebar }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const name = useWorkspaceName();
 
@@ -79,7 +79,7 @@ export const AppShell = ({ aside, children, sidebar }: AppShellProps) => {
           </div>
           <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
         </div>
-        {aside}
+        {sidePanel}
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetContent side="left" className="w-72 p-0" showCloseButton={false}>
             <SheetTitle className="sr-only">Navigation</SheetTitle>

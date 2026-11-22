@@ -1,5 +1,5 @@
 import type { AgentAccess, Scope } from "@repo/contract/access";
-import { roleCeiling, SCOPE_INFOS, SCOPES, scopeReaches } from "@repo/contract/access";
+import { roleCeiling, SCOPE_INFOS, scopeReaches, SCOPES } from "@repo/contract/access";
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentCatalog, excludedOperations } from "@repo/contract/agent-catalog";
 import { SLOT_IDS, SLOTS } from "@repo/contract/plugin/slots";

@@ -1,5 +1,5 @@
-import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 import { COMMON_ERROR_STATUS_MAP, DEFAULT_ERROR_STATUS, ORPCError } from "@orpc/server";
+import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 
 /**
  * oRPC's errors carry no status, so this one map serves the handlers, the OpenAPI document, the

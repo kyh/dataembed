@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { setImmediate as settled } from "node:timers/promises";
-import { renderToString } from "react-dom/server";
+
+import type { CrmRecord, RecordPage } from "@repo/contract/record/record-schema";
+import { PluginHostContext } from "@repo/plugin-sdk/app";
+import { fakeHost } from "@repo/plugin-sdk/testing";
 import {
   InfiniteQueryObserver,
   MutationCache,
@@ -9,18 +12,14 @@ import {
   QueryClientProvider,
 } from "@tanstack/react-query";
 import type { MutationOptions } from "@tanstack/react-query";
-
-import type { RecordRow } from "@repo/contract/crm/value-schema";
-import type { RecordPage } from "@repo/contract/record/record-schema";
-import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost } from "@repo/plugin-sdk/testing";
+import { renderToString } from "react-dom/server";
 
 import type { ColumnPages, WrittenValues } from "./move";
 import { compareRows } from "./move";
 import type { LoadedColumn } from "./use-move-card";
 import { useMoveCard } from "./use-move-card";
 
-const cardIn = (id: string, stage: string, extra: RecordRow["values"] = {}) => ({
+const cardIn = (id: string, stage: string, extra: CrmRecord["values"] = {}) => ({
   id,
   values: { name: id, stage, ...extra },
 });
@@ -65,7 +64,7 @@ const openBoard = async (
     compare = null,
     more = [],
   }: {
-    compare?: ((a: RecordRow, b: RecordRow) => number) | null;
+    compare?: ((a: CrmRecord, b: CrmRecord) => number) | null;
     more?: string[];
   } = {},
 ) => {
@@ -81,7 +80,7 @@ const openBoard = async (
     ({
       nextCursor: more.includes(value) ? "next" : null,
       referenceLabels: {},
-      rows: ids.map((id) => cardIn(id, value, { amount: Number(id.replaceAll(/\D/gu, "")) })),
+      records: ids.map((id) => cardIn(id, value, { amount: Number(id.replaceAll(/\D/gu, "")) })),
       total: { count: ids.length + (more.includes(value) ? 25 : 0), kind: "exact" },
     }) satisfies RecordPage;
 
@@ -111,8 +110,10 @@ const openBoard = async (
 
   const saves: Save[] = [];
 
-  const save = (input: Save["input"]) => {
-    const answer = Promise.withResolvers<{ activityIds: string[]; record: RecordRow }>();
+  const save = ({ records }: { records: Save["input"][] }) => {
+    const [input] = records;
+    assert.ok(input && records.length === 1, "a move writes one card");
+    const answer = Promise.withResolvers<{ activityIds: string[]; records: CrmRecord[] }>();
     saves.push({
       fail: () => answer.reject(new Error("503")),
       input,
@@ -126,7 +127,7 @@ const openBoard = async (
 
         answer.resolve({
           activityIds: [`activity-${input.recordId}`],
-          record: cardIn(input.recordId, stage),
+          records: [cardIn(input.recordId, stage)],
         });
       },
     });
@@ -202,7 +203,7 @@ const openBoard = async (
       Object.fromEntries(
         columns.map(({ column }) => [
           column.value,
-          pagesOf(column.value ?? "")?.pages.flatMap((page) => page.rows.map((row) => row.id)) ??
+          pagesOf(column.value ?? "")?.pages.flatMap((page) => page.records.map((row) => row.id)) ??
             null,
         ]),
       ),
@@ -336,7 +337,7 @@ describe("a failed move", () => {
   test("takes back the count of a card that landed past the loaded ones", async () => {
     const board = await openBoard(
       { lead: ["c90"], won: ["c1", "c2"] },
-      { compare: compareRows([{ attributeId: "amount", direction: "asc" }]), more: ["won"] },
+      { compare: compareRows([{ field: "amount", direction: "asc" }]), more: ["won"] },
     );
 
     await board.move("c90", "won");

@@ -1,14 +1,13 @@
 "use client";
 
-import { useCallback } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { QueryKey } from "@tanstack/react-query";
-
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject, RecordNouns } from "@repo/contract/object/object-schema";
 import { recordsChanged } from "@repo/contract/object/object-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 import { useHost } from "@repo/plugin-sdk/app";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { QueryKey } from "@tanstack/react-query";
+import { useCallback } from "react";
 
 import type { BoardColumn } from "./columns";
 import type { CardMoved, ColumnPages, WrittenValues } from "./move";
@@ -25,7 +24,7 @@ interface MoveInFlight {
 
 export interface BoardWriteTargets {
   columns: readonly LoadedColumn[];
-  groupBy: Pick<Attribute, "id">;
+  groupBy: Pick<Field, "id">;
   object: Pick<CrmObject, "id">;
 }
 
@@ -51,7 +50,7 @@ export const useMoveCard = ({
   object,
   onMoved,
 }: BoardWriteTargets & {
-  compare: ((a: RecordRow, b: RecordRow) => number) | null;
+  compare: ((a: CrmRecord, b: CrmRecord) => number) | null;
   object: RecordNouns;
   /** Runs once the move is in the cache (focus follows a Move to). */
   onMoved: (recordId: string, shown: boolean) => void;
@@ -74,7 +73,12 @@ export const useMoveCard = ({
           queryClient.setQueryData(to, undone.to);
         }
       },
-      onMutate: async ({ recordId, values }) => {
+      onMutate: async ({ records: [moving] }) => {
+        if (!moving) {
+          return { undo: null };
+        }
+
+        const { recordId, values } = moving;
         const source = holding(recordId);
         const target = columnWith(columns, values, groupBy.id);
         const touched = [source, target].flatMap((loaded) => (loaded ? [loaded.key] : []));
@@ -84,7 +88,10 @@ export const useMoveCard = ({
           ),
         );
         const from = source ? pagesOf(source.key) : undefined;
-        const row = from?.pages.flatMap((page) => page.rows).find((card) => card.id === recordId);
+
+        const row = from?.pages
+          .flatMap((page) => page.records)
+          .find((card) => card.id === recordId);
 
         if (!row || !source || !target || source === target) {
           onMoved(recordId, false);
@@ -110,10 +117,10 @@ export const useMoveCard = ({
           undo: moved.undo && { from: source.key, moved: moved.undo, to: target.key },
         };
       },
-      onSuccess: ({ activityIds, record }, { values }) => {
-        const target = columnWith(columns, values, groupBy.id);
+      onSuccess: ({ activityIds, records: [record] }, { records: [moving] }) => {
+        const target = moving && columnWith(columns, moving.values, groupBy.id);
 
-        if (target) {
+        if (target && record) {
           queryClient.setQueryData<ColumnPages>(target.key, (data) => withStoredCard(data, record));
         }
 
@@ -126,8 +133,7 @@ export const useMoveCard = ({
     async (recordId: string, column: BoardColumn) => {
       await mutateAsync({
         object: object.id,
-        recordId,
-        values: { [groupBy.id]: column.value },
+        records: [{ recordId, values: { [groupBy.id]: column.value } }],
         workspace: slug,
       }).catch(() => null);
     },

@@ -1,11 +1,15 @@
-import { resolveAttributeRefs, sanitizeAttributeRefs } from "@repo/contract/crm/attribute-ref";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import type { Audience, LayerFields, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
+import { resolveFieldRefs, sanitizeFieldRefs } from "@repo/contract/field/field-ref";
+import type {
+  Audience,
+  LayerEntries,
+  Layers,
+  LayerTarget,
+} from "@repo/contract/layer/layer-schema";
 import { liveMine, promote, valuesOf, withEveryone, withMine } from "@repo/contract/layer/layers";
 import { applyLayoutOps } from "@repo/contract/layout/apply-layout-ops";
-import { layoutDocOf, layoutFieldsOf, promotablePaths } from "@repo/contract/layout/layout-layer";
+import { layoutDocOf, layoutValuesOf, promotablePaths } from "@repo/contract/layout/layout-layer";
 import type {
-  LayoutContributionInfo,
+  LayoutContributionSummary,
   LayoutOp,
   LayoutTarget,
   SaveLayoutForEveryoneInput,
@@ -23,8 +27,16 @@ import type { LayoutSurface } from "@repo/contract/plugin/slots";
 import { slotsOf } from "@repo/contract/plugin/slots";
 import type { WhenFacts } from "@repo/contract/plugin/when";
 import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { db } from "@repo/db/drizzle-client";
 
+import { badRequest, firstIssueText } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { fieldRefRefusal } from "../field/field-refs";
+import { readLayers, writeLayers } from "../layer/layers";
+import { loadFieldRows, requireObjectRow } from "../object/metadata";
+import type { ObjectRow } from "../object/object-dto";
+import { requireKey } from "../object/object-key";
 import type { PluginAvailability } from "../plugin/availability";
 import { loadPluginAvailability } from "../plugin/availability";
 import type { PluginRegistry, RegisteredPanel } from "../plugin/registry";
@@ -32,12 +44,6 @@ import { registryOf } from "../plugin/registry";
 import type { ResolvedWorkspacePlugin } from "../plugin/workspace-plugins";
 import { resolveWorkspacePlugins } from "../plugin/workspace-plugins";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { attributeRefRefusal } from "../crm/attribute-refs";
-import type { AttributeRow, ObjectRow } from "../crm/dto";
-import { badRequest, firstIssueText } from "../crm/errors";
-import { readLayers, writeLayers } from "../layer/layers";
-import { loadAttributeRows, requireObjectRow } from "../crm/metadata";
-import { requireKey } from "../object/object-key";
 
 interface LayoutOptions {
   registry?: PluginRegistry;
@@ -47,9 +53,9 @@ type Page =
   | { object: ObjectRow; surface: "record" }
   | { object: null; surface: Exclude<LayoutSurface, "record"> };
 
-type Target = Page & { attributes: readonly AttributeRow[] };
+type Target = Page & { fields: readonly FieldRow[] };
 
-const panelOptionsParser = (registry: PluginRegistry, attributes: readonly AttributeRow[]) =>
+const panelOptionsParser = (registry: PluginRegistry, fields: readonly FieldRow[]) =>
   ((id, options) => {
     const panel = registry.panels.get(id);
     const schema = panel?.declaration.options;
@@ -60,9 +66,7 @@ const panelOptionsParser = (registry: PluginRegistry, attributes: readonly Attri
         : { message: "It takes no options.", ok: false };
     }
 
-    const parsed = schema.safeParse(
-      sanitizeAttributeRefs(options ?? {}, panel.attributeRefs, attributes),
-    );
+    const parsed = schema.safeParse(sanitizeFieldRefs(options ?? {}, panel.fieldRefs, fields));
 
     if (!parsed.success) {
       return { message: firstIssueText(parsed.error), ok: false };
@@ -82,7 +86,7 @@ const pageOf = async (workspace: WorkspaceContext, input: LayoutTarget) => {
     return { object: null, surface: page.surface };
   }
 
-  const row = await requireObjectRow(db, workspace.organizationId, page.object);
+  const row = await requireObjectRow(db, workspace.workspaceId, page.object);
   requireKey(row);
 
   return { object: row, surface: page.surface };
@@ -126,7 +130,7 @@ const bundledContributionsOf = (
               facts,
             ),
             title: panel.declaration.title,
-          } satisfies LayoutContributionInfo,
+          } satisfies LayoutContributionSummary,
         ]
       : [],
   );
@@ -156,7 +160,7 @@ const workspaceContributionsOf = (
             rank: registry.plugins.size + index,
             state: contributionStateOf({ on: true, when: panel.when }, facts),
             title: panel.title,
-          }) satisfies LayoutContributionInfo,
+          }) satisfies LayoutContributionSummary,
       ),
   );
 
@@ -166,7 +170,7 @@ const contributionsOf = (
   { availability, plugins }: ContributionReads,
 ) => {
   const slots: ReadonlySet<string> = new Set(slotsOf(target.surface));
-  const facts = whenFactsOf(target.object, target.attributes);
+  const facts = whenFactsOf(target.object, target.fields);
 
   return [
     ...bundledContributionsOf(slots, facts, registry, availability),
@@ -186,7 +190,7 @@ const docsOf = (layers: Layers) => ({
 
 const toLayout = (
   target: Target,
-  contributions: LayoutContributionInfo[],
+  contributions: LayoutContributionSummary[],
   layers: Layers,
   parseOptions: OptionsParser,
 ) => {
@@ -225,17 +229,17 @@ const toLayout = (
 const openPage = async (workspace: WorkspaceContext, page: Page, options: LayoutOptions) => {
   const registry = registryOf(options);
 
-  const [attributes, availability, plugins] = await Promise.all([
-    page.object === null ? [] : loadAttributeRows(db, workspace.organizationId, page.object.id),
-    loadPluginAvailability(workspace.organizationId, { registry }),
+  const [fields, availability, plugins] = await Promise.all([
+    page.object === null ? [] : loadFieldRows(db, workspace.workspaceId, page.object.id),
+    loadPluginAvailability(workspace.workspaceId, { registry }),
     resolveWorkspacePlugins(workspace),
   ]);
 
-  const target: Target = { ...page, attributes };
+  const target: Target = { ...page, fields };
 
   return {
     contributions: contributionsOf(target, registry, { availability, plugins }),
-    parseOptions: panelOptionsParser(registry, attributes),
+    parseOptions: panelOptionsParser(registry, fields),
     registry,
     target,
   };
@@ -258,7 +262,7 @@ export const getLayout = async (
   return { layout: toLayout(target, contributions, layers, parseOptions) };
 };
 
-const withAttributeIds = (ops: readonly LayoutOp[], target: Target, registry: PluginRegistry) =>
+const withFieldIds = (ops: readonly LayoutOp[], target: Target, registry: PluginRegistry) =>
   ops.map((op, index) => {
     const panel: RegisteredPanel | undefined =
       op.op === "configure" ? registry.panels.get(op.id) : undefined;
@@ -267,12 +271,12 @@ const withAttributeIds = (ops: readonly LayoutOp[], target: Target, registry: Pl
       return op;
     }
 
-    const resolved = resolveAttributeRefs(op.options, panel.attributeRefs, target.attributes);
+    const resolved = resolveFieldRefs(op.options, panel.fieldRefs, target.fields);
 
     if (!resolved.ok) {
-      const field = panel.attributeRefs.get(resolved.key);
+      const ref = panel.fieldRefs.get(resolved.key);
       const owner = target.object?.labelPlural ?? "This page";
-      throw badRequest(`ops[${index}] (configure): ${attributeRefRefusal(resolved, field, owner)}`);
+      throw badRequest(`ops[${index}] (configure): ${fieldRefRefusal(resolved, ref, owner)}`);
     }
 
     return { ...op, options: resolved.options };
@@ -299,8 +303,8 @@ const opsChange = (
     throw badRequest(applied.message);
   }
 
-  const before = layoutFieldsOf(docs[audience]);
-  const after = layoutFieldsOf(applied.doc);
+  const before = layoutValuesOf(docs[audience]);
+  const after = layoutValuesOf(applied.doc);
 
   return {
     reset: Object.keys(before).filter((path) => !Object.hasOwn(after, path)),
@@ -314,7 +318,7 @@ export const updateLayout = async (
   options: LayoutOptions = {},
 ) => {
   const opened = await openPage(workspace, await pageOf(workspace, input), options);
-  const ops = withAttributeIds(input.ops, opened.target, opened.registry);
+  const ops = withFieldIds(input.ops, opened.target, opened.registry);
 
   const { activityIds, after } = await writeLayers(
     workspace,
@@ -338,7 +342,7 @@ export const saveLayoutForEveryone = async (
   options: LayoutOptions = {},
 ) => {
   const opened = await openPage(workspace, await pageOf(workspace, input), options);
-  const ops = withAttributeIds(input.ops ?? [], opened.target, opened.registry);
+  const ops = withFieldIds(input.ops ?? [], opened.target, opened.registry);
   const writes: Audience[] = input.promote === undefined ? ["everyone"] : ["everyone", "me"];
 
   const { activityIds, after } = await writeLayers(
@@ -355,7 +359,7 @@ export const saveLayoutForEveryone = async (
         return promoted;
       }
 
-      const everyone: LayerFields = withEveryone(
+      const everyone: LayerEntries = withEveryone(
         promoted.everyone,
         opsChange(opened, promoted, "everyone", ops),
       );

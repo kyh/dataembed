@@ -1,44 +1,44 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 
 import type { ColumnPages } from "./move";
 import { cardsOf, compareRows, moveCardInPages, undoCardMove, withCard } from "./move";
 
-const card: (id: string, values?: RecordRow["values"]) => RecordRow = (
+const card: (id: string, values?: CrmRecord["values"]) => CrmRecord = (
   id: string,
-  values: RecordRow["values"] = {},
+  values: CrmRecord["values"] = {},
 ) => ({
   id,
   values: { name: id, ...values },
 });
 
-const column: (pages: RecordRow[][], total: number | null, more?: boolean) => ColumnPages = (
-  pages: RecordRow[][],
+const column: (pages: CrmRecord[][], total: number | null, more?: boolean) => ColumnPages = (
+  pages: CrmRecord[][],
   total: number | null,
   more = false,
 ) => ({
   pageParams: pages.map((_, index) => (index === 0 ? undefined : `cursor-${index}`)),
-  pages: pages.map((rows, index) => ({
+  pages: pages.map((records, index) => ({
     nextCursor: index === pages.length - 1 && !more ? null : `cursor-${index + 1}`,
+    records,
     referenceLabels: {},
-    rows,
     total: index === 0 && total !== null ? { count: total, kind: "exact" } : null,
   })),
 });
 
 const withNextPage: (
   data: ColumnPages | undefined,
-  rows: RecordRow[],
-) => ColumnPages | undefined = (data: ColumnPages | undefined, rows: RecordRow[]) =>
+  records: CrmRecord[],
+) => ColumnPages | undefined = (data: ColumnPages | undefined, records: CrmRecord[]) =>
   data && {
     pageParams: [...data.pageParams, `cursor-${data.pages.length}`],
-    pages: [...data.pages, { nextCursor: null, referenceLabels: {}, rows, total: null }],
+    pages: [...data.pages, { nextCursor: null, records, referenceLabels: {}, total: null }],
   };
 
 const ids = (data: ColumnPages | undefined) =>
-  data?.pages.map((page) => page.rows.map((row) => row.id));
+  data?.pages.map((page) => page.records.map((row) => row.id));
 
 const totalOf = (data: ColumnPages | undefined) => data?.pages[0]?.total?.count;
 
@@ -62,7 +62,7 @@ describe("moveCardInPages", () => {
 
   test("lands at its sorted place when the sorts' fields are loaded", () => {
     const moved = moveCardInPages({
-      compare: compareRows([{ attributeId: "amount", direction: "asc" }]),
+      compare: compareRows([{ field: "amount", direction: "asc" }]),
       from: lead,
       row: card("globex", { amount: 20 }),
       to: won,
@@ -71,7 +71,7 @@ describe("moveCardInPages", () => {
     assert.deepEqual(ids(moved.to), [["beta"], ["globex", "delta"]]);
 
     const last = moveCardInPages({
-      compare: compareRows([{ attributeId: "amount", direction: "desc" }]),
+      compare: compareRows([{ field: "amount", direction: "desc" }]),
       from: lead,
       row: card("globex", { amount: 5 }),
       to: won,
@@ -81,7 +81,7 @@ describe("moveCardInPages", () => {
   });
 
   test("sorts empty values last, as Postgres does", () => {
-    const compare = compareRows([{ attributeId: "amount", direction: "asc" }]);
+    const compare = compareRows([{ field: "amount", direction: "asc" }]);
     assert.ok(compare(card("a", { amount: 1 }), card("b")) < 0);
     assert.ok(compare(card("a", { amount: null }), card("b", { amount: 3 })) > 0);
     assert.equal(compare(card("a"), card("b")), 0);
@@ -123,7 +123,7 @@ describe("undoCardMove", () => {
 
     assert.ok(undo);
     const undone = undoCardMove(moved, undo);
-    assert.deepEqual(undone.from?.pages[0]?.rows, stored.pages[0]?.rows);
+    assert.deepEqual(undone.from?.pages[0]?.records, stored.pages[0]?.records);
 
     const later = moveOut("hooli");
     const back = undoCardMove(later.moved, later.undo);
@@ -158,7 +158,7 @@ describe("undoCardMove", () => {
 describe("a column with more cards on the server than it loaded", () => {
   const lead = column([[card("acme"), card("globex")]], 2);
   const won = column([[card("beta", { amount: 10 }), card("delta", { amount: 50 })]], 30, true);
-  const byAmount = compareRows([{ attributeId: "amount", direction: "asc" }]);
+  const byAmount = compareRows([{ field: "amount", direction: "asc" }]);
 
   test("a card moved in shows once after its next page brings the card again", () => {
     const moved = moveCardInPages({ compare: null, from: lead, row: card("globex"), to: won });

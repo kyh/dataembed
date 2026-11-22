@@ -167,9 +167,9 @@ describe("a new connection", () => {
       kind: "invalid",
     });
     const saved = savePlan(draft({ name: " Production ", schemas: "public, sales" }), null);
-    assert.equal(saved.kind, "create");
-    assert.equal(saved.kind === "create" ? saved.input.name : null, "Production");
-    assert.deepEqual(saved.kind === "create" ? saved.input.schemas : null, ["public", "sales"]);
+    assert.equal(saved.kind, "connect");
+    assert.equal(saved.kind === "connect" ? saved.input.name : null, "Production");
+    assert.deepEqual(saved.kind === "connect" ? saved.input.schemas : null, ["public", "sales"]);
   });
 });
 

@@ -1,4 +1,4 @@
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 
 import { getIsSameCell } from "./data-grid-layout";
 import type { CellPosition, CellUpdate, NavigationDirection } from "./data-grid-types";

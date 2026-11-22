@@ -1,15 +1,21 @@
 "use client";
 
-import { createElement, useId, useState } from "react";
-import { useStore } from "@tanstack/react-form";
-import { useMutation } from "@tanstack/react-query";
+import type { Field, FieldConfigInput, FieldType } from "@repo/contract/field/field-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import { updateFieldInput } from "@repo/contract/object/object-schema";
+import {
+  columnNameSchema,
+  newColumnSchema,
+  toSqlName,
+} from "@repo/contract/schema/schema-change-schema";
+import { nameKey } from "@repo/contract/workspace/display-name";
 import { Button } from "@repo/ui/components/button";
 import {
-  Field,
   FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
+  Field as FormField,
 } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
 import {
@@ -24,23 +30,13 @@ import { toast } from "@repo/ui/components/sonner";
 import { Switch } from "@repo/ui/components/switch";
 import { busyClose } from "@repo/ui/lib/busy-close";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useStore } from "@tanstack/react-form";
+import { useMutation } from "@tanstack/react-query";
+import { createElement, useId, useState } from "react";
 
-import type {
-  Attribute,
-  AttributeConfigInput,
-  AttributeType,
-} from "@repo/contract/crm/attribute-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import { updateAttributeInput } from "@repo/contract/object/object-schema";
-import {
-  columnNameSchema,
-  newColumnSchema,
-  toSqlName,
-} from "@repo/contract/schema/schema-op-schema";
-import { nameKey } from "@repo/contract/workspace/display-name";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { useDeleteAttribute } from "@/components/fields/use-attribute-mutations";
+import { useDeleteField } from "@/components/fields/use-delete-field";
 import {
   SchemaPreviewPanel,
   useSchemaChange,
@@ -48,16 +44,16 @@ import {
 } from "@/components/schema/schema-change";
 import { NOTHING_PREVIEWED } from "@/components/schema/schema-change-state";
 import { orpc } from "@/orpc/client";
-import type { ClientFieldType } from "@/plugins/registry";
-import { appRegistry } from "@/plugins/registry";
+import type { ClientFieldType } from "@/plugin-host/registry";
+import { appRegistry } from "@/plugin-host/registry";
 
-const draftConfigOf = (attribute: Attribute) => {
-  const { reference, ...parts } = attribute.config;
+const draftConfigOf = (field: Field) => {
+  const { reference, ...parts } = field.config;
 
   return reference ? { ...parts, reference: { targetObject: reference.targetObjectId } } : parts;
 };
 
-const patchOf = (config: AttributeConfigInput) => ({
+const patchOf = (config: FieldConfigInput) => ({
   currency: config.currency,
   max: config.max,
   options: config.options,
@@ -65,48 +61,46 @@ const patchOf = (config: AttributeConfigInput) => ({
 
 const configError = (
   fieldType: ClientFieldType | null,
-  config: AttributeConfigInput,
+  config: FieldConfigInput,
   creating: boolean,
 ) => fieldType?.binding.validateConfig?.(config, { creating }) ?? null;
 
 const TypeConfig = ({
-  attribute,
-  attributes,
+  field,
+  fields,
   disabled,
   fieldType,
   object,
   onChange,
   value,
 }: {
-  attribute: Attribute | null;
-  attributes: Attribute[];
+  field: Field | null;
+  fields: Field[];
   disabled: boolean;
   fieldType: ClientFieldType | null;
   object: CrmObject;
-  onChange: (next: AttributeConfigInput) => void;
-  value: AttributeConfigInput;
+  onChange: (next: FieldConfigInput) => void;
+  value: FieldConfigInput;
 }) => {
   const ConfigForm = fieldType?.binding.ConfigForm;
 
   return ConfigForm
-    ? createElement(ConfigForm, { attribute, attributes, disabled, object, onChange, value })
+    ? createElement(ConfigForm, { field, fields, disabled, object, onChange, value })
     : null;
 };
 
-const fieldLabel = updateAttributeInput.shape.label;
+const fieldLabel = updateFieldInput.shape.label;
 
 const takenNameError = (
   object: CrmObject,
-  attributes: readonly Attribute[],
-  attribute: Attribute | null,
+  fields: readonly Field[],
+  field: Field | null,
   label: string,
 ) => {
   const taken =
     label.trim() === ""
       ? undefined
-      : attributes.find(
-          (other) => other.id !== attribute?.id && nameKey(other.label) === nameKey(label),
-        );
+      : fields.find((other) => other.id !== field?.id && nameKey(other.label) === nameKey(label));
 
   return taken ? `${object.labelPlural} already has a field called “${taken.label}”.` : null;
 };
@@ -119,37 +113,31 @@ const TypeHeading = ({ fieldType, type }: { fieldType: ClientFieldType | null; t
 );
 
 const useSaveField = () =>
-  useMutation(orpc.attributes.update.mutationOptions({ meta: { errorToast: false } }));
+  useMutation(orpc.fields.update.mutationOptions({ meta: { errorToast: false } }));
 
 interface FieldSettingsFormProps {
-  attribute: Attribute;
-  attributes: Attribute[];
+  editing: Field;
+  fields: Field[];
   object: CrmObject;
   onDone: () => void;
   save: ReturnType<typeof useSaveField>;
 }
 
-const FieldSettingsForm = ({
-  attribute,
-  attributes,
-  object,
-  onDone,
-  save,
-}: FieldSettingsFormProps) => {
+const FieldSettingsForm = ({ editing, fields, object, onDone, save }: FieldSettingsFormProps) => {
   const workspace = useWorkspaceSlug();
   const id = useId();
   const offerUndo = useUndo();
-  const confirmDelete = useDeleteAttribute(attribute);
-  const [config, setConfig] = useState<AttributeConfigInput>(() => draftConfigOf(attribute));
-  const { type } = attribute;
+  const confirmDelete = useDeleteField(editing);
+  const [config, setConfig] = useState<FieldConfigInput>(() => draftConfigOf(editing));
+  const { type } = editing;
   const fieldType = appRegistry.fieldType(type);
   const configProblem = configError(fieldType, config, false);
 
   const form = useAppForm({
     defaultValues: {
-      description: attribute.description ?? "",
-      isHidden: attribute.isHidden,
-      label: attribute.label,
+      description: editing.description ?? "",
+      hidden: editing.hidden,
+      label: editing.label,
     },
     listeners: { onChange: () => save.reset() },
     onSubmit: ({ value }) => {
@@ -159,19 +147,19 @@ const FieldSettingsForm = ({
 
       const trimmed = value.description.trim();
       const patch = patchOf(config);
-      const changed = JSON.stringify(patch) !== JSON.stringify(patchOf(draftConfigOf(attribute)));
+      const changed = JSON.stringify(patch) !== JSON.stringify(patchOf(draftConfigOf(editing)));
       save.mutate(
         {
-          attribute: attribute.id,
+          field: editing.id,
           config: changed ? patch : undefined,
           description: trimmed === "" ? null : trimmed,
-          isHidden: value.isHidden,
+          hidden: value.hidden,
           label: value.label.trim(),
           object: object.id,
           workspace,
         },
         {
-          onSuccess: ({ activityIds, attribute: saved }) => {
+          onSuccess: ({ activityIds, field: saved }) => {
             offerUndo(`${saved.label} saved`, activityIds);
             onDone();
           },
@@ -183,7 +171,7 @@ const FieldSettingsForm = ({
   const attempted = useStore(form.store, (state) => state.submissionAttempts > 0);
   const footerError = (attempted ? configProblem : null) ?? save.error?.message ?? null;
 
-  const changeConfig = (next: AttributeConfigInput) => {
+  const changeConfig = (next: FieldConfigInput) => {
     save.reset();
     setConfig(next);
   };
@@ -205,7 +193,7 @@ const FieldSettingsForm = ({
       }}
     >
       <SheetHeader>
-        <SheetTitle>Edit {attribute.label}</SheetTitle>
+        <SheetTitle>Edit {editing.label}</SheetTitle>
         <TypeHeading fieldType={fieldType} type={type} />
       </SheetHeader>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
@@ -215,7 +203,7 @@ const FieldSettingsForm = ({
             validators={{
               onChange: ({ value }) =>
                 (fieldLabel.safeParse(value).success
-                  ? takenNameError(object, attributes, attribute, value)
+                  ? takenNameError(object, fields, editing, value)
                   : "Give the field a name.") ?? undefined,
             }}
           >
@@ -234,17 +222,17 @@ const FieldSettingsForm = ({
             )}
           </form.AppField>
           <TypeConfig
-            attribute={attribute}
-            attributes={attributes}
+            field={editing}
+            fields={fields}
             disabled={save.isPending}
             fieldType={fieldType}
             object={object}
             value={config}
             onChange={changeConfig}
           />
-          <form.Field name="isHidden">
+          <form.Field name="hidden">
             {(field) => (
-              <Field orientation="horizontal">
+              <FormField orientation="horizontal">
                 <Switch
                   id={`${id}-hidden`}
                   checked={field.state.value}
@@ -253,7 +241,7 @@ const FieldSettingsForm = ({
                 />
                 <div className="flex flex-col gap-1">
                   <FieldLabel htmlFor={`${id}-hidden`}>Hide everywhere</FieldLabel>
-                  {field.state.value && attribute.id === object.labelAttributeId ? (
+                  {field.state.value && editing.id === object.labelFieldId ? (
                     <FieldDescription>
                       It&apos;s the record name: {object.labelPlural.toLowerCase()} keep using it
                       for their titles, links and pickers, but it disappears from the grid and
@@ -262,7 +250,7 @@ const FieldSettingsForm = ({
                     </FieldDescription>
                   ) : null}
                 </div>
-              </Field>
+              </FormField>
             )}
           </form.Field>
         </FieldGroup>
@@ -291,18 +279,13 @@ const FieldSettingsForm = ({
 };
 
 interface FieldEditorSheetProps {
-  attribute: Attribute | null;
-  attributes: Attribute[];
+  field: Field | null;
+  fields: Field[];
   object: CrmObject;
   onClose: () => void;
 }
 
-export const FieldEditorSheet = ({
-  attribute,
-  attributes,
-  object,
-  onClose,
-}: FieldEditorSheetProps) => {
+export const FieldEditorSheet = ({ field, fields, object, onClose }: FieldEditorSheetProps) => {
   const save = useSaveField();
 
   const finish = () => {
@@ -313,13 +296,13 @@ export const FieldEditorSheet = ({
   const close = busyClose({ busy: save.isPending, onClose: finish });
 
   return (
-    <Sheet open={attribute !== null} {...close.root}>
+    <Sheet open={field !== null} {...close.root}>
       <SheetContent className="w-full gap-0 sm:max-w-md" {...close.content}>
-        {attribute ? (
+        {field ? (
           <FieldSettingsForm
-            key={attribute.id}
-            attribute={attribute}
-            attributes={attributes}
+            key={field.id}
+            editing={field}
+            fields={fields}
             object={object}
             onDone={finish}
             save={save}
@@ -333,23 +316,19 @@ export const FieldEditorSheet = ({
 interface NewFieldDraft {
   label: string;
   name: string;
-  type: AttributeType;
+  type: FieldType;
 }
 
 const NEW_FIELD: NewFieldDraft = { label: "", name: "", type: "text" };
 
-const newColumnConfig = (config: AttributeConfigInput) => ({
+const newColumnConfig = (config: FieldConfigInput) => ({
   currency: config.currency,
   max: config.max,
   options: config.options,
   reference: config.reference,
 });
 
-const newColumnOf = (
-  draft: NewFieldDraft,
-  config: AttributeConfigInput,
-  problem: string | null,
-) => {
+const newColumnOf = (draft: NewFieldDraft, config: FieldConfigInput, problem: string | null) => {
   const column = {
     config: newColumnConfig(config),
     label: draft.label.trim(),
@@ -361,12 +340,12 @@ const newColumnOf = (
 };
 
 const AddFieldForm = ({
-  attributes,
+  fields,
   object,
   onDone,
   schemaChange,
 }: {
-  attributes: Attribute[];
+  fields: Field[];
   object: CrmObject;
   onDone: () => void;
   schemaChange: ReturnType<typeof useSchemaChange>;
@@ -375,7 +354,7 @@ const AddFieldForm = ({
     .filter((fieldType) => fieldType.declaration.offered !== false)
     .map((fieldType) => ({ label: fieldType.declaration.label, value: fieldType.type }));
 
-  const [config, setConfig] = useState<AttributeConfigInput>({});
+  const [config, setConfig] = useState<FieldConfigInput>({});
 
   const form = useAppForm({
     defaultValues: NEW_FIELD,
@@ -388,7 +367,7 @@ const AddFieldForm = ({
 
       switch (outcome.kind) {
         case "applied": {
-          const labels = outcome.result.attributes.map((attribute) => attribute.label);
+          const labels = outcome.result.fields.map((field) => field.label);
           toast.success(`${labels.join(", ")} added to ${object.labelPlural}`);
           break;
         }
@@ -416,7 +395,7 @@ const AddFieldForm = ({
   const fieldType = appRegistry.fieldType(draft.type);
 
   const problem =
-    takenNameError(object, attributes, null, draft.label) ?? configError(fieldType, config, true);
+    takenNameError(object, fields, null, draft.label) ?? configError(fieldType, config, true);
 
   const column = newColumnOf(draft, config, problem);
 
@@ -450,7 +429,7 @@ const AddFieldForm = ({
               },
             }}
             validators={{
-              onChange: ({ value }) => takenNameError(object, attributes, null, value) ?? undefined,
+              onChange: ({ value }) => takenNameError(object, fields, null, value) ?? undefined,
             }}
           >
             {(field) => (
@@ -487,8 +466,8 @@ const AddFieldForm = ({
             )}
           </form.AppField>
           <TypeConfig
-            attribute={null}
-            attributes={attributes}
+            field={null}
+            fields={fields}
             disabled={schemaChange.applying}
             fieldType={fieldType}
             object={object}
@@ -509,13 +488,13 @@ const AddFieldForm = ({
 };
 
 interface AddFieldSheetProps {
-  attributes: Attribute[];
+  fields: Field[];
   object: CrmObject;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 }
 
-export const AddFieldSheet = ({ attributes, object, onOpenChange, open }: AddFieldSheetProps) => {
+export const AddFieldSheet = ({ fields, object, onOpenChange, open }: AddFieldSheetProps) => {
   const schemaChange = useSchemaChange();
 
   const finish = () => {
@@ -530,7 +509,7 @@ export const AddFieldSheet = ({ attributes, object, onOpenChange, open }: AddFie
       <SheetContent className="w-full gap-0 sm:max-w-md" {...close.content}>
         {open ? (
           <AddFieldForm
-            attributes={attributes}
+            fields={fields}
             object={object}
             onDone={finish}
             schemaChange={schemaChange}

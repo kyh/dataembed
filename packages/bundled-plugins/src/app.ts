@@ -1,4 +1,4 @@
-import aiEnrichApp from "@repo/plugin-ai-enrich/app";
+import aiFillApp from "@repo/plugin-ai-fill/app";
 import copilotApp from "@repo/plugin-copilot/app";
 import coreHomeApp from "@repo/plugin-core-home/app";
 import coreNavApp from "@repo/plugin-core-nav/app";
@@ -11,17 +11,17 @@ import webSearchApp from "@repo/plugin-web-search/app";
 import type { BundledId, InAppPluginId } from "./manifests";
 
 export const BUNDLED_APPS = {
-  "ai-enrich": aiEnrichApp,
+  "ai-fill": aiFillApp,
   copilot: copilotApp,
   "copilot-instructions": null,
   "core-home": coreHomeApp,
   "core-nav": coreNavApp,
   "core-record": coreRecordApp,
-  "crm-starter": null,
   kanban: kanbanApp,
   "postgres-source": postgresSourceApp,
+  "sales-sample": null,
   "web-search": webSearchApp,
 } as const satisfies Record<Exclude<BundledId, InAppPluginId>, PluginAppDefinition | null>;
 
 /** Each core field type's cells, editors and config form: the host's, not a contribution. */
-export { CORE_FIELD_BINDINGS } from "@repo/plugin-core-fields/bindings";
+export { CORE_FIELD_BINDINGS } from "@repo/field-types/bindings";

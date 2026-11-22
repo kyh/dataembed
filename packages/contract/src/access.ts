@@ -1,13 +1,23 @@
 import { defineMeta } from "@orpc/contract";
 import { z } from "zod";
 
-import type { MemberRole } from "./workspace/workspace-schema";
+import type { MemberRole } from "./member/member-schema";
 
 export const SCOPES = ["read", "write", "admin"] as const;
 
 export const scopeSchema = z.enum(SCOPES);
 
 export type Scope = z.infer<typeof scopeSchema>;
+
+/**
+ * What acts for a person without being them: our agent's session, an API key, an app they
+ * connected. Every principal, requester, allowance and actor kind beyond the person derives from it.
+ */
+export const CREDENTIAL_KINDS = ["agent_session", "api_key", "connected_app"] as const;
+
+export const credentialKindSchema = z.enum(CREDENTIAL_KINDS);
+
+export type CredentialKind = z.infer<typeof credentialKindSchema>;
 
 const SCOPE_RANK: Record<Scope, number> = { admin: 2, read: 0, write: 1 };
 
@@ -70,26 +80,30 @@ interface AccessHints {
 
 /** Exactly the keys of `contract` in `./index`. */
 export type Namespace =
+  | "actions"
   | "activity"
-  | "agent"
   | "ai"
+  | "allowances"
   | "apiKeys"
   | "approvals"
-  | "attributes"
   | "connectedApps"
   | "dataSources"
+  | "fields"
+  | "invitations"
   | "jobs"
   | "layouts"
+  | "members"
   | "objects"
   | "plugins"
   | "records"
   | "schema"
   | "sql"
+  | "threads"
   | "views"
   | "waitlist"
-  | "workspace";
+  | "workspaces";
 
-export type ReadTarget = Namespace | `${Namespace}.${string}`;
+export type InvalidationTarget = Namespace | `${Namespace}.${string}`;
 
 /**
  * Clients read a write's `invalidates` again once it settles, failed or not: a refusal says their
@@ -99,7 +113,7 @@ export type ReadTarget = Namespace | `${Namespace}.${string}`;
 type AccessKind =
   | { kind: "read" }
   | {
-      invalidates: readonly [ReadTarget, ...ReadTarget[]];
+      invalidates: readonly [InvalidationTarget, ...InvalidationTarget[]];
       irreversible?: true;
       kind: "write";
       leavesWorkspace?: true;

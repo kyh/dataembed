@@ -1,9 +1,9 @@
-import type { NextRequest } from "next/server";
-import { appRouter, createORPCContext } from "@repo/service";
-import { ERROR_STATUS_MAP, orpcErrorResponse } from "@repo/service/error-status";
-import { bearerToken } from "@repo/service/api-keys/api-key-auth";
 import { onError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
+import { appRouter, createORPCContext } from "@repo/service";
+import { bearerToken } from "@repo/service/api-key/api-key-auth";
+import { ERROR_STATUS_MAP, orpcErrorResponse } from "@repo/service/error-status";
+import type { NextRequest } from "next/server";
 
 import {
   crossOriginBlocked,

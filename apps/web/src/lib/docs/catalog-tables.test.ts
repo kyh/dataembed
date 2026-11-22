@@ -83,8 +83,8 @@ describe("docs tables from the contract", () => {
 
     const who = (name: string) => table.rows.find((cells) => cells[0]?.text === name)?.[3]?.text;
     assert.equal(who("records_list"), "Any member");
-    assert.equal(who("data_sources_delete"), "Owners and admins");
-    assert.equal(who("workspace_delete"), "Owners");
+    assert.equal(who("data_sources_disconnect"), "Owners and admins");
+    assert.equal(who("workspaces_delete"), "Owners");
   });
 
   test("the API's table names the same procedures as operations", () => {
@@ -119,7 +119,7 @@ describe("docs tables from the contract", () => {
     }
 
     const shows = (slot: string) => rows.find((cells) => cells[0]?.text === slot)?.[4]?.text;
-    assert.equal(shows("shell.aside"), "Its first shown section");
+    assert.equal(shows("shell.sidePanel"), "Its first shown section");
     assert.equal(shows("record.tabs"), "Every shown section");
   });
 
@@ -168,9 +168,9 @@ describe("docs tables from the contract", () => {
     assert.ok(!markdown.includes("\0"), "no placeholder is left");
     assert.ok(markdown.startsWith("Intro.\n\n| Scope | Shown as | Allows | Granted by |"));
     assert.match(markdown, /\| `admin` \| Admin \| .* \| Owners and admins \|$/mu);
-    assert.match(markdown, /\| `records\.updateMany` \| /u);
-    assert.match(markdown, /\| `workspace\.create` \| /u);
-    assert.match(markdown, /\| `shell\.aside` \| `shell` \| /u);
+    assert.match(markdown, /\| `views\.saveForEveryone` \| /u);
+    assert.match(markdown, /\| `workspaces\.create` \| /u);
+    assert.match(markdown, /\| `shell\.sidePanel` \| `shell` \| /u);
     assert.match(markdown, /\| `recordTable` \| .* \| `columns, data, empty\?` \|$/mu);
     assert.ok(markdown.endsWith("Outro."));
   });

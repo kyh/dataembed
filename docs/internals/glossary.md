@@ -3,6 +3,9 @@
 An AI-native CRM that is a client for a team's own Postgres database: it shows and edits their
 tables as they are, and keeps only its own configuration and an activity log.
 
+Each word here is the name in UI, docs, code, the database and tools alike;
+[naming.md](./naming.md) says how it is spelled in each, and names the one exception.
+
 ## Language
 
 ### Data
@@ -10,6 +13,11 @@ tables as they are, and keeps only its own configuration and an activity log.
 **Data source**:
 A connected Postgres database, the sample database included.
 _Avoid_: connection, integration
+
+**Connection**:
+How dataembed reaches a data source: its host, port, database, user and TLS settings. The password
+is sealed apart, and the word never means the data source itself.
+_Avoid_: connection string, DSN, credentials (for the whole)
 
 **Table**:
 A table in a data source, as the database itself has it.
@@ -26,6 +34,11 @@ _Avoid_: attribute, property
 One row of an object's table.
 _Avoid_: row (outside the database itself), entry
 
+**Drift**:
+A data source's tables changing under dataembed: a table or column dropped or renamed, a key or a
+grant changed. What vanished is flagged missing and refused, never deleted.
+_Avoid_: desync, schema mismatch
+
 ### AI
 
 **Agent**:
@@ -41,6 +54,11 @@ _Avoid_: chat, assistant
 One copilot conversation.
 _Avoid_: chat, session, conversation history
 
+**Agent session**:
+What a thread or a job runs as: who it acts for, its scope, budget and status, and the one eve
+session it is on at a time. It is also the credential the agent's tool calls carry.
+_Avoid_: run, session (alone), eve session (the platform's half)
+
 **Job**:
 AI work a person starts from a plugin action, which then runs on its own within a budget.
 _Avoid_: run, task, session
@@ -55,6 +73,32 @@ An admin's standing answer for one agent and one tool: its later calls run at on
 thread or job ends or the allowance is revoked.
 _Avoid_: permission, rule, auto-approve
 
+### Views and layouts
+
+**Layer**:
+A sparse set of changes over a view's, a page layout's or a workspace plugin's defaults: Everyone's,
+or one person's Just me. Defaults, then Everyone, then Just me.
+_Avoid_: override, fork, preference
+
+**Slot**:
+A named place in a page layout that sections fill (`record.tabs`), from a closed catalog. An
+additive slot shows every shown section, an exclusive one only its first.
+_Avoid_: region, zone, aside
+
+**Section**:
+A panel as a page layout places it: shown or hidden, in a slot, in order, with options. People
+move, hide and configure sections.
+_Avoid_: widget, block, card
+
+**Side panel**:
+The shell's exclusive slot, docked on the right of every page; the copilot fills it.
+_Avoid_: aside, drawer, sidebar (the shell's left column)
+
+**Record sheet**:
+A record's page in a sheet over the current page, opened by a plain click on a link to it. Back or
+another page closes it; a reload opens the full page.
+_Avoid_: peek, preview, drawer
+
 ### Plugins
 
 **Bundled plugin**:
@@ -68,6 +112,32 @@ _Avoid_: built-in plugin, required plugin
 **Workspace plugin**:
 A plugin made inside a workspace, by a person or an agent, with no server code of its own.
 _Avoid_: custom plugin, user plugin
+
+**Contribution**:
+What a plugin's manifest adds, by kind: view types, panels, data source types and samples.
+_Avoid_: extension, feature
+
+**Panel**:
+A contribution to a slot: a title, an icon, where it goes by default, and what it draws. A workspace
+plugin's panel draws a spec or a frame.
+_Avoid_: widget, section (for the declaration)
+
+**Spec**:
+A workspace plugin's panel as JSON: nodes from dataembed's closed catalog, drawn with the app's
+components, reading and calling procedures as the viewer.
+_Avoid_: template, JSON UI, schema
+
+**Frame**:
+A workspace plugin's panel as HTML in a sandboxed iframe, calling only the procedures it declares,
+for what a spec can't draw. Nothing else in dataembed is a frame.
+_Avoid_: iframe (in prose), embed
+
+### Access
+
+**Connected app**:
+An outside app, such as an MCP client, that a person signed in to one workspace over OAuth, with a
+scope up to their role, until it is revoked.
+_Avoid_: OAuth app, integration, consent
 
 ### Apps
 

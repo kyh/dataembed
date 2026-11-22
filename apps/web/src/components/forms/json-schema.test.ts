@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+
+import { fieldRef } from "@repo/contract/field/field-ref";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
-import { attributeRef } from "@repo/contract/crm/attribute-ref";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
-
 import {
-  fieldProblems,
-  fieldsOfZodSchema,
   initialValuesOf,
+  itemProblems,
+  itemsOfZodSchema,
   parseObjectSchema,
   submittableValues,
   zodOfJsonSchema,
@@ -16,7 +16,7 @@ import {
 
 describe("schema-driven form", () => {
   test("reads the shapes plugin inputs use", () => {
-    const { fields, unsupported } = fieldsOfZodSchema(
+    const { items, unsupported } = itemsOfZodSchema(
       z.object({
         limit: z.number().int().min(1).max(100).optional(),
         mode: z.enum(["fast", "thorough"]).default("fast"),
@@ -28,7 +28,7 @@ describe("schema-driven form", () => {
     );
 
     assert.deepEqual(
-      fields.map((field) => [field.key, field.kind, field.required]),
+      items.map((item) => [item.key, item.kind, item.required]),
       [
         ["limit", "number", false],
         ["mode", "enum", false],
@@ -38,18 +38,18 @@ describe("schema-driven form", () => {
       ],
     );
     assert.deepEqual(unsupported, ["tags"]);
-    const notes = fields.find((field) => field.key === "notes");
-    const query = fields.find((field) => field.key === "query");
+    const notes = items.find((item) => item.key === "notes");
+    const query = items.find((item) => item.key === "query");
     assert.equal(notes?.kind === "text" && notes.multiline, true);
     assert.equal(query?.kind === "text" && query.multiline, false);
-    assert.deepEqual(initialValuesOf(fields), {
+    assert.deepEqual(initialValuesOf(items), {
       limit: null,
       mode: "fast",
       notes: "",
       onlyEmpty: true,
       query: "",
     });
-    assert.deepEqual(initialValuesOf(fields, { limit: 5, mode: "thorough", query: "acme" }), {
+    assert.deepEqual(initialValuesOf(items, { limit: 5, mode: "thorough", query: "acme" }), {
       limit: 5,
       mode: "thorough",
       notes: "",
@@ -58,21 +58,21 @@ describe("schema-driven form", () => {
     });
   });
 
-  test("checks what would be submitted against the schema, in the field's words", () => {
+  test("checks what would be submitted against the schema, naming each item by its label", () => {
     const schema = z.object({
       limit: z.number().int().min(1).max(10),
       query: z.string().min(3),
       site: z.url().optional(),
     });
 
-    const { fields } = fieldsOfZodSchema(schema);
+    const { items } = itemsOfZodSchema(schema);
 
     const validator = zodOfJsonSchema(
       jsonObjectSchema.parse(z.toJSONSchema(schema, { io: "input" })),
     );
 
     const problems = (values: Record<string, string | number | null>) =>
-      fieldProblems(validator, fields, { limit: 5, query: "abc", site: "", ...values });
+      itemProblems(validator, items, { limit: 5, query: "abc", site: "", ...values });
 
     assert.deepEqual(problems({}), {});
     assert.deepEqual(problems({ limit: null, query: "" }), {
@@ -86,27 +86,27 @@ describe("schema-driven form", () => {
   });
 
   test("leaves a schema zod can't read to the server", () => {
-    const { fields } = fieldsOfZodSchema(z.object({ query: z.string() }));
+    const { items } = itemsOfZodSchema(z.object({ query: z.string() }));
     const unreadable = zodOfJsonSchema({ not: {}, properties: { query: { type: "string" } } });
-    assert.deepEqual(fieldProblems(unreadable, fields, { query: "" }), {});
+    assert.deepEqual(itemProblems(unreadable, items, { query: "" }), {});
   });
 
   test("drops blank values so the server applies its defaults", () => {
-    const { fields } = fieldsOfZodSchema(
+    const { items } = itemsOfZodSchema(
       z.object({ limit: z.number().optional(), query: z.string() }),
     );
 
-    assert.deepEqual(submittableValues(fields, { limit: null, query: "x" }), { query: "x" });
+    assert.deepEqual(submittableValues(items, { limit: null, query: "x" }), { query: "x" });
   });
 
   test("holds an option as its text, and submits the option", () => {
-    const { fields } = parseObjectSchema({ properties: { size: { default: 10, enum: [10, 25] } } });
-    assert.deepEqual(initialValuesOf(fields), { size: "10" });
-    assert.deepEqual(submittableValues(fields, { size: "25" }), { size: 25 });
+    const { items } = parseObjectSchema({ properties: { size: { default: 10, enum: [10, 25] } } });
+    assert.deepEqual(initialValuesOf(items), { size: "10" });
+    assert.deepEqual(submittableValues(items, { size: "25" }), { size: 25 });
   });
 
   test("shows a property's first example as its placeholder", () => {
-    const { fields } = fieldsOfZodSchema(
+    const { items } = itemsOfZodSchema(
       z.object({
         instructions: z.string().meta({ examples: ["Answer in French."] }),
         limit: z.number().meta({ examples: [25] }),
@@ -115,44 +115,44 @@ describe("schema-driven form", () => {
     );
 
     assert.deepEqual(
-      fields.map((field) => field.placeholder),
+      items.map((item) => item.placeholder),
       ["Answer in French.", "25", null],
     );
   });
 
-  test("reads options that name attributes, one or a list", () => {
-    const { fields, unsupported } = fieldsOfZodSchema(
+  test("reads options that name fields, one or a list", () => {
+    const { items, unsupported } = itemsOfZodSchema(
       z.object({
-        groupBy: attributeRef({ types: ["select", "status"] }),
-        shown: z.array(attributeRef()).default([]),
+        groupBy: fieldRef({ types: ["select", "status"] }),
+        shown: z.array(fieldRef()).default([]),
       }),
     );
 
     assert.deepEqual(unsupported, []);
     assert.deepEqual(
-      fields.map((field) =>
-        field.kind === "attribute" ? [field.key, field.many, field.types, field.required] : null,
+      items.map((item) =>
+        item.kind === "field" ? [item.key, item.many, item.types, item.required] : null,
       ),
       [
         ["groupBy", false, ["select", "status"], true],
         ["shown", true, [], false],
       ],
     );
-    assert.deepEqual(initialValuesOf(fields), { groupBy: null, shown: [] });
+    assert.deepEqual(initialValuesOf(items), { groupBy: null, shown: [] });
   });
 
-  test("a cleared field resets (null) or is left out, as `blank` says", () => {
-    const { fields } = fieldsOfZodSchema(
+  test("a cleared value resets (null) or is left out, as `blank` says", () => {
+    const { items } = itemsOfZodSchema(
       z.object({ limit: z.number().default(4), title: z.string().default("") }),
     );
 
     const values = { limit: null, title: "Leads" };
-    assert.deepEqual(submittableValues(fields, values), { title: "Leads" });
-    assert.deepEqual(submittableValues(fields, values, "reset"), { limit: null, title: "Leads" });
+    assert.deepEqual(submittableValues(items, values), { title: "Leads" });
+    assert.deepEqual(submittableValues(items, values, "reset"), { limit: null, title: "Leads" });
   });
 
   test("labels a property by its title, else by its key, initialisms in capitals", () => {
-    const { fields } = fieldsOfZodSchema(
+    const { items } = itemsOfZodSchema(
       z.object({
         apiKey: z.string(),
         recordIds: z.string(),
@@ -161,17 +161,17 @@ describe("schema-driven form", () => {
     );
 
     assert.deepEqual(
-      fields.map((field) => field.label),
+      items.map((item) => item.label),
       ["API key", "Record IDs", "Pipeline stage"],
     );
   });
 
-  test("treats a schema it can't read as having no fields", () => {
-    assert.deepEqual(parseObjectSchema({ properties: "nope" }), { fields: [], unsupported: [] });
+  test("treats a schema it can't read as having no items", () => {
+    assert.deepEqual(parseObjectSchema({ properties: "nope" }), { items: [], unsupported: [] });
   });
 
   test("can't edit a property whose name a form would read as a path", () => {
-    const { fields, unsupported } = parseObjectSchema({
+    const { items, unsupported } = parseObjectSchema({
       properties: {
         "a.b": { type: "string" },
         "c[0]": { type: "string" },
@@ -180,7 +180,7 @@ describe("schema-driven form", () => {
     });
 
     assert.deepEqual(
-      fields.map((field) => field.key),
+      items.map((item) => item.key),
       ["plain"],
     );
     assert.deepEqual(unsupported, ["a.b", "c[0]"]);

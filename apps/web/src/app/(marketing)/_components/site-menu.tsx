@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
-import Link from "next/link";
-import { MenuIcon, XIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
+import { MenuIcon, XIcon } from "lucide-react";
+import Link from "next/link";
+import { useRef, useState } from "react";
 
 import { SessionCta } from "./session-cta";
 import { Wrapper } from "./wrapper";

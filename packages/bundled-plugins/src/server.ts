@@ -1,21 +1,21 @@
-import aiEnrichServer from "@repo/plugin-ai-enrich/server";
+import aiFillServer from "@repo/plugin-ai-fill/server";
 import copilotInstructionsServer from "@repo/plugin-copilot-instructions/server";
-import crmStarterServer from "@repo/plugin-crm-starter/server";
+import salesSampleServer from "@repo/plugin-sales-sample/server";
 import type { PluginServerDefinition } from "@repo/plugin-sdk/server";
 import webSearchServer from "@repo/plugin-web-search/server";
 
 import type { BundledId } from "./manifests";
 
 export const BUNDLED_SERVERS = {
-  "ai-enrich": aiEnrichServer,
+  "ai-fill": aiFillServer,
   copilot: null,
   "copilot-instructions": copilotInstructionsServer,
   "core-home": null,
   "core-nav": null,
   "core-record": null,
   "core-views": null,
-  "crm-starter": crmStarterServer,
   kanban: null,
   "postgres-source": null,
+  "sales-sample": salesSampleServer,
   "web-search": webSearchServer,
 } as const satisfies Record<BundledId, PluginServerDefinition | null>;

@@ -1,10 +1,10 @@
+import { ORPCError } from "@orpc/server";
 import { firstLine } from "@repo/contract/text";
 import { ActionRefusalError } from "@repo/plugin-sdk/server";
-import { ORPCError } from "@orpc/server";
 import { TimeoutError } from "p-timeout";
 import { z } from "zod";
 
-import { toClientError } from "../crm/errors";
+import { toClientError } from "../errors";
 import { causesOf } from "../postgres/driver-error";
 
 const MAX_MESSAGE_CHARS = 500;

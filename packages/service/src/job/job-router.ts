@@ -1,12 +1,12 @@
-import { cancelJob, getJob, listJobs } from "./jobs";
 import { deploymentAgentRuntime } from "../agent/runtime";
 import { os, requireWorkspace } from "../orpc";
+import { cancelJob, getJob, listJobs } from "./jobs";
 
 const inWorkspace = os.jobs.use(requireWorkspace);
 
-export const jobsRouter = {
+export const jobRouter = {
   cancel: inWorkspace.cancel.handler(async ({ context, input }) => ({
-    job: await cancelJob(deploymentAgentRuntime(), context.workspace, input.job),
+    job: await cancelJob(deploymentAgentRuntime(), context.workspace, input.jobId),
   })),
   get: inWorkspace.get.handler(async ({ context, input }) => ({
     job: await getJob(context.workspace, input),

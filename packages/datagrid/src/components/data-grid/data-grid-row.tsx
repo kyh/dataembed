@@ -5,9 +5,8 @@ import type { RowHeight } from "@repo/contract/view/view-schema";
 import { flexRender, Subscribe } from "@tanstack/react-table";
 import type { Cell, Column, Row, RowData, Table, TableState } from "@tanstack/react-table";
 import type { VirtualItem } from "@tanstack/react-virtual";
-import * as React from "react";
-
 import { cn } from "cn";
+import * as React from "react";
 
 import { getHasCustomCell, getIsDataColumn } from "../../lib/data-grid-columns";
 import type { CellFocus, EditSeed } from "../../lib/data-grid-edit";

@@ -23,7 +23,7 @@ const continueWithGitHub = async (t: TestContext, person: GitHubPerson, token: s
 };
 
 const githubAccountOf = (userId: string) =>
-  db.query.account.findFirst({ where: { providerId: "github", userId } });
+  db.query.accounts.findFirst({ where: { providerId: "github", userId } });
 
 describe("signing in with GitHub", { skip: dbSuiteSkip }, () => {
   const people: string[] = [];

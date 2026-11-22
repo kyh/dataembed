@@ -1,7 +1,7 @@
 import { db } from "@repo/db/drizzle-client";
 
 import { getAuth } from "./auth/auth";
-import { createSample } from "./data-source/data-sources";
+import { connectSample } from "./data-source/data-sources";
 import { sampleAvailable } from "./sample/sample-database";
 import { approveAddress } from "./waitlist/waitlist";
 import { sessionWorkspace } from "./workspace/workspace-context";
@@ -11,7 +11,7 @@ const DEV_PASSWORD = "password123";
 const DEV_NAME = "Dev User";
 
 const seed = async () => {
-  const existing = await db.query.user.findFirst({ where: { email: DEV_EMAIL } });
+  const existing = await db.query.users.findFirst({ where: { email: DEV_EMAIL } });
 
   let userId: string;
 
@@ -29,10 +29,10 @@ const seed = async () => {
     console.log(`  ✓ created ${DEV_EMAIL} (password: ${DEV_PASSWORD})`);
   }
 
-  const membership = await db.query.member.findFirst({ where: { userId } });
+  const membership = await db.query.members.findFirst({ where: { userId } });
 
   const workspace = membership
-    ? await db.query.organization.findFirst({ where: { id: membership.organizationId } })
+    ? await db.query.workspaces.findFirst({ where: { id: membership.workspaceId } })
     : undefined;
 
   if (!workspace) {
@@ -42,7 +42,7 @@ const seed = async () => {
   console.log(`  ✓ workspace /${workspace.slug}`);
 
   if (sampleAvailable()) {
-    const { dataSource } = await createSample(
+    const { dataSource } = await connectSample(
       sessionWorkspace({ id: userId, name: DEV_NAME }, workspace.id, "owner"),
     );
 

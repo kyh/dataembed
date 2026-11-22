@@ -7,12 +7,12 @@ import { after, before, describe, test } from "node:test";
 import { MAX_SQL_ROWS } from "@repo/contract/sql/sql-schema";
 import type postgres from "postgres";
 
-import { customerAdmin, closeCustomerAdmin, customerEndpoint } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { closeSourceAdmin, sourceAdmin, sourceEndpoint } from "../testing/source-database";
 import { connectionKindOf, DataSourceError } from "./errors";
-import { createExternalSource } from "./open";
-import type { ExternalConnection } from "./pool-cache";
-import { closeExternalPools, withSideConnection } from "./pool-cache";
+import { createSourceHandle } from "./open";
+import type { SourceConnection } from "./pool-cache";
+import { closeSourcePools, withSideConnection } from "./pool-cache";
 import type { SqlRunOptions } from "./sql-console";
 import {
   MAX_SQL_CELL_CHARS,
@@ -23,7 +23,7 @@ import {
 } from "./sql-console";
 
 const connection = () => {
-  const { password, ...endpoint } = customerEndpoint();
+  const { password, ...endpoint } = sourceEndpoint();
 
   return {
     ...endpoint,
@@ -35,7 +35,7 @@ const connection = () => {
     sslMode: "disable",
     statementTimeoutMs: 5000,
     trust: "private",
-  } satisfies ExternalConnection;
+  } satisfies SourceConnection;
 };
 
 describe("the console against a real database", { skip: dbSuiteSkip }, () => {
@@ -71,7 +71,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
   };
 
   before(async () => {
-    customer = customerAdmin();
+    customer = sourceAdmin();
     await customer.unsafe(`
       CREATE SCHEMA ${S};
       CREATE TABLE ${S}.t (id int PRIMARY KEY, name text, amount numeric(10,2), at timestamptz, tags text[], doc jsonb, ok bool);
@@ -82,8 +82,8 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
 
   after(async () => {
     await customer.unsafe(`DROP SCHEMA IF EXISTS ${S} CASCADE`);
-    await closeCustomerAdmin();
-    await closeExternalPools();
+    await closeSourceAdmin();
+    await closeSourcePools();
   });
 
   test("values come back as Postgres writes them, with each column's type", async () => {
@@ -249,7 +249,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
   });
 
   test("through a source, the server refuses a write and runs a read", async () => {
-    const source = createExternalSource(connection());
+    const source = createSourceHandle(connection());
     await assert.rejects(
       source.sql(`DELETE FROM ${S}.t`, OPTIONS),
       (error: Error) => error instanceof SqlError && error.code === "25006",
@@ -260,7 +260,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
 
   test("a source that can't be reached fails as a connection error", async () => {
     const unreachable = { ...connection(), port: 1 };
-    const source = createExternalSource(unreachable);
+    const source = createSourceHandle(unreachable);
     await assert.rejects(
       source.sql("SELECT 1", OPTIONS),
       (error: Error) => error instanceof DataSourceError && error.code === "connection",
@@ -268,7 +268,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
   });
 
   test("a server refusing the connection is a connection error, not the query's", async () => {
-    const source = createExternalSource({ ...connection(), database: `missing_${schema}` });
+    const source = createSourceHandle({ ...connection(), database: `missing_${schema}` });
     await assert.rejects(
       source.sql("SELECT 1", OPTIONS),
       (error: Error) => connectionKindOf(error) === "database_not_found",

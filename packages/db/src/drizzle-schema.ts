@@ -1,27 +1,23 @@
-import { SCOPES } from "@repo/contract/access";
+import { CREDENTIAL_KINDS, SCOPES } from "@repo/contract/access";
 import type { ActivityPayload } from "@repo/contract/activity/activity-schema";
 import { ACTIVITY_KINDS, CLEARED_ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
 import {
-  AGENT_SESSION_ENDINGS,
+  AGENT_SESSION_END_REASONS,
   AGENT_SESSION_KINDS,
   AGENT_SESSION_STATUSES,
 } from "@repo/contract/agent/agent-schema";
-import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
-import {
-  APPROVAL_REQUESTER_KINDS,
-  STORED_APPROVAL_STATUSES,
-} from "@repo/contract/approval/approval-schema";
-import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
-import { ATTRIBUTE_DRIFTS } from "@repo/contract/crm/attribute-schema";
-import type { Actor, JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import { STORED_APPROVAL_STATUSES } from "@repo/contract/approval/approval-schema";
 import {
   ACCESS_MODES,
   CONNECTION_ERROR_KINDS,
   DEFAULT_ACCESS_MODE,
   RELATION_KINDS,
 } from "@repo/contract/data-source/data-source-schema";
-import type { LayerFields } from "@repo/contract/layer/layer-schema";
+import type { FieldConfig } from "@repo/contract/field/field-schema";
+import type { LayerEntries } from "@repo/contract/layer/layer-schema";
 import { LAYER_TARGET_KINDS } from "@repo/contract/layer/layer-schema";
+import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
+import type { Actor, JsonObject } from "@repo/contract/value/value-schema";
 import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
@@ -33,8 +29,8 @@ import {
   integer,
   jsonb,
   pgEnum,
-  pgTable,
   primaryKey,
+  snakeCase,
   text,
   timestamp,
   unique,
@@ -42,183 +38,173 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { apikey, member, oauthConsent, organization, user } from "./drizzle-schema-auth";
+import { baseColumns } from "./base-columns";
+import { apiKeys, connectedApps, members, users, workspaces } from "./drizzle-schema-auth";
+import { oneOf } from "./one-of";
+import type { Sealed } from "./sealed";
 
-const organizationId = () =>
-  text("organization_id")
+/** The unique indexes on a name: a write that breaks one is answered as the name being taken. */
+export const NAME_INDEXES = {
+  dataSource: "data_sources_name_index",
+  field: "fields_name_index",
+  object: "objects_name_index",
+} as const;
+
+/** One sample per workspace: an insert that breaks it lost a race to another build. */
+export const SAMPLE_INDEX = "data_sources_sample_index";
+
+const workspaceId = () =>
+  uuid()
     .notNull()
-    .references(() => organization.id, { onDelete: "cascade" });
+    .references(() => workspaces.id, { onDelete: "cascade" });
 
-const createdAt = () => timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
+export const accessMode = pgEnum("access_mode", ACCESS_MODES);
+export const connectionErrorKind = pgEnum("connection_error_kind", CONNECTION_ERROR_KINDS);
+export const relationKind = pgEnum("relation_kind", RELATION_KINDS);
+export const activityKind = pgEnum("activity_kind", ACTIVITY_KINDS);
+export const layerTargetKind = pgEnum("layer_target_kind", LAYER_TARGET_KINDS);
+export const agentSessionKind = pgEnum("agent_session_kind", AGENT_SESSION_KINDS);
+export const agentSessionStatus = pgEnum("agent_session_status", AGENT_SESSION_STATUSES);
+export const agentSessionEndReason = pgEnum("agent_session_end_reason", AGENT_SESSION_END_REASONS);
+export const approvalStatus = pgEnum("approval_status", STORED_APPROVAL_STATUSES);
+export const credentialKind = pgEnum("credential_kind", CREDENTIAL_KINDS);
+export const scope = pgEnum("scope", SCOPES);
 
-const updatedAt = () =>
-  timestamp("updated_at", { withTimezone: true })
-    .defaultNow()
-    .$onUpdate(() => sql`now()`)
-    .notNull();
-
-export const accessModeEnum = pgEnum("access_mode", ACCESS_MODES);
-export const connectionErrorKindEnum = pgEnum("connection_error_kind", CONNECTION_ERROR_KINDS);
-export const relationKindEnum = pgEnum("relation_kind", RELATION_KINDS);
-export const attributeDriftEnum = pgEnum("attribute_drift", ATTRIBUTE_DRIFTS);
-export const activityKindEnum = pgEnum("activity_kind", ACTIVITY_KINDS);
-export const layerTargetEnum = pgEnum("layer_target", LAYER_TARGET_KINDS);
-export const agentSessionKindEnum = pgEnum("agent_session_kind", AGENT_SESSION_KINDS);
-export const agentSessionStatusEnum = pgEnum("agent_session_status", AGENT_SESSION_STATUSES);
-export const agentSessionEndingEnum = pgEnum("agent_session_ending", AGENT_SESSION_ENDINGS);
-export const approvalStatusEnum = pgEnum("approval_status", STORED_APPROVAL_STATUSES);
-
-export const approvalRequesterKindEnum = pgEnum(
-  "approval_requester_kind",
-  APPROVAL_REQUESTER_KINDS,
-);
-
-export const accessScopeEnum = pgEnum("access_scope", SCOPES);
-
-export const dataSource = pgTable.withRLS(
-  "data_source",
+export const dataSources = snakeCase.table.withRLS(
+  "data_sources",
   {
-    accessMode: accessModeEnum("access_mode").default(DEFAULT_ACCESS_MODE).notNull(),
-    checkedAt: timestamp("checked_at", { withTimezone: true }).defaultNow().notNull(),
+    ...baseColumns,
+    accessMode: accessMode().default(DEFAULT_ACCESS_MODE).notNull(),
+    checkedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
     /** Never a secret; parsed on every read (`connectionOfStored`). */
-    connection: jsonb("connection").$type<JsonObject>().notNull(),
+    connection: jsonb().$type<JsonObject>().notNull(),
     /** Why the last connection check failed, client-safe; a committed sync clears it. */
-    connectionError: text("connection_error"),
-    connectionErrorKind: connectionErrorKindEnum("connection_error_kind"),
-    createdAt: createdAt(),
-    id: uuid("id").defaultRandom().primaryKey(),
+    connectionError: text(),
+    connectionErrorKind: connectionErrorKind(),
+    /** Bumped on every connection change and part of the pool cache key, so no edit reuses a pool. */
+    connectionVersion: integer().default(1).notNull(),
     /** When the last sync that committed started. */
-    introspectedAt: timestamp("introspected_at", { withTimezone: true }),
-    name: text("name").notNull(),
-    nameKey: text("name_key").notNull(),
-    organizationId: organizationId(),
+    introspectedAt: timestamp({ withTimezone: true }),
+    name: text().notNull(),
+    nameKey: text().notNull(),
     /** When the sample was built; null for a database people connected. */
-    sampleBuiltAt: timestamp("sample_built_at", { withTimezone: true }),
-    schemas: text("schemas")
+    sampleBuiltAt: timestamp({ withTimezone: true }),
+    schemas: text()
       .array()
       .default(sql`'{public}'::text[]`)
       .notNull(),
-    /** Bumped on every connection change and part of the pool cache key, so no edit reuses a pool. */
-    secretVersion: integer("secret_version").default(1).notNull(),
     /** Its credentials, sealed by `crypto/secret-box.ts` and bound to the row (`dataSourceSecretAad`). */
-    secrets: text("secrets"),
+    secrets: text().$type<Sealed>(),
     /** The sync under way: the background-sync lease, cleared by its outcome. */
-    syncClaimedAt: timestamp("sync_claimed_at", { withTimezone: true }),
+    syncClaimedAt: timestamp({ withTimezone: true }),
     /** Why the last sync failed, client-safe. */
-    syncError: text("sync_error"),
-    syncFailedAt: timestamp("sync_failed_at", { withTimezone: true }),
-    updatedAt: updatedAt(),
+    syncError: text(),
+    syncFailedAt: timestamp({ withTimezone: true }),
+    workspaceId: workspaceId(),
   },
   (table) => [
-    uniqueIndex("data_source_org_name_key_idx").on(table.organizationId, table.nameKey),
-    uniqueIndex("data_source_org_id_idx").on(table.organizationId, table.id),
-    uniqueIndex("data_source_org_sample_idx")
-      .on(table.organizationId)
+    uniqueIndex(NAME_INDEXES.dataSource).on(table.workspaceId, table.nameKey),
+    uniqueIndex().on(table.workspaceId, table.id),
+    uniqueIndex(SAMPLE_INDEX)
+      .on(table.workspaceId)
       .where(sql`${table.sampleBuiltAt} IS NOT NULL`),
     check(
-      "data_source_connection_error_check",
+      "data_sources_connection_error_check",
       sql`(${table.connectionError} is null) = (${table.connectionErrorKind} is null)`,
     ),
     check(
-      "data_source_sync_error_check",
+      "data_sources_sync_error_check",
       sql`(${table.syncError} is null) = (${table.syncFailedAt} is null)`,
     ),
   ],
 );
 
-const labelAttributeColumn: () => AnyPgColumn = () => attribute.id;
+const labelFieldColumn: () => AnyPgColumn = () => fields.id;
 
-export const crmObject = pgTable.withRLS(
-  "object",
+export const objects = snakeCase.table.withRLS(
+  "objects",
   {
-    approxRows: bigint("approx_rows", { mode: "number" }),
-    canDelete: boolean("can_delete").default(false).notNull(),
-    canInsert: boolean("can_insert").default(false).notNull(),
-    canUpdate: boolean("can_update").default(false).notNull(),
-    createdAt: createdAt(),
-    dataSourceId: uuid("data_source_id").notNull(),
-    description: text("description"),
-    drift: attributeDriftEnum("drift").default("ok").notNull(),
-    icon: text("icon").default("box").notNull(),
-    id: uuid("id").defaultRandom().primaryKey(),
+    ...baseColumns,
+    approxRows: bigint({ mode: "number" }),
+    dataSourceId: uuid().notNull(),
+    /** The last-synced Postgres grants: a write's verdict is `capabilities.ts`'s. */
+    deleteGranted: boolean().default(false).notNull(),
+    description: text(),
     /** Left out of the sidebar and lists to declutter them; still readable by anyone. */
-    isHidden: boolean("is_hidden").default(false).notNull(),
-    labelAttributeId: uuid("label_attribute_id").references(labelAttributeColumn, {
-      onDelete: "set null",
-    }),
-    labelPlural: text("label_plural").notNull(),
-    labelSingular: text("label_singular").notNull(),
-    nameKey: text("name_key").notNull(),
-    organizationId: organizationId(),
-    position: integer("position").default(0).notNull(),
+    hidden: boolean().default(false).notNull(),
+    icon: text().default("box").notNull(),
+    insertGranted: boolean().default(false).notNull(),
     /**
-     * Key columns in order, never empty (`object_primary_key_check`): null while keyless. Written
+     * Key columns in order, never empty (`objects_key_columns_check`): null while keyless. Written
      * at insert, then only by `designateKey`, keyless to keyed (`objects.setKey`, or a sync that
      * finds the table keyed); read as `KeyColumns` through `toKeyColumns`.
      */
-    primaryKey: text("primary_key").array(),
-    relationKind: relationKindEnum("relation_kind").notNull(),
-    slug: text("slug").notNull(),
-    sourceSchema: text("source_schema").notNull(),
-    sourceTable: text("source_table").notNull(),
-    updatedAt: updatedAt(),
+    keyColumns: text().array(),
+    labelFieldId: uuid().references(labelFieldColumn, {
+      onDelete: "set null",
+    }),
+    labelPlural: text().notNull(),
+    labelPluralKey: text().notNull(),
+    labelSingular: text().notNull(),
+    /** Its table is gone from its database: a sync that finds it again clears this. */
+    missing: boolean().default(false).notNull(),
+    position: integer().default(0).notNull(),
+    relationKind: relationKind().notNull(),
+    slug: text().notNull(),
+    sourceSchema: text().notNull(),
+    sourceTable: text().notNull(),
+    updateGranted: boolean().default(false).notNull(),
+    workspaceId: workspaceId(),
   },
   (table) => [
-    uniqueIndex("object_org_slug_idx").on(table.organizationId, table.slug),
-    uniqueIndex("object_org_name_idx").on(table.organizationId, table.nameKey),
-    uniqueIndex("object_org_id_idx").on(table.organizationId, table.id),
-    index("object_label_attribute_idx").on(table.labelAttributeId),
+    uniqueIndex().on(table.workspaceId, table.slug),
+    uniqueIndex(NAME_INDEXES.object).on(table.workspaceId, table.labelPluralKey),
+    uniqueIndex().on(table.workspaceId, table.id),
+    index().on(table.labelFieldId),
     foreignKey({
-      columns: [table.organizationId, table.dataSourceId],
-      foreignColumns: [dataSource.organizationId, dataSource.id],
-      name: "object_data_source_fk",
+      columns: [table.workspaceId, table.dataSourceId],
+      foreignColumns: [dataSources.workspaceId, dataSources.id],
     }).onDelete("cascade"),
-    uniqueIndex("object_source_table_idx").on(
-      table.dataSourceId,
-      table.sourceSchema,
-      table.sourceTable,
-    ),
+    uniqueIndex().on(table.dataSourceId, table.sourceSchema, table.sourceTable),
     check(
-      "object_primary_key_check",
-      sql`${table.primaryKey} is null or cardinality(${table.primaryKey}) > 0`,
+      "objects_key_columns_check",
+      sql`${table.keyColumns} is null or cardinality(${table.keyColumns}) > 0`,
     ),
   ],
 );
 
-export const attribute = pgTable.withRLS(
-  "attribute",
+export const fields = snakeCase.table.withRLS(
+  "fields",
   {
-    columnName: text("column_name").notNull(),
-    config: jsonb("config").$type<AttributeConfig>().default({}).notNull(),
-    createdAt: createdAt(),
-    description: text("description"),
-    drift: attributeDriftEnum("drift").default("ok").notNull(),
-    hasDefault: boolean("has_default").default(false).notNull(),
-    id: uuid("id").defaultRandom().primaryKey(),
-    isArray: boolean("is_array").default(false).notNull(),
-    isHidden: boolean("is_hidden").default(false).notNull(),
-    isNullable: boolean("is_nullable").default(true).notNull(),
-    isReadOnly: boolean("is_read_only").default(false).notNull(),
-    label: text("label").notNull(),
-    labelKey: text("label_key").notNull(),
-    objectId: uuid("object_id").notNull(),
-    organizationId: organizationId(),
-    position: integer("position").default(0).notNull(),
-    slug: text("slug").notNull(),
-    sourceType: text("source_type").notNull(),
+    ...baseColumns,
+    config: jsonb().$type<FieldConfig>().default({}).notNull(),
+    description: text(),
+    hasDefault: boolean().default(false).notNull(),
+    hidden: boolean().default(false).notNull(),
+    isArray: boolean().default(false).notNull(),
+    label: text().notNull(),
+    labelKey: text().notNull(),
+    /** Its column is gone from its table: a sync that finds it again clears this. */
+    missing: boolean().default(false).notNull(),
+    nullable: boolean().default(true).notNull(),
+    objectId: uuid().notNull(),
+    position: integer().default(0).notNull(),
+    readOnly: boolean().default(false).notNull(),
+    slug: text().notNull(),
+    sourceColumn: text().notNull(),
+    sourceType: text().notNull(),
     /** A core field type (`text`, `select`, …): field types are core's. */
-    type: text("type").notNull(),
-    updatedAt: updatedAt(),
+    type: text().notNull(),
+    workspaceId: workspaceId(),
   },
   (table) => [
-    uniqueIndex("attribute_object_slug_idx").on(table.objectId, table.slug),
-    uniqueIndex("attribute_object_label_idx").on(table.objectId, table.labelKey),
-    uniqueIndex("attribute_object_column_idx").on(table.objectId, table.columnName),
-    index("attribute_org_object_idx").on(table.organizationId, table.objectId),
+    uniqueIndex().on(table.objectId, table.slug),
+    uniqueIndex(NAME_INDEXES.field).on(table.objectId, table.labelKey),
+    uniqueIndex().on(table.objectId, table.sourceColumn),
+    index().on(table.workspaceId, table.objectId),
     foreignKey({
-      columns: [table.organizationId, table.objectId],
-      foreignColumns: [crmObject.organizationId, crmObject.id],
-      name: "attribute_object_fk",
+      columns: [table.workspaceId, table.objectId],
+      foreignColumns: [objects.workspaceId, objects.id],
     }).onDelete("cascade"),
   ],
 );
@@ -227,79 +213,80 @@ export const attribute = pgTable.withRLS(
  * An agent session (a thread or a job), run by one eve session at a time (a thread may outlive
  * several), tombstoned (`deleted_at`) until its eve session is ended.
  */
-export const agentSession = pgTable.withRLS(
-  "agent_session",
+export const agentSessions = snakeCase.table.withRLS(
+  "agent_sessions",
   {
-    budgetCents: integer("budget_cents").notNull(),
+    ...baseColumns,
+    budgetCents: integer().notNull(),
     /** A job a person cancelled: its tools are refused from then on. */
-    cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
+    cancelRequestedAt: timestamp({ withTimezone: true }),
     /**
      * What each copy `fan_out` runs has cost so far, by its eve session id: counted against the
      * budget beside `costCents` until the eve session's own cost includes theirs.
      */
-    copyCostCents: jsonb("copy_cost_cents").$type<Record<string, number>>().default({}).notNull(),
-    costCents: integer("cost_cents").default(0).notNull(),
-    createdAt: createdAt(),
-    deletedAt: timestamp("deleted_at", { withTimezone: true }),
-    endedAt: timestamp("ended_at", { withTimezone: true }),
+    copyCostCents: jsonb().$type<Record<string, number>>().default({}).notNull(),
+    costCents: integer().default(0).notNull(),
+    deletedAt: timestamp({ withTimezone: true }),
+    endedAt: timestamp({ withTimezone: true }),
+    endReason: agentSessionEndReason(),
     /** What the eve session it runs now has cost so far, counted in `costCents`. */
-    eveSessionCostCents: integer("eve_session_cost_cents").default(0).notNull(),
+    eveSessionCostCents: integer().default(0).notNull(),
     /** The eve session it runs on: a thread's next message starts another once this one ended. */
-    eveSessionId: text("eve_session_id").unique(),
+    eveSessionId: text().unique(),
     /** Which of its eve sessions it runs now, or starts next: a thread's events order by it. */
-    eveSessionNumber: integer("eve_session_number").default(1).notNull(),
+    eveSessionNumber: integer().default(1).notNull(),
     /** When the eve session it runs now began: a thread's next one starts once it's a week old. */
-    eveSessionStartedAt: timestamp("eve_session_started_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    id: uuid("id").defaultRandom().primaryKey(),
-    kind: agentSessionKindEnum("kind").notNull(),
-    objectId: uuid("object_id").references(() => crmObject.id, { onDelete: "set null" }),
-    organizationId: organizationId(),
-    /** Parsed on every read: a job an external client started acts as that client. */
-    principal: jsonb("principal").$type<JsonObject>().notNull(),
-    progressTotal: integer("progress_total"),
+    eveSessionStartedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+    kind: agentSessionKind().notNull(),
+    objectId: uuid().references(() => objects.id, { onDelete: "set null" }),
+    progressTotal: integer(),
+    /**
+     * A job keeps the scope of the call that started it, so one an API key with write started
+     * never acts with its person's admin; null for a thread, which holds its person's role's ceiling.
+     */
+    scope: scope(),
     /** Written only by `agent/session-state.ts`, read through its `phaseOf`. */
-    status: agentSessionStatusEnum("status").default("starting").notNull(),
-    stopReason: agentSessionEndingEnum("stop_reason"),
-    title: text("title").notNull(),
-    updatedAt: updatedAt(),
-    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    status: agentSessionStatus().default("starting").notNull(),
+    title: text().notNull(),
+    /** The person it acts for. No FK, so the agent cron still ends a deleted account's sessions. */
+    userId: uuid().notNull(),
+    workspaceId: workspaceId(),
   },
   (table) => [
-    index("agent_session_org_kind_idx").on(table.organizationId, table.kind, table.createdAt),
-    index("agent_session_user_idx").on(table.userId),
-    index("agent_session_object_idx").on(table.objectId),
-    uniqueIndex("agent_session_org_id_idx").on(table.organizationId, table.id),
-    index("agent_session_starting_idx")
+    index().on(table.workspaceId, table.kind, table.createdAt),
+    index().on(table.userId),
+    index().on(table.objectId),
+    uniqueIndex().on(table.workspaceId, table.id),
+    index("agent_sessions_starting_index")
       .on(table.createdAt)
       .where(sql`${table.status} = 'starting' and ${table.deletedAt} is null`),
-    index("agent_session_retired_idx")
+    index("agent_sessions_retired_index")
       .on(table.deletedAt)
       .where(sql`${table.deletedAt} is not null`),
-    index("agent_session_releasable_idx")
+    index("agent_sessions_releasable_index")
       .on(table.endedAt)
       .where(
         sql`${table.kind} <> 'thread' and ${table.status} in ('ended', 'failed') and ${table.eveSessionId} is not null and ${table.deletedAt} is null`,
       ),
-    index("agent_session_silent_idx")
+    index("agent_sessions_silent_index")
       .on(table.updatedAt)
       .where(
         sql`${table.kind} <> 'thread' and ${table.status} = 'running' and ${table.deletedAt} is null`,
       ),
     // WARNING: push never alters an existing check: a changed check needs a new name.
     check(
-      "agent_session_ended_check",
-      sql`(${table.status} in ('ended', 'failed')) = (${table.endedAt} is not null) and (${table.endedAt} is null) = (${table.stopReason} is null)`,
+      "agent_sessions_ended_check",
+      sql`(${table.status} in ('ended', 'failed')) = (${table.endedAt} is not null) and (${table.endedAt} is null) = (${table.endReason} is null)`,
     ),
     check(
-      "agent_session_eve_check",
+      "agent_sessions_eve_check",
       sql`${table.status} not in ('running', 'idle') or ${table.eveSessionId} is not null`,
     ),
     check(
-      "agent_session_kind_check",
+      "agent_sessions_kind_check",
       sql`(${table.kind} = 'thread' or ${table.status} <> 'idle') and (${table.kind} <> 'thread' or ${table.cancelRequestedAt} is null)`,
     ),
+    check("agent_sessions_scope_check", sql`(${table.kind} = 'thread') = (${table.scope} is null)`),
   ],
 );
 
@@ -307,94 +294,92 @@ export const agentSession = pgTable.withRLS(
  * What a thread said, as the panel shows it (`ThreadEvent`): eve deletes an ended session's
  * history, and a thread outlives its eve sessions. Keyed by where eve recorded each event.
  */
-export const threadEvent = pgTable.withRLS(
-  "thread_event",
+export const threadEvents = snakeCase.table.withRLS(
+  "thread_events",
   {
-    agentSessionId: uuid("agent_session_id").notNull(),
-    createdAt: createdAt(),
-    eveSessionNumber: integer("eve_session_number").notNull(),
-    event: jsonb("event").$type<ThreadEvent>().notNull(),
-    index: integer("index").notNull(),
-    line: integer("line").notNull(),
-    organizationId: organizationId(),
+    agentSessionId: uuid().notNull(),
+    createdAt: baseColumns.createdAt,
+    eveSessionNumber: integer().notNull(),
+    event: jsonb().$type<ThreadEvent>().notNull(),
+    index: integer().notNull(),
+    line: integer().notNull(),
+    workspaceId: workspaceId(),
   },
   (table) => [
     primaryKey({
       columns: [table.agentSessionId, table.eveSessionNumber, table.line, table.index],
     }),
-    index("thread_event_created_idx").on(table.createdAt),
+    index().on(table.createdAt),
     foreignKey({
-      columns: [table.organizationId, table.agentSessionId],
-      foreignColumns: [agentSession.organizationId, agentSession.id],
-      name: "thread_event_agent_session_fk",
+      columns: [table.workspaceId, table.agentSessionId],
+      foreignColumns: [agentSessions.workspaceId, agentSessions.id],
     }).onDelete("cascade"),
   ],
 );
 
-/** An `irreversible` call by a key, app or agent, held for a person's approval, replayed as the asker. */
-export const pendingApproval = pgTable.withRLS(
-  "pending_approval",
+/**
+ * An `irreversible` call by a key, app or agent, held for a person's approval, replayed as the
+ * asker. Its requester's id columns go null with the credential: `requester_label` keeps who asked.
+ */
+export const approvals = snakeCase.table.withRLS(
+  "approvals",
   {
-    agentSessionId: uuid("agent_session_id").references(() => agentSession.id, {
+    ...baseColumns,
+    /** Sealed, like the input: the records the call hits, by label, which are customer data. */
+    affectedRecords: text().$type<Sealed>(),
+    agentSessionId: uuid().references(() => agentSessions.id, {
       onDelete: "set null",
     }),
-    /** It ran at once under an allowance, never waiting: `decided_by` gave the allowance. */
-    byAllowance: boolean("by_allowance").default(false).notNull(),
-    createdAt: createdAt(),
-    decidedAt: timestamp("decided_at", { withTimezone: true }),
-    decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
-    error: text("error"),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    id: uuid("id").defaultRandom().primaryKey(),
-    /** Sealed like `data_source.secrets`, bound to the row: it may carry customer data. */
-    input: text("input").notNull(),
+    apiKeyId: uuid().references(() => apiKeys.id, { onDelete: "set null" }),
+    connectedAppId: uuid().references(() => connectedApps.id, { onDelete: "set null" }),
+    decidedAt: timestamp({ withTimezone: true }),
+    /** For an `allowed` run, whoever gave the allowance. */
+    decidedByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    error: text(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    /** Sealed like `data_sources.secrets`, bound to the row: it may carry customer data. */
+    input: text().$type<Sealed>().notNull(),
     /** sha256 of the input, hex: an approved replay must carry the same input. */
-    inputHash: text("input_hash").notNull(),
-    organizationId: organizationId(),
+    inputHash: text().notNull(),
     /** What a run answered that anyone deciding may read (a count), never the answer itself. */
-    outcome: text("outcome"),
-    procedure: text("procedure").notNull(),
-    requesterId: text("requester_id").notNull(),
-    requesterKind: approvalRequesterKindEnum("requester_kind").notNull(),
-    requesterLabel: text("requester_label").notNull(),
-    /** A connected app's scope as it asked, which its token can hold below its consent's. */
-    requesterScope: accessScopeEnum("requester_scope"),
-    result: jsonb("result").$type<JsonValue>(),
-    status: approvalStatusEnum("status").default("pending").notNull(),
+    outcome: text(),
+    procedure: text().notNull(),
+    requesterKind: credentialKind().notNull(),
+    requesterLabel: text().notNull(),
+    /** A connected app's scope as it asked, which may sit below the scope it was allowed. */
+    requesterScope: scope(),
+    /** What a run answered, sealed for the one that asked: it may carry a secret (a minted key). */
+    result: text().$type<Sealed>(),
+    status: approvalStatus().default("pending").notNull(),
     /** What people are shown, secrets masked. */
-    summary: text("summary").notNull(),
-    /** Sealed, like the input: the records the call hits, by label, which are customer data. */
-    targets: text("targets"),
-    updatedAt: updatedAt(),
+    summary: text().notNull(),
+    /** The person our agent's session acted for. */
+    userId: uuid().references(() => users.id, { onDelete: "set null" }),
+    workspaceId: workspaceId(),
   },
   (table) => [
-    index("pending_approval_org_status_idx").on(
-      table.organizationId,
-      table.status,
-      table.createdAt,
-    ),
-    index("pending_approval_session_idx").on(table.agentSessionId),
-    index("pending_approval_decided_by_idx").on(table.decidedBy),
+    index().on(table.workspaceId, table.status, table.createdAt),
+    index().on(table.agentSessionId),
+    index().on(table.apiKeyId),
+    index().on(table.connectedAppId),
+    index().on(table.decidedByUserId),
+    index().on(table.userId),
     // WARNING: push never alters a check's body (rename it), and fails retyping an enum a check names when the enum loses a value.
     check(
-      "pending_approval_decision_check",
-      sql`(${table.status} = 'approved' or ${table.status} = 'rejected') = (${table.decidedAt} is not null)`,
+      "approvals_decision_check",
+      sql`(${table.status} in ('approved', 'allowed', 'rejected')) = (${table.decidedAt} is not null)`,
     ),
     check(
-      "pending_approval_result_check",
-      sql`(${table.result} is null or ${table.error} is null) and (${table.status} = 'approved' or (${table.result} is null and ${table.error} is null))`,
+      "approvals_result_check",
+      sql`(${table.result} is null or ${table.error} is null) and (${table.status} in ('approved', 'allowed') or (${table.result} is null and ${table.error} is null))`,
     ),
     check(
-      "pending_approval_run_outcome_check",
+      "approvals_run_outcome_check",
       sql`${table.outcome} is null or ${table.result} is not null`,
     ),
     check(
-      "pending_approval_requester_check",
-      sql`(${table.requesterKind} = 'oauth') = (${table.requesterScope} is not null) and (${table.requesterKind} = 'agent' or ${table.agentSessionId} is null)`,
-    ),
-    check(
-      "pending_approval_by_allowance_check",
-      sql`not ${table.byAllowance} or ${table.status} = 'approved'`,
+      "approvals_requester_check",
+      sql`(${table.requesterKind} = 'connected_app') = (${table.requesterScope} is not null) and (${table.requesterKind} = 'agent_session' or (${table.agentSessionId} is null and ${table.userId} is null)) and (${table.requesterKind} = 'api_key' or ${table.apiKeyId} is null) and (${table.requesterKind} = 'connected_app' or ${table.connectedAppId} is null)`,
     ),
   ],
 );
@@ -403,49 +388,45 @@ export const pendingApproval = pgTable.withRLS(
  * A tool an admin always allows one agent: its irreversible calls to that procedure run at once,
  * each recorded as an approval. It goes with its agent: a thread's session, a key, an app's grant.
  */
-export const approvalAllowance = pgTable.withRLS(
-  "approval_allowance",
+export const allowances = snakeCase.table.withRLS(
+  "allowances",
   {
-    agentSessionId: uuid("agent_session_id"),
-    apiKeyId: text("api_key_id"),
-    createdAt: createdAt(),
-    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
-    id: uuid("id").defaultRandom().primaryKey(),
-    oauthConsentId: text("oauth_consent_id"),
-    organizationId: organizationId(),
-    procedure: text("procedure").notNull(),
+    ...baseColumns,
+    agentSessionId: uuid(),
+    apiKeyId: uuid(),
+    connectedAppId: uuid(),
+    createdByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    procedure: text().notNull(),
+    workspaceId: workspaceId(),
   },
   (table) => [
-    unique("approval_allowance_key")
+    unique("allowances_agent_key")
       .on(
-        table.organizationId,
+        table.workspaceId,
         table.agentSessionId,
         table.apiKeyId,
-        table.oauthConsentId,
+        table.connectedAppId,
         table.procedure,
       )
       .nullsNotDistinct(),
-    index("approval_allowance_api_key_idx").on(table.organizationId, table.apiKeyId),
-    index("approval_allowance_oauth_consent_idx").on(table.organizationId, table.oauthConsentId),
-    index("approval_allowance_created_by_idx").on(table.createdBy),
+    index().on(table.workspaceId, table.apiKeyId),
+    index().on(table.workspaceId, table.connectedAppId),
+    index().on(table.createdByUserId),
     foreignKey({
-      columns: [table.organizationId, table.agentSessionId],
-      foreignColumns: [agentSession.organizationId, agentSession.id],
-      name: "approval_allowance_agent_session_fk",
+      columns: [table.workspaceId, table.agentSessionId],
+      foreignColumns: [agentSessions.workspaceId, agentSessions.id],
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.organizationId, table.apiKeyId],
-      foreignColumns: [apikey.referenceId, apikey.id],
-      name: "approval_allowance_api_key_fk",
+      columns: [table.workspaceId, table.apiKeyId],
+      foreignColumns: [apiKeys.workspaceId, apiKeys.id],
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.organizationId, table.oauthConsentId],
-      foreignColumns: [oauthConsent.referenceId, oauthConsent.id],
-      name: "approval_allowance_oauth_consent_fk",
+      columns: [table.workspaceId, table.connectedAppId],
+      foreignColumns: [connectedApps.workspaceId, connectedApps.id],
     }).onDelete("cascade"),
     check(
-      "approval_allowance_agent_check",
-      sql`num_nonnulls(${table.agentSessionId}, ${table.apiKeyId}, ${table.oauthConsentId}) = 1`,
+      "allowances_agent_check",
+      sql`num_nonnulls(${table.agentSessionId}, ${table.apiKeyId}, ${table.connectedAppId}) = 1`,
     ),
   ],
 );
@@ -455,210 +436,186 @@ export const approvalAllowance = pgTable.withRLS(
  * the index. Kinds inlined, since drizzle-kit writes a predicate unbound.
  */
 export const unclearedActivity = (columns: { kind: AnyPgColumn; payload: AnyPgColumn }) =>
-  sql`${columns.kind} in (${sql.raw(CLEARED_ACTIVITY_KINDS.map((kind) => `'${kind}'`).join(", "))}) and not (${columns.payload} ? 'cleared')`;
+  sql`${oneOf(columns.kind, CLEARED_ACTIVITY_KINDS)} and not (${columns.payload} ? 'cleared')`;
 
 /** Written best effort after the source committed: an entry may be missing, never a change. */
-export const activity = pgTable.withRLS(
+export const activity = snakeCase.table.withRLS(
   "activity",
   {
-    actor: jsonb("actor").$type<Actor>().notNull(),
+    actor: jsonb().$type<Actor>().notNull(),
     /** The agent session that made the change, if one did: a job's progress counts these. */
-    agentSessionId: uuid("agent_session_id").references(() => agentSession.id, {
+    agentSessionId: uuid().references(() => agentSessions.id, {
       onDelete: "set null",
     }),
-    createdAt: createdAt(),
-    id: uuid("id").defaultRandom().primaryKey(),
-    kind: activityKindEnum("kind").notNull(),
-    objectId: uuid("object_id"),
-    organizationId: organizationId(),
-    payload: jsonb("payload").$type<ActivityPayload>().notNull(),
-    recordId: text("record_id"),
-    revertsId: uuid("reverts_id"),
+    createdAt: baseColumns.createdAt,
+    id: baseColumns.id,
+    kind: activityKind().notNull(),
+    objectId: uuid(),
+    payload: jsonb().$type<ActivityPayload>().notNull(),
+    recordId: text(),
+    revertsActivityId: uuid(),
     /** The person the change was made for; the actor may be their agent. */
-    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    userId: uuid().references(() => users.id, { onDelete: "set null" }),
+    workspaceId: workspaceId(),
   },
   (table) => [
-    index("activity_org_created_idx").on(table.organizationId, table.createdAt),
-    index("activity_record_idx").on(
-      table.organizationId,
-      table.objectId,
-      table.recordId,
-      table.createdAt,
-    ),
-    index("activity_user_idx").on(table.userId),
-    index("activity_agent_session_idx").on(table.agentSessionId),
-    index("activity_uncleared_idx").on(table.createdAt).where(unclearedActivity(table)),
-    uniqueIndex("activity_reverts_idx")
-      .on(table.revertsId)
-      .where(sql`${table.revertsId} is not null`),
+    index().on(table.workspaceId, table.createdAt),
+    index().on(table.workspaceId, table.objectId, table.recordId, table.createdAt),
+    index().on(table.userId),
+    index().on(table.agentSessionId),
+    index("activity_uncleared_index").on(table.createdAt).where(unclearedActivity(table)),
+    uniqueIndex("activity_reverts_index")
+      .on(table.revertsActivityId)
+      .where(sql`${table.revertsActivityId} is not null`),
     foreignKey({
-      columns: [table.organizationId, table.objectId],
-      foreignColumns: [crmObject.organizationId, crmObject.id],
-      name: "activity_object_fk",
+      columns: [table.workspaceId, table.objectId],
+      foreignColumns: [objects.workspaceId, objects.id],
     }).onDelete("cascade"),
   ],
 );
 
-/** Its type and config live in its layers (`layer`, target `view`). */
-export const view = pgTable.withRLS(
-  "view",
+/** Its type and config live in its layers (`layers`, target `view`). */
+export const views = snakeCase.table.withRLS(
+  "views",
   {
-    createdAt: createdAt(),
-    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
-    id: uuid("id").defaultRandom().primaryKey(),
-    name: text("name").notNull(),
-    objectId: uuid("object_id").notNull(),
-    organizationId: organizationId(),
-    position: integer("position").default(0).notNull(),
-    updatedAt: updatedAt(),
+    ...baseColumns,
+    createdByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    name: text().notNull(),
+    objectId: uuid().notNull(),
+    position: integer().default(0).notNull(),
+    workspaceId: workspaceId(),
   },
   (table) => [
-    index("view_object_idx").on(table.objectId),
-    index("view_created_by_idx").on(table.createdBy),
-    uniqueIndex("view_org_id_idx").on(table.organizationId, table.id),
+    index().on(table.objectId),
+    index().on(table.createdByUserId),
+    uniqueIndex().on(table.workspaceId, table.id),
     foreignKey({
-      columns: [table.organizationId, table.objectId],
-      foreignColumns: [crmObject.organizationId, crmObject.id],
-      name: "view_object_fk",
+      columns: [table.workspaceId, table.objectId],
+      foreignColumns: [objects.workspaceId, objects.id],
     }).onDelete("cascade"),
   ],
 );
 
-export const pluginInstallation = pgTable.withRLS(
-  "plugin_installation",
+export const pluginInstallations = snakeCase.table.withRLS(
+  "plugin_installations",
   {
-    createdAt: createdAt(),
+    createdAt: baseColumns.createdAt,
     /** Null until an admin sets it: the plugin follows its tier. Core plugins never get a value. */
-    enabled: boolean("enabled"),
-    organizationId: organizationId(),
-    pluginId: text("plugin_id").notNull(),
-    settings: jsonb("settings").$type<JsonObject>().default({}).notNull(),
-    updatedAt: updatedAt(),
+    enabled: boolean(),
+    pluginId: text().notNull(),
+    settings: jsonb().$type<JsonObject>().default({}).notNull(),
+    updatedAt: baseColumns.updatedAt,
+    workspaceId: workspaceId(),
   },
-  (table) => [primaryKey({ columns: [table.organizationId, table.pluginId] })],
+  (table) => [primaryKey({ columns: [table.workspaceId, table.pluginId] })],
 );
 
-/** What a workspace's admins chose for its agents; without a row, every default. */
-export const aiSettings = pgTable.withRLS("ai_settings", {
-  /** An AI Gateway model id; null runs the deployment's default. */
-  model: text("model"),
-  organizationId: organizationId().primaryKey(),
-  updatedAt: updatedAt(),
-});
-
-/** What a key (better-auth's `apikey`) carries beyond the plugin; a key without a row is refused. */
-export const apiKeyIssuer = pgTable.withRLS(
-  "api_key_issuer",
+/** What a key (better-auth's `api_keys`) carries beyond the plugin; a key without a row is refused. */
+export const apiKeyIssuances = snakeCase.table.withRLS(
+  "api_key_issuances",
   {
-    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
-    /** No FK on purpose: a creator who left and is re-invited gets a new `member.id`; the key stays dead. */
-    creatorMemberId: text("creator_member_id").notNull(),
-    /** The OAuth grant an agent made this key with: revoking the grant revokes this key. */
-    issuedByConsentId: text("issued_by_consent_id").references(() => oauthConsent.id, {
-      onDelete: "set null",
-    }),
+    apiKeyId: uuid().primaryKey(),
+    createdAt: baseColumns.createdAt,
+    /** No FK on purpose: a creator who left and is re-invited gets a new `members.id`; the key stays dead. */
+    createdByMemberId: uuid().notNull(),
+    createdByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
     /**
      * The key an agent made this one with: revoking it revokes this one, which expires no later and
      * goes with it.
      */
-    issuedByKeyId: text("issued_by_key_id"),
-    issuedByName: text("issued_by_name"),
-    keyId: text("key_id").primaryKey(),
-    organizationId: organizationId(),
-    revokedAt: timestamp("revoked_at", { withTimezone: true }),
-    scope: accessScopeEnum("scope").notNull(),
+    issuedByApiKeyId: uuid(),
+    /** The connected app an agent made this key with: disconnecting the app revokes this key. */
+    issuedByConnectedAppId: uuid().references(() => connectedApps.id, {
+      onDelete: "set null",
+    }),
+    issuedByName: text(),
+    revokedAt: timestamp({ withTimezone: true }),
+    scope: scope().notNull(),
+    updatedAt: baseColumns.updatedAt,
+    workspaceId: workspaceId(),
   },
   (table) => [
-    index("api_key_issuer_org_idx").on(table.organizationId),
-    index("api_key_issuer_created_by_idx").on(table.createdBy),
-    index("api_key_issuer_issued_by_key_idx").on(table.organizationId, table.issuedByKeyId),
-    index("api_key_issuer_issued_by_consent_idx").on(table.issuedByConsentId),
+    index().on(table.createdByUserId),
+    index().on(table.workspaceId, table.issuedByApiKeyId),
+    index().on(table.issuedByConnectedAppId),
     check(
-      "api_key_issuer_one_issuer_check",
-      sql`${table.issuedByConsentId} is null or ${table.issuedByKeyId} is null`,
+      "api_key_issuances_one_issuer_check",
+      sql`${table.issuedByConnectedAppId} is null or ${table.issuedByApiKeyId} is null`,
     ),
     foreignKey({
-      columns: [table.organizationId, table.keyId],
-      foreignColumns: [apikey.referenceId, apikey.id],
-      name: "api_key_issuer_key_fk",
+      columns: [table.workspaceId, table.apiKeyId],
+      foreignColumns: [apiKeys.workspaceId, apiKeys.id],
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.organizationId, table.issuedByKeyId],
-      foreignColumns: [apikey.referenceId, apikey.id],
-      name: "api_key_issuer_issued_by_key_fk",
+      columns: [table.workspaceId, table.issuedByApiKeyId],
+      foreignColumns: [apiKeys.workspaceId, apiKeys.id],
     }).onDelete("cascade"),
   ],
 );
 
-export const layer = pgTable.withRLS(
-  "layer",
+export const layers = snakeCase.table.withRLS(
+  "layers",
   {
-    createdAt: createdAt(),
+    ...baseColumns,
     /** Sparse: a path it leaves out inherits the layer below. */
-    fields: jsonb("fields").$type<LayerFields>().notNull(),
-    id: uuid("id").defaultRandom().primaryKey(),
-    objectId: uuid("object_id"),
-    organizationId: organizationId(),
-    pluginId: text("plugin_id"),
+    entries: jsonb().$type<LayerEntries>().notNull(),
+    objectId: uuid(),
+    pluginId: text(),
     /** Picks which of `view_id`, `object_id`, `plugin_id` is set, and only that one. */
-    target: layerTargetEnum("target").notNull(),
-    updatedAt: updatedAt(),
+    targetKind: layerTargetKind().notNull(),
     /** The member whose own (Just me) layer it is; null for everyone's. */
-    userId: text("user_id"),
-    viewId: uuid("view_id"),
+    userId: uuid(),
+    viewId: uuid(),
+    workspaceId: workspaceId(),
   },
   (table) => [
-    unique("layer_target_key")
+    unique("layers_target_key")
       .on(
-        table.organizationId,
-        table.target,
+        table.workspaceId,
+        table.targetKind,
         table.viewId,
         table.objectId,
         table.pluginId,
         table.userId,
       )
       .nullsNotDistinct(),
-    index("layer_view_idx").on(table.organizationId, table.viewId),
-    index("layer_object_idx").on(table.organizationId, table.objectId),
-    index("layer_member_idx").on(table.organizationId, table.userId),
+    index().on(table.workspaceId, table.viewId),
+    index().on(table.workspaceId, table.objectId),
+    index().on(table.workspaceId, table.userId),
     check(
-      "layer_target_check",
-      sql`(${table.target} = 'view') = (${table.viewId} is not null) and (${table.target} = 'record') = (${table.objectId} is not null) and (${table.target} = 'plugin') = (${table.pluginId} is not null)`,
+      "layers_target_check",
+      sql`(${table.targetKind} = 'view') = (${table.viewId} is not null) and (${table.targetKind} = 'record') = (${table.objectId} is not null) and (${table.targetKind} = 'plugin') = (${table.pluginId} is not null)`,
     ),
     foreignKey({
-      columns: [table.organizationId, table.viewId],
-      foreignColumns: [view.organizationId, view.id],
-      name: "layer_view_fk",
+      columns: [table.workspaceId, table.viewId],
+      foreignColumns: [views.workspaceId, views.id],
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.organizationId, table.objectId],
-      foreignColumns: [crmObject.organizationId, crmObject.id],
-      name: "layer_object_fk",
+      columns: [table.workspaceId, table.objectId],
+      foreignColumns: [objects.workspaceId, objects.id],
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.organizationId, table.userId],
-      foreignColumns: [member.organizationId, member.userId],
-      name: "layer_member_fk",
+      columns: [table.workspaceId, table.userId],
+      foreignColumns: [members.workspaceId, members.userId],
     }).onDelete("cascade"),
   ],
 );
 
-export const waitlist = pgTable.withRLS(
+export const waitlist = snakeCase.table.withRLS(
   "waitlist",
   {
+    ...baseColumns,
     /** When an operator let it in; null while it waits. */
-    approvedAt: timestamp("approved_at", { withTimezone: true }),
-    approvedBy: text("approved_by").references(() => user.id, { onDelete: "set null" }),
-    createdAt: createdAt(),
-    email: text("email").notNull(),
-    id: uuid("id").defaultRandom().primaryKey(),
+    approvedAt: timestamp({ withTimezone: true }),
+    approvedByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    email: text().notNull(),
   },
   (table) => [
-    uniqueIndex("waitlist_email_idx").on(sql`lower(${table.email})`),
-    index("waitlist_approved_by_idx").on(table.approvedBy),
+    uniqueIndex("waitlist_email_index").on(sql`lower(${table.email})`),
+    index().on(table.approvedByUserId),
     check(
       "waitlist_approved_check",
-      sql`${table.approvedBy} is null or ${table.approvedAt} is not null`,
+      sql`${table.approvedByUserId} is null or ${table.approvedAt} is not null`,
     ),
   ],
 );

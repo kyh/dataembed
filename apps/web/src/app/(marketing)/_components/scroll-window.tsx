@@ -1,7 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { useEffect, useRef } from "react";
 import {
   motion,
   useMotionTemplate,
@@ -10,6 +8,8 @@ import {
   useScroll,
   useTransform,
 } from "motion/react";
+import type { ReactNode } from "react";
+import { useEffect, useRef } from "react";
 
 /**
  * A tile that closes like a window as the page scrolls: its top edge holds its place under the

@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { UploadIcon } from "lucide-react";
 import { buttonVariants } from "@repo/ui/components/button";
 import { FieldError } from "@repo/ui/components/field";
+import { UploadIcon } from "lucide-react";
+import { useState } from "react";
 
 import type { CsvTable } from "./parse-csv";
 import { readCsvFile } from "./parse-csv";
