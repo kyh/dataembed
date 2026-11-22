@@ -401,6 +401,27 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       );
     });
 
+    test("a view keeps a related field by id, whatever name it was given", async () => {
+      const { view } = await createView(workspace(), {
+        config: {
+          ...emptyViewConfig(),
+          filter: {
+            conditions: [
+              { attributeId: "account_id", operator: "eq", related: "name", value: "Beta" },
+            ],
+            join: "and",
+          },
+        },
+        name: "Beta deals",
+        object: deals.object.id,
+        type: "table",
+      });
+
+      assert.deepEqual(view.config.filter.conditions, [
+        { attributeId: account(), operator: "eq", related: name(), value: "Beta" },
+      ]);
+    });
+
     test("a target table or column gone is refused as drift", async () => {
       const related = [
         { attributeId: account(), operator: "eq" as const, related: "name", value: "Alpha" },

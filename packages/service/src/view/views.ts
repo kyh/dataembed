@@ -1,6 +1,7 @@
 import type { ConfigActivityBody, ViewFields } from "@repo/contract/activity/activity-schema";
 import { eligibleAttributes, resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
+import type { FilterCondition } from "@repo/contract/crm/filter-schema";
 import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
@@ -144,6 +145,44 @@ const withAttributeIds = (
     },
     sorts: config.sorts.map((sort) => ({ ...sort, attributeId: idOf(sort.attributeId) })),
   };
+};
+
+const relatedIdsIn = async <TConfig extends { filter?: { conditions?: FilterCondition[] } }>(
+  object: Pick<ObjectRow, "labelPlural">,
+  attributes: readonly AttributeRow[],
+  config: TConfig | undefined,
+) => {
+  const conditions = config?.filter?.conditions;
+
+  if (config === undefined || conditions?.some((entry) => entry.related !== undefined) !== true) {
+    return config;
+  }
+
+  const resolved = await Promise.all(
+    conditions.map(async (condition) => {
+      if (condition.related === undefined) {
+        return condition;
+      }
+
+      const reference = resolveAttribute(object.labelPlural, attributes, condition.attributeId);
+      const link = reference.type === "record_reference" ? reference.config.reference : undefined;
+
+      if (!link) {
+        throw badRequest(`${reference.label} isn't a reference, so it has no related fields.`);
+      }
+
+      const targets = await db.query.attribute.findMany({
+        where: { objectId: link.targetObjectId },
+      });
+
+      return {
+        ...condition,
+        related: resolveAttribute(reference.label, targets, condition.related).id,
+      };
+    }),
+  );
+
+  return { ...config, filter: { ...config.filter, conditions: resolved } };
 };
 
 const resolvedView = (layers: Layers, attributes: readonly AttributeRow[]) => {
@@ -420,6 +459,7 @@ const logViewActivity = (
 export const createView = async (workspace: WorkspaceContext, input: CreateViewInput) => {
   const { attributes, object } = await loadObjectSchema(db, workspace.organizationId, input.object);
   requireViewTypeOn(await loadPluginAvailability(workspace.organizationId), input.type);
+  const linked = { ...input, config: await relatedIdsIn(object, attributes, input.config) };
 
   const { activityIds, config, row, type } = await db.transaction(async (tx) => {
     const inserted = await insertViewFromInput(
@@ -430,7 +470,7 @@ export const createView = async (workspace: WorkspaceContext, input: CreateViewI
         object,
         organizationId: workspace.organizationId,
       },
-      input,
+      linked,
     );
 
     const logged = await logViewActivity(tx, workspace, object.id, {
@@ -635,6 +675,7 @@ const assertTypeWritten = async (
 
 export const updateView = async (workspace: WorkspaceContext, input: UpdateViewInput) => {
   const { attributes, object, row } = await resolveViewRow(workspace, input);
+  const linked = { ...input, config: await relatedIdsIn(object, attributes, input.config) };
   const target = viewTarget(row.id);
   await assertSwitchable(
     workspace.organizationId,
@@ -654,7 +695,7 @@ export const updateView = async (workspace: WorkspaceContext, input: UpdateViewI
         resolvedView({ ...cleared, me: withMine(cleared, change) }, attributes),
     };
 
-    const change = viewChange(object, attributes, write, input);
+    const change = viewChange(object, attributes, write, linked);
 
     return { ...cleared, me: withoutGoneColumns(withMine(cleared, change), attributes) };
   });
@@ -670,6 +711,7 @@ export const saveViewForEveryone = async (
   input: SaveViewForEveryoneInput,
 ) => {
   const { attributes, object, row } = await resolveViewRow(workspace, input);
+  const linked = { ...input, config: await relatedIdsIn(object, attributes, input.config) };
   const target = viewTarget(row.id);
   await assertSwitchable(workspace.organizationId, input.type, async () => {
     const { everyone } = await readLayers(db, workspace, target);
@@ -702,7 +744,7 @@ export const saveViewForEveryone = async (
         resolveWith: (change) => everyonesView(withEveryone(cleared, change), attributes),
       };
 
-      const change = viewChange(object, attributes, write, input);
+      const change = viewChange(object, attributes, write, linked);
 
       return {
         everyone: withoutGoneColumns(withEveryone(cleared, change), attributes),
