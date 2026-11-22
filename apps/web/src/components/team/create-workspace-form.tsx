@@ -20,15 +20,18 @@ import { typedWorkspaceName } from "./workspace-name";
 export const NEW_WORKSPACE_DESCRIPTION =
   "You'll be its owner. It starts empty: connect your database once it's open, and invite people.";
 
-/** The form that names a new workspace, for a shell (a page, a dialog) to frame. */
-export const useCreateWorkspaceForm = () => {
+/**
+ * The form that names a new workspace, for a shell (a page, a dialog) to frame. It opens the
+ * workspace, or `next` (a same-origin path a flow asked to return to, as a pairing link does).
+ */
+export const useCreateWorkspaceForm = (next: string | null = null) => {
   const router = useRouter();
 
   const create = useMutation(
     orpc.workspace.create.mutationOptions({
       meta: { errorToast: false },
       onSuccess: ({ workspace }) => {
-        router.push(workspacePath(workspace.slug));
+        router.push(next ?? workspacePath(workspace.slug));
       },
     }),
   );
