@@ -31,17 +31,17 @@
     "bootstrap": "tsx scripts/bootstrap.ts"
   },
   "devDependencies": {
-    "@interfere/landmines": "^0.1.0",
+    "@interfere/landmines": "^0.1.1",
     "@types/node": "catalog:",
     "@vercel/blob": "^2.9.0",
-    "knip": "^6.45.1",
+    "knip": "^6.47.0",
     "oxfmt": "^0.73.0",
     "oxlint": "^1.94.0",
     "postgres": "catalog:",
     "tsx": "catalog:",
-    "turbo": "^2.11.11",
+    "turbo": "^2.11.13",
     "typescript": "catalog:",
-    "ultracite": "8.3.0",
+    "ultracite": "8.3.1",
     "zod": "catalog:"
   },
   "engines": {
