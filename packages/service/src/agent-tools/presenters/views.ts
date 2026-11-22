@@ -1,4 +1,5 @@
 import { presentAttributeRefs } from "@repo/contract/crm/attribute-ref";
+import { isSqlCondition } from "@repo/contract/crm/sql-condition";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import type { View, ViewConfig } from "@repo/contract/view/view-schema";
@@ -31,11 +32,15 @@ const presentViewConfig = (config: ViewConfig, slugs: ReadonlyMap<string, string
   return toJson({
     columns: config.columns.map((column) => ({ ...column, attributeId: slug(column.attributeId) })),
     filter: {
-      conditions: config.filter.conditions.map((condition) => ({
-        attributeId: slug(condition.attributeId),
-        operator: condition.operator,
-        value: condition.value,
-      })),
+      conditions: config.filter.conditions.map((condition) =>
+        isSqlCondition(condition)
+          ? condition
+          : {
+              attributeId: slug(condition.attributeId),
+              operator: condition.operator,
+              value: condition.value,
+            },
+      ),
       join: config.filter.join,
     },
     rowHeight: config.rowHeight,

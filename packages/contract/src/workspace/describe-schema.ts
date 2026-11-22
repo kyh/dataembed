@@ -113,6 +113,7 @@ export const workspaceDescriptionSchema = z.object({
   dataSources: z.array(describedDataSourceSchema),
   dateFilters: z.string(),
   nestedFilters: z.string(),
+  sqlConditions: z.string(),
   /** Served once here rather than in each tool that takes a filter. */
   filterOperators: z.record(describedFilterSchema, z.array(filterOperatorSchema).readonly()),
   moreObjects: z.string().optional(),

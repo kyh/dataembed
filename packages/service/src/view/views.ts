@@ -1,8 +1,9 @@
 import type { ConfigActivityBody, ViewFields } from "@repo/contract/activity/activity-schema";
 import { eligibleAttributes, resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
-import type { FilterCondition } from "@repo/contract/crm/filter-schema";
+import type { FilterEntry } from "@repo/contract/crm/filter-schema";
 import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
+import { isSqlCondition } from "@repo/contract/crm/sql-condition";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import {
@@ -137,30 +138,33 @@ const withAttributeIds = (
       return { ...column, attributeId };
     }),
     filter: {
-      conditions: config.filter.conditions.map((condition) => ({
-        ...condition,
-        attributeId: idOf(condition.attributeId),
-      })),
+      conditions: config.filter.conditions.map((condition) =>
+        isSqlCondition(condition)
+          ? condition
+          : { ...condition, attributeId: idOf(condition.attributeId) },
+      ),
       join: config.filter.join,
     },
     sorts: config.sorts.map((sort) => ({ ...sort, attributeId: idOf(sort.attributeId) })),
   };
 };
 
-const relatedIdsIn = async <TConfig extends { filter?: { conditions?: FilterCondition[] } }>(
+const relates = (entry: FilterEntry) => !isSqlCondition(entry) && entry.related !== undefined;
+
+const relatedIdsIn = async <TConfig extends { filter?: { conditions?: FilterEntry[] } }>(
   object: Pick<ObjectRow, "labelPlural">,
   attributes: readonly AttributeRow[],
   config: TConfig | undefined,
 ) => {
   const conditions = config?.filter?.conditions;
 
-  if (config === undefined || conditions?.some((entry) => entry.related !== undefined) !== true) {
+  if (config === undefined || conditions?.some(relates) !== true) {
     return config;
   }
 
   const resolved = await Promise.all(
     conditions.map(async (condition) => {
-      if (condition.related === undefined) {
+      if (isSqlCondition(condition) || condition.related === undefined) {
         return condition;
       }
 

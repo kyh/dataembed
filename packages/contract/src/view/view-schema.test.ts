@@ -269,7 +269,7 @@ describe("sanitizeViewConfig", () => {
 
 const attributeDescriptions = (parts: (typeof viewSharedConfigSchema)["shape"]) => [
   parts.columns.unwrap().element.shape.attributeId.description,
-  parts.filter.unwrap().shape.conditions.element.shape.attributeId.description,
+  parts.filter.unwrap().shape.conditions.element.options[0].shape.attributeId.description,
   parts.sorts.unwrap().element.shape.attributeId.description,
 ];
 

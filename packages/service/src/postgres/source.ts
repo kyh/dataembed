@@ -58,8 +58,13 @@ export interface RelatedCondition {
   target: ObjectBinding;
 }
 
+/** A person's own boolean expression, run only in a read: Postgres checks it (`checkSqlConditions`). */
+export interface SqlCondition {
+  sql: string;
+}
+
 export interface SourceFilter {
-  conditions: readonly (RelatedCondition | SourceCondition | SourceFilter)[];
+  conditions: readonly (RelatedCondition | SourceCondition | SourceFilter | SqlCondition)[];
   join: FilterJoin;
 }
 

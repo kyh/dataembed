@@ -104,6 +104,15 @@ the owner: say so before you do.
   that always rolls back, on its own connection, with no check of ours first: what Postgres refuses
   (a second statement, a write) is its error, worded plainly. The source's role is the real limit,
   so any member with read scope may run it.
+- **A filter may hold a person's own SQL, in reads only.** A condition is a field's, compiled from
+  our metadata with every value bound, or a Postgres boolean expression (`{ sql }`). Lists,
+  counts, aggregates, views and exports take one; no write does (`sql-condition.test.ts` walks
+  every write's input, and the writer compiles no filter). It runs in the read's `READ ONLY`
+  transaction, in parentheses on lines of their own, after Postgres has parsed it alone
+  (`withSqlConditions`), so its mistakes are its own and never read as drift. `;`, `$1` and `?` are
+  refused anywhere, as Tamery does, and so are parentheses that don't balance outside quotes. One
+  saved in a view for Everyone runs for every member who opens it, and on its public link: equal
+  power, since any member may run any read in the SQL console.
 - **The sample is a schema and a role per workspace** on a server of its own, at `schema_write` (a
   safe place to try DDL), kept after a workspace connects its own, never rebuilt; local for now.
 - **Small by choice**: a hand-rolled UI spec renderer (no `@json-render`), charts as a core-views

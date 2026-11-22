@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { FilterVariant } from "./attribute-schema";
 import { attributeRefSchema } from "./ref-schema";
+import { isSqlCondition, sqlConditionProblem, sqlConditionSchema } from "./sql-condition";
 
 const FILTER_OPERATORS = [
   "iLike",
@@ -140,7 +141,7 @@ export const isValuelessOperator = (operator: FilterOperator) => VALUELESS_OPERA
 
 export const isListOperator = (operator: FilterOperator) => LIST_OPERATORS.has(operator);
 
-export type ConditionNeed = "path" | "range" | "relativeDate" | "value";
+export type ConditionNeed = "path" | "range" | "relativeDate" | "sql" | "value";
 
 export type ConditionStatus = { kind: "active" } | { kind: "incomplete"; needs: ConditionNeed };
 
@@ -149,6 +150,7 @@ export const CONDITION_NEEDS: Record<ConditionNeed, string> = {
   path: "a path such as address.city",
   range: "a from or to value",
   relativeDate: 'a relative date such as "-7 days"',
+  sql: "an expression such as amount > 1000",
   value: "a value",
 };
 
@@ -254,11 +256,14 @@ export type FilterJoin = z.infer<typeof filterJoinSchema>;
 
 export const MAX_FILTER_CONDITIONS = 50;
 
-/** `attributeRefSchema` where a caller names fields, `attributeIdSchema` where it's stored. */
+/**
+ * `attributeRefSchema` where a caller names fields, `attributeIdSchema` where it's stored. A
+ * condition is a field's or a SQL expression's: only reads and the views they start from take one.
+ */
 export const filterGroupOf = (attributeId: z.ZodString) =>
   z.object({
     conditions: z
-      .array(filterConditionSchema.safeExtend({ attributeId }))
+      .array(z.union([filterConditionSchema.safeExtend({ attributeId }), sqlConditionSchema]))
       .max(MAX_FILTER_CONDITIONS),
     join: filterJoinSchema.default("and"),
   });
@@ -267,9 +272,31 @@ export const filterGroupSchema = filterGroupOf(attributeRefSchema);
 
 export type FilterGroup = z.infer<typeof filterGroupSchema>;
 
+export type FilterEntry = FilterGroup["conditions"][number];
+
+export type EntryStatus = ConditionStatus | { kind: "refused"; problem: string };
+
+/**
+ * A SQL condition stands once it holds text the schema takes (`sqlConditionProblem`); whether it
+ * runs is Postgres's to say.
+ */
+export const entryStatus = (entry: FilterEntry) => {
+  if (!isSqlCondition(entry)) {
+    return conditionStatus(entry);
+  }
+
+  if (entry.sql.trim() === "") {
+    return incomplete("sql");
+  }
+
+  const problem = sqlConditionProblem(entry.sql);
+
+  return problem === null ? ACTIVE : ({ kind: "refused", problem } satisfies EntryStatus);
+};
+
 /** A draft minus its incomplete conditions: what a query sends and a view stores. */
 export const activeFilterGroup = (group: FilterGroup) => ({
-  conditions: group.conditions.filter((condition) => conditionStatus(condition).kind === "active"),
+  conditions: group.conditions.filter((condition) => entryStatus(condition).kind === "active"),
   join: group.join,
 });
 

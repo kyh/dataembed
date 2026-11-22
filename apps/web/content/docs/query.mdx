@@ -31,6 +31,15 @@ Agents run the same with `sql_query` (50 rows unless they ask for more; the API'
 - Delete your own, or reset your version of everyone's to show theirs again. Only owners and admins delete one saved for everyone. Every save and delete offers **Undo** and is in the activity log.
 - Agents list, run, save and delete them with `saved_queries_list`, `saved_queries_run`, `saved_queries_save` and `saved_queries_delete`; owners' and admins' agents also with `saved_queries_save_for_everyone` and `saved_queries_delete_for_everyone`.
 
+## SQL conditions
+
+In a view's filter menu, **Write a SQL condition** adds a row that takes a Postgres boolean expression over the object's columns, by column name: `amount > 1000 AND closed_at IS NULL`, or `lower(email) LIKE '%@acme.com'`. It joins the other conditions with the menu's and/or.
+
+- It only reads: it runs inside the read's `READ ONLY` transaction, so a write in it (`nextval()`, a function that changes data) is refused. No write takes one.
+- It's one expression, wrapped in parentheses: a `;`, a placeholder (`$1` or `?`, so also jsonb's `?` operators) or parentheses that don't balance are refused before it runs, and the row says **Not applied** with the reason. Postgres checks the rest, and a mistake shows its message.
+- Lists, counts, charts, aggregates and exports all take it, and so does a view: changed for you, it's yours; saved for everyone, it runs for every member who opens the view, and on the view's public link. That's no more than any member can already do, since everyone may run any read in the SQL console.
+- Agents pass one as `{ "sql": "…" }` among a filter's conditions in `records_list` and `records_aggregate`.
+
 ## Aggregates
 
 `records_aggregate` (the API's `records.aggregate`) counts and measures an object's records without SQL, with the same filters as a view:

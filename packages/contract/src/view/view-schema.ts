@@ -7,7 +7,8 @@ import { sanitizeAttributeRefs } from "../crm/attribute-ref";
 import type { Attribute, FilterVariant } from "../crm/attribute-schema";
 import { hasLiveColumn } from "../crm/attribute-schema";
 import { keptCondition } from "../crm/filter-conditions";
-import type { FilterCondition, FilterGroup } from "../crm/filter-schema";
+import type { FilterEntry, FilterGroup } from "../crm/filter-schema";
+import { isSqlCondition } from "../crm/sql-condition";
 import {
   filterGroupOf,
   filterGroupSchema,
@@ -134,7 +135,11 @@ export const sanitizeViewConfig = <T extends ViewAttribute>(
     return attribute !== undefined && hasLiveColumn(attribute) && isSortable(attribute);
   };
 
-  const kept = (condition: FilterCondition) => {
+  const kept = (condition: FilterEntry) => {
+    if (isSqlCondition(condition)) {
+      return [condition];
+    }
+
     const attribute = byId.get(condition.attributeId);
     const variant = attribute ? filterVariantOf(attribute) : undefined;
 
@@ -153,7 +158,10 @@ export const sanitizeViewConfig = <T extends ViewAttribute>(
     return spec ? sanitizeAttributeRefs(stored, spec.attributeRefs, attributes) : stored;
   };
 
-  const conditions = keptList(config.filter.conditions, config.filter.conditions.flatMap(kept));
+  const conditions = keptList(
+    config.filter.conditions,
+    config.filter.conditions.flatMap<FilterEntry>(kept),
+  );
 
   const typeOptions = Object.entries(config.options).map(([type, stored]) => [
     type,

@@ -5,6 +5,8 @@ import type { RecordChange } from "@repo/contract/activity/activity-schema";
 import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
+import type { SqlCondition } from "@repo/contract/crm/sql-condition";
+import { isSqlCondition, sqlConditionProblem } from "@repo/contract/crm/sql-condition";
 import type { JsonValue, Provenance, RecordRow } from "@repo/contract/crm/value-schema";
 import { sameJson, valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -337,7 +339,7 @@ export const referenceLabelsOf = async (
   return Object.fromEntries(labels.flat());
 };
 
-type FilterCondition = FilterGroup["conditions"][number];
+type FilterCondition = Exclude<FilterGroup["conditions"][number], SqlCondition>;
 
 type SchemaRows = Pick<ObjectSchemaRows, "attributes" | "object">;
 
@@ -394,6 +396,16 @@ const relatedConditionOf = async (
   };
 };
 
+const sqlSourceConditionOf = (condition: SqlCondition) => {
+  const problem = sqlConditionProblem(condition.sql);
+
+  if (problem !== null) {
+    throw badRequest(problem);
+  }
+
+  return { sql: condition.sql };
+};
+
 /** A condition on a reference's `related` field opens that object's fields once per call. */
 export const sourceFilterOf = async (scope: RecordScope, filter: FilterGroup | null) => {
   if (!filter || filter.conditions.length === 0) {
@@ -413,6 +425,10 @@ export const sourceFilterOf = async (scope: RecordScope, filter: FilterGroup | n
 
   const conditions = await Promise.all(
     filter.conditions.map(async (condition) => {
+      if (isSqlCondition(condition)) {
+        return sqlSourceConditionOf(condition);
+      }
+
       const target = requireAttribute(scope, condition.attributeId);
       const { related } = condition;
 

@@ -151,11 +151,12 @@ A request names its workspace by slug in its input. `createORPCContext` resolves
 once into a principal; `requireWorkspace` resolves the workspace, enforces the procedure's declared
 access, and holds an irreversible call from anything but a session as an approval. Records are
 read and written only through the record service, which compiles SQL from our metadata (every
-identifier ours, every value a bound parameter), runs one transaction on the customer's database
-and logs activity after it commits. Config (views, layouts, workspace plugins) is layers resolved
-by pure code the server, the browser and agents share. The browser reads with TanStack Query and
-writes with mutations; the mutation cache applies each write's declared `invalidates`. Every AI
-job is a session of one eve agent, which reaches dataembed only through the same tools MCP serves.
+identifier ours, every value a bound parameter; a SQL condition a person wrote only in a read),
+runs one transaction on the customer's database and logs activity after it commits. Config
+(views, layouts, workspace plugins) is layers resolved by pure code the server, the browser and
+agents share. The browser reads with TanStack Query and writes with mutations; the mutation cache
+applies each write's declared `invalidates`. Every AI job is a session of one eve agent, which
+reaches dataembed only through the same tools MCP serves.
 
 The map and its constraints: [docs/internals/overview.md](docs/internals/overview.md). Read the
 page for the area before you change it:

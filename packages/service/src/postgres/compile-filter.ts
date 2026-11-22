@@ -12,6 +12,7 @@ import type {
   RelatedCondition,
   SourceCondition,
   SourceFilter,
+  SqlCondition,
 } from "./source";
 import type { PgColumn } from "./binding";
 import { columnOf, keyColumnsOf, keyComparableOf, tableOf } from "./binding";
@@ -685,10 +686,17 @@ const relatedCondition = (context: FilterContext, { condition, on, target }: Rel
   return `EXISTS (SELECT 1 FROM ${tableOf(target)} AS ${RELATED_ALIAS} WHERE ${[...links, columnCondition(inner, condition)].join(" AND ")})`;
 };
 
+/** On lines of its own, so a trailing `--` comment can't swallow the parenthesis that closes it. */
+export const sqlConditionText = (condition: SqlCondition) => `(\n${condition.sql}\n)`;
+
 const entryCondition = (
   context: FilterContext,
-  entry: RelatedCondition | SourceCondition | SourceFilter,
+  entry: RelatedCondition | SourceCondition | SourceFilter | SqlCondition,
 ) => {
+  if ("sql" in entry) {
+    return sqlConditionText(entry);
+  }
+
   if ("conditions" in entry) {
     return compileFilter(context, entry);
   }
