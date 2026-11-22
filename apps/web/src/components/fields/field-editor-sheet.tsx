@@ -151,8 +151,8 @@ const ColumnActions = ({
         </p>
       </div>
       <fieldset disabled={disabled} className="flex flex-wrap gap-2">
-        <RenameColumnButton column={column} object={object} />
-        <RetypeColumnButton attribute={attribute} object={object} />
+        <RenameColumnButton column={column} object={object} onDone={onDone} />
+        <RetypeColumnButton attribute={attribute} object={object} onDone={onDone} />
         <AlterButton
           label={attribute.isNullable ? "Make required" : "Allow empty"}
           object={object}

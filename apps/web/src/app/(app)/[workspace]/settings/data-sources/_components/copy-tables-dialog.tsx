@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useStore } from "@tanstack/react-form";
 import { useDebouncedValue } from "@tanstack/react-pacer";
 import { keepPreviousData, skipToken, useMutation, useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
 import { CopyIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
@@ -109,8 +110,13 @@ const Plan = ({ input }: { input: CopyTablesInput | null }) => {
     return <Skeleton className="h-16 w-full" />;
   }
 
+  const checking = plan.isPlaceholderData;
+
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div
+      className={cn("flex min-w-0 flex-col gap-2", checking && "opacity-60")}
+      aria-busy={checking}
+    >
       <ul className="max-h-48 divide-y overflow-y-auto rounded-md border text-xs">
         {plan.data.tables.map((table) => (
           <li key={table.from} className="flex flex-wrap items-center gap-x-2 px-3 py-1.5">
@@ -130,7 +136,7 @@ const Plan = ({ input }: { input: CopyTablesInput | null }) => {
           </li>
         ))}
       </ul>
-      <FieldError>{plan.data.refusal}</FieldError>
+      {checking ? null : <FieldError>{plan.data.refusal}</FieldError>}
     </div>
   );
 };

@@ -33,6 +33,7 @@ type AlterObject = Pick<CrmObject, "dataSourceId" | "id" | "slug" | "sourceSchem
 
 interface DialogProps {
   object: AlterObject;
+  onDone?: () => void;
   onOpenChange: (open: boolean) => void;
 }
 
@@ -121,6 +122,7 @@ const NO_INDEX: IndexDraft = { method: "btree", name: "", unique: false, where: 
 const AddIndexDialog = ({
   attributes,
   object,
+  onDone,
   onOpenChange,
 }: DialogProps & { attributes: readonly Attribute[] }) => {
   const [columns, setColumns] = useState<string[]>([]);
@@ -148,6 +150,7 @@ const AddIndexDialog = ({
   return (
     <SchemaAlterDialog
       object={object}
+      onDone={onDone}
       onOpenChange={onOpenChange}
       ops={ops}
       title="Add index"
@@ -280,6 +283,7 @@ const constraintOpsOf = (
 const AddConstraintDialog = ({
   attributes,
   object,
+  onDone,
   onOpenChange,
 }: DialogProps & { attributes: readonly Attribute[] }) => {
   const workspace = useWorkspaceSlug();
@@ -303,6 +307,7 @@ const AddConstraintDialog = ({
   return (
     <SchemaAlterDialog
       object={object}
+      onDone={onDone}
       onOpenChange={onOpenChange}
       ops={constraintOpsOf(draft, columns, target)}
       title="Add constraint"
@@ -387,13 +392,19 @@ const renamed = (schema: typeof columnNameSchema, value: string, current: string
   return trimmed !== current && schema.safeParse(trimmed).success ? trimmed : null;
 };
 
-const RenameColumnDialog = ({ column, object, onOpenChange }: DialogProps & { column: string }) => {
+const RenameColumnDialog = ({
+  column,
+  object,
+  onDone,
+  onOpenChange,
+}: DialogProps & { column: string }) => {
   const form = useAppForm({ defaultValues: { to: column } });
   const to = useStore(form.store, (state) => renamed(columnNameSchema, state.values.to, column));
 
   return (
     <SchemaAlterDialog
       object={object}
+      onDone={onDone}
       onOpenChange={onOpenChange}
       ops={to === null ? null : [{ column, op: "renameColumn", to }]}
       title={`Rename the column ${column}`}
@@ -423,6 +434,7 @@ interface RetypeDraft {
 const RetypeColumnDialog = ({
   attribute,
   object,
+  onDone,
   onOpenChange,
 }: DialogProps & { attribute: Pick<Attribute, "columnName" | "isArray" | "sourceType"> }) => {
   const defaults: RetypeDraft = { array: attribute.isArray, type: null };
@@ -434,6 +446,7 @@ const RetypeColumnDialog = ({
   return (
     <SchemaAlterDialog
       object={object}
+      onDone={onDone}
       onOpenChange={onOpenChange}
       ops={
         draft.type === null
@@ -462,7 +475,7 @@ const RetypeColumnDialog = ({
   );
 };
 
-const RenameTableDialog = ({ object, onOpenChange }: DialogProps) => {
+const RenameTableDialog = ({ object, onDone, onOpenChange }: DialogProps) => {
   const form = useAppForm({ defaultValues: { to: object.sourceTable } });
 
   const to = useStore(form.store, (state) =>
@@ -472,6 +485,7 @@ const RenameTableDialog = ({ object, onOpenChange }: DialogProps) => {
   return (
     <SchemaAlterDialog
       object={object}
+      onDone={onDone}
       onOpenChange={onOpenChange}
       ops={to === null ? null : [{ op: "renameTable", to }]}
       title={`Rename the table ${object.sourceTable}`}
