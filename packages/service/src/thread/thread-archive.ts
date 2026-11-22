@@ -89,12 +89,17 @@ export const threadTranscript = async (agentSessionId: string) => {
   );
 };
 
-export const pruneThreadEvents = async (now: Date) => {
+export const pruneThreadEvents = async (now: Date, workspaceId?: string) => {
   const cutoff = new Date(now.getTime() - ACTIVITY_VALUES_KEPT_DAYS * 24 * 60 * 60 * 1000);
 
   const pruned = await db
     .delete(threadEvents)
-    .where(lt(threadEvents.createdAt, cutoff))
+    .where(
+      and(
+        workspaceId === undefined ? undefined : eq(threadEvents.workspaceId, workspaceId),
+        lt(threadEvents.createdAt, cutoff),
+      ),
+    )
     .returning({ line: threadEvents.line });
 
   return pruned.length;

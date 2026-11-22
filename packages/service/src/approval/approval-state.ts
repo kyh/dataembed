@@ -534,12 +534,18 @@ export const waitingFirst = (now: Date) => desc(waiting(now));
  * Deletes approvals past the 90 days activity values are kept, all but one still waiting: a sealed
  * input, the records it hits and what a run answered are customer data, which belongs in its own database.
  */
-export const pruneApprovals = async (now: Date) => {
+export const pruneApprovals = async (now: Date, workspaceId?: string) => {
   const cutoff = new Date(now.getTime() - ACTIVITY_VALUES_KEPT_DAYS * 24 * 60 * 60 * 1000);
 
   const pruned = await db
     .delete(approvals)
-    .where(and(lt(approvals.createdAt, cutoff), or(not(stored("pending")), lapsed(now))))
+    .where(
+      and(
+        workspaceId === undefined ? undefined : eq(approvals.workspaceId, workspaceId),
+        lt(approvals.createdAt, cutoff),
+        or(not(stored("pending")), lapsed(now)),
+      ),
+    )
     .returning({ id: approvals.id });
 
   return pruned.length;

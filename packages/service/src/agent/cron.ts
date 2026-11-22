@@ -146,8 +146,8 @@ export const runAgentCron = async (
 
   const [retired, prunedApprovals, pruned, swept] = await Promise.all([
     retiring,
-    pruneApprovals(now),
-    pruneThreadEvents(now),
+    pruneApprovals(now, workspaceId),
+    pruneThreadEvents(now, workspaceId),
     runtime === null
       ? null
       : Promise.all([
