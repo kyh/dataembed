@@ -48,7 +48,11 @@ and `datagrid` of ours (`oxlint.config.ts` enforces it); they reach the app thro
 ## Our database
 
 `packages/db/src/drizzle-schema.ts`, every table `snakeCase.table.withRLS`: a column's name is its
-key in snake_case, never written by hand. Ours, but `waitlist`, are keyed
+key in snake_case, never written by hand. An entity row spreads `baseColumns`: a uuid `id` that
+Postgres mints, and timestamptz `created_at` and `updated_at`. Append-only `activity` and
+`thread_events` have no `updated_at`; composite-key and 1:1 extension tables no `id`. better-auth's
+tables have the same ids (`generateId: "uuid"`), and it sends none, so each needs the column's
+default. Ours, but `waitlist`, are keyed
 by `workspace_id`, and reference each other by composite `(workspace_id, id)` keys, so a
 row never points into another workspace. The five `on delete set null` links between workspace
 tables are single-column (`objects.label_attribute_id`, `agent_sessions.object_id`,

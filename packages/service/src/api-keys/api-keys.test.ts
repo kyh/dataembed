@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import { defaultKeyHasher } from "@better-auth/api-key";
@@ -276,11 +277,11 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
   test("a key has one issuer at most: a key or a connected app, never both", async () => {
     await assert.rejects(
       db.insert(apiKeyIssuances).values({
-        apiKeyId: "a-child",
+        apiKeyId: randomUUID(),
         createdBy: fixture.userId,
         creatorMemberId: fixture.memberId,
-        issuedByConsentId: "a-consent",
-        issuedByKeyId: "a-key",
+        issuedByConsentId: randomUUID(),
+        issuedByKeyId: randomUUID(),
         scope: "read",
         workspaceId: fixture.workspaceId,
       }),

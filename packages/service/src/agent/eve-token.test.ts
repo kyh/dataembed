@@ -14,7 +14,7 @@ const creating = {
   agentSessionId: randomUUID(),
   eveSessionId: null,
   eveSessionNumber: 1,
-  userId: "user-1",
+  userId: randomUUID(),
   workspaceId: randomUUID(),
 };
 

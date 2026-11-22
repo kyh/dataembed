@@ -1,5 +1,3 @@
-import { randomBytes, randomUUID } from "node:crypto";
-
 import { ROLE_RANK, roleReaches } from "@repo/contract/access";
 import {
   collapseDisplayText,
@@ -240,10 +238,7 @@ export const getInvitation: (
 
 const SLUG_ATTEMPTS = 3;
 
-const insertWorkspace = async (
-  tx: DbTransaction,
-  values: { createdAt: Date; id: string; name: string },
-) => {
+const insertWorkspace = async (tx: DbTransaction, values: { createdAt: Date; name: string }) => {
   for (let attempt = 1; attempt <= SLUG_ATTEMPTS; attempt += 1) {
     const [created] = await tx
       .insert(workspaces)
@@ -259,23 +254,19 @@ const insertWorkspace = async (
   throw new Error("No free slug was found for the workspace.");
 };
 
-const createWorkspace = async (creator: Pick<SignedInPerson, "id" | "name">, name: string) => {
-  const workspaceId = randomUUID();
-
-  return await db.transaction(async (tx) => {
+const createWorkspace = async (creator: Pick<SignedInPerson, "id" | "name">, name: string) =>
+  await db.transaction(async (tx) => {
     const now = new Date();
-    const workspace = await insertWorkspace(tx, { createdAt: now, id: workspaceId, name });
+    const workspace = await insertWorkspace(tx, { createdAt: now, name });
     await tx.insert(members).values({
       createdAt: now,
-      id: randomUUID(),
       role: "owner",
       userId: creator.id,
-      workspaceId,
+      workspaceId: workspace.id,
     });
 
     return workspace;
   });
-};
 
 const PERSONAL_SUFFIX = "'s workspace";
 
@@ -458,8 +449,6 @@ const INVITATION_TTL_MS = INVITATION_EXPIRES_IN_SECONDS * 1000;
 const MAX_OPEN_INVITATIONS = 100;
 const MAX_MEMBERS = 100;
 
-const newInvitationId = () => randomBytes(24).toString("base64url");
-
 const assertRoomForMember = async (tx: DbTransaction, workspaceId: string) => {
   const count = await tx.$count(members, eq(members.workspaceId, workspaceId));
 
@@ -486,7 +475,7 @@ const insertInvitation = async (
 
   const [created] = await tx
     .insert(invitations)
-    .values({ ...values, createdAt: now, id: newInvitationId() })
+    .values({ ...values, createdAt: now })
     .returning();
 
   return created;
@@ -679,7 +668,6 @@ export const acceptInvitation = async (person: SignedInPerson, invitationId: str
     const role = invitedRole(accepted.role);
     await tx.insert(members).values({
       createdAt: new Date(),
-      id: randomUUID(),
       role,
       userId: person.id,
       workspaceId,

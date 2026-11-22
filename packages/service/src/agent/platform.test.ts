@@ -27,7 +27,7 @@ interface SentRequest {
 const caller: AgentCaller = {
   agentSessionId: randomUUID(),
   eveSessionNumber: 1,
-  userId: "user-1",
+  userId: randomUUID(),
   workspaceId: randomUUID(),
 };
 

@@ -1,4 +1,5 @@
 import { apiKey } from "@better-auth/api-key";
+import { API_KEY_NAME_MAX_LENGTH } from "@repo/contract/ai/ai-schema";
 import { betterAuth } from "better-auth";
 import { organization } from "better-auth/plugins";
 import { createAccessControl } from "better-auth/plugins/access";
@@ -11,7 +12,7 @@ import {
 
 import { startBackground } from "../background";
 import { APP_URL } from "./app-url";
-import { apiKeySchema, authDatabase, workspaceSchema } from "./auth-schema";
+import { apiKeySchema, authDatabase, advancedDatabase, workspaceSchema } from "./auth-schema";
 
 export const API_KEY_PREFIX = "de_";
 const SHOWN_CHARACTERS = API_KEY_PREFIX.length + 4;
@@ -30,6 +31,7 @@ const createApiKeyAuth = () =>
           }, "api-key");
         },
       },
+      database: advancedDatabase,
     },
     baseURL: APP_URL,
     database: authDatabase(),
@@ -48,6 +50,7 @@ const createApiKeyAuth = () =>
         deferUpdates: true,
         enableSessionForAPIKeys: false,
         keyExpiration: { minExpiresIn: 0 },
+        maximumNameLength: API_KEY_NAME_MAX_LENGTH,
         rateLimit: { enabled: false },
         references: "organization",
         schema: apiKeySchema,

@@ -22,7 +22,7 @@ import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth";
 import type { EmailMessage } from "./send-email";
 import { deliverEmail, EMAIL_MODE, emailModeWarning } from "./send-email";
 import { assertSignUpAllowed } from "./sign-up-gate";
-import { authDatabase, workspaceSchema } from "./auth-schema";
+import { authDatabase, advancedDatabase, workspaceSchema } from "./auth-schema";
 
 // WARNING: only proxy OAuth callbacks on Vercel deployments that know their production URL; never fall back to a foreign domain.
 const oAuthProxyProductionUrl = process.env.VERCEL ? VERCEL_PRODUCTION_URL : null;
@@ -109,6 +109,7 @@ export const createAuth = ({ verifyAddresses = EMAIL_MODE.kind === "resend" } = 
           }, "auth");
         },
       },
+      database: advancedDatabase,
       ipAddress: clientIp.ipAddress,
     },
     baseURL: APP_URL,

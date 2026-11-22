@@ -10,29 +10,25 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  uuid,
 } from "drizzle-orm/pg-core";
 
+import { baseColumns } from "./base-columns";
+
 export const users = snakeCase.table.withRLS("users", {
-  createdAt: timestamp()
-    .$defaultFn(() => new Date())
-    .notNull(),
+  ...baseColumns,
   email: text().notNull().unique(),
   emailVerified: boolean()
     .$defaultFn(() => false)
     .notNull(),
-  id: text().primaryKey(),
   image: text(),
   name: text().notNull(),
-  updatedAt: timestamp()
-    .$defaultFn(() => new Date())
-    .notNull(),
 });
 
 export const workspaces = snakeCase.table.withRLS("workspaces", {
+  ...baseColumns,
   /** An AI Gateway model id for its agents; null runs the deployment's default. */
   aiModel: text(),
-  createdAt: timestamp().notNull(),
-  id: text().primaryKey(),
   logo: text(),
   metadata: text(),
   name: text().notNull(),
@@ -42,16 +38,14 @@ export const workspaces = snakeCase.table.withRLS("workspaces", {
 export const sessions = snakeCase.table.withRLS(
   "sessions",
   {
+    ...baseColumns,
     /** Only picks where `/workspaces` opens: every page and call names its workspace itself. */
-    activeWorkspaceId: text(),
-    createdAt: timestamp().notNull(),
-    expiresAt: timestamp().notNull(),
-    id: text().primaryKey(),
+    activeWorkspaceId: uuid(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
     ipAddress: text(),
     token: text().notNull().unique(),
-    updatedAt: timestamp().notNull(),
     userAgent: text(),
-    userId: text()
+    userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
   },
@@ -61,19 +55,17 @@ export const sessions = snakeCase.table.withRLS(
 export const accounts = snakeCase.table.withRLS(
   "accounts",
   {
+    ...baseColumns,
     accessToken: text(),
-    accessTokenExpiresAt: timestamp(),
+    accessTokenExpiresAt: timestamp({ withTimezone: true }),
     accountId: text().notNull(),
-    createdAt: timestamp().notNull(),
-    id: text().primaryKey(),
     idToken: text(),
     password: text(),
     providerId: text().notNull(),
     refreshToken: text(),
-    refreshTokenExpiresAt: timestamp(),
+    refreshTokenExpiresAt: timestamp({ withTimezone: true }),
     scope: text(),
-    updatedAt: timestamp().notNull(),
-    userId: text()
+    userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
   },
@@ -83,13 +75,13 @@ export const accounts = snakeCase.table.withRLS(
 export const verifications = snakeCase.table.withRLS(
   "verifications",
   {
-    createdAt: timestamp()
+    createdAt: timestamp({ withTimezone: true })
       .$defaultFn(() => new Date())
       .notNull(),
-    expiresAt: timestamp().notNull(),
-    id: text().primaryKey(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    id: uuid().defaultRandom().primaryKey(),
     identifier: text().notNull(),
-    updatedAt: timestamp()
+    updatedAt: timestamp({ withTimezone: true })
       .$defaultFn(() => new Date())
       .notNull(),
     value: text().notNull(),
@@ -100,13 +92,12 @@ export const verifications = snakeCase.table.withRLS(
 export const members = snakeCase.table.withRLS(
   "members",
   {
-    createdAt: timestamp().notNull(),
-    id: text().primaryKey(),
+    ...baseColumns,
     role: text().default("member").notNull(),
-    userId: text()
+    userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    workspaceId: text()
+    workspaceId: uuid()
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
@@ -122,16 +113,15 @@ export const STORED_INVITATION_STATUSES = ["pending", "accepted", "rejected", "c
 export const invitations = snakeCase.table.withRLS(
   "invitations",
   {
-    createdAt: timestamp().defaultNow().notNull(),
+    ...baseColumns,
     email: text().notNull(),
-    expiresAt: timestamp().notNull(),
-    id: text().primaryKey(),
-    inviterId: text()
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    inviterId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: text(),
     status: text({ enum: STORED_INVITATION_STATUSES }).default("pending").notNull(),
-    workspaceId: text()
+    workspaceId: uuid()
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
@@ -149,7 +139,7 @@ export const invitations = snakeCase.table.withRLS(
 
 export const rateLimits = snakeCase.table.withRLS("rate_limits", {
   count: integer().notNull(),
-  id: text().primaryKey(),
+  id: uuid().defaultRandom().primaryKey(),
   key: text().notNull().unique(),
   lastRequest: bigint({ mode: "number" }).notNull(),
 });
@@ -157,15 +147,14 @@ export const rateLimits = snakeCase.table.withRLS("rate_limits", {
 export const apiKeys = snakeCase.table.withRLS(
   "api_keys",
   {
+    ...baseColumns,
     configId: text().notNull(),
-    createdAt: timestamp().notNull(),
     enabled: boolean(),
-    expiresAt: timestamp(),
-    id: text().primaryKey(),
+    expiresAt: timestamp({ withTimezone: true }),
     /** The token's hash; the token itself is never stored. */
     key: text().notNull(),
-    lastRefillAt: timestamp(),
-    lastRequest: timestamp(),
+    lastRefillAt: timestamp({ withTimezone: true }),
+    lastRequest: timestamp({ withTimezone: true }),
     metadata: text(),
     name: text(),
     permissions: text(),
@@ -178,8 +167,7 @@ export const apiKeys = snakeCase.table.withRLS(
     remaining: integer(),
     requestCount: integer(),
     start: text(),
-    updatedAt: timestamp().notNull(),
-    workspaceId: text()
+    workspaceId: uuid()
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
@@ -193,6 +181,7 @@ export const apiKeys = snakeCase.table.withRLS(
 export const oauthClients = snakeCase.table.withRLS(
   "oauth_clients",
   {
+    ...baseColumns,
     applicationType: text(),
     backchannelLogoutSessionRequired: boolean(),
     backchannelLogoutUri: text(),
@@ -202,13 +191,11 @@ export const oauthClients = snakeCase.table.withRLS(
     clientId: text().notNull().unique(),
     clientSecret: text(),
     contacts: text().array(),
-    createdAt: timestamp(),
     disabled: boolean().default(false),
     dpopBoundAccessTokens: boolean().default(false),
     enableEndSession: boolean(),
     grantTypes: text().array(),
     icon: text(),
-    id: text().primaryKey(),
     jwks: text(),
     jwksUri: text(),
     metadata: jsonb(),
@@ -227,21 +214,19 @@ export const oauthClients = snakeCase.table.withRLS(
     subjectType: text(),
     tokenEndpointAuthMethod: text(),
     tos: text(),
-    updatedAt: timestamp(),
     uri: text(),
-    userId: text().references(() => users.id, { onDelete: "cascade" }),
+    userId: uuid().references(() => users.id, { onDelete: "cascade" }),
   },
   (table) => [index("oauth_client_userId_idx").on(table.userId)],
 );
 
 export const oauthResources = snakeCase.table.withRLS("oauth_resources", {
+  ...baseColumns,
   accessTokenTtl: integer(),
   allowedScopes: text().array(),
-  createdAt: timestamp(),
   customClaims: jsonb(),
   disabled: boolean().default(false),
   dpopBoundAccessTokensRequired: boolean().default(false),
-  id: text().primaryKey(),
   identifier: text().notNull().unique(),
   metadata: jsonb(),
   name: text().notNull(),
@@ -249,17 +234,15 @@ export const oauthResources = snakeCase.table.withRLS("oauth_resources", {
   refreshTokenTtl: integer(),
   signingAlgorithm: text(),
   signingKeyId: text(),
-  updatedAt: timestamp(),
 });
 
 export const oauthClientResources = snakeCase.table.withRLS(
   "oauth_client_resources",
   {
+    ...baseColumns,
     clientId: text()
       .notNull()
       .references(() => oauthClients.clientId, { onDelete: "cascade" }),
-    createdAt: timestamp(),
-    id: text().primaryKey(),
     metadata: jsonb(),
     resourceId: text()
       .notNull()
@@ -275,17 +258,15 @@ export const oauthClientResources = snakeCase.table.withRLS(
 export const connectedApps = snakeCase.table.withRLS(
   "connected_apps",
   {
+    ...baseColumns,
     clientId: text()
       .notNull()
       .references(() => oauthClients.clientId, { onDelete: "cascade" }),
-    createdAt: timestamp(),
-    id: text().primaryKey(),
     requestedUserInfoClaims: text().array(),
     resources: text().array(),
     scopes: text().array().notNull(),
-    updatedAt: timestamp(),
-    userId: text().references(() => users.id, { onDelete: "cascade" }),
-    workspaceId: text().references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: uuid().references(() => users.id, { onDelete: "cascade" }),
+    workspaceId: uuid().references(() => workspaces.id, { onDelete: "cascade" }),
   },
   (table) => [
     index("oauth_consent_clientId_idx").on(table.clientId),
@@ -298,28 +279,27 @@ export const connectedApps = snakeCase.table.withRLS(
 export const oauthRefreshTokens = snakeCase.table.withRLS(
   "oauth_refresh_tokens",
   {
-    authTime: timestamp(),
+    ...baseColumns,
+    authTime: timestamp({ withTimezone: true }),
     authorizationCodeId: text(),
     clientId: text()
       .notNull()
       .references(() => oauthClients.clientId, { onDelete: "cascade" }),
     confirmation: jsonb(),
-    createdAt: timestamp(),
-    expiresAt: timestamp(),
-    id: text().primaryKey(),
+    expiresAt: timestamp({ withTimezone: true }),
     requestedUserInfoClaims: text().array(),
     resources: text().array(),
-    revokedAt: timestamp(),
-    rotatedAt: timestamp(),
-    rotationReplayExpiresAt: timestamp(),
+    revokedAt: timestamp({ withTimezone: true }),
+    rotatedAt: timestamp({ withTimezone: true }),
+    rotationReplayExpiresAt: timestamp({ withTimezone: true }),
     rotationReplayResponse: text(),
     scopes: text().array().notNull(),
-    sessionId: text().references(() => sessions.id, { onDelete: "set null" }),
+    sessionId: uuid().references(() => sessions.id, { onDelete: "set null" }),
     token: text().notNull().unique(),
-    userId: text()
+    userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    workspaceId: text().references(() => workspaces.id, { onDelete: "cascade" }),
+    workspaceId: uuid().references(() => workspaces.id, { onDelete: "cascade" }),
   },
   (table) => [
     index("oauth_refresh_token_clientId_idx").on(table.clientId),
@@ -334,23 +314,22 @@ export const oauthRefreshTokens = snakeCase.table.withRLS(
 export const oauthAccessTokens = snakeCase.table.withRLS(
   "oauth_access_tokens",
   {
+    ...baseColumns,
     authorizationCodeId: text(),
     clientId: text()
       .notNull()
       .references(() => oauthClients.clientId, { onDelete: "cascade" }),
     confirmation: jsonb(),
-    createdAt: timestamp(),
-    expiresAt: timestamp(),
-    id: text().primaryKey(),
-    refreshId: text().references(() => oauthRefreshTokens.id, { onDelete: "cascade" }),
+    expiresAt: timestamp({ withTimezone: true }),
+    refreshId: uuid().references(() => oauthRefreshTokens.id, { onDelete: "cascade" }),
     requestedUserInfoClaims: text().array(),
     resources: text().array(),
-    revokedAt: timestamp(),
+    revokedAt: timestamp({ withTimezone: true }),
     scopes: text().array().notNull(),
-    sessionId: text().references(() => sessions.id, { onDelete: "set null" }),
+    sessionId: uuid().references(() => sessions.id, { onDelete: "set null" }),
     token: text().unique(),
-    userId: text().references(() => users.id, { onDelete: "cascade" }),
-    workspaceId: text().references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: uuid().references(() => users.id, { onDelete: "cascade" }),
+    workspaceId: uuid().references(() => workspaces.id, { onDelete: "cascade" }),
   },
   (table) => [
     index("oauth_access_token_clientId_idx").on(table.clientId),
@@ -364,6 +343,6 @@ export const oauthAccessTokens = snakeCase.table.withRLS(
 
 /** Single-use `private_key_jwt` assertion ids (the row id is their digest). */
 export const oauthClientAssertions = snakeCase.table.withRLS("oauth_client_assertions", {
-  expiresAt: timestamp().notNull(),
-  id: text().primaryKey(),
+  expiresAt: timestamp({ withTimezone: true }).notNull(),
+  id: uuid().defaultRandom().primaryKey(),
 });

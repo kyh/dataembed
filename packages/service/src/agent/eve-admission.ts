@@ -56,7 +56,7 @@ export interface EveRequest {
 const callerAttributesSchema = z.object({
   agentSessionId: z.uuid(),
   eveSessionNumber: z.coerce.number().int().positive(),
-  workspaceId: z.string().min(1),
+  workspaceId: z.uuid(),
 });
 
 /** eve's `SessionAuthContext`, by structure: the session's caller, as tools read it. */

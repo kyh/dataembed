@@ -811,15 +811,19 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.equal(await works(othersTokens.access_token), true, "their app stays connected");
   });
 
-  test("a grant of another workspace is NOT_FOUND, and stays", async () => {
+  test("a grant of another workspace, or a name no app has, is NOT_FOUND, and stays", async () => {
     const a = await person("Avery");
     const b = await person("Blake");
     await connectApp(b, { scope: READ, workspaceId: b.workspaceId });
     const [bGrant] = await grantsOf(b.id);
     assert.ok(bGrant);
-    await assert.rejects(asPerson(a).connectedApps.revoke({ app: bGrant.id, workspace: a.slug }), {
-      code: "NOT_FOUND",
-    });
+
+    for (const app of [bGrant.id, "No such app"]) {
+      await assert.rejects(asPerson(a).connectedApps.revoke({ app, workspace: a.slug }), {
+        code: "NOT_FOUND",
+      });
+    }
+
     const bGrants = await grantsOf(b.id);
     assert.equal(bGrants.length, 1);
   });

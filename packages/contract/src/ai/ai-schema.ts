@@ -35,9 +35,16 @@ export const createdApiKeySchema = z.object({ apiKey: apiKeySchema, token: z.str
 
 export type CreatedApiKey = z.infer<typeof createdApiKeySchema>;
 
+export const API_KEY_NAME_MAX_LENGTH = 80;
+
 export const createApiKeyInput = z.object({
   expiresInDays: z.number().int().min(1).max(365).optional(),
-  name: z.string().trim().min(1).max(80).describe("Shown on every change the key makes"),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(API_KEY_NAME_MAX_LENGTH)
+    .describe("Shown on every change the key makes"),
   scope: scopeSchema
     .default(DEFAULT_KEY_SCOPE)
     .describe(

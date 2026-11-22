@@ -9,8 +9,8 @@ const claimsSchema = z.object({
   agentSessionId: z.uuid(),
   eveSessionId: z.string().min(1).optional(),
   eveSessionNumber: z.int().positive(),
-  sub: z.string().min(1),
-  workspaceId: z.string().min(1),
+  sub: z.uuid(),
+  workspaceId: z.uuid(),
 });
 
 export interface EveTokenSubject {

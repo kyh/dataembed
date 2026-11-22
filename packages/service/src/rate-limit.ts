@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { rateLimits } from "@repo/db/drizzle-schema-auth";
@@ -85,7 +83,7 @@ const count = async (limit: RateLimit, key: string, now: number, requests = 1) =
 
   const [counted] = await db
     .insert(rateLimits)
-    .values({ count: requests, id: randomUUID(), key, lastRequest: now })
+    .values({ count: requests, key, lastRequest: now })
     .onConflictDoUpdate({
       set: {
         count: sql`CASE WHEN ${expired} THEN ${requests} ELSE ${rateLimits.count} + ${requests} END`,

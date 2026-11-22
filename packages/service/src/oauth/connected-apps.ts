@@ -1,4 +1,5 @@
 import { highestScope } from "@repo/contract/access";
+import { isUuid } from "@repo/contract/crm/ref-schema";
 import type { SQL } from "@repo/db";
 import { and, desc, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -105,6 +106,8 @@ const grantIds = async (executor: DbExecutor, where: SQL | undefined) => {
   return rows.map((row) => row.id);
 };
 
+const NO_SUCH_APP = "No such connected app in this workspace.";
+
 const grantIdOf = async (workspace: WorkspaceContext, ref: string) => {
   const { apps } = await listConnectedApps(workspace);
 
@@ -114,7 +117,15 @@ const grantIdOf = async (workspace: WorkspaceContext, ref: string) => {
     noun: "connected apps",
   });
 
-  return app?.id ?? ref;
+  if (app) {
+    return app.id;
+  }
+
+  if (!isUuid(ref)) {
+    throw notFound(NO_SUCH_APP);
+  }
+
+  return ref;
 };
 
 /** Revoking the grant the call comes through ends it too: this call still gets its answer. */
@@ -128,7 +139,7 @@ export const revokeConnectedApp = async (workspace: WorkspaceContext, ref: strin
       .for("update");
 
     if (!grant) {
-      throw notFound("No such connected app in this workspace.");
+      throw notFound(NO_SUCH_APP);
     }
 
     if (grant.userId !== workspace.userId) {

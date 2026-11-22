@@ -153,7 +153,7 @@ export const invitationDetailsSchema = z.object({
 
 export type InvitationDetails = z.infer<typeof invitationDetailsSchema>;
 
-export const invitationIdInput = z.object({ id: z.string().trim().min(1).max(200) });
+export const invitationIdInput = z.object({ id: z.uuid() });
 
 /** RFC 5321's path limit. */
 export const EMAIL_MAX_LENGTH = 254;

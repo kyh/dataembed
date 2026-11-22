@@ -32,7 +32,7 @@ export type AgentSessionEnding = (typeof AGENT_SESSION_ENDINGS)[number];
 export const agentSessionPrincipalSchema = z.object({
   kind: z.literal("person"),
   scope: scopeSchema.optional(),
-  userId: z.string().min(1),
+  userId: z.uuid(),
 });
 
 export type AgentSessionPrincipal = z.infer<typeof agentSessionPrincipalSchema>;
