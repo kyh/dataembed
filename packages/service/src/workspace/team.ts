@@ -59,8 +59,11 @@ import type { Team } from "./team-rules";
 import { actionsOn, assertTeamChange, credentialRefusals, leavePermission } from "./team-rules";
 import { randomSlugSuffix, workspaceSlug } from "./workspace-slug";
 
-const invitedRole = (role: string | null) =>
-  (strongestRole(role) === "admin" ? "admin" : "member") satisfies InvitedRole;
+const invitedRole = (role: string | null) => {
+  const strongest = strongestRole(role);
+
+  return (strongest === "owner" ? "member" : strongest) satisfies InvitedRole;
+};
 
 export interface SignedInPerson {
   email: string;

@@ -31,7 +31,11 @@ the owner: say so before you do.
   through the activity log; Just-me clicks save best effort (a page exit doesn't wait for
   them: a lost width costs little) and are logged for their owner alone.
 - **Scopes are read < write < admin**, the same for API keys, OAuth apps and agent sessions, each
-  including the one before; a new key starts at write, enough for an agent's everyday work.
+  including the one before; a new key starts at write, enough for an agent's everyday work. A
+  role caps them: viewers read, members write, owners and admins admin. What a person does for
+  themselves alone (`forOneself`: their own view, layout and saved-query changes and their undo,
+  their own apps, leaving) their own session may whatever its role, so a viewer keeps Just-me
+  tweaks and can always leave, while a read credential still never writes.
 - **Undo first, approve what can't be undone.** Reversible writes run at once with Undo; an
   `irreversible` call from anything but a person's session waits for any admin: one gate for all.
   An admin may allow one requester one tool for good (a thread or job: until it ends; a key or
@@ -98,6 +102,17 @@ the owner: say so before you do.
   operator acts only once verified, so a deployment never opens by accident.
 - **Data-source access is `read_only` < `read_write` (default) < `schema_write`**: schema changes
   need their own grant, so raising it is `updateConnection`, irreversible (meta can't key on input).
+- **Schema changes compile from closed ops, and every one is irreversible.** `schema.change` adds
+  columns and tables; `schema.alter` drops, renames and retypes them and changes indexes,
+  constraints, enums, triggers and RLS. Every name is checked against the table as it stands and
+  quoted by us; the few raw expressions (a check, a default, a partial index's `WHERE`) must stay one
+  expression (no `;` or comment, parentheses balanced), since DDL goes over the simple protocol,
+  where a `;` starts a second statement. One call is one transaction; nothing undoes it, so an
+  agent's waits for an approval, and a drop leaves its field or object missing, not deleted.
+- **Copying tables streams rows between sources, never through our database**: `COPY … TO
+  STDOUT` into `COPY … FROM STDIN` on connections of their own (pg_dump isn't on Vercel), one
+  snapshot on the source and one transaction on the target, which must be `schema_write`. Only
+  Postgres's own types and enums travel; a foreign key to a table left out is skipped and named.
 - **Data sources need verified TLS in production** (`disable` is for development): credentials and
   rows cross the internet.
 - **Customer SQL is read-only by the server's rules**: one statement in a `READ ONLY` transaction

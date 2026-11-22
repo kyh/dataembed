@@ -9,6 +9,7 @@ import {
   updateConnection,
   updateDataSource,
 } from "./data-sources";
+import { getTableCopy, planTableCopy, startTableCopy } from "./table-copies";
 import { testConnectionDetails } from "../postgres/open";
 import { os, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
@@ -20,6 +21,12 @@ const takeConnectionAttempt = (workspace: WorkspaceContext) =>
   takeRateLimit(RATE_LIMITS.connection, workspace.userId);
 
 export const dataSourcesRouter = {
+  copyStatus: dataSources.copyStatus.handler(({ context, input }) =>
+    getTableCopy(context.workspace, input.copy),
+  ),
+  copyTables: dataSources.copyTables.handler(({ context, input }) =>
+    startTableCopy(context.workspace, input),
+  ),
   create: dataSources.create.handler(async ({ context, input }) => {
     await takeConnectionAttempt(context.workspace);
 
@@ -37,6 +44,9 @@ export const dataSourcesRouter = {
     getDataSource(context.workspace, input.dataSource),
   ),
   list: dataSources.list.handler(({ context }) => listDataSources(context.workspace)),
+  planCopy: dataSources.planCopy.handler(({ context, input }) =>
+    planTableCopy(context.workspace, input),
+  ),
   sync: dataSources.sync.handler(({ context, input }) =>
     syncDataSourceRef(context.workspace, input.dataSource),
   ),

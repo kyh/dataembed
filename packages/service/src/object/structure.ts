@@ -6,7 +6,7 @@ import { crmObject } from "@repo/db/drizzle-schema";
 import type { SourceConstraint } from "../postgres/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { tableGoneMessage } from "../crm/capabilities";
-import { toObjectSchema } from "../crm/dto";
+import { toCallerObjectSchema } from "../crm/dto";
 import { tableChanged } from "../crm/errors";
 import { loadObjectSchema, loadObjectSchemas } from "../crm/metadata";
 import { assertTablePresent } from "../data-source/drift";
@@ -73,5 +73,5 @@ export const getObjectDiagram = async (workspace: WorkspaceContext) => {
     rows.map((row) => row.id),
   );
 
-  return { objects: schemas.map((schema) => toObjectSchema(schema)) };
+  return { objects: schemas.map((schema) => toCallerObjectSchema(workspace, schema)) };
 };

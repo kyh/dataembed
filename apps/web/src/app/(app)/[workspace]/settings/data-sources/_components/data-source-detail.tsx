@@ -30,6 +30,7 @@ import { ContributionBoundary, UnknownContribution } from "@/plugins/contributio
 import { appRegistry } from "@/plugins/registry";
 
 import { ConnectSourceDialog } from "./connect-source-dialog";
+import { CopyTablesButton } from "./copy-tables-dialog";
 import { AccessPill, healthProblem, SourcePill, StatusPill } from "./data-source-badges";
 
 const Detail = ({ label, children }: { children: ReactNode; label: string }) => (
@@ -346,14 +347,17 @@ const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () =
           : "A Postgres database: each of its tables is an object, its rows read live, never copied."
       }
       actions={
-        offered.edit || offered.sync || offered.disconnect ? (
-          <SourceActions
-            actions={actions}
-            offered={offered}
-            onDisconnected={onDisconnected}
-            source={dataSource}
-          />
-        ) : null
+        <>
+          <CopyTablesButton from={dataSource} />
+          {offered.edit || offered.sync || offered.disconnect ? (
+            <SourceActions
+              actions={actions}
+              offered={offered}
+              onDisconnected={onDisconnected}
+              source={dataSource}
+            />
+          ) : null}
+        </>
       }
     >
       <SourceHealthBanner actions={actions} offered={offered} source={dataSource} />

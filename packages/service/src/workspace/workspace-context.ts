@@ -128,17 +128,17 @@ export const pluginWorkspace = (plugin: { id: string; name: string }, starter: W
     userId: null,
   }) satisfies PluginWorkspace;
 
-/** A better-auth role may be a comma-separated list, or unknown. */
+/** A better-auth role may be a comma-separated list, or unknown: a member, better-auth's default. */
 export const strongestRole = (role: string | null | undefined) => {
-  let strongest: MemberRole = "member";
+  let strongest: MemberRole | null = null;
 
   for (const part of (role ?? "").split(",")) {
     const parsed = memberRoleSchema.safeParse(part.trim());
 
-    if (parsed.success && roleReaches(parsed.data, strongest)) {
+    if (parsed.success && (strongest === null || roleReaches(parsed.data, strongest))) {
       strongest = parsed.data;
     }
   }
 
-  return strongest;
+  return strongest ?? "member";
 };

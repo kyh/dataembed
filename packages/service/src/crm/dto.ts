@@ -1,11 +1,12 @@
 // WARNING: build every client-facing shape field by field, never a whole row, so `data_source.secrets` stays on the server.
+import type { Scope } from "@repo/contract/access";
 import type { View } from "@repo/contract/view/view-schema";
 import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isKeyColumn, toKeyColumns } from "@repo/contract/object/object-schema";
 import type { attribute, crmObject, dataSource, view } from "@repo/db/drizzle-schema";
 
-import { capabilitiesOf, takesColumnsOf, writeAccessOf } from "./capabilities";
+import { capabilitiesOf, forCaller, takesColumnsOf, writeAccessOf } from "./capabilities";
 import { healthOf } from "../data-source/source-health";
 
 export type AttributeRow = typeof attribute.$inferSelect;
@@ -61,13 +62,22 @@ export const toAttribute = (row: AttributeRow, object: CrmObject) => ({
   type: row.type,
 });
 
-/** An object with its fields, each projected against it (`isPrimaryKey`, capabilities). */
-export const toObjectSchema = (rows: {
+interface ObjectSchemaRows {
   attributes: readonly AttributeRow[];
   dataSource: Pick<DataSourceRow, "accessMode">;
   object: ObjectRow;
-}) => {
+}
+
+/** An object with its fields, each projected against it (`isPrimaryKey`, capabilities). */
+export const toObjectSchema = (rows: ObjectSchemaRows) => {
   const object = toCrmObject(rows.object, rows.dataSource);
+
+  return { attributes: rows.attributes.map((row) => toAttribute(row, object)), object };
+};
+
+/** As the caller may write it: no record write for a read-scope caller, its fields included. */
+export const toCallerObjectSchema = (caller: { scope: Scope }, rows: ObjectSchemaRows) => {
+  const object = forCaller(caller, toCrmObject(rows.object, rows.dataSource));
 
   return { attributes: rows.attributes.map((row) => toAttribute(row, object)), object };
 };

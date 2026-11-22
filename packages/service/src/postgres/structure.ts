@@ -100,7 +100,13 @@ const policySchema = z.object({
   with_check: z.string().nullable(),
 });
 
-const enumSchema = z.object({ column: z.string(), type: z.string(), values: z.array(z.string()) });
+const enumSchema = z.object({
+  column: z.string(),
+  type: z.string(),
+  type_name: z.string(),
+  type_schema: z.string(),
+  values: z.array(z.string()),
+});
 
 const TARGET = "(SELECT oid FROM target)";
 
@@ -168,6 +174,9 @@ const POLICIES_SQL = `
 
 const ENUMS_SQL = `
     SELECT a.attname::text AS column, format_type(e.oid, NULL) AS type,
+      (SELECT n.nspname::text FROM pg_catalog.pg_type t
+        JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace WHERE t.oid = e.oid) AS type_schema,
+      (SELECT t.typname::text FROM pg_catalog.pg_type t WHERE t.oid = e.oid) AS type_name,
       array(
         SELECT l.enumlabel::text FROM pg_catalog.pg_enum l
         WHERE l.enumtypid = e.oid ORDER BY l.enumsortorder
@@ -304,7 +313,13 @@ export const readTableStructure = async (
 
   return {
     constraints: parseRows(row.constraints, constraintSchema).map(toConstraint),
-    enums: parseRows(row.enums, enumSchema),
+    enums: parseRows(row.enums, enumSchema).map((column) => ({
+      column: column.column,
+      type: column.type,
+      typeName: column.type_name,
+      typeSchema: column.type_schema,
+      values: column.values,
+    })),
     indexes: parseRows(row.indexes, indexSchema).map((index) => ({
       columns: index.columns,
       include: index.include,

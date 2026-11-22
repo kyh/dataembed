@@ -1,5 +1,5 @@
 diff --git a/cf/src/connection.js b/cf/src/connection.js
-index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..f15351c5ccf160588bfd11ca1761427ce208abf7 100644
+index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..9b70b7c42078d2b4f9dd69556739e93582a6d95e 100644
 --- a/cf/src/connection.js
 +++ b/cf/src/connection.js
 @@ -108,6 +108,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
@@ -106,7 +106,22 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..f15351c5ccf160588bfd11ca1761427c
      closedTime = performance.now()
      hadError && options.shared.retries++
      delay = (typeof backoff === 'function' ? backoff(options.shared.retries) : backoff) * 1000
-@@ -551,6 +593,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -535,6 +577,14 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   }
+ 
+   function ReadyForQuery(x) {
++    // A COPY FROM STDIN the server refused resolved its query with the stream, so the error would
++    // be lost and the stream's end wait for a CommandComplete that never comes: fail the stream.
++    if (errorResponse && (final || stream instanceof Stream.Writable)) {
++      const copying = stream
++      stream = null
++      final ? (final(errorResponse), final = null) : copying.destroy(errorResponse)
++    }
++
+     if (query) {
+       if (errorResponse) {
+         query.retried
+@@ -551,6 +601,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
      query = results = errorResponse = null
      result = new Result()
@@ -116,7 +131,7 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..f15351c5ccf160588bfd11ca1761427c
      connectTimer.cancel()
  
      if (initial) {
-@@ -769,6 +814,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -769,6 +822,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
    async function fetchArrayTypes() {
      needsTypes = false
@@ -126,7 +141,7 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..f15351c5ccf160588bfd11ca1761427c
      const types = await new Query([`
        select b.oid, b.typarray
        from pg_catalog.pg_type a
-@@ -776,8 +824,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -776,8 +832,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        where a.typcategory = 'A'
        group by b.oid, b.typarray
        order by b.oid
@@ -137,7 +152,7 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..f15351c5ccf160588bfd11ca1761427c
    }
  
    function addArrayType(oid, typarray) {
-@@ -921,9 +969,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -921,9 +977,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
    }
  
@@ -189,7 +204,7 @@ index ffbe7aef075d6037c540cbd5e8f7e298d4345cc3..1dc455647c2a64ce8492884a15464a3a
          c.queue === full
            ? queries.push(q)
 diff --git a/cjs/src/connection.js b/cjs/src/connection.js
-index 07f6716702ac888215c86ad6e0071aaf55ae519c..eb5344794949a2d96ce440e31002a7863bf17486 100644
+index 07f6716702ac888215c86ad6e0071aaf55ae519c..51e9ac4121b39d54d1f7e26c8d0c4aeb4191461e 100644
 --- a/cjs/src/connection.js
 +++ b/cjs/src/connection.js
 @@ -106,6 +106,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
@@ -296,7 +311,22 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..eb5344794949a2d96ce440e31002a786
      closedTime = performance.now()
      hadError && options.shared.retries++
      delay = (typeof backoff === 'function' ? backoff(options.shared.retries) : backoff) * 1000
-@@ -549,6 +591,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -533,6 +575,14 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   }
+ 
+   function ReadyForQuery(x) {
++    // A COPY FROM STDIN the server refused resolved its query with the stream, so the error would
++    // be lost and the stream's end wait for a CommandComplete that never comes: fail the stream.
++    if (errorResponse && (final || stream instanceof Stream.Writable)) {
++      const copying = stream
++      stream = null
++      final ? (final(errorResponse), final = null) : copying.destroy(errorResponse)
++    }
++
+     if (query) {
+       if (errorResponse) {
+         query.retried
+@@ -549,6 +599,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
      query = results = errorResponse = null
      result = new Result()
@@ -306,7 +336,7 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..eb5344794949a2d96ce440e31002a786
      connectTimer.cancel()
  
      if (initial) {
-@@ -767,6 +812,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -767,6 +820,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
    async function fetchArrayTypes() {
      needsTypes = false
@@ -316,7 +346,7 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..eb5344794949a2d96ce440e31002a786
      const types = await new Query([`
        select b.oid, b.typarray
        from pg_catalog.pg_type a
-@@ -774,8 +822,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -774,8 +830,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        where a.typcategory = 'A'
        group by b.oid, b.typarray
        order by b.oid
@@ -327,7 +357,7 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..eb5344794949a2d96ce440e31002a786
    }
  
    function addArrayType(oid, typarray) {
-@@ -919,9 +967,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -919,9 +975,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
    }
  
@@ -379,7 +409,7 @@ index f09c61c7e998f411560b95c9a8e1ed6a97972c11..90f0129a69387b171609a759148e7205
          c.queue === full
            ? queries.push(q)
 diff --git a/src/connection.js b/src/connection.js
-index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..cb34ad82da2083bcb87b916324052a80ae0161a8 100644
+index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..2fa960d735f477acead33b1428fe371dbcf55647 100644
 --- a/src/connection.js
 +++ b/src/connection.js
 @@ -106,6 +106,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
@@ -486,7 +516,22 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..cb34ad82da2083bcb87b916324052a80
      closedTime = performance.now()
      hadError && options.shared.retries++
      delay = (typeof backoff === 'function' ? backoff(options.shared.retries) : backoff) * 1000
-@@ -549,6 +591,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -533,6 +575,14 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   }
+ 
+   function ReadyForQuery(x) {
++    // A COPY FROM STDIN the server refused resolved its query with the stream, so the error would
++    // be lost and the stream's end wait for a CommandComplete that never comes: fail the stream.
++    if (errorResponse && (final || stream instanceof Stream.Writable)) {
++      const copying = stream
++      stream = null
++      final ? (final(errorResponse), final = null) : copying.destroy(errorResponse)
++    }
++
+     if (query) {
+       if (errorResponse) {
+         query.retried
+@@ -549,6 +599,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
      query = results = errorResponse = null
      result = new Result()
@@ -496,7 +541,7 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..cb34ad82da2083bcb87b916324052a80
      connectTimer.cancel()
  
      if (initial) {
-@@ -767,6 +812,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -767,6 +820,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
    async function fetchArrayTypes() {
      needsTypes = false
@@ -506,7 +551,7 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..cb34ad82da2083bcb87b916324052a80
      const types = await new Query([`
        select b.oid, b.typarray
        from pg_catalog.pg_type a
-@@ -774,8 +822,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -774,8 +830,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        where a.typcategory = 'A'
        group by b.oid, b.typarray
        order by b.oid
@@ -517,7 +562,7 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..cb34ad82da2083bcb87b916324052a80
    }
  
    function addArrayType(oid, typarray) {
-@@ -919,9 +967,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -919,9 +975,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
    }
  

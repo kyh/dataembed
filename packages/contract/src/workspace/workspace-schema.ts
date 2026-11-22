@@ -9,7 +9,7 @@ import {
 } from "./display-name";
 
 /** A stored role that lists several reads as its strongest. */
-export const MEMBER_ROLES = ["owner", "admin", "member"] as const;
+export const MEMBER_ROLES = ["owner", "admin", "member", "viewer"] as const;
 export const memberRoleSchema = z.enum(MEMBER_ROLES);
 
 export type MemberRole = z.infer<typeof memberRoleSchema>;
@@ -18,7 +18,8 @@ const invitedRoleSchema = memberRoleSchema.exclude(["owner"]);
 
 export type InvitedRole = z.infer<typeof invitedRoleSchema>;
 
-export const roleInSentence = (role: MemberRole) => (role === "member" ? "a member" : `an ${role}`);
+export const roleInSentence = (role: MemberRole) =>
+  role === "admin" || role === "owner" ? `an ${role}` : `a ${role}`;
 
 export const workspaceSchema = z.object({
   id: z.string(),
@@ -82,7 +83,7 @@ export type WorkspaceMember = z.infer<typeof workspaceMemberSchema>;
 
 export const workspaceMembersSchema = z.object({
   leave: permitSchema,
-  /** Owners, then admins, then members; by name within each. */
+  /** Owners, then admins, members and viewers; by name within each. */
   members: z.array(workspaceMemberSchema),
   viewerRole: memberRoleSchema,
 });
@@ -202,7 +203,9 @@ export const deleteWorkspaceInput = z.object({
 
 export const inviteInput = z.object({
   email: emailSchema.describe("The address to invite"),
-  role: invitedRoleSchema.describe("The role they join with: admin or member (never owner)"),
+  role: invitedRoleSchema.describe(
+    "The role they join with: admin, member, or viewer (reads everything, changes nothing); never owner",
+  ),
 });
 
 export type InviteInput = z.infer<typeof inviteInput>;

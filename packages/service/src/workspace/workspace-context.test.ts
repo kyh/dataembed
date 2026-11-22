@@ -6,8 +6,13 @@ import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 
 import type { CredentialPrincipal } from "../orpc-context";
 import type { CredentialWorkspace } from "./workspace-context";
-import { scopeRefusal } from "./procedure-access";
-import { credentialWorkspace, pluginWorkspace, sessionWorkspace } from "./workspace-context";
+import { grantRefusal, scopeRefusal } from "./procedure-access";
+import {
+  credentialWorkspace,
+  pluginWorkspace,
+  sessionWorkspace,
+  strongestRole,
+} from "./workspace-context";
 
 const ORG = "org-1";
 
@@ -55,6 +60,41 @@ describe("workspace context", () => {
     assert.equal(asMember.scope, "write");
     assert.deepEqual(asMember.actor, { id: "user-1", name: "Ada", type: "user" });
     assert.equal(sessionWorkspace(person, ORG, "admin").scope, "admin");
+    assert.equal(sessionWorkspace(person, ORG, "viewer").scope, "read");
+  });
+
+  test("a viewer's key, app, copilot and the plugins they start act with read at most", () => {
+    assert.equal(credentialWorkspace(keyOf("write", "viewer")).scope, "read");
+    assert.equal(credentialWorkspace(grantOf("admin", "viewer")).scope, "read");
+
+    const copilot = credentialWorkspace({
+      agentSessionId: "session-3",
+      kind: "agent",
+      organizationId: ORG,
+      role: "viewer",
+      sessionKind: "thread",
+      userId: "user-1",
+    });
+
+    assert.equal(copilot.scope, "read");
+    const plugin = { id: "enrich", name: "Enrich" };
+    const viewer = sessionWorkspace({ id: "u", name: "Vi" }, ORG, "viewer");
+    assert.equal(pluginWorkspace(plugin, viewer).scope, "read");
+  });
+
+  test("a viewer grants only read: what they'd allow above it names who may", () => {
+    assert.equal(grantRefusal("viewer", "read", "allow"), null);
+    assert.equal(
+      grantRefusal("viewer", "write", "allow"),
+      "Only owners, admins and members can allow Write (write).",
+    );
+    assert.equal(
+      grantRefusal("member", "admin", "grant"),
+      "Only owners and admins can grant Admin (admin).",
+    );
+    assert.equal(strongestRole("viewer"), "viewer");
+    assert.equal(strongestRole("viewer,member"), "member");
+    assert.equal(strongestRole("nobody"), "member");
   });
 
   test("a credential acts for its person, capped by their role now", () => {

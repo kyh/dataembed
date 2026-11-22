@@ -1,34 +1,39 @@
 ---
 title: Team and workspaces
 description: Roles, invitations, switching workspaces, leaving and deleting.
-modified: 2026-11-21
+modified: 2026-11-22
 ---
 
 A **workspace** is what a team shares: its data sources and objects, views, page layouts, plugins, API keys and activity. You can belong to several; nothing is shared between them. Every page of one sits below its short name: `https://<your-dataembed>/<workspace>/…` (say `acme-k3x9q0`). Renaming the workspace keeps it, so links and scripts keep working.
 
 ## Roles
 
-Everyone is an **owner**, an **admin** or a **member**. A role caps the [scope](./agents.mdx#scopes) of everything acting for that person: members **read** and **write**; owners and admins also **admin**.
+Everyone is an **owner**, an **admin**, a **member** or a **viewer**. A role caps the [scope](./agents.mdx#scopes) of everything acting for that person, their copilot, jobs, API keys and connected apps included: viewers **read**, members also **write**, owners and admins also **admin**.
 
-| What they can do                                                | Owner | Admin         | Member |
-| --------------------------------------------------------------- | ----- | ------------- | ------ |
-| Read, create, edit and delete records; import, export, run SQL  | ✓     | ✓             | ✓      |
-| Change views, page layouts and workspace plugins for themselves | ✓     | ✓             | ✓      |
-| Rename and hide objects and fields, edit a field's options      | ✓     | ✓             | ✓      |
-| Use the copilot, run plugin actions, connect their own agents   | ✓     | ✓             | ✓      |
-| Save views, layouts and workspace plugins for everyone          | ✓     | ✓             |        |
-| Connect data sources, add tables and columns, delete fields     | ✓     | ✓             |        |
-| Turn plugins on and off, change their settings, create API keys | ✓     | ✓             |        |
-| Allow an agent's change that can't be undone, once or always    | ✓     | ✓             |        |
-| Invite, change roles, remove people, rename the workspace       | ✓     | ✓, not owners |        |
-| Delete the workspace                                            | ✓     |               |        |
+| What they can do                                                       | Owner | Admin         | Member | Viewer |
+| ---------------------------------------------------------------------- | ----- | ------------- | ------ | ------ |
+| Open every object, record, view and setting; export; run read-only SQL | ✓     | ✓             | ✓      | ✓      |
+| Change views and page layouts and save queries for themselves          | ✓     | ✓             | ✓      | ✓      |
+| Use the copilot (it acts with their role)                              | ✓     | ✓             | ✓      | ✓      |
+| Create, edit, import and delete records                                | ✓     | ✓             | ✓      |        |
+| Make workspace plugins for themselves                                  | ✓     | ✓             | ✓      |        |
+| Rename and hide objects and fields, edit a field's options             | ✓     | ✓             | ✓      |        |
+| Run plugin actions, connect agents that write                          | ✓     | ✓             | ✓      |        |
+| Save views, layouts, queries and workspace plugins for everyone        | ✓     | ✓             |        |        |
+| Connect data sources and change their schema, delete fields            | ✓     | ✓             |        |        |
+| Turn plugins on and off, change their settings, create admin API keys  | ✓     | ✓             |        |        |
+| Allow an agent's change that can't be undone, once or always           | ✓     | ✓             |        |        |
+| Invite, change roles, remove people, rename the workspace              | ✓     | ✓, not owners |        |        |
+| Delete the workspace                                                   | ✓     |               |        |        |
+
+A viewer's API keys and connected apps get the **Read** scope at most, and an object shows them **Read-only**. Making a member a viewer takes write from their keys, apps and running agents at once.
 
 Only an owner makes, changes or removes owners. Nobody changes their own role or removes themselves (that's leaving), and a workspace's only owner can't be demoted.
 
 ## Invite people
 
 1. **Settings → Members → Invite people**.
-2. Enter their email and pick **Member** or **Admin** (make them an owner once they've joined).
+2. Enter their email and pick **Member**, **Viewer** or **Admin** (make them an owner once they've joined).
 3. **Send invitation** shows the link to copy, and whether the email went out: without email on the deployment, or if sending fails, share the link yourself.
 
 A link works for **7 days**, only for the address it was sent to, and **skips the waitlist**: that address can sign up even while Dataembed is invite-only. **Pending invitations** lists those not yet answered, open or **Expired**: **Resend** gives an open one another 7 days, or an expired one a new link; **Revoke** ends it.

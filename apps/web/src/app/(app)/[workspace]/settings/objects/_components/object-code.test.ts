@@ -3,7 +3,15 @@ import { describe, test } from "node:test";
 
 import { makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
 
-import { codeTableOf, ddlCode, drizzleCode, typescriptCode, zodCode } from "./object-code";
+import {
+  codeTableOf,
+  ddlCode,
+  drizzleCode,
+  kyselyCode,
+  prismaCode,
+  typescriptCode,
+  zodCode,
+} from "./object-code";
 
 const COMPANIES = makeObject({ id: "o-companies", sourceSchema: "public" });
 
@@ -119,6 +127,49 @@ describe("code from an object's fields", () => {
     );
   });
 
+  test("a Prisma model as db pull names it, with its relation and native types", () => {
+    assert.equal(
+      prismaCode(people),
+      [
+        "model people {",
+        "  id String @id @default(dbgenerated()) @db.Uuid",
+        "  name String",
+        "  stage String?",
+        "  company String? @db.Uuid",
+        "  companies companies? @relation(fields: [company], references: [id])",
+        "  tags String[]",
+        "  created_at DateTime? @db.Timestamptz",
+        "  headcount BigInt?",
+        "  profile Json?",
+        "}",
+      ].join("\n"),
+    );
+  });
+
+  test("a Kysely table interface and its Database entry, a defaulted column Generated", () => {
+    assert.equal(
+      kyselyCode(people),
+      [
+        'import type { Generated } from "kysely";',
+        "",
+        "export interface People {",
+        "  id: Generated<string>;",
+        "  name: string;",
+        '  stage: "lead" | "won" | null;',
+        "  company: string | null;",
+        "  tags: string[] | null;",
+        "  created_at: Date | null;",
+        "  headcount: number | null;",
+        "  profile: unknown;",
+        "}",
+        "",
+        "export interface Database {",
+        "  people: People;",
+        "}",
+      ].join("\n"),
+    );
+  });
+
   test("the CREATE TABLE, quoting every name, with its key and foreign keys", () => {
     assert.equal(
       ddlCode(people),
@@ -200,6 +251,42 @@ describe("code from an object's fields", () => {
         "  },",
         '  (table) => [primaryKey({ columns: [table.site, table["Day Of"]] })],',
         ");",
+      ].join("\n"),
+    );
+    assert.equal(
+      prismaCode(visits),
+      [
+        "model site_visits {",
+        "  site Int",
+        '  Day_Of DateTime @map("Day Of") @db.Date',
+        "  levels visit_level[]",
+        '  fee Unsupported("money")?',
+        "",
+        "  @@id([site, Day_Of])",
+        '  @@map("site-visits")',
+        '  @@schema("sales_1")',
+        "}",
+        "",
+        "enum visit_level {",
+        "  low",
+        '  @@map("visit \\"level\\"")',
+        '  @@schema("sales_1")',
+        "}",
+      ].join("\n"),
+    );
+    assert.equal(
+      kyselyCode(visits),
+      [
+        "export interface SiteVisits {",
+        "  site: number;",
+        '  "Day Of": string;',
+        '  levels: "low"[] | null;',
+        "  fee: string | null;",
+        "}",
+        "",
+        "export interface Database {",
+        '  "sales_1.site-visits": SiteVisits;',
+        "}",
       ].join("\n"),
     );
     assert.equal(

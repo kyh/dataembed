@@ -23,6 +23,7 @@ export const WRITE_REFUSAL_REASONS = [
   "source_read_only",
   "not_permitted",
   "no_key",
+  "read_scope",
 ] as const;
 
 export const writeRefusalSchema = z.object({

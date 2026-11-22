@@ -3,13 +3,41 @@ import { openapi } from "@orpc/openapi";
 import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
 import { SCHEMA_READS } from "../object/object-contract";
+import { schemaAlterInput, schemaAlterResultSchema } from "./schema-alter-schema";
 import {
   schemaChangeResultSchema,
   schemaChangeInput,
   schemaPreviewSchema,
 } from "./schema-op-schema";
 
+const SCHEMA_CHANGE_READS = [
+  "activity",
+  "dataSources",
+  ...SCHEMA_READS,
+  "plugins.listActions",
+  "workspace.get",
+] as const;
+
 export const schemaContract = {
+  alter: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "Changes an object's table in a data source that allows schema changes: drop, rename or retype columns, their nullability and default; drop or rename the table; create and drop indexes; add and drop foreign keys, unique and check constraints; add or rename an enum's values; enable or disable a trigger or row-level security. All ops run in one transaction, then the source is read again. Nothing undoes it: show the user schema_preview_alter's SQL first.",
+        summary: "Alter a table",
+      }),
+      access({
+        callers: "agents",
+        destructive: true,
+        invalidates: SCHEMA_CHANGE_READS,
+        irreversible: true,
+        kind: "write",
+        scope: "admin",
+      }),
+    )
+    .input(schemaAlterInput)
+    .output(schemaAlterResultSchema),
+
   change: workspaceBase
     .meta(
       openapi({
@@ -19,13 +47,7 @@ export const schemaContract = {
       }),
       access({
         callers: "agents",
-        invalidates: [
-          "activity",
-          "dataSources",
-          ...SCHEMA_READS,
-          "plugins.listActions",
-          "workspace.get",
-        ],
+        invalidates: SCHEMA_CHANGE_READS,
         irreversible: true,
         kind: "write",
         scope: "admin",
@@ -44,5 +66,17 @@ export const schemaContract = {
       access(AGENT_READ),
     )
     .input(schemaChangeInput)
+    .output(schemaPreviewSchema),
+
+  previewAlter: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "The SQL schema_alter would run for the same input, in order, without running it; refusal says why it would be refused now, else null.",
+        summary: "Preview a table change",
+      }),
+      access(AGENT_READ),
+    )
+    .input(schemaAlterInput)
     .output(schemaPreviewSchema),
 };

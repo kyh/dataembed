@@ -55,6 +55,7 @@ const ReadOnlyBadge = ({ object }: { object: CrmObject }) => {
       }
 
       case "no_key":
+      case "read_scope":
       case "relation_read_only": {
         return null;
       }

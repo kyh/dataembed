@@ -96,6 +96,7 @@ export const viewContract = {
       }),
       access({
         callers: "agents",
+        forOneself: true,
         idempotent: true,
         invalidates: ["objects.get", "activity"],
         kind: "write",

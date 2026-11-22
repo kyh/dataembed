@@ -40,7 +40,23 @@ const IRREVERSIBLE_NAMESPACES = new Set(["apiKeys", "connectedApps", "workspace"
 
 const UNDONE_DELETES = new Set(["views.delete", "savedQueries.delete"]);
 
-const SCHEMA_CHANGES = new Set(["schema.change", "objects.setKey"]);
+const SCHEMA_CHANGES = new Set([
+  "schema.change",
+  "schema.alter",
+  "dataSources.copyTables",
+  "objects.setKey",
+]);
+
+const FOR_ONESELF = [
+  "activity.undo",
+  "connectedApps.list",
+  "connectedApps.revoke",
+  "layouts.update",
+  "savedQueries.delete",
+  "savedQueries.save",
+  "views.update",
+  "workspace.leave",
+];
 
 const ACCESS_GRANTS = new Set(["waitlist.approve"]);
 
@@ -53,6 +69,7 @@ const WRITE_ACCESS_CHANGES = [
   "dataSources.sync",
   "dataSources.updateConnection",
   "schema.change",
+  "schema.alter",
 ];
 
 const SCHEMA_WRITES = [
@@ -60,6 +77,7 @@ const SCHEMA_WRITES = [
   "objects.setKey",
   "attributes.update",
   "schema.change",
+  "schema.alter",
   "dataSources.sync",
 ];
 
@@ -85,11 +103,12 @@ const irreversibleByRule = ({ access, path, takesSecret }: Declared) => {
 };
 
 describe("access", () => {
-  test("write ⊇ read and admin ⊇ write; members reach write, owners and admins admin", () => {
+  test("write ⊇ read and admin ⊇ write; viewers reach read, members write, owners and admins admin", () => {
     assert.equal(scopeReaches("admin", "read"), true);
     assert.equal(scopeReaches("write", "read"), true);
     assert.equal(scopeReaches("read", "write"), false);
     assert.equal(scopeReaches("write", "admin"), false);
+    assert.equal(roleCeiling("viewer"), "read");
     assert.equal(roleCeiling("member"), "write");
     assert.equal(roleCeiling("admin"), "admin");
     assert.equal(roleCeiling("owner"), "admin");
@@ -104,6 +123,9 @@ describe("access", () => {
     const ownersTool: Access = { callers: "agents", kind: "read", ownerOnly: true, scope: "admin" };
     const writeTool: Access = { callers: "agents", kind: "read", scope: "write" };
     assert.equal(roleRefusal(writeTool, "member"), null);
+    assert.equal(roleRefusal(writeTool, "viewer"), "members");
+    assert.equal(roleRefusal({ ...writeTool, scope: "read" }, "viewer"), null);
+    assert.equal(roleRefusal(adminTool, "viewer"), "admins");
     assert.equal(roleRefusal(writeTool, null), null);
     assert.equal(roleRefusal(adminTool, "member"), "admins");
     assert.equal(roleRefusal(adminTool, null), "admins");
@@ -115,6 +137,20 @@ describe("access", () => {
       null,
     );
     assert.equal(roleRefusal({ callers: "anyone", kind: "read" }, "member"), null);
+  });
+
+  test("what a person does for themselves alone is theirs in person whatever their role, never above write", () => {
+    const marked = declared.flatMap(({ access, path }) =>
+      access.callers === "agents" && access.forOneself === true ? [path] : [],
+    );
+
+    assert.deepEqual(marked.toSorted(), FOR_ONESELF);
+
+    for (const path of FOR_ONESELF) {
+      const access = accessAt(path.split("."));
+      assert.ok(access?.callers === "agents" && access.scope === "write", path);
+      assert.equal(roleRefusal(access, "viewer"), "members", path);
+    }
   });
 
   test("an exclusion says why", () => {

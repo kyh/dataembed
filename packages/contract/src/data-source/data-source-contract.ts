@@ -15,6 +15,12 @@ import {
   updateConnectionInput,
   updateDataSourceInput,
 } from "./data-source-schema";
+import {
+  copyTablesInput,
+  plannedCopySchema,
+  tableCopyRefInput,
+  tableCopySchema,
+} from "./table-copy-schema";
 
 const SOURCE_READS = [
   "dataSources",
@@ -24,6 +30,38 @@ const SOURCE_READS = [
 ] as const satisfies readonly ReadTarget[];
 
 export const dataSourceContract = {
+  copyStatus: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "A table copy as it stands: running with the rows copied so far per table, succeeded, failed with why (nothing of it stays), or interrupted.",
+        summary: "Follow a table copy",
+      }),
+      access(AGENT_READ),
+    )
+    .input(tableCopyRefInput)
+    .output(z.object({ copy: tableCopySchema })),
+
+  copyTables: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "Copies tables, or a whole schema, from one data source to another Postgres data source of the workspace (or another schema of the same): their columns, keys, indexes and the foreign keys among them, then every row, all in one transaction on the target, which must allow schema changes. Answers at once with the copy running: data_sources_copy_status follows it. Nothing undoes it, and replace drops the target's tables of those names first: show the user data_sources_plan_copy first.",
+        summary: "Copy tables to another data source",
+      }),
+      access({
+        callers: "agents",
+        destructive: true,
+        invalidates: [...SOURCE_READS, "activity"],
+        irreversible: true,
+        kind: "write",
+        openWorld: true,
+        scope: "admin",
+      }),
+    )
+    .input(copyTablesInput)
+    .output(z.object({ copy: tableCopySchema })),
+
   create: workspaceBase
     .meta(
       openapi({
@@ -79,6 +117,18 @@ export const dataSourceContract = {
     )
     .input(dataSourceRefInput)
     .output(z.object({ deleted: z.boolean() })),
+
+  planCopy: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "What data_sources_copy_tables would copy for the same input, without copying: each table, the table it becomes, whether the target has one of that name already, and why the copy would be refused now, else null.",
+        summary: "Plan a table copy",
+      }),
+      access(AGENT_READ),
+    )
+    .input(copyTablesInput)
+    .output(plannedCopySchema),
 
   get: workspaceBase
     .meta(

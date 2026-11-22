@@ -18,7 +18,7 @@ An **object** is a table of a [data source](./data-sources.mdx), a **field** one
 An object's settings page has two more tabs, for everyone:
 
 - **Structure** reads the table from its database as it is now: its indexes (columns, unique, method, a partial index's condition), its constraints (primary key, foreign keys with the table they point at, unique, checks with their expression), its triggers, whether row-level security is on and its policies, and the enums its fields hold. It only reads, so it works on a read-only source too; a table gone from its database has none until a sync finds it again. Agents read the same with `objects_structure`.
-- **Code** writes the object's fields as a TypeScript type, a zod schema, a Drizzle `pgTable` and the table's `CREATE TABLE`, each with a copy button. They're written from the fields Dataembed knows, keyed by column: column defaults aren't in them.
+- **Code** writes the object's fields as a TypeScript type, a zod schema, a Drizzle `pgTable`, a Prisma model, Kysely table types and the table's `CREATE TABLE`, each with a copy button. They're written from the fields Dataembed knows, keyed by column: column defaults aren't in them (Prisma marks such a column `dbgenerated()`, Kysely `Generated`).
 
 The **schema diagram** (**Schema diagram** in **Settings → Objects**, or **⌘K** / **Ctrl+K**) draws every object as a box of its fields, keys marked, with a line for each reference to the object it points at. Drag to pan, scroll or pinch to zoom; click a box to open its records.
 
@@ -45,14 +45,16 @@ A field's type comes from its column, from a fixed set built into Dataembed:
 
 Reading your tables, Dataembed suggests the type from the column: text columns named like `email`, `phone` or `website` become Email, Phone or URL; `numeric` ones named like `price` or `revenue` Currency; enums and `CHECK (column IN (…))` lists Select; arrays of text or enums Multi-select; single-column foreign keys References; any other type Text (read-only when Postgres can't take it as text). Options from the database can be relabelled and recoloured, not changed.
 
-## Add tables and columns
+## Change the schema
 
 On a source with **Rows and schema** access, owners and admins change the schema from the app:
 
 - **New table**, in **Settings → Objects**: a name and its columns, or **Start from a CSV file**. The table gets an `id uuid` key and `created_at`.
-- **Add field** (**+** at the end of a table's header) → **Add column**: a name (lowercase SQL) and a type.
+- **Add field** (**+** at the end of a table's header) → **Add column**: a name (lowercase SQL) and a type. New columns are nullable with no default; a select gets a `CHECK` list of its options; a reference a foreign key `ON DELETE SET NULL`.
+- **A field's column**, in its editor (a field's settings): **Rename column** (the field keeps its name and settings), **Change type** (each value is cast; one that doesn't convert refuses the change), **Make required** or **Allow empty**, and **Drop column**.
+- **The table**, in the object's **Structure** tab: **Rename table** (the object, fields and views stay), **Drop table**; **Add index** (columns in order, unique, a method, an optional `WHERE` for a partial index) and **Drop** one; **Add constraint** (unique, check, or a foreign key to another object of the same source, with what a delete does) and **Drop** one; **Disable** or **Enable** a trigger; turn **row-level security** on or off.
 
-Both show the SQL first, under "Runs on the database". New columns are nullable with no default; a select gets a `CHECK` list of its options; a reference a foreign key `ON DELETE SET NULL`. Nothing is dropped or renamed. A schema change can't be undone; if its SQL ran but setting it up failed, it says so: the change stands and a sync picks it up, so don't make it again.
+Each shows the SQL first, under "Runs on the database", and runs exactly that, in one transaction: all of it or none. A check, a default or a partial index's condition is one SQL expression (no `;` or comment). A schema change can't be undone, so the dialog says so and an agent's waits for an [approval](./agents.mdx#approvals); if its SQL ran but setting it up failed, it says so: the change stands and a sync picks it up, so don't make it again. A dropped column's field, or a dropped table's object, stays marked **Missing in source** until you delete it. Agents do the same with `schema_preview_alter` and `schema_alter`.
 
 **Deleting a field** (owners and admins) works only once its column is gone from the table, and never for a key field. While the column is there, the next sync would add the field back: hide it instead to keep it out of the way.
 

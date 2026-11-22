@@ -64,6 +64,9 @@ fails when a second push would change anything.
 - `object`, `attribute`: a table and its columns, with keys, capabilities, `drift`, `is_hidden`,
   a field `type` and `config`.
 - `view` (a name and a place) and `layer` (everything layered).
+- `table_copy`: one copy of tables between data sources, its plan and rows copied so far (never a
+  row), `running` until it succeeds or fails; one still running past any function's life reads
+  as `interrupted`.
 - `automation` (a trigger, a prompt, the person and scope it runs as, its queue),
   `mcp_server` (a workspace's MCP server, its headers sealed) and `ai_spend` (each increase of an
   agent session's model spend as it is recorded, kept after its session is purged: what
@@ -126,7 +129,9 @@ run before input validation. `requireWorkspace` refuses a `people` procedure to 
 then resolves the slug into a `WorkspaceContext` (`workspace/resolve-workspace.ts`, once per
 request): a person must be a member; a key, app or agent session acts only in its own workspace.
 The context holds the actor, the acted-for person, their role now, and a scope: the credential's,
-capped by the role's ceiling (members write, owners and admins admin).
+capped by the role's ceiling (viewers read, members write, owners and admins admin). A
+`forOneself` procedure (a person's own layer, saved queries, apps and seat) passes a person's own
+session whatever the role, so a viewer keeps their Just-me tweaks while no read credential writes.
 `workspace/procedure-access.ts` checks callers, role, then scope, each refusal saying what fixes
 it. Last, `holdForApproval` holds an irreversible call by anything but a session, unless an
 allowance lets it run (see Approvals).
@@ -165,8 +170,11 @@ a `writer`, `sql` and `applySchema`:
   text (`record-id.ts`); lists page by keyset (`cursor.ts`).
 - **The rest.** `sql-console.ts` runs one statement on its own connection, `READ ONLY`, always
   rolled back (the source's role is the real limit); `ddl.ts` compiles schema changes from closed
-  type lists; `introspect.ts` reads the catalogs; `errors.ts` and `driver-error.ts` keep every
-  message safe.
+  op and type lists; `table-copy.ts` reads tables' definitions from the catalogs and copies them
+  and their rows between sources (a snapshot on one, a transaction on the other, rows streamed
+  with `COPY`, through the source's `session`, a connection of its own); `introspect.ts` reads the
+  catalogs; `errors.ts` and `driver-error.ts` keep every message safe. The driver is postgres.js
+  as patched in `patches/postgres@3.4.9.patch` (`driver-patch.test.ts` holds each fix).
 
 `data-source/data-sources.ts` connects (test, seal the credentials, sync) and changes a connection, access
 mode included, only through the irreversible `dataSources.updateConnection`.
@@ -196,8 +204,12 @@ Beside it: `record/record-import.ts` (`records.import`: at most 500 rows, all or
 a matched row is skipped, updated or failed), `record/record-aggregate.ts` (`records.aggregate`:
 grouped count, sum, avg, min, max in one read-only statement), `sql/sql.ts` (`sql.query`, read
 scope), `schema/schema-ops.ts` (`schema.preview`, `schema.change`: columns or a table on a
-`schema_write` source, then a sync), and `workspace/describe.ts` (`workspace.describe`, where an agent
-starts).
+`schema_write` source, then a sync), `schema/schema-alter.ts` (`schema.previewAlter`,
+`schema.alter`: drop, rename and retype columns and tables, indexes, constraints, enums,
+triggers and RLS, each op resolved against the table's live structure, then a sync that keeps a
+renamed column's field and a renamed table's object), `data-source/table-copies.ts`
+(`dataSources.planCopy`, `copyTables`, `copyStatus`: a copy runs after the response, its progress
+in `table_copy`), and `workspace/describe.ts` (`workspace.describe`, where an agent starts).
 
 ## Activity and undo
 

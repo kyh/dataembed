@@ -1,6 +1,12 @@
 import { accessAt } from "@repo/contract";
 import type { Access, RoleRefusal, Scope } from "@repo/contract/access";
-import { roleCeiling, roleRefusal, scopeInfo, scopeReaches } from "@repo/contract/access";
+import {
+  roleCeiling,
+  roleRefusal,
+  ROLES_HOLDING,
+  scopeInfo,
+  scopeReaches,
+} from "@repo/contract/access";
 import type { ProcedurePath } from "@repo/contract/procedure-path";
 import { procedureNameOf } from "@repo/contract/procedure-path";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
@@ -18,12 +24,14 @@ export const scopeName = (scope: Scope) => `${scopeInfo(scope).label} (${scope})
 export const grantRefusal = (role: MemberRole | null, scope: Scope, verb: "allow" | "grant") =>
   role !== null && scopeReaches(roleCeiling(role), scope)
     ? null
-    : `Only owners and admins can ${verb} ${scopeName(scope)}.`;
+    : `Only ${ROLES_HOLDING[scope]} can ${verb} ${scopeName(scope)}.`;
 
 export const ADMINS_ONLY = "Only workspace owners and admins can do this. Ask an owner or admin.";
 
 const ROLE_REFUSALS: Record<RoleRefusal, string> = {
   admins: ADMINS_ONLY,
+  members:
+    "Viewers read the workspace and change nothing in it. Ask an owner or admin to make you a member.",
   owners: "Only a workspace owner can do this.",
 };
 
@@ -45,7 +53,7 @@ const SCOPE_HOLDERS: Record<ProcedureCaller["actor"]["type"], { remedy: string; 
 export const missingScopeHint = (caller: Pick<ProcedureCaller, "actor" | "role">, scope: Scope) =>
   scopeReaches(roleCeiling(caller.role), scope)
     ? SCOPE_HOLDERS[caller.actor.type].remedy
-    : "Only owners and admins hold it.";
+    : `Only ${ROLES_HOLDING[scope]} hold it.`;
 
 export const scopeRefusal = (caller: Pick<ProcedureCaller, "actor" | "role">, scope: Scope) => {
   const lacks = `doesn't have the ${scopeInfo(scope).label} scope (${scope}).`;
@@ -64,6 +72,10 @@ export const accessRefusal = (caller: ProcedureCaller, access: Access) => {
 
   if (access.callers === "people") {
     return caller.actor.type === "user" ? null : access.reason;
+  }
+
+  if (caller.actor.type === "user" && access.forOneself === true) {
+    return null;
   }
 
   const role = roleRefusal(access, caller.role);

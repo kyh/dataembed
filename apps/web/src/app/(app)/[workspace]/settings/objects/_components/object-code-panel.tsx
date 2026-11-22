@@ -10,12 +10,22 @@ import { CodeSnippet } from "@/components/app/code-snippet";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-import { codeTableOf, ddlCode, drizzleCode, typescriptCode, zodCode } from "./object-code";
+import {
+  codeTableOf,
+  ddlCode,
+  drizzleCode,
+  kyselyCode,
+  prismaCode,
+  typescriptCode,
+  zodCode,
+} from "./object-code";
 
 const LANGUAGES = [
   { generate: typescriptCode, id: "typescript", label: "TypeScript" },
   { generate: zodCode, id: "zod", label: "Zod" },
   { generate: drizzleCode, id: "drizzle", label: "Drizzle" },
+  { generate: prismaCode, id: "prisma", label: "Prisma" },
+  { generate: kyselyCode, id: "kysely", label: "Kysely" },
   { generate: ddlCode, id: "sql", label: "SQL" },
 ] as const;
 
@@ -45,7 +55,7 @@ export const ObjectCodePanel = ({
         </h3>
         <p className="text-xs text-muted-foreground">
           Written from these fields, keyed by column. Column defaults aren’t in it: dataembed knows
-          a column has one, not what it is.
+          a column has one, not what it is (Prisma marks it dbgenerated, Kysely Generated).
         </p>
       </div>
       <Tabs

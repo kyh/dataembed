@@ -25,6 +25,10 @@ import {
   DEFAULT_ACCESS_MODE,
   RELATION_KINDS,
 } from "@repo/contract/data-source/data-source-schema";
+import {
+  STORED_TABLE_COPY_STATES,
+  TABLE_COPY_MODES,
+} from "@repo/contract/data-source/table-copy-schema";
 import type { LayerFields } from "@repo/contract/layer/layer-schema";
 import { LAYER_TARGET_KINDS } from "@repo/contract/layer/layer-schema";
 import { sql } from "drizzle-orm";
@@ -65,6 +69,8 @@ const updatedAt = () =>
 export const accessModeEnum = pgEnum("access_mode", ACCESS_MODES);
 export const connectionErrorKindEnum = pgEnum("connection_error_kind", CONNECTION_ERROR_KINDS);
 export const relationKindEnum = pgEnum("relation_kind", RELATION_KINDS);
+export const tableCopyModeEnum = pgEnum("table_copy_mode", TABLE_COPY_MODES);
+export const tableCopyStateEnum = pgEnum("table_copy_state", STORED_TABLE_COPY_STATES);
 export const attributeDriftEnum = pgEnum("attribute_drift", ATTRIBUTE_DRIFTS);
 export const activityKindEnum = pgEnum("activity_kind", ACTIVITY_KINDS);
 export const layerTargetEnum = pgEnum("layer_target", LAYER_TARGET_KINDS);
@@ -374,6 +380,49 @@ export const aiSpend = pgTable.withRLS(
   (table) => [
     index("ai_spend_org_recorded_idx").on(table.organizationId, table.recordedAt),
     check("ai_spend_cents_check", sql`${table.cents} > 0`),
+  ],
+);
+
+/** A table as a copy plans it, then the rows copied so far. */
+export interface CopiedTable {
+  from: { schema: string; table: string };
+  rows: number | null;
+  skippedForeignKeys: string[];
+  to: { schema: string; table: string };
+}
+
+/** One copy of tables between data sources: its plan and progress, never a row. */
+export const tableCopy = pgTable.withRLS(
+  "table_copy",
+  {
+    createdAt: createdAt(),
+    error: text("error"),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    fromDataSourceId: uuid("from_data_source_id").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    mode: tableCopyModeEnum("mode").notNull(),
+    organizationId: organizationId(),
+    startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
+    state: tableCopyStateEnum("state").default("running").notNull(),
+    tables: jsonb("tables").$type<CopiedTable[]>().notNull(),
+    toDataSourceId: uuid("to_data_source_id").notNull(),
+  },
+  (table) => [
+    uniqueIndex("table_copy_org_id_idx").on(table.organizationId, table.id),
+    foreignKey({
+      columns: [table.organizationId, table.fromDataSourceId],
+      foreignColumns: [dataSource.organizationId, dataSource.id],
+      name: "table_copy_from_fk",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.organizationId, table.toDataSourceId],
+      foreignColumns: [dataSource.organizationId, dataSource.id],
+      name: "table_copy_to_fk",
+    }).onDelete("cascade"),
+    check(
+      "table_copy_outcome_check",
+      sql`(${table.state} = 'running') = (${table.finishedAt} is null) and (${table.state} = 'failed') = (${table.error} is not null)`,
+    ),
   ],
 );
 
