@@ -3,7 +3,12 @@ import { z } from "zod";
 import type { AttributeType } from "../crm/attribute-schema";
 import { sourceBridgeSchema } from "../bridge/bridge-schema";
 import type { KeyColumns } from "../object/object-schema";
-import { connectionInput, identifierSchema, postgresConnection } from "./postgres-connection";
+import {
+  connectionInput,
+  identifierSchema,
+  postgresConnection,
+  postgresCredentials,
+} from "./postgres-connection";
 
 /** Each level includes the ones before it. */
 export const ACCESS_MODES = ["read_only", "read_write", "schema_write"] as const;
@@ -34,6 +39,7 @@ export const CONNECTION_ERROR_KINDS = [
   "permission",
   "unknown",
   "bridge_offline",
+  "needs_password",
 ] as const;
 
 const connectionErrorKindSchema = z.enum(CONNECTION_ERROR_KINDS);
@@ -72,7 +78,7 @@ const bridgeChoice = z
   .max(100)
   .nullable()
   .describe(
-    "A local database's computer: its bridge (bridges_list), whose host and port these must be, and password empty (it's saved there); null: in the cloud",
+    "A local database's computer, its bridge (bridges_list): host and port as that computer reaches them; a password given is sent to that computer and kept there alone, empty uses the one kept there (or none); null: in the cloud",
   );
 
 export const testConnectionInput = z.object({
@@ -120,6 +126,10 @@ export const updateConnectionInput = updateDataSourceInput.extend({
 export type UpdateConnectionInput = z.infer<typeof updateConnectionInput>;
 
 export const dataSourceRefInput = z.object({ dataSource: dataSourceRefSchema });
+
+export const savePasswordInput = dataSourceRefInput.extend({
+  password: postgresCredentials.shape.password.min(1, "Enter the password"),
+});
 
 /** Never its credentials or their ciphertext. */
 export const dataSourceSchema = z.object({

@@ -14,7 +14,7 @@ export const bridgesRouter = {
   pair: bridges.pair.handler(async ({ context, input }) => {
     await takeRateLimit(RATE_LIMITS.bridgePairing, context.workspace.userId);
 
-    return await pairBridge(context.workspace, input.bridge);
+    return await pairBridge(context.workspace, input);
   }),
   revoke: bridges.revoke.handler(({ context, input }) =>
     revokeBridge(context.workspace, input.bridge),

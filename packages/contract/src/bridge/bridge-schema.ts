@@ -1,23 +1,5 @@
 import { z } from "zod";
 
-/**
- * Where a bridge connects, as its own computer reaches it: localhost, a StrongDM listener, a
- * private or Tailscale address. Fixed when it is made: the bridge connects there and nowhere else.
- */
-export const bridgeTargetSchema = z.object({
-  host: z
-    .string()
-    .trim()
-    .min(1, "Host is required")
-    .max(253)
-    .refine((host) => !/[/,@?#\s]/u.test(host), "Host must be a bare host name or IP address")
-    .refine((host) => host.split(":").length !== 2, "Put the port in the port field, not the host")
-    .describe("The database's host as the bridge's computer reaches it (localhost for sdm)"),
-  port: z.number().int().min(1).max(65_535).describe("The database's port on that computer"),
-});
-
-export type BridgeTarget = z.infer<typeof bridgeTargetSchema>;
-
 const bridgeStatusSchema = z.discriminatedUnion("state", [
   z.object({ expiresAt: z.string(), state: z.literal("pairing") }),
   z.object({ state: z.literal("expired") }),
@@ -38,12 +20,11 @@ export const bridgeSchema = z.object({
   /** The member it acts for, null once they left the workspace. */
   owner: z.object({ name: z.string() }).nullable(),
   status: bridgeStatusSchema,
-  target: bridgeTargetSchema,
 });
 
 export type Bridge = z.infer<typeof bridgeSchema>;
 
-/** What a data source shows of its bridge, at any scope: never its target. */
+/** What a data source shows of its bridge, at any scope. */
 export const sourceBridgeSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -59,7 +40,15 @@ const pairingSchema = z.object({
 
 export const pairedBridgeSchema = z.object({ bridge: bridgeSchema, pairing: pairingSchema });
 
-export const createBridgeInput = bridgeTargetSchema.extend({
+const pairingKeySchema = z
+  .string()
+  .regex(/^[\da-f]{64}$/u, "A pairing key is 64 hex digits")
+  .describe(
+    "The key `pnpm bridge` put in the pairing page's link (key=…), when a computer asked to pair; left out, a one-use code is made for the Mac app to claim",
+  );
+
+export const createBridgeInput = z.object({
+  key: pairingKeySchema.optional(),
   name: z
     .string()
     .trim()
@@ -79,6 +68,8 @@ export const bridgeRefInput = z.object({
     .describe("The bridge's id or name, as bridges_list shows it"),
 });
 
+export const pairBridgeInput = bridgeRefInput.extend({ key: pairingKeySchema.optional() });
+
 export const BRIDGE_TOKEN_PREFIX = "deb_";
 
 /** How long a poll waits for frames before it answers with none. */
@@ -86,7 +77,7 @@ export const BRIDGE_POLL_HOLD_MS = 25_000;
 
 /** What the bridge's computer is told when it claims a code or asks how it stands. */
 export const bridgeClaimSchema = z.object({
-  bridge: z.object({ id: z.string(), name: z.string(), target: bridgeTargetSchema }),
+  bridge: z.object({ id: z.string(), name: z.string() }),
   token: z.string(),
   workspace: z.object({ name: z.string(), slug: z.string() }),
 });
@@ -94,8 +85,10 @@ export const bridgeClaimSchema = z.object({
 export type BridgeClaim = z.infer<typeof bridgeClaimSchema>;
 
 export const bridgeStandingSchema = z.object({
-  bridge: z.object({ id: z.string(), name: z.string(), target: bridgeTargetSchema }),
-  dataSources: z.array(z.object({ name: z.string() })),
+  bridge: z.object({ id: z.string(), name: z.string() }),
+  dataSources: z.array(
+    z.object({ database: z.string(), host: z.string(), name: z.string(), port: z.number() }),
+  ),
   workspace: z.object({ name: z.string(), slug: z.string() }),
 });
 
@@ -115,6 +108,26 @@ export const normalizePairingCode = (typed: string) => {
 
 export const formatPairingCode = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
 
-/** What a person runs on the bridge's computer, from a checkout of dataembed. */
-export const pairCommand = (code: string, appUrl: string) =>
-  `pnpm bridge pair ${formatPairingCode(code)} --url ${appUrl}`;
+/** What a computer pairs with: the secret it keeps, and the key its pairing page names. */
+export const PAIRING_SECRET_PATTERN = /^[\w-]{43}$/u;
+
+/**
+ * The code a pairing key shows, the same in the computer's terminal and on its pairing page, for
+ * the person to check they match: 8 of the code alphabet, from the key's first 8 bytes.
+ */
+export const pairingCodeOfKey = (key: string) =>
+  formatPairingCode(
+    Array.from(
+      { length: 8 },
+      (_, index) =>
+        PAIRING_CODE_ALPHABET[
+          Number.parseInt(key.slice(index * 2, index * 2 + 2), 16) % PAIRING_CODE_ALPHABET.length
+        ] ?? "0",
+    ).join(""),
+  );
+
+/** The page a computer's `pnpm bridge` opens to be paired, in the workspace a person picks. */
+export const BRIDGE_PAIR_PATH = "/bridge/pair";
+
+/** What a person runs on a computer to pair it, then to serve its databases. */
+export const BRIDGE_COMMAND = "pnpm bridge";

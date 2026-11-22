@@ -167,6 +167,14 @@ export const toClientError = (cause: unknown, attributeOf?: ColumnAttribute) => 
       return tableChanged(message, cause, attribute ?? undefined);
     }
 
+    if (connectionKindOf(cause) === "needs_password" && cause.code === "connection") {
+      return new ORPCError("PRECONDITION_FAILED", {
+        cause,
+        data: { dataSource: cause.askingSourceId, reason: "needs-password" } satisfies RefusalData,
+        message,
+      });
+    }
+
     if (connectionKindOf(cause) === "bridge_offline" && cause.code === "connection") {
       return new ORPCError("PRECONDITION_FAILED", {
         cause,

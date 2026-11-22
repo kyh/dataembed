@@ -18,8 +18,8 @@ import { ORPCError } from "@orpc/server";
 
 import { scheduleBackground } from "../background";
 import type { BridgeRoute } from "../bridge/bridge-session";
+import { keepPasswordOnBridge } from "../bridge/bridged-source";
 import { bridgeRoute, requireBridgeRef, sourceBridgesOf } from "../bridge/bridges";
-import { normalizeHost } from "../postgres/connect";
 import { testConnectionDetails } from "../postgres/open";
 import { getPluginRegistry } from "../plugin/registry";
 import { buildSample, dropSample, sampleAvailable } from "../sample/sample-database";
@@ -141,13 +141,13 @@ const storingName = <T>(name: string, write: () => Promise<T>) =>
   withNameIndex(NAME_INDEXES.dataSource, () => dataSourceNameTaken(name), write);
 
 /**
- * The route through the bridge the details name, or null to connect directly. The host and port
- * must be the bridge's: it connects there and nowhere else.
+ * The route through the bridge the details name, to their host and port as its computer reaches
+ * them, or null to connect directly.
  */
 export const routeOfDetails = async (
   workspace: WorkspaceContext,
   input: Pick<TestConnectionInput, "bridge" | "connection">,
-  source = "This database",
+  source: { id: string | null; name: string } = { id: null, name: "This database" },
 ) => {
   if (input.bridge === null) {
     return null;
@@ -155,16 +155,11 @@ export const routeOfDetails = async (
 
   const { row } = await requireBridgeRef(workspace.organizationId, input.bridge);
 
-  if (
-    normalizeHost(input.connection.host) !== row.targetHost ||
-    input.connection.port !== row.targetPort
-  ) {
-    throw badRequest(
-      `The bridge "${row.name}" connects to ${row.targetHost}:${row.targetPort} only: set the host and port to those.`,
-    );
-  }
-
-  return bridgeRoute(row, source) satisfies BridgeRoute;
+  return bridgeRoute(row, {
+    ...source,
+    host: input.connection.host,
+    port: input.connection.port,
+  }) satisfies BridgeRoute;
 };
 
 interface NewSource {
@@ -226,7 +221,7 @@ export const createDataSource = async (
   input: CreateDataSourceInput,
 ) => {
   await assertNameFree(workspace.organizationId, input.name);
-  const bridge = await routeOfDetails(workspace, input, input.name);
+  const bridge = await routeOfDetails(workspace, input, { id: null, name: input.name });
   assertConnects(await testConnectionDetails(input, bridge));
 
   const row = await storingName(input.name, () =>
@@ -371,7 +366,10 @@ export const updateConnection = async (
 ) => {
   const row = await requireConnected(workspace, input.dataSource);
   const settings = await settingsAfter(row, input);
-  const bridge = await routeOfDetails(workspace, input, settings.name ?? row.name);
+  const bridge = await routeOfDetails(workspace, input, {
+    id: row.id,
+    name: settings.name ?? row.name,
+  });
 
   const checked = await testConnectionDetails(
     {
@@ -442,6 +440,31 @@ export const testDataSource = async (workspace: WorkspaceContext, ref: string) =
   }
 
   return result;
+};
+
+/**
+ * Gives a local source's computer the password its database asks for, then tests it there and
+ * records how that went. Nothing of it is stored here.
+ */
+export const saveSourcePassword = async (
+  workspace: WorkspaceContext,
+  input: { dataSource: string; password: string },
+) => {
+  const row = await requireConnected(workspace, input.dataSource);
+  const handle = await openSource(row);
+
+  if (handle.kind !== "bridged") {
+    throw badRequest(
+      `${row.name} is in the cloud: its password is changed with its connection, in its settings.`,
+    );
+  }
+
+  await keepPasswordOnBridge(handle.route, handle.begin.login, input.password);
+  const result = await handle.reader.test(row.schemas);
+  await recordHealth(row, { kind: "checked", result });
+  const after = await requireDataSourceRef(db, workspace.organizationId, row.id);
+
+  return { dataSource: await dto(result.ok ? await browse(after) : after, workspace) };
 };
 
 export const syncDataSourceRef = async (workspace: WorkspaceContext, ref: string) =>

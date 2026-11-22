@@ -2,12 +2,12 @@ import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 
-import { bridgeTargetSchema } from "@repo/contract/bridge/bridge-schema";
+import type { LoginKey } from "@repo/contract/bridge/bridge-protocol";
 import { z } from "zod";
 
 const pairingSchema = z.object({
   bypass: z.string().nullable().default(null),
-  bridge: z.object({ id: z.string(), name: z.string(), target: bridgeTargetSchema }),
+  bridge: z.object({ id: z.string(), name: z.string() }),
   token: z.string(),
   url: z.string(),
   workspace: z.object({ name: z.string(), slug: z.string() }),
@@ -23,7 +23,7 @@ const savedPasswordSchema = z.object({
   user: z.string(),
 });
 
-/** A database's password, typed on this computer: the server never holds it. */
+/** A database's password, kept on this computer for one login: the server never holds it. */
 export type SavedPassword = z.infer<typeof savedPasswordSchema>;
 
 const storeSchema = z.object({
@@ -98,7 +98,7 @@ export const writeStore = async (store: Store, file = configPath()) => {
   await chmod(file, 0o600);
 };
 
-const sameLogin = (a: Omit<SavedPassword, "password">, b: Omit<SavedPassword, "password">) =>
+const sameLogin = (a: LoginKey, b: LoginKey) =>
   a.host === b.host && a.port === b.port && a.database === b.database && a.user === b.user;
 
 /** A password saved again replaces the one saved for that login. */
@@ -107,10 +107,8 @@ export const withPassword = (passwords: readonly SavedPassword[], added: SavedPa
   added,
 ];
 
-export const savedPasswordFor = (
-  passwords: readonly SavedPassword[],
-  login: Omit<SavedPassword, "password">,
-) => passwords.find((saved) => sameLogin(saved, login))?.password ?? null;
+export const savedPasswordFor = (passwords: readonly SavedPassword[], login: LoginKey) =>
+  passwords.find((saved) => sameLogin(saved, login))?.password ?? null;
 
 /** A bridge paired again replaces its earlier pairing. */
 export const withPairing = (pairings: readonly Pairing[], added: Pairing) => [

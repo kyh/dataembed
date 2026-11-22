@@ -1,3 +1,4 @@
+import type { LoginKey } from "@repo/contract/bridge/bridge-protocol";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type { PostgresConnection } from "@repo/contract/data-source/postgres-connection";
 
@@ -16,22 +17,56 @@ import { bridgedDriver } from "./bridged-transaction";
 
 const ignore = () => null;
 
+type BridgedSettings = Pick<PostgresConnection, "ca" | "database" | "sslMode" | "username">;
+
+/** What a local source's password is kept for on its computer. */
+export const loginKeyOf = (route: BridgeRoute, settings: BridgedSettings) =>
+  ({
+    database: settings.database,
+    host: route.target.host,
+    port: route.target.port,
+    user: settings.username,
+  }) satisfies LoginKey;
+
 /**
- * A local source: every statement the server compiles runs on its bridge's computer, which signs
- * in with the password saved there. A read-only source's connection there refuses writes too.
+ * Hands `password` to the bridge, which keeps it for `login` on its computer (the Keychain, the
+ * CLI's own file) and answers once it is saved: it crosses the relay once and is stored nowhere
+ * here.
+ */
+export const keepPasswordOnBridge = async (
+  route: BridgeRoute,
+  login: LoginKey,
+  password: string,
+) => {
+  const session = await openBridgeSession(route);
+
+  try {
+    const reply = await session.request([{ login, password, type: "password" }]);
+
+    if (reply.type === "failed") {
+      throw queryError(`${route.computer} couldn't keep the password: ${reply.error.message}`);
+    }
+
+    if (reply.type !== "accepted") {
+      throw queryError("The bridge answered what this server didn't ask.");
+    }
+  } finally {
+    await session.close();
+  }
+};
+
+/**
+ * A local source: every statement the server compiles runs on its bridge's computer, at the host
+ * and port the source names there, signed in with the password kept on it. A read-only source's
+ * connection there refuses writes too.
  */
 export const createBridgedSource = (
   route: BridgeRoute,
-  settings: Pick<PostgresConnection, "ca" | "database" | "sslMode" | "username">,
+  settings: BridgedSettings,
   accessMode: AccessMode,
 ) => {
   const begin: BridgedBegin = {
-    login: {
-      ca: settings.ca,
-      database: settings.database,
-      sslMode: settings.sslMode,
-      user: settings.username,
-    },
+    login: { ...loginKeyOf(route, settings), ca: settings.ca, sslMode: settings.sslMode },
     readOnlySource: accessMode === "read_only",
   };
 

@@ -14,7 +14,7 @@ import {
   frameReader,
   MAX_FRAME_PAYLOAD,
 } from "./bridge-frames";
-import { formatPairingCode, normalizePairingCode, pairCommand } from "./bridge-schema";
+import { formatPairingCode, normalizePairingCode, pairingCodeOfKey } from "./bridge-schema";
 
 const TUNNEL = "1f0e2d3c-4b5a-4968-8776-655443322110";
 const OTHER = "00000000-0000-4000-8000-0000000000ff";
@@ -118,9 +118,14 @@ describe("pairing codes", () => {
     assert.equal(normalizePairingCode("K7QM-3XR"), null);
     assert.equal(normalizePairingCode("K7QM-3XRI"), null);
     assert.equal(formatPairingCode("K7QM3XRT"), "K7QM-3XRT");
-    assert.equal(
-      pairCommand("K7QM3XRT", "https://app.example.com"),
-      "pnpm bridge pair K7QM-3XRT --url https://app.example.com",
-    );
+  });
+
+  test("a pairing key shows the same code wherever it is read, from its first eight bytes", () => {
+    const key = `00011f20ff7e${"ab".repeat(26)}`;
+
+    assert.equal(pairingCodeOfKey(key), "01Z0-ZYBB");
+    assert.equal(pairingCodeOfKey(key), pairingCodeOfKey(`${key.slice(0, 16)}${"0".repeat(48)}`));
+    assert.notEqual(pairingCodeOfKey(key), pairingCodeOfKey(`01${key.slice(2)}`));
+    assert.equal(normalizePairingCode(pairingCodeOfKey(key)), "01Z0ZYBB");
   });
 });

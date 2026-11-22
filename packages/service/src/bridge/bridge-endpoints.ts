@@ -12,7 +12,8 @@ import {
   OUTDATED_BRIDGE_MESSAGE,
 } from "@repo/contract/bridge/bridge-protocol";
 import type { BridgeClaim, BridgeStanding } from "@repo/contract/bridge/bridge-schema";
-import { BRIDGE_POLL_HOLD_MS } from "@repo/contract/bridge/bridge-schema";
+import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
+import { BRIDGE_POLL_HOLD_MS, PAIRING_SECRET_PATTERN } from "@repo/contract/bridge/bridge-schema";
 import { and, eq, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { bridge, bridgeFrame, dataSource } from "@repo/db/drizzle-schema";
@@ -31,7 +32,7 @@ import { listenFor } from "./relay-listener";
 const ONLINE_AFTER_POLL = sql`interval '40 seconds'`;
 
 const NOT_PAIRED =
-  "This bridge isn't paired, or its pairing was revoked: make a new code in Settings → Data sources and pair it again.";
+  "This bridge isn't paired, or its pairing was revoked: run pnpm bridge to pair it again.";
 
 const NO_STORE = { "cache-control": "no-store" };
 
@@ -89,12 +90,19 @@ const admit = async (request: Request) => {
   return (await limited(() => takeBridgeRateLimit(authenticated.row.id))) ?? authenticated;
 };
 
-const claimBody = z.object({ code: z.string().max(40) });
+const claimBody = z.object({ code: z.string().max(64) });
 
-/** A code typed on the bridge's computer, for its credential: shown there once, never again. */
+/**
+ * A computer claiming its pairing, for its credential, shown there once and never again: by the
+ * secret its `pnpm bridge` keeps, asked every few seconds until a person confirms it, or by the
+ * one-use code the Mac app was handed. A code is a guess at most, so its tries are few.
+ */
 export const serveClaim = async (request: Request) => {
   const address = clientAddressOf(request.headers) ?? "unknown";
-  const tooMany = await limited(() => takeClientRateLimit(RATE_LIMITS.bridgeClaim, address));
+  const body = claimBody.safeParse(await request.json().catch(() => null));
+  const typed = body.success ? body.data.code : "";
+  const limit = PAIRING_SECRET_PATTERN.test(typed) ? RATE_LIMITS.bridgeClaimWait : RATE_LIMITS.bridgeClaim;
+  const tooMany = await limited(() => takeClientRateLimit(limit, address));
 
   if (tooMany !== null) {
     return tooMany;
@@ -104,23 +112,18 @@ export const serveClaim = async (request: Request) => {
     return outdated();
   }
 
-  const body = claimBody.safeParse(await request.json().catch(() => null));
-  const claimed = body.success ? await claimPairing(body.data.code) : null;
+  const claimed = typed === "" ? null : await claimPairing(typed);
 
   if (claimed === null) {
     return refused(
       400,
-      "This code isn't valid or has expired: make a new one in Settings → Data sources.",
+      "This pairing isn't confirmed, or has expired: confirm it in the page pnpm bridge opened, or run pnpm bridge again.",
     );
   }
 
   return Response.json(
     {
-      bridge: {
-        id: claimed.row.id,
-        name: claimed.row.name,
-        target: { host: claimed.row.targetHost, port: claimed.row.targetPort },
-      },
+      bridge: { id: claimed.row.id, name: claimed.row.name },
       token: claimed.token,
       workspace: claimed.workspace,
     } satisfies BridgeClaim,
@@ -257,7 +260,7 @@ export const serveStatus = async (request: Request) => {
   }
 
   const sources = await db
-    .select({ name: dataSource.name })
+    .select({ connection: dataSource.connection, name: dataSource.name })
     .from(dataSource)
     .where(
       and(
@@ -269,12 +272,12 @@ export const serveStatus = async (request: Request) => {
 
   return Response.json(
     {
-      bridge: {
-        id: admitted.row.id,
-        name: admitted.row.name,
-        target: { host: admitted.row.targetHost, port: admitted.row.targetPort },
-      },
-      dataSources: sources,
+      bridge: { id: admitted.row.id, name: admitted.row.name },
+      dataSources: sources.map(({ connection, name }) => {
+        const { database, host, port } = connectionOfStored(connection);
+
+        return { database, host, name, port };
+      }),
       workspace: admitted.workspace,
     } satisfies BridgeStanding,
     { headers: NO_STORE },

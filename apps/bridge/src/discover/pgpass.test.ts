@@ -61,7 +61,6 @@ describe("pg_service.conf", () => {
         database: "analytics",
         host: "db.tail1234.ts.net",
         name: "warehouse",
-        note: null,
         password: "hunter2",
         port: 6543,
         source: "pg_service",

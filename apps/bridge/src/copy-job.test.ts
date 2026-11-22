@@ -17,20 +17,28 @@ const endpoint = (url: string) => {
     login: {
       ca: null,
       database: decodeURIComponent(parsed.pathname.slice(1)),
+      host: parsed.hostname,
+      port: Number(parsed.port || "5432"),
       sslMode: "disable",
       user: decodeURIComponent(parsed.username),
     } satisfies BridgedLogin,
     password: decodeURIComponent(parsed.password),
-    target: { host: parsed.hostname, port: Number(parsed.port || "5432") },
   };
 };
 
 const LOGIN = {
   ca: null,
   database: "crm",
+  host: "localhost",
+  port: 5432,
   sslMode: "disable",
   user: "kim",
 } satisfies BridgedLogin;
+
+const vaultOf = (lookup: () => Promise<string | null>) => ({
+  keep: () => Promise.resolve(),
+  lookup,
+});
 
 const jobOf = (source: CopyJob["source"]) =>
   ({
@@ -57,7 +65,7 @@ describe("a copy stopped before it runs", () => {
       {
         allowPrivateRemote: false,
         log: () => null,
-        passwordFor: () => Promise.resolve(null),
+        passwords: vaultOf(() => Promise.resolve(null)),
         report: async (report, signal) => {
           reports.push(report);
 
@@ -68,7 +76,6 @@ describe("a copy stopped before it runs", () => {
 
           return null;
         },
-        target: { host: "localhost", port: 5432 },
       },
       jobOf({ kind: "remote" }),
       stopping.signal,
@@ -96,17 +103,16 @@ describe("a copy stopped before it runs", () => {
       {
         allowPrivateRemote: false,
         log: () => null,
-        passwordFor: () => {
+        passwords: vaultOf(() => {
           passwordsAsked += 1;
 
           return Promise.resolve(null);
-        },
+        }),
         report: (report) => {
           reports.push(report);
 
           return Promise.resolve(null);
         },
-        target: { host: "localhost", port: 5432 },
       },
       jobOf({ kind: "bridge", login: LOGIN }),
       stopping.signal,
@@ -137,7 +143,7 @@ describe("a copy the bridge runs", { skip: databaseUrl === undefined }, () => {
   });
 
   test("stops when its relay stops: nothing written, no connection left, the server told", async () => {
-    const { login, password, target } = endpoint(databaseUrl ?? "");
+    const { login, password } = endpoint(databaseUrl ?? "");
     const reports: CopyReport[] = [];
     const reported = new EventTarget();
     const tableStarted = once(reported, "progress");
@@ -162,7 +168,7 @@ describe("a copy the bridge runs", { skip: databaseUrl === undefined }, () => {
       {
         allowPrivateRemote: true,
         log: () => null,
-        passwordFor: () => Promise.resolve(password),
+        passwords: vaultOf(() => Promise.resolve(password)),
         report: (report) => {
           reports.push(report);
 
@@ -172,7 +178,6 @@ describe("a copy the bridge runs", { skip: databaseUrl === undefined }, () => {
 
           return Promise.resolve(null);
         },
-        target,
       },
       job,
       stopping.signal,
