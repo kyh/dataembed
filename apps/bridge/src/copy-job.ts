@@ -9,13 +9,17 @@ import type {
 } from "@repo/contract/bridge/bridge-protocol";
 
 import type { Connection } from "./database";
-import { connectTo, EXTENDED } from "./database";
+import { connectTo, destroyConnection, EXTENDED } from "./database";
 import { resolveRemote, resolveTarget } from "./host-check";
 import type { PasswordLookup } from "./sessions";
 
 const PROGRESS_EVERY_MS = 1000;
 const HEARTBEAT_MS = 60_000;
 const LINE_FEED = 0x0a;
+
+/** What a copy the bridge stopped tells the server, and the copy's page shows. */
+export const STOPPED_COPY =
+  "The bridge stopped during the copy: run it again once the bridge runs.";
 
 export interface CopyContext {
   /** A copy's other side may be on a private network only when this computer's owner says so. */
@@ -73,6 +77,7 @@ const reporter = (context: CopyContext, job: CopyJob) => {
   };
 
   const heartbeat = setInterval(() => progress(true), HEARTBEAT_MS);
+  heartbeat.unref();
 
   return {
     finish: async (error: string | null) => {
@@ -117,12 +122,19 @@ const runRows = async (
   await target.unsafe("COMMIT");
 };
 
+const ended = (connections: readonly (Connection | null)[]) =>
+  Promise.all(connections.map((connection) => connection && destroyConnection(connection)));
+
+const failureOf = (error: Error | null) => error?.message ?? "The copy failed.";
+
 /**
  * A table copy on this computer, with no time limit but the statements': the source read in one
- * snapshot, the target written in one transaction. It answers once both sides connected, then
- * runs on, reporting each table's rows and then how it ended.
+ * snapshot, the target written in one transaction. It answers once both sides connected; then
+ * `running` runs on, reporting each table's rows and then how it ended, until it ends or `signal`
+ * aborts: then its connections close at once, so the target's transaction rolls back, and the
+ * server hears it stopped.
  */
-export const startCopy = async (context: CopyContext, job: CopyJob) => {
+export const startCopy = async (context: CopyContext, job: CopyJob, signal: AbortSignal) => {
   if (!job.tables.every((table) => singleCopy(table.out) && singleCopy(table.into))) {
     return new Error("A copy's rows move only by single COPY statements.");
   }
@@ -133,40 +145,49 @@ export const startCopy = async (context: CopyContext, job: CopyJob) => {
   try {
     source = await openSide(context, job, job.source, true);
     target = await openSide(context, job, job.target, false);
+    signal.throwIfAborted();
     await source.unsafe(
       `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = ${job.statementTimeoutMs}`,
     );
   } catch (error) {
-    await Promise.all([source?.end({ timeout: 0 }), target?.end({ timeout: 0 })]);
+    await ended([source, target]);
 
-    return error instanceof Error ? error : new Error(String(error));
+    return new Error(
+      signal.aborted ? STOPPED_COPY : failureOf(error instanceof Error ? error : null),
+    );
   }
 
   const opened = { source, target };
   const progress = reporter(context, job);
 
-  void (async () => {
+  const stop = () => {
+    void ended([opened.source, opened.target]);
+  };
+
+  signal.addEventListener("abort", stop, { once: true });
+
+  const run = async () => {
     let failure: string | null = null;
 
     try {
       await runRows(opened.source, opened.target, job, progress.onRows);
       context.log(`copy ${job.copy.slice(0, 8)} done`);
     } catch (error) {
-      failure = error instanceof Error ? error.message : String(error);
+      failure = signal.aborted ? STOPPED_COPY : failureOf(error instanceof Error ? error : null);
       context.log(`copy ${job.copy.slice(0, 8)} failed: ${failure}`);
-      await opened.target.unsafe("ROLLBACK").catch(() => null);
     } finally {
-      await Promise.all([opened.source.end({ timeout: 1 }), opened.target.end({ timeout: 1 })]);
+      signal.removeEventListener("abort", stop);
+      await ended([opened.source, opened.target]);
     }
 
     try {
       await progress.finish(failure);
     } catch (error) {
       context.log(
-        `couldn't tell the server how copy ${job.copy.slice(0, 8)} ended: ${error instanceof Error ? error.message : String(error)}`,
+        `couldn't tell the server how copy ${job.copy.slice(0, 8)} ended: ${failureOf(error instanceof Error ? error : null)}`,
       );
     }
-  })();
+  };
 
-  return "accepted" as const;
+  return { running: run() };
 };

@@ -247,6 +247,11 @@ impl Connection {
         Ok(connection)
     }
 
+    #[cfg(test)]
+    pub fn process_id(&self) -> i32 {
+        self.canceller.process_id
+    }
+
     pub fn canceller(&self) -> Canceller {
         self.canceller.clone()
     }

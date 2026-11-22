@@ -3,7 +3,9 @@
 //! It answers once both sides connected, then runs on its own, reporting each table's rows and
 //! then how it ended. The CLI's `apps/bridge/src/copy-job.ts` does the same.
 
+use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::frames;
@@ -124,25 +126,42 @@ async fn open_side(
     }
 }
 
-struct Progress {
-    context: Context,
-    copy: String,
-    rows: Vec<Option<u64>>,
-    sent: Instant,
+type Rows = Arc<Mutex<Vec<Option<u64>>>>;
+
+fn set_rows(rows: &Rows, index: usize, count: u64) {
+    if let Some(slot) = rows
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_mut(index)
+    {
+        *slot = Some(count);
+    }
 }
 
-impl Progress {
-    async fn report(&mut self, force: bool) {
-        if force || self.sent.elapsed() >= PROGRESS_EVERY {
-            self.sent = Instant::now();
-            let _ = self
-                .context
-                .link
-                .report(&CopyReport::Progress {
-                    copy: self.copy.clone(),
-                    rows: self.rows.clone(),
-                })
-                .await;
+fn rows_now(rows: &Rows) -> Vec<Option<u64>> {
+    rows.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+/// Whether progress goes out now: rows moved since the last report, or a heartbeat is due.
+fn due(changed: bool, since_last: Duration) -> bool {
+    changed || since_last >= HEARTBEAT
+}
+
+/// Runs `work`, calling `beat` every `every` until it ends, whatever phase it is in: dropping
+/// the work (the job aborted) drops the beat with it.
+async fn with_heartbeat<T, B: Future<Output = ()>>(
+    work: impl Future<Output = T>,
+    every: Duration,
+    mut beat: impl FnMut() -> B,
+) -> T {
+    let mut work = std::pin::pin!(work);
+    let mut ticks = tokio::time::interval(every);
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    ticks.tick().await;
+    loop {
+        tokio::select! {
+            outcome = &mut work => return outcome,
+            _ = ticks.tick() => beat().await,
         }
     }
 }
@@ -151,7 +170,7 @@ async fn run_rows(
     source: &mut Connection,
     target: &mut Connection,
     job: &CopyJob,
-    progress: &mut Progress,
+    rows: &Rows,
 ) -> Result<(), Failure> {
     target.simple("BEGIN").await?;
     target
@@ -163,22 +182,15 @@ async fn run_rows(
     for statement in &job.before {
         target.execute(&one(statement)).await?;
     }
-    let mut beat = Instant::now();
     for (index, table) in job.tables.iter().enumerate() {
-        progress.rows[index] = Some(0);
-        progress.report(true).await;
+        set_rows(rows, index, 0);
         source.copy_out(&table.out).await?;
         target.copy_in(&table.into).await?;
-        let mut rows = 0;
+        let mut count = 0;
         while let Some(chunk) = source.copy_out_chunk().await? {
-            rows += crate::pg::rows_in(&chunk);
+            count += crate::pg::rows_in(&chunk);
             target.copy_in_chunk(&chunk).await?;
-            progress.rows[index] = Some(rows);
-            let heartbeat = beat.elapsed() >= HEARTBEAT;
-            if heartbeat {
-                beat = Instant::now();
-            }
-            progress.report(heartbeat).await;
+            set_rows(rows, index, count);
         }
         target.copy_in_done().await?;
     }
@@ -188,7 +200,38 @@ async fn run_rows(
     target.simple("COMMIT").await
 }
 
-/// Connects both sides of `job` and starts it, or says why it can't.
+/// The job's rows and its progress reports, every second rows move and every minute at least,
+/// from its first statement to its last.
+async fn run_reported(
+    context: &Context,
+    job: &CopyJob,
+    sides: (&mut Connection, &mut Connection),
+    rows: &Rows,
+) -> Result<(), Failure> {
+    let mut last = (rows_now(rows), Instant::now());
+    with_heartbeat(
+        run_rows(sides.0, sides.1, job, rows),
+        PROGRESS_EVERY,
+        || {
+            let now = rows_now(rows);
+            let send = due(now != last.0, last.1.elapsed());
+            if send {
+                last = (now.clone(), Instant::now());
+            }
+            let link = context.link.clone();
+            let copy = job.copy.clone();
+            async move {
+                if send {
+                    let _ = link.report(&CopyReport::Progress { copy, rows: now }).await;
+                }
+            }
+        },
+    )
+    .await
+}
+
+/// Connects both sides of `job` and starts it as one of the relay's copies (`Copies`), so
+/// stopping the relay ends it; or says why it can't start.
 pub async fn start(context: Context, job: CopyJob) -> Result<(), String> {
     if !job
         .tables
@@ -206,14 +249,10 @@ pub async fn start(context: Context, job: CopyJob) -> Result<(), String> {
         ))
         .await
         .map_err(|failure| failure.message())?;
-    tauri::async_runtime::spawn(async move {
-        let mut progress = Progress {
-            context: context.clone(),
-            copy: job.copy.clone(),
-            rows: vec![None; job.tables.len()],
-            sent: Instant::now(),
-        };
-        let outcome = run_rows(&mut source, &mut target, &job, &mut progress).await;
+    let copies = context.copies.clone();
+    copies.spawn(job.copy.clone(), async move {
+        let rows: Rows = Arc::new(Mutex::new(vec![None; job.tables.len()]));
+        let outcome = run_reported(&context, &job, (&mut source, &mut target), &rows).await;
         if outcome.is_err() {
             let _ = target.simple("ROLLBACK").await;
         }
@@ -222,7 +261,7 @@ pub async fn start(context: Context, job: CopyJob) -> Result<(), String> {
         let finished = CopyReport::Finished {
             copy: job.copy.clone(),
             error: outcome.err().map(|failure| failure.message()),
-            rows: progress.rows.clone(),
+            rows: rows_now(&rows),
         };
         if let Err(error) = context.link.report(&finished).await {
             eprintln!(
@@ -237,6 +276,7 @@ pub async fn start(context: Context, job: CopyJob) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sessions::Copies;
 
     #[test]
     fn a_cloud_side_must_be_public() {
@@ -267,5 +307,136 @@ mod tests {
         ));
         assert!(!single_copy("COPY t FROM STDIN; DROP TABLE t"));
         assert!(!single_copy("DELETE FROM t"));
+    }
+
+    #[test]
+    fn reports_when_rows_moved_or_a_heartbeat_is_due() {
+        assert!(due(true, Duration::ZERO));
+        assert!(!due(false, Duration::from_secs(59)));
+        assert!(due(false, HEARTBEAT));
+    }
+
+    #[test]
+    fn beats_through_a_phase_that_moves_no_rows_and_stops_with_the_job() {
+        let beats = Arc::new(Mutex::new(0_u32));
+        let counted = Arc::clone(&beats);
+        let outcome = tauri::async_runtime::block_on(async move {
+            with_heartbeat(
+                async {
+                    tokio::time::sleep(Duration::from_millis(150)).await;
+                    "done"
+                },
+                Duration::from_millis(20),
+                move || {
+                    *counted.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+                    async {}
+                },
+            )
+            .await
+        });
+        assert_eq!(outcome, "done");
+        let during = *beats.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(during >= 4, "{during} beats while the work ran");
+        tauri::async_runtime::block_on(async {
+            tokio::time::sleep(Duration::from_millis(80)).await;
+        });
+        assert_eq!(
+            *beats.lock().unwrap_or_else(PoisonError::into_inner),
+            during,
+            "none once it ended"
+        );
+    }
+
+    /// Against a real Postgres when `TEST_POSTGRES_URL` names one.
+    fn database() -> Option<(Endpoint, crate::protocol::Login, String)> {
+        let text = std::env::var("TEST_POSTGRES_URL").ok()?;
+        let rest = text.strip_prefix("postgresql://")?;
+        let (credentials, place) = rest.split_once('@')?;
+        let (user, password) = credentials.split_once(':')?;
+        let (address, database) = place.split_once('/')?;
+        Some((
+            Endpoint {
+                address: address.parse().ok()?,
+                host: "127.0.0.1".into(),
+            },
+            crate::protocol::Login {
+                ca: None,
+                database: database.split('?').next()?.to_owned(),
+                ssl_mode: crate::protocol::SslMode::Disable,
+                user: user.to_owned(),
+            },
+            password.to_owned(),
+        ))
+    }
+
+    async fn scalar(connection: &mut Connection, sql: &str) -> Option<String> {
+        let answered = connection.execute(&one(sql)).await.ok()?;
+        answered.0.rows.first()?.first()?.clone()
+    }
+
+    #[test]
+    fn a_stop_during_a_copy_ends_it_writes_nothing_and_leaves_no_connection() {
+        let Some((endpoint, login, password)) = database() else {
+            eprintln!("TEST_POSTGRES_URL isn't set: no database to run against");
+            return;
+        };
+        tauri::async_runtime::block_on(async {
+            let connect = || Connection::connect(&endpoint, &login, Some(&password), false);
+            let (Ok(mut source), Ok(mut target), Ok(mut watcher)) =
+                (connect().await, connect().await, connect().await)
+            else {
+                panic!("no connections");
+            };
+            let schema = format!("bridge_stop_{}", std::process::id());
+            let made = format!("CREATE SCHEMA \"{schema}\"");
+            assert_eq!(watcher.simple(&made).await, Ok(()));
+            let pids = format!("{},{}", source.process_id(), target.process_id());
+            let job = CopyJob {
+                after: vec![],
+                before: vec![format!("CREATE TABLE \"{schema}\".copied (n int, pad text)")],
+                copy: "c1".into(),
+                source: CopySide::Remote,
+                statement_timeout_ms: 60_000,
+                tables: vec![crate::protocol::CopyTable {
+                    into: format!("COPY \"{schema}\".copied (n, pad) FROM STDIN"),
+                    out: "COPY (SELECT n, repeat('x', 2000) FROM generate_series(1, 20000) AS n WHERE pg_sleep(0.0001)::text = '') TO STDOUT".into(),
+                }],
+                target: CopySide::Remote,
+            };
+            assert_eq!(source.simple("BEGIN READ ONLY").await, Ok(()));
+            let rows: Rows = Arc::new(Mutex::new(vec![None]));
+            let moved = Arc::clone(&rows);
+            let copies = Copies::default();
+            copies.spawn("c1".into(), async move {
+                let _ = run_rows(&mut source, &mut target, &job, &moved).await;
+            });
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            assert!(
+                rows_now(&rows)[0].unwrap_or(0) > 0,
+                "rows were moving when it stopped"
+            );
+            assert_eq!(copies.stop(), vec!["c1".to_owned()]);
+            let _ = watcher.simple("SELECT pg_sleep(0.5)").await;
+            let left = scalar(
+                &mut watcher,
+                &format!("SELECT count(*) FROM pg_stat_activity WHERE pid IN ({pids})"),
+            )
+            .await;
+            assert_eq!(left.as_deref(), Some("0"), "both connections closed");
+            let table = scalar(
+                &mut watcher,
+                &format!("SELECT coalesce(to_regclass('\"{schema}\".copied')::text, 'none')"),
+            )
+            .await;
+            assert_eq!(
+                table.as_deref(),
+                Some("none"),
+                "the target's transaction rolled back"
+            );
+            let _ = watcher
+                .simple(&format!("DROP SCHEMA \"{schema}\" CASCADE"))
+                .await;
+            watcher.terminate().await;
+        });
     }
 }
