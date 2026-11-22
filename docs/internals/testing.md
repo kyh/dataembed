@@ -41,9 +41,9 @@ and `pnpm dev:desktop` opens it for a person to look at.
 **The runtime suite.** `apps/web/scripts/runtime-checks.ts` runs 29 Playwright checks: plugins and
 workspace plugins, the command menu, views, layers and boards, layouts, fields, CSV import, the
 record sheet, charts, the SQL console, data sources, the copilot, the waitlist, open pages taking
-outside changes and mobile. A console error or hydration warning fails a check. Start `next dev`,
-or `pnpm build` and `pnpm -F @repo/web build:agent` then `pnpm -F @repo/web start`, with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true` and
-`SAMPLE_DATABASE_URL`, then:
+outside changes and mobile. A console error or hydration warning fails a check. Start `next dev`, or
+`pnpm build` and `pnpm -F @repo/web build:agent` then `pnpm -F @repo/web start`, with
+`DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true` and `SAMPLE_DATABASE_URL`, then:
 
 ```sh
 RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks   # --only=4,24 for a subset

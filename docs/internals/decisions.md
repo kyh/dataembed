@@ -5,9 +5,20 @@ the owner: say so before you do.
 
 - **Postgres only.** Reads, writes, introspection, DDL, the SQL console and the sample speak one
   dialect; a second engine would double each.
-- **Field everywhere.** Prose, code, the database and tool names say field (`fields`, `Field`,
-  `fields_update`), as the [glossary](./glossary.md) does: a second word for one thing is a
-  translation every reader and every agent pays for.
+- **Product words everywhere, field and workspace included.** Prose, code, the database and tool
+  names say the [glossary](./glossary.md)'s word (`fields`, `Field`, `fields_update`; `workspaces`,
+  `workspace_id`), spelled by [naming.md](./naming.md): a second word for one thing is a
+  translation every reader and every agent pays for. A library's noun is mapped where we configure
+  it (`auth/auth-schema.ts` gives better-auth's organizations and consents our `workspaces` and
+  `connected_apps`), so it reaches no other code.
+- **Naming departs from tamery's rules where they'd cost more here**: collection namespaces are
+  plural, as the MCP tools agents call (`records_list`); `delete`, not `remove`, since a contract
+  key is an object key, where `delete` is no reserved word (`remove` is for membership); a pure
+  derivation is `xOf`, apart from a verb that reads or acts; schemas are zod, every output
+  declared; ids default to uuid v4, since Postgres has no `uuidv7()` before 18 and a raw-SQL insert
+  needs the default; a write that can take several items takes a batch, where tamery's create and
+  remove take one, so a bulk edit is one call and one tool in the agents' budget; folders follow
+  init's layout, a namespace's router beside its service code.
 - **Every table is browsable on connect.** Dataembed is a client for the database as it is; hiding
   a table only declutters, since access control belongs to the source's role.
 - **Values live only in source columns.** Our database holds config and the activity log, never a
@@ -31,8 +42,8 @@ the owner: say so before you do.
 - **No revisions or compare-and-set on layers.** The last write to a path wins and undo goes
   through the activity log; Just-me clicks save best effort (a page exit doesn't wait for
   them: a lost width costs little) and are logged for their owner alone.
-- **Scopes are read < write < admin**, the same for API keys, OAuth apps and agent sessions, each
-  including the one before; a new key starts at write, enough for an agent's everyday work.
+- **Scopes are read < write < admin**, the same for API keys, connected apps and agent sessions,
+  each including the one before; a new key starts at write, enough for an agent's everyday work.
 - **Undo first, approve what can't be undone.** Reversible writes run at once with Undo; an
   `irreversible` call from anything but a person's session waits for any admin: one gate for all.
   An admin may allow one requester one tool for good (a thread or job: until it ends; a key or
@@ -42,11 +53,14 @@ the owner: say so before you do.
 - **AI only through eve, its models through the AI Gateway.** One agent runs every AI job, on any
   provider's model the gateway serves (a workspace's admins pick it): no provider's agent platform
   holds our sessions, tools or history.
-- **The host sets every session's budget** (thread $5, fill ≤$50, find_records $10), a hook against the
-  model spend eve records (search and the sandbox aren't counted), and only a person's action
+- **The host sets every session's budget** (thread $5, fill ≤$50, find_records $10), a hook against
+  the model spend eve records (search and the sandbox aren't counted), and only a person's action
   starts a job: the deployment pays, so nothing spends it unasked.
 - **Workspace plugins are data**: a UI spec of our catalog or a sandboxed frame, with no server
   code, so a workspace never runs code on our servers; bundled plugins are compiled in.
+- **The UI spec catalog only grows** (`uiNodeSchema`): a node or a prop is never renamed, removed
+  or tightened, since a stored spec carries no version and must keep parsing; a node a build can't
+  draw is salvaged in place.
 - **The workspace slug is in the input**, never a header: one resolution path for sessions, keys,
   apps and agents, and every URL and call names its workspace.
 - **Outputs are zod schemas**: oRPC strips undeclared keys, so a secret can't leak through a spread.
@@ -74,9 +88,14 @@ the owner: say so before you do.
 - **The Mac app acts as the person's session**: it signs in like a browser, the better-auth
   cookie in its own WebKit store. To the server it is a tab, so it needs no credential kind, scope
   or approval rule of its own.
+- **The Mac app's bridge never drops a shape a shipped shell speaks**: an installed copy answers
+  the commands and sends the events and `UpdateState` it was built with for as long as it is
+  installed, while the web app it loads is always the latest, so the web side renaming or dropping
+  one breaks every older copy.
 - **The URLs a shipped Mac app calls never change**: the origin `https://www.dataembed.com`, the
-  page it opens on `/workspaces`, the feed `/desktop/latest.json` and the download `/download/mac`. A build calls them for as long as
-  it is installed, and a copy that loses its feed never updates again.
+  page it opens on `/workspaces`, the feed `/desktop/latest.json` and the download `/download/mac`.
+  A build calls them for as long as it is installed, and a copy that loses its feed never updates
+  again.
 - **Publishing a Mac release is the owner's alone** (`pnpm desktop:release --publish`, then the
   push of `apps/web/src/lib/desktop-release.json`). That push offers the version to every installed
   copy, and the updater installs only a newer one, so a bad release can't be taken back, only

@@ -34,7 +34,8 @@ A clone has everything but `node_modules`, `.env` and `.env.local`.
 without one. Four things a cloud sandbox gets wrong, and their fixes:
 
 - **Node.** The repo needs Node 24 (`engines`), and eve refuses anything older. If `node -v` says
-  22, put a Node 24 first on `PATH` (in Claude's cloud sessions: `export PATH=/opt/node24/bin:$PATH`).
+  22, put a Node 24 first on `PATH` (in Claude's cloud sessions:
+  `export PATH=/opt/node24/bin:$PATH`).
 - **Postgres as root.** Postgres refuses to run as root, which is how cloud sessions run, so
   `pnpm db:start` fails with "PostgreSQL cannot be run as root". Name a non-root user for it:
   `export SUPABASE_NATIVE_POSTGRES_USER=postgres` (any existing unprivileged user), then
@@ -78,15 +79,15 @@ key's default) and `admin`, each including the one before.
 
 ## The agent
 
-Every AI job (a copilot thread, an AI fill, a web-search import, building a plugin) is a session
-of one eve agent, `apps/web/agent`, which the app serves at `/eve/v1` and reaches only through
-`packages/service/src/agent/platform.ts`. To run it for real, the owner:
+Every AI job (a copilot thread, an AI fill, finding records on the web, building a plugin) is a
+session of one eve agent, `apps/web/agent`, which the app serves at `/eve/v1` and reaches only
+through `packages/service/src/agent/platform.ts`. To run it for real, the owner:
 
 1. **Connects the AI Gateway.** On Vercel the deployment's OIDC token reaches it; anywhere else,
    `AI_GATEWAY_API_KEY`. Each workspace's admins pick its model in Settings → AI & agents (the
    default is Claude Opus 5.5).
-2. **Runs the cron.** `GET /api/cron/agent-sweep` with `Authorization: Bearer $CRON_SECRET`, every 15
-   minutes on Vercel (`apps/web/vercel.json`); locally, `curl` it.
+2. **Runs the cron.** `GET /api/cron/agent-sweep` with `Authorization: Bearer $CRON_SECRET`, every
+   15 minutes on Vercel (`apps/web/vercel.json`); locally, `curl` it.
 
 A deployed agent's sandbox is a Vercel Sandbox; locally it is Docker when a daemon runs, else
 just-bash under `next dev`. Then `pnpm agent:smoke` runs one thread: a read through the agent's

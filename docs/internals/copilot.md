@@ -16,23 +16,23 @@ nothing copies an ended session into it), and a delete tombstones the row first 
 the response.
 
 The app is eve's only client: every call goes through `agent/platform.ts` (tests:
-`testing/fake-agent-platform.ts`; `next dev` with `AGENT_MOCK_MODEL=true`: eve's mock model),
-signed with a token minted for that call (`agent/eve-token.ts`, a key derived from the auth secret) that the
-channel admits only for its own session (`agent/eve-admission.ts`). The agent reaches dataembed
+`testing/fake-agent-platform.ts`; `next dev` with `AGENT_MOCK_MODEL=true`: eve's mock model), signed
+with a token minted for that call (`agent/eve-token.ts`, a key derived from the auth secret) that
+the channel admits only for its own session (`agent/eve-admission.ts`). The agent reaches dataembed
 only through its dataembed tools, built in process from the agent catalog
 (`apps/web/agent/tools/dataembed.ts`), the same ones MCP serves: dataembed is the gate, so an
-irreversible call waits as an approval (`approval/approval-requests.ts`) whoever asks. eve's own tools
-are the sandbox (`apps/web/agent/sandbox.ts`), fetch, the model's own web search and `fan_out`. A
-plugin action starts a job with `ctx.agent.startJob` and answers `{ kind: "job" }`; the host sets
-its budget (`agent/budgets.ts`, checked by `hooks/budget.ts` against the model spend eve records;
-eve adds a `fan_out` copy's spend to its session only when `fan_out` returns, so each copy's own
-counts beside the session's until then: `copy_cost_cents`),
-and it acts as the person who ran the action with that call's scope. Its progress is the records
-its session's activity entries name. The model is the workspace's (`ai.setModel`, read on every
-call: `ai/models.ts`). eve's hooks move the row as turns start and settle
-(`agent/session-state.ts`, the only writer of its status); cron routes answer through `serveCron`
-(`cron.ts`: the bearer, one 401), and the agent cron retries what a response or a hook didn't
-finish: eve runs a hook once, so a job silent past `JOB_SILENT_MS` is moved by what its eve
-session last recorded (`reconcileJob`). A finished job's eve session is ended and its row kept; a removed member's and a leaver's are retired; a
-deleted workspace's are deleted before it is, or the delete is refused (with AI off, those left are
-logged and the delete goes on).
+irreversible call waits as an approval (`approval/approval-requests.ts`) whoever asks. eve's own
+tools are the sandbox (`apps/web/agent/sandbox.ts`), fetch, the model's own web search and
+`fan_out`. A plugin action starts a job with `ctx.agent.startJob` and answers `{ kind: "job" }`; the
+host sets its budget (`agent/budgets.ts`, checked by `hooks/budget.ts` against the model spend eve
+records; eve adds a `fan_out` copy's spend to its session only when `fan_out` returns, so each
+copy's own counts beside the session's until then: `copy_cost_cents`), and it acts as the person who
+ran the action with that call's scope. Its progress is the records its session's activity entries
+name. The model is the workspace's (`ai.setModel`, read on every call: `ai/models.ts`). eve's hooks
+move the row as turns start and settle (`agent/session-state.ts`, the only writer of its status);
+cron routes answer through `serveCron` (`agent/cron.ts`: the bearer, one 401), and the agent cron retries
+what a response or a hook didn't finish: eve runs a hook once, so a job silent past `JOB_SILENT_MS`
+is moved by what its eve session last recorded (`reconcileJob`). A finished job's eve session is
+ended and its row kept; a removed member's and a leaver's are retired; a deleted workspace's are
+deleted before it is, or the delete is refused (with AI off, those left are logged and the delete
+goes on).

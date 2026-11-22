@@ -27,12 +27,25 @@ quietly undo, with its reason. Changing one is the owner's call: say so before y
 
 ## Words
 
-Prose, TSDoc and UI copy use the product's words ([glossary](docs/internals/glossary.md)): a
-**data source** is a connected Postgres; an **object** is a table as we show it, a **field** a
-column, a **record** a row; an **agent** acts over MCP, the **copilot** is the panel, a **thread**
-one conversation, a **job** AI work that runs on its own, an **approval** a held irreversible
-call. Code identifiers and tool names use the same words. A file that imports the `Field` type
-imports `@repo/ui/components/field`'s `Field` primitive as `FormField`.
+Prose, TSDoc, UI copy, code, the database and tool names use the product's words
+([glossary](docs/internals/glossary.md)): a **data source** is a connected Postgres; an **object**
+is a table as we show it, a **field** a column, a **record** a row; an **agent** acts over MCP,
+the **copilot** is the panel, a **thread** one conversation, a **job** AI work that runs on its
+own, an **approval** a held irreversible call. A library's noun stays in its wiring: better-auth's
+organization is our workspace. A file that imports the `Field` type imports
+`@repo/ui/components/field`'s `Field` primitive as `FormField`.
+
+Names follow [naming.md](docs/internals/naming.md). The rules most often hit:
+
+- Tables plural snake_case, exported as their camelCase; columns derived, never typed;
+  `<target>_id`, `<participle>_at`, bare booleans; state in one status column.
+- Namespaces are plural nouns (`records`, `members.setRole`); verbs `list` `get` `create`
+  `update` `delete`, `remove` for members, `revoke` for credentials; a write that takes several
+  takes a batch keyed by the plural noun; MCP and OpenAPI names derive from router keys.
+- Types `<Noun>`, `<Noun>Summary`, `<Noun>Detail`; schemas `<verb><Noun>Input`; `xOf` derives,
+  a verb acts, `toX` builds a DTO; constants carry their unit (`_MS`, `_DAYS`).
+- A folder per namespace (`api-key/api-key-contract.ts`), no product-named bins; a component is
+  named for what it renders, in a file of that name.
 
 ## Run it
 
@@ -46,8 +59,8 @@ pnpm dev:desktop      # the Mac app's window on the local web app, which it star
 Node 24, and [rustup](https://rustup.rs): the gate compiles the Mac app's Rust (on Linux it needs
 WebKitGTK too). In a cloud sandbox read
 [Fresh clone and cloud sessions](docs/operations/development.md#fresh-clone-and-cloud-sessions)
-first: Postgres won't run as root, and turbo can fail with `Exec format error`; both have a
-one-line fix there. The same page has headless sign-in, every command and every env rule.
+first: Postgres won't run as root, and turbo can fail with `Exec format error`; both have a one-line
+fix there. The same page has headless sign-in, every command and every env rule.
 
 ## Hit every surface
 
@@ -104,8 +117,8 @@ calling work done, walk this list and say which entries applied.
   window can't be driven headless: its logic is unit-tested in Rust, and `pnpm dev:desktop` opens
   it for a person to look at.
 - **Before a push to main**, commit and run `pnpm ci:local`: CI's three jobs on this machine, at
-  once, each in a worktree of HEAD on throwaway databases. A push to main deploys; `pnpm deploy:check` waits for
-  it and asks production whether it answers.
+  once, each in a worktree of HEAD on throwaway databases. A push to main deploys;
+  `pnpm deploy:check` waits for it and asks production whether it answers.
 - **A schema change reaches production before its code does**: code that reads a new column fails
   until the column exists. `pnpm db:push-remote --dry-run` lists what production lacks, and
   `pnpm db:push-remote` pushes it when every statement only adds. A drop, a rename, a changed column
@@ -167,6 +180,7 @@ page for the area before you change it:
 | records, table sync, drift, activity, undo, counts        | [drift-and-undo.md](docs/internals/drift-and-undo.md) |
 | the agent, threads, jobs, approvals, the relay            | [copilot.md](docs/internals/copilot.md)               |
 | data sources, plugins, layers, auth (anything structural) | [overview.md](docs/internals/overview.md)             |
+| a name: a table, a procedure, a type, a file              | [naming.md](docs/internals/naming.md)                 |
 | the Mac app, its bridge, a release                        | [overview.md](docs/internals/overview.md#the-mac-app) |
 
 ## Where code lives
@@ -191,7 +205,8 @@ plugins/*                the first-party plugins, one package each (core-views i
 ```
 
 Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`, `field-types`,
-`plugins/*`, `bundled-plugins`, `service`, and `web` on top. Only server code imports `@repo/service`.
+`plugins/*`, `bundled-plugins`, `service`, and `web` on top. Only server code imports
+`@repo/service`.
 
 ## Conventions
 
