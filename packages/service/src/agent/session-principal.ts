@@ -45,13 +45,7 @@ export const agentSessionPrincipal = async (
 ) => {
   const [session, grantor, availability] = await Promise.all([
     db.query.agentSessions.findFirst({
-      columns: {
-        cancelRequestedAt: true,
-        deletedAt: true,
-        eveCallerId: true,
-        kind: true,
-        scope: true,
-      },
+      columns: { cancelRequestedAt: true, deletedAt: true, kind: true, scope: true, userId: true },
       where: { id: agentSessionId, workspaceId },
     }),
     grantorOf(workspaceId, userId),
@@ -66,7 +60,7 @@ export const agentSessionPrincipal = async (
     return refuse("This agent session was stopped.");
   }
 
-  if (session.eveCallerId !== userId) {
+  if (session.userId !== userId) {
     return refuse(SESSION_ENDED);
   }
 

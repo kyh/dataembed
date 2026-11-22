@@ -94,7 +94,7 @@ const toJob = (workspace: WorkspaceContext, row: AgentSessionRow, facts: JobFact
 
 const factsOf = async (rows: readonly AgentSessionRow[]) => {
   const ids = rows.map((row) => row.id);
-  const people = [...new Set(rows.flatMap((row) => (row.userId === null ? [] : [row.userId])))];
+  const people = [...new Set(rows.map((row) => row.userId))];
 
   const [entries, names] = await Promise.all([
     ids.length === 0
@@ -118,7 +118,7 @@ const factsOf = async (rows: readonly AgentSessionRow[]) => {
   return (row: AgentSessionRow) =>
     ({
       done: done.get(row.id) ?? 0,
-      startedBy: row.userId === null ? null : (nameOf.get(row.userId) ?? null),
+      startedBy: nameOf.get(row.userId) ?? null,
     }) satisfies JobFacts;
 };
 

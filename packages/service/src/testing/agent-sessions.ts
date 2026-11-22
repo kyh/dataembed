@@ -22,7 +22,6 @@ export const createAgentSession = async (
     .insert(agentSessions)
     .values({
       budgetCents: 100,
-      eveCallerId: userId,
       kind,
       scope: kind === "thread" ? null : "admin",
       title: "Test session",

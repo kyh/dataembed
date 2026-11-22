@@ -17,6 +17,7 @@ import type { TestWorkspace } from "../testing/workspace.fixture";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { startJob } from "../job/jobs";
+import { runAgentCron } from "./cron";
 import { AgentPlatformError } from "./platform";
 import type { AgentRuntime } from "./runtime";
 import { agentSessionPrincipal } from "./session-principal";
@@ -109,7 +110,7 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
     assert.ok(await isGone(leaving));
   });
 
-  test("closing an account retires the person's sessions", async () => {
+  test("closing an account retires the person's sessions, and the agent cron ends them as that person", async () => {
     const closingId = await memberNamed("Cal");
     const closing = await jobOf(fixture.workspaceId, closingId, "member");
     const { internalAdapter } = await getAuth().$context;
@@ -117,8 +118,24 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
     assert.ok(await isRefused(closing), "its tools are refused once the account is gone");
     const tombstoned = await agentSessionRow(closing.id);
     assert.ok(tombstoned?.deletedAt, "tombstoned, for its platform half to be deleted");
-    assert.equal(tombstoned.userId, null);
-    assert.equal(tombstoned.eveCallerId, closingId, "whom its platform half is ended as");
+    assert.equal(tombstoned.userId, closingId, "whom its platform half is ended as");
+    const endedAs = new Map<string, string>();
+
+    const sweeping: AgentRuntime = {
+      ...runtime,
+      platform: {
+        ...fake,
+        end: (caller, eveSessionId) => {
+          endedAs.set(eveSessionId, caller.userId);
+
+          return fake.end(caller, eveSessionId);
+        },
+      },
+    };
+
+    await runAgentCron(sweeping, { workspaceId: fixture.workspaceId });
+    assert.ok(await isGone(closing), "the cron purged it once the account was gone");
+    assert.equal(endedAs.get(closing.eveSessionId), closingId);
   });
 
   test("a deleted workspace's sessions are deleted on the platform before its rows go", async () => {

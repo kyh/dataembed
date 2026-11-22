@@ -56,6 +56,8 @@ the owner: say so before you do.
 - **The host sets every session's budget** (thread $5, fill ≤$50, find_records $10), a hook against
   the model spend eve records (search and the sandbox aren't counted), and only a person's action
   starts a job: the deployment pays, so nothing spends it unasked.
+- **`agent_sessions.user_id` has no foreign key**: a deleted account's tombstoned sessions keep
+  their person, whose eve token the agent cron needs to end their eve sessions.
 - **Workspace plugins are data**: a UI spec of our catalog or a sandboxed frame, with no server
   code, so a workspace never runs code on our servers; bundled plugins are compiled in.
 - **The UI spec catalog only grows** (`uiNodeSchema`): a node or a prop is never renamed, removed
