@@ -1,4 +1,6 @@
-import { isIP } from "node:net";
+import { once } from "node:events";
+import type { Socket } from "node:net";
+import { connect, isIP } from "node:net";
 
 import type { BridgedLogin, ServerError } from "@repo/contract/bridge/bridge-protocol";
 import type { CloseReason } from "@repo/contract/bridge/bridge-frames";
@@ -46,7 +48,9 @@ export const connectTo = (
     tls.ca = login.ca;
   }
 
-  return postgres({
+  const opened = new Set<Socket>();
+
+  const options: postgres.Options<Record<string, never>> = {
     connect_timeout: CONNECT_TIMEOUT_S,
     connection: readOnly
       ? { application_name: APPLICATION_NAME, default_transaction_read_only: true }
@@ -63,10 +67,44 @@ export const connectTo = (
     prepare: false,
     ssl: login.sslMode === "disable" ? false : tls,
     user: login.user,
-  });
+  };
+
+  const socket = async () => {
+    const made = connect({ host: where.address, port: where.port });
+    opened.add(made);
+    made.once("close", () => opened.delete(made));
+
+    try {
+      await once(made, "connect", { signal: AbortSignal.timeout(CONNECT_TIMEOUT_S * 1000) });
+    } catch (error) {
+      made.destroy();
+      throw error;
+    }
+
+    return made;
+  };
+
+  const sql = postgres(Object.assign(options, { socket }));
+  sockets.set(sql, opened);
+
+  return sql;
 };
 
 export type Connection = ReturnType<typeof connectTo>;
+
+const sockets = new WeakMap<Connection, Set<Socket>>();
+
+/**
+ * Closes a connection at once, whatever it is doing. postgres.js's own `end` only half-closes its
+ * socket, and a server streaming a COPY to a client that no longer reads never sees it go.
+ */
+export const destroyConnection = async (sql: Connection) => {
+  for (const socket of sockets.get(sql) ?? []) {
+    socket.destroy();
+  }
+
+  await sql.end({ timeout: 0 }).catch(() => null);
+};
 
 /**
  * postgres.js's own `simple: false`, which its types leave out: a statement by the extended

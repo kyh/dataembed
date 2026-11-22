@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import type { Frame } from "@repo/contract/bridge/bridge-frames";
 import { MAX_BODY_BYTES } from "@repo/contract/bridge/bridge-frames";
-import type { CopyReport, RemoteLogin } from "@repo/contract/bridge/bridge-protocol";
+import type { CopyJob, CopyReport, RemoteLogin } from "@repo/contract/bridge/bridge-protocol";
 
 import type { Pairing } from "./config";
 import { BridgeRefusedError, poll, post, report, stop } from "./client";
@@ -73,18 +73,36 @@ export const runRelay = async (
   const transport = options.transport ?? httpsTransport(pairing);
   const passwordFor = options.passwordFor ?? passwordLookup(target);
 
+  const copies = new Set<{ controller: AbortController; running: Promise<void> }>();
+
+  const copy = async (job: CopyJob) => {
+    const controller = new AbortController();
+
+    const started = await startCopy(
+      {
+        allowPrivateRemote: options.allowPrivateRemote ?? false,
+        log,
+        passwordFor,
+        report: transport.report,
+        target,
+      },
+      job,
+      AbortSignal.any([signal, controller.signal]),
+    );
+
+    if (started instanceof Error) {
+      return started;
+    }
+
+    const owned = { controller, running: started.running };
+    copies.add(owned);
+    void started.running.finally(() => copies.delete(owned));
+
+    return "accepted" as const;
+  };
+
   const sessions = createSessions({
-    copy: (job) =>
-      startCopy(
-        {
-          allowPrivateRemote: options.allowPrivateRemote ?? false,
-          log,
-          passwordFor,
-          report: transport.report,
-          target,
-        },
-        job,
-      ),
+    copy,
     log,
     passwordFor,
     post: async (frames) => {
@@ -134,6 +152,13 @@ export const runRelay = async (
     }
   } finally {
     clearInterval(sweep);
+    const running = [...copies];
+
+    for (const owned of running) {
+      owned.controller.abort();
+    }
+
+    await Promise.all(running.map((owned) => owned.running));
     await sessions.stop();
     await transport.stop().catch(() => null);
   }
