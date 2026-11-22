@@ -89,6 +89,24 @@ const sameText = (a: string, b: string) => {
 
 export const viewLinkCookieName = (token: string) => `de_link_${token.slice(0, ID_TEXT)}`;
 
+const PROOF_SECONDS = 86_400;
+
+/**
+ * The `Set-Cookie` that keeps a link unlocked in one browser for a day: for its page alone, out of
+ * the page's scripts' reach, and sent on a link followed from another site.
+ */
+export const viewLinkCookie = (token: string, proof: string) =>
+  [
+    `${viewLinkCookieName(token)}=${proof}`,
+    `Path=${viewLinkPath(token)}`,
+    `Max-Age=${PROOF_SECONDS}`,
+    "HttpOnly",
+    "SameSite=Lax",
+    new URL(APP_URL).protocol === "https:" ? "Secure" : null,
+  ]
+    .filter((part) => part !== null)
+    .join("; ");
+
 interface Publisher {
   name: string;
   role: string;

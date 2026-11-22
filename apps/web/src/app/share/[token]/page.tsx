@@ -74,11 +74,10 @@ const SharedTable = ({ shown }: { shown: Extract<SharedView, { kind: "open" }> }
 const Shared = async ({ params }: Pick<PageProps<"/share/[token]">, "params">) => {
   const { token } = await params;
   const [cookieStore, requestHeaders] = await Promise.all([cookies(), headers(), connection()]);
-  const cookieName = viewLinkCookieName(token);
 
   const shown = await readViewLink({
     client: clientAddressOf(requestHeaders) ?? "unknown",
-    proof: cookieStore.get(cookieName)?.value ?? null,
+    proof: cookieStore.get(viewLinkCookieName(token))?.value ?? null,
     token,
   });
 
@@ -102,7 +101,7 @@ const Shared = async ({ params }: Pick<PageProps<"/share/[token]">, "params">) =
     case "locked": {
       return (
         <div className="mx-auto w-full max-w-sm py-24">
-          <UnlockForm cookieName={cookieName} name={shown.name} token={token} />
+          <UnlockForm name={shown.name} token={token} />
         </div>
       );
     }

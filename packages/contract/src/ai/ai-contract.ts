@@ -14,7 +14,7 @@ import {
   setAgentModelInput,
 } from "./ai-schema";
 
-/** The model every agent session of the workspace runs on: the copilot's and every job's. */
+/** The model every agent session of the workspace runs on (the copilot's and every job's), and its editor assists but completion. */
 export const aiContract = {
   models: workspaceBase
     .meta(
@@ -31,7 +31,7 @@ export const aiContract = {
     .meta(
       openapi({
         description:
-          "AI spend in cents this calendar month (UTC), by when it was spent and by kind: threads, fills, imports, automation runs, filters asked for.",
+          "AI spend in cents this calendar month (UTC), by when it was spent and by feature: threads, fills, imports, automation runs, and the SQL console's completions, edits and fixes and Ask AI filters, one model call each.",
         summary: "AI use this month",
       }),
       access(AGENT_READ),
@@ -42,7 +42,7 @@ export const aiContract = {
     .meta(
       openapi({
         description:
-          "Sets the model the workspace's agents (the copilot and jobs) run on from their next step; null: the default. Budgets stay in dollars.",
+          "Sets the model the workspace's agents (the copilot and jobs) run on from their next step, and the SQL console's edits and fixes and Ask AI filters; null: the default. Budgets stay in dollars.",
         summary: "Choose the agents' model",
       }),
       access({

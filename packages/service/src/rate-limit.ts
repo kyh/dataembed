@@ -23,6 +23,13 @@ export const RATE_LIMITS = {
     message: "Too many requests from this agent session. Wait a minute and try again.",
     windowMs: MINUTE_MS,
   },
+  /** Per person: each is a model call the workspace pays for, and completion asks at every pause. */
+  aiAssist: {
+    id: "ai.assist",
+    max: 240,
+    message: "Too many AI requests in the last minute. Wait a minute and try again.",
+    windowMs: MINUTE_MS,
+  },
   /** Per automation: each call can start a run, which the workspace pays for. */
   automationHook: {
     id: "automations.hook",

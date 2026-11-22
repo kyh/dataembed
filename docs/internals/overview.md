@@ -14,7 +14,8 @@ choices a change could quietly undo; module headers hold the detail. A bare path
    row.
 2. **An AI built in.** One agent on eve does every AI job, on any model the Vercel AI Gateway
    serves. It reaches dataembed only through the tools external agents get over `/api/mcp`, built
-   from the contract and called in process.
+   from the contract and called in process. An editor's one-shot assist (SQL completion, edit and
+   fix, Ask AI filter) is one model call through the gateway, with no agent and no tools.
 3. **A view layer people shape.** Views, page layouts and workspace plugins resolve as defaults,
    then an Everyone layer, then the viewer's Just-me layer. The core UI ships as plugins.
 
@@ -71,9 +72,10 @@ fails when a second push would change anything.
   row), `running` until it succeeds or fails; one still running past any function's life reads
   as `interrupted`.
 - `automation` (a trigger, a prompt, the person and scope it runs as, its queue),
-  `mcp_server` (a workspace's MCP server, its headers sealed) and `ai_spend` (each increase of an
-  agent session's model spend as it is recorded, kept after its session is purged: what
-  `ai.usage` and billing count).
+  `mcp_server` (a workspace's MCP server, its headers sealed) and `ai_spend` (by feature, each increase
+  of an agent session's model spend as it is recorded, and each one-shot call's cost with no
+  session, in fractions of a cent; kept after its session is purged: what `ai.usage` and billing
+  count).
 - `bridge` (a computer that relays sources: its target, the hash of its pairing code or of its
   credential, one state at a time, and its last poll) and `bridge_frame` (bytes in transit, deleted
   as read; not UNLOGGED, which drizzle-kit can't declare); `data_source.bridge_id` names a source's.

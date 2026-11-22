@@ -9,7 +9,7 @@ import {
   crossOriginBlocked,
   isCrossOrigin,
   reportUnexpectedError,
-  streamsEndAfter,
+  handlerPlugins,
 } from "@/orpc/http";
 
 const WEB_APP_ONLY =
@@ -26,7 +26,7 @@ export const rpcRoute = ({ streamMs }: { streamMs: number }) => {
   const handler = new RPCHandler(appRouter, {
     clientInterceptors: [onError(reportUnexpectedError)],
     errorStatusMap: ERROR_STATUS_MAP,
-    plugins: streamsEndAfter(streamMs),
+    plugins: handlerPlugins(streamMs),
   });
 
   return async (req: NextRequest) => {

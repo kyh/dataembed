@@ -20,7 +20,7 @@ The fastest way is to ask the copilot (**⌘J** / **Ctrl+J**): _"group this boar
 
 Change a view's filters (in the filter menu, or with a cell's **Filter by this value** and a column's **Values**), sorts, columns or type and it changes for you only: the tab's tooltip says "You changed this view: only you see your changes", the toolbar marks each part you changed **Yours** (click it to see everyone's), and its **Just me · Save for everyone · Reset** chip saves your changes for everyone (owners and admins) or drops them.
 
-**Ask AI**, at the top of the filter menu, takes a description of the rows you want ("won deals over $10k, biggest first") and sets the view's filters, and a sort if you asked for one, for you only, with **Undo**. It is one model call that reads the object's fields and their options, never its records; it counts in the workspace's AI use, has a small budget of its own, and is refused while AI isn't set up or the Copilot plugin is off. **Write a SQL condition**, in the same menu, takes a Postgres expression instead ([SQL conditions](./query.mdx#sql-conditions)).
+**Ask AI**, at the top of the filter menu, takes a description of the rows you want ("won deals over $10k, biggest first") and sets the view's filters, and a sort if you asked for one, for you only, with **Undo**. It is one call to the workspace's model that reads the object's fields and their options, never its records; it counts in the workspace's AI use under **Ask AI filters**, and is refused while AI isn't set up or the Copilot plugin is off. **Write a SQL condition**, in the same menu, takes a Postgres expression instead ([SQL conditions](./query.mdx#sql-conditions)).
 
 The tab's menu:
 
@@ -33,7 +33,7 @@ The tab's menu:
 
 Owners and admins can publish a view as a read-only page anyone with its link can open, without an account: **Publish link** in the tab's menu.
 
-- **Name** and **Description** head the page. A **Password**, if you set one, is asked of whoever opens it (stored only as a hash).
+- **Name** and **Description** head the page. A **Password**, if you set one, is asked of whoever opens it (stored only as a hash); once it's right, that browser keeps the page open for a day, in a cookie the page's scripts can't read.
 - **Expires after** 1, 7 or 30 days, or never. **At most** 100 to 10,000 records.
 - It shows the view's fields and sort as everyone sees the view (your own changes aren't in it), and its filters unless you untick **Apply the view's filters**. A SQL condition saved in the view runs on the page too.
 - Each visit reads your database fresh: nothing is copied. The page shows values and field names only: no record ids, no links into the workspace, nothing about the workspace. Search engines are asked not to index it, and each address may open shared pages 60 times a minute.

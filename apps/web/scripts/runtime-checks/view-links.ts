@@ -52,6 +52,12 @@ export const publicViewLink: Check = {
       await visitor.getByLabel("Password").fill(PASSWORD);
       await visitor.getByRole("button", { exact: true, name: "Open" }).click();
       await shown(visitor.getByRole("table"));
+
+      const cookies = await visitor.context().cookies();
+      const proof = cookies.find(({ name }) => name.startsWith("de_link_"));
+      assert.equal(proof?.httpOnly, true, "the unlock cookie is httpOnly");
+      const readable = await visitor.evaluate(() => document.cookie);
+      assert.doesNotMatch(readable, /de_link_/u, "the page's scripts can't read it");
       const robots = await visitor.locator('meta[name="robots"]').getAttribute("content");
       assert.match(robots ?? "", /noindex/u);
       const html = await visitor.content();

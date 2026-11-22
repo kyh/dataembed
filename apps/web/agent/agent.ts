@@ -1,9 +1,4 @@
-import {
-  agentMockModelOn,
-  FILTER_REQUEST_PREFIX,
-  MOCK_MODEL_REPLY,
-  mockFilterReply,
-} from "@repo/service/agent/availability";
+import { agentMockModelOn, MOCK_MODEL_REPLY } from "@repo/service/agent/availability";
 import { eveCallerOf } from "@repo/service/agent/eve-admission";
 import { workspaceModel } from "@repo/service/ai/models";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
@@ -33,10 +28,6 @@ const mockReply = ({ lastUserMessage, messages }: MockModelRequest) => {
     return {
       toolCalls: [{ input: { instructions: "Say which part is yours.", parts }, name: "fan_out" }],
     } satisfies MockModelResponse;
-  }
-
-  if (said.startsWith(FILTER_REQUEST_PREFIX)) {
-    return { text: mockFilterReply(said) } satisfies MockModelResponse;
   }
 
   const called = MOCK_TOOL_CALL.exec(said)?.groups;

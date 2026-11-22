@@ -9,23 +9,19 @@ import {
   sortListSchema,
 } from "@repo/contract/crm/filter-schema";
 import type { AskFilterInput } from "@repo/contract/view/view-schema";
-import type { TurnSettled } from "eve/events";
 import { z } from "zod";
 
-import { FILTER_REQUEST_PREFIX } from "../agent/availability";
-import { FILTER_BUDGET_CENTS } from "../agent/budgets";
-import { launchSession } from "../agent/launch";
-import type { AgentRuntime } from "../agent/runtime";
-import { requireCaller, requireRuntime } from "../agent/runtime";
-import { cancelledForBudget } from "../agent/thread-events";
+import type { OneShotRuntime } from "../ai/one-shot";
+import { callModelOnce, requireOneShotRuntime, workspaceStrongModel } from "../ai/one-shot";
+import { section } from "../ai/prompt-sections";
 import { registeredFieldType } from "../crm/field-types";
 import type { AttributeRow, ObjectRow } from "../crm/dto";
-import { badRequest, preconditionFailed } from "../crm/errors";
+import { badRequest } from "../crm/errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { resolveViewRow, updateView } from "./views";
 
-const REPLY_TIMEOUT_MS = 60_000;
 const SKETCH_OPTIONS = 50;
+const FILTER_TOKENS = 1000;
 
 const REFERENCE_SKETCH_OPERATORS: readonly FilterOperator[] = ["isEmpty", "isNotEmpty"];
 
@@ -56,20 +52,29 @@ export const filterSketch = (attributes: readonly AttributeRow[]) =>
     ];
   });
 
+const filterInstructions = (now: Date) =>
+  [
+    "You turn a person's description of the records they want into a filter for one view in dataembed, and a sort when they ask for an order. You read the object's fields, never its records.",
+    'Answer with one JSON object and nothing else: {"conditions":[{"attributeId":"<slug>","operator":"<an operator the field takes>","value":"<text>"}],"join":"and","sorts":[{"attributeId":"<slug>","direction":"asc"}]}. join is "and" or "or". value is a list for inArray/notInArray, [from, to] for isBetween, "" for isEmpty/isNotEmpty; a select takes its option values; dates are YYYY-MM-DD.',
+    RELATIVE_DATE_HELP,
+    `Today is ${now.toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`,
+    "Give sorts only when the person asks for an order, else []. Put a condition only on a field that holds what it asks about: never stretch one onto a field it has nothing to do with.",
+    'If no field can express the request, answer {"conditions":[],"join":"and","sorts":[],"unanswerable":"<why, in a short sentence>"}.',
+  ].join("\n\n");
+
+/** The sections of a filter request's prompt. */
+export const FILTER_SECTIONS = { fields: "fields", request: "request" } as const;
+
 const filterPrompt = (
   object: Pick<ObjectRow, "labelPlural" | "slug">,
   fields: ReturnType<typeof filterSketch>,
   request: string,
 ) =>
   [
-    FILTER_REQUEST_PREFIX,
     `Object: ${object.labelPlural} (${object.slug}). Its fields, each with the operators a condition on it takes:`,
-    JSON.stringify(fields),
-    `The person asks for: ${JSON.stringify(request)}`,
-    'Answer with one JSON object and nothing else: {"conditions":[{"attributeId":"<slug>","operator":"<an operator the field takes>","value":"<text>"}],"join":"and","sorts":[{"attributeId":"<slug>","direction":"asc"}]}. join is "and" or "or". value is a list for inArray/notInArray, [from, to] for isBetween, "" for isEmpty/isNotEmpty; a select takes its option values; dates are YYYY-MM-DD.',
-    RELATIVE_DATE_HELP,
-    'Give sorts only when the person asks for an order, else []. If no field can express the request, answer {"conditions":[],"join":"and","sorts":[],"unanswerable":"<why, in a short sentence>"}.',
-  ].join("\n\n");
+    section(FILTER_SECTIONS.fields, JSON.stringify(fields)),
+    section(FILTER_SECTIONS.request, request),
+  ].join("\n");
 
 const answerSchema = z.object({
   conditions: z.array(filterConditionSchema).max(MAX_FILTER_CONDITIONS),
@@ -108,83 +113,30 @@ export const parseFilterAnswer = (reply: string) => {
     : ({ kind: "unanswerable", reason: unanswerable } as const);
 };
 
-type Settled = { kind: "ended" } | { kind: "settled"; reply: string; settled: TurnSettled };
-
-const settledReply = async (
-  runtime: AgentRuntime,
-  caller: ReturnType<typeof requireCaller>,
-  sessionId: string,
-) => {
-  let reply = "";
-
-  for await (const event of runtime.platform.stream(caller, sessionId, {
-    signal: AbortSignal.timeout(REPLY_TIMEOUT_MS),
-    startIndex: 0,
-  })) {
-    if (event.type === "content.completed" && event.data.kind === "text") {
-      reply = z.string().catch("").parse(event.data.value);
-    }
-
-    if (event.type === "turn.settled") {
-      return { kind: "settled", reply, settled: event } satisfies Settled;
-    }
-  }
-
-  return { kind: "ended" } satisfies Settled;
-};
-
-const STOPPED = "The AI stopped before it answered. Try again.";
-
-const requireReply = (settled: Settled) => {
-  if (settled.kind === "ended") {
-    throw preconditionFailed(STOPPED);
-  }
-
-  if (cancelledForBudget(settled.settled)) {
-    throw preconditionFailed(
-      "This request went over the AI budget a filter gets. Say it more briefly, or set the filter by hand.",
-    );
-  }
-
-  if (settled.settled.data.outcome !== "completed") {
-    throw preconditionFailed("The AI couldn't answer this time. Try again.");
-  }
-
-  return settled.reply;
-};
-
 /**
- * One turn of a `filter` session, which has no tools and reads only the fields' sketch: its spend
- * is metered like any session's (`ai_spend`), and its answer replaces the view's filter and sort
- * (the sort only when it gives one) for the asker alone, as `views.update` would, with Undo. AI
- * that is off (no gateway, or the
- * copilot plugin off) refuses it before anything is spent.
+ * One model call that reads only the fields' sketch, metered in `ai_spend` as a `filter`. Its
+ * answer replaces the view's filter and sort (the sort only when it gives one) for the asker
+ * alone, as `views.update` would, with Undo. AI that is off (no gateway, or the copilot plugin
+ * off) refuses it before anything is spent.
  */
 export const askFilter = async (
-  runtime: AgentRuntime | null,
+  runtime: OneShotRuntime | null,
   workspace: WorkspaceContext,
   input: AskFilterInput,
+  signal?: AbortSignal,
 ) => {
-  const live = requireRuntime(runtime);
+  const live = await requireOneShotRuntime(runtime, workspace);
   const { attributes, object } = await resolveViewRow(workspace, input);
 
-  const { row } = await launchSession(live, workspace, {
-    message: filterPrompt(object, filterSketch(attributes), input.request),
-    principal: { kind: "person", scope: "read", userId: workspace.userId },
-    values: {
-      budgetCents: FILTER_BUDGET_CENTS,
-      kind: "filter",
-      objectId: object.id,
-      progressTotal: null,
-      title: `Filter: ${input.request.slice(0, 80)}`,
-    },
+  const reply = await callModelOnce(live, workspace, {
+    feature: "filter",
+    instructions: filterInstructions(new Date()),
+    maxOutputTokens: FILTER_TOKENS,
+    model: await workspaceStrongModel(workspace.organizationId),
+    prompt: filterPrompt(object, filterSketch(attributes), input.request),
+    signal,
   });
 
-  if (row.eveSessionId === null) {
-    throw preconditionFailed(STOPPED);
-  }
-
-  const reply = requireReply(await settledReply(live, requireCaller(row), row.eveSessionId));
   const parsed = parseFilterAnswer(reply);
 
   if (parsed.kind === "unreadable") {

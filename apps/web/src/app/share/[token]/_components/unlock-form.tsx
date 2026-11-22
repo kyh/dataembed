@@ -8,30 +8,22 @@ import { useAppForm } from "@repo/ui/lib/form";
 
 import { orpc } from "@/orpc/client";
 
-const PROOF_DAYS = 1;
-
 interface UnlockFormProps {
-  cookieName: string;
   name: string;
   token: string;
 }
 
-/** Asks for the link's password; its proof goes in a cookie for this page alone, then it reloads. */
-export const UnlockForm = ({ cookieName, name, token }: UnlockFormProps) => {
+/** Asks for the link's password; the server keeps its proof in a cookie for this page alone, then it reloads. */
+export const UnlockForm = ({ name, token }: UnlockFormProps) => {
   const router = useRouter();
 
   const unlock = useMutation(
     orpc.viewLinks.unlock.mutationOptions({
       meta: { errorToast: false },
-      onSuccess: ({ proof }) => {
-        if (proof === null) {
-          return;
+      onSuccess: ({ unlocked }) => {
+        if (unlocked) {
+          router.refresh();
         }
-
-        const secure = globalThis.location.protocol === "https:" ? "; Secure" : "";
-        // oxlint-disable-next-line unicorn/no-document-cookie -- the proof is read by the page's server render, which only a cookie reaches; it is scoped to this link's path
-        document.cookie = `${cookieName}=${proof}; Path=${globalThis.location.pathname}; Max-Age=${PROOF_DAYS * 86_400}; SameSite=Strict${secure}`;
-        router.refresh();
       },
     }),
   );
@@ -67,11 +59,11 @@ export const UnlockForm = ({ cookieName, name, token }: UnlockFormProps) => {
           )}
         </form.AppField>
         {unlock.error ? <FieldError>{unlock.error.message}</FieldError> : null}
-        {unlock.data?.proof === null ? (
+        {unlock.data?.unlocked === false ? (
           <FieldError>That password isn&apos;t right.</FieldError>
         ) : null}
       </FieldGroup>
-      <Button type="submit" loading={unlock.isPending || Boolean(unlock.data?.proof)}>
+      <Button type="submit" loading={unlock.isPending || unlock.data?.unlocked === true}>
         Open
       </Button>
     </form>

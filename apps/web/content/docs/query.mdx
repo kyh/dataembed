@@ -31,11 +31,11 @@ Four ways to get numbers and rows out, each open to every member, with the `read
 
 ### AI in the console
 
-Where AI is on, the console asks the workspace's model, and each request is AI use, counted under **SQL console** in **Settings → AI**:
+Where AI is on (and the Copilot plugin with it), each request is one model call, counted in **Settings → AI & agents** under **SQL completions**, **SQL edits** and **SQL fixes**. It reads the data source's tables and columns, never its rows:
 
-- **Edit with AI** (**⌘K** / **Ctrl+K** in the editor; elsewhere it's search): say what to change about the selection, or the whole tab, and see the change as a diff to **Accept** (one edit, which **⌘Z** takes back) or **Reject**.
-- **Fix with AI** (**⌘I** / **Ctrl+I**) on a failed statement proposes it fixed, as a diff.
-- **AI suggestions as you type**: a pause in typing shows the model's continuation dimmed after the caret; **Tab** takes it, **Esc** drops it. Turn it off in the console; this browser remembers.
+- **Edit with AI** (**⌘K** / **Ctrl+K** in the editor; elsewhere it's search): say what to change about the selection, or the whole tab, and see the change as a diff to **Accept** (one edit, which **⌘Z** takes back) or **Reject**. It runs on the workspace's model.
+- **Fix with AI** (**⌘I** / **Ctrl+I**) on a failed statement proposes it fixed, as a diff, on the workspace's model.
+- **AI suggestions as you type**, on a small, quick model: a short pause in typing shows what could come next, dimmed after the caret, never past the end of the statement you're in. Keep typing what it shows and it stays; **Tab** takes it, **Esc**, moving the caret or typing something else drops it. **⌥\\** / **Alt+\\** asks at once. Turn suggestions off in the console; this browser remembers.
 
 Agents read with `sql_query` (50 rows unless they ask for more; the API's `sql.query`, 200) and see plans with `sql_explain`. `sql_execute` runs a script that writes, all or nothing: nothing undoes it, so an agent's or an API key's run waits for an owner's or admin's approval.
 
