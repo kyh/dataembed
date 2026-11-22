@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { Page } from "playwright";
 
 import type { Check, Run } from "./harness";
-import { DESKTOP, gone, open, ownWorkspace, shown, toast } from "./harness";
+import { DESKTOP, gone, open, shown, toast } from "./harness";
 
 const PASSWORD = "correct horse battery";
 
@@ -28,8 +28,8 @@ const asStranger = async (run: Run, steps: (visitor: Page) => Promise<void>) => 
 export const publicViewLink: Check = {
   id: 33,
   run: async (run) => {
-    const { slug } = await ownWorkspace(run, "Links", run.member);
-    const { page } = await open(run, run.member, `/${slug}/objects/deals`);
+    const { slug } = run.shared;
+    const { page } = await open(run, run.owner, `/${slug}/objects/deals`);
 
     await openViewMenu(page);
     await page.getByRole("menuitem", { name: "Publish link" }).click();
