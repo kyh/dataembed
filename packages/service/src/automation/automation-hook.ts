@@ -1,3 +1,4 @@
+import { MAX_HOOK_BODY_CHARS } from "@repo/contract/automation/automation-schema";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
@@ -15,7 +16,7 @@ const secretOf = (request: Request) => {
 
 const json = (status: number, body: Record<string, string>) => Response.json(body, { status });
 
-const MAX_HOOK_BYTES = 64 * 1024;
+const MAX_HOOK_BYTES = MAX_HOOK_BODY_CHARS;
 
 const boundedText = async (request: Request, limit: number) => {
   const reader = request.body?.getReader();
@@ -72,7 +73,7 @@ export const serveAutomationHook = async (request: Request, automationId: string
   const body = await boundedText(request, MAX_HOOK_BYTES);
 
   if (body.tooLong) {
-    return json(413, { error: `A webhook body is at most ${MAX_HOOK_BYTES / 1024} KB.` });
+    return json(413, { error: `A webhook body is at most ${MAX_HOOK_BYTES} bytes.` });
   }
 
   const outcome = await receiveHook(deploymentAgentRuntime(), automationId, secret, body.text);

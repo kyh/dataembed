@@ -24,6 +24,7 @@ import {
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import type { AgentRuntime } from "../agent/runtime";
+import { runAgentCron } from "../agent/cron";
 import { applyEveTransition } from "../agent/session-state";
 import { serveAutomationHook } from "./automation-hook";
 import {
@@ -383,6 +384,49 @@ describe("automations", { skip: dbSuiteSkip }, () => {
     assert.ok(run?.eveSessionId);
     assert.equal(run.objectId, null);
     assert.match(fake.session(run.eveSessionId).sent[0]?.text ?? "", /deleted since/u);
+  });
+
+  test("a start that never lands gives its claimed changes back when the cron retires it", async () => {
+    const { automation: made } = await watchingIndustry();
+
+    const claimed = {
+      attributeIds: [],
+      change: "updated" as const,
+      kind: "record" as const,
+      recordId: "7",
+    };
+
+    await db.insert(agentSession).values({
+      automationClaim: { changes: [claimed], overflow: 2 },
+      automationId: made.id,
+      budgetCents: 100,
+      createdAt: new Date(Date.now() - 60 * 60 * 1000),
+      kind: "automation",
+      organizationId: fixture.organizationId,
+      principal: { kind: "person", userId: fixture.userId },
+      title: "Stranded",
+      userId: fixture.userId,
+    });
+
+    await runAgentCron(null, { organizationId: fixture.organizationId });
+    assert.equal(await queuedOf(fixture.workspace, made.id), 3);
+  });
+
+  test("overlapping sweeps tick a schedule once a period", async () => {
+    const { automation: made } = await createAutomation(fixture.workspace, {
+      connections: [],
+      name: "Daily",
+      prompt: "Summarize.",
+      trigger: { every: "day", kind: "schedule" },
+    });
+
+    const now = new Date();
+
+    await Promise.all([
+      sweepAutomations(null, now, fixture.organizationId),
+      sweepAutomations(null, now, fixture.organizationId),
+    ]);
+    assert.equal(await queuedOf(fixture.workspace, made.id), 1);
   });
 
   test("only its maker or an admin changes or deletes it", async () => {

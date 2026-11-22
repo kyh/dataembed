@@ -105,7 +105,12 @@ const append = (automationId: string, changes: readonly QueuedChange[]) =>
     return true;
   });
 
-const requeue = (automationId: string, claimed: readonly QueuedChange[], overflow: number) =>
+/** Puts a claim back at the front of its automation's queue: a start that failed, or never landed. */
+export const restoreClaim = (
+  automationId: string,
+  claimed: readonly QueuedChange[],
+  overflow: number,
+) =>
   db.transaction(async (tx) => {
     const [row] = await tx
       .select()
@@ -347,6 +352,7 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
       .values({
         automationId,
         budgetCents: jobBudgetCents("automation", null),
+        automationClaim: { changes: queueOf(row), overflow: row.queueOverflow },
         kind: "automation",
         objectId: object?.id ?? null,
         organizationId: row.organizationId,
@@ -376,10 +382,47 @@ export const drainAutomation = async (runtime: AgentRuntime, automationId: strin
   try {
     return await startInsertedSession(runtime, claimed.session, message);
   } catch (error) {
-    await requeue(automationId, claimed.queue, claimed.overflow);
+    await restoreClaim(automationId, claimed.queue, claimed.overflow);
     throw error;
   }
 };
+
+const tickIfDue = (automationId: string, now: Date) =>
+  db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(automation)
+      .where(and(eq(automation.id, automationId), isNull(automation.pausedAt)))
+      .for("update");
+
+    if (!row) {
+      return;
+    }
+
+    const trigger = triggerOf(row);
+
+    if (
+      trigger.kind !== "schedule" ||
+      (row.lastTickAt !== null &&
+        now.getTime() - row.lastTickAt.getTime() < PERIOD_MS[trigger.every])
+    ) {
+      return;
+    }
+
+    const queue = queueOf(row);
+    const tick: QueuedChange = { at: now.toISOString(), kind: "tick" };
+    const full = queue.length >= MAX_QUEUED_CHANGES;
+
+    await tx
+      .update(automation)
+      .set({
+        lastTickAt: now,
+        queue: full ? queue : [...queue, tick],
+        queueOverflow: row.queueOverflow + (full ? 1 : 0),
+        updatedAt: row.updatedAt,
+      })
+      .where(eq(automation.id, automationId));
+  });
 
 /** Due schedules get a tick, then every queue that waits is drained: what a hook or a drain missed. */
 export const sweepAutomations = async (
@@ -398,19 +441,7 @@ export const sweepAutomations = async (
     );
 
   for (const row of schedules) {
-    const trigger = triggerOf(row);
-
-    if (
-      trigger.kind === "schedule" &&
-      (row.lastTickAt === null ||
-        now.getTime() - row.lastTickAt.getTime() >= PERIOD_MS[trigger.every])
-    ) {
-      await db
-        .update(automation)
-        .set({ lastTickAt: now, updatedAt: row.updatedAt })
-        .where(eq(automation.id, row.id));
-      await append(row.id, [{ at: now.toISOString(), kind: "tick" }]);
-    }
+    await tickIfDue(row.id, now);
   }
 
   if (runtime === null) {

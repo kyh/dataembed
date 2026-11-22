@@ -29,7 +29,7 @@ An **automation** wakes the agent on its own and gives it a prompt:
 
 - **When records change**: records of an object are created (by hand, by an agent or by an import), updated or deleted. For updates you can name fields, and only a change to one of them wakes it.
 - **On a schedule**: every hour, day or week.
-- **When a webhook is called**: another service (a form, Zapier, GitHub, a script) posts to its address with its secret as `Authorization: Bearer <secret>` (or, for a sender that can't set a header, `?secret=`, which servers may log). Bodies over 64 KB are refused. The secret is shown once; the body reaches the run as data.
+- **When a webhook is called**: another service (a form, Zapier, GitHub, a script) posts to its address with its secret as `Authorization: Bearer <secret>` (or, for a sender that can't set a header, `?secret=`, which servers may log). Bodies over 16 KB are refused. The secret is shown once; the body reaches the run as data.
 
 Make one in **Settings → AI & agents → Automations**, or ask the copilot or any agent (`automations_create`). It runs as the person who made it, with what their role allows, never above `write`.
 

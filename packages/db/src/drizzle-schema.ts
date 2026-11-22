@@ -7,7 +7,11 @@ import {
   AGENT_SESSION_STATUSES,
 } from "@repo/contract/agent/agent-schema";
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
-import type { QueuedChange, StoredTrigger } from "@repo/contract/automation/automation-schema";
+import type {
+  AutomationClaim,
+  QueuedChange,
+  StoredTrigger,
+} from "@repo/contract/automation/automation-schema";
 import {
   APPROVAL_REQUESTER_KINDS,
   STORED_APPROVAL_STATUSES,
@@ -235,6 +239,8 @@ export const agentSession = pgTable.withRLS(
   {
     /** The automation this run is one of: its next run waits until this one settles. */
     automationId: uuid("automation_id").references(automationColumn, { onDelete: "set null" }),
+    /** What a run's start claimed from its automation's queue: put back if the start never lands. */
+    automationClaim: jsonb("automation_claim").$type<AutomationClaim>(),
     budgetCents: integer("budget_cents").notNull(),
     /** A job a person cancelled: its tools are refused from then on. */
     cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
