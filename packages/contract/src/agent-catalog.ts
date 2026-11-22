@@ -248,9 +248,14 @@ const MAX_SUBJECT_PART = 80;
 
 const isFlag = (value: JsonValue): value is boolean => typeof value === "boolean";
 
+const textPart = (value: JsonValue) =>
+  isText(value) && value.trim() !== "" ? truncate(value.trim(), MAX_SUBJECT_PART) : null;
+
 const subjectPart = (field: (typeof SUBJECT_FIELDS)[number], value: JsonValue) => {
-  if (isText(value) && value.trim() !== "") {
-    return truncate(value.trim(), MAX_SUBJECT_PART);
+  const text = textPart(value);
+
+  if (text !== null) {
+    return text;
   }
 
   if (!isFlag(value)) {
@@ -262,6 +267,17 @@ const subjectPart = (field: (typeof SUBJECT_FIELDS)[number], value: JsonValue) =
   }
 
   return String(value);
+};
+
+const countedPart = (items: readonly JsonValue[], noun: string) => {
+  const [only] = items;
+
+  const recordId =
+    items.length === 1 && only !== undefined && isJsonObject(only) ? only.recordId : undefined;
+
+  const named = recordId === undefined ? null : textPart(recordId);
+
+  return named ?? pluralize(items.length, noun);
 };
 
 const subjectParts = (fields: Readonly<JsonObject>) => {
@@ -278,10 +294,9 @@ const subjectParts = (fields: Readonly<JsonObject>) => {
 
   for (const [field, noun] of Object.entries(COUNTED_FIELDS)) {
     const value = fields[field];
-    const count = Array.isArray(value) ? value.length : 0;
 
-    if (count > 0) {
-      parts.push(pluralize(count, noun));
+    if (Array.isArray(value) && value.length > 0) {
+      parts.push(countedPart(value, noun));
     }
   }
 

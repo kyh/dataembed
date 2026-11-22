@@ -119,4 +119,25 @@ describe("agent catalog", () => {
       "Build a plugin: Pipeline · 2 sections",
     );
   });
+
+  test("a batch of one record names it; a larger batch, or one without ids, counts", () => {
+    assert.equal(
+      callSubject({ object: "deals", records: [{ recordId: "18", values: { stage: "won" } }] }),
+      "deals · 18",
+    );
+    assert.equal(
+      callSubject({
+        object: "deals",
+        records: [
+          { recordId: "18", values: { stage: "won" } },
+          { recordId: "19", values: { stage: "lost" } },
+        ],
+      }),
+      "deals · 2 records",
+    );
+    assert.equal(
+      callSubject({ object: "deals", records: [{ values: { name: "Acme" } }] }),
+      "deals · 1 record",
+    );
+  });
 });

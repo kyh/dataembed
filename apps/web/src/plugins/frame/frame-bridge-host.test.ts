@@ -460,7 +460,7 @@ describe("a frame's bridge", () => {
   });
 
   test("asks before a write that may overwrite, one question at a time, and writes nothing on a no", async (t) => {
-    const sent = fakeServer(t, answering({ record: { id: "7", values: {} } }));
+    const sent = fakeServer(t, answering({ activityIds: [], records: [{ id: "7", values: {} }] }));
     const answer = Promise.withResolvers<boolean>();
     const asking = Promise.withResolvers<null>();
 
@@ -508,7 +508,7 @@ describe("a frame's bridge", () => {
   });
 
   test("withdraws its question as the page hides, and writes nothing whatever the answer", async (t) => {
-    const sent = fakeServer(t, answering({ record: { id: "7", values: {} } }));
+    const sent = fakeServer(t, answering({ activityIds: [], records: [{ id: "7", values: {} }] }));
     const answer = Promise.withResolvers<boolean>();
     const asked = Promise.withResolvers<AbortSignal>();
 

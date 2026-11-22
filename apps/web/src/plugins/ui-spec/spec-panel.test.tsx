@@ -306,7 +306,9 @@ describe("a spec panel's button", () => {
     t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
       sent.push({ body: String(init.body), url });
 
-      return Promise.resolve(Response.json({ json: { record: { id: "7", values: {} } } }));
+      return Promise.resolve(
+        Response.json({ json: { activityIds: [], records: [{ id: "7", values: {} }] } }),
+      );
     });
     const client = clientWith({ aggregates: true, deals: OPEN_DEALS });
 

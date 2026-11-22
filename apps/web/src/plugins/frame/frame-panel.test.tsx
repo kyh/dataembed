@@ -298,7 +298,7 @@ describe("a frame panel", () => {
 
     await update(1);
     assert.deepEqual(asked, [
-      "Let Pipeline make this change? Update records: companies · 1 record. It may overwrite what's stored; undo it from the activity log.",
+      "Let Pipeline make this change? Update records: companies · 7. It may overwrite what's stored; undo it from the activity log.",
     ]);
 
     const answers = () =>
