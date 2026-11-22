@@ -266,7 +266,7 @@ const finishCopy = async (copyId: string, tables: CopiedTable[], error: string |
   await db
     .update(tableCopy)
     .set({ error, finishedAt: new Date(), state: error === null ? "succeeded" : "failed", tables })
-    .where(eq(tableCopy.id, copyId));
+    .where(and(eq(tableCopy.id, copyId), eq(tableCopy.state, "running")));
 };
 
 type DirectHandle = Extract<SourceHandle, { kind: "direct" }>;
