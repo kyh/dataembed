@@ -1,3 +1,1 @@
-import { serveStop } from "@repo/service/bridge/bridge-endpoints";
-
-export const POST = serveStop;
+export { serveStop as POST } from "@repo/service/bridge/bridge-endpoints";

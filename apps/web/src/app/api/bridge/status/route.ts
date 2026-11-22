@@ -1,3 +1,1 @@
-import { serveStatus } from "@repo/service/bridge/bridge-endpoints";
-
-export const GET = serveStatus;
+export { serveStatus as GET } from "@repo/service/bridge/bridge-endpoints";
