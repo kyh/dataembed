@@ -224,10 +224,6 @@ const ConnectionFields = withForm({
 
     return (
       <FieldGroup className="gap-4">
-        <PasteConnection disabled={disabled} onFill={fill} opened={opened} />
-        <form.AppField name="name">
-          {(field) => <field.TextField label="Name" placeholder="Production CRM" {...textProps} />}
-        </form.AppField>
         <form.Field name="route">
           {(field) => (
             <ChoiceGroup
@@ -257,6 +253,10 @@ const ConnectionFields = withForm({
             ) : null
           }
         </form.Subscribe>
+        <PasteConnection disabled={disabled} onFill={fill} opened={opened} />
+        <form.AppField name="name">
+          {(field) => <field.TextField label="Name" placeholder="Production CRM" {...textProps} />}
+        </form.AppField>
         <form.Subscribe selector={(state) => state.values.route === "bridge"}>
           {(bridged) => (
             <div className="grid grid-cols-[1fr_6rem] gap-3">
