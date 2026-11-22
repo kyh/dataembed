@@ -47,7 +47,8 @@ and `datagrid` of ours (`oxlint.config.ts` enforces it); they reach the app thro
 
 ## Our database
 
-`packages/db/src/drizzle-schema.ts`, every table `pgTable.withRLS`. Ours, but `waitlist`, are keyed
+`packages/db/src/drizzle-schema.ts`, every table `snakeCase.table.withRLS`: a column's name is its
+key in snake_case, never written by hand. Ours, but `waitlist`, are keyed
 by `organization_id`, and reference each other by composite `(organization_id, id)` keys, so a
 row never points into another workspace. The five `on delete set null` links between workspace
 tables are single-column (`object.label_attribute_id`, `agent_session.object_id`,

@@ -6,105 +6,105 @@ import {
   index,
   integer,
   jsonb,
-  pgTable,
+  snakeCase,
   text,
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
-export const user = pgTable.withRLS("user", {
-  createdAt: timestamp("created_at")
+export const user = snakeCase.table.withRLS("user", {
+  createdAt: timestamp()
     .$defaultFn(() => new Date())
     .notNull(),
-  email: text("email").notNull().unique(),
-  emailVerified: boolean("email_verified")
+  email: text().notNull().unique(),
+  emailVerified: boolean()
     .$defaultFn(() => false)
     .notNull(),
-  id: text("id").primaryKey(),
-  image: text("image"),
-  name: text("name").notNull(),
-  updatedAt: timestamp("updated_at")
+  id: text().primaryKey(),
+  image: text(),
+  name: text().notNull(),
+  updatedAt: timestamp()
     .$defaultFn(() => new Date())
     .notNull(),
 });
 
-export const organization = pgTable.withRLS("organization", {
-  createdAt: timestamp("created_at").notNull(),
-  id: text("id").primaryKey(),
-  logo: text("logo"),
-  metadata: text("metadata"),
-  name: text("name").notNull(),
-  slug: text("slug").notNull().unique(),
+export const organization = snakeCase.table.withRLS("organization", {
+  createdAt: timestamp().notNull(),
+  id: text().primaryKey(),
+  logo: text(),
+  metadata: text(),
+  name: text().notNull(),
+  slug: text().notNull().unique(),
 });
 
-export const session = pgTable.withRLS(
+export const session = snakeCase.table.withRLS(
   "session",
   {
     /** Only picks where `/workspaces` opens: every page and call names its workspace itself. */
-    activeOrganizationId: text("active_organization_id"),
-    createdAt: timestamp("created_at").notNull(),
-    expiresAt: timestamp("expires_at").notNull(),
-    id: text("id").primaryKey(),
-    ipAddress: text("ip_address"),
-    token: text("token").notNull().unique(),
-    updatedAt: timestamp("updated_at").notNull(),
-    userAgent: text("user_agent"),
-    userId: text("user_id")
+    activeOrganizationId: text(),
+    createdAt: timestamp().notNull(),
+    expiresAt: timestamp().notNull(),
+    id: text().primaryKey(),
+    ipAddress: text(),
+    token: text().notNull().unique(),
+    updatedAt: timestamp().notNull(),
+    userAgent: text(),
+    userId: text()
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
   },
   (table) => [index("session_userId_idx").on(table.userId)],
 );
 
-export const account = pgTable.withRLS(
+export const account = snakeCase.table.withRLS(
   "account",
   {
-    accessToken: text("access_token"),
-    accessTokenExpiresAt: timestamp("access_token_expires_at"),
-    accountId: text("account_id").notNull(),
-    createdAt: timestamp("created_at").notNull(),
-    id: text("id").primaryKey(),
-    idToken: text("id_token"),
-    password: text("password"),
-    providerId: text("provider_id").notNull(),
-    refreshToken: text("refresh_token"),
-    refreshTokenExpiresAt: timestamp("refresh_token_expires_at"),
-    scope: text("scope"),
-    updatedAt: timestamp("updated_at").notNull(),
-    userId: text("user_id")
+    accessToken: text(),
+    accessTokenExpiresAt: timestamp(),
+    accountId: text().notNull(),
+    createdAt: timestamp().notNull(),
+    id: text().primaryKey(),
+    idToken: text(),
+    password: text(),
+    providerId: text().notNull(),
+    refreshToken: text(),
+    refreshTokenExpiresAt: timestamp(),
+    scope: text(),
+    updatedAt: timestamp().notNull(),
+    userId: text()
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
   },
   (table) => [index("account_userId_idx").on(table.userId)],
 );
 
-export const verification = pgTable.withRLS(
+export const verification = snakeCase.table.withRLS(
   "verification",
   {
-    createdAt: timestamp("created_at")
+    createdAt: timestamp()
       .$defaultFn(() => new Date())
       .notNull(),
-    expiresAt: timestamp("expires_at").notNull(),
-    id: text("id").primaryKey(),
-    identifier: text("identifier").notNull(),
-    updatedAt: timestamp("updated_at")
+    expiresAt: timestamp().notNull(),
+    id: text().primaryKey(),
+    identifier: text().notNull(),
+    updatedAt: timestamp()
       .$defaultFn(() => new Date())
       .notNull(),
-    value: text("value").notNull(),
+    value: text().notNull(),
   },
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
-export const member = pgTable.withRLS(
+export const member = snakeCase.table.withRLS(
   "member",
   {
-    createdAt: timestamp("created_at").notNull(),
-    id: text("id").primaryKey(),
-    organizationId: text("organization_id")
+    createdAt: timestamp().notNull(),
+    id: text().primaryKey(),
+    organizationId: text()
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
-    role: text("role").default("member").notNull(),
-    userId: text("user_id")
+    role: text().default("member").notNull(),
+    userId: text()
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
   },
@@ -117,21 +117,21 @@ export const member = pgTable.withRLS(
 /** better-auth's words; `expired` is never stored, only read from `expires_at`. */
 export const STORED_INVITATION_STATUSES = ["pending", "accepted", "rejected", "canceled"] as const;
 
-export const invitation = pgTable.withRLS(
+export const invitation = snakeCase.table.withRLS(
   "invitation",
   {
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-    email: text("email").notNull(),
-    expiresAt: timestamp("expires_at").notNull(),
-    id: text("id").primaryKey(),
-    inviterId: text("inviter_id")
+    createdAt: timestamp().defaultNow().notNull(),
+    email: text().notNull(),
+    expiresAt: timestamp().notNull(),
+    id: text().primaryKey(),
+    inviterId: text()
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    organizationId: text("organization_id")
+    organizationId: text()
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
-    role: text("role"),
-    status: text("status", { enum: STORED_INVITATION_STATUSES }).default("pending").notNull(),
+    role: text(),
+    status: text({ enum: STORED_INVITATION_STATUSES }).default("pending").notNull(),
   },
   (table) => [
     index("invitation_organizationId_idx").on(table.organizationId),
@@ -145,41 +145,41 @@ export const invitation = pgTable.withRLS(
   ],
 );
 
-export const rateLimit = pgTable.withRLS("rate_limit", {
-  count: integer("count").notNull(),
-  id: text("id").primaryKey(),
-  key: text("key").notNull().unique(),
-  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+export const rateLimit = snakeCase.table.withRLS("rate_limit", {
+  count: integer().notNull(),
+  id: text().primaryKey(),
+  key: text().notNull().unique(),
+  lastRequest: bigint({ mode: "number" }).notNull(),
 });
 
-export const apikey = pgTable.withRLS(
+export const apikey = snakeCase.table.withRLS(
   "apikey",
   {
-    configId: text("config_id").notNull(),
-    createdAt: timestamp("created_at").notNull(),
-    enabled: boolean("enabled"),
-    expiresAt: timestamp("expires_at"),
-    id: text("id").primaryKey(),
+    configId: text().notNull(),
+    createdAt: timestamp().notNull(),
+    enabled: boolean(),
+    expiresAt: timestamp(),
+    id: text().primaryKey(),
     /** The token's hash; the token itself is never stored. */
-    key: text("key").notNull(),
-    lastRefillAt: timestamp("last_refill_at"),
-    lastRequest: timestamp("last_request"),
-    metadata: text("metadata"),
-    name: text("name"),
-    permissions: text("permissions"),
-    prefix: text("prefix"),
-    rateLimitEnabled: boolean("rate_limit_enabled"),
-    rateLimitMax: integer("rate_limit_max"),
-    rateLimitTimeWindow: integer("rate_limit_time_window"),
-    referenceId: text("reference_id")
+    key: text().notNull(),
+    lastRefillAt: timestamp(),
+    lastRequest: timestamp(),
+    metadata: text(),
+    name: text(),
+    permissions: text(),
+    prefix: text(),
+    rateLimitEnabled: boolean(),
+    rateLimitMax: integer(),
+    rateLimitTimeWindow: integer(),
+    referenceId: text()
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
-    refillAmount: integer("refill_amount"),
-    refillInterval: integer("refill_interval"),
-    remaining: integer("remaining"),
-    requestCount: integer("request_count"),
-    start: text("start"),
-    updatedAt: timestamp("updated_at").notNull(),
+    refillAmount: integer(),
+    refillInterval: integer(),
+    remaining: integer(),
+    requestCount: integer(),
+    start: text(),
+    updatedAt: timestamp().notNull(),
   },
   (table) => [
     uniqueIndex("apikey_key_uidx").on(table.key),
@@ -188,78 +188,78 @@ export const apikey = pgTable.withRLS(
   ],
 );
 
-export const oauthClient = pgTable.withRLS(
+export const oauthClient = snakeCase.table.withRLS(
   "oauth_client",
   {
-    applicationType: text("application_type"),
-    backchannelLogoutSessionRequired: boolean("backchannel_logout_session_required"),
-    backchannelLogoutUri: text("backchannel_logout_uri"),
-    clientCredentialsScopes: text("client_credentials_scopes").array().default([]),
+    applicationType: text(),
+    backchannelLogoutSessionRequired: boolean(),
+    backchannelLogoutUri: text(),
+    clientCredentialsScopes: text().array().default([]),
     /** `cimd` for a client verified through its client id metadata document; null for DCR. */
-    clientDiscoveryId: text("client_discovery_id"),
-    clientId: text("client_id").notNull().unique(),
-    clientSecret: text("client_secret"),
-    contacts: text("contacts").array(),
-    createdAt: timestamp("created_at"),
-    disabled: boolean("disabled").default(false),
-    dpopBoundAccessTokens: boolean("dpop_bound_access_tokens").default(false),
-    enableEndSession: boolean("enable_end_session"),
-    grantTypes: text("grant_types").array(),
-    icon: text("icon"),
-    id: text("id").primaryKey(),
-    jwks: text("jwks"),
-    jwksUri: text("jwks_uri"),
-    metadata: jsonb("metadata"),
-    name: text("name"),
-    policy: text("policy"),
-    postLogoutRedirectUris: text("post_logout_redirect_uris").array(),
-    redirectUris: text("redirect_uris").array().notNull(),
-    referenceId: text("reference_id"),
-    requirePKCE: boolean("require_pkce"),
-    responseTypes: text("response_types").array(),
-    scopes: text("scopes").array(),
-    skipConsent: boolean("skip_consent"),
-    softwareId: text("software_id"),
-    softwareStatement: text("software_statement"),
-    softwareVersion: text("software_version"),
-    subjectType: text("subject_type"),
-    tokenEndpointAuthMethod: text("token_endpoint_auth_method"),
-    tos: text("tos"),
-    updatedAt: timestamp("updated_at"),
-    uri: text("uri"),
-    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    clientDiscoveryId: text(),
+    clientId: text().notNull().unique(),
+    clientSecret: text(),
+    contacts: text().array(),
+    createdAt: timestamp(),
+    disabled: boolean().default(false),
+    dpopBoundAccessTokens: boolean().default(false),
+    enableEndSession: boolean(),
+    grantTypes: text().array(),
+    icon: text(),
+    id: text().primaryKey(),
+    jwks: text(),
+    jwksUri: text(),
+    metadata: jsonb(),
+    name: text(),
+    policy: text(),
+    postLogoutRedirectUris: text().array(),
+    redirectUris: text().array().notNull(),
+    referenceId: text(),
+    requirePKCE: boolean(),
+    responseTypes: text().array(),
+    scopes: text().array(),
+    skipConsent: boolean(),
+    softwareId: text(),
+    softwareStatement: text(),
+    softwareVersion: text(),
+    subjectType: text(),
+    tokenEndpointAuthMethod: text(),
+    tos: text(),
+    updatedAt: timestamp(),
+    uri: text(),
+    userId: text().references(() => user.id, { onDelete: "cascade" }),
   },
   (table) => [index("oauth_client_userId_idx").on(table.userId)],
 );
 
-export const oauthResource = pgTable.withRLS("oauth_resource", {
-  accessTokenTtl: integer("access_token_ttl"),
-  allowedScopes: text("allowed_scopes").array(),
-  createdAt: timestamp("created_at"),
-  customClaims: jsonb("custom_claims"),
-  disabled: boolean("disabled").default(false),
-  dpopBoundAccessTokensRequired: boolean("dpop_bound_access_tokens_required").default(false),
-  id: text("id").primaryKey(),
-  identifier: text("identifier").notNull().unique(),
-  metadata: jsonb("metadata"),
-  name: text("name").notNull(),
-  policyVersion: integer("policy_version").default(1),
-  refreshTokenTtl: integer("refresh_token_ttl"),
-  signingAlgorithm: text("signing_algorithm"),
-  signingKeyId: text("signing_key_id"),
-  updatedAt: timestamp("updated_at"),
+export const oauthResource = snakeCase.table.withRLS("oauth_resource", {
+  accessTokenTtl: integer(),
+  allowedScopes: text().array(),
+  createdAt: timestamp(),
+  customClaims: jsonb(),
+  disabled: boolean().default(false),
+  dpopBoundAccessTokensRequired: boolean().default(false),
+  id: text().primaryKey(),
+  identifier: text().notNull().unique(),
+  metadata: jsonb(),
+  name: text().notNull(),
+  policyVersion: integer().default(1),
+  refreshTokenTtl: integer(),
+  signingAlgorithm: text(),
+  signingKeyId: text(),
+  updatedAt: timestamp(),
 });
 
-export const oauthClientResource = pgTable.withRLS(
+export const oauthClientResource = snakeCase.table.withRLS(
   "oauth_client_resource",
   {
-    clientId: text("client_id")
+    clientId: text()
       .notNull()
       .references(() => oauthClient.clientId, { onDelete: "cascade" }),
-    createdAt: timestamp("created_at"),
-    id: text("id").primaryKey(),
-    metadata: jsonb("metadata"),
-    resourceId: text("resource_id")
+    createdAt: timestamp(),
+    id: text().primaryKey(),
+    metadata: jsonb(),
+    resourceId: text()
       .notNull()
       .references(() => oauthResource.identifier, { onDelete: "cascade" }),
   },
@@ -270,20 +270,20 @@ export const oauthClientResource = pgTable.withRLS(
 );
 
 /** A person's grant to an app in one workspace (`reference_id`); revoking it deletes its tokens. */
-export const oauthConsent = pgTable.withRLS(
+export const oauthConsent = snakeCase.table.withRLS(
   "oauth_consent",
   {
-    clientId: text("client_id")
+    clientId: text()
       .notNull()
       .references(() => oauthClient.clientId, { onDelete: "cascade" }),
-    createdAt: timestamp("created_at"),
-    id: text("id").primaryKey(),
-    referenceId: text("reference_id").references(() => organization.id, { onDelete: "cascade" }),
-    requestedUserInfoClaims: text("requested_user_info_claims").array(),
-    resources: text("resources").array(),
-    scopes: text("scopes").array().notNull(),
-    updatedAt: timestamp("updated_at"),
-    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamp(),
+    id: text().primaryKey(),
+    referenceId: text().references(() => organization.id, { onDelete: "cascade" }),
+    requestedUserInfoClaims: text().array(),
+    resources: text().array(),
+    scopes: text().array().notNull(),
+    updatedAt: timestamp(),
+    userId: text().references(() => user.id, { onDelete: "cascade" }),
   },
   (table) => [
     index("oauth_consent_clientId_idx").on(table.clientId),
@@ -293,29 +293,29 @@ export const oauthConsent = pgTable.withRLS(
   ],
 );
 
-export const oauthRefreshToken = pgTable.withRLS(
+export const oauthRefreshToken = snakeCase.table.withRLS(
   "oauth_refresh_token",
   {
-    authTime: timestamp("auth_time"),
-    authorizationCodeId: text("authorization_code_id"),
-    clientId: text("client_id")
+    authTime: timestamp(),
+    authorizationCodeId: text(),
+    clientId: text()
       .notNull()
       .references(() => oauthClient.clientId, { onDelete: "cascade" }),
-    confirmation: jsonb("confirmation"),
-    createdAt: timestamp("created_at"),
-    expiresAt: timestamp("expires_at"),
-    id: text("id").primaryKey(),
-    referenceId: text("reference_id").references(() => organization.id, { onDelete: "cascade" }),
-    requestedUserInfoClaims: text("requested_user_info_claims").array(),
-    resources: text("resources").array(),
-    revoked: timestamp("revoked"),
-    rotatedAt: timestamp("rotated_at"),
-    rotationReplayExpiresAt: timestamp("rotation_replay_expires_at"),
-    rotationReplayResponse: text("rotation_replay_response"),
-    scopes: text("scopes").array().notNull(),
-    sessionId: text("session_id").references(() => session.id, { onDelete: "set null" }),
-    token: text("token").notNull().unique(),
-    userId: text("user_id")
+    confirmation: jsonb(),
+    createdAt: timestamp(),
+    expiresAt: timestamp(),
+    id: text().primaryKey(),
+    referenceId: text().references(() => organization.id, { onDelete: "cascade" }),
+    requestedUserInfoClaims: text().array(),
+    resources: text().array(),
+    revoked: timestamp(),
+    rotatedAt: timestamp(),
+    rotationReplayExpiresAt: timestamp(),
+    rotationReplayResponse: text(),
+    scopes: text().array().notNull(),
+    sessionId: text().references(() => session.id, { onDelete: "set null" }),
+    token: text().notNull().unique(),
+    userId: text()
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
   },
@@ -329,26 +329,26 @@ export const oauthRefreshToken = pgTable.withRLS(
 );
 
 /** Hashed without their `deo_` prefix. */
-export const oauthAccessToken = pgTable.withRLS(
+export const oauthAccessToken = snakeCase.table.withRLS(
   "oauth_access_token",
   {
-    authorizationCodeId: text("authorization_code_id"),
-    clientId: text("client_id")
+    authorizationCodeId: text(),
+    clientId: text()
       .notNull()
       .references(() => oauthClient.clientId, { onDelete: "cascade" }),
-    confirmation: jsonb("confirmation"),
-    createdAt: timestamp("created_at"),
-    expiresAt: timestamp("expires_at"),
-    id: text("id").primaryKey(),
-    referenceId: text("reference_id").references(() => organization.id, { onDelete: "cascade" }),
-    refreshId: text("refresh_id").references(() => oauthRefreshToken.id, { onDelete: "cascade" }),
-    requestedUserInfoClaims: text("requested_user_info_claims").array(),
-    resources: text("resources").array(),
-    revoked: timestamp("revoked"),
-    scopes: text("scopes").array().notNull(),
-    sessionId: text("session_id").references(() => session.id, { onDelete: "set null" }),
-    token: text("token").unique(),
-    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    confirmation: jsonb(),
+    createdAt: timestamp(),
+    expiresAt: timestamp(),
+    id: text().primaryKey(),
+    referenceId: text().references(() => organization.id, { onDelete: "cascade" }),
+    refreshId: text().references(() => oauthRefreshToken.id, { onDelete: "cascade" }),
+    requestedUserInfoClaims: text().array(),
+    resources: text().array(),
+    revoked: timestamp(),
+    scopes: text().array().notNull(),
+    sessionId: text().references(() => session.id, { onDelete: "set null" }),
+    token: text().unique(),
+    userId: text().references(() => user.id, { onDelete: "cascade" }),
   },
   (table) => [
     index("oauth_access_token_clientId_idx").on(table.clientId),
@@ -361,7 +361,7 @@ export const oauthAccessToken = pgTable.withRLS(
 );
 
 /** Single-use `private_key_jwt` assertion ids (the row id is their digest). */
-export const oauthClientAssertion = pgTable.withRLS("oauth_client_assertion", {
-  expiresAt: timestamp("expires_at").notNull(),
-  id: text("id").primaryKey(),
+export const oauthClientAssertion = snakeCase.table.withRLS("oauth_client_assertion", {
+  expiresAt: timestamp().notNull(),
+  id: text().primaryKey(),
 });

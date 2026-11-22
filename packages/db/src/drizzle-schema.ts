@@ -33,8 +33,8 @@ import {
   integer,
   jsonb,
   pgEnum,
-  pgTable,
   primaryKey,
+  snakeCase,
   text,
   timestamp,
   unique,
@@ -55,14 +55,14 @@ export const NAME_INDEXES = {
 export const SAMPLE_INDEX = "data_source_org_sample_idx";
 
 const organizationId = () =>
-  text("organization_id")
+  text()
     .notNull()
     .references(() => organization.id, { onDelete: "cascade" });
 
-const createdAt = () => timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
+const createdAt = () => timestamp({ withTimezone: true }).defaultNow().notNull();
 
 const updatedAt = () =>
-  timestamp("updated_at", { withTimezone: true })
+  timestamp({ withTimezone: true })
     .defaultNow()
     .$onUpdate(() => sql`now()`)
     .notNull();
@@ -85,38 +85,38 @@ export const approvalRequesterKindEnum = pgEnum(
 
 export const accessScopeEnum = pgEnum("access_scope", SCOPES);
 
-export const dataSource = pgTable.withRLS(
+export const dataSource = snakeCase.table.withRLS(
   "data_source",
   {
-    accessMode: accessModeEnum("access_mode").default(DEFAULT_ACCESS_MODE).notNull(),
-    checkedAt: timestamp("checked_at", { withTimezone: true }).defaultNow().notNull(),
+    accessMode: accessModeEnum().default(DEFAULT_ACCESS_MODE).notNull(),
+    checkedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
     /** Never a secret; parsed on every read (`connectionOfStored`). */
-    connection: jsonb("connection").$type<JsonObject>().notNull(),
+    connection: jsonb().$type<JsonObject>().notNull(),
     /** Why the last connection check failed, client-safe; a committed sync clears it. */
-    connectionError: text("connection_error"),
-    connectionErrorKind: connectionErrorKindEnum("connection_error_kind"),
+    connectionError: text(),
+    connectionErrorKind: connectionErrorKindEnum(),
     createdAt: createdAt(),
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid().defaultRandom().primaryKey(),
     /** When the last sync that committed started. */
-    introspectedAt: timestamp("introspected_at", { withTimezone: true }),
-    name: text("name").notNull(),
-    nameKey: text("name_key").notNull(),
+    introspectedAt: timestamp({ withTimezone: true }),
+    name: text().notNull(),
+    nameKey: text().notNull(),
     organizationId: organizationId(),
     /** When the sample was built; null for a database people connected. */
-    sampleBuiltAt: timestamp("sample_built_at", { withTimezone: true }),
-    schemas: text("schemas")
+    sampleBuiltAt: timestamp({ withTimezone: true }),
+    schemas: text()
       .array()
       .default(sql`'{public}'::text[]`)
       .notNull(),
     /** Bumped on every connection change and part of the pool cache key, so no edit reuses a pool. */
-    secretVersion: integer("secret_version").default(1).notNull(),
+    secretVersion: integer().default(1).notNull(),
     /** Its credentials, sealed by `crypto/secret-box.ts` and bound to the row (`dataSourceSecretAad`). */
-    secrets: text("secrets"),
+    secrets: text(),
     /** The sync under way: the background-sync lease, cleared by its outcome. */
-    syncClaimedAt: timestamp("sync_claimed_at", { withTimezone: true }),
+    syncClaimedAt: timestamp({ withTimezone: true }),
     /** Why the last sync failed, client-safe. */
-    syncError: text("sync_error"),
-    syncFailedAt: timestamp("sync_failed_at", { withTimezone: true }),
+    syncError: text(),
+    syncFailedAt: timestamp({ withTimezone: true }),
     updatedAt: updatedAt(),
   },
   (table) => [
@@ -138,39 +138,39 @@ export const dataSource = pgTable.withRLS(
 
 const labelAttributeColumn: () => AnyPgColumn = () => attribute.id;
 
-export const crmObject = pgTable.withRLS(
+export const crmObject = snakeCase.table.withRLS(
   "object",
   {
-    approxRows: bigint("approx_rows", { mode: "number" }),
-    canDelete: boolean("can_delete").default(false).notNull(),
-    canInsert: boolean("can_insert").default(false).notNull(),
-    canUpdate: boolean("can_update").default(false).notNull(),
+    approxRows: bigint({ mode: "number" }),
+    canDelete: boolean().default(false).notNull(),
+    canInsert: boolean().default(false).notNull(),
+    canUpdate: boolean().default(false).notNull(),
     createdAt: createdAt(),
-    dataSourceId: uuid("data_source_id").notNull(),
-    description: text("description"),
-    drift: attributeDriftEnum("drift").default("ok").notNull(),
-    icon: text("icon").default("box").notNull(),
-    id: uuid("id").defaultRandom().primaryKey(),
+    dataSourceId: uuid().notNull(),
+    description: text(),
+    drift: attributeDriftEnum().default("ok").notNull(),
+    icon: text().default("box").notNull(),
+    id: uuid().defaultRandom().primaryKey(),
     /** Left out of the sidebar and lists to declutter them; still readable by anyone. */
-    isHidden: boolean("is_hidden").default(false).notNull(),
-    labelAttributeId: uuid("label_attribute_id").references(labelAttributeColumn, {
+    isHidden: boolean().default(false).notNull(),
+    labelAttributeId: uuid().references(labelAttributeColumn, {
       onDelete: "set null",
     }),
-    labelPlural: text("label_plural").notNull(),
-    labelSingular: text("label_singular").notNull(),
-    nameKey: text("name_key").notNull(),
+    labelPlural: text().notNull(),
+    labelSingular: text().notNull(),
+    nameKey: text().notNull(),
     organizationId: organizationId(),
-    position: integer("position").default(0).notNull(),
+    position: integer().default(0).notNull(),
     /**
      * Key columns in order, never empty (`object_primary_key_check`): null while keyless. Written
      * at insert, then only by `designateKey`, keyless to keyed (`objects.setKey`, or a sync that
      * finds the table keyed); read as `KeyColumns` through `toKeyColumns`.
      */
-    primaryKey: text("primary_key").array(),
-    relationKind: relationKindEnum("relation_kind").notNull(),
-    slug: text("slug").notNull(),
-    sourceSchema: text("source_schema").notNull(),
-    sourceTable: text("source_table").notNull(),
+    primaryKey: text().array(),
+    relationKind: relationKindEnum().notNull(),
+    slug: text().notNull(),
+    sourceSchema: text().notNull(),
+    sourceTable: text().notNull(),
     updatedAt: updatedAt(),
   },
   (table) => [
@@ -195,29 +195,29 @@ export const crmObject = pgTable.withRLS(
   ],
 );
 
-export const attribute = pgTable.withRLS(
+export const attribute = snakeCase.table.withRLS(
   "attribute",
   {
-    columnName: text("column_name").notNull(),
-    config: jsonb("config").$type<AttributeConfig>().default({}).notNull(),
+    columnName: text().notNull(),
+    config: jsonb().$type<AttributeConfig>().default({}).notNull(),
     createdAt: createdAt(),
-    description: text("description"),
-    drift: attributeDriftEnum("drift").default("ok").notNull(),
-    hasDefault: boolean("has_default").default(false).notNull(),
-    id: uuid("id").defaultRandom().primaryKey(),
-    isArray: boolean("is_array").default(false).notNull(),
-    isHidden: boolean("is_hidden").default(false).notNull(),
-    isNullable: boolean("is_nullable").default(true).notNull(),
-    isReadOnly: boolean("is_read_only").default(false).notNull(),
-    label: text("label").notNull(),
-    labelKey: text("label_key").notNull(),
-    objectId: uuid("object_id").notNull(),
+    description: text(),
+    drift: attributeDriftEnum().default("ok").notNull(),
+    hasDefault: boolean().default(false).notNull(),
+    id: uuid().defaultRandom().primaryKey(),
+    isArray: boolean().default(false).notNull(),
+    isHidden: boolean().default(false).notNull(),
+    isNullable: boolean().default(true).notNull(),
+    isReadOnly: boolean().default(false).notNull(),
+    label: text().notNull(),
+    labelKey: text().notNull(),
+    objectId: uuid().notNull(),
     organizationId: organizationId(),
-    position: integer("position").default(0).notNull(),
-    slug: text("slug").notNull(),
-    sourceType: text("source_type").notNull(),
+    position: integer().default(0).notNull(),
+    slug: text().notNull(),
+    sourceType: text().notNull(),
     /** A core field type (`text`, `select`, …): field types are core's. */
-    type: text("type").notNull(),
+    type: text().notNull(),
     updatedAt: updatedAt(),
   },
   (table) => [
@@ -237,44 +237,42 @@ export const attribute = pgTable.withRLS(
  * An agent session (a thread or a job), run by one eve session at a time (a thread may outlive
  * several), tombstoned (`deleted_at`) until its eve session is ended.
  */
-export const agentSession = pgTable.withRLS(
+export const agentSession = snakeCase.table.withRLS(
   "agent_session",
   {
-    budgetCents: integer("budget_cents").notNull(),
+    budgetCents: integer().notNull(),
     /** A job a person cancelled: its tools are refused from then on. */
-    cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
+    cancelRequestedAt: timestamp({ withTimezone: true }),
     /**
      * What each copy `fan_out` runs has cost so far, by its eve session id: counted against the
      * budget beside `costCents` until the eve session's own cost includes theirs.
      */
-    copyCostCents: jsonb("copy_cost_cents").$type<Record<string, number>>().default({}).notNull(),
-    costCents: integer("cost_cents").default(0).notNull(),
+    copyCostCents: jsonb().$type<Record<string, number>>().default({}).notNull(),
+    costCents: integer().default(0).notNull(),
     createdAt: createdAt(),
-    deletedAt: timestamp("deleted_at", { withTimezone: true }),
-    endedAt: timestamp("ended_at", { withTimezone: true }),
+    deletedAt: timestamp({ withTimezone: true }),
+    endedAt: timestamp({ withTimezone: true }),
     /** What the eve session it runs now has cost so far, counted in `costCents`. */
-    eveSessionCostCents: integer("eve_session_cost_cents").default(0).notNull(),
+    eveSessionCostCents: integer().default(0).notNull(),
     /** The eve session it runs on: a thread's next message starts another once this one ended. */
-    eveSessionId: text("eve_session_id").unique(),
+    eveSessionId: text().unique(),
     /** Which of its eve sessions it runs now, or starts next: a thread's events order by it. */
-    eveSessionNumber: integer("eve_session_number").default(1).notNull(),
+    eveSessionNumber: integer().default(1).notNull(),
     /** When the eve session it runs now began: a thread's next one starts once it's a week old. */
-    eveSessionStartedAt: timestamp("eve_session_started_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    id: uuid("id").defaultRandom().primaryKey(),
-    kind: agentSessionKindEnum("kind").notNull(),
-    objectId: uuid("object_id").references(() => crmObject.id, { onDelete: "set null" }),
+    eveSessionStartedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+    id: uuid().defaultRandom().primaryKey(),
+    kind: agentSessionKindEnum().notNull(),
+    objectId: uuid().references(() => crmObject.id, { onDelete: "set null" }),
     organizationId: organizationId(),
     /** Parsed on every read: a job an external client started acts as that client. */
-    principal: jsonb("principal").$type<JsonObject>().notNull(),
-    progressTotal: integer("progress_total"),
+    principal: jsonb().$type<JsonObject>().notNull(),
+    progressTotal: integer(),
     /** Written only by `agent/session-state.ts`, read through its `phaseOf`. */
-    status: agentSessionStatusEnum("status").default("starting").notNull(),
-    stopReason: agentSessionEndingEnum("stop_reason"),
-    title: text("title").notNull(),
+    status: agentSessionStatusEnum().default("starting").notNull(),
+    stopReason: agentSessionEndingEnum(),
+    title: text().notNull(),
     updatedAt: updatedAt(),
-    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    userId: text().references(() => user.id, { onDelete: "set null" }),
   },
   (table) => [
     index("agent_session_org_kind_idx").on(table.organizationId, table.kind, table.createdAt),
@@ -317,15 +315,15 @@ export const agentSession = pgTable.withRLS(
  * What a thread said, as the panel shows it (`ThreadEvent`): eve deletes an ended session's
  * history, and a thread outlives its eve sessions. Keyed by where eve recorded each event.
  */
-export const threadEvent = pgTable.withRLS(
+export const threadEvent = snakeCase.table.withRLS(
   "thread_event",
   {
-    agentSessionId: uuid("agent_session_id").notNull(),
+    agentSessionId: uuid().notNull(),
     createdAt: createdAt(),
-    eveSessionNumber: integer("eve_session_number").notNull(),
-    event: jsonb("event").$type<ThreadEvent>().notNull(),
-    index: integer("index").notNull(),
-    line: integer("line").notNull(),
+    eveSessionNumber: integer().notNull(),
+    event: jsonb().$type<ThreadEvent>().notNull(),
+    index: integer().notNull(),
+    line: integer().notNull(),
     organizationId: organizationId(),
   },
   (table) => [
@@ -342,39 +340,39 @@ export const threadEvent = pgTable.withRLS(
 );
 
 /** An `irreversible` call by a key, app or agent, held for a person's approval, replayed as the asker. */
-export const pendingApproval = pgTable.withRLS(
+export const pendingApproval = snakeCase.table.withRLS(
   "pending_approval",
   {
-    agentSessionId: uuid("agent_session_id").references(() => agentSession.id, {
+    agentSessionId: uuid().references(() => agentSession.id, {
       onDelete: "set null",
     }),
     /** It ran at once under an allowance, never waiting: `decided_by` gave the allowance. */
-    byAllowance: boolean("by_allowance").default(false).notNull(),
+    byAllowance: boolean().default(false).notNull(),
     createdAt: createdAt(),
-    decidedAt: timestamp("decided_at", { withTimezone: true }),
-    decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
-    error: text("error"),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    id: uuid("id").defaultRandom().primaryKey(),
+    decidedAt: timestamp({ withTimezone: true }),
+    decidedBy: text().references(() => user.id, { onDelete: "set null" }),
+    error: text(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    id: uuid().defaultRandom().primaryKey(),
     /** Sealed like `data_source.secrets`, bound to the row: it may carry customer data. */
-    input: text("input").notNull(),
+    input: text().notNull(),
     /** sha256 of the input, hex: an approved replay must carry the same input. */
-    inputHash: text("input_hash").notNull(),
+    inputHash: text().notNull(),
     organizationId: organizationId(),
     /** What a run answered that anyone deciding may read (a count), never the answer itself. */
-    outcome: text("outcome"),
-    procedure: text("procedure").notNull(),
-    requesterId: text("requester_id").notNull(),
-    requesterKind: approvalRequesterKindEnum("requester_kind").notNull(),
-    requesterLabel: text("requester_label").notNull(),
+    outcome: text(),
+    procedure: text().notNull(),
+    requesterId: text().notNull(),
+    requesterKind: approvalRequesterKindEnum().notNull(),
+    requesterLabel: text().notNull(),
     /** A connected app's scope as it asked, which its token can hold below its consent's. */
-    requesterScope: accessScopeEnum("requester_scope"),
-    result: jsonb("result").$type<JsonValue>(),
-    status: approvalStatusEnum("status").default("pending").notNull(),
+    requesterScope: accessScopeEnum(),
+    result: jsonb().$type<JsonValue>(),
+    status: approvalStatusEnum().default("pending").notNull(),
     /** What people are shown, secrets masked. */
-    summary: text("summary").notNull(),
+    summary: text().notNull(),
     /** Sealed, like the input: the records the call hits, by label, which are customer data. */
-    targets: text("targets"),
+    targets: text(),
     updatedAt: updatedAt(),
   },
   (table) => [
@@ -413,17 +411,17 @@ export const pendingApproval = pgTable.withRLS(
  * A tool an admin always allows one agent: its irreversible calls to that procedure run at once,
  * each recorded as an approval. It goes with its agent: a thread's session, a key, an app's grant.
  */
-export const approvalAllowance = pgTable.withRLS(
+export const approvalAllowance = snakeCase.table.withRLS(
   "approval_allowance",
   {
-    agentSessionId: uuid("agent_session_id"),
-    apiKeyId: text("api_key_id"),
+    agentSessionId: uuid(),
+    apiKeyId: text(),
     createdAt: createdAt(),
-    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
-    id: uuid("id").defaultRandom().primaryKey(),
-    oauthConsentId: text("oauth_consent_id"),
+    createdBy: text().references(() => user.id, { onDelete: "set null" }),
+    id: uuid().defaultRandom().primaryKey(),
+    oauthConsentId: text(),
     organizationId: organizationId(),
-    procedure: text("procedure").notNull(),
+    procedure: text().notNull(),
   },
   (table) => [
     unique("approval_allowance_key")
@@ -468,24 +466,24 @@ export const unclearedActivity = (columns: { kind: AnyPgColumn; payload: AnyPgCo
   sql`${columns.kind} in (${sql.raw(CLEARED_ACTIVITY_KINDS.map((kind) => `'${kind}'`).join(", "))}) and not (${columns.payload} ? 'cleared')`;
 
 /** Written best effort after the source committed: an entry may be missing, never a change. */
-export const activity = pgTable.withRLS(
+export const activity = snakeCase.table.withRLS(
   "activity",
   {
-    actor: jsonb("actor").$type<Actor>().notNull(),
+    actor: jsonb().$type<Actor>().notNull(),
     /** The agent session that made the change, if one did: a job's progress counts these. */
-    agentSessionId: uuid("agent_session_id").references(() => agentSession.id, {
+    agentSessionId: uuid().references(() => agentSession.id, {
       onDelete: "set null",
     }),
     createdAt: createdAt(),
-    id: uuid("id").defaultRandom().primaryKey(),
-    kind: activityKindEnum("kind").notNull(),
-    objectId: uuid("object_id"),
+    id: uuid().defaultRandom().primaryKey(),
+    kind: activityKindEnum().notNull(),
+    objectId: uuid(),
     organizationId: organizationId(),
-    payload: jsonb("payload").$type<ActivityPayload>().notNull(),
-    recordId: text("record_id"),
-    revertsId: uuid("reverts_id"),
+    payload: jsonb().$type<ActivityPayload>().notNull(),
+    recordId: text(),
+    revertsId: uuid(),
     /** The person the change was made for; the actor may be their agent. */
-    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    userId: text().references(() => user.id, { onDelete: "set null" }),
   },
   (table) => [
     index("activity_org_created_idx").on(table.organizationId, table.createdAt),
@@ -510,16 +508,16 @@ export const activity = pgTable.withRLS(
 );
 
 /** Its type and config live in its layers (`layer`, target `view`). */
-export const view = pgTable.withRLS(
+export const view = snakeCase.table.withRLS(
   "view",
   {
     createdAt: createdAt(),
-    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
-    id: uuid("id").defaultRandom().primaryKey(),
-    name: text("name").notNull(),
-    objectId: uuid("object_id").notNull(),
+    createdBy: text().references(() => user.id, { onDelete: "set null" }),
+    id: uuid().defaultRandom().primaryKey(),
+    name: text().notNull(),
+    objectId: uuid().notNull(),
     organizationId: organizationId(),
-    position: integer("position").default(0).notNull(),
+    position: integer().default(0).notNull(),
     updatedAt: updatedAt(),
   },
   (table) => [
@@ -534,49 +532,49 @@ export const view = pgTable.withRLS(
   ],
 );
 
-export const pluginInstallation = pgTable.withRLS(
+export const pluginInstallation = snakeCase.table.withRLS(
   "plugin_installation",
   {
     createdAt: createdAt(),
     /** Null until an admin sets it: the plugin follows its tier. Core plugins never get a value. */
-    enabled: boolean("enabled"),
+    enabled: boolean(),
     organizationId: organizationId(),
-    pluginId: text("plugin_id").notNull(),
-    settings: jsonb("settings").$type<JsonObject>().default({}).notNull(),
+    pluginId: text().notNull(),
+    settings: jsonb().$type<JsonObject>().default({}).notNull(),
     updatedAt: updatedAt(),
   },
   (table) => [primaryKey({ columns: [table.organizationId, table.pluginId] })],
 );
 
 /** What a workspace's admins chose for its agents; without a row, every default. */
-export const aiSettings = pgTable.withRLS("ai_settings", {
+export const aiSettings = snakeCase.table.withRLS("ai_settings", {
   /** An AI Gateway model id; null runs the deployment's default. */
-  model: text("model"),
+  model: text(),
   organizationId: organizationId().primaryKey(),
   updatedAt: updatedAt(),
 });
 
 /** What a key (better-auth's `apikey`) carries beyond the plugin; a key without a row is refused. */
-export const apiKeyIssuer = pgTable.withRLS(
+export const apiKeyIssuer = snakeCase.table.withRLS(
   "api_key_issuer",
   {
-    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdBy: text().references(() => user.id, { onDelete: "set null" }),
     /** No FK on purpose: a creator who left and is re-invited gets a new `member.id`; the key stays dead. */
-    creatorMemberId: text("creator_member_id").notNull(),
+    creatorMemberId: text().notNull(),
     /** The OAuth grant an agent made this key with: revoking the grant revokes this key. */
-    issuedByConsentId: text("issued_by_consent_id").references(() => oauthConsent.id, {
+    issuedByConsentId: text().references(() => oauthConsent.id, {
       onDelete: "set null",
     }),
     /**
      * The key an agent made this one with: revoking it revokes this one, which expires no later and
      * goes with it.
      */
-    issuedByKeyId: text("issued_by_key_id"),
-    issuedByName: text("issued_by_name"),
-    keyId: text("key_id").primaryKey(),
+    issuedByKeyId: text(),
+    issuedByName: text(),
+    keyId: text().primaryKey(),
     organizationId: organizationId(),
-    revokedAt: timestamp("revoked_at", { withTimezone: true }),
-    scope: accessScopeEnum("scope").notNull(),
+    revokedAt: timestamp({ withTimezone: true }),
+    scope: accessScopeEnum().notNull(),
   },
   (table) => [
     index("api_key_issuer_org_idx").on(table.organizationId),
@@ -600,22 +598,22 @@ export const apiKeyIssuer = pgTable.withRLS(
   ],
 );
 
-export const layer = pgTable.withRLS(
+export const layer = snakeCase.table.withRLS(
   "layer",
   {
     createdAt: createdAt(),
     /** Sparse: a path it leaves out inherits the layer below. */
-    fields: jsonb("fields").$type<LayerFields>().notNull(),
-    id: uuid("id").defaultRandom().primaryKey(),
-    objectId: uuid("object_id"),
+    fields: jsonb().$type<LayerFields>().notNull(),
+    id: uuid().defaultRandom().primaryKey(),
+    objectId: uuid(),
     organizationId: organizationId(),
-    pluginId: text("plugin_id"),
+    pluginId: text(),
     /** Picks which of `view_id`, `object_id`, `plugin_id` is set, and only that one. */
-    target: layerTargetEnum("target").notNull(),
+    target: layerTargetEnum().notNull(),
     updatedAt: updatedAt(),
     /** The member whose own (Just me) layer it is; null for everyone's. */
-    userId: text("user_id"),
-    viewId: uuid("view_id"),
+    userId: text(),
+    viewId: uuid(),
   },
   (table) => [
     unique("layer_target_key")
@@ -653,15 +651,15 @@ export const layer = pgTable.withRLS(
   ],
 );
 
-export const waitlist = pgTable.withRLS(
+export const waitlist = snakeCase.table.withRLS(
   "waitlist",
   {
     /** When an operator let it in; null while it waits. */
-    approvedAt: timestamp("approved_at", { withTimezone: true }),
-    approvedBy: text("approved_by").references(() => user.id, { onDelete: "set null" }),
+    approvedAt: timestamp({ withTimezone: true }),
+    approvedBy: text().references(() => user.id, { onDelete: "set null" }),
     createdAt: createdAt(),
-    email: text("email").notNull(),
-    id: uuid("id").defaultRandom().primaryKey(),
+    email: text().notNull(),
+    id: uuid().defaultRandom().primaryKey(),
   },
   (table) => [
     uniqueIndex("waitlist_email_idx").on(sql`lower(${table.email})`),
