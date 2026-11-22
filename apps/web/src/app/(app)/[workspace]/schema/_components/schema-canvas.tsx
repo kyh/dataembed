@@ -108,6 +108,8 @@ const TableBox = ({ data }: NodeProps<TableNode>) => {
 
 const NODE_TYPES = { table: TableBox } satisfies NodeTypes;
 
+const FIT_VIEW = { maxZoom: 1, padding: 0.1 };
+
 const EDGE_STYLE = { stroke: "var(--muted-foreground)", strokeWidth: 1.25 };
 
 /** Pans and zooms; a click on a box, or its name, opens the object. */
@@ -151,6 +153,7 @@ export const SchemaCanvas = ({ diagram }: { diagram: ObjectDiagram }) => {
       nodesConnectable={false}
       nodesDraggable={false}
       fitView
+      fitViewOptions={FIT_VIEW}
       minZoom={0.1}
       proOptions={{ hideAttribution: true }}
       onNodeClick={(_event, node) => {
