@@ -1290,7 +1290,11 @@ const manageKeys = async (leg: McpLeg) => {
 
 const SPEAKS_TODAY = { [BRIDGE_PROTOCOL_HEADER]: String(BRIDGE_PROTOCOL) };
 
-const bridgeStatus = async (origin: string, token: string, headers = SPEAKS_TODAY) => {
+const bridgeStatus = async (
+  origin: string,
+  token: string,
+  headers: Record<string, string> = SPEAKS_TODAY,
+) => {
   const response = await e2eFetch(`${origin}/api/bridge/status`, {
     headers: { ...headers, authorization: `Bearer ${token}` },
   });
