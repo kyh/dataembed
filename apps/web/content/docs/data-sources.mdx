@@ -11,15 +11,15 @@ A data source is a **Postgres** database a workspace works on: your own, or the 
 - **Rows are read and written in place, never copied.** Each request is one short, parameterized transaction on your server.
 - **Read and write by default.** Edits, new records and deletes in the app change rows, as far as your database role allows. Pick another **access** when you connect:
 
-| Access              | What Dataembed may do                                                             |
-| ------------------- | --------------------------------------------------------------------------------- |
-| **Read-only**       | Read rows. Every query runs in a `READ ONLY` transaction.                         |
-| **Read and write**  | Also insert, update and delete rows. The default.                                 |
-| **Rows and schema** | Also add tables and columns (`schema_write`). Nothing else: no drops, no renames. |
+| Access              | What Dataembed may do                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Read-only**       | Read rows. Every query runs in a `READ ONLY` transaction.                                                                                                                       |
+| **Read and write**  | Also insert, update and delete rows. The default.                                                                                                                               |
+| **Rows and schema** | Also change the schema (`schema_write`): add, drop, rename and retype tables and columns, indexes, constraints, enums, triggers and row-level security, and take copied tables. |
 
 - **A table needs a key to be editable**: its primary key, or a unique index over columns that are never null. Without one it's read-only; an owner or admin can pick key columns in **Settings → Objects**, checked against the rows first.
 - **Only what Postgres would write is writable**: the role's privileges, table by table, and whether a view is updatable. Materialized views and foreign tables are read-only.
-- **An object says which writes it takes, and why not**: `writeAccess` in the API (`writeRefusal` in `objects_get`), each refusal a message and the first reason that holds: `table_missing`, `relation_read_only`, `source_read_only`, `not_permitted` or `no_key`.
+- **An object says which writes it takes, and why not**: `writeAccess` in the API (`writeRefusal` in `objects_get`), each refusal a message and the first reason that holds: `table_missing`, `relation_read_only`, `source_read_only`, `not_permitted`, `no_key` or `read_scope` (you act with the Read scope: a viewer, or a read key or app).
 - **Timeouts:** 15 s per statement (30 s for schema changes and the SQL console), 5 s waiting for a lock, 5 s idle in a transaction.
 - **Poolers work**, in transaction mode too: no prepared statements, every setting local to its transaction. Dataembed opens at most 3 connections per source per server instance.
 - If the connection breaks while a change commits, the write fails with "Lost the connection to the database while saving: the change may have been saved. Check before trying again."
@@ -61,7 +61,16 @@ Dataembed re-reads a source's tables in the background: when it's listed more th
 - A table or column that's gone is flagged **Missing in source**, never deleted, so its views and history stay if it comes back.
 - **Hide** a table you don't need: turn off **Show in the sidebar, home and search** in **Settings → Objects**. It only declutters: a hidden table stays readable and writable, by people and agents.
 
-With **Rows and schema**, owners and admins add tables and columns from the app ([how](./objects-and-fields.mdx#add-tables-and-columns)).
+With **Rows and schema**, owners and admins change tables from the app ([how](./objects-and-fields.mdx#change-the-schema)).
+
+## Copy tables to another data source
+
+**Copy tables** (on a data source's page, the data sources list, or **⌘K** → **Copy tables to another data source**) copies chosen tables, or a whole schema, into another Postgres data source of the workspace, or another schema of the same one. Owners and admins; the target needs **Rows and schema**.
+
+- It makes each table with its columns and types, primary key, unique and check constraints, indexes and the enums it uses, then streams every row (`COPY … TO STDOUT` into `COPY … FROM STDIN`), then adds the foreign keys among the copied tables. A foreign key to a table left out isn't made, and the copy names it. Identity and serial columns carry on past the copied ids. A column of a type other than Postgres's own or an enum (a domain, an extension's type) refuses the copy.
+- **Copy into empty** refuses when the target schema has a table of the same name; **Copy and replace** drops those tables (`CASCADE`) first.
+- The dialog lists what it will copy and what it will replace before you confirm. Nothing undoes a copy, so an agent's waits for an [approval](./agents.mdx#approvals).
+- It runs in the background, one transaction on the target: the dialog follows its rows table by table, and you can close it. If it fails, or is cut off, nothing of it stays. Rows are read from one snapshot of the source, so a copy is consistent even while the source changes. When it finishes, the target is synced and its new tables are objects.
 
 ## Health
 
@@ -82,6 +91,7 @@ Only **configuration and activity**, never your rows:
 - the connection (host, port, database, user, schemas, encryption, CA, access) and the **password, encrypted** with XChaCha20-Poly1305, never sent back;
 - the objects and fields it read from your tables, and their settings (labels, icons, options, hidden);
 - views, page layouts and plugins;
+- each table copy's plan and progress (which tables, how many rows so far), never a row;
 - the **activity log**: each change made through Dataembed, with the values before and after, cleared after 90 days;
 - [approvals](./agents.mdx#approvals): what an agent asked to do and what it answered, encrypted, deleted after 90 days.
 

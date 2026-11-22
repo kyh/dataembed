@@ -47,7 +47,7 @@ Make one in **Settings → AI & agents → Automations**, or ask the copilot or 
 
 ## Approvals
 
-A change that can't be undone (deleting records, fields, plugins, a data source or the workspace, a schema change, an object's key, a connection, API keys and connected apps, the team, the workspace's name, an automation that starts spending) doesn't run when an agent calls it, whichever agent and whatever its scope. It's held:
+A change that can't be undone (deleting records, fields, plugins, a data source or the workspace, a schema change, a table copy, an object's key, a connection, API keys and connected apps, the team, the workspace's name, an automation that starts spending) doesn't run when an agent calls it, whichever agent and whatever its scope. It's held:
 
 - the call fails with `PENDING_APPROVAL` (HTTP 403) and an approval id, summary and expiry;
 - any **owner or admin** answers it in one click, **Allow once**, **Always allow** or **Deny**: in **Settings → AI & agents → Approvals** (the sidebar counts those waiting), or on the copilot's card;
