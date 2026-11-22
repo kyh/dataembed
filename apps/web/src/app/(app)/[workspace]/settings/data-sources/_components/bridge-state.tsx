@@ -7,6 +7,7 @@ const STATES: Record<BridgeStatus["state"], { dot: string; label: string }> = {
   expired: { dot: "bg-muted-foreground", label: "Code expired" },
   offline: { dot: "bg-amber-500", label: "Offline" },
   online: { dot: "bg-emerald-500", label: "Online" },
+  outdated: { dot: "bg-amber-500", label: "Needs an update" },
   owner_left: { dot: "bg-destructive", label: "Owner left" },
   pairing: { dot: "animate-pulse bg-muted-foreground", label: "Waiting to pair" },
   revoked: { dot: "bg-destructive", label: "Revoked" },
@@ -15,7 +16,8 @@ const STATES: Record<BridgeStatus["state"], { dot: string; label: string }> = {
 const LastSeen = ({ status }: { status: BridgeStatus }) => {
   switch (status.state) {
     case "online":
-    case "offline": {
+    case "offline":
+    case "outdated": {
       return status.lastSeenAt === null ? (
         <> · never seen</>
       ) : (

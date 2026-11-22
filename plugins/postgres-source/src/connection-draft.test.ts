@@ -326,7 +326,7 @@ describe("a connection through a bridge", () => {
     const plan = testPlan(draft({ bridge: "bridge-1", route: "bridge" }), null);
     assert.equal(plan.kind === "testConnection" ? plan.input.bridge : "not tested", "bridge-1");
     assert.deepEqual(testPlan(draft({ bridge: "", route: "bridge" }), null), {
-      errors: { bridge: "Pick the bridge that reaches this database, or connect directly." },
+      errors: { bridge: "Pick the computer's bridge, or choose In the cloud." },
       kind: "invalid",
     });
     assert.equal(
@@ -335,9 +335,17 @@ describe("a connection through a bridge", () => {
     );
   });
 
-  test("moving a stored source onto a bridge needs its password again", () => {
-    const moved = savePlan({ ...STORED_DETAILS, bridge: "bridge-1", route: "bridge" }, STORED);
-    assert.equal(moved.kind, "needsPassword");
+  test("moving a stored source onto a bridge needs no password here: it is saved on that computer", () => {
+    const moved = savePlan(
+      { ...STORED_DETAILS, bridge: "bridge-1", password: "typed", route: "bridge" },
+      STORED,
+    );
+
+    assert.equal(moved.kind, "updateConnection");
+    assert.equal(moved.kind === "updateConnection" ? moved.input.connection.password : null, "");
+
+    const tested = testPlan({ ...STORED_DETAILS, bridge: "bridge-1", route: "bridge" }, STORED);
+    assert.equal(tested.kind === "testConnection" ? tested.input.connection.password : null, "");
   });
 
   test("its summary says which bridge it goes through", () => {

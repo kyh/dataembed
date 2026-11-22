@@ -33,6 +33,31 @@ const bridgeStateSchema = z.discriminatedUnion("status", [
 
 export type DesktopBridgeState = z.infer<typeof bridgeStateSchema>;
 
+const passwordOutcomeSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("saved") }),
+  z.object({ message: z.string(), status: z.literal("error") }),
+]);
+
+type DesktopPasswordOutcome = z.infer<typeof passwordOutcomeSchema>;
+
+const discoveredSchema = z.object({
+  computer: z.string(),
+  found: z.array(
+    z.object({
+      database: z.string().nullable(),
+      hasPassword: z.boolean(),
+      host: z.string(),
+      name: z.string(),
+      note: z.string().nullable(),
+      port: z.number(),
+      source: z.string(),
+      user: z.string().nullable(),
+    }),
+  ),
+});
+
+export type DesktopDiscovered = z.infer<typeof discoveredSchema>;
+
 /** The shell's limits (`notify.rs`): it refuses a notice past them. */
 export const NOTICE_LIMITS = { body: 400, tag: 200, title: 120 } as const;
 
@@ -59,10 +84,12 @@ type DesktopNotifyOutcome = z.infer<typeof notifyOutcomeSchema>;
 export const DESKTOP_COMMANDS = {
   bridgeState: "bridge_state",
   checkForUpdates: "check_for_updates",
+  discoverDatabases: "discover_databases",
   downloadUpdate: "download_update",
   installUpdate: "install_update",
   notify: "notify",
   pairBridge: "pair_bridge",
+  saveBridgePassword: "save_bridge_password",
   takeConnection: "take_connection",
   unpairBridge: "unpair_bridge",
   updateState: "update_state",
@@ -94,6 +121,17 @@ export interface DesktopBridge {
   /** Claims a pairing code for this app, which relays while it is open. */
   pairBridge: (code: string) => Promise<DesktopBridgeState>;
   unpairBridge: () => Promise<DesktopBridgeState>;
+  /**
+   * Saves a database's password in this Mac's Keychain, for its paired target: the server never
+   * sees it. null from an app released before it could.
+   */
+  saveBridgePassword: (login: {
+    database: string;
+    password: string;
+    user: string;
+  }) => Promise<DesktopPasswordOutcome | null>;
+  /** The Postgres this Mac seems to reach, never a password; null from an app before it could. */
+  discoverDatabases: () => Promise<DesktopDiscovered | null>;
   onBridgeState: (listener: (state: DesktopBridgeState) => void) => () => void;
   /**
    * A native notification, shown only while no window of the app has the focus; null from an app
@@ -135,7 +173,13 @@ const subscribe = <T>(event: string, schema: z.ZodType<T>, listener: (value: T) 
 
 type UpdateCommand = Exclude<
   (typeof DESKTOP_COMMANDS)[keyof typeof DESKTOP_COMMANDS],
-  "bridge_state" | "notify" | "pair_bridge" | "take_connection" | "unpair_bridge"
+  | "bridge_state"
+  | "discover_databases"
+  | "notify"
+  | "pair_bridge"
+  | "save_bridge_password"
+  | "take_connection"
+  | "unpair_bridge"
 >;
 
 const ask = async (command: UpdateCommand) => {
@@ -172,6 +216,13 @@ const tauriBridge: DesktopBridge = {
     }
   },
   checkForUpdates: async () => await ask(DESKTOP_COMMANDS.checkForUpdates),
+  discoverDatabases: async () => {
+    try {
+      return discoveredSchema.parse(await invoke<unknown>(DESKTOP_COMMANDS.discoverDatabases));
+    } catch {
+      return null;
+    }
+  },
   downloadUpdate: async () => await ask(DESKTOP_COMMANDS.downloadUpdate),
   installUpdate: async () => await ask(DESKTOP_COMMANDS.installUpdate),
   notify: async (notice) => {
@@ -187,6 +238,15 @@ const tauriBridge: DesktopBridge = {
   onBridgeState: (listener) => subscribe(DESKTOP_EVENTS.bridgeState, bridgeStateSchema, listener),
   onUpdateState: (listener) => subscribe(DESKTOP_EVENTS.updateState, updateStateSchema, listener),
   pairBridge: async (code) => await askBridge(DESKTOP_COMMANDS.pairBridge, { code }),
+  saveBridgePassword: async (login) => {
+    try {
+      return passwordOutcomeSchema.parse(
+        await invoke<unknown>(DESKTOP_COMMANDS.saveBridgePassword, login),
+      );
+    } catch {
+      return null;
+    }
+  },
   takeConnection: async () => {
     try {
       return z
