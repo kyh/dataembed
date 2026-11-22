@@ -2,13 +2,13 @@ import { PostgreSQL } from "@codemirror/lang-sql";
 
 type SyntaxNode = ReturnType<typeof PostgreSQL.language.parser.parse>["topNode"];
 
+const STATEMENT_CLASSES = ["read", "write", "schema", "transaction"] as const;
+
 /**
  * What a statement may change, least first: `read` changes nothing, `write` changes rows,
  * `schema` changes the schema or anything else a role may do (`DO`, `CALL`, `COPY`, `VACUUM`).
  * `transaction` is transaction control, which the console never sends: a run is its transaction.
  */
-export const STATEMENT_CLASSES = ["read", "write", "schema", "transaction"] as const;
-
 export type StatementClass = (typeof STATEMENT_CLASSES)[number];
 
 /** A statement as the console treats it: how far it reaches, the verb the confirm names, and whether it asks first. */

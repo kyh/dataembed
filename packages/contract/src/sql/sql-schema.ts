@@ -52,11 +52,14 @@ export const sqlExecuteInput = dataSourceRefInput.extend({
 
 export type SqlExecuteInput = z.infer<typeof sqlExecuteInput>;
 
-export const sqlStatementResultSchema = sqlResultSchema.extend({
-  /** Postgres's command tag without its count: `UPDATE`, `CREATE TABLE`. */
-  command: z.string(),
-  /** The rows it inserted, changed, deleted or returned; null when Postgres counts none. */
-  rowCount: z.number().int().nonnegative().nullable(),
+const sqlStatementResultSchema = sqlResultSchema.extend({
+  command: z.string().describe("Postgres's command tag without its count: UPDATE, CREATE TABLE"),
+  rowCount: z
+    .number()
+    .int()
+    .nonnegative()
+    .nullable()
+    .describe("The rows it inserted, changed, deleted or returned; null when Postgres counts none"),
 });
 
 export type SqlStatementResult = z.infer<typeof sqlStatementResultSchema>;
@@ -124,7 +127,7 @@ export const sqlExplainResultSchema = z.object({
 
 export type SqlExplainResult = z.infer<typeof sqlExplainResultSchema>;
 
-export const sqlAssistTaskSchema = z.discriminatedUnion("kind", [
+const sqlAssistTaskSchema = z.discriminatedUnion("kind", [
   z.object({
     instruction: z.string().trim().min(1).max(2000),
     kind: z.literal("edit"),
