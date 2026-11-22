@@ -1,4 +1,4 @@
-import { manifest } from "@repo/bundled-plugins/core/core-views";
+import { manifest } from "@repo/bundled-plugins/core-views";
 import { definePluginApp } from "@repo/plugin-sdk/app";
 import { ChartView } from "@/components/charts/chart-view";
 import { TableView } from "@/components/records/table-view";

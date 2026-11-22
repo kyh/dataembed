@@ -61,7 +61,7 @@ describe("plugin failure messages", () => {
 
     const client = toPluginClientError(
       new ActionRefusalError("Write a prompt: Industry has none saved.\n  at x"),
-      "AI enrich",
+      "AI fields",
     );
 
     assert.equal(client.code, "BAD_REQUEST");

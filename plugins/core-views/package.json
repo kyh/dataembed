@@ -1,11 +1,10 @@
 {
-  "name": "@repo/plugin-crm-starter",
+  "name": "@repo/plugin-core-views",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": {
-    "./manifest": "./src/manifest.ts",
-    "./server": "./src/server.ts"
+    "./manifest": "./src/manifest.ts"
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo node_modules",
@@ -13,7 +12,8 @@
   },
   "dependencies": {
     "@repo/contract": "workspace:^",
-    "@repo/plugin-sdk": "workspace:^"
+    "@repo/plugin-sdk": "workspace:^",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",

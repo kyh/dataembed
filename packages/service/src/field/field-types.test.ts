@@ -91,7 +91,7 @@ describe("core field types", () => {
       assert.equal(fieldType(type).type, type);
     }
 
-    assert.equal(registeredFieldType("ai-enrich/missing"), null);
+    assert.equal(registeredFieldType("ai-fill/missing"), null);
   });
 
   test("json and references don't sort; json is import-only", () => {

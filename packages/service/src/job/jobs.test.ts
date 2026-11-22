@@ -262,15 +262,15 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
         .where(eq(agentSessions.workspaceId, fixture.workspaceId));
 
     const existing = await rows();
-    await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "ai-enrich" });
+    await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "ai-fill" });
 
     try {
       await assert.rejects(
         started(),
-        hasCode("PRECONDITION_FAILED", /The AI fields plugin \(ai-enrich\) is turned off/u),
+        hasCode("PRECONDITION_FAILED", /The AI fields plugin \(ai-fill\) is turned off/u),
       );
     } finally {
-      await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "ai-enrich" });
+      await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "ai-fill" });
     }
 
     assert.deepEqual(await rows(), existing);

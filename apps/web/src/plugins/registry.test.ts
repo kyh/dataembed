@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { CHART_GROUP_TYPES, CHART_MEASURE_TYPES } from "@repo/bundled-plugins/core/core-views";
+import { CHART_GROUP_TYPES, CHART_MEASURE_TYPES } from "@repo/bundled-plugins/core-views";
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { CORE_FIELD_TYPES } from "@repo/contract/field/field-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
@@ -58,7 +58,7 @@ describe("plugin app registry", () => {
     assert.ok(reference.binding.ConfigForm);
     assert.ok(reference.binding.Editor);
     assert.equal(reference.binding.grid.defaultWidth, 180);
-    assert.equal(appRegistry.fieldType("ai-enrich/missing"), null);
+    assert.equal(appRegistry.fieldType("ai-fill/missing"), null);
     assert.deepEqual(
       appRegistry.fieldTypes.map((fieldType) => fieldType.type),
       [...CORE_FIELD_TYPES],
@@ -81,7 +81,7 @@ describe("plugin app registry", () => {
 
   test("finds custom action forms, and nothing for schema-driven actions", () => {
     assert.ok(appRegistry.actionForm("web-search", "find-records"));
-    assert.equal(appRegistry.actionForm("ai-enrich", "run-column"), null);
+    assert.equal(appRegistry.actionForm("ai-fill", "run-column"), null);
     assert.equal(appRegistry.actionForm("missing", "find-records"), null);
   });
 

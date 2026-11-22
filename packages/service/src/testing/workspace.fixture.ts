@@ -98,7 +98,7 @@ const ownerSession = async (workspaceId: string) => {
 
 /** Like `connectSample`, but on a plain read-write source in the customer database: no sample server. */
 export const connectSalesSample = async (workspaceId: string) => {
-  const sample = getPluginRegistry().samples.find(({ id }) => id === "crm-starter/sales");
+  const sample = getPluginRegistry().samples.find(({ id }) => id === "sales-sample/sales");
 
   if (!sample) {
     throw new Error("No Sales sample is registered.");

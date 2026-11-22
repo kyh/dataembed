@@ -37,12 +37,13 @@ packages/ui/               shadcn base-vega primitives and chat parts, AI compon
                            form kit
 packages/datagrid/         the vendored tablecn data grid
 packages/lint/             the repo's own oxlint rules, loaded by `oxlint.config.ts`
-plugins/*                  the first-party plugins, and core-fields: core's field types, a library with no manifest
+packages/field-types/      core's field types: a library the host reads, not a plugin
+plugins/*                  the first-party plugins, one package each
 ```
 
-Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`, `plugins/*`,
-`bundled-plugins`, `service`, and `web` on top. Plugins import only `plugin-sdk`, `contract`, `ui`
-and `datagrid` of ours (`oxlint.config.ts` enforces it); they reach the app through
+Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`, `field-types`,
+`plugins/*`, `bundled-plugins`, `service`, and `web` on top. Plugins import only `plugin-sdk`,
+`contract`, `ui` and `datagrid` of ours (`oxlint.config.ts` enforces it); they reach the app through
 `PluginContext` on the server and `useHost()` in the browser.
 
 ## Our database
@@ -249,14 +250,14 @@ and each answers what it changed, for undo.
 ## Plugins
 
 **Bundled.** Eleven, compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
-core-views, core-record, core-home, core-nav, postgres-source, crm-starter, kanban, copilot,
-ai-enrich, web-search, copilot-instructions. core-views is only a manifest; its table and chart
+core-views, core-record, core-home, core-nav, postgres-source, sales-sample, kanban, copilot,
+ai-fill, web-search, copilot-instructions. core-views is only a manifest; its table and chart
 bind in `apps/web/src/plugins/core-views.tsx`. Field types aren't a plugin: a closed set keyed by
-`CORE_FIELD_TYPES`, held in `plugins/core-fields` (a library under the plugin boundary, with
-no manifest) and read by the host directly (`@repo/bundled-plugins/field-types`,
-`CORE_FIELD_BINDINGS`). Any other plugin
-(`plugins/<id>/src`) is a manifest and a server entry, an app entry or both, each added beside the
-others in `bundled-plugins` (`manifests.ts`, `server.ts`, `app.ts`):
+`CORE_FIELD_TYPES`, held in `packages/field-types` (a library no plugin may import, with no
+manifest) and read by the host directly (`@repo/bundled-plugins/field-types`,
+`CORE_FIELD_BINDINGS`). Every plugin is a package (`plugins/<id>/src`): a manifest and, but for
+core-views, a server entry, an app entry or both, each added beside the others in
+`bundled-plugins` (`manifests.ts`, `server.ts`, `app.ts`):
 
 - `manifest.ts`, client-safe data: id, tier (`core` always on, `default` on until an admin turns
   it off), settings, `requiresAi`, and `contributes`: view types, panels, connection forms,
@@ -451,7 +452,7 @@ release. Paths here are in `apps/desktop/src-tauri`.
 
 A sample server is a Postgres the deployment runs (`SAMPLE_DATABASE_URL`, local for now; unset,
 there is none). `dataSources.connectSample` (admin) builds the workspace's schema and login role
-there, both `sample_<hash>`, from crm-starter's Sales SQL (20 companies, 40 people, 30 deals), with
+there, both `sample_<hash>`, from sales-sample's Sales SQL (20 companies, 40 people, 30 deals), with
 a password derived from the workspace id so racing builds agree (`sample/sample-database.ts`,
 `sample/sample-sql.ts`). It is then an ordinary `schema_write` source with `sample_built_at` set,
 one per workspace, kept after the workspace connects its own; nothing rebuilds it.

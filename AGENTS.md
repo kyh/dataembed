@@ -186,11 +186,12 @@ packages/bundled-plugins/ the composition root for first-party plugins
 packages/ui/             shadcn base-vega primitives, the form kit, charts, AI components
 packages/datagrid/       the vendored tablecn data grid (TanStack Table v9)
 packages/lint/           the repo's own oxlint rules
-plugins/*                the first-party plugins, and core-fields: core's field types, a library with no manifest
+packages/field-types/    core's field types: a library the host reads, not a plugin
+plugins/*                the first-party plugins, one package each (core-views is only a manifest)
 ```
 
-Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`, `plugins/*`,
-`bundled-plugins`, `service`, and `web` on top. Only server code imports `@repo/service`.
+Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`, `field-types`,
+`plugins/*`, `bundled-plugins`, `service`, and `web` on top. Only server code imports `@repo/service`.
 
 ## Conventions
 

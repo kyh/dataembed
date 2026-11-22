@@ -572,18 +572,18 @@ importers:
       '@repo/contract':
         specifier: workspace:^
         version: link:../contract
-      '@repo/plugin-ai-enrich':
+      '@repo/field-types':
         specifier: workspace:^
-        version: link:../../plugins/ai-enrich
+        version: link:../field-types
+      '@repo/plugin-ai-fill':
+        specifier: workspace:^
+        version: link:../../plugins/ai-fill
       '@repo/plugin-copilot':
         specifier: workspace:^
         version: link:../../plugins/copilot
       '@repo/plugin-copilot-instructions':
         specifier: workspace:^
         version: link:../../plugins/copilot-instructions
-      '@repo/plugin-core-fields':
-        specifier: workspace:^
-        version: link:../../plugins/core-fields
       '@repo/plugin-core-home':
         specifier: workspace:^
         version: link:../../plugins/core-home
@@ -593,15 +593,18 @@ importers:
       '@repo/plugin-core-record':
         specifier: workspace:^
         version: link:../../plugins/core-record
-      '@repo/plugin-crm-starter':
+      '@repo/plugin-core-views':
         specifier: workspace:^
-        version: link:../../plugins/crm-starter
+        version: link:../../plugins/core-views
       '@repo/plugin-kanban':
         specifier: workspace:^
         version: link:../../plugins/kanban
       '@repo/plugin-postgres-source':
         specifier: workspace:^
         version: link:../../plugins/postgres-source
+      '@repo/plugin-sales-sample':
+        specifier: workspace:^
+        version: link:../../plugins/sales-sample
       '@repo/plugin-sdk':
         specifier: workspace:^
         version: link:../plugin-sdk
@@ -780,6 +783,58 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
+
+  packages/field-types:
+    dependencies:
+      '@base-ui/utils':
+        specifier: 'catalog:'
+        version: 0.5.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@repo/contract':
+        specifier: workspace:^
+        version: link:../contract
+      '@repo/datagrid':
+        specifier: workspace:*
+        version: link:../datagrid
+      '@repo/plugin-sdk':
+        specifier: workspace:^
+        version: link:../plugin-sdk
+      '@repo/ui':
+        specifier: workspace:*
+        version: link:../ui
+      '@tanstack/react-pacer':
+        specifier: 'catalog:'
+        version: 0.24.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.107.1(@types/react@19.3.0)(react@19.3.1)
+      cn:
+        specifier: 'catalog:'
+        version: 0.4.0
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.73.0(@types/react@19.3.0)(react@19.3.1)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@kyh/tsconfig':
+        specifier: 'catalog:'
+        version: 1.3.0
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      tsx:
+        specifier: 'catalog:'
+        version: 4.23.15
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
 
   packages/lint:
     dependencies:
@@ -1034,7 +1089,7 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
 
-  plugins/ai-enrich:
+  plugins/ai-fill:
     dependencies:
       '@repo/contract':
         specifier: workspace:^
@@ -1141,58 +1196,6 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-
-  plugins/core-fields:
-    dependencies:
-      '@base-ui/utils':
-        specifier: 'catalog:'
-        version: 0.5.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@repo/contract':
-        specifier: workspace:^
-        version: link:../../packages/contract
-      '@repo/datagrid':
-        specifier: workspace:*
-        version: link:../../packages/datagrid
-      '@repo/plugin-sdk':
-        specifier: workspace:^
-        version: link:../../packages/plugin-sdk
-      '@repo/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      '@tanstack/react-pacer':
-        specifier: 'catalog:'
-        version: 0.24.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@tanstack/react-query':
-        specifier: 'catalog:'
-        version: 5.107.1(@types/react@19.3.0)(react@19.3.1)
-      cn:
-        specifier: 'catalog:'
-        version: 0.4.0
-      lucide-react:
-        specifier: 'catalog:'
-        version: 1.73.0(@types/react@19.3.0)(react@19.3.1)
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.7
-    devDependencies:
-      '@kyh/tsconfig':
-        specifier: 'catalog:'
-        version: 1.3.0
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.19.2
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.3.0
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1317,7 +1320,7 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
 
-  plugins/crm-starter:
+  plugins/core-views:
     dependencies:
       '@repo/contract':
         specifier: workspace:^
@@ -1325,6 +1328,9 @@ importers:
       '@repo/plugin-sdk':
         specifier: workspace:^
         version: link:../../packages/plugin-sdk
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       '@kyh/tsconfig':
         specifier: 'catalog:'
@@ -1424,6 +1430,25 @@ importers:
       tsx:
         specifier: 'catalog:'
         version: 4.23.15
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
+  plugins/sales-sample:
+    dependencies:
+      '@repo/contract':
+        specifier: workspace:^
+        version: link:../../packages/contract
+      '@repo/plugin-sdk':
+        specifier: workspace:^
+        version: link:../../packages/plugin-sdk
+    devDependencies:
+      '@kyh/tsconfig':
+        specifier: 'catalog:'
+        version: 1.3.0
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

@@ -31,12 +31,15 @@ const pluginBoundary = {
             group: [
               "@repo/bundled-plugins",
               "@repo/bundled-plugins/**",
+              "@repo/field-types",
+              "@repo/field-types/**",
               "@repo/plugin-*",
               "@repo/plugin-*/**",
               "!@repo/plugin-sdk",
               "!@repo/plugin-sdk/**",
             ],
-            message: "A plugin imports no other plugin and not the composition root.",
+            message:
+              "A plugin imports no other plugin, not core's field types and not the composition root.",
           },
           {
             group: ["@/**"],

@@ -28,7 +28,7 @@ describe("contribution ids", () => {
   });
 
   test("the schemas refuse malformed ids", () => {
-    for (const id of ["/ai", "ai-enrich/", "Ai/x"]) {
+    for (const id of ["/ai", "ai-fill/", "Ai/x"]) {
       assert.equal(qualifiedIdSchema.safeParse(id).success, false, id);
       assert.equal(typeIdSchema.safeParse(id).success, false, id);
     }

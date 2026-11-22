@@ -9,7 +9,7 @@ import { loadPluginAvailability } from "../plugin/availability";
 import { grantorStanding, standingColumns } from "../workspace/standing";
 
 const SESSION_PLUGIN: Record<AgentSessionKind, BundledId> = {
-  fill: "ai-enrich",
+  fill: "ai-fill",
   import: "web-search",
   thread: "copilot",
 };

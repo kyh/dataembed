@@ -5,7 +5,7 @@ export const manifest = definePluginManifest({
   description:
     "AI fill: write a prompt once and the agent fills a field for every record, citing its sources.",
   icon: "sparkles",
-  id: "ai-enrich",
+  id: "ai-fill",
   name: "AI fields",
   requiresAi: true,
   tier: "default",

@@ -1,5 +1,5 @@
 {
-  "name": "@repo/plugin-ai-enrich",
+  "name": "@repo/plugin-ai-fill",
   "version": "0.1.0",
   "private": true,
   "type": "module",

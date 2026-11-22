@@ -26,7 +26,7 @@ describe("bundled plugins", () => {
     );
     assert.deepEqual(
       BUNDLED_MANIFESTS.filter((manifest) => manifest.tier === "core").map(({ id }) => id),
-      ["core-views", "core-record", "core-home", "core-nav", "postgres-source", "crm-starter"],
+      ["core-views", "core-record", "core-home", "core-nav", "postgres-source", "sales-sample"],
     );
   });
 
@@ -46,6 +46,6 @@ describe("bundled plugins", () => {
       "core-nav/settings",
       "copilot/dock",
     ]);
-    assert.deepEqual(fullIds("samples"), ["crm-starter/sales"]);
+    assert.deepEqual(fullIds("samples"), ["sales-sample/sales"]);
   });
 });

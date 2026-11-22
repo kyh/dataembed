@@ -188,7 +188,7 @@ describe("useActionRunner", () => {
 
     const fill = {
       ...actionSummary("fill-column", "Fill with AI"),
-      pluginId: "ai-enrich",
+      pluginId: "ai-fill",
       target: "field",
     } satisfies PluginActionSummary;
 

@@ -16,7 +16,7 @@ export const manifest = definePluginManifest({
   description:
     "The Sales sample: a database of companies, people and deals to try dataembed on, yours to change.",
   icon: "layout-template",
-  id: "crm-starter",
+  id: "sales-sample",
   name: "Sales sample",
   tier: "core",
 });

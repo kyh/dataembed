@@ -9,7 +9,6 @@ import { BUNDLED_MANIFESTS } from "./manifests";
 import { BUNDLED_SERVERS } from "./server";
 
 const PLUGINS_DIR = new URL("../../../plugins/", import.meta.url);
-const CORE_DIR = new URL("core/", import.meta.url);
 
 const packageSchema = z.object({
   dependencies: z.record(z.string(), z.string()).default({}),
@@ -19,13 +18,10 @@ const packageSchema = z.object({
   peerDependencies: z.record(z.string(), z.string()).default({}),
 });
 
-const packageDirs = readdirSync(PLUGINS_DIR, { withFileTypes: true })
+const pluginDirs = readdirSync(PLUGINS_DIR, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
   .toSorted();
-
-const LIBRARIES = new Set(["core-fields"]);
-const pluginDirs = packageDirs.filter((id) => !LIBRARIES.has(id));
 
 const packageOf = (id: string) =>
   packageSchema.parse(
@@ -49,37 +45,20 @@ const ALLOWED_PEERS = new Set(["@tanstack/react-query", "react"]);
 const TOOLING = /^(?:@kyh\/tsconfig|@types\/.+|react-dom|tsx|typescript)$/u;
 
 describe("plugin boundaries", () => {
-  test("every plugin package is bundled, and every bundled manifest is a package or a core module", () => {
+  test("every plugin package is bundled, and every bundled manifest is a package", () => {
     const bundled = new Set<string>(BUNDLED_MANIFESTS.map((manifest) => manifest.id));
-
-    const coreModules = new Set(
-      readdirSync(CORE_DIR)
-        .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
-        .map((name) => name.replace(/\.ts$/u, "")),
-    );
 
     assert.deepEqual(
       pluginDirs.filter((id) => !bundled.has(id)),
       [],
     );
     assert.deepEqual(
-      [...bundled].filter((id) => !pluginDirs.includes(id) && !coreModules.has(id)),
+      [...bundled].filter((id) => !pluginDirs.includes(id)),
       [],
     );
 
-    for (const id of packageDirs) {
+    for (const id of pluginDirs) {
       assert.equal(packageOf(id).name, `@repo/plugin-${id}`);
-    }
-  });
-
-  test("a library is no plugin: it exports no manifest, server or app entry", () => {
-    for (const id of LIBRARIES) {
-      assert.ok(!BUNDLED_MANIFESTS.some((manifest) => manifest.id === id), `${id} is not bundled`);
-      const { exports } = packageOf(id);
-
-      for (const entry of ["./manifest", "./server", "./app"]) {
-        assert.equal(exports[entry], undefined, `${id} ${entry}`);
-      }
     }
   });
 
@@ -100,7 +79,7 @@ describe("plugin boundaries", () => {
   });
 
   test("dependencies stay within what plugins may use", () => {
-    for (const id of packageDirs) {
+    for (const id of pluginDirs) {
       const { dependencies, devDependencies, peerDependencies } = packageOf(id);
 
       const extra = Object.keys(dependencies).filter(
@@ -123,7 +102,7 @@ describe("plugin boundaries", () => {
   });
 
   test("a plugin names no version of its own: the app and every plugin share the catalog's", () => {
-    for (const id of packageDirs) {
+    for (const id of pluginDirs) {
       const { dependencies, devDependencies, peerDependencies } = packageOf(id);
 
       const pinned = Object.entries({ ...dependencies, ...devDependencies, ...peerDependencies })

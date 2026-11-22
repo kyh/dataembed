@@ -82,8 +82,8 @@ describe("describeToolCall", () => {
       "Run a plugin action: web-search · find-records · companies",
     );
     assert.equal(
-      describeToolCall("plugins_set_enabled", { enabled: false, pluginId: "ai-enrich" }).approval,
-      "Enable or disable a plugin: ai-enrich · off",
+      describeToolCall("plugins_set_enabled", { enabled: false, pluginId: "ai-fill" }).approval,
+      "Enable or disable a plugin: ai-fill · off",
     );
     assert.equal(
       describeToolCall("api_keys_revoke", { key: "Zapier sync" }).approval,
