@@ -1,21 +1,8 @@
-import {
-  buttonNamed,
-  click,
-  menuItems,
-  mount,
-  pressEscape,
-  settled,
-  settledUntil,
-} from "@/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
-import { Activity, useEffect } from "react";
-import type { ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { z } from "zod";
 
 import type {
   Layout,
@@ -30,6 +17,21 @@ import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 import { Toaster } from "@repo/ui/components/sonner";
+import {
+  buttonNamed,
+  click,
+  menuItems,
+  mount,
+  pressEscape,
+  settled,
+  settledUntil,
+} from "@repo/ui/test/client-render";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { Activity, useEffect } from "react";
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { z } from "zod";
+
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";
@@ -37,7 +39,7 @@ import { createQueryClient } from "@/orpc/query-client";
 import type { EditMode } from "./edit-mode";
 import type { LayoutEditor } from "./layout-editor";
 import { LayoutEditorProvider, LayoutEditorToolbar, useLayoutEditor } from "./layout-editor";
-import { Slot } from "./slot";
+import { LayoutSlot } from "./layout-slot";
 
 const ONE = "test/one";
 const TWO = "test/two";
@@ -155,7 +157,7 @@ const openMenu = async (title: string) => {
   return menuItems().map((item) => item.textContent);
 };
 
-const frameHeading = (title: string) =>
+const sectionHeading = (title: string) =>
   document.querySelector(`button[aria-label="${title} options"]`)?.parentElement?.textContent ?? "";
 
 const pick = (text: string) => click(menuItems().find((item) => item.textContent === text));
@@ -214,7 +216,7 @@ const mountWorkspace = async (
   queryClient.setQueryData(orpc.layouts.get.queryKey({ input: { ...SHELL, workspace } }), {
     layout: layoutOf("shell"),
   });
-  queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), summary);
+  queryClient.setQueryData(orpc.workspaces.get.queryKey({ input: { workspace } }), summary);
   const editors = new Map<LayoutTarget, LayoutEditor>();
 
   const editorOf = (target: LayoutTarget) => {
@@ -230,7 +232,7 @@ const mountWorkspace = async (
         <PluginHostContext value={fakeHost({ orpc, slug: workspace })}>
           <Activity mode={mode}>
             <Editor target={HOME} onEditor={(editor) => editors.set(HOME, editor)}>
-              {withSlot ? <Slot context={{}} slot="home.main" /> : null}
+              {withSlot ? <LayoutSlot context={{}} slot="home.main" /> : null}
             </Editor>
           </Activity>
           <Editor target={SHELL} onEditor={(editor) => editors.set(SHELL, editor)} />
@@ -348,7 +350,7 @@ describe("a layout's edit mode", () => {
     assert.equal(document.querySelector('[role="dialog"]'), null);
   });
 
-  test("a waiting page offers only Done, and shows no frames", async (t) => {
+  test("a waiting page offers only Done, and shows no editable sections", async (t) => {
     const { inPage, page, showPage, sidebar } = await mountWorkspace(t);
     await settled(() => page().dispatch({ type: "start" }));
     const editing = inPage(<LayoutEditorToolbar />);
@@ -365,7 +367,7 @@ describe("a layout's edit mode", () => {
     assert.match(waiting, /Finish customizing the other layout/u);
     assert.doesNotMatch(waiting, />Reset</u);
     assert.doesNotMatch(waiting, /Save for everyone/u);
-    const slot = inPage(<Slot context={{}} slot="home.main" />);
+    const slot = inPage(<LayoutSlot context={{}} slot="home.main" />);
     assert.match(slot, /<h2[^>]*>One<\/h2>/u);
     assert.doesNotMatch(slot, /One options/u);
   });
@@ -428,8 +430,8 @@ describe("a layout's edit mode", () => {
 
     const { page } = await mountWorkspace(t, { home, withSlot: true });
     await settled(() => page().dispatch({ type: "start" }));
-    assert.doesNotMatch(frameHeading("One"), /Just me|Everyone/u);
-    assert.match(frameHeading("Two"), /Everyone/u);
+    assert.doesNotMatch(sectionHeading("One"), /Just me|Everyone/u);
+    assert.match(sectionHeading("Two"), /Everyone/u);
     const ones = await openMenu("One");
     assert.ok(!ones.includes("Reset this section"));
   });
@@ -557,7 +559,7 @@ describe("a layout's edit mode", () => {
     assert.equal(queryClient.isMutating(), 0, "nothing is saved");
   });
 
-  test("a move no frame showed takes no focus from a later one", async (t) => {
+  test("a move no editable section showed takes no focus from a later one", async (t) => {
     const server = holdCalls(t);
     const { page, stored } = await mountWorkspace(t);
     await settled(() => page().dispatch({ type: "start" }));

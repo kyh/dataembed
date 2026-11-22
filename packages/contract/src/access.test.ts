@@ -36,7 +36,15 @@ const declared: Declared[] = Object.entries(contract).flatMap(([namespace, route
   }),
 );
 
-const IRREVERSIBLE_NAMESPACES = new Set(["apiKeys", "connectedApps", "workspace"]);
+const IRREVERSIBLE_NAMESPACES = new Set([
+  "apiKeys",
+  "connectedApps",
+  "invitations",
+  "members",
+  "workspaces",
+]);
+
+const DELETE_VERBS = new Set(["delete", "disconnect"]);
 
 const UNDONE_DELETES = new Set(["views.delete"]);
 
@@ -56,7 +64,7 @@ const WRITE_ACCESS_CHANGES = [
 const SCHEMA_WRITES = [
   "objects.update",
   "objects.setKey",
-  "attributes.update",
+  "fields.update",
   "schema.change",
   "dataSources.sync",
 ];
@@ -73,7 +81,7 @@ const irreversibleByRule = ({ access, path, takesSecret }: Declared) => {
   return (
     access.kind === "write" &&
     (IRREVERSIBLE_NAMESPACES.has(namespace) ||
-      (name === "delete" && !UNDONE_DELETES.has(path)) ||
+      (DELETE_VERBS.has(name) && !UNDONE_DELETES.has(path)) ||
       SCHEMA_CHANGES.has(path) ||
       ACCESS_GRANTS.has(path) ||
       APPROVALS.has(path) ||
@@ -144,7 +152,7 @@ describe("access", () => {
     }
 
     assert.deepEqual(secretTakers.map(({ path }) => path).toSorted(), [
-      "dataSources.create",
+      "dataSources.connect",
       "dataSources.testConnection",
       "dataSources.updateConnection",
     ]);
@@ -196,7 +204,7 @@ describe("access", () => {
     for (const path of WRITE_ACCESS_CHANGES) {
       const targets = invalidationsOf(path.split("."));
       assert.ok(targets.length > 0, `${path} is gone: update the list`);
-      assert.ok(refetches(targets, "plugins.listActions"), path);
+      assert.ok(refetches(targets, "actions.list"), path);
     }
   });
 
@@ -238,8 +246,8 @@ describe("access", () => {
   test("leaving or deleting the workspace takes the person out of it; nothing else does", () => {
     const leaving = declared.filter(({ path }) => leavesWorkspace(path.split(".")));
     assert.deepEqual(leaving.map(({ path }) => path).toSorted(), [
-      "workspace.delete",
-      "workspace.leave",
+      "workspaces.delete",
+      "workspaces.leave",
     ]);
     assert.equal(leavesWorkspace(["not", "a_procedure"]), false);
   });
@@ -265,14 +273,14 @@ describe("access", () => {
     }
 
     assert.deepEqual(outside.map(({ path }) => path).toSorted(), [
+      "invitations.accept",
+      "invitations.decline",
+      "invitations.get",
       "waitlist.approve",
       "waitlist.join",
       "waitlist.list",
-      "workspace.acceptInvitation",
-      "workspace.create",
-      "workspace.declineInvitation",
-      "workspace.invitation",
-      "workspace.list",
+      "workspaces.create",
+      "workspaces.list",
     ]);
   });
 

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { getSession } from "@/lib/auth-server";
+import { getSession } from "@/auth/auth-server";
 
 import { authPageHref } from "./next-path";
 

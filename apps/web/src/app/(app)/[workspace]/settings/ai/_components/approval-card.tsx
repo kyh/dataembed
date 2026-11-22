@@ -1,31 +1,34 @@
 "use client";
 
-import { formatPinnedDateTime } from "@repo/datagrid/lib/data-grid-values";
-import { Badge } from "@repo/ui/components/badge";
-import { Button } from "@repo/ui/components/button";
-
+import type { CredentialKind } from "@repo/contract/access";
 import { agentToolAt } from "@repo/contract/agent-catalog";
 import type {
   Approval,
-  ApprovalRequesterKind,
   ApprovalRun,
   ApprovalStatus,
 } from "@repo/contract/approval/approval-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { schemaChangeInput } from "@repo/contract/schema/schema-op-schema";
+import { hasRun } from "@repo/contract/approval/approval-schema";
+import { changeSchemaInput } from "@repo/contract/schema/schema-change-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { formatPinnedDateTime } from "@repo/datagrid/lib/data-grid-values";
 import type { ApprovalDecision } from "@repo/plugin-sdk/app";
+import { Badge } from "@repo/ui/components/badge";
+import { Button } from "@repo/ui/components/button";
+
 import { TimeAgo } from "@/components/app/time-ago";
 import { SchemaPreviewPanel, useSchemaPreview } from "@/components/schema/schema-change";
 import type { SchemaChange } from "@/components/schema/schema-change-state";
 
 type Pending = Extract<Approval, { status: "pending" }>;
 
+type Ran = Extract<Approval, { run: ApprovalRun }>;
+
 const STATUS_BADGE = {
   expired: { label: "Expired", variant: "outline" },
   pending: { label: "Waiting", variant: "default" },
   rejected: { label: "Denied", variant: "outline" },
 } as const satisfies Record<
-  Exclude<ApprovalStatus, "approved">,
+  Exclude<ApprovalStatus, Ran["status"]>,
   { label: string; variant: string }
 >;
 
@@ -37,9 +40,13 @@ const RUN_BADGE = {
 } as const satisfies Record<ApprovalRun["state"], { label: string; variant: string }>;
 
 const badgeOf = (approval: Approval) =>
-  approval.status === "approved" ? RUN_BADGE[approval.run.state] : STATUS_BADGE[approval.status];
+  hasRun(approval) ? RUN_BADGE[approval.run.state] : STATUS_BADGE[approval.status];
 
-const REQUESTER_KIND = { agent: "Agent", api_key: "API key", oauth: "Connected app" };
+const REQUESTER_KIND = {
+  agent_session: "Agent",
+  api_key: "API key",
+  connected_app: "Connected app",
+} as const satisfies Record<CredentialKind, string>;
 
 const byName = (name: string | null) => name ?? "a former member";
 
@@ -65,11 +72,11 @@ const Decision = ({ approval }: { approval: Approval }) => {
     }
 
     case "approved": {
-      return approval.byAllowance ? (
-        <span>Ran at once, always allowed by {byName(approval.decidedByName)}</span>
-      ) : (
-        <DecidedBy name={approval.decidedByName} verb="Allowed" when={approval.decidedAt} />
-      );
+      return <DecidedBy name={approval.decidedByName} verb="Allowed" when={approval.decidedAt} />;
+    }
+
+    case "allowed": {
+      return <span>Ran at once, always allowed by {byName(approval.decidedByName)}</span>;
     }
 
     case "rejected": {
@@ -138,7 +145,7 @@ const CallDetails = ({ approval }: { approval: Approval }) => {
     approval.procedure === "schema.change" &&
     approval.status === "pending" &&
     approval.decide.approve.ok
-      ? schemaChangeInput.safeParse(approval.input)
+      ? changeSchemaInput.safeParse(approval.input)
       : null;
 
   return (
@@ -160,10 +167,10 @@ interface Respond {
 }
 
 const ALWAYS_LASTS = {
-  agent: " Always allowed, it stops asking until its thread or job ends.",
+  agent_session: " Always allowed, it stops asking until its thread or job ends.",
   api_key: "",
-  oauth: "",
-} as const satisfies Record<ApprovalRequesterKind, string>;
+  connected_app: "",
+} as const satisfies Record<CredentialKind, string>;
 
 const Actions = ({
   approval,
@@ -236,8 +243,8 @@ export const ApprovalCard = ({ approval, ...respond }: Respond & { approval: App
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-1">
           <h4 className="font-medium break-words">{approval.summary}</h4>
-          {approval.targets === null ? null : (
-            <p className="text-sm break-words text-muted-foreground">{approval.targets}</p>
+          {approval.affectedRecords === null ? null : (
+            <p className="text-sm break-words text-muted-foreground">{approval.affectedRecords}</p>
           )}
           <p className="text-xs text-muted-foreground">
             {approval.requester.label} ({REQUESTER_KIND[approval.requester.kind]}) asked{" "}
@@ -246,7 +253,7 @@ export const ApprovalCard = ({ approval, ...respond }: Respond & { approval: App
         </div>
         <Badge variant={badge.variant}>{badge.label}</Badge>
       </div>
-      {approval.status === "approved" ? <RunOutcome run={approval.run} /> : null}
+      {hasRun(approval) ? <RunOutcome run={approval.run} /> : null}
       <CallDetails approval={approval} />
       {approval.status === "pending" ? <Actions approval={approval} {...respond} /> : null}
     </article>

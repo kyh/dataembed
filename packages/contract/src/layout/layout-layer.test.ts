@@ -4,49 +4,49 @@ import { describe, test } from "node:test";
 import { promote, valuesOf, withMine } from "../layer/layers";
 import {
   layoutDocOf,
-  layoutFieldsOf,
+  layoutValuesOf,
   orderPath,
   promotablePaths,
   sectionPath,
 } from "./layout-layer";
-import { ACTIVITY, doc, NOTES, FIELDS, RELATED } from "./layout.fixture";
 import { EMPTY_LAYOUT_DOC } from "./layout-schema";
+import { ACTIVITY, doc, FIELDS, NOTES, RELATED } from "./layout.fixture";
 
 const ARRANGED = doc({
   items: {
-    [FIELDS]: { options: { attributes: ["name"] } },
+    [FIELDS]: { options: { fields: ["name"] } },
     [NOTES]: { hidden: false, slot: "record.tabs" },
     [RELATED]: { hidden: true },
   },
-  order: { "record.aside": [RELATED, FIELDS], "record.tabs": [NOTES, ACTIVITY] },
+  order: { "record.sidebar": [RELATED, FIELDS], "record.tabs": [NOTES, ACTIVITY] },
 });
 
-describe("layout layer fields", () => {
-  test("a document round-trips through its fields", () => {
-    assert.deepEqual(layoutDocOf(layoutFieldsOf(ARRANGED)), ARRANGED);
-    assert.deepEqual(layoutDocOf(layoutFieldsOf(EMPTY_LAYOUT_DOC)), EMPTY_LAYOUT_DOC);
+describe("layout layer values", () => {
+  test("a document round-trips through its values", () => {
+    assert.deepEqual(layoutDocOf(layoutValuesOf(ARRANGED)), ARRANGED);
+    assert.deepEqual(layoutDocOf(layoutValuesOf(EMPTY_LAYOUT_DOC)), EMPTY_LAYOUT_DOC);
   });
 
   test("an item is a section path, a pinned order an order path", () => {
     assert.deepEqual(
-      layoutFieldsOf(
-        doc({ items: { [RELATED]: { hidden: true } }, order: { "record.aside": [FIELDS] } }),
+      layoutValuesOf(
+        doc({ items: { [RELATED]: { hidden: true } }, order: { "record.sidebar": [FIELDS] } }),
       ),
       {
-        [orderPath("record.aside")]: [FIELDS],
+        [orderPath("record.sidebar")]: [FIELDS],
         [sectionPath(RELATED)]: { hidden: true },
       },
     );
   });
 
-  test("fields whose key or value no longer parses are left out", () => {
+  test("paths whose key or value no longer parse are left out", () => {
     assert.deepEqual(
       layoutDocOf({
-        [orderPath("record.aside")]: "fields",
+        [orderPath("record.sidebar")]: "fields",
         [sectionPath("fields")]: { hidden: true },
         [sectionPath(FIELDS)]: { hidden: "yes" },
         [sectionPath(RELATED)]: { hidden: true },
-        "order:record.sidebar": [FIELDS],
+        "order:record.column": [FIELDS],
         sorts: [],
       }),
       doc({ items: { [RELATED]: { hidden: true } } }),
@@ -55,11 +55,11 @@ describe("layout layer fields", () => {
 });
 
 describe("promotablePaths", () => {
-  const me = withMine({ everyone: {}, me: {} }, { set: layoutFieldsOf(ARRANGED) });
+  const me = withMine({ everyone: {}, me: {} }, { set: layoutValuesOf(ARRANGED) });
 
   test("a section's item, and every pinned order that names it", () => {
     assert.deepEqual(promotablePaths(me, [FIELDS]), [
-      orderPath("record.aside"),
+      orderPath("record.sidebar"),
       sectionPath(FIELDS),
     ]);
     assert.deepEqual(promotablePaths(me, [ACTIVITY]), [orderPath("record.tabs")]);
@@ -72,7 +72,7 @@ describe("promotablePaths", () => {
       layoutDocOf(valuesOf(promoted.everyone)),
       doc({
         items: { [RELATED]: { hidden: true } },
-        order: { "record.aside": [RELATED, FIELDS] },
+        order: { "record.sidebar": [RELATED, FIELDS] },
       }),
     );
     assert.deepEqual(Object.keys(promoted.me).toSorted(), [

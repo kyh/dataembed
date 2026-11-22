@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { SELECT_OPTIONS_MAX } from "@repo/contract/crm/attribute-schema";
+import type { Field } from "@repo/contract/field/field-schema";
+import { SELECT_OPTIONS_MAX } from "@repo/contract/field/field-schema";
 import type { ViewColumn } from "@repo/contract/view/view-schema";
-import { makeAttribute } from "@repo/plugin-sdk/testing";
+import { makeField } from "@repo/plugin-sdk/testing";
 
 import { boardOptions } from "../manifest";
 import {
@@ -20,10 +20,10 @@ import {
   withGroupHidden,
 } from "./columns";
 
-const attribute = (id: string, extra: Partial<Attribute> = {}) =>
-  makeAttribute({ id, objectId: "deals", slug: id, ...extra });
+const fieldNamed = (id: string, extra: Partial<Field> = {}) =>
+  makeField({ id, objectId: "deals", slug: id, ...extra });
 
-const stage = attribute("stage", {
+const stage = fieldNamed("stage", {
   config: {
     options: [
       { color: "gray", label: "Lead", value: "lead" },
@@ -66,7 +66,7 @@ describe("board columns", () => {
   });
 
   test("can all be hidden, however many options the field holds", () => {
-    const widest = attribute("region", {
+    const widest = fieldNamed("region", {
       config: {
         options: Array.from({ length: SELECT_OPTIONS_MAX }, (_, index) => ({
           color: "gray" as const,
@@ -116,7 +116,7 @@ describe("board columns", () => {
   });
 
   test("past the cap are the first options and No Stage, flagged capped", () => {
-    const many = attribute("phase", {
+    const many = fieldNamed("phase", {
       config: {
         options: Array.from({ length: MAX_BOARD_COLUMNS + 2 }, (_, index) => ({
           color: "gray",
@@ -146,62 +146,62 @@ describe("board columns", () => {
 });
 
 describe("card fields", () => {
-  const name = attribute("name");
-  const amount = attribute("amount", { type: "currency" });
-  const owner = attribute("owner");
-  const secret = attribute("secret", { isHidden: true });
-  const key = attribute("id", { isPrimaryKey: true });
-  const attributes = [name, stage, amount, owner, secret, key];
+  const name = fieldNamed("name");
+  const amount = fieldNamed("amount", { type: "currency" });
+  const owner = fieldNamed("owner");
+  const secret = fieldNamed("secret", { hidden: true });
+  const key = fieldNamed("id", { isPrimaryKey: true });
+  const fields = [name, stage, amount, owner, secret, key];
 
   test("follow the view's columns, then the rest, without the title, the group and hidden ones", () => {
-    const fields = cardFieldsOf(
+    const cardFields = cardFieldsOf(
       {
         columns: [
-          { attributeId: "owner", hidden: false },
-          { attributeId: "amount", hidden: true },
+          { field: "owner", hidden: false },
+          { field: "amount", hidden: true },
         ],
       },
-      attributes,
+      fields,
       "stage",
       "name",
     );
 
     assert.deepEqual(
-      fields.map((field) => field.id),
+      cardFields.map((field) => field.id),
       ["owner"],
     );
     assert.deepEqual(
-      cardFieldsOf({ columns: [] }, attributes, "stage", "name").map((field) => field.id),
+      cardFieldsOf({ columns: [] }, fields, "stage", "name").map((field) => field.id),
       ["amount", "owner"],
     );
   });
 
   describe("in the Fields menu", () => {
-    const many = Array.from({ length: 9 }, (_, index) => attribute(`field${index}`));
+    const many = Array.from({ length: 9 }, (_, index) => fieldNamed(`field${index}`));
 
     const menuOf = (columns: ViewColumn[]) =>
       cardFieldChoices(many, cardFieldsOf({ columns }, many, "stage", null), "stage", null);
 
     test("past the limit can't be ticked: a tick would change nothing", () => {
-      const listed = many.map((field) => ({ attributeId: field.id, hidden: false }));
+      const listed = many.map((field) => ({ field: field.id, hidden: false }));
       const choices = menuOf(listed);
       assert.deepEqual(
-        choices.filter((choice) => choice.checked).map((choice) => choice.attribute.id),
+        choices.filter((choice) => choice.checked).map((choice) => choice.field.id),
         ["field0", "field1", "field2", "field3", "field4", "field5"],
       );
       assert.deepEqual(
-        choices.filter((choice) => choice.disabled).map((choice) => choice.attribute.id),
+        choices.filter((choice) => choice.disabled).map((choice) => choice.field.id),
         ["field6", "field7", "field8"],
       );
     });
 
     test("past the limit can't push a shown field off either", () => {
-      const seventh = menuOf([]).find((choice) => choice.attribute.id === "field6");
+      const seventh = menuOf([]).find((choice) => choice.field.id === "field6");
       assert.equal(seventh?.disabled, true);
     });
 
     test("under the limit can all be ticked, and a shown one can always be unticked", () => {
-      const hidden = many.map((field, index) => ({ attributeId: field.id, hidden: index > 3 }));
+      const hidden = many.map((field, index) => ({ field: field.id, hidden: index > 3 }));
       const choices = menuOf(hidden);
       assert.equal(choices.filter((choice) => choice.checked).length, 4);
       assert.equal(
@@ -212,20 +212,20 @@ describe("card fields", () => {
 
     test("leave out what no card shows", () => {
       assert.deepEqual(
-        cardFieldChoices(attributes, [], "stage", "name").map((choice) => choice.attribute.id),
+        cardFieldChoices(fields, [], "stage", "name").map((choice) => choice.field.id),
         ["amount", "owner"],
       );
     });
   });
 
   test("hide and show in the view's columns, which the table shares", () => {
-    const hidden = withFieldHidden([{ attributeId: "owner", hidden: false }], "amount", true);
+    const hidden = withFieldHidden([{ field: "owner", hidden: false }], "amount", true);
     assert.deepEqual(hidden, [
-      { attributeId: "owner", hidden: false },
-      { attributeId: "amount", hidden: true },
+      { field: "owner", hidden: false },
+      { field: "amount", hidden: true },
     ]);
     assert.deepEqual(withFieldHidden(hidden, "amount", false)[1], {
-      attributeId: "amount",
+      field: "amount",
       hidden: false,
     });
   });

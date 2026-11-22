@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/server";
+import { eq } from "@repo/db";
+import { activity } from "@repo/db/drizzle-schema";
 import { ActionRefusalError } from "@repo/plugin-sdk/server";
+import { getTableName } from "drizzle-orm";
 import { DrizzleQueryError } from "drizzle-orm/errors";
+import { QueryBuilder } from "drizzle-orm/pg-core";
 
 import { DATABASE_ERROR_MESSAGE, pluginFailureMessage, toPluginClientError } from "./plugin-errors";
 
@@ -14,12 +18,19 @@ const postgresError = (message: string) => {
   return error;
 };
 
-const failedQuery = () =>
-  new DrizzleQueryError(
-    'select "payload" from "activity" where "organization_id" = $1',
-    ["org_secret"],
+const failedQuery = () => {
+  const query = new QueryBuilder()
+    .select({ payload: activity.payload })
+    .from(activity)
+    .where(eq(activity.workspaceId, "org_secret"))
+    .toSQL();
+
+  return new DrizzleQueryError(
+    query.sql,
+    query.params,
     postgresError("canceling statement due to statement timeout"),
   );
+};
 
 describe("plugin failure messages", () => {
   test("our database's errors become a fixed sentence, wherever they sit in the chain", () => {
@@ -39,10 +50,10 @@ describe("plugin failure messages", () => {
   });
 
   test("API callers get the plugin's name with the fixed sentence, as an internal error", () => {
-    const client = toPluginClientError(failedQuery(), "AI attributes");
+    const client = toPluginClientError(failedQuery(), "AI fields");
     assert.equal(client.code, "INTERNAL_SERVER_ERROR");
-    assert.equal(client.message, `AI attributes: ${DATABASE_ERROR_MESSAGE}`);
-    assert.ok(!client.message.includes('"activity"'));
+    assert.equal(client.message, `AI fields: ${DATABASE_ERROR_MESSAGE}`);
+    assert.ok(!client.message.includes(getTableName(activity)));
   });
 
   test("a plugin's refusal is the caller's to fix: a 400 in its words, not logged", (t) => {
@@ -50,7 +61,7 @@ describe("plugin failure messages", () => {
 
     const client = toPluginClientError(
       new ActionRefusalError("Write a prompt: Industry has none saved.\n  at x"),
-      "AI enrich",
+      "AI fields",
     );
 
     assert.equal(client.code, "BAD_REQUEST");
@@ -61,7 +72,7 @@ describe("plugin failure messages", () => {
   test("service errors and plugin-authored messages are kept", () => {
     const forbidden = new ORPCError("FORBIDDEN", { message: "Only workspace admins can do this." });
     assert.equal(pluginFailureMessage(forbidden), "Only workspace admins can do this.");
-    assert.equal(toPluginClientError(forbidden, "AI attributes"), forbidden);
+    assert.equal(toPluginClientError(forbidden, "AI fields"), forbidden);
     assert.equal(
       pluginFailureMessage(new Error("Every search provider failed.\n  at x.ts:1")),
       "Every search provider failed.",

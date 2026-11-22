@@ -1,11 +1,10 @@
 "use client";
 
-import * as React from "react";
-import { MessageScroller as MessageScrollerPrimitive } from "@shadcn/react/message-scroller";
-import { ArrowDownIcon } from "lucide-react";
-import { cn } from "cn";
-
 import { Button } from "@repo/ui/components/button";
+import { MessageScroller as MessageScrollerPrimitive } from "@shadcn/react/message-scroller";
+import { cn } from "cn";
+import { ArrowDownIcon } from "lucide-react";
+import * as React from "react";
 
 export {
   useMessageScroller,

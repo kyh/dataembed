@@ -1,21 +1,21 @@
 "use client";
 
-import Link from "next/link";
-import type { ReactNode } from "react";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { ChevronRightIcon } from "lucide-react";
+import type { BundledPluginSummary, PluginSummary } from "@repo/contract/plugin/plugin-schema";
+import { isBundled } from "@repo/contract/plugin/plugin-schema";
+import type { WorkspacePluginSummary } from "@repo/contract/plugin/workspace-plugin-schema";
+import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
 import { Switch } from "@repo/ui/components/switch";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { ChevronRightIcon } from "lucide-react";
+import Link from "next/link";
+import type { ReactNode } from "react";
 
-import type { BundledPluginInfo, PluginInfo } from "@repo/contract/plugin/plugin-schema";
-import { isBundled } from "@repo/contract/plugin/plugin-schema";
-import type { WorkspacePluginInfo } from "@repo/contract/plugin/workspace-plugin-schema";
-import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
-import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { SettingsSection } from "@/components/settings/settings-nav";
+import { SettingsGroup, SettingsPage } from "@/components/settings/settings-page";
 import { orpc } from "@/orpc/client";
 
 import {
@@ -32,7 +32,7 @@ export const PluginEnabledSwitch = ({
   plugin,
   toggle,
 }: {
-  plugin: BundledPluginInfo;
+  plugin: BundledPluginSummary;
   toggle: PluginToggle;
 }) => {
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
@@ -48,7 +48,7 @@ export const PluginEnabledSwitch = ({
   );
 };
 
-const linkLabelOf = (plugin: PluginInfo) =>
+const linkLabelOf = (plugin: PluginSummary) =>
   plugin.origin === "bundled" && hasSettings(plugin) ? "Configure" : "Details";
 
 const PluginCard = ({
@@ -60,7 +60,7 @@ const PluginCard = ({
   children?: ReactNode;
   control?: ReactNode;
   footer: ReactNode;
-  plugin: PluginInfo;
+  plugin: PluginSummary;
 }) => {
   const workspace = useWorkspaceSlug();
   const adds = addsLine(plugin);
@@ -104,7 +104,7 @@ const PluginCard = ({
 const onByDefault = (shown: ShownStatus) =>
   (shown.state === "enabled" || shown.state === "needs_configuration") && shown.byDefault;
 
-const SwitchedPluginCard = ({ plugin }: { plugin: BundledPluginInfo }) => {
+const SwitchedPluginCard = ({ plugin }: { plugin: BundledPluginSummary }) => {
   const toggle = usePluginToggle(plugin);
 
   return (
@@ -123,11 +123,11 @@ const SwitchedPluginCard = ({ plugin }: { plugin: BundledPluginInfo }) => {
   );
 };
 
-const WorkspacePluginCard = ({ plugin }: { plugin: WorkspacePluginInfo }) => (
+const WorkspacePluginCard = ({ plugin }: { plugin: WorkspacePluginSummary }) => (
   <PluginCard plugin={plugin} footer={<WorkspacePluginVersionBadge version={plugin.version} />} />
 );
 
-const CorePluginRow = ({ plugin }: { plugin: BundledPluginInfo }) => {
+const CorePluginRow = ({ plugin }: { plugin: BundledPluginSummary }) => {
   const workspace = useWorkspaceSlug();
 
   return (
@@ -157,23 +157,21 @@ export const PluginList = () => {
   const made = data.plugins.flatMap((plugin) => (plugin.origin === "workspace" ? [plugin] : []));
 
   return (
-    <>
-      <SettingsSection
-        title="Plugins"
-        description="Features ship as plugins on the same API the core uses. Turn them on or off per workspace, then give them what they need — keys, settings — on their page."
-      >
-        {mayToggle ? null : (
-          <AdminOnlyNote>
-            Only workspace admins can turn plugins on or off and configure them.
-          </AdminOnlyNote>
-        )}
-        <ul aria-label="Plugins" className="grid gap-3 md:grid-cols-2">
-          {switched.map((plugin) => (
-            <SwitchedPluginCard key={plugin.id} plugin={plugin} />
-          ))}
-        </ul>
-      </SettingsSection>
-      <SettingsSection
+    <SettingsPage
+      title="Plugins"
+      description="Features ship as plugins on the same API the core uses. Turn them on or off per workspace, then give them what they need — keys, settings — on their page."
+    >
+      {mayToggle ? null : (
+        <AdminOnlyNote>
+          Only workspace admins can turn plugins on or off and configure them.
+        </AdminOnlyNote>
+      )}
+      <ul aria-label="Plugins" className="grid gap-3 md:grid-cols-2">
+        {switched.map((plugin) => (
+          <SwitchedPluginCard key={plugin.id} plugin={plugin} />
+        ))}
+      </ul>
+      <SettingsGroup
         title="Made in this workspace"
         description="Sections the copilot or an agent built for this workspace. Each is its maker's own until an admin saves it for everyone."
       >
@@ -188,14 +186,14 @@ export const PluginList = () => {
             ))}
           </ul>
         )}
-      </SettingsSection>
-      <SettingsSection title="Core plugins" description="What the app is made of. Always on.">
+      </SettingsGroup>
+      <SettingsGroup title="Core plugins" description="What the app is made of. Always on.">
         <ul aria-label="Core plugins" className="divide-y rounded-lg border">
           {core.map((plugin) => (
             <CorePluginRow key={plugin.id} plugin={plugin} />
           ))}
         </ul>
-      </SettingsSection>
-    </>
+      </SettingsGroup>
+    </SettingsPage>
   );
 };

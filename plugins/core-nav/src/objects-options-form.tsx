@@ -1,13 +1,12 @@
 "use client";
 
-import { useId } from "react";
-import { Checkbox } from "@repo/ui/components/checkbox";
-import { Field, FieldLabel, FieldLegend, FieldSet } from "@repo/ui/components/field";
-import { Icon } from "@repo/ui/components/icon";
-
 import { isListed } from "@repo/contract/object/object-schema";
 import { useObjects } from "@repo/plugin-sdk/app";
 import type { PanelOptionsFormProps } from "@repo/plugin-sdk/contributions/panels";
+import { Checkbox } from "@repo/ui/components/checkbox";
+import { Field, FieldLabel, FieldLegend, FieldSet } from "@repo/ui/components/field";
+import { Icon } from "@repo/ui/components/icon";
+import { useId } from "react";
 
 import type { ObjectsOptions } from "./manifest";
 import { withObjectShown } from "./visible-objects";

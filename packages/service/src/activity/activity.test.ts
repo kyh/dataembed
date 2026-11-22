@@ -10,36 +10,30 @@ import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
+import { reorderFields, updateField } from "../field/fields";
+import { getObject, listObjects, reorderObjects, updateObject } from "../object/objects";
 import { getPluginRegistry } from "../plugin/registry";
-import { customerAdmin } from "../testing/customer-database";
+import { createRecords, deleteRecords, getRecord, updateRecords } from "../record/records";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { createRecord, recordTimeline } from "../testing/records";
+import { sourceAdmin } from "../testing/source-database";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   addMember,
   addSalesColumn,
-  testKeyWorkspace,
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
   dropSalesColumn,
   salesField,
   salesSchemaOf,
+  testKeyWorkspace,
 } from "../testing/workspace.fixture";
-import { sessionWorkspace } from "../workspace/workspace-context";
-import { clearOldActivityValues, commentOn, listActivity, undoActivity } from "./activity";
-import {
-  createRecords,
-  deleteRecords,
-  getRecord,
-  updateRecord,
-  updateRecords,
-} from "../record/records";
 import { createView, deleteView, saveViewForEveryone } from "../view/views";
-import { reorderAttributes, updateAttribute } from "../object/attributes";
-import { getObject, listObjects, reorderObjects, updateObject } from "../object/objects";
 import { getWorkspaceSummary } from "../workspace/workspace";
+import { sessionWorkspace } from "../workspace/workspace-context";
+import { addNote, clearOldActivityValues, listActivity, undoActivity } from "./activity";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -50,7 +44,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
   let domainId = "";
 
   const member = () =>
-    sessionWorkspace({ id: memberId, name: "Mia" }, fixture.organizationId, "member");
+    sessionWorkspace({ id: memberId, name: "Mia" }, fixture.workspaceId, "member");
 
   const company = async (name: string) => {
     const { record } = await createRecord(fixture.workspace, {
@@ -68,10 +62,9 @@ describe("activity", { skip: dbSuiteSkip }, () => {
   };
 
   const rename = async (workspace: ReturnType<typeof member>, recordId: string, name: string) => {
-    const { activityIds } = await updateRecord(workspace, {
+    const { activityIds } = await updateRecords(workspace, {
       object: "companies",
-      recordId,
-      values: { name },
+      records: [{ recordId, values: { name } }],
     });
 
     const [entryId] = activityIds;
@@ -81,8 +74,8 @@ describe("activity", { skip: dbSuiteSkip }, () => {
   };
 
   const renameElsewhere = async (recordId: string, name: string) => {
-    await customerAdmin().unsafe(
-      `UPDATE "${salesSchemaOf(fixture.organizationId)}".companies SET name = $1 WHERE id = $2`,
+    await sourceAdmin().unsafe(
+      `UPDATE "${salesSchemaOf(fixture.workspaceId)}".companies SET name = $1 WHERE id = $2`,
       [name, recordId],
     );
   };
@@ -102,12 +95,12 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.organizationId);
-    memberId = await addMember(fixture.organizationId, "member", "Mia");
+    await connectSalesSample(fixture.workspaceId);
+    memberId = await addMember(fixture.workspaceId, "member", "Mia");
 
     const [name, domain] = await Promise.all([
-      salesField(fixture.organizationId, "companies", "name"),
-      salesField(fixture.organizationId, "companies", "domain"),
+      salesField(fixture.workspaceId, "companies", "name"),
+      salesField(fixture.workspaceId, "companies", "domain"),
     ]);
 
     nameId = name.id;
@@ -136,7 +129,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
   test("the feed lists entries newest first, narrowed by object, record and kind, a page at a time", async () => {
     const record = await company("Activity Co");
-    await commentOn(fixture.workspace, {
+    await addNote(fixture.workspace, {
       message: "Met them today.",
       object: "companies",
       recordId: record.id,
@@ -145,15 +138,15 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(
       entries.slice(0, 2).map((entry) => [entry.kind, entry.recordId, entry.objectLabel]),
       [
-        ["comment", record.id, "Company"],
+        ["note_added", record.id, "Company"],
         ["record_created", record.id, "Company"],
       ],
     );
     assert.equal(new Set(entries.map((entry) => entry.id)).size, entries.length);
 
-    const notes = await listActivity(fixture.workspace, { kinds: ["comment"], limit: 50 });
+    const notes = await listActivity(fixture.workspace, { kinds: ["note_added"], limit: 50 });
     assert.ok(notes.entries.length > 0);
-    assert.ok(notes.entries.every((entry) => entry.kind === "comment"));
+    assert.ok(notes.entries.every((entry) => entry.kind === "note_added"));
 
     const first = await listActivity(fixture.workspace, {
       limit: 1,
@@ -163,7 +156,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
     assert.deepEqual(
       first.entries.map((entry) => entry.kind),
-      ["comment"],
+      ["note_added"],
     );
     assert.ok(first.nextCursor);
 
@@ -216,7 +209,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     assert.ok(original.undo.state === "undone");
     assert.equal(original.undo.by.id, undone);
     const undoEntry = await entryOf(record.id, undone);
-    assert.equal(undoEntry.revertsId, edited);
+    assert.equal(undoEntry.revertsActivityId, edited);
 
     await undoActivity(fixture.workspace, { activityIds: [undone] });
     assert.equal(await nameOf(record.id), "After");
@@ -225,10 +218,9 @@ describe("activity", { skip: dbSuiteSkip }, () => {
   test("a value changed since is CONFLICT naming its field, and nothing is undone", async () => {
     const record = await company("Origin");
 
-    const { activityIds } = await updateRecord(fixture.workspace, {
+    const { activityIds } = await updateRecords(fixture.workspace, {
       object: "companies",
-      recordId: record.id,
-      values: { domain: "origin.example", name: "Edited" },
+      records: [{ recordId: record.id, values: { domain: "origin.example", name: "Edited" } }],
     });
 
     const [edited = ""] = activityIds;
@@ -251,7 +243,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
     const { activityIds } = await updateRecords(fixture.workspace, {
       object: "companies",
-      updates: [
+      records: [
         { recordId: first.id, values: { name: "One edited" } },
         { recordId: second.id, values: { name: "Two edited" } },
       ],
@@ -280,34 +272,42 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     const fields = new Map<string, string>();
 
     for (const [column, type] of Object.entries(columns)) {
-      const field = await addSalesColumn(fixture.organizationId, "companies", `${column} ${type}`);
+      const field = await addSalesColumn(fixture.workspaceId, "companies", `${column} ${type}`);
       fields.set(column, field.id);
     }
 
     try {
       const record = await company("Typed");
-      await updateRecord(fixture.workspace, {
+      await updateRecords(fixture.workspace, {
         object: "companies",
-        recordId: record.id,
-        values: {
-          amount: 1200.5,
-          founded: "2020-01-31",
-          labels: ["vip"],
-          met_at: "2024-03-09T12:00:00.000+02:00",
-          profile: { seats: 5, tier: "gold" },
-        },
+        records: [
+          {
+            recordId: record.id,
+            values: {
+              amount: 1200.5,
+              founded: "2020-01-31",
+              labels: ["vip"],
+              met_at: "2024-03-09T12:00:00.000+02:00",
+              profile: { seats: 5, tier: "gold" },
+            },
+          },
+        ],
       });
 
-      const { activityIds } = await updateRecord(fixture.workspace, {
+      const { activityIds } = await updateRecords(fixture.workspace, {
         object: "companies",
-        recordId: record.id,
-        values: {
-          amount: 99.99,
-          founded: "2021-06-01",
-          labels: ["vip", "hot lead"],
-          met_at: "2024-03-10T08:30:00Z",
-          profile: { tier: "silver" },
-        },
+        records: [
+          {
+            recordId: record.id,
+            values: {
+              amount: 99.99,
+              founded: "2021-06-01",
+              labels: ["vip", "hot lead"],
+              met_at: "2024-03-10T08:30:00Z",
+              profile: { tier: "silver" },
+            },
+          },
+        ],
       });
 
       await undoActivity(fixture.workspace, { activityIds });
@@ -329,7 +329,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
       );
     } finally {
       for (const column of Object.keys(columns)) {
-        await dropSalesColumn(fixture.organizationId, "companies", column);
+        await dropSalesColumn(fixture.workspaceId, "companies", column);
       }
     }
   });
@@ -350,7 +350,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
     const { activityIds } = await updateRecords(fixture.workspace, {
       object: "companies",
-      updates: records.map((record) => ({
+      records: records.map((record) => ({
         recordId: record.id,
         values: { domain: "bulk.example" },
       })),
@@ -412,7 +412,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
       hasCode("BAD_REQUEST", /A created record isn't undone/u),
     );
 
-    const { entry: note } = await commentOn(fixture.workspace, {
+    const { entry: note } = await addNote(fixture.workspace, {
       message: "Noted.",
       object: "companies",
       recordId: created.record.id,
@@ -489,7 +489,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     assert.ok((await clearOldActivityValues()) >= 1);
     const cleared = await entryOf(record.id, old);
     assert.ok(cleared.kind === "record_updated" && cleared.cleared === true);
-    assert.deepEqual(cleared.changes, [{ attributeId: nameId }]);
+    assert.deepEqual(cleared.changes, [{ fieldId: nameId }]);
     assert.ok(cleared.undo.state === "refused");
     assert.equal(cleared.undo.code, "cleared");
     const clearedCreate = await entryOf(record.id, created.id);
@@ -508,7 +508,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     });
 
     assert.deepEqual(kept.find((entry) => entry.id === recent)?.changes, [
-      { after: "Oldest", attributeId: nameId, before: "Older" },
+      { after: "Oldest", fieldId: nameId, before: "Older" },
     ]);
   });
 
@@ -521,7 +521,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
     const filtered = await saveViewForEveryone(fixture.workspace, {
       config: {
-        filter: { conditions: [{ attributeId: nameId, operator: "iLike", value: "Acme" }] },
+        filter: { conditions: [{ field: nameId, operator: "iLike", value: "Acme" }] },
       },
       object: "companies",
       view: view.id,
@@ -564,8 +564,8 @@ describe("activity", { skip: dbSuiteSkip }, () => {
   });
 
   const domainNow = async () => {
-    const { attributes } = await getObject(fixture.workspace, "companies");
-    const domain = attributes.find((row) => row.id === domainId);
+    const { fields } = await getObject(fixture.workspace, "companies");
+    const domain = fields.find((row) => row.id === domainId);
     assert.ok(domain);
 
     return domain;
@@ -575,16 +575,16 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     const original = await getObject(fixture.workspace, "companies");
     const { label } = await domainNow();
 
-    const renamed = await updateAttribute(fixture.workspace, {
-      attribute: domainId,
+    const renamed = await updateField(fixture.workspace, {
+      field: domainId,
       label: "Website",
       object: "companies",
     });
 
     assert.equal(renamed.activityIds.length, 1);
 
-    const unchanged = await updateAttribute(fixture.workspace, {
-      attribute: domainId,
+    const unchanged = await updateField(fixture.workspace, {
+      field: domainId,
       label: "Website",
       object: "companies",
     });
@@ -592,12 +592,12 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(unchanged.activityIds, [], "a write that changes nothing logs nothing");
 
     const { entries } = await listActivity(fixture.workspace, {
-      kinds: ["attribute_updated"],
+      kinds: ["field_updated"],
       limit: 5,
     });
 
     const [logged] = entries;
-    assert.ok(logged?.kind === "attribute_updated");
+    assert.ok(logged?.kind === "field_updated");
     assert.deepEqual(
       [logged.name, logged.before, logged.after, logged.undo.state],
       ["Website", { label }, { label: "Website" }, "undoable"],
@@ -607,8 +607,8 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     assert.equal(back.label, label);
     const redone = await undoActivity(fixture.workspace, { activityIds: undone.activityIds });
 
-    const twice = await updateAttribute(fixture.workspace, {
-      attribute: domainId,
+    const twice = await updateField(fixture.workspace, {
+      field: domainId,
       label: "Site",
       object: "companies",
     });
@@ -618,7 +618,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
       hasCode("CONFLICT", /changed again since/u),
     );
     await undoActivity(fixture.workspace, { activityIds: twice.activityIds });
-    await updateAttribute(fixture.workspace, { attribute: domainId, label, object: "companies" });
+    await updateField(fixture.workspace, { field: domainId, label, object: "companies" });
 
     const object = await updateObject(fixture.workspace, {
       icon: "landmark",
@@ -636,13 +636,13 @@ describe("activity", { skip: dbSuiteSkip }, () => {
   });
 
   test("a member undoes their own hiding of a table, as their own field changes", async () => {
-    const hidden = await updateObject(member(), { isHidden: true, object: "companies" });
+    const hidden = await updateObject(member(), { hidden: true, object: "companies" });
     await undoActivity(member(), { activityIds: hidden.activityIds });
     const shown = await getObject(fixture.workspace, "companies");
-    assert.equal(shown.object.isHidden, false);
+    assert.equal(shown.object.hidden, false);
 
-    const members = await updateAttribute(member(), {
-      attribute: domainId,
+    const members = await updateField(member(), {
+      field: domainId,
       description: "Where they are online",
       object: "companies",
     });
@@ -654,15 +654,15 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
   test("a reorder logs each move, and its undo puts the old order back", async () => {
     const fieldOrder = async () => {
-      const { attributes } = await getObject(fixture.workspace, "companies");
+      const { fields } = await getObject(fixture.workspace, "companies");
 
-      return attributes.map((row) => row.id);
+      return fields.map((row) => row.id);
     };
 
     const was = await fieldOrder();
 
-    const moved = await reorderAttributes(fixture.workspace, {
-      attributes: was.toReversed(),
+    const moved = await reorderFields(fixture.workspace, {
+      fields: was.toReversed(),
       object: "companies",
     });
 

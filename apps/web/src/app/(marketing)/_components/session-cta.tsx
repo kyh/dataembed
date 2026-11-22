@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { cn } from "cn";
+import Link from "next/link";
 
 import { authClient } from "@/auth/auth-client";
 import type { SiteButtonStyle } from "@/components/site/site-button";

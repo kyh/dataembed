@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import { sql } from "@repo/db";
-import { db } from "@repo/db/drizzle-client";
-import { member } from "@repo/db/drizzle-schema-auth";
 import { RPCHandler } from "@orpc/server/fetch";
+import { eq, sql } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { members, sessions } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
+import { lastWorkspaceIdOf } from "../auth/auth-schema";
 import { appRouter } from "../root-router";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
@@ -25,45 +26,45 @@ const rpcErrorSchema = z.object({ json: z.object({ code: z.string(), message: z.
 
 describe("the workspace a session's request names", { skip: dbSuiteSkip }, () => {
   let carol: TestWorkspace;
-  let team: TestWorkspace;
+  let shared: TestWorkspace;
   let stranger: TestWorkspace;
 
-  const carolsSession = (lastUsed: string | null = carol.organizationId) =>
-    fakeSession({ activeOrganizationId: lastUsed, name: "Carol", userId: carol.userId });
+  const carolsSession = (lastUsed: string | null = carol.workspaceId) =>
+    fakeSession({ lastWorkspaceId: lastUsed, name: "Carol", userId: carol.userId });
 
   const resolve = (requested: string | null, lastUsed?: string | null) =>
-    resolveWorkspace({ kind: "session", session: carolsSession(lastUsed) }, requested);
+    resolveWorkspace({ kind: "user", session: carolsSession(lastUsed) }, requested);
 
   before(async () => {
     carol = await createTestWorkspace("Carol");
-    team = await createTestWorkspace("Team");
+    shared = await createTestWorkspace("Shared");
     stranger = await createTestWorkspace("Stranger");
-    await db.insert(member).values({
+    await db.insert(members).values({
       createdAt: new Date(),
       id: randomUUID(),
-      organizationId: team.organizationId,
       role: "member",
       userId: carol.userId,
+      workspaceId: shared.workspaceId,
     });
   });
 
   after(async () => {
     await carol.remove();
-    await team.remove();
+    await shared.remove();
     await stranger.remove();
   });
 
   test("acts in the workspace it names, as a member there, whichever was used last", async () => {
-    for (const lastUsed of [carol.organizationId, team.organizationId, null]) {
+    for (const lastUsed of [carol.workspaceId, shared.workspaceId, null]) {
       const own = await resolve(carol.slug, lastUsed);
-      assert.deepEqual([own.organizationId, own.role], [carol.organizationId, "owner"]);
-      const joined = await resolve(team.slug, lastUsed);
-      assert.deepEqual([joined.organizationId, joined.role], [team.organizationId, "member"]);
+      assert.deepEqual([own.workspaceId, own.role], [carol.workspaceId, "owner"]);
+      const joined = await resolve(shared.slug, lastUsed);
+      assert.deepEqual([joined.workspaceId, joined.role], [shared.workspaceId, "member"]);
     }
   });
 
   test("one the person isn't in is FORBIDDEN, whether it exists or not; none named is BAD_REQUEST", async () => {
-    for (const slug of [stranger.slug, "nowhere-abcdef", carol.organizationId]) {
+    for (const slug of [stranger.slug, "nowhere-abcdef", carol.workspaceId]) {
       await assert.rejects(resolve(slug), {
         code: "FORBIDDEN",
         data: { reason: "not-a-member" },
@@ -84,13 +85,13 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
       const headers = new Headers({ "content-type": "application/json" });
 
       const { response } = await handler.handle(
-        new Request("http://localhost/api/orpc/workspace/get", {
+        new Request("http://localhost/api/orpc/workspaces/get", {
           body: JSON.stringify({ json: workspace === null ? {} : { workspace } }),
           headers,
           method: "POST",
         }),
         {
-          context: { headers, principal: { kind: "session", session: carolsSession() } },
+          context: { headers, principal: { kind: "user", session: carolsSession() } },
           prefix: "/api/orpc",
         },
       );
@@ -101,9 +102,9 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
       return { body, status: response.status };
     };
 
-    const inTeam = await call(team.slug);
-    assert.equal(inTeam.status, 200);
-    assert.match(JSON.stringify(inTeam.body), new RegExp(team.organizationId, "u"));
+    const inShared = await call(shared.slug);
+    assert.equal(inShared.status, 200);
+    assert.match(JSON.stringify(inShared.body), new RegExp(shared.workspaceId, "u"));
     const elsewhere = await call(stranger.slug);
     assert.equal(elsewhere.status, 403);
     assert.deepEqual(rpcErrorSchema.parse(elsewhere.body).json, {
@@ -123,23 +124,24 @@ describe("the workspace a session used last", { skip: dbSuiteSkip }, () => {
   test("is recorded on the session, written only when it changes", async () => {
     const person = await signUp("Lu Lastused");
     people.push(person);
-    const { session } = await sessionOf(person);
+    const signedIn = await sessionOf(person);
 
     const versionOf = async () => {
-      const [row] = await db.execute<{ version: string }>(
-        sql`SELECT xmin::text AS "version" FROM "session" WHERE id = ${session.id}`,
-      );
+      const [row] = await db
+        .select({ version: sql<string>`xmin::text` })
+        .from(sessions)
+        .where(eq(sessions.id, signedIn.session.id));
 
       return row?.version;
     };
 
     const resolveAs = async () =>
-      resolveWorkspace({ kind: "session", session: await sessionOf(person) }, person.slug);
+      resolveWorkspace({ kind: "user", session: await sessionOf(person) }, person.slug);
 
     const fresh = await versionOf();
     await resolveAs();
     const recorded = await sessionOf(person);
-    assert.equal(recorded.session.activeOrganizationId, person.organizationId);
+    assert.equal(lastWorkspaceIdOf(recorded.session), person.workspaceId);
     const written = await versionOf();
     assert.notEqual(written, fresh, "the first request records it");
     await resolveAs();

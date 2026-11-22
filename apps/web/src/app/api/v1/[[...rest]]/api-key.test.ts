@@ -2,11 +2,12 @@ import "@repo/service/testing/test-env";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { NextRequest } from "next/server";
+
 import type { Scope } from "@repo/contract/access";
 import { excludedOperations } from "@repo/contract/agent-catalog";
 import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
+import { NextRequest } from "next/server";
 import { z } from "zod";
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;
@@ -22,7 +23,7 @@ const errorSchema = z.object({ code: z.string(), message: z.string() });
 
 describe("REST endpoint with a workspace API key", { skip }, async () => {
   const route = await import("./route");
-  const { createApiKey, revokeApiKey } = await import("@repo/service/api-keys/api-keys");
+  const { createApiKey, revokeApiKey } = await import("@repo/service/api-key/api-keys");
   const fixtures = await import("@repo/service/testing/workspace.fixture");
   const { generateOpenAPISpec } = await import("@/orpc/openapi-spec");
 
@@ -45,7 +46,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
 
   before(async () => {
     fixture = await fixtures.createTestWorkspace();
-    await fixtures.connectSalesSample(fixture.organizationId);
+    await fixtures.connectSalesSample(fixture.workspaceId);
   });
 
   after(async () => {
@@ -59,18 +60,18 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     assert.equal(listed.status, 200);
 
     const page = z
-      .object({ rows: z.array(z.object({ id: z.string() })) })
+      .object({ records: z.array(z.object({ id: z.string() })) })
       .parse(await listed.json());
 
-    assert.equal(page.rows.length, 10);
+    assert.equal(page.records.length, 10);
 
     const described = await post("/objects/get", token, { object: "companies" });
 
     const schema = z
-      .object({ attributes: z.array(z.object({ id: z.string(), slug: z.string() })) })
+      .object({ fields: z.array(z.object({ id: z.string(), slug: z.string() })) })
       .parse(await described.json());
 
-    const nameId = schema.attributes.find((attribute) => attribute.slug === "name")?.id ?? "";
+    const nameId = schema.fields.find((field) => field.slug === "name")?.id ?? "";
 
     const created = await post("/records/create", token, {
       object: "companies",
@@ -159,7 +160,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     const { randomUUID } = await import("node:crypto");
     const { eq } = await import("@repo/db");
     const { db } = await import("@repo/db/drizzle-client");
-    const { rateLimit } = await import("@repo/db/drizzle-schema-auth");
+    const { rateLimits } = await import("@repo/db/drizzle-schema-auth");
     const { credentialLimitKey, RATE_LIMITS } = await import("@repo/service/rate-limit");
 
     const { apiKey, token } = await createApiKey(fixture.workspace, {
@@ -168,7 +169,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     });
 
     const key = credentialLimitKey(apiKey.id);
-    await db.insert(rateLimit).values({
+    await db.insert(rateLimits).values({
       count: RATE_LIMITS.credential.max,
       id: randomUUID(),
       key,
@@ -183,13 +184,13 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
         message: RATE_LIMITS.credential.message,
       });
       await db
-        .update(rateLimit)
+        .update(rateLimits)
         .set({ lastRequest: Date.now() - 61_000 })
-        .where(eq(rateLimit.key, key));
+        .where(eq(rateLimits.key, key));
       const later = await post("/records/list", token, { object: "companies" });
       assert.equal(later.status, 200);
     } finally {
-      await db.delete(rateLimit).where(eq(rateLimit.key, key));
+      await db.delete(rateLimits).where(eq(rateLimits.key, key));
     }
   });
 });

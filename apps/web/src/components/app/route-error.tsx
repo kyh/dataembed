@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
-import { usePathname } from "next/navigation";
-import { useQueryErrorResetBoundary } from "@tanstack/react-query";
-import { Button } from "@repo/ui/components/button";
-
 import { failureOf } from "@repo/contract/failure";
 import type { ReadFailure } from "@repo/contract/failure";
 import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 import { readFailureOf } from "@repo/plugin-sdk/read-state";
+import { Button } from "@repo/ui/components/button";
+import { useQueryErrorResetBoundary } from "@tanstack/react-query";
+import { usePathname } from "next/navigation";
+import { useEffect } from "react";
 
 import { backHome, FailureState } from "./error-state";
 import { useWorkspaceSlug } from "./workspace-provider";

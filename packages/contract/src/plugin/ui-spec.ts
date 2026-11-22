@@ -1,19 +1,20 @@
 import { z } from "zod";
 
 import type { Access } from "../access";
-import { currencyCodeSchema } from "../crm/attribute-schema";
-import { attributeRefSchema, recordIdSchema } from "../crm/ref-schema";
-import type { JsonObject, JsonValue } from "../crm/value-schema";
-import { isJsonObject, isText, jsonObjectSchema } from "../crm/value-schema";
+import { fieldRefSchema } from "../field/field-ref";
+import { currencyCodeSchema } from "../field/field-schema";
 import { slugSchema } from "../object/object-schema";
-import { MAX_AGGREGATE_MEASURES } from "../record/aggregate-schema";
 import { procedureNameSchema, procedurePathOf } from "../procedure-path";
+import { MAX_AGGREGATE_MEASURES } from "../record/aggregate-schema";
 import { chartKindSchema } from "../record/aggregate-series";
+import { recordIdSchema } from "../record/record-ref";
+import { utf8Length } from "../text";
+import type { JsonObject, JsonValue } from "../value/value-schema";
+import { isJsonObject, isText, jsonObjectSchema } from "../value/value-schema";
 import type { PanelAccessAt } from "./frame-bridge";
 import { panelCallVerdict } from "./frame-bridge";
 import type { SlotId } from "./slots";
 import { isRecordSlot } from "./slots";
-import { utf8Length } from "../text";
 
 export const UI_SPEC_LIMITS = {
   bindings: 20,
@@ -46,7 +47,7 @@ const dataRefSchema = z
       .max(200)
       .regex(/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/u, "Expected dot-separated keys")
       .optional()
-      .describe('Where in its answer, dot-separated: "total.count", "rows.0.id"'),
+      .describe('Where in its answer, dot-separated: "total.count", "records.0.id"'),
   })
   .describe(
     "A binding's answer, or the value at path in it: one text, number or yes/no, — where it holds none; a list or object there says to point path at one value",
@@ -136,7 +137,7 @@ const recordListNodeSchema = z
 const recordTableNodeSchema = z
   .strictObject({
     columns: z
-      .array(attributeRefSchema)
+      .array(fieldRefSchema)
       .min(1)
       .max(UI_SPEC_LIMITS.columns)
       .describe("The fields to show, by slug; each record's title comes first"),

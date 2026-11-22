@@ -9,7 +9,7 @@ import { BUNDLED_MANIFESTS } from "./manifests";
 import { BUNDLED_SERVERS } from "./server";
 
 const PLUGINS_DIR = new URL("../../../plugins/", import.meta.url);
-const CORE_DIR = new URL("core/", import.meta.url);
+const FIELD_TYPES_DIR = new URL("../../field-types/", import.meta.url);
 
 const packageSchema = z.object({
   dependencies: z.record(z.string(), z.string()).default({}),
@@ -19,18 +19,20 @@ const packageSchema = z.object({
   peerDependencies: z.record(z.string(), z.string()).default({}),
 });
 
-const packageDirs = readdirSync(PLUGINS_DIR, { withFileTypes: true })
+const pluginDirs = readdirSync(PLUGINS_DIR, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
   .toSorted();
 
-const LIBRARIES = new Set(["core-fields"]);
-const pluginDirs = packageDirs.filter((id) => !LIBRARIES.has(id));
+const packageIn = (dir: URL) =>
+  packageSchema.parse(JSON.parse(readFileSync(new URL("package.json", dir), "utf-8")));
 
-const packageOf = (id: string) =>
-  packageSchema.parse(
-    JSON.parse(readFileSync(new URL(`${id}/package.json`, PLUGINS_DIR), "utf-8")),
-  );
+const packageOf = (id: string) => packageIn(new URL(`${id}/`, PLUGINS_DIR));
+
+const pluginApiPackages = [
+  ...pluginDirs.map((id) => ({ id, ...packageOf(id) })),
+  { id: "field-types", ...packageIn(FIELD_TYPES_DIR) },
+];
 
 const ALLOWED_DEPENDENCIES = new Set([
   "@base-ui/utils",
@@ -49,37 +51,20 @@ const ALLOWED_PEERS = new Set(["@tanstack/react-query", "react"]);
 const TOOLING = /^(?:@kyh\/tsconfig|@types\/.+|react-dom|tsx|typescript)$/u;
 
 describe("plugin boundaries", () => {
-  test("every plugin package is bundled, and every bundled manifest is a package or a core module", () => {
+  test("every plugin package is bundled, and every bundled manifest is a package", () => {
     const bundled = new Set<string>(BUNDLED_MANIFESTS.map((manifest) => manifest.id));
-
-    const coreModules = new Set(
-      readdirSync(CORE_DIR)
-        .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
-        .map((name) => name.replace(/\.ts$/u, "")),
-    );
 
     assert.deepEqual(
       pluginDirs.filter((id) => !bundled.has(id)),
       [],
     );
     assert.deepEqual(
-      [...bundled].filter((id) => !pluginDirs.includes(id) && !coreModules.has(id)),
+      [...bundled].filter((id) => !pluginDirs.includes(id)),
       [],
     );
 
-    for (const id of packageDirs) {
+    for (const id of pluginDirs) {
       assert.equal(packageOf(id).name, `@repo/plugin-${id}`);
-    }
-  });
-
-  test("a library is no plugin: it exports no manifest, server or app entry", () => {
-    for (const id of LIBRARIES) {
-      assert.ok(!BUNDLED_MANIFESTS.some((manifest) => manifest.id === id), `${id} is not bundled`);
-      const { exports } = packageOf(id);
-
-      for (const entry of ["./manifest", "./server", "./app"]) {
-        assert.equal(exports[entry], undefined, `${id} ${entry}`);
-      }
     }
   });
 
@@ -99,10 +84,8 @@ describe("plugin boundaries", () => {
     }
   });
 
-  test("dependencies stay within what plugins may use", () => {
-    for (const id of packageDirs) {
-      const { dependencies, devDependencies, peerDependencies } = packageOf(id);
-
+  test("dependencies stay within what plugins and core's field types may use", () => {
+    for (const { dependencies, devDependencies, id, peerDependencies } of pluginApiPackages) {
       const extra = Object.keys(dependencies).filter(
         (name) =>
           !ALLOWED_DEPENDENCIES.has(name) && !(id === "copilot" && COPILOT_DEPENDENCIES.has(name)),
@@ -122,10 +105,8 @@ describe("plugin boundaries", () => {
     }
   });
 
-  test("a plugin names no version of its own: the app and every plugin share the catalog's", () => {
-    for (const id of packageDirs) {
-      const { dependencies, devDependencies, peerDependencies } = packageOf(id);
-
+  test("plugins and core's field types name no version of their own: they share the app's catalog", () => {
+    for (const { dependencies, devDependencies, id, peerDependencies } of pluginApiPackages) {
       const pinned = Object.entries({ ...dependencies, ...devDependencies, ...peerDependencies })
         .filter(([, spec]) => spec !== "catalog:" && !spec.startsWith("workspace:"))
         .map(([name, spec]) => `${name}@${spec}`);

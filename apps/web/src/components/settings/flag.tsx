@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
 import { cn } from "cn";
+import type { ReactNode } from "react";
 
 /** A small flag beside a name: what holds for an object, a field or a data source. */
 export const Flag = ({

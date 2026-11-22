@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { ColumnKind } from "./source";
 import type { PgColumn } from "./binding";
 import { pgColumnOf } from "./binding";
 import { numberFromText, timestampFromText, valueFromText, valueToParam } from "./normalize";
+import type { ColumnKind } from "./source";
 
 const column = (kind: ColumnKind, sourceType: string, isArray = false) =>
   pgColumnOf({ column: "c", isArray, kind, sourceType });

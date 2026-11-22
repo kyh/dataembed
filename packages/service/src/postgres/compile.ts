@@ -1,10 +1,6 @@
-import { MAX_SORTS } from "@repo/contract/crm/filter-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { MAX_SORTS } from "@repo/contract/filter/filter-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 
-import { assertBetween, validationError } from "./errors";
-import { encodeRecordId } from "./record-id";
-import type { CountQuery, ListQuery, ObjectBinding } from "./source";
-import { MATCHES_PER_VALUE } from "./source";
 import type { Comparable, PgColumn } from "./binding";
 import {
   columnOf,
@@ -30,7 +26,11 @@ import {
   keysetPredicate,
   MAX_CURSOR_OFFSET,
 } from "./cursor";
+import { assertBetween, validationError } from "./errors";
 import { valueFromText, valueToParam } from "./normalize";
+import { encodeRecordId } from "./record-id";
+import type { CountQuery, ListQuery, ObjectBinding } from "./source";
+import { MATCHES_PER_VALUE } from "./source";
 import type { ParamList, SqlParam, SqlQuery } from "./sql";
 import { createParamList, quoteIdent, quoteLiteral, textAs } from "./sql";
 

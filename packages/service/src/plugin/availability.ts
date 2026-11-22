@@ -1,8 +1,8 @@
 import type { PluginStatus } from "@repo/contract/plugin/plugin-schema";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 
 import { agentUnavailableReason } from "../agent/availability";
-import type { DbExecutor } from "../crm/db-executor";
 import { loadInstallations } from "./installation-store";
 import type { PluginRegistry } from "./registry";
 import { getPluginRegistry } from "./registry";
@@ -63,11 +63,11 @@ export interface PluginAvailability {
 
 /** One read of the workspace's installations answers for every plugin. */
 export const loadPluginAvailability = async (
-  organizationId: string,
+  workspaceId: string,
   options: { executor?: DbExecutor; registry?: PluginRegistry } = {},
 ) => {
   const registry = options.registry ?? getPluginRegistry();
-  const installationOf = await loadInstallations(organizationId, options.executor);
+  const installationOf = await loadInstallations(workspaceId, options.executor);
 
   const refusal = (pluginId: string) => {
     const plugin = registry.plugins.get(pluginId);

@@ -1,12 +1,13 @@
-import { mount, settled } from "@/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { Profiler, StrictMode } from "react";
-import type { ReactNode } from "react";
 
 import type { PageContext } from "@repo/plugin-sdk/app";
 import { NO_PAGE, PageContextValue, usePageContext } from "@repo/plugin-sdk/app";
+import { mount, settled } from "@repo/ui/test/client-render";
+import { Profiler, StrictMode } from "react";
+import type { ReactNode } from "react";
 
 import { PageContextProvider, useSetPageContext } from "./page-context";
 
@@ -87,12 +88,12 @@ describe("page context", () => {
     assertShows(container, DEAL);
   });
 
-  test("a peek over the page shows, and the page under it shows again once it leaves", async () => {
-    const pages = (selected: string[], peek: boolean) =>
+  test("a record sheet over the page shows, and the page under it shows again once it leaves", async () => {
+    const pages = (selected: string[], sheet: boolean) =>
       strict(
         <>
           <Page key="object" context={companies(selected)} />
-          {peek ? <Page key="peek" context={DEAL} /> : null}
+          {sheet ? <Page key="sheet" context={DEAL} /> : null}
         </>,
       );
 

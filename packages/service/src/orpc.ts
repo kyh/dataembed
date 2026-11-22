@@ -1,18 +1,18 @@
+import type { AnyProcedure } from "@orpc/server";
+import { os as builder, implement, ORPCError } from "@orpc/server";
 import { contract } from "@repo/contract";
 import type { AgentAccess, PeopleAccess, PublicAccess } from "@repo/contract/access";
 import { getAccess } from "@repo/contract/access";
 import { actsInWorkspace, workspaceInput } from "@repo/contract/base";
-import type { AnyProcedure } from "@orpc/server";
-import { implement, ORPCError, os as builder } from "@orpc/server";
 
+import { agentPlatformClientError, AgentPlatformError } from "./agent/platform";
 import { holdForApproval } from "./approval/approval-requests";
-import { AgentPlatformError, agentPlatformClientError } from "./agent/platform";
 import { resyncAfterRefusal } from "./data-source/drift";
-import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from "./crm/errors";
-import { DataSourceError } from "./postgres/errors";
-import { isDatabaseUnavailable } from "./postgres/driver-error";
+import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from "./errors";
 import type { ORPCContext, RequestPrincipal } from "./orpc-context";
 import { isCredential } from "./orpc-context";
+import { isDatabaseUnavailable } from "./postgres/driver-error";
+import { DataSourceError } from "./postgres/errors";
 import { assertProcedureAccess } from "./workspace/procedure-access";
 import { resolveWorkspace, unauthenticated } from "./workspace/resolve-workspace";
 import type { WorkspaceContext } from "./workspace/workspace-context";
@@ -130,7 +130,7 @@ export const requireSession = base.middleware(({ context, next, procedure }) => 
 
   const { principal } = context;
 
-  if (principal.kind === "session") {
+  if (principal.kind === "user") {
     return next({ context: { session: principal.session } });
   }
 
@@ -193,7 +193,7 @@ export const requireWorkspace = base.middleware(async ({ context, next, procedur
     try {
       return await next({ context: { workspace } });
     } catch (error) {
-      await resyncAfterRefusal(workspace.organizationId, [error]);
+      await resyncAfterRefusal(workspace.workspaceId, [error]);
       throw error;
     }
   });

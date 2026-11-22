@@ -1,10 +1,10 @@
-import type { JsonObject } from "../crm/value-schema";
 import type { Audience, LayerSource } from "../layer/layer-schema";
 import { AUDIENCES } from "../layer/layer-schema";
 import type { LayoutSurface, SlotId } from "../plugin/slots";
 import { isAdditiveSlot, SLOTS, slotsOf } from "../plugin/slots";
+import type { JsonObject } from "../value/value-schema";
 import type {
-  LayoutContributionInfo,
+  LayoutContributionSummary,
   LayoutDiagnostic,
   LayoutDiagnosticCode,
   LayoutDoc,
@@ -17,7 +17,7 @@ export type OptionsParser = (
 ) => { ok: true; options: JsonObject } | { message: string; ok: false };
 
 export interface ResolveLayoutInput {
-  contributions: readonly LayoutContributionInfo[];
+  contributions: readonly LayoutContributionSummary[];
   layers: Readonly<Record<Audience, LayoutDoc>>;
   parseOptions: OptionsParser;
   surface: LayoutSurface;
@@ -25,7 +25,7 @@ export interface ResolveLayoutInput {
 }
 
 interface Placement {
-  contribution: LayoutContributionInfo;
+  contribution: LayoutContributionSummary;
   hiddenBy: LayerSource | null;
   options: JsonObject;
   optionsFrom: LayerSource;
@@ -51,10 +51,10 @@ export const SURFACE_NAMES: Record<LayoutSurface, string> = {
 const layersThrough = (through: Audience | undefined) =>
   through === undefined ? AUDIENCES : AUDIENCES.slice(0, AUDIENCES.indexOf(through) + 1);
 
-const defaultOrderOf = (contribution: LayoutContributionInfo) =>
+const defaultOrderOf = (contribution: LayoutContributionSummary) =>
   contribution.default.placed ? contribution.default.order : UNPLACED_ORDER;
 
-export const byDefaultPlace = (a: LayoutContributionInfo, b: LayoutContributionInfo) =>
+export const byDefaultPlace = (a: LayoutContributionSummary, b: LayoutContributionSummary) =>
   defaultOrderOf(a) - defaultOrderOf(b) || a.rank - b.rank;
 
 const STATE_DIAGNOSTICS = {
@@ -62,12 +62,12 @@ const STATE_DIAGNOSTICS = {
   plugin_off: "PLUGIN_OFF",
 } as const satisfies Record<string, LayoutDiagnosticCode>;
 
-const stateMessage = (contribution: LayoutContributionInfo) =>
+const stateMessage = (contribution: LayoutContributionSummary) =>
   contribution.state === "plugin_off"
     ? `${contribution.title} is from ${contribution.plugin.name}, which is off: it shows again once the plugin is on.`
     : `${contribution.title} doesn't apply here: this object has no field it shows.`;
 
-export const moveRefusal = (section: LayoutContributionInfo, to: SlotId, on: LayoutSurface) => {
+export const moveRefusal = (section: LayoutContributionSummary, to: SlotId, on: LayoutSurface) => {
   if (SLOTS[to].surface !== on) {
     return `${SLOTS[to].title} isn't part of ${SURFACE_NAMES[on]}.`;
   }

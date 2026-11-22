@@ -6,12 +6,12 @@ import type {
   RecordActivityBody,
 } from "@repo/contract/activity/activity-schema";
 import { db } from "@repo/db/drizzle-client";
+import type { DbExecutor } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 import pTimeout from "p-timeout";
 
+import { causeOf, objectLogName } from "../record/write-failures";
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
-import type { DbExecutor } from "../crm/db-executor";
-import { causeOf, objectLogName } from "../crm/write-failures";
 
 const BEST_EFFORT_DEADLINE_MS = 3000;
 
@@ -19,7 +19,7 @@ export interface NewActivity<TBody extends LoggedActivityBody = LoggedActivityBo
   body: TBody;
   objectId: string | null;
   recordId: string | null;
-  revertsId?: string;
+  revertsActivityId?: string;
 }
 
 export type NewRecordActivity = Omit<NewActivity<RecordActivityBody>, "objectId"> & {
@@ -37,7 +37,7 @@ const rowOf: (
   arg1: NewActivity,
 ) => typeof activity.$inferInsert & { id: string } = (
   workspace: ActingContext,
-  { body, objectId, recordId, revertsId }: NewActivity,
+  { body, objectId, recordId, revertsActivityId }: NewActivity,
 ) => {
   const { kind, ...payload } = body;
 
@@ -47,17 +47,17 @@ const rowOf: (
     id: randomUUID(),
     kind,
     objectId,
-    organizationId: workspace.organizationId,
     payload,
     recordId,
-    revertsId: revertsId ?? null,
+    revertsActivityId: revertsActivityId ?? null,
     userId: workspace.userId,
+    workspaceId: workspace.workspaceId,
   };
 };
 
 /**
  * The entries' ids, in order. Nothing is read back: a plugin's entries hold whole manifests, an
- * import's hundreds of rows. A second undo of one entry fails the unique `reverts_id`.
+ * import's hundreds of rows. A second undo of one entry fails the unique `reverts_activity_id`.
  */
 export const insertActivity: (
   executor: DbExecutor,
@@ -78,7 +78,7 @@ export const insertActivity: (
   return rows.map((row) => row.id);
 };
 
-/** For an entry shown as soon as it is written (a comment), read back whole. */
+/** For an entry shown as soon as it is written (a note), read back whole. */
 export const insertActivityRow: (
   executor: DbExecutor,
   workspace: WorkspaceContext,
@@ -119,7 +119,7 @@ export const logBestEffort: (
   }
 };
 
-export const recordActivity = (
+export const logActivity = (
   workspace: ActingContext,
   object: { id: string; labelPlural: string },
   entries: readonly NewObjectActivity[],

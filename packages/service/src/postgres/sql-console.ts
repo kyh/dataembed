@@ -2,8 +2,8 @@ import { MAX_SQL_ROWS } from "@repo/contract/sql/sql-schema";
 import pTimeout from "p-timeout";
 import postgres from "postgres";
 
-import { timeoutError } from "./errors";
 import { isConnectionState, toDataSourceError } from "./driver-error";
+import { timeoutError } from "./errors";
 import {
   DEADLINE_GRACE_MS,
   localSetting,

@@ -1,6 +1,6 @@
+import { APP_URL } from "@repo/service/auth/app-url";
 import Link from "next/link";
 
-import { APP_URL } from "@repo/service/auth/app-url";
 import { ShaderPanel } from "@/components/site/shader-panel";
 import { siteButtonVariants } from "@/components/site/site-button";
 import { Text, TwoTone } from "@/components/site/text";
@@ -31,7 +31,7 @@ const Terminal = () => (
     <div className="bg-muted text-muted-foreground mt-4 rounded-lg p-3 leading-relaxed">
       <p className="text-foreground">&gt; Which deals closing this month have no next step?</p>
       <p className="mt-2">● dataembed - records_list (object: deals)</p>
-      <p>● dataembed - records_update (object: deals, recordId: 18)</p>
+      <p>{"● dataembed - records_update (object: deals, records: [{ recordId: 18, … }])"}</p>
       <p className="mt-2">Two deals had no next step; I added one to Globex renewal.</p>
     </div>
   </div>

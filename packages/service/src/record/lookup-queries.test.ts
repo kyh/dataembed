@@ -6,24 +6,24 @@ import { after, before, describe, test } from "node:test";
 
 import postgres from "postgres";
 
-import { closeExternalPools } from "../postgres/pool-cache";
-import { customerConnection, customerDatabaseUrl } from "../testing/customer-database";
+import { connectDataSource } from "../data-source/data-sources";
+import { getObject } from "../object/objects";
+import { closeSourcePools } from "../postgres/pool-cache";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
 import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
-import { createDataSource } from "../data-source/data-sources";
-import { getObject } from "../object/objects";
 import { canonicalRecordIds, deleteRecords, updateRecords } from "./records";
 
 describe("record lookups by id", { skip: dbSuiteSkip }, () => {
   const database = `crm_it_${randomBytes(4).toString("hex")}`;
-  const admin = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
+  const admin = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
   let owner: TestWorkspace;
   let nameId = "";
 
   const transactions = async () => {
-    await closeExternalPools();
+    await closeSourcePools();
     let count = 0;
     await until(
       async () => {
@@ -58,7 +58,7 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     await admin.unsafe(`CREATE DATABASE "${database}"`);
-    const url = new URL(customerDatabaseUrl());
+    const url = new URL(sourceDatabaseUrl());
     url.pathname = `/${database}`;
     const seed = postgres(url.toString(), { max: 1, onnotice: () => null });
     await seed.unsafe(
@@ -67,62 +67,68 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
     );
     await seed.end();
     owner = await createTestWorkspace();
-    const connected = customerConnection("public");
-    await createDataSource(owner.workspace, {
+    const connected = sourceConnection("public");
+    await connectDataSource(owner.workspace, {
       ...connected,
       connection: { ...connected.connection, database },
       name: "Lookups",
     });
     const people = await getObject(owner.workspace, "people");
-    nameId = people.attributes.find((row) => row.columnName === "name")?.id ?? "";
+    nameId = people.fields.find((row) => row.sourceColumn === "name")?.id ?? "";
   });
 
   after(async () => {
     await owner.remove();
-    await closeExternalPools();
+    await closeSourcePools();
     await admin.unsafe(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
     await admin.end();
     await closeTestPools();
   });
 
   test("500 ids with no record cost one query more than a canonical id", async () => {
-    const ws = owner.workspace;
+    const { workspace } = owner;
     const missing = Array.from({ length: 500 }, (_, index) => String(100_000 + index));
 
     const canonical = await countTransactions(async () => {
-      await canonicalRecordIds(ws, "people", ["1"]);
+      await canonicalRecordIds(workspace, "people", ["1"]);
     });
 
     assert.ok(canonical >= 1 && canonical <= 2, `a canonical id cost ${canonical}`);
     assert.equal(
       await countTransactions(async () => {
-        await assert.rejects(canonicalRecordIds(ws, "people", missing), { code: "NOT_FOUND" });
-      }),
-      canonical + 1,
-    );
-    assert.equal(
-      await countTransactions(async () => {
-        await assert.rejects(canonicalRecordIds(ws, "people", ["01", "002", ...missing]), {
+        await assert.rejects(canonicalRecordIds(workspace, "people", missing), {
           code: "NOT_FOUND",
         });
       }),
       canonical + 1,
     );
-    assert.deepEqual(await canonicalRecordIds(ws, "people", ["01", "002", "3"]), ["1", "2", "3"]);
+    assert.equal(
+      await countTransactions(async () => {
+        await assert.rejects(canonicalRecordIds(workspace, "people", ["01", "002", ...missing]), {
+          code: "NOT_FOUND",
+        });
+      }),
+      canonical + 1,
+    );
+    assert.deepEqual(await canonicalRecordIds(workspace, "people", ["01", "002", "3"]), [
+      "1",
+      "2",
+      "3",
+    ]);
   });
 
   test("an update or a delete runs one transaction on the source, however its ids are spelled", async () => {
-    const ws = owner.workspace;
+    const { workspace } = owner;
     const missing = Array.from({ length: 500 }, (_, index) => String(100_000 + index));
 
     const canonical = await countTransactions(async () => {
-      await canonicalRecordIds(ws, "people", ["1"]);
+      await canonicalRecordIds(workspace, "people", ["1"]);
     });
 
     const update = (recordIds: readonly string[]) =>
-      updateRecords(ws, {
+      updateRecords(workspace, {
         object: "people",
-        updates: recordIds.map((recordId) => ({ recordId, values: { [nameId]: "x" } })),
+        records: recordIds.map((recordId) => ({ recordId, values: { [nameId]: "x" } })),
       });
 
     assert.equal(
@@ -145,7 +151,7 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
     );
     assert.equal(
       await countTransactions(async (run) => {
-        const { deleted } = await deleteRecords(ws, {
+        const { deleted } = await deleteRecords(workspace, {
           object: "people",
           recordIds: [`0${11 + run}`],
         });

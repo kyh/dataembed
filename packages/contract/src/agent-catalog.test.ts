@@ -11,7 +11,7 @@ import {
   maskWriteOnly,
   ownInputOf,
   procedureAt,
-  SUBJECT_FIELDS,
+  SUBJECT_KEYS,
   WRITE_ONLY_MASK,
 } from "./agent-catalog";
 import { procedureNameOf } from "./procedure-path";
@@ -43,8 +43,8 @@ describe("agent catalog", () => {
     assert.equal(agentToolAt("records_list"), undefined);
   });
 
-  test("no subject field is ever a secret", () => {
-    const subjects: ReadonlySet<string> = new Set(SUBJECT_FIELDS);
+  test("no subject key is ever a secret", () => {
+    const subjects: ReadonlySet<string> = new Set(SUBJECT_KEYS);
 
     for (const tool of agentCatalog()) {
       for (const path of tool.writeOnly) {
@@ -55,7 +55,7 @@ describe("agent catalog", () => {
 
   test("the connection tools' password, inside the connection, is write-only", () => {
     for (const name of [
-      "data_sources_create",
+      "data_sources_connect",
       "data_sources_test_connection",
       "data_sources_update_connection",
     ]) {
@@ -64,16 +64,16 @@ describe("agent catalog", () => {
   });
 
   test("a map of any JSON is free-form, wherever it sits, and nothing else is", () => {
-    assert.deepEqual(toolNamed("records_update").freeForm, ["values"]);
+    assert.deepEqual(toolNamed("records_update").freeForm, ["records.values"]);
     assert.deepEqual(toolNamed("plugins_update_settings").freeForm, ["settings"]);
-    assert.deepEqual(toolNamed("plugins_run_action").freeForm, ["input"]);
+    assert.deepEqual(toolNamed("actions_run").freeForm, ["input"]);
     assert.deepEqual(toolNamed("views_update").freeForm, ["options"]);
-    assert.deepEqual(toolNamed("attributes_update").freeForm, []);
-    assert.deepEqual(toolNamed("workspace_rename").freeForm, []);
+    assert.deepEqual(toolNamed("fields_update").freeForm, []);
+    assert.deepEqual(toolNamed("workspaces_set_name").freeForm, []);
   });
 
   test("masking hides the connection's password and nothing else", () => {
-    const shown = maskWriteOnly(toolNamed("data_sources_create"), {
+    const shown = maskWriteOnly(toolNamed("data_sources_connect"), {
       connection: {
         host: "db.example.com",
         password: "hunter2",
@@ -98,11 +98,11 @@ describe("agent catalog", () => {
         object: "companies",
         ops: [
           { id: "core-record/related", op: "hide" },
-          { id: "core-record/activity", op: "move", slot: "record.aside" },
+          { id: "core-record/activity", op: "move", slot: "record.sidebar" },
         ],
         surface: "record",
       }),
-      "Change a page layout: record · companies · 2 changes",
+      "Update a page layout: record · companies · 2 changes",
     );
     assert.equal(
       callTitle(toolNamed("objects_reorder"), { objects: ["deals", "people"] }),
@@ -117,6 +117,27 @@ describe("agent catalog", () => {
         manifest: { id: "ws-pipeline", name: "Pipeline", panels: [{ id: "a" }, { id: "b" }] },
       }),
       "Build a plugin: Pipeline · 2 sections",
+    );
+  });
+
+  test("a batch of one record names it; a larger batch, or one without ids, counts", () => {
+    assert.equal(
+      callSubject({ object: "deals", records: [{ recordId: "18", values: { stage: "won" } }] }),
+      "deals · 18",
+    );
+    assert.equal(
+      callSubject({
+        object: "deals",
+        records: [
+          { recordId: "18", values: { stage: "won" } },
+          { recordId: "19", values: { stage: "lost" } },
+        ],
+      }),
+      "deals · 2 records",
+    );
+    assert.equal(
+      callSubject({ object: "deals", records: [{ values: { name: "Acme" } }] }),
+      "deals · 1 record",
     );
   });
 });

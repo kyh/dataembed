@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
 import { Progress } from "@repo/ui/components/progress";
 import { toast } from "@repo/ui/components/sonner";
+import { useEffect } from "react";
 
 import { desktopBridge } from "@/lib/desktop-bridge";
 import type { DesktopBridge, DesktopUpdateState } from "@/lib/desktop-bridge";

@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
 import { Bubble, BubbleContent } from "@repo/ui/components/bubble";
 import { Message, MessageContent } from "@repo/ui/components/message";
+import type { ReactNode } from "react";
 
 /** What the person wrote, in a bubble on the right, as they typed it. */
 export const PersonMessage = ({

@@ -1,9 +1,6 @@
 "use client";
 
-import { skipToken, useQuery } from "@tanstack/react-query";
-import { z } from "zod";
-
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type {
   AggregateRecordsInput,
   AggregateRecordsQuery,
@@ -12,12 +9,15 @@ import type {
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
 import type { ReadState } from "@repo/plugin-sdk/read-state";
 import { joinReads, readStateOf, unreadable } from "@repo/plugin-sdk/read-state";
+import { skipToken, useQuery } from "@tanstack/react-query";
+import { z } from "zod";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 /** What `records.aggregate` answered, with the fields of its object that label and format it. */
 export interface AggregateAnswer {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   input: AggregateRecordsInput;
   result: AggregateResult;
 }
@@ -39,7 +39,7 @@ export const useAggregate = (query: AggregateRecordsQuery) => {
     ),
   );
 
-  const schema = readStateOf(
+  const detail = readStateOf(
     useQuery(
       orpc.objects.get.queryOptions({
         input: input ? { object: input.object, workspace } : skipToken,
@@ -51,8 +51,8 @@ export const useAggregate = (query: AggregateRecordsQuery) => {
     return unreadable(z.prettifyError(parsed.error));
   }
 
-  return joinReads(result, schema, (answer, { attributes }) => ({
-    data: { attributes, input: parsed.data, result: answer },
+  return joinReads(result, detail, (answer, { fields }) => ({
+    data: { fields, input: parsed.data, result: answer },
     kind: "ready",
   })) satisfies Aggregate;
 };

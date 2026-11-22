@@ -1,12 +1,11 @@
 "use client";
 
-import { useMemo } from "react";
-import { cva } from "class-variance-authority";
-import type { VariantProps } from "class-variance-authority";
-
-import { cn } from "cn";
 import { Label } from "@repo/ui/components/label";
 import { Separator } from "@repo/ui/components/separator";
+import { cva } from "class-variance-authority";
+import type { VariantProps } from "class-variance-authority";
+import { cn } from "cn";
+import { useMemo } from "react";
 
 const FieldSet = ({ className, ...props }: React.ComponentProps<"fieldset">) => (
   <fieldset

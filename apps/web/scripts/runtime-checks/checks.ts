@@ -13,7 +13,7 @@ import type { Check } from "./harness";
 import { editModeAcrossPages, homeAndSidebar, recordPage } from "./layouts";
 import { openBoardTakesChanges, openViewTakesChanges } from "./open-pages";
 import { pluginsPage, workspaceInstructions } from "./plugins";
-import { chartViews, csvImport, peekRoute } from "./records";
+import { chartViews, csvImport, recordSheet } from "./records";
 import { sqlConsole } from "./sql";
 import { board, groupByAndPlugin, newViewAndOrder, viewLayers } from "./views";
 import { waitlist } from "./waitlist";
@@ -32,7 +32,7 @@ export const CHECKS: readonly Check[] = [
   pluginFrame,
   sqlConsole,
   csvImport,
-  peekRoute,
+  recordSheet,
   chartViews,
   fieldEditor,
   recordPage,

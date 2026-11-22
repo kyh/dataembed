@@ -1,11 +1,9 @@
 "use client";
 
-import type { RowData, Table } from "@tanstack/react-table";
-import type * as React from "react";
-
-import { cn } from "cn";
-
 import { countLabel, formatCount } from "@repo/contract/text";
+import type { RowData, Table } from "@tanstack/react-table";
+import { cn } from "cn";
+import type * as React from "react";
 
 import { useSelectedRowIds } from "../../hooks/use-data-grid-selection";
 import type { DataGridFeatures } from "../../lib/data-grid-features";

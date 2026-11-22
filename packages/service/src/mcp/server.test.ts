@@ -15,27 +15,27 @@ import { Server } from "@modelcontextprotocol/server";
 import { DEFAULT_KEY_SCOPE } from "@repo/contract/access";
 import type { Scope } from "@repo/contract/access";
 import { pendingApprovalData } from "@repo/contract/approval/approval-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { invitationLink } from "@repo/contract/workspace/workspace-paths";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { rateLimit, user } from "@repo/db/drizzle-schema-auth";
+import { rateLimits, users } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { approveApproval } from "../approval/approvals";
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
-import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
+import { createApiKey, revokeApiKey } from "../api-key/api-keys";
+import { approveApproval } from "../approval/approvals";
 import { APP_URL } from "../auth/app-url";
-import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../oauth/oauth-auth";
-import { setPluginEnabled, updatePluginSettings } from "../plugin/runtime";
+import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../connected-app/connected-app-auth";
+import { setPluginEnabled, updatePluginSettings } from "../plugin/plugins";
 import { credentialLimitKey, RATE_LIMITS } from "../rate-limit";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace.fixture";
 import {
   addMember,
-  connectSalesSample,
   closeTestPools,
+  connectSalesSample,
   createTestWorkspace,
   setMemberRole,
 } from "../testing/workspace.fixture";
@@ -50,7 +50,7 @@ type Era = "legacy" | "modern";
 
 const ERAS: readonly Era[] = ["modern", "legacy"];
 
-const KEY = { id: "key", name: "Key", type: "api_key" } as const;
+const KEY = { id: "key", name: "Key", kind: "api_key" } as const;
 
 const inProcessFetch = async (input: string | URL, init?: RequestInit) => {
   const request = new Request(input, init);
@@ -146,7 +146,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   const clients: Client[] = [];
 
   const actingAs = (userId: string, role: MemberRole) =>
-    sessionWorkspace({ id: userId, name: role }, fixture.organizationId, role);
+    sessionWorkspace({ id: userId, name: role }, fixture.workspaceId, role);
 
   const keyWith = (name: string, scope: Scope, by = fixture.workspace) =>
     createApiKey(by, { name, scope });
@@ -165,13 +165,13 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Mira");
-    await connectSalesSample(fixture.organizationId);
-    adminId = await addMember(fixture.organizationId, "admin", "Ari");
+    await connectSalesSample(fixture.workspaceId);
+    adminId = await addMember(fixture.workspaceId, "admin", "Ari");
   });
 
   after(async () => {
     await Promise.all(clients.map((client) => client.close()));
-    await db.delete(user).where(eq(user.id, adminId));
+    await db.delete(users).where(eq(users.id, adminId));
     await fixture.remove();
     await closeTestPools();
   });
@@ -187,7 +187,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       const client = await clientWith(`Claude Code (${era})`, DEFAULT_KEY_SCOPE, { era });
       assert.equal(client.getServerVersion()?.name, MCP_SERVER_NAME, era);
       const instructions = client.getInstructions() ?? "";
-      assert.match(instructions, /Start with workspace_describe/u);
+      assert.match(instructions, /Start with workspaces_describe/u);
       assert.match(instructions, /isRelativeToToday takes/u);
       assert.match(instructions, /never write a shortened value back/u);
       assert.match(
@@ -199,7 +199,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.match(instructions, /from a manifest following plugins_manifest_schema/u);
       assert.match(
         instructions,
-        /^- Delete a copilot thread; Get a copilot thread; [^:]+: A copilot conversation is the person's own/mu,
+        /^- Delete a copilot thread; Follow a copilot thread; [^:]+: A copilot conversation is the person's own/mu,
         "operations sharing a reason share a line",
       );
       assert.match(
@@ -212,7 +212,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.doesNotMatch(instructions, /^- (?:Read|Write) \(/mu);
 
       const named = instructions.match(
-        /\b(?:records|objects|attributes|views|layouts|data_sources|plugins|workspace|api_keys)_[a-z_]+\b/gu,
+        /\b(?:records|objects|fields|views|layouts|data_sources|plugins|workspace|api_keys)_[a-z_]+\b/gu,
       );
 
       assert.ok(named && named.length > 3);
@@ -262,7 +262,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       .parse(await response.json());
 
     assert.equal(result.protocolVersion, "2025-06-18");
-    assert.match(result.instructions ?? "", /Start with workspace_describe/u);
+    assert.match(result.instructions ?? "", /Start with workspaces_describe/u);
   });
 
   test("a body the server can't take is refused before any server reads it: not JSON, not sent as JSON, or over 4 MiB", async () => {
@@ -315,7 +315,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     for (const era of ERAS) {
       const defaults = await clientWith(`Cursor (${era})`, DEFAULT_KEY_SCOPE, { era });
       const { tools } = await defaults.listTools();
-      assert.equal(tools.length, 46, era);
+      assert.equal(tools.length, 45, era);
       assert.deepEqual(
         tools.map((tool) => tool.name),
         expected.map((tool) => tool.name),
@@ -378,7 +378,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       [["record_created", "Codex (api_key)"]],
     );
     assert.equal(
-      await callError(client, "workspace_rename", { name: "Taken over" }),
+      await callError(client, "workspaces_set_name", { name: "Taken over" }),
       "This key doesn't have the Admin scope (admin). Create a key with it.",
     );
     assert.equal(await callError(client, "nope", {}), "There is no tool named nope.");
@@ -389,7 +389,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       const client = await clientWith(`Scripts (${era})`, "read", { era });
       assert.match(
         await callError(client, "records_list", {
-          filter: { conditions: [{ attributeId: "shoe_size", operator: "eq", value: "9" }] },
+          filter: { conditions: [{ field: "shoe_size", operator: "eq", value: "9" }] },
           object: "people",
         }),
         /^People has no field "shoe_size"/u,
@@ -407,7 +407,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     clients.push(client);
     assert.match(
       client.getInstructions() ?? "",
-      /^This API key's scope covers these tools, but they are for owners only and its creator is an admin of this workspace, so they aren't listed\. A new API key won't add them; only a change of that person's role would:\n- workspace_delete$/mu,
+      /^This API key's scope covers these tools, but they are for owners only and its creator is an admin of this workspace, so they aren't listed\. A new API key won't add them; only a change of that person's role would:\n- workspaces_delete$/mu,
     );
 
     const listed = async () => {
@@ -417,16 +417,16 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     };
 
     const asAdmin = await listed();
-    assert.ok(asAdmin.has("workspace_rename"));
-    assert.equal(asAdmin.has("workspace_delete"), false);
-    await setMemberRole(fixture.organizationId, adminId, "member");
+    assert.ok(asAdmin.has("workspaces_set_name"));
+    assert.equal(asAdmin.has("workspaces_delete"), false);
+    await setMemberRole(fixture.workspaceId, adminId, "member");
 
     try {
       const asMember = await listed();
-      assert.equal(asMember.has("workspace_rename"), false);
+      assert.equal(asMember.has("workspaces_set_name"), false);
       assert.ok(asMember.has("records_list"));
       assert.equal(
-        await callError(client, "workspace_rename", { name: "Taken over" }),
+        await callError(client, "workspaces_set_name", { name: "Taken over" }),
         "Only workspace owners and admins can do this. Ask an owner or admin.",
       );
       const reconnected = await connect(token);
@@ -439,11 +439,11 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.match(instructions, /^- Admin \(admin\): .* Only owners and admins hold it\.$/mu);
       assert.doesNotMatch(instructions, /for owners only/u);
     } finally {
-      await setMemberRole(fixture.organizationId, adminId, "admin");
+      await setMemberRole(fixture.workspaceId, adminId, "admin");
     }
 
     const promoted = await listed();
-    assert.ok(promoted.has("workspace_rename") && promoted.has("workspace_invite"));
+    assert.ok(promoted.has("workspaces_set_name") && promoted.has("invitations_create"));
   });
 
   test("refuses missing, unknown and revoked keys with a Bearer challenge", async () => {
@@ -525,7 +525,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   test("a key past its request limit gets 429 until the minute is over", async () => {
     const { apiKey, token } = await keyWith("Busy script", "read");
     const key = credentialLimitKey(apiKey.id);
-    await db.insert(rateLimit).values({
+    await db.insert(rateLimits).values({
       count: RATE_LIMITS.credential.max,
       id: randomUUID(),
       key,
@@ -537,20 +537,20 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.equal(limited.status, 429);
       assert.equal(limited.headers.get("retry-after"), "60");
       await db
-        .update(rateLimit)
+        .update(rateLimits)
         .set({ lastRequest: Date.now() - 61_000 })
-        .where(eq(rateLimit.key, key));
+        .where(eq(rateLimits.key, key));
       const later = await ping({ authorization: `Bearer ${token}` });
       assert.equal(later.status, 200);
     } finally {
-      await db.delete(rateLimit).where(eq(rateLimit.key, key));
+      await db.delete(rateLimits).where(eq(rateLimits.key, key));
     }
   });
 
   test("a batch counts each request in it against the key's limit", async () => {
     const { apiKey, token } = await keyWith("Batching script", "read");
     const key = credentialLimitKey(apiKey.id);
-    await db.insert(rateLimit).values({
+    await db.insert(rateLimits).values({
       count: RATE_LIMITS.credential.max - 5,
       id: randomUUID(),
       key,
@@ -570,39 +570,39 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
       assert.equal(batch.status, 429);
     } finally {
-      await db.delete(rateLimit).where(eq(rateLimit.key, key));
+      await db.delete(rateLimits).where(eq(rateLimits.key, key));
     }
   });
 
   test("an irreversible tool waits for approval: the tool error says so, and approvals_get tells", async () => {
     const client = await clientWith("Cleaner", "admin");
 
-    const { approval, text } = await callHeld(client, "workspace_rename", {
+    const { approval, text } = await callHeld(client, "workspaces_set_name", {
       name: "Renamed by an agent",
     });
 
-    assert.match(text, /^workspace_rename hasn't run: it can't be undone/u);
+    assert.match(text, /^workspaces_set_name hasn't run: it can't be undone/u);
 
     const waiting = z
       .object({ approval: z.object({ status: z.literal("pending") }).loose() })
-      .parse(await callJson(client, "approvals_get", { approval: approval.id }));
+      .parse(await callJson(client, "approvals_get", { approvalId: approval.id }));
 
     assert.equal("decide" in waiting.approval, false, "people decide, never a credential");
-    const ran = await client.callTool({ arguments: {}, name: "workspace_describe" });
+    const ran = await client.callTool({ arguments: {}, name: "workspaces_describe" });
     assert.equal(ran.structuredContent, undefined, "only a held call carries data");
   });
 
   test("approvals_get answers what an approved call answered, the invitation's link included", async () => {
     const client = await clientWith("Recruiter", "admin");
 
-    const { approval } = await callHeld(client, "workspace_invite", {
+    const { approval } = await callHeld(client, "invitations_create", {
       email: `invitee-${randomUUID()}@example.com`,
       role: "member",
     });
 
     await approveApproval(fixture.workspace, {
       always: false,
-      approval: approval.id,
+      approvalId: approval.id,
       workspace: fixture.slug,
     });
 
@@ -618,7 +618,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
           })
           .loose(),
       })
-      .parse(await callJson(client, "approvals_get", { approval: approval.id }));
+      .parse(await callJson(client, "approvals_get", { approvalId: approval.id }));
 
     const { invitation } = read.approval.run.result;
     assert.equal(invitation.url, invitationLink(APP_URL, invitation.id));

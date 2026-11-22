@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+
 import { functionalUpdate } from "@tanstack/react-table";
 import type { ColumnDef, OnChangeFn } from "@tanstack/react-table";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -34,12 +35,12 @@ const COLUMNS = [
 
 const VIEW: GridView = {
   columns: [
-    { attributeId: "name", hidden: false, pinned: "left", width: 240 },
-    { attributeId: "domain", hidden: true },
-    { attributeId: "arr", hidden: false, pinned: "right" },
+    { field: "name", hidden: false, pinned: "left", width: 240 },
+    { field: "domain", hidden: true },
+    { field: "arr", hidden: false, pinned: "right" },
   ],
   rowHeight: "medium",
-  sorts: [{ attributeId: "arr", direction: "desc" }],
+  sorts: [{ field: "arr", direction: "desc" }],
 };
 
 interface GridProps {
@@ -99,9 +100,9 @@ describe("a grid laid out by a saved view", () => {
     assert.deepEqual(changed(), {
       ...VIEW,
       columns: [
-        { attributeId: "name", hidden: false, pinned: "left", width: 240 },
-        { attributeId: "domain", hidden: true, width: 1200 },
-        { attributeId: "arr", hidden: false, pinned: "right" },
+        { field: "name", hidden: false, pinned: "left", width: 240 },
+        { field: "domain", hidden: true, width: 1200 },
+        { field: "arr", hidden: false, pinned: "right" },
       ],
     });
   });
@@ -109,14 +110,14 @@ describe("a grid laid out by a saved view", () => {
   it("lists every data column and drops ids it doesn't have", () => {
     const { changed, table } = gridOf({
       ...VIEW,
-      columns: [{ attributeId: "gone", hidden: false }],
+      columns: [{ field: "gone", hidden: false }],
     });
 
     table.setColumnVisibility({ arr: false });
     assert.deepEqual(changed().columns, [
-      { attributeId: "name", hidden: false },
-      { attributeId: "domain", hidden: false },
-      { attributeId: "arr", hidden: true },
+      { field: "name", hidden: false },
+      { field: "domain", hidden: false },
+      { field: "arr", hidden: true },
     ]);
   });
 
@@ -124,9 +125,9 @@ describe("a grid laid out by a saved view", () => {
     const view: GridView = {
       ...VIEW,
       columns: [
-        { attributeId: "name", hidden: false, pinned: "left" },
-        { attributeId: "domain", hidden: false, pinned: "left" },
-        { attributeId: "arr", hidden: false },
+        { field: "name", hidden: false, pinned: "left" },
+        { field: "domain", hidden: false, pinned: "left" },
+        { field: "arr", hidden: false },
       ],
     };
 
@@ -140,7 +141,7 @@ describe("a grid laid out by a saved view", () => {
     sorted.table.setSorting([{ desc: false, id: "name" }]);
     assert.deepEqual(sorted.changed(), {
       ...VIEW,
-      sorts: [{ attributeId: "name", direction: "asc" }],
+      sorts: [{ field: "name", direction: "asc" }],
     });
 
     const denser = gridOf(VIEW);

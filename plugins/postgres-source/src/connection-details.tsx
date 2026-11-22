@@ -1,7 +1,6 @@
-import type { ReactNode } from "react";
-
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
-import type { ConnectionDetailsProps } from "@repo/plugin-sdk/contributions/connection-forms";
+import type { DataSourceDetailsProps } from "@repo/plugin-sdk/contributions/data-source-types";
+import type { ReactNode } from "react";
 
 const ENCRYPTION_LABELS: Record<PostgresSslMode, string> = {
   disable: "Off",
@@ -15,7 +14,7 @@ const Detail = ({ children, label }: { children: ReactNode; label: string }) => 
   </div>
 );
 
-const PasswordState = ({ source }: ConnectionDetailsProps) => {
+const PasswordState = ({ source }: DataSourceDetailsProps) => {
   if (source.health.state === "credentials_unreadable") {
     return <span className="text-destructive">Can&apos;t be read: enter it again</span>;
   }
@@ -23,7 +22,7 @@ const PasswordState = ({ source }: ConnectionDetailsProps) => {
   return source.secretsSet ? "Set (encrypted)" : "Not set";
 };
 
-export const ConnectionDetails = ({ source }: ConnectionDetailsProps) => {
+export const ConnectionDetails = ({ source }: DataSourceDetailsProps) => {
   const settings = source.connection;
 
   return settings ? (

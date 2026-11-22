@@ -1,22 +1,22 @@
 "use client";
 
-import { useState } from "react";
-import type { ReactNode } from "react";
-import { useRouter } from "next/navigation";
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { Button } from "@repo/ui/components/button";
-import { Icon } from "@repo/ui/components/icon";
-
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
 import { dataSourceSettingsHref, objectHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { Button } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import type { ReactNode } from "react";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { orpc } from "@/orpc/client";
-import { appRegistry } from "@/plugins/registry";
+import { appRegistry } from "@/plugin-host/registry";
 
 import { ConnectSourceDialog } from "./connect-source-dialog";
 
@@ -67,12 +67,12 @@ const ChoiceCard = ({
 
 export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Button>, "size">) => {
   const workspace = useWorkspaceSlug();
-  const mayUse = useMayCall(["dataSources", "createSample"]);
+  const mayUse = useMayCall(["dataSources", "connectSample"]);
   const open = useOpenConnectedSource();
 
-  const create = useMutation(
-    orpc.dataSources.createSample.mutationOptions({
-      onSettled: (created) => (created ? open(created.dataSource) : undefined),
+  const connect = useMutation(
+    orpc.dataSources.connectSample.mutationOptions({
+      onSettled: (connected) => (connected ? open(connected.dataSource) : undefined),
     }),
   );
 
@@ -81,8 +81,8 @@ export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Butto
       variant="outline"
       size={size}
       disabled={!mayUse}
-      loading={create.isPending}
-      onClick={() => create.mutate({ workspace })}
+      loading={connect.isPending}
+      onClick={() => connect.mutate({ workspace })}
     >
       Use the sample
     </Button>
@@ -96,10 +96,10 @@ export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Butto
 export const ConnectChoice = () => {
   const workspace = useWorkspaceSlug();
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
-  const mayConnect = useMayCall(["dataSources", "create"]);
+  const mayConnect = useMayCall(["dataSources", "connect"]);
   const open = useOpenConnectedSource();
   const [connecting, setConnecting] = useState(false);
-  const form = appRegistry.connectionForm;
+  const form = appRegistry.dataSourceType;
 
   return (
     <div className="flex flex-col gap-4">

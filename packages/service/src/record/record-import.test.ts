@@ -3,23 +3,23 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
 
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { importRefusedData } from "@repo/contract/record/import-schema";
 import { ORPCError } from "@orpc/server";
+import { importRefusedData } from "@repo/contract/record/import-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, dataSource } from "@repo/db/drizzle-schema";
+import { activity, dataSources } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
 import { callAgentTool } from "../agent-tools/call";
 import { findAgentTool } from "../agent-tools/registry";
+import { getObject } from "../object/objects";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { sessionClientFor } from "../testing/router-client";
 import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
-import { getObject } from "../object/objects";
 
 const FIXTURE = (S: string) => `
   CREATE TABLE ${S}.people (
@@ -53,7 +53,7 @@ const checkedPresented = z.strictObject({
   dryRun: z.literal(true),
   failed: z.number(),
   failures: z.array(
-    z.strictObject({ attribute: z.string().optional(), message: z.string(), row: z.number() }),
+    z.strictObject({ field: z.string().optional(), message: z.string(), row: z.number() }),
   ),
 });
 
@@ -81,7 +81,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     );
 
   const accessOf = (accessMode: "read_only" | "read_write") =>
-    db.update(dataSource).set({ accessMode }).where(eq(dataSource.id, fixture.dataSourceId));
+    db.update(dataSources).set({ accessMode }).where(eq(dataSources.id, fixture.dataSourceId));
 
   const entriesOf = (kind: "record_updated" | "records_imported") =>
     db
@@ -99,7 +99,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     fixture = await createConnectedFixture(FIXTURE);
     const described = await getObject(fixture.owner.workspace, "people");
     objectId = described.object.id;
-    teamId = described.attributes.find((row) => row.columnName === "team")?.id ?? "";
+    teamId = described.fields.find((row) => row.sourceColumn === "team")?.id ?? "";
   });
 
   beforeEach(async () => {
@@ -259,7 +259,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     );
     assert.deepEqual(
       edits.map((entry) => entry.payload),
-      [{ changes: [{ after: "z", attributeId: teamId, before: "a" }] }],
+      [{ changes: [{ after: "z", fieldId: teamId, before: "a" }] }],
       "only the field that changed, from what it held",
     );
   });
@@ -342,9 +342,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     assert.ok(checked.kind === "ran", checked.text);
     const presented = checkedPresented.parse(JSON.parse(checked.text));
     assert.equal(presented.inserted, 1);
-    assert.deepEqual(presented.failures, [
-      { attribute: "name", message: "Name is required.", row: 2 },
-    ]);
+    assert.deepEqual(presented.failures, [{ field: "name", message: "Name is required.", row: 2 }]);
     assert.equal(presented.object, "people");
     const refused = await importAsAgent(false, rows);
     assert.equal(refused.kind, "failed");

@@ -5,4 +5,4 @@
 export {
   authorizationServerMetadataResponse as GET,
   discoveryPreflightResponse as OPTIONS,
-} from "@repo/service/oauth/discovery";
+} from "@repo/service/connected-app/discovery";

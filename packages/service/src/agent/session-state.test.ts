@@ -3,7 +3,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { AGENT_SESSION_ENDINGS } from "@repo/contract/agent/agent-schema";
+import { AGENT_SESSION_END_REASONS } from "@repo/contract/agent/agent-schema";
 
 import { phaseOf } from "./session-state";
 
@@ -13,10 +13,10 @@ const row = (fields: Partial<Parameters<typeof phaseOf>[0]> = {}) =>
   ({
     cancelRequestedAt: null,
     deletedAt: null,
+    endReason: null,
     endedAt: null,
     id: "session",
     status: "running",
-    stopReason: null,
     ...fields,
   }) satisfies Parameters<typeof phaseOf>[0];
 
@@ -40,10 +40,10 @@ describe("a session's phase", () => {
 
   test("finished, with how and when it ended", () => {
     for (const status of ["ended", "failed"] as const) {
-      for (const ending of AGENT_SESSION_ENDINGS) {
-        assert.deepEqual(phaseOf(row({ endedAt: at, status, stopReason: ending })), {
+      for (const endReason of AGENT_SESSION_END_REASONS) {
+        assert.deepEqual(phaseOf(row({ endReason, endedAt: at, status })), {
+          endReason,
           endedAt: at,
-          ending,
           phase: "finished",
         });
       }
@@ -52,17 +52,16 @@ describe("a session's phase", () => {
 
   test("retired over any status", () => {
     for (const status of ["starting", "running", "idle", "ended", "failed"] as const) {
-      assert.deepEqual(
-        phaseOf(row({ deletedAt: at, endedAt: at, status, stopReason: "endTurn" })),
-        { phase: "retired" },
-      );
+      assert.deepEqual(phaseOf(row({ deletedAt: at, endReason: "endTurn", endedAt: at, status })), {
+        phase: "retired",
+      });
     }
   });
 
   test("a finished row that doesn't say how it ended is refused", () => {
     assert.throws(() => phaseOf(row({ endedAt: at, status: "ended" })), /without saying how/u);
     assert.throws(
-      () => phaseOf(row({ status: "failed", stopReason: "gone" })),
+      () => phaseOf(row({ endReason: "gone", status: "failed" })),
       /without saying how/u,
     );
   });

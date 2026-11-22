@@ -1,7 +1,7 @@
 ---
 title: Team and workspaces
 description: Roles, invitations, switching workspaces, leaving and deleting.
-modified: 2026-11-21
+modified: 2026-11-22
 ---
 
 A **workspace** is what a team shares: its data sources and objects, views, page layouts, plugins, API keys and activity. You can belong to several; nothing is shared between them. Every page of one sits below its short name: `https://<your-dataembed>/<workspace>/…` (say `acme-k3x9q0`). Renaming the workspace keeps it, so links and scripts keep working.
@@ -49,4 +49,4 @@ An owner deletes the workspace in **Settings → General**, typing its name. Its
 
 ## Agents and the team
 
-The members page is also an API and a set of agent tools (`workspace_invite`, `workspace_update_member_role`, `workspace_remove_member`, …), with `admin` scope. `workspace_invitations` gives each invitation's `status` (`open`, with its link, or `expired`); `workspace_invite` answers `emailDelivery` (`sent`, `logged`, `off` or `failed`: unless `sent`, pass the link on). Every change to the team can't be undone, so when an agent asks for one it [waits for an approval](./agents.mdx#approvals).
+The members page is also an API and a set of agent tools (`invitations_create`, `members_set_role`, `members_remove`, …), with `admin` scope. `invitations_list` gives each invitation's `status` (`open`, with its link, or `expired`); `invitations_create` answers `emailDelivery` (`sent`, `logged`, `off` or `failed`: unless `sent`, pass the link on). Every change to the team can't be undone, so when an agent asks for one it [waits for an approval](./agents.mdx#approvals).

@@ -1,38 +1,35 @@
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { crmObject } from "@repo/db/drizzle-schema";
+import { objects } from "@repo/db/drizzle-schema";
 
-import { toObjectSchema } from "../crm/dto";
-import { loadObjectSchema } from "../crm/metadata";
+import { loadObjectSchema } from "../object/metadata";
+import { toObjectSchema } from "../object/object-dto";
 
 export interface ObjectIndex {
-  attributes: readonly Attribute[];
-  labelAttribute: Attribute | null;
+  fields: readonly Field[];
+  labelField: Field | null;
   object: CrmObject;
   slugs: ReadonlyMap<string, string>;
 }
 
-export const openObjectIndex = async (organizationId: string, reference: string) => {
-  const { attributes, object } = toObjectSchema(
-    await loadObjectSchema(db, organizationId, reference),
-  );
+export const openObjectIndex = async (workspaceId: string, reference: string) => {
+  const { fields, object } = toObjectSchema(await loadObjectSchema(db, workspaceId, reference));
 
   return {
-    attributes,
-    labelAttribute:
-      attributes.find((attribute) => attribute.id === object.labelAttributeId) ?? null,
+    fields,
+    labelField: fields.find((field) => field.id === object.labelFieldId) ?? null,
     object,
-    slugs: new Map(attributes.map((attribute) => [attribute.id, attribute.slug])),
+    slugs: new Map(fields.map((field) => [field.id, field.slug])),
   } satisfies ObjectIndex;
 };
 
-export const objectSlugs = async (organizationId: string) => {
+export const objectSlugs = async (workspaceId: string) => {
   const rows = await db
-    .select({ id: crmObject.id, slug: crmObject.slug })
-    .from(crmObject)
-    .where(eq(crmObject.organizationId, organizationId));
+    .select({ id: objects.id, slug: objects.slug })
+    .from(objects)
+    .where(eq(objects.workspaceId, workspaceId));
 
   return new Map(rows.map((row) => [row.id, row.slug])) satisfies ReadonlyMap<string, string>;
 };

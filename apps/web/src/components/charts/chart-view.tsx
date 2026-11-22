@@ -1,10 +1,8 @@
 "use client";
 
-import { ItemSelect } from "@repo/ui/components/item-select";
-
-import type { chartOptions, ChartOptions } from "@repo/bundled-plugins/core/core-views";
-import { CHART_GROUP_TYPES, CHART_MEASURE_TYPES } from "@repo/bundled-plugins/core/core-views";
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { chartOptions, ChartOptions } from "@repo/bundled-plugins/core-views";
+import { CHART_GROUP_TYPES, CHART_MEASURE_TYPES } from "@repo/bundled-plugins/core-views";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { AggregateMeasure, TimeBucket } from "@repo/contract/record/aggregate-schema";
 import {
   AGGREGATE_FUNCTION_LABELS,
@@ -16,6 +14,7 @@ import {
 import type { ChartKind } from "@repo/contract/record/aggregate-series";
 import { CHART_KINDS } from "@repo/contract/record/aggregate-series";
 import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
+import { ItemSelect } from "@repo/ui/components/item-select";
 
 import { AggregateChart } from "./aggregate-chart";
 
@@ -36,28 +35,26 @@ const BUCKET_LABELS: Record<TimeBucket, string> = {
   year: "Year",
 };
 
-const takes = (types: readonly string[], attribute: Attribute) => types.includes(attribute.type);
+const takes = (types: readonly string[], field: Field) => types.includes(field.type);
 
-const canGroupBy = (attribute: Attribute) =>
-  takes(CHART_GROUP_TYPES, attribute) && isGroupable(attribute) && !attribute.isHidden;
+const canGroupBy = (field: Field) =>
+  takes(CHART_GROUP_TYPES, field) && isGroupable(field) && !field.hidden;
 
-const canMeasure = (attribute: Attribute) =>
-  takes(CHART_MEASURE_TYPES, attribute) && isMeasurable("sum", attribute) && !attribute.isHidden;
+const canMeasure = (field: Field) =>
+  takes(CHART_MEASURE_TYPES, field) && isMeasurable("sum", field) && !field.hidden;
 
-const measureOf = (options: ChartOptions, attributes: readonly Attribute[]) => {
+const measureOf = (options: ChartOptions, fields: readonly Field[]) => {
   const { measure, measureFn } = options;
 
   if (measureFn === "count") {
     return { fn: "count" } satisfies AggregateMeasure;
   }
 
-  const field = attributes.find(
-    (attribute) => attribute.id === measure && isMeasurable(measureFn, attribute),
+  const field = fields.find(
+    (candidate) => candidate.id === measure && isMeasurable(measureFn, candidate),
   );
 
-  return (
-    field ? { attributeId: field.id, fn: measureFn } : { fn: "count" }
-  ) satisfies AggregateMeasure;
+  return (field ? { field: field.id, fn: measureFn } : { fn: "count" }) satisfies AggregateMeasure;
 };
 
 interface Choice<T extends string> {
@@ -93,17 +90,17 @@ const Picker = <T extends string>({
   );
 };
 
-const fieldChoices = (attributes: readonly Attribute[]) =>
-  attributes.map((attribute) => ({ label: attribute.label, value: attribute.id }));
+const fieldChoices = (fields: readonly Field[]) =>
+  fields.map((field) => ({ label: field.label, value: field.id }));
 
 const MissingGroupBy = ({
-  attributes,
+  fields,
   onPick,
 }: {
-  attributes: readonly Attribute[];
-  onPick: (attributeId: string) => void;
+  fields: readonly Field[];
+  onPick: (fieldId: string) => void;
 }) => {
-  const choices = attributes.filter(canGroupBy);
+  const choices = fields.filter(canGroupBy);
 
   return (
     <span className="flex flex-wrap items-center gap-2">
@@ -118,7 +115,7 @@ const MissingGroupBy = ({
 };
 
 const Chart = ({
-  attributes,
+  fields,
   groupBy,
   Header,
   object,
@@ -126,11 +123,11 @@ const Chart = ({
   options,
   query,
   Toolbar,
-}: ChartViewProps & { groupBy: Attribute; options: ChartOptions }) => {
+}: ChartViewProps & { groupBy: Field; options: ChartOptions }) => {
   const change = (patch: Partial<ChartOptions>) => onOptionsChange({ ...options, ...patch });
   const dated = groupBy.filterVariant === "date";
-  const measure = measureOf(options, attributes);
-  const measurable = attributes.filter(canMeasure);
+  const measure = measureOf(options, fields);
+  const measurable = fields.filter(canMeasure);
 
   return (
     <>
@@ -143,9 +140,7 @@ const Chart = ({
           value={options.kind}
         />
         <Picker
-          choices={fieldChoices(
-            attributes.filter((attribute) => attribute === groupBy || canGroupBy(attribute)),
-          )}
+          choices={fieldChoices(fields.filter((field) => field === groupBy || canGroupBy(field)))}
           label="Group by"
           onPick={(groupById) => change({ groupBy: groupById })}
           value={groupBy.id}
@@ -169,8 +164,7 @@ const Chart = ({
           onPick={(measureFn) =>
             change({
               measure:
-                measureFn === "count" ||
-                measurable.some((attribute) => attribute.id === options.measure)
+                measureFn === "count" || measurable.some((field) => field.id === options.measure)
                   ? options.measure
                   : measurable[0]?.id,
               measureFn,
@@ -183,7 +177,7 @@ const Chart = ({
             choices={fieldChoices(measurable)}
             label="Of"
             onPick={(measureId) => change({ measure: measureId })}
-            value={measure.attributeId}
+            value={measure.field}
           />
         )}
       </Toolbar>
@@ -193,7 +187,7 @@ const Chart = ({
           empty={`No ${object.labelPlural.toLowerCase()} match`}
           input={{
             filter: query.filter,
-            groupBy: [{ attributeId: groupBy.id, bucket: dated ? options.bucket : undefined }],
+            groupBy: [{ field: groupBy.id, bucket: dated ? options.bucket : undefined }],
             measures: [measure],
             object: object.slug,
             search: query.search,
@@ -207,19 +201,19 @@ const Chart = ({
 };
 
 export const ChartView = (props: ChartViewProps) => {
-  const { attributes, onOptionsChange, options, Original } = props;
+  const { fields, onOptionsChange, options, Original } = props;
 
   const groupBy =
     options === null
       ? undefined
-      : attributes.find((attribute) => attribute.id === options.groupBy && isGroupable(attribute));
+      : fields.find((field) => field.id === options.groupBy && isGroupable(field));
 
   if (options === null || groupBy === undefined) {
     return (
       <Original
         notice={
           <MissingGroupBy
-            attributes={attributes}
+            fields={fields}
             onPick={(groupById) => onOptionsChange({ ...options, groupBy: groupById })}
           />
         }

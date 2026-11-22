@@ -1,8 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { hydrate, HydrationBoundary, useQueryClient } from "@tanstack/react-query";
 import type { DehydratedState, QueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 
 /**
  * `HydrationBoundary` skips a query that already exists while pending (the sidebar reads some of

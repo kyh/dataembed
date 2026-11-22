@@ -1,50 +1,47 @@
 "use client";
 
-import { useState } from "react";
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { TriangleAlertIcon } from "lucide-react";
+import type { ActionTargetKind } from "@repo/contract/action/action-schema";
+import type { BundledPluginSummary } from "@repo/contract/plugin/plugin-schema";
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
 import { toast } from "@repo/ui/components/sonner";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { TriangleAlertIcon } from "lucide-react";
+import { useState } from "react";
 
-import type { ActionTargetKind, BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
-import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";
 import { ErrorState } from "@/components/app/error-state";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import {
-  SettingsBackLink,
-  SettingsPanel,
-  SettingsSection,
-} from "@/components/settings/settings-nav";
 import { JsonSchemaForm } from "@/components/forms/json-schema-form";
+import { AdminOnlyNote } from "@/components/settings/admin-only-note";
+import { SettingsBackLink, SettingsCard, SettingsPage } from "@/components/settings/settings-page";
 import { orpc } from "@/orpc/client";
 
 import { ContributionRow } from "./contribution-row";
-import { CoreBadge, CATEGORY_LABELS, PluginStateBadge } from "./plugin-badges";
+import { CATEGORY_LABELS, CoreBadge, PluginStateBadge } from "./plugin-badges";
 import { contributionLabel, hasSettings } from "./plugin-contributions";
 import { PluginEnabledSwitch } from "./plugin-list";
-import { switchedOn, useUpdatePluginSettings, usePluginToggle } from "./plugin-mutations";
+import { switchedOn, usePluginToggle, useUpdatePluginSettings } from "./plugin-mutations";
 import type { PluginToggle } from "./plugin-mutations";
 import type { PluginGone } from "./workspace-plugin-detail";
 import { WorkspacePluginPage } from "./workspace-plugin-detail";
 
 const TARGET_LABELS: Record<ActionTargetKind, string> = {
-  attribute: "Field menu",
+  field: "Field menu",
   object: "Object toolbar",
   records: "Selected records",
   workspace: "Workspace",
 };
 
-const PluginContributions = ({ plugin }: { plugin: BundledPluginInfo }) => {
+const PluginContributions = ({ plugin }: { plugin: BundledPluginSummary }) => {
   if (plugin.actions.length === 0 && plugin.contributions.length === 0) {
     return null;
   }
 
   return (
-    <SettingsPanel
+    <SettingsCard
       title="What it adds"
       description={
         plugin.actions.length > 0
@@ -72,11 +69,17 @@ const PluginContributions = ({ plugin }: { plugin: BundledPluginInfo }) => {
           />
         ))}
       </ul>
-    </SettingsPanel>
+    </SettingsCard>
   );
 };
 
-const PluginSettings = ({ plugin, readOnly }: { plugin: BundledPluginInfo; readOnly: boolean }) => {
+const PluginSettings = ({
+  plugin,
+  readOnly,
+}: {
+  plugin: BundledPluginSummary;
+  readOnly: boolean;
+}) => {
   const workspace = useWorkspaceSlug();
   const update = useUpdatePluginSettings();
 
@@ -98,7 +101,7 @@ const PluginHeaderControl = ({
   plugin,
   toggle,
 }: {
-  plugin: BundledPluginInfo;
+  plugin: BundledPluginSummary;
   toggle: PluginToggle;
 }) =>
   plugin.tier === "core" ? (
@@ -110,7 +113,7 @@ const PluginHeaderControl = ({
     </label>
   );
 
-const BundledPluginPage = ({ plugin }: { plugin: BundledPluginInfo }) => {
+const BundledPluginPage = ({ plugin }: { plugin: BundledPluginSummary }) => {
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
   const mayChangeSettings = useMayCall(["plugins", "updateSettings"]);
   const toggle = usePluginToggle(plugin);
@@ -118,7 +121,7 @@ const BundledPluginPage = ({ plugin }: { plugin: BundledPluginInfo }) => {
   const workspace = useWorkspaceSlug();
 
   return (
-    <SettingsSection
+    <SettingsPage
       title={
         <span className="flex items-center gap-2">
           <SettingsBackLink href={settingsHref(workspace, "plugins")} label="All plugins" />
@@ -147,12 +150,12 @@ const BundledPluginPage = ({ plugin }: { plugin: BundledPluginInfo }) => {
         </div>
       ) : null}
       {hasSettings(plugin) ? (
-        <SettingsPanel title="Settings">
+        <SettingsCard title="Settings">
           <PluginSettings plugin={plugin} readOnly={!mayChangeSettings} />
-        </SettingsPanel>
+        </SettingsCard>
       ) : null}
       <PluginContributions plugin={plugin} />
-    </SettingsSection>
+    </SettingsPage>
   );
 };
 

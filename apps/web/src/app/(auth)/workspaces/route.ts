@@ -1,10 +1,10 @@
-import { redirect } from "next/navigation";
-import { landingWorkspace } from "@repo/service/workspace/resolve-workspace";
 import {
   APP_ENTRY_PATH,
   NEW_WORKSPACE_PATH,
   workspacePath,
 } from "@repo/contract/workspace/workspace-paths";
+import { landingWorkspace } from "@repo/service/workspace/resolve-workspace";
+import { redirect } from "next/navigation";
 
 import { requireUser } from "@/auth/require-user";
 

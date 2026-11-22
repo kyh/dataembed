@@ -1,3 +1,7 @@
+import type { PluginCategory } from "@repo/contract/plugin/plugin-schema";
+import type { WorkspacePluginVersion } from "@repo/contract/plugin/workspace-plugin-schema";
+import { Badge } from "@repo/ui/components/badge";
+import { Spinner } from "@repo/ui/components/spinner";
 import type { LucideIcon } from "lucide-react";
 import {
   BlocksIcon,
@@ -8,11 +12,6 @@ import {
   UserPenIcon,
   UsersIcon,
 } from "lucide-react";
-import { Badge } from "@repo/ui/components/badge";
-import { Spinner } from "@repo/ui/components/spinner";
-
-import type { PluginCategory } from "@repo/contract/plugin/plugin-schema";
-import type { WorkspacePluginVersion } from "@repo/contract/plugin/workspace-plugin-schema";
 
 import type { ShownStatus } from "./plugin-mutations";
 

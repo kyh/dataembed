@@ -1,7 +1,8 @@
-import { z } from "zod";
 import { once } from "node:events";
 import type { Socket } from "node:net";
 import { connect, createServer } from "node:net";
+
+import { z } from "zod";
 
 const listeningAddress = z.object({ port: z.number() });
 

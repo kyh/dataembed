@@ -2,13 +2,15 @@ import { db } from "@repo/db/drizzle-client";
 import type { Fact, Progress } from "eve/events";
 import type { ToolModelOutput } from "eve/tools";
 
-import type { AgentTool, AgentToolInput } from "../agent-tools/registry";
-import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { callAgentTool } from "../agent-tools/call";
 import type { AgentCallOutcome } from "../agent-tools/call-outcome";
+import type { AgentTool, AgentToolInput } from "../agent-tools/registry";
+import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { APP_URL } from "../auth/app-url";
 import { agentInstructions } from "../mcp/instructions";
 import { countAgentSessionRequest, RATE_LIMITS } from "../rate-limit";
+import { archiveThreadEvents, threadTranscript } from "../thread/thread-archive";
+import { recordedThreadEvent } from "../thread/thread-events";
 import { slugOf } from "../workspace/resolve-workspace";
 import { credentialWorkspace } from "../workspace/workspace-context";
 import { eveCallerOf } from "./eve-admission";
@@ -18,29 +20,27 @@ import { agentSessionPrincipal } from "./session-principal";
 import {
   applyEveTransition,
   eveTransitionOf,
-  recordCopyCost,
-  recordEveSessionCost,
+  saveCopyCost,
+  saveEveSessionCost,
 } from "./session-state";
-import { archiveThreadEvents, threadTranscript } from "./thread-archive";
-import { recordedThreadEvent } from "./thread-events";
 
 /** The session's caller as eve hands it back: `ctx.session.auth.current`. */
 export type EveAuth = Parameters<typeof eveCallerOf>[0];
 
 const sessionRow = async (auth: EveAuth) => {
-  const { agentSessionId, organizationId } = eveCallerOf(auth);
+  const { agentSessionId, workspaceId } = eveCallerOf(auth);
 
-  const row = await db.query.agentSession.findFirst({
-    where: { id: agentSessionId, organizationId },
+  const row = await db.query.agentSessions.findFirst({
+    where: { id: agentSessionId, workspaceId },
   });
 
   return row && row.deletedAt === null ? row : null;
 };
 
 const actingPrincipal = (auth: EveAuth) => {
-  const { agentSessionId, organizationId, userId } = eveCallerOf(auth);
+  const { agentSessionId, workspaceId, userId } = eveCallerOf(auth);
 
-  return agentSessionPrincipal(agentSessionId, organizationId, userId);
+  return agentSessionPrincipal(agentSessionId, workspaceId, userId);
 };
 
 const sessionIntro = (
@@ -55,9 +55,9 @@ const sessionIntro = (
     }
 
     case "fill":
-    case "import": {
+    case "find_records": {
       return [
-        `This session is a job, not a conversation: "${title}". Nobody reads along or answers questions, so work from the task alone. When it is done, end your turn with a last message saying what you did and what you couldn't.`,
+        `This session is a job, not a conversation: "${title}". Nobody reads along or answers questions, so work from its first message alone. When it is done, end your turn with a last message saying what you did and what you couldn't.`,
         `It runs for ${forWhom}, with what their role allows.`,
       ];
     }
@@ -85,11 +85,11 @@ export const sessionContext = async (auth: EveAuth, now = new Date()) => {
     return `This session can't act in dataembed now: ${acting.message}`;
   }
 
-  const { organizationId, role, userId } = acting.principal;
+  const { workspaceId, role, userId } = acting.principal;
 
   const [person, slug, instructions] = await Promise.all([
-    db.query.user.findFirst({ columns: { name: true }, where: { id: userId } }),
-    slugOf(organizationId),
+    db.query.users.findFirst({ columns: { name: true }, where: { id: userId } }),
+    slugOf(workspaceId),
     agentInstructions(credentialWorkspace(acting.principal)),
   ]);
 
@@ -178,7 +178,7 @@ export interface RecordedFact {
  * A thread's event joins its history; a turn's start or settle moves the row; a thread's turn the
  * model's context window refused compacts its eve session.
  */
-export const recordEveFact = async (
+export const saveEveFact = async (
   { auth, event, eveSessionId, position }: RecordedFact,
   runtime: AgentRuntime | null = deploymentAgentRuntime(),
 ) => {
@@ -217,7 +217,7 @@ const centsOf = (costUsd: number | undefined) => Math.round((costUsd ?? 0) * 100
 export const budgetSpent = (auth: EveAuth, sessionCostUsd: number | undefined) => {
   const { agentSessionId, eveSessionNumber } = eveCallerOf(auth);
 
-  return recordEveSessionCost(agentSessionId, eveSessionNumber, centsOf(sessionCostUsd));
+  return saveEveSessionCost(agentSessionId, eveSessionNumber, centsOf(sessionCostUsd));
 };
 
 /** Counts what one copy `fan_out` runs has cost so far; true once the session spent its budget. */
@@ -228,5 +228,5 @@ export const copyBudgetSpent = (
 ) => {
   const { agentSessionId, eveSessionNumber } = eveCallerOf(auth);
 
-  return recordCopyCost(agentSessionId, eveSessionNumber, copySessionId, centsOf(copyCostUsd));
+  return saveCopyCost(agentSessionId, eveSessionNumber, copySessionId, centsOf(copyCostUsd));
 };

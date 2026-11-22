@@ -4,28 +4,34 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import { db } from "@repo/db/drizzle-client";
+import { fields as fieldTable, objects } from "@repo/db/drizzle-schema";
+import { getTableName } from "drizzle-orm";
+import type { PgTable } from "drizzle-orm/pg-core";
 
-import { withAppTrigger } from "../testing/app-trigger";
+import { updateField } from "../field/fields";
+import { getObject, updateObject } from "../object/objects";
+import { newValueOf, withAppTrigger } from "../testing/app-trigger";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace.fixture";
-import { updateAttribute } from "../object/attributes";
 import { syncDataSourceRef } from "./data-sources";
-import { getObject, updateObject } from "../object/objects";
 
 const HOLD_S = 1.5;
 
-const heldWrite = (table: "attribute" | "object") =>
-  until(async () => {
+const heldWrite = (table: PgTable) => {
+  const name = getTableName(table);
+
+  return until(async () => {
     const sleeping = await db.$client.unsafe(
       "SELECT 1 FROM pg_stat_activity WHERE wait_event = 'PgSleep' AND query ILIKE $1",
-      [`update "${table}"%`],
+      [`update "${name}"%`],
     );
 
     return sleeping.length > 0;
-  }, `an update of ${table} is held in its trigger`);
+  }, `an update of ${name} is held in its trigger`);
+};
 
 describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
@@ -45,61 +51,65 @@ describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () =>
   });
 
   test("a sync that loses an object's name to a rename picks a free one", async () => {
-    const ws = fixture.owner.workspace;
-    const things = await getObject(ws, "things");
+    const { workspace } = fixture.owner;
+    const things = await getObject(workspace, "things");
     await fixture.customer.unsafe(
       `CREATE TABLE ${fixture.S}.gadgets (id int PRIMARY KEY, name text)`,
     );
 
     const [renamed, synced] = await withAppTrigger(
-      "object",
-      fixture.owner.organizationId,
+      objects,
+      fixture.owner.workspaceId,
       `PERFORM pg_sleep(${HOLD_S});`,
       async () => {
-        const renaming = updateObject(ws, { labelPlural: "Gadgets", object: things.object.id });
-        await heldWrite("object");
+        const renaming = updateObject(workspace, {
+          labelPlural: "Gadgets",
+          object: things.object.id,
+        });
 
-        return await Promise.all([renaming, syncDataSourceRef(ws, fixture.dataSourceId)]);
+        await heldWrite(objects);
+
+        return await Promise.all([renaming, syncDataSourceRef(workspace, fixture.dataSourceId)]);
       },
-      { on: "UPDATE", timing: "AFTER", when: "NEW.label_plural = 'Gadgets'" },
+      { on: "UPDATE", timing: "AFTER", when: `${newValueOf(objects.labelPlural)} = 'Gadgets'` },
     );
 
     assert.equal(renamed.object.labelPlural, "Gadgets");
     assert.deepEqual(synced, { added: 0, missing: 0, tables: 1 });
-    const gadgets = await getObject(ws, "gadgets");
+    const gadgets = await getObject(workspace, "gadgets");
     assert.equal(gadgets.object.labelPlural, `Gadgets (${fixture.schema})`);
   });
 
   test("a sync that loses a field's label to a rename picks a free one", async () => {
-    const ws = fixture.owner.workspace;
-    const things = await getObject(ws, "things");
-    const name = things.attributes.find((attribute) => attribute.columnName === "name");
+    const { workspace } = fixture.owner;
+    const things = await getObject(workspace, "things");
+    const name = things.fields.find((field) => field.sourceColumn === "name");
     assert.ok(name);
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.things ADD COLUMN notes text`);
 
     const [, synced] = await withAppTrigger(
-      "attribute",
-      fixture.owner.organizationId,
+      fieldTable,
+      fixture.owner.workspaceId,
       `PERFORM pg_sleep(${HOLD_S});`,
       async () => {
-        const renaming = updateAttribute(ws, {
-          attribute: name.id,
+        const renaming = updateField(workspace, {
+          field: name.id,
           label: "Notes",
           object: things.object.id,
         });
 
-        await heldWrite("attribute");
+        await heldWrite(fieldTable);
 
-        return await Promise.all([renaming, syncDataSourceRef(ws, fixture.dataSourceId)]);
+        return await Promise.all([renaming, syncDataSourceRef(workspace, fixture.dataSourceId)]);
       },
-      { on: "UPDATE", timing: "AFTER", when: "NEW.label = 'Notes'" },
+      { on: "UPDATE", timing: "AFTER", when: `${newValueOf(fieldTable.label)} = 'Notes'` },
     );
 
     assert.deepEqual(synced, { added: 1, missing: 0, tables: 0 });
-    const { attributes } = await getObject(ws, "things");
+    const { fields } = await getObject(workspace, "things");
     assert.deepEqual(
-      attributes
-        .map((attribute) => [attribute.columnName, attribute.label])
+      fields
+        .map((field) => [field.sourceColumn, field.label])
         .filter(([, label]) => /^notes/iu.test(label ?? "")),
       [
         ["name", "Notes"],

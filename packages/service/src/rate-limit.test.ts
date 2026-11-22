@@ -6,7 +6,7 @@ import { after, describe, test } from "node:test";
 
 import { eq, inArray, like } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { rateLimit } from "@repo/db/drizzle-schema-auth";
+import { rateLimits } from "@repo/db/drizzle-schema-auth";
 
 import { APP_URL } from "./auth/app-url";
 import { getAuth } from "./auth/auth";
@@ -26,7 +26,7 @@ const tooMany = { code: "TOO_MANY_REQUESTS", message: "Slow down." };
 
 describe("rate limits", { skip: dbSuiteSkip }, () => {
   after(async () => {
-    await db.delete(rateLimit).where(like(rateLimit.key, `%|${limit.id}`));
+    await db.delete(rateLimits).where(like(rateLimits.key, `%|${limit.id}`));
     await db.$client.end({ timeout: 2 });
   });
 
@@ -80,7 +80,7 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
     const pruned = `stale|${randomUUID()}`;
     const ip = `198.18.${randomInt(256)}.${randomInt(1, 255)}`;
     const signIn = `${ip}|/sign-in/email`;
-    await db.insert(rateLimit).values([
+    await db.insert(rateLimits).values([
       { count: 1, id: randomUUID(), key: pruned, lastRequest: 0 },
       { count: 1, id: randomUUID(), key: signIn, lastRequest: Date.now() - 61_000 },
     ]);
@@ -94,13 +94,13 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
         }),
       );
       await until(async () => {
-        const rows = await db.select().from(rateLimit).where(eq(rateLimit.key, pruned));
+        const rows = await db.select().from(rateLimits).where(eq(rateLimits.key, pruned));
 
         return rows.length === 0;
       }, "better-auth pruned its rows");
       await assert.rejects(takeRateLimit(longest, person), tooMany);
     } finally {
-      await db.delete(rateLimit).where(inArray(rateLimit.key, [pruned, signIn]));
+      await db.delete(rateLimits).where(inArray(rateLimits.key, [pruned, signIn]));
     }
   });
 });

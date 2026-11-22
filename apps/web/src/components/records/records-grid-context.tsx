@@ -1,0 +1,22 @@
+"use client";
+
+import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
+import { createContext, useContext } from "react";
+
+/** In context so the column definitions don't change whenever data does. */
+export interface RecordsGridContextValue {
+  /** One for every cell: it changes only with the object, the objects or the labels. */
+  fieldContext: FieldValueContext;
+}
+
+export const RecordsGridContext = createContext<RecordsGridContextValue | null>(null);
+
+export const useRecordsGrid = () => {
+  const value = useContext(RecordsGridContext);
+
+  if (!value) {
+    throw new Error("useRecordsGrid must be used inside a records grid");
+  }
+
+  return value;
+};

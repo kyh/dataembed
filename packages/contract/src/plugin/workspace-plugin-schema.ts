@@ -1,11 +1,12 @@
 import { z } from "zod";
 
 import { activityIdsSchema } from "../activity/activity-schema";
-import type { JsonValue } from "../crm/value-schema";
-import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
 import { iconNameSchema, storedIconSchema } from "../icon";
-import type { LayerFields, Layers } from "../layer/layer-schema";
+import type { LayerEntries, Layers } from "../layer/layer-schema";
 import { liveMine } from "../layer/layers";
+import { utf8Length } from "../text";
+import type { JsonValue } from "../value/value-schema";
+import { jsonObjectSchema, jsonValueSchema } from "../value/value-schema";
 import type { PanelAccessAt } from "./frame-bridge";
 import { frameBodySchema, panelCallVerdict } from "./frame-bridge";
 import { pluginIdentitySchema, recordPanelDeclarationSchema } from "./manifest-schema";
@@ -15,7 +16,6 @@ import { workspacePluginIdSchema } from "./type-id";
 import type { UiSpec } from "./ui-spec";
 import { uiSpecSchema, validateUiSpec } from "./ui-spec";
 import { storedWhenSchema } from "./when";
-import { utf8Length } from "../text";
 
 export const MAX_WORKSPACE_PLUGIN_PANELS = 10;
 const WORKSPACE_PLUGIN_MAX_BYTES = 512 * 1024;
@@ -32,7 +32,7 @@ const panelBodySchema = z.discriminatedUnion("kind", [specBodySchema, frameBodyS
 const workspacePanelSchema = recordPanelDeclarationSchema
   .extend({
     body: panelBodySchema,
-    slot: slotIdSchema.extract(["home.main", "shell.sidebar", "record.aside", "record.tabs"]),
+    slot: slotIdSchema.extract(["home.main", "shell.sidebar", "record.sidebar", "record.tabs"]),
   })
   .refine((panel) => panel.when === undefined || isRecordSlot(panel.slot), {
     message: WHEN_NEEDS_RECORD_SLOT,
@@ -78,7 +78,7 @@ const storedBodySchema = z.discriminatedUnion("kind", [
   z.object({ calls: z.array(z.string()), html: z.string(), kind: z.literal("frame") }),
 ]);
 
-const panelInfoFields = {
+const panelDeclarationFields = {
   default: z.object({ order: z.number().int() }).optional(),
   description: z.string().optional(),
   icon: iconNameSchema,
@@ -89,15 +89,15 @@ const panelInfoFields = {
 };
 
 export const storedPanelSchema = z.object({
-  ...panelInfoFields,
+  ...panelDeclarationFields,
   body: storedBodySchema,
   icon: storedIconSchema,
 });
 
 export type StoredPanel = z.infer<typeof storedPanelSchema>;
 
-const panelInfoSchema = z.object({
-  ...panelInfoFields,
+const panelSummarySchema = z.object({
+  ...panelDeclarationFields,
   body: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("spec") }),
     z.object({ calls: z.array(z.string()), kind: z.literal("frame") }),
@@ -127,9 +127,9 @@ export const WORKSPACE_PLUGIN_LAYER_PATH = "manifest";
 const namedSchema = z.object({ name: z.string() });
 
 /** The name before the change when a reset dropped it; null once the log cleared both. */
-export const changedPluginName = (change: { after: LayerFields; before: LayerFields }) => {
-  const names = [change.after, change.before].flatMap((fields) => {
-    const entry = fields[WORKSPACE_PLUGIN_LAYER_PATH];
+export const changedPluginName = (change: { after: LayerEntries; before: LayerEntries }) => {
+  const names = [change.after, change.before].flatMap((entries) => {
+    const entry = entries[WORKSPACE_PLUGIN_LAYER_PATH];
 
     return [entry?.value, entry?.base].flatMap(
       (manifest) => namedSchema.safeParse(manifest).data?.name ?? [],
@@ -179,22 +179,22 @@ const diagnosticSchema = z.object({
 
 export type WorkspacePluginDiagnostic = z.infer<typeof diagnosticSchema>;
 
-export const workspacePluginInfoSchema = z.object({
+export const workspacePluginSummarySchema = z.object({
   description: z.string(),
   icon: iconNameSchema,
   id: z.string(),
   name: z.string(),
   origin: z.literal("workspace"),
-  panels: z.array(panelInfoSchema),
+  panels: z.array(panelSummarySchema),
   updatedAt: z.string(),
   version: workspacePluginVersionSchema,
 });
 
-export type WorkspacePluginInfo = z.infer<typeof workspacePluginInfoSchema>;
+export type WorkspacePluginSummary = z.infer<typeof workspacePluginSummarySchema>;
 
 export const writtenPluginSchema = z.object({
   activityIds: activityIdsSchema,
-  plugin: workspacePluginInfoSchema,
+  plugin: workspacePluginSummarySchema,
 });
 
 export const workspacePluginResetSchema = z.discriminatedUnion("kind", [
@@ -202,13 +202,15 @@ export const workspacePluginResetSchema = z.discriminatedUnion("kind", [
   z.object({
     activityIds: activityIdsSchema,
     kind: z.literal("reverted"),
-    plugin: workspacePluginInfoSchema.describe("Everyone's version, which the person sees again"),
+    plugin: workspacePluginSummarySchema.describe(
+      "Everyone's version, which the person sees again",
+    ),
   }),
 ]);
 
 export type WorkspacePluginReset = z.infer<typeof workspacePluginResetSchema>;
 
-export const workspacePluginDetailSchema = workspacePluginInfoSchema.extend({
+export const workspacePluginDetailSchema = workspacePluginSummarySchema.extend({
   diagnostics: z.array(diagnosticSchema),
   panels: z.array(storedPanelSchema),
 });

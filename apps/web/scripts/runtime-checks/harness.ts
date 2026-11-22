@@ -118,7 +118,7 @@ export const eventually = async (
   }
 };
 
-const STREAMS = new Set(["/api/orpc/agent/threadEvents"]);
+const STREAMS = new Set(["/api/orpc/threads/events"]);
 
 const inFlight = new WeakMap<Page, Set<Request>>();
 
@@ -284,7 +284,7 @@ export const ownWorkspace: (run: Run, name: string, owner?: Person) => Promise<W
   name: string,
   owner = run.owner,
 ) => {
-  const { workspace } = await api(owner).workspace.create({ name });
+  const { workspace } = await api(owner).workspaces.create({ name });
   await giveSample(owner, workspace.slug);
   await join(owner, owner === run.owner ? run.member : run.owner, workspace.slug);
 

@@ -49,7 +49,7 @@ export const viewHref = (workspace: string, objectSlug: string, viewId: string) 
 export const sqlHref = (workspace: string) => workspacePath(workspace, "/sql");
 
 export const SETTINGS_SECTIONS = [
-  { icon: "settings", label: "General", section: "workspace" },
+  { icon: "settings", label: "General", section: "general" },
   { icon: "users", label: "Members", section: "members" },
   { icon: "database", label: "Data sources", section: "data-sources" },
   { icon: "layers", label: "Objects", section: "objects" },

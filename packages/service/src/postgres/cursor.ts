@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 
-import type { SortDirection } from "@repo/contract/crm/filter-schema";
+import type { SortDirection } from "@repo/contract/filter/filter-schema";
 import { z } from "zod";
 
-import { validationError } from "./errors";
 import type { Comparable } from "./binding";
+import { validationError } from "./errors";
 import type { ParamList } from "./sql";
 
 const MAX_CURSOR_LENGTH = 8192;

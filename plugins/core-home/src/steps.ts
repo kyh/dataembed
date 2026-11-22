@@ -3,7 +3,7 @@ import type { IconName } from "@repo/contract/icon";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 /** Who gets the setup steps: those who may call this (connect a database, the first step). */
-export const SETUP_PROCEDURE = ["dataSources", "create"] as const satisfies ContractPath;
+export const SETUP_PROCEDURE = ["dataSources", "connect"] as const satisfies ContractPath;
 
 export interface Step {
   description: string;

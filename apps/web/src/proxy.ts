@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
-
 import { getSessionCookie } from "better-auth/cookies";
-
+import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+
 import { authPageHref } from "@/auth/next-path";
 import { isProtectedPath } from "@/auth/protected-routes";
 import { negotiateMediaType, notAcceptableBody, withVaryAccept } from "@/lib/agent/accept";

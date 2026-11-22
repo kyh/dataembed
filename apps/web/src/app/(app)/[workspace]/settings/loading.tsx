@@ -1,5 +1,5 @@
-import { SettingsSectionSkeleton } from "@/components/settings/settings-nav";
+import { SettingsPageSkeleton } from "@/components/settings/settings-page";
 
-const Loading = () => <SettingsSectionSkeleton />;
+const Loading = () => <SettingsPageSkeleton />;
 
 export default Loading;

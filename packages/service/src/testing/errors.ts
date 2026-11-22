@@ -1,4 +1,8 @@
+import assert from "node:assert/strict";
+
 import { refusalReasonOf } from "@repo/contract/error-data";
+import type { PgTable } from "drizzle-orm/pg-core";
+import { getTableConfig } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 
 import { causesOf } from "../postgres/driver-error";
@@ -27,3 +31,12 @@ export const violatesCheck = (constraint?: string) => (error: Error) =>
       cause.code === "23514" &&
       (constraint === undefined || cause.constraint_name === constraint),
   );
+
+/** The name of `table`'s `<table>_<purpose>_check`, which must exist. */
+export const checkNameOf = (table: PgTable, purpose: string) => {
+  const { checks, name } = getTableConfig(table);
+  const check = checks.find((each) => each.name === `${name}_${purpose}_check`);
+  assert.ok(check, `${name} has no ${purpose} check`);
+
+  return check.name;
+};

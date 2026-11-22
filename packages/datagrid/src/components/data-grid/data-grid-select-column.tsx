@@ -1,11 +1,10 @@
 "use client";
 
+import { Checkbox } from "@repo/ui/components/checkbox";
 import { Subscribe } from "@tanstack/react-table";
 import type { CellContext, ColumnDef, HeaderContext, RowData } from "@tanstack/react-table";
-import * as React from "react";
-
-import { Checkbox } from "@repo/ui/components/checkbox";
 import { cn } from "cn";
+import * as React from "react";
 
 import { SELECT_COLUMN_ID } from "../../lib/data-grid-columns";
 import type { DataGridFeatures } from "../../lib/data-grid-features";

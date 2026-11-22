@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { z } from "zod";
 
 import { SCOPES, scopeSchema } from "@repo/contract/access";
 import { procedureAt } from "@repo/contract/agent-catalog";
 import { actsInWorkspace } from "@repo/contract/base";
+import { z } from "zod";
 
 import { siteConfig } from "@/lib/site-config";
 
@@ -82,7 +82,7 @@ describe("OpenAPI spec", async () => {
     assert.ok(URL.canParse(spec.externalDocs.url));
     assert.ok(URL.canParse(spec.info.contact.url));
 
-    for (const path of ["/records/list", "/records/create", "/objects/get", "/plugins/runAction"]) {
+    for (const path of ["/records/list", "/records/create", "/objects/get", "/actions/run"]) {
       assert.ok(
         operations.some((operation) => operation.path === path),
         path,
@@ -167,7 +167,7 @@ describe("OpenAPI spec", async () => {
       ownerOnly: false,
       scope: "admin",
     });
-    assert.deepEqual(accessOf("/workspace/delete"), {
+    assert.deepEqual(accessOf("/workspaces/delete"), {
       callers: "agents",
       irreversible: true,
       ownerOnly: true,

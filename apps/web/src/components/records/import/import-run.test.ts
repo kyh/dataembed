@@ -3,7 +3,6 @@ import { describe, test } from "node:test";
 import { setImmediate as settle } from "node:timers/promises";
 
 import { ORPCError } from "@orpc/client";
-
 import type {
   ImportFailure,
   ImportRecordsInput,
@@ -52,7 +51,7 @@ const written = (input: ImportRecordsInput, activityIds: string[] = []) =>
 
 const failure = (index: number) =>
   ({
-    attributeId: null,
+    fieldId: null,
     index,
     message: "Name is required.",
   }) satisfies ImportFailure;

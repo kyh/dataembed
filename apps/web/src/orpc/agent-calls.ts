@@ -1,7 +1,6 @@
-import type { QueryClient } from "@tanstack/react-query";
-
 import type { AgentCall } from "@repo/contract/agent-catalog";
 import { invalidationsOf, leavesWorkspace } from "@repo/contract/agent-catalog";
+import type { QueryClient } from "@tanstack/react-query";
 
 import { invalidateReads } from "./query-client";
 

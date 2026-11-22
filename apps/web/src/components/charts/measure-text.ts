@@ -1,5 +1,5 @@
-import { findRef } from "@repo/contract/crm/attribute-ref";
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { findRef } from "@repo/contract/field/field-ref";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { AggregateMeasure, AggregateValue } from "@repo/contract/record/aggregate-schema";
 import type { FormatValue } from "@repo/contract/record/aggregate-series";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
@@ -21,7 +21,7 @@ const rounded = (value: AggregateValue) => {
  */
 export const measureText = (
   measure: AggregateMeasure,
-  attributes: readonly Attribute[],
+  fields: readonly Field[],
   value: AggregateValue,
   format: FormatValue,
 ) => {
@@ -33,10 +33,10 @@ export const measureText = (
     return formatNumberCellValue(Number(value));
   }
 
-  const attribute = findRef(attributes, measure.attributeId);
+  const field = findRef(fields, measure.field);
   const shown = measure.fn === "avg" ? rounded(value) : value;
 
-  return (attribute ? format(attribute, shown) : "") || String(shown);
+  return (field ? format(field, shown) : "") || String(shown);
 };
 
 /** Measure `index` of the first group (the only one, without groupings), as a stat shows it. */
@@ -44,5 +44,5 @@ export const measureShown = (answer: AggregateAnswer, format: FormatValue, index
   const measure = answer.input.measures[index];
   const value = answer.result.groups[0]?.values[index] ?? null;
 
-  return measure === undefined ? NO_VALUE : measureText(measure, answer.attributes, value, format);
+  return measure === undefined ? NO_VALUE : measureText(measure, answer.fields, value, format);
 };

@@ -1,4 +1,8 @@
 import { createHydrationOptions, SharedUtils } from "@orpc/tanstack-query";
+import type { InvalidationTarget } from "@repo/contract/access";
+import { invalidationsOf, leavesWorkspace } from "@repo/contract/agent-catalog";
+import { refusalReasonOf } from "@repo/contract/error-data";
+import { failureOf } from "@repo/contract/failure";
 import {
   defaultShouldDehydrateQuery,
   MutationCache,
@@ -9,10 +13,6 @@ import {
 import type { Query, QueryKey } from "@tanstack/react-query";
 import { z } from "zod";
 
-import type { ReadTarget } from "@repo/contract/access";
-import { invalidationsOf, leavesWorkspace } from "@repo/contract/agent-catalog";
-import { refusalReasonOf } from "@repo/contract/error-data";
-import { failureOf } from "@repo/contract/failure";
 import { showError } from "@/lib/show-error";
 
 const hydration = createHydrationOptions();
@@ -40,7 +40,7 @@ type QueryClientEnvironment = "browser" | "server";
  */
 export const invalidateReads = async (
   queryClient: QueryClient,
-  targets: readonly ReadTarget[],
+  targets: readonly InvalidationTarget[],
   written: readonly QueryKey[] = [],
   unread: ReadonlySet<Query> = new Set(),
 ) => {

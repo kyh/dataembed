@@ -1,15 +1,15 @@
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { like } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { rateLimit } from "@repo/db/drizzle-schema-auth";
+import { rateLimits } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { APP_URL } from "../auth/app-url";
 import { getAuth } from "../auth/auth";
-import { MCP_RESOURCE } from "../oauth/oauth-auth";
-import { authorizeWithWorkspace, WORKSPACE_PARAM } from "../oauth/workspace-pick";
+import { MCP_RESOURCE } from "../connected-app/connected-app-auth";
+import { authorizeWithWorkspace, WORKSPACE_PARAM } from "../connected-app/workspace-pick";
 import { slugOf } from "../workspace/resolve-workspace";
 
 const REDIRECT_URI = "http://127.0.0.1:53682/callback";
@@ -18,7 +18,7 @@ const EVERY_SCOPE = "read write admin offline_access";
 
 /** In-process requests carry no client IP, so they share one bucket per path across suites. */
 export const resetOAuthRateLimits = () =>
-  db.delete(rateLimit).where(like(rateLimit.key, "no-trusted-ip|/oauth2/%"));
+  db.delete(rateLimits).where(like(rateLimits.key, "no-trusted-ip|/oauth2/%"));
 
 type HeadersLike = ConstructorParameters<typeof Headers>[0];
 
@@ -270,10 +270,10 @@ export const connectApp = async (
   person: { headers: Headers },
   {
     dpop,
-    organizationId,
+    workspaceId,
     prompt,
     scope,
-  }: { dpop?: DpopKey; organizationId: string; prompt?: "consent"; scope: string },
+  }: { dpop?: DpopKey; workspaceId: string; prompt?: "consent"; scope: string },
   clientId?: string,
 ) => {
   const authorization = await authorize(person, {
@@ -284,7 +284,7 @@ export const connectApp = async (
   let { url } = authorization;
 
   if (url.startsWith("/oauth/workspace")) {
-    url = await pickWorkspace(person, url, await slugOf(organizationId));
+    url = await pickWorkspace(person, url, await slugOf(workspaceId));
   }
 
   if (!url.startsWith("/oauth/consent")) {

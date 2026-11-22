@@ -1,19 +1,16 @@
-import {
-  attributeRefFieldsOfJsonSchema,
-  presentAttributeRefs,
-} from "@repo/contract/crm/attribute-ref";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { call } from "@orpc/server";
+import { fieldRefOptionsOfJsonSchema, presentFieldRefs } from "@repo/contract/field/field-ref";
 import type { Layout, ResolvedSection } from "@repo/contract/layout/layout-schema";
 import {
   layoutTargetInput,
   saveLayoutForEveryoneInput,
   updateLayoutInput,
 } from "@repo/contract/layout/layout-schema";
-import { call } from "@orpc/server";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 
 import { appRouter } from "../../root-router";
 import { openObjectIndex } from "../object-index";
-import type { Presenters, PresentView } from "./presenter";
+import type { PresenterLinks, Presenters } from "./presenter";
 import { presenter, toJson } from "./presenter";
 
 export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>) => {
@@ -25,11 +22,11 @@ export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>
 
   const presentSection = (section: ResolvedSection) => {
     const schema = contributions.get(section.id)?.optionsSchema ?? null;
-    const fields = schema === null ? new Map() : attributeRefFieldsOfJsonSchema(schema);
+    const refs = schema === null ? new Map() : fieldRefOptionsOfJsonSchema(schema);
 
     const presented: JsonObject = {
       id: section.id,
-      options: presentAttributeRefs(section.options, fields, slugOf),
+      options: presentFieldRefs(section.options, refs, slugOf),
       optionsFrom: section.optionsFrom,
       title: section.title,
     };
@@ -66,34 +63,34 @@ export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>
   };
 };
 
-const presentLayoutOf = async ({ layout }: { layout: Layout }, { organizationId }: PresentView) => {
+const presentLayoutOf = async ({ layout }: { layout: Layout }, { workspaceId }: PresenterLinks) => {
   if (layout.object === null) {
     return presentLayout(layout, new Map());
   }
 
-  const index = await openObjectIndex(organizationId, layout.object.id);
+  const index = await openObjectIndex(workspaceId, layout.object.id);
 
   return presentLayout(layout, index.slugs);
 };
 
 const presentLayoutWrite = async (
   answer: { activityIds: string[]; layout: Layout },
-  presentFor: PresentView,
+  presentFor: PresenterLinks,
 ) => ({
   ...(await presentLayoutOf(answer, presentFor)),
   activityIds: answer.activityIds,
 });
 
 export const layoutPresenters = {
-  "layouts.get": presenter(layoutTargetInput, async (input, { context, view }) =>
-    presentLayoutOf(await call(appRouter.layouts.get, input, { context }), view),
+  "layouts.get": presenter(layoutTargetInput, async (input, { context, links }) =>
+    presentLayoutOf(await call(appRouter.layouts.get, input, { context }), links),
   ),
   "layouts.saveForEveryone": presenter(
     saveLayoutForEveryoneInput,
-    async (input, { context, view }) =>
-      presentLayoutWrite(await call(appRouter.layouts.saveForEveryone, input, { context }), view),
+    async (input, { context, links }) =>
+      presentLayoutWrite(await call(appRouter.layouts.saveForEveryone, input, { context }), links),
   ),
-  "layouts.update": presenter(updateLayoutInput, async (input, { context, view }) =>
-    presentLayoutWrite(await call(appRouter.layouts.update, input, { context }), view),
+  "layouts.update": presenter(updateLayoutInput, async (input, { context, links }) =>
+    presentLayoutWrite(await call(appRouter.layouts.update, input, { context }), links),
   ),
 } satisfies Presenters;

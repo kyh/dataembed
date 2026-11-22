@@ -1,7 +1,7 @@
 import type { AgentCall } from "@repo/contract/agent-catalog";
 import { agentToolNamed } from "@repo/contract/agent-catalog";
-import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 import type { ProcedurePath } from "@repo/contract/procedure-path";
+import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
 
 const counted = new Map<string, Set<string>>();
 

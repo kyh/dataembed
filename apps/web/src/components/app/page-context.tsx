@@ -1,10 +1,9 @@
 "use client";
 
-import { createContext, use, useEffect, useEffectEvent, useId, useState } from "react";
-import type { Dispatch, ReactNode, SetStateAction } from "react";
-
 import type { PageContext } from "@repo/plugin-sdk/app";
 import { NO_PAGE, PageContextValue } from "@repo/plugin-sdk/app";
+import { createContext, use, useEffect, useEffectEvent, useId, useState } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 
 interface Published {
   context: PageContext;
@@ -29,8 +28,8 @@ export const PageContextProvider = ({ children }: { children: ReactNode }) => {
 };
 
 /**
- * Publishes the page whole. The latest mounted publish shows: the record peek's over the page it
- * opened on, which shows again once the peek leaves. A republish keeps its place.
+ * Publishes the page whole. The latest mounted publish shows: the record sheet's over the page it
+ * opened on, which shows again once the sheet leaves. A republish keeps its place.
  */
 export const useSetPageContext = (context: PageContext) => {
   const setPublished = use(PageContextSetter);
@@ -45,7 +44,7 @@ export const useSetPageContext = (context: PageContext) => {
 
     return () => setPublished((all) => all.filter((entry) => entry.id !== id));
   }, [id, setPublished]);
-  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the same mirror: republishes in place as the content changes, so the entry keeps its place over the page or under a peek
+  // oxlint-disable-next-line dataembed/no-unexplained-effect -- the same mirror: republishes in place as the content changes, so the entry keeps its place over the page or under a record sheet
   useEffect(() => {
     if (setPublished === null) {
       return;

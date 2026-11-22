@@ -1,26 +1,26 @@
-import type { AgentSessionEnding, AgentSessionStatus } from "@repo/contract/agent/agent-schema";
+import type { AgentSessionEndReason, AgentSessionStatus } from "@repo/contract/agent/agent-schema";
 import { and, eq, inArray, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession } from "@repo/db/drizzle-schema";
+import { agentSessions } from "@repo/db/drizzle-schema";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { Fact, Progress, TurnSettled } from "eve/events";
 
-import { conflict } from "../crm/errors";
+import { conflict } from "../errors";
+import { cancelledForBudget } from "../thread/thread-events";
 import type { AgentPlatform } from "./platform";
-import { isSessionEnded } from "./platform";
+import { isEveSessionEnded } from "./platform";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { callerOf, RETIRED_WHILE_STARTING } from "./runtime";
-import { cancelledForBudget } from "./thread-events";
 
 type SessionPhase =
   | { cancelling: boolean; phase: "starting" }
   | { cancelling: boolean; phase: "working" }
-  | { endedAt: Date; ending: AgentSessionEnding; phase: "finished" }
+  | { endReason: AgentSessionEndReason; endedAt: Date; phase: "finished" }
   | { phase: "retired" };
 
 type PhasedRow = Pick<
   AgentSessionRow,
-  "cancelRequestedAt" | "deletedAt" | "endedAt" | "id" | "status" | "stopReason"
+  "cancelRequestedAt" | "deletedAt" | "endReason" | "endedAt" | "id" | "status"
 >;
 
 /** Throws only on a row the table's checks refuse. */
@@ -43,13 +43,13 @@ export const phaseOf = (row: PhasedRow) => {
 
     case "ended":
     case "failed": {
-      if (row.endedAt === null || row.stopReason === null) {
+      if (row.endedAt === null || row.endReason === null) {
         throw new Error(`Agent session ${row.id} finished without saying how`);
       }
 
       return {
         endedAt: row.endedAt,
-        ending: row.stopReason,
+        endReason: row.endReason,
         phase: "finished",
       } satisfies SessionPhase;
     }
@@ -66,7 +66,7 @@ export const isAtWork = (row: PhasedRow) => {
   return phase === "starting" || phase === "working";
 };
 
-const ENDING_STATUS: Record<AgentSessionEnding, "ended" | "failed"> = {
+const END_REASON_STATUS: Record<AgentSessionEndReason, "ended" | "failed"> = {
   budgetReached: "ended",
   cancelled: "ended",
   endTurn: "ended",
@@ -84,16 +84,16 @@ type Written =
 const write = async (
   row: Pick<AgentSessionRow, "id">,
   from: readonly AgentSessionStatus[],
-  values: PgUpdateSetSource<typeof agentSession>,
+  values: PgUpdateSetSource<typeof agentSessions>,
 ) => {
   const [written] = await db
-    .update(agentSession)
+    .update(agentSessions)
     .set(values)
     .where(
       and(
-        eq(agentSession.id, row.id),
-        isNull(agentSession.deletedAt),
-        inArray(agentSession.status, [...from]),
+        eq(agentSessions.id, row.id),
+        isNull(agentSessions.deletedAt),
+        inArray(agentSessions.status, [...from]),
       ),
     )
     .returning();
@@ -102,7 +102,7 @@ const write = async (
     return { row: written, written: true } satisfies Written;
   }
 
-  const current = await db.query.agentSession.findFirst({ where: { id: row.id } });
+  const current = await db.query.agentSessions.findFirst({ where: { id: row.id } });
 
   return { row: current ?? null, written: false } satisfies Written;
 };
@@ -115,23 +115,15 @@ export const releaseJobSession = async (platform: AgentPlatform, row: AgentSessi
     return;
   }
 
-  const caller = callerOf(row);
-
-  if (caller === null) {
-    console.error(`[agent] job ${row.id} has no caller to end its eve session as`);
-
-    return;
-  }
-
-  await platform.end(caller, eveSessionId);
+  await platform.end(callerOf(row), eveSessionId);
   await db
-    .update(agentSession)
+    .update(agentSessions)
     .set({ eveSessionId: null })
     .where(
       and(
-        eq(agentSession.id, row.id),
-        eq(agentSession.eveSessionId, eveSessionId),
-        inArray(agentSession.status, ["ended", "failed"]),
+        eq(agentSessions.id, row.id),
+        eq(agentSessions.eveSessionId, eveSessionId),
+        inArray(agentSessions.status, ["ended", "failed"]),
       ),
     );
 };
@@ -150,14 +142,14 @@ const scheduleRelease = (runtime: AgentRuntime | null, row: AgentSessionRow) => 
 const finish = async (
   runtime: AgentRuntime | null,
   row: AgentSessionRow,
-  ending: AgentSessionEnding,
-  values: PgUpdateSetSource<typeof agentSession> = {},
+  endReason: AgentSessionEndReason,
+  values: PgUpdateSetSource<typeof agentSessions> = {},
 ) => {
   const finished = await write(row, AT_WORK, {
     ...values,
     endedAt: new Date(),
-    status: ENDING_STATUS[ending],
-    stopReason: ending,
+    endReason,
+    status: END_REASON_STATUS[endReason],
   });
 
   if (finished.written) {
@@ -172,12 +164,8 @@ export const endUnrecorded = async (
   row: AgentSessionRow,
   eveSessionId: string,
 ) => {
-  const caller = callerOf(row);
-
   try {
-    if (caller !== null) {
-      await runtime.platform.end(caller, eveSessionId);
-    }
+    await runtime.platform.end(callerOf(row), eveSessionId);
   } catch (error) {
     console.error(`[agent] couldn't end eve session ${eveSessionId} of a stopped start`, error);
   }
@@ -210,7 +198,7 @@ export const markStarted = async (
 /** A thread whose eve session ended, or grew old, goes on in another, numbered after it. */
 export const markRotated = async (row: AgentSessionRow, eveSessionId: string) => {
   const [rotated] = await db
-    .update(agentSession)
+    .update(agentSessions)
     .set({
       copyCostCents: {},
       eveSessionCostCents: 0,
@@ -220,9 +208,9 @@ export const markRotated = async (row: AgentSessionRow, eveSessionId: string) =>
     })
     .where(
       and(
-        eq(agentSession.id, row.id),
-        eq(agentSession.eveSessionNumber, row.eveSessionNumber),
-        isNull(agentSession.deletedAt),
+        eq(agentSessions.id, row.id),
+        eq(agentSessions.eveSessionNumber, row.eveSessionNumber),
+        isNull(agentSessions.deletedAt),
       ),
     )
     .returning();
@@ -237,7 +225,7 @@ export const markRotated = async (row: AgentSessionRow, eveSessionId: string) =>
  */
 export const requestCancel = async (runtime: AgentRuntime | null, row: AgentSessionRow) => {
   const flagged = await write(row, AT_WORK, {
-    cancelRequestedAt: sql`coalesce(${agentSession.cancelRequestedAt}, now())`,
+    cancelRequestedAt: sql`coalesce(${agentSessions.cancelRequestedAt}, now())`,
   });
 
   if (!flagged.written || flagged.row.status === "starting") {
@@ -250,27 +238,27 @@ export const requestCancel = async (runtime: AgentRuntime | null, row: AgentSess
 /** What eve recorded that moves a row: a turn starting or settling, or its eve session ending. */
 export type EveTransition =
   | { kind: "turnStarted" }
-  | { ending: AgentSessionEnding; kind: "turnSettled" }
+  | { endReason: AgentSessionEndReason; kind: "turnSettled" }
   | { kind: "sessionEnded" };
 
-const jobEndingOf = (settled: TurnSettled) => {
+const jobEndReasonOf = (settled: TurnSettled) => {
   switch (settled.data.outcome) {
     case "completed": {
-      return "endTurn" satisfies AgentSessionEnding;
+      return "endTurn" satisfies AgentSessionEndReason;
     }
 
     case "cancelled": {
       return (
         cancelledForBudget(settled) ? "budgetReached" : "cancelled"
-      ) satisfies AgentSessionEnding;
+      ) satisfies AgentSessionEndReason;
     }
 
     case "failed": {
-      return "retriesExhausted" satisfies AgentSessionEnding;
+      return "retriesExhausted" satisfies AgentSessionEndReason;
     }
 
     default: {
-      return "other" satisfies AgentSessionEnding;
+      return "other" satisfies AgentSessionEndReason;
     }
   }
 };
@@ -283,7 +271,10 @@ export const eveTransitionOf = (event: Fact | Progress) => {
     }
 
     case "turn.settled": {
-      return { ending: jobEndingOf(event), kind: "turnSettled" } satisfies EveTransition | null;
+      return {
+        endReason: jobEndReasonOf(event),
+        kind: "turnSettled",
+      } satisfies EveTransition | null;
     }
 
     case "session.ended": {
@@ -306,7 +297,7 @@ export const applyEveTransition = async (
   eveSessionId: string,
   transition: EveTransition,
 ) => {
-  const known = { eveSessionId: sql`coalesce(${agentSession.eveSessionId}, ${eveSessionId})` };
+  const known = { eveSessionId: sql`coalesce(${agentSessions.eveSessionId}, ${eveSessionId})` };
 
   switch (transition.kind) {
     case "turnStarted": {
@@ -322,8 +313,8 @@ export const applyEveTransition = async (
         return;
       }
 
-      const ending = row.cancelRequestedAt === null ? transition.ending : "cancelled";
-      await finish(runtime, row, ending, known);
+      const endReason = row.cancelRequestedAt === null ? transition.endReason : "cancelled";
+      await finish(runtime, row, endReason, known);
 
       return;
     }
@@ -353,18 +344,12 @@ const lastRecorded = async (
   row: AgentSessionRow,
   eveSessionId: string,
 ) => {
-  const caller = callerOf(row);
-
-  if (caller === null) {
-    return null;
-  }
-
   try {
-    const events = await platform.snapshot(caller, eveSessionId);
+    const events = await platform.snapshot(callerOf(row), eveSessionId);
 
     return events.map(eveTransitionOf).findLast((transition) => transition !== null) ?? null;
   } catch (error) {
-    if (isSessionEnded(error)) {
+    if (isEveSessionEnded(error)) {
       return { kind: "sessionEnded" } satisfies EveTransition;
     }
 
@@ -373,7 +358,7 @@ const lastRecorded = async (
 };
 
 /**
- * eve runs a hook once, so a job whose ending its hook failed to write stays at work. What its eve
+ * eve runs a hook once, so a job whose end its hook failed to write stays at work. What its eve
  * session recorded last moves it instead, as that hook would have: a settled turn or an ended
  * session finishes it, and a turn still running leaves it.
  */
@@ -392,12 +377,12 @@ export const reconcileJob = async (runtime: AgentRuntime, row: AgentSessionRow) 
 };
 
 const spentColumns = {
-  budgetCents: agentSession.budgetCents,
+  budgetCents: agentSessions.budgetCents,
   copiesCents:
-    sql`(SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(${agentSession.copyCostCents}))`.mapWith(
+    sql`(SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(${agentSessions.copyCostCents}))`.mapWith(
       Number,
     ),
-  costCents: agentSession.costCents,
+  costCents: agentSessions.costCents,
 };
 
 const atBudget = (
@@ -405,25 +390,25 @@ const atBudget = (
 ) => row !== undefined && row.costCents + row.copiesCents >= row.budgetCents;
 
 const onEveSession = (agentSessionId: string, eveSessionNumber: number) =>
-  and(eq(agentSession.id, agentSessionId), eq(agentSession.eveSessionNumber, eveSessionNumber));
+  and(eq(agentSessions.id, agentSessionId), eq(agentSessions.eveSessionNumber, eveSessionNumber));
 
 /**
  * Counts what the eve session has cost so far, which only grows, so a hook run twice counts once.
  * Once it grows past its copies' work, eve has counted their cost in it, so theirs is dropped.
  * True once the session and its copies are at or over its budget.
  */
-export const recordEveSessionCost = async (
+export const saveEveSessionCost = async (
   agentSessionId: string,
   eveSessionNumber: number,
   costCents: number,
 ) => {
-  const counted = sql`greatest(${agentSession.eveSessionCostCents}, ${costCents}::int)`;
+  const counted = sql`greatest(${agentSessions.eveSessionCostCents}, ${costCents}::int)`;
 
   const [row] = await db
-    .update(agentSession)
+    .update(agentSessions)
     .set({
-      copyCostCents: sql`CASE WHEN ${costCents}::int > ${agentSession.eveSessionCostCents} THEN '{}'::jsonb ELSE ${agentSession.copyCostCents} END`,
-      costCents: sql`${agentSession.costCents} - ${agentSession.eveSessionCostCents} + ${counted}`,
+      copyCostCents: sql`CASE WHEN ${costCents}::int > ${agentSessions.eveSessionCostCents} THEN '{}'::jsonb ELSE ${agentSessions.copyCostCents} END`,
+      costCents: sql`${agentSessions.costCents} - ${agentSessions.eveSessionCostCents} + ${counted}`,
       eveSessionCostCents: counted,
     })
     .where(onEveSession(agentSessionId, eveSessionNumber))
@@ -433,18 +418,18 @@ export const recordEveSessionCost = async (
 };
 
 /** Counts what one copy `fan_out` runs has cost so far, as the eve session's own cost is counted. */
-export const recordCopyCost = async (
+export const saveCopyCost = async (
   agentSessionId: string,
   eveSessionNumber: number,
   copySessionId: string,
   costCents: number,
 ) => {
-  const prior = sql`coalesce((${agentSession.copyCostCents} ->> ${copySessionId}::text)::int, 0)`;
+  const prior = sql`coalesce((${agentSessions.copyCostCents} ->> ${copySessionId}::text)::int, 0)`;
 
   const [row] = await db
-    .update(agentSession)
+    .update(agentSessions)
     .set({
-      copyCostCents: sql`jsonb_set(${agentSession.copyCostCents}, array[${copySessionId}::text], to_jsonb(greatest(${prior}, ${costCents}::int)))`,
+      copyCostCents: sql`jsonb_set(${agentSessions.copyCostCents}, array[${copySessionId}::text], to_jsonb(greatest(${prior}, ${costCents}::int)))`,
     })
     .where(onEveSession(agentSessionId, eveSessionNumber))
     .returning(spentColumns);

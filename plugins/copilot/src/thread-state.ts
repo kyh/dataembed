@@ -2,9 +2,9 @@ import type {
   ThreadEvent,
   ThreadStopReason,
   ThreadToolRunner,
-} from "@repo/contract/agent/thread-event-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
+} from "@repo/contract/thread/thread-event-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 
 /** Where a call stands. All but running are final: no later event moves them. */
 type ToolCallStep =
@@ -26,7 +26,7 @@ export type ThreadItem =
   | {
       id: string;
       kind: "message";
-      role: "agent" | "person";
+      role: "agent" | "user";
       /** The agent's message is still being written; the message replaces it. */
       streaming: boolean;
       text: string;
@@ -389,7 +389,7 @@ const personMessageOf = (event: ThreadEvent) => {
     return event.messageId;
   }
 
-  return event.kind === "message" && event.role === "person" ? event.id : null;
+  return event.kind === "message" && event.role === "user" ? event.id : null;
 };
 
 const mayBeOnItsWay = ({ items, outbox }: ThreadState, event: ThreadEvent) => {

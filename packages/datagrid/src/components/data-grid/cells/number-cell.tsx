@@ -1,6 +1,6 @@
 "use client";
 
-import { valueRefusalText } from "@repo/contract/crm/value-text";
+import { valueRefusalText } from "@repo/contract/value/value-text";
 import type { Cell, RowData } from "@tanstack/react-table";
 import * as React from "react";
 

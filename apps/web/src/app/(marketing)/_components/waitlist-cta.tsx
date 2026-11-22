@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
+import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { cn } from "cn";
+import Link from "next/link";
 
-import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { authClient } from "@/auth/auth-client";
 import { siteButtonVariants } from "@/components/site/site-button";
 import { WaitlistForm } from "@/components/waitlist/waitlist-form";

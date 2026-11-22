@@ -1,7 +1,11 @@
-import type { Approval } from "@repo/contract/approval/approval-schema";
-import { approvalRefInput, listApprovalsInput } from "@repo/contract/approval/approval-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { call } from "@orpc/server";
+import type { Approval } from "@repo/contract/approval/approval-schema";
+import {
+  approvalRefInput,
+  hasRun,
+  listApprovalsInput,
+} from "@repo/contract/approval/approval-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 
 import { appRouter } from "../../root-router";
 import { LIST_TEXT_LIMIT, shortenedValue } from "../compact";
@@ -18,7 +22,8 @@ const withoutDecide = (approval: Approval) => {
   return approval;
 };
 
-const listedApproval = (approval: Approval) => {
+/** An approval as approvals_list shows it: a long input or answer shortened, named in `truncated`. */
+export const listedApproval = (approval: Approval) => {
   const truncated: JsonObject = {};
 
   const shorten = (key: string, value: JsonValue) => {
@@ -34,9 +39,7 @@ const listedApproval = (approval: Approval) => {
   const input = shorten("input", approval.input);
 
   const listed: Approval =
-    approval.status === "approved" &&
-    approval.run.state === "succeeded" &&
-    approval.run.result !== undefined
+    hasRun(approval) && approval.run.state === "succeeded" && approval.run.result !== undefined
       ? {
           ...approval,
           input,

@@ -1,62 +1,61 @@
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { isRequiredOnCreate } from "@repo/contract/crm/attribute-schema";
-import { selectOptionText } from "@repo/contract/crm/select-options";
-import type { View } from "@repo/contract/view/view-schema";
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
+import type { Field } from "@repo/contract/field/field-schema";
+import { isRequiredOnCreate } from "@repo/contract/field/field-schema";
+import { selectOptionText } from "@repo/contract/field/select-options";
 import {
   OPERATORS_BY_VARIANT,
   REFERENCE_OPERATORS,
   RELATIVE_DATE_HELP,
-} from "@repo/contract/crm/filter-schema";
-import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
-import { writeRefusalOf } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+} from "@repo/contract/filter/filter-schema";
+import type { CrmObject, ObjectDetail } from "@repo/contract/object/object-schema";
+import { allowedWritesOf, writeRefusalOf } from "@repo/contract/object/object-schema";
 import { truncate } from "@repo/contract/text";
+import type { View } from "@repo/contract/view/view-schema";
 import type {
   DescribedAction,
-  DescribedAttribute,
   DescribedDataSource,
+  DescribedField,
   DescribedObject,
   DescribedView,
   DescribeWorkspaceInput,
   ShortenedPart,
   WorkspaceDescription,
 } from "@repo/contract/workspace/describe-schema";
-
 import { db } from "@repo/db/drizzle-client";
 
+import { listDataSources } from "../data-source/data-sources";
+import { toField } from "../field/field-dto";
+import { loadFieldRowsByObject } from "../object/metadata";
+import { getObject, listObjects } from "../object/objects";
 import { loadPluginAvailability } from "../plugin/availability";
+import { listPluginActionsByTarget } from "../plugin/plugins";
 import type { RegistryOptions } from "../plugin/registry";
 import { getPluginRegistry } from "../plugin/registry";
-import { listPluginActionsByTarget } from "../plugin/runtime";
-import type { WorkspaceContext } from "./workspace-context";
-import { hasScope } from "./procedure-access";
-import { listDataSources } from "../data-source/data-sources";
-import { toAttribute } from "../crm/dto";
-import { loadAttributeRowsByObject } from "../crm/metadata";
-import { getObject, listObjects } from "../object/objects";
 import { describeViewType } from "../view/view-types";
 import { listViewsByObject } from "../view/views";
+import { hasScope } from "./procedure-access";
+import type { WorkspaceContext } from "./workspace-context";
 
 const MAX_OBJECTS = 50;
-const MAX_ATTRIBUTES = 60;
-const MAX_ATTRIBUTES_ONE_OBJECT = 300;
+const MAX_FIELDS = 60;
+const MAX_FIELDS_ONE_OBJECT = 300;
 const MAX_OPTIONS = 30;
 const TEXT_LIMIT = 300;
 
-type AttributeDetail = "full" | "overview";
+type DetailLevel = "full" | "overview";
 
-const flagsOf = (attribute: Attribute) => {
-  const flags: Partial<DescribedAttribute> = {};
+const flagsOf = (field: Field) => {
+  const flags: Partial<DescribedField> = {};
 
-  if (attribute.drift === "missing") {
+  if (field.missing) {
     flags.missing = true;
   }
 
-  if (attribute.isHidden) {
+  if (field.hidden) {
     flags.hidden = true;
   }
 
-  const { create, update } = attribute.writable;
+  const { create, update } = field.writable;
 
   if (!create && !update) {
     flags.readOnly = true;
@@ -64,22 +63,22 @@ const flagsOf = (attribute: Attribute) => {
     flags.createOnly = true;
   }
 
-  if (isRequiredOnCreate(attribute, attribute.writable)) {
+  if (isRequiredOnCreate(field, field.writable)) {
     flags.required = true;
   }
 
-  if (attribute.isArray) {
+  if (field.isArray) {
     flags.multiple = true;
   }
 
-  if (!attribute.sortable) {
+  if (!field.sortable) {
     flags.sortable = false;
   }
 
   return flags;
 };
 
-const describedFilterOf = ({ filterVariant, type }: Attribute) => {
+const describedFilterOf = ({ filterVariant, type }: Field) => {
   if (filterVariant === null) {
     return null;
   }
@@ -87,11 +86,11 @@ const describedFilterOf = ({ filterVariant, type }: Attribute) => {
   return type === "record_reference" ? "reference" : filterVariant;
 };
 
-const longPartsOf = (attribute: Attribute, detail: AttributeDetail) => {
-  const parts: Partial<DescribedAttribute> = {};
+const longPartsOf = (field: Field, detail: DetailLevel) => {
+  const parts: Partial<DescribedField> = {};
   const shortened: ShortenedPart[] = [];
   const short = detail === "overview";
-  const { description } = attribute;
+  const { description } = field;
 
   if (description) {
     parts.description = short ? truncate(description, TEXT_LIMIT) : description;
@@ -101,7 +100,7 @@ const longPartsOf = (attribute: Attribute, detail: AttributeDetail) => {
     }
   }
 
-  const { ai, options } = attribute.config;
+  const { ai, options } = field.config;
 
   if (ai) {
     parts.aiPrompt = short ? truncate(ai.prompt, TEXT_LIMIT) : ai.prompt;
@@ -127,27 +126,27 @@ const longPartsOf = (attribute: Attribute, detail: AttributeDetail) => {
   return parts;
 };
 
-export const describeAttribute = (
-  attribute: Attribute,
+export const describeField = (
+  field: Field,
   slugsById: ReadonlyMap<string, string>,
-  detail: AttributeDetail,
+  detail: DetailLevel,
 ) => {
-  const described: DescribedAttribute = {
-    column: attribute.columnName,
-    label: attribute.label,
-    slug: attribute.slug,
-    type: attribute.type,
-    ...flagsOf(attribute),
-    ...longPartsOf(attribute, detail),
+  const described: DescribedField = {
+    column: field.sourceColumn,
+    label: field.label,
+    slug: field.slug,
+    type: field.type,
+    ...flagsOf(field),
+    ...longPartsOf(field, detail),
   };
 
-  const filter = describedFilterOf(attribute);
+  const filter = describedFilterOf(field);
 
   if (filter !== null) {
     described.filter = filter;
   }
 
-  const { currency, reference } = attribute.config;
+  const { currency, reference } = field.config;
 
   if (reference) {
     described.references = slugsById.get(reference.targetObjectId) ?? reference.targetObjectId;
@@ -170,9 +169,9 @@ const describeView = (view: View) => {
   return described;
 };
 
-const describeViewTypes = async (organizationId: string) => {
+const describeViewTypes = async (workspaceId: string) => {
   const registry = getPluginRegistry();
-  const availability = await loadPluginAvailability(organizationId, { registry });
+  const availability = await loadPluginAvailability(workspaceId, { registry });
 
   return [...registry.viewTypes.values()].flatMap((viewType) =>
     availability.isOn(viewType.pluginId) ? [describeViewType(viewType)] : [],
@@ -180,38 +179,35 @@ const describeViewTypes = async (organizationId: string) => {
 };
 
 const describeObject = (
-  schema: ObjectWithSchema,
+  { fields, object, views }: ObjectDetail,
   context: {
     dataSourceNames: ReadonlyMap<string, string>;
-    detail: AttributeDetail;
+    detail: DetailLevel;
     slugsById: ReadonlyMap<string, string>;
   },
 ) => {
-  const maxAttributes = context.detail === "full" ? MAX_ATTRIBUTES_ONE_OBJECT : MAX_ATTRIBUTES;
-  const { attributes, object, views } = schema;
-  const label = attributes.find((attribute) => attribute.id === object.labelAttributeId);
+  const maxFields = context.detail === "full" ? MAX_FIELDS_ONE_OBJECT : MAX_FIELDS;
+  const label = fields.find((field) => field.id === object.labelFieldId);
 
   const described: DescribedObject = {
-    attributes: attributes
-      .slice(0, maxAttributes)
-      .map((attribute) => describeAttribute(attribute, context.slugsById, context.detail)),
-    canCreate: object.writeAccess.insert.allowed,
-    canDelete: object.writeAccess.delete.allowed,
-    canUpdate: object.writeAccess.update.allowed,
+    fields: fields
+      .slice(0, maxFields)
+      .map((field) => describeField(field, context.slugsById, context.detail)),
     dataSource: context.dataSourceNames.get(object.dataSourceId) ?? object.dataSourceId,
-    labelAttribute: label?.slug ?? null,
+    labelField: label?.slug ?? null,
     name: object.labelPlural,
     singular: object.labelSingular,
     slug: object.slug,
     table: `${object.sourceSchema}.${object.sourceTable}`,
     views: views.map(describeView),
+    writes: allowedWritesOf(object.writeAccess),
   };
 
   if (object.description) {
     described.description = object.description;
   }
 
-  if (object.isHidden) {
+  if (object.hidden) {
     described.hidden = true;
   }
 
@@ -219,8 +215,8 @@ const describeObject = (
     described.missing = true;
   }
 
-  if (object.approxRows !== null) {
-    described.approxRecords = object.approxRows;
+  if (object.approxRecords !== null) {
+    described.approxRecords = object.approxRecords;
   }
 
   const refusal = writeRefusalOf(object.writeAccess);
@@ -229,21 +225,21 @@ const describeObject = (
     described.writeRefusal = refusal.reason;
   }
 
-  if (object.primaryKey === null) {
+  if (object.keyColumns === null) {
     described.keyless = true;
   }
 
-  if (attributes.length > maxAttributes) {
-    described.moreAttributes = `${attributes.length - maxAttributes} more; describe the workspace with object "${object.slug}" for all of them.`;
+  if (fields.length > maxFields) {
+    described.moreFields = `${fields.length - maxFields} more; describe the workspace with object "${object.slug}" for all of them.`;
   }
 
   return described;
 };
 
 const describeActions = (
-  actions: readonly { action: PluginActionInfo; object: string | null }[],
+  actions: readonly { action: PluginActionSummary; object: string | null }[],
 ) => {
-  const byKey = new Map<string, { action: PluginActionInfo; objects: string[] }>();
+  const byKey = new Map<string, { action: PluginActionSummary; objects: string[] }>();
 
   for (const { action, object } of actions) {
     const key = `${action.pluginId}/${action.id}`;
@@ -276,14 +272,14 @@ const describeActions = (
 
 const runnableActions = async (
   workspace: WorkspaceContext,
-  schemas: readonly ObjectWithSchema[],
+  details: readonly ObjectDetail[],
   options: RegistryOptions,
 ) => {
   if (!hasScope(workspace, "write")) {
     return null;
   }
 
-  const targets = [null, ...schemas];
+  const targets = [null, ...details];
   const lists = await listPluginActionsByTarget(workspace, targets, options);
 
   return describeActions(
@@ -293,17 +289,17 @@ const runnableActions = async (
   );
 };
 
-const schemasOf = async (workspace: WorkspaceContext, objects: readonly CrmObject[]) => {
-  const attributes = await loadAttributeRowsByObject(
+const loadDetails = async (workspace: WorkspaceContext, objects: readonly CrmObject[]) => {
+  const fields = await loadFieldRowsByObject(
     db,
-    workspace.organizationId,
+    workspace.workspaceId,
     objects.map((object) => object.id),
   );
 
-  const views = await listViewsByObject(db, workspace, attributes);
+  const views = await listViewsByObject(db, workspace, fields);
 
   return objects.map((object) => ({
-    attributes: (attributes.get(object.id) ?? []).map((row) => toAttribute(row, object)),
+    fields: (fields.get(object.id) ?? []).map((row) => toField(row, object)),
     object,
     views: views.get(object.id) ?? [],
   }));
@@ -319,11 +315,11 @@ export const describeWorkspace = async (
   const [{ dataSources }, one, viewTypes] = await Promise.all([
     listDataSources(workspace),
     input.object ? getObject(workspace, input.object) : null,
-    describeViewTypes(workspace.organizationId),
+    describeViewTypes(workspace.workspaceId),
   ]);
 
-  const schemas = one ? [one] : await schemasOf(workspace, objects.slice(0, MAX_OBJECTS));
-  const actions = await runnableActions(workspace, schemas, options);
+  const details = one ? [one] : await loadDetails(workspace, objects.slice(0, MAX_OBJECTS));
+  const actions = await runnableActions(workspace, details, options);
   const slugsById = new Map(objects.map((object) => [object.id, object.slug]));
   const dataSourceNames = new Map(dataSources.map((source) => [source.id, source.name]));
 
@@ -346,8 +342,8 @@ export const describeWorkspace = async (
     }),
     dateFilters: RELATIVE_DATE_HELP,
     filterOperators: { ...OPERATORS_BY_VARIANT, reference: REFERENCE_OPERATORS },
-    objects: schemas.map((schema) =>
-      describeObject(schema, {
+    objects: details.map((objectDetail) =>
+      describeObject(objectDetail, {
         dataSourceNames,
         detail: input.object ? "full" : "overview",
         slugsById,

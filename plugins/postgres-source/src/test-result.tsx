@@ -1,10 +1,9 @@
-import type { ReactNode } from "react";
-import { CircleCheckIcon, CircleXIcon, TriangleAlertIcon } from "lucide-react";
-
 import type {
   ConnectionErrorKind,
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
+import { CircleCheckIcon, CircleXIcon, TriangleAlertIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 export const Warning = ({ children }: { children: ReactNode }) => (
   <p className="flex gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">

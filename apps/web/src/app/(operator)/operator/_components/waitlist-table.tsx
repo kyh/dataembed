@@ -1,24 +1,24 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { InboxIcon, UserCheckIcon } from "lucide-react";
-import { Badge } from "@repo/ui/components/badge";
-import { Button } from "@repo/ui/components/button";
-import { Skeleton } from "@repo/ui/components/skeleton";
-import { toast } from "@repo/ui/components/sonner";
-import { useAppForm } from "@repo/ui/lib/form";
-
 import type { EmailDelivery } from "@repo/contract/email-delivery";
 import type {
   ApprovedWaitlistEntry,
   WaitlistApproved,
   WaitlistEntry,
 } from "@repo/contract/waitlist/waitlist-schema";
-import { waitlistEmailInput } from "@repo/contract/waitlist/waitlist-schema";
+import { joinWaitlistInput } from "@repo/contract/waitlist/waitlist-schema";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { Badge } from "@repo/ui/components/badge";
+import { Button } from "@repo/ui/components/button";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { toast } from "@repo/ui/components/sonner";
+import { useAppForm } from "@repo/ui/lib/form";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { InboxIcon, UserCheckIcon } from "lucide-react";
+
+import { LocalDate } from "@/components/app/local-date";
 import { ReadFallback } from "@/components/app/read-fallback";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
-import { LocalDate } from "@/components/team/local-date";
 import { orpc } from "@/orpc/client";
 
 type Pending = Extract<WaitlistEntry, { status: "pending" }>;
@@ -127,7 +127,7 @@ const LetInForm = () => {
     onSubmit: ({ formApi, value }) => {
       approve.mutate(value, { onSuccess: () => formApi.reset() });
     },
-    validators: { onSubmit: waitlistEmailInput },
+    validators: { onSubmit: joinWaitlistInput },
   });
 
   return (
@@ -141,7 +141,7 @@ const LetInForm = () => {
         }
       }}
     >
-      <form.AppField name="email" validators={{ onBlur: waitlistEmailInput.shape.email }}>
+      <form.AppField name="email" validators={{ onBlur: joinWaitlistInput.shape.email }}>
         {(field) => (
           <field.TextField
             label="Email to let in"

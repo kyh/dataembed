@@ -1,10 +1,10 @@
+import { ORPCError } from "@orpc/server";
 import { accessAt } from "@repo/contract";
 import type { Access, RoleRefusal, Scope } from "@repo/contract/access";
 import { roleCeiling, roleRefusal, scopeInfo, scopeReaches } from "@repo/contract/access";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 import type { ProcedurePath } from "@repo/contract/procedure-path";
 import { procedureNameOf } from "@repo/contract/procedure-path";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { ORPCError } from "@orpc/server";
 
 import type { ActingContext, WorkspaceContext } from "./workspace-context";
 
@@ -27,14 +27,14 @@ const ROLE_REFUSALS: Record<RoleRefusal, string> = {
   owners: "Only a workspace owner can do this.",
 };
 
-const SCOPE_HOLDERS: Record<ProcedureCaller["actor"]["type"], { remedy: string; subject: string }> =
+const SCOPE_HOLDERS: Record<ProcedureCaller["actor"]["kind"], { remedy: string; subject: string }> =
   {
-    agent: {
+    agent_session: {
       remedy: "",
       subject: "This agent session acts with the scope of the call that started it, which",
     },
     api_key: { remedy: "Create a key with it.", subject: "This key" },
-    oauth: { remedy: "Reconnect the app and allow it.", subject: "This connection" },
+    connected_app: { remedy: "Reconnect the app and allow it.", subject: "This connected app" },
     plugin: {
       remedy: "",
       subject: "This plugin acts with the scope of the key or connected app that started it, which",
@@ -44,12 +44,12 @@ const SCOPE_HOLDERS: Record<ProcedureCaller["actor"]["type"], { remedy: string; 
 
 export const missingScopeHint = (caller: Pick<ProcedureCaller, "actor" | "role">, scope: Scope) =>
   scopeReaches(roleCeiling(caller.role), scope)
-    ? SCOPE_HOLDERS[caller.actor.type].remedy
+    ? SCOPE_HOLDERS[caller.actor.kind].remedy
     : "Only owners and admins hold it.";
 
 export const scopeRefusal = (caller: Pick<ProcedureCaller, "actor" | "role">, scope: Scope) => {
   const lacks = `doesn't have the ${scopeInfo(scope).label} scope (${scope}).`;
-  const { remedy, subject } = SCOPE_HOLDERS[caller.actor.type];
+  const { remedy, subject } = SCOPE_HOLDERS[caller.actor.kind];
 
   return remedy === ""
     ? `${subject} ${lacks}`
@@ -63,7 +63,7 @@ export const accessRefusal = (caller: ProcedureCaller, access: Access) => {
   }
 
   if (access.callers === "people") {
-    return caller.actor.type === "user" ? null : access.reason;
+    return caller.actor.kind === "user" ? null : access.reason;
   }
 
   const role = roleRefusal(access, caller.role);

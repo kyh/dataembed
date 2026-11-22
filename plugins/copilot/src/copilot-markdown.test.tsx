@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { renderToString } from "react-dom/server";
 
 import type { LinkProps } from "@repo/plugin-sdk/app";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
+import { renderToString } from "react-dom/server";
 
 import { CopilotMarkdown } from "./copilot-markdown";
 

@@ -1,6 +1,5 @@
-import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { PageContext } from "@repo/plugin-sdk/app";
 
 /** Enough ids for "these" to mean something; beyond it the agent queries by filter instead. */

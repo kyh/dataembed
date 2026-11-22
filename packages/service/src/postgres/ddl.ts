@@ -1,4 +1,4 @@
-import type { DdlColumnType } from "@repo/contract/crm/field-type-schema";
+import type { DdlColumnType } from "@repo/contract/schema/ddl-column-type";
 
 import { validationError } from "./errors";
 import { DDL_STATEMENT_TIMEOUT_MS } from "./limits";
@@ -98,9 +98,9 @@ export const runSchemaStatements = async (
   }
 
   await operations.run(
-    async (scope) => {
+    async (tx) => {
       for (const query of statements) {
-        await scope.execute(query);
+        await tx.execute(query);
       }
     },
     { accessMode: "schema_write", statementTimeoutMs: DDL_STATEMENT_TIMEOUT_MS },

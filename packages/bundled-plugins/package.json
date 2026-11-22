@@ -8,7 +8,7 @@
     "./server": "./src/server.ts",
     "./app": "./src/app.ts",
     "./field-types": "./src/field-types.ts",
-    "./core/*": "./src/core/*.ts"
+    "./core-views": "./src/core-views.ts"
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo node_modules",
@@ -17,16 +17,17 @@
   },
   "dependencies": {
     "@repo/contract": "workspace:^",
-    "@repo/plugin-ai-enrich": "workspace:^",
+    "@repo/field-types": "workspace:^",
+    "@repo/plugin-ai-fill": "workspace:^",
     "@repo/plugin-copilot": "workspace:^",
     "@repo/plugin-copilot-instructions": "workspace:^",
-    "@repo/plugin-core-fields": "workspace:^",
     "@repo/plugin-core-home": "workspace:^",
     "@repo/plugin-core-nav": "workspace:^",
     "@repo/plugin-core-record": "workspace:^",
-    "@repo/plugin-crm-starter": "workspace:^",
+    "@repo/plugin-core-views": "workspace:^",
     "@repo/plugin-kanban": "workspace:^",
     "@repo/plugin-postgres-source": "workspace:^",
+    "@repo/plugin-sales-sample": "workspace:^",
     "@repo/plugin-sdk": "workspace:^",
     "@repo/plugin-web-search": "workspace:^",
     "zod": "catalog:"

@@ -19,7 +19,7 @@ export const viewContract = {
     .meta(
       openapi({
         description:
-          "Saves a view of an object's records for everyone: its type (table, the default, or a plugin's such as kanban/board, a board grouped by a select field: options { groupBy: \"stage\" }), columns, filter, sorts and row height, naming fields by slug. One call makes a board of Deals by stage. workspace_describe lists the view types and their options. records_list takes its id as viewId.",
+          "Saves a view of an object's records for everyone: its type (table, the default, or a plugin's such as kanban/board, a board grouped by a select field: options { groupBy: \"stage\" }), columns, filter, sorts and row height, naming fields by slug. One call makes a board of Deals by stage. workspaces_describe lists the view types and their options. records_list takes its id as viewId.",
         summary: "Create a view",
       }),
       access({

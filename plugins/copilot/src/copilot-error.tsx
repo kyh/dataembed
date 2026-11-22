@@ -1,8 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
+import { RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 export const CopilotError = ({
   children,

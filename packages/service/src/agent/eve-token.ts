@@ -9,8 +9,8 @@ const claimsSchema = z.object({
   agentSessionId: z.uuid(),
   eveSessionId: z.string().min(1).optional(),
   eveSessionNumber: z.int().positive(),
-  organizationId: z.string().min(1),
-  sub: z.string().min(1),
+  sub: z.uuid(),
+  workspaceId: z.uuid(),
 });
 
 export interface EveTokenSubject {
@@ -18,7 +18,7 @@ export interface EveTokenSubject {
   eveSessionId: string | null;
   /** Which of the agent session's eve sessions: a thread starts another once one ends. */
   eveSessionNumber: number;
-  organizationId: string;
+  workspaceId: string;
   userId: string;
 }
 
@@ -34,8 +34,8 @@ export const mintEveToken = async (subject: EveTokenSubject) => {
   const payload: z.infer<typeof claimsSchema> = {
     agentSessionId: subject.agentSessionId,
     eveSessionNumber: subject.eveSessionNumber,
-    organizationId: subject.organizationId,
     sub: subject.userId,
+    workspaceId: subject.workspaceId,
   };
 
   if (subject.eveSessionId !== null) {
@@ -62,8 +62,8 @@ export const verifyEveToken = async (token: string) => {
       agentSessionId: claims.data.agentSessionId,
       eveSessionId: claims.data.eveSessionId ?? null,
       eveSessionNumber: claims.data.eveSessionNumber,
-      organizationId: claims.data.organizationId,
       userId: claims.data.sub,
+      workspaceId: claims.data.workspaceId,
     },
   } satisfies VerifiedEveToken;
 };

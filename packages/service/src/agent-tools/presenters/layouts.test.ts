@@ -3,24 +3,24 @@ import "../../testing/test-env";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { attributeRef } from "@repo/contract/crm/attribute-ref";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import type { Layout, LayoutContributionInfo } from "@repo/contract/layout/layout-schema";
+import { fieldRef } from "@repo/contract/field/field-ref";
+import type { Layout, LayoutContributionSummary } from "@repo/contract/layout/layout-schema";
+import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
 import { presentLayout } from "./layouts";
 
 const fieldsSchema = jsonObjectSchema.parse(
-  z.toJSONSchema(z.object({ attributes: z.array(attributeRef()).default([]) }), { io: "input" }),
+  z.toJSONSchema(z.object({ fields: z.array(fieldRef()).default([]) }), { io: "input" }),
 );
 
 const contribution = (
   id: string,
   title: string,
-  optionsSchema: LayoutContributionInfo["optionsSchema"] = null,
+  optionsSchema: LayoutContributionSummary["optionsSchema"] = null,
 ) =>
   ({
-    default: { order: 10, placed: true, slot: "record.aside" },
+    default: { order: 10, placed: true, slot: "record.sidebar" },
     description: null,
     icon: "list",
     id,
@@ -29,7 +29,7 @@ const contribution = (
     rank: 2,
     state: "available",
     title,
-  }) satisfies LayoutContributionInfo;
+  }) satisfies LayoutContributionSummary;
 
 const LAYOUT: Layout = {
   contributions: [
@@ -52,7 +52,7 @@ const LAYOUT: Layout = {
           hiddenBy: null,
           icon: "list",
           id: "core-record/fields",
-          options: { attributes: ["a1", "a2", "gone"] },
+          options: { fields: ["a1", "a2", "gone"] },
           optionsFrom: "me",
           pluginId: "core-record",
           setBy: "me",
@@ -73,7 +73,7 @@ const LAYOUT: Layout = {
           title: "Related records",
         },
       ],
-      slot: "record.aside",
+      slot: "record.sidebar",
     },
     { occupant: null, sections: [], slot: "record.tabs" },
   ],
@@ -86,7 +86,7 @@ const SLUGS = new Map([
 ]);
 
 describe("presenters", () => {
-  test("a layout is compact: slugs for attributes, who hid what, whose options, the schemas", () => {
+  test("a layout is compact: slugs for fields, who hid what, whose options, the schemas", () => {
     assert.deepEqual(presentLayout(LAYOUT, SLUGS), {
       customized: { everyone: true, me: true },
       diagnostics: [],
@@ -94,10 +94,10 @@ describe("presenters", () => {
       offered: [{ id: "example/notes", title: "Notes" }],
       optionsSchemas: { "core-record/fields": fieldsSchema },
       slots: {
-        "record.aside": [
+        "record.sidebar": [
           {
             id: "core-record/fields",
-            options: { attributes: ["name", "stage", "gone"] },
+            options: { fields: ["name", "stage", "gone"] },
             optionsFrom: "me",
             title: "Fields",
           },

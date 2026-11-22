@@ -1,15 +1,17 @@
-import { buttonNamed, click, mount, settledUntil } from "@/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { Suspense } from "react";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { Toaster } from "@repo/ui/components/sonner";
 
 import type { WorkspacePluginDetail } from "@repo/contract/plugin/workspace-plugin-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
+import { Toaster } from "@repo/ui/components/sonner";
+import { buttonNamed, click, mount, settledUntil } from "@repo/ui/test/client-render";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { Suspense } from "react";
+
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";
@@ -74,7 +76,7 @@ describe("a workspace plugin's page", () => {
       mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
       queries: { ...defaults.queries, gcTime: Number.POSITIVE_INFINITY },
     });
-    queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), MEMBER);
+    queryClient.setQueryData(orpc.workspaces.get.queryKey({ input: { workspace } }), MEMBER);
     queryClient.setQueryData(
       orpc.plugins.get.queryKey({ input: { pluginId: MINE.id, workspace } }),
       { plugin: MINE },

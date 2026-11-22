@@ -1,9 +1,9 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
-import { Switch } from "@repo/ui/components/switch";
-
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { Switch } from "@repo/ui/components/switch";
+import { useMutation } from "@tanstack/react-query";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
@@ -17,11 +17,11 @@ export const ObjectVisibilitySwitch = ({
   object,
 }: {
   id?: string;
-  object: Pick<CrmObject, "id" | "isHidden" | "labelPlural">;
+  object: Pick<CrmObject, "id" | "hidden" | "labelPlural">;
 }) => {
   const workspace = useWorkspaceSlug();
   const update = useMutation(orpc.objects.update.mutationOptions());
-  const hidden = update.isPending ? (update.variables.isHidden ?? false) : object.isHidden;
+  const hidden = update.isPending ? (update.variables.hidden ?? false) : object.hidden;
 
   return (
     <Switch
@@ -29,7 +29,7 @@ export const ObjectVisibilitySwitch = ({
       aria-label={id === undefined ? `Show ${object.labelPlural} in the sidebar` : undefined}
       checked={!hidden}
       disabled={update.isPending}
-      onCheckedChange={(shown) => update.mutate({ isHidden: !shown, object: object.id, workspace })}
+      onCheckedChange={(shown) => update.mutate({ hidden: !shown, object: object.id, workspace })}
     />
   );
 };

@@ -1,7 +1,7 @@
-import Link from "next/link";
-import { Logo } from "@repo/ui/components/logo";
-
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+import { Logo } from "@repo/ui/components/logo";
+import Link from "next/link";
+
 import { siteConfig } from "@/lib/site-config";
 
 import { SessionCta } from "./session-cta";

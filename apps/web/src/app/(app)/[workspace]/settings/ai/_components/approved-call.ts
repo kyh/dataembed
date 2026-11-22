@@ -1,9 +1,9 @@
-import type { QueryClient } from "@tanstack/react-query";
-import type { useRouter } from "next/navigation";
-
 import type { AgentCall } from "@repo/contract/agent-catalog";
 import { procedureNameOf } from "@repo/contract/procedure-path";
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+import type { QueryClient } from "@tanstack/react-query";
+import type { useRouter } from "next/navigation";
+
 import { applyAgentCalls } from "@/orpc/agent-calls";
 
 /**
@@ -16,7 +16,7 @@ export const applyApprovedCall = (
   router: Pick<ReturnType<typeof useRouter>, "refresh" | "replace">,
 ) =>
   applyAgentCalls(queryClient, [call], () => {
-    if (procedureNameOf(call.path) === "workspace.delete") {
+    if (procedureNameOf(call.path) === "workspaces.delete") {
       router.replace(APP_ENTRY_PATH);
     } else {
       router.refresh();

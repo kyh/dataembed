@@ -1,8 +1,5 @@
 "use client";
 
-import type { RowData, Table } from "@tanstack/react-table";
-import * as React from "react";
-
 import {
   ActionBar,
   ActionBarClose,
@@ -10,6 +7,8 @@ import {
   ActionBarSelection,
   ActionBarSeparator,
 } from "@repo/ui/components/action-bar";
+import type { RowData, Table } from "@tanstack/react-table";
+import * as React from "react";
 
 import { useSelectedRowIds } from "../../hooks/use-data-grid-selection";
 import type { DataGridFeatures } from "../../lib/data-grid-features";

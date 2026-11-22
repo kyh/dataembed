@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback } from "react";
-import { useMutation } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
+import { useMutation } from "@tanstack/react-query";
+import { useCallback } from "react";
 
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";

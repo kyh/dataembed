@@ -1,9 +1,10 @@
-import type { Metadata } from "next";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import type { Metadata } from "next";
 
 import { requireMember } from "@/auth/require-member";
-import { ObjectList } from "./_components/object-list";
 import { HydrateClient, orpc, prefetch } from "@/orpc/server";
+
+import { ObjectList } from "./_components/object-list";
 
 export const metadata: Metadata = {
   title: "Objects",

@@ -4,15 +4,15 @@ import type { UiSpec } from "./ui-spec";
 export const UI_SPEC_FIXTURE = {
   data: {
     allDealsValue: {
-      input: { measures: [{ attributeId: "amount", fn: "sum" }], object: "deals" },
+      input: { measures: [{ field: "amount", fn: "sum" }], object: "deals" },
       procedure: "records.aggregate",
     },
     dealsByStage: {
       input: {
         filter: {
-          conditions: [{ attributeId: "company", operator: "eq", value: { $context: "recordId" } }],
+          conditions: [{ field: "company", operator: "eq", value: { $context: "recordId" } }],
         },
-        groupBy: [{ attributeId: "stage" }],
+        groupBy: [{ field: "stage" }],
         object: "deals",
       },
       procedure: "records.aggregate",
@@ -20,7 +20,7 @@ export const UI_SPEC_FIXTURE = {
     openDeals: {
       input: {
         filter: {
-          conditions: [{ attributeId: "company", operator: "eq", value: { $context: "recordId" } }],
+          conditions: [{ field: "company", operator: "eq", value: { $context: "recordId" } }],
         },
         limit: 5,
         object: "deals",
@@ -41,7 +41,7 @@ export const UI_SPEC_FIXTURE = {
         columns: 3,
         type: "grid",
       },
-      { text: { $data: "openDeals", path: "rows.0.id" }, type: "badge", variant: "secondary" },
+      { text: { $data: "openDeals", path: "records.0.id" }, type: "badge", variant: "secondary" },
       { data: "openDeals", empty: "No open deals", type: "recordList" },
       { columns: ["name", "amount"], data: "openDeals", type: "recordTable" },
       {
@@ -54,8 +54,7 @@ export const UI_SPEC_FIXTURE = {
               call: "records.update",
               input: {
                 object: { $context: "object" },
-                recordId: { $context: "recordId" },
-                values: { tier: "key" },
+                records: [{ recordId: { $context: "recordId" }, values: { tier: "key" } }],
               },
             },
             label: "Mark as key account",

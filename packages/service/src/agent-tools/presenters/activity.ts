@@ -1,8 +1,8 @@
+import { call } from "@orpc/server";
 import type { ActivityEntry, RecordChange } from "@repo/contract/activity/activity-schema";
 import { listActivityInput } from "@repo/contract/activity/activity-schema";
-import type { JsonObject, Provenance } from "@repo/contract/crm/value-schema";
-import { sameJson } from "@repo/contract/crm/value-text";
-import { call } from "@orpc/server";
+import type { JsonObject, Provenance } from "@repo/contract/value/value-schema";
+import { sameJson } from "@repo/contract/value/value-text";
 
 import { appRouter } from "../../root-router";
 import { LIST_TEXT_LIMIT, shortenedValue } from "../compact";
@@ -14,7 +14,7 @@ const presentProvenance = ({ actor, evidence, model, reasoning, sources }: Prove
   const told: JsonObject = {};
 
   if (actor) {
-    told.by = `${actor.name} (${actor.type})`;
+    told.by = `${actor.name} (${actor.kind})`;
   }
 
   if (model) {
@@ -88,9 +88,7 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry) =
       if (entry.cleared === true) {
         const body: JsonObject = {
           cleared: true,
-          fields: entry.changes.map(
-            (change) => slugs.get(change.attributeId) ?? change.attributeId,
-          ),
+          fields: entry.changes.map((change) => slugs.get(change.fieldId) ?? change.fieldId),
         };
 
         return body;
@@ -99,7 +97,7 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry) =
       const body: JsonObject = {
         changes: Object.fromEntries(
           entry.changes.map((change: LoggedValue) => [
-            slugs.get(change.attributeId) ?? change.attributeId,
+            slugs.get(change.fieldId) ?? change.fieldId,
             presentChange(change),
           ]),
         ),
@@ -114,7 +112,7 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry) =
       return body;
     }
 
-    case "comment": {
+    case "note_added": {
       const body: JsonObject = { message: entry.message };
 
       return body;
@@ -182,10 +180,10 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry) =
       return body;
     }
 
-    case "attribute_updated": {
+    case "field_updated": {
       const body: JsonObject = {
         after: toJson(entry.after),
-        attributeId: entry.attributeId,
+        fieldId: entry.fieldId,
         before: toJson(entry.before),
         name: entry.name,
       };
@@ -217,7 +215,7 @@ const presentEntry = (
   entry: ActivityEntry,
 ) => {
   const presented: JsonObject = {
-    actor: `${entry.actor.name} (${entry.actor.type})`,
+    actor: `${entry.actor.name} (${entry.actor.kind})`,
     at: entry.createdAt,
     id: entry.id,
     kind: entry.kind,
@@ -237,8 +235,8 @@ const presentEntry = (
     presented.view = entry.viewName;
   }
 
-  if (entry.revertsId) {
-    presented.reverts = entry.revertsId;
+  if (entry.revertsActivityId) {
+    presented.reverts = entry.revertsActivityId;
   }
 
   if (entry.agentSessionId) {
@@ -250,7 +248,7 @@ const presentEntry = (
 
 const presentActivity = async (
   input: CheckedInput<typeof listActivityInput>,
-  { context, view }: PresenterCall,
+  { context, links }: PresenterCall,
 ) => {
   const page = await call(appRouter.activity.list, input, { context });
 
@@ -263,8 +261,8 @@ const presentActivity = async (
   );
 
   const [objects, indexes] = await Promise.all([
-    objectSlugs(view.organizationId),
-    Promise.all([...changed].map((objectId) => openObjectIndex(view.organizationId, objectId))),
+    objectSlugs(links.workspaceId),
+    Promise.all([...changed].map((objectId) => openObjectIndex(links.workspaceId, objectId))),
   ]);
 
   const slugs = new Map(indexes.flatMap((index) => [...index.slugs]));

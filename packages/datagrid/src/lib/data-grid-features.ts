@@ -1,6 +1,6 @@
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-import type { RowHeight } from "@repo/contract/view/view-schema";
 import { pluralize } from "@repo/contract/text";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import type { RowHeight } from "@repo/contract/view/view-schema";
 import {
   assignPrototypeAPIs,
   assignTableAPIs,

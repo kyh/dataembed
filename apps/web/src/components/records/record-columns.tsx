@@ -1,25 +1,26 @@
 "use client";
 
-import NextLink from "next/link";
-import { Maximize2Icon, PlusIcon } from "lucide-react";
-import type { ColumnDef } from "@tanstack/react-table";
-import { Button } from "@repo/ui/components/button";
-import { iconComponent } from "@repo/ui/components/icon";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
-
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
-import { valueText } from "@repo/contract/crm/value-text";
+import type { Field } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { valueText } from "@repo/contract/value/value-text";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { getDataGridSelectColumn } from "@repo/datagrid/components/data-grid/data-grid-select-column";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
+import { Button } from "@repo/ui/components/button";
+import { iconComponent } from "@repo/ui/components/icon";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Maximize2Icon, PlusIcon } from "lucide-react";
+import NextLink from "next/link";
+
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { appRegistry } from "@/plugins/registry";
+import { appRegistry } from "@/plugin-host/registry";
 
 import { GridFieldCell } from "./grid-field-cell";
 
-type RecordColumn = ColumnDef<DataGridFeatures, RecordRow>;
+type RecordColumn = ColumnDef<DataGridFeatures, CrmRecord>;
 
 const OPEN_COLUMN_ID = "open";
 const ADD_FIELD_COLUMN_ID = "add-field";
@@ -43,7 +44,7 @@ const OpenRecordLink = ({ object, recordId }: { object: CrmObject; recordId: str
 const openColumn = (object: CrmObject) =>
   ({
     cell: ({ row }) =>
-      object.primaryKey === null ? null : <OpenRecordLink object={object} recordId={row.id} />,
+      object.keyColumns === null ? null : <OpenRecordLink object={object} recordId={row.id} />,
     enableCellSelection: false,
     enableHiding: false,
     enableOrdering: false,
@@ -82,40 +83,40 @@ const addFieldColumn = (onAddField: () => void) =>
     size: 44,
   }) satisfies RecordColumn;
 
-const attributeColumn = (attribute: Attribute) => {
-  const fieldType = appRegistry.fieldType(attribute.type);
+const fieldColumn = (field: Field) => {
+  const fieldType = appRegistry.fieldType(field.type);
   const grid = fieldType?.binding.grid;
   const codec = grid?.codec;
 
   const base: RecordColumn = {
     accessorFn: (row) => {
-      const value: JsonValue | undefined = row.values[attribute.id];
+      const value: JsonValue | undefined = row.values[field.id];
 
       return codec ? codec.toCell(value) : value;
     },
     enableCellEditing: false,
-    enableSorting: attribute.sortable,
-    id: attribute.id,
-    meta: { icon: iconComponent(fieldType?.declaration.icon), label: attribute.label },
+    enableSorting: field.sortable,
+    id: field.id,
+    meta: { icon: iconComponent(fieldType?.declaration.icon), label: field.label },
     size: grid?.defaultWidth ?? UNKNOWN_TYPE_WIDTH,
   };
 
   if (grid?.builtin) {
     return {
       ...base,
-      enableCellEditing: attribute.writable.update,
-      meta: { ...base.meta, cell: grid.builtin(attribute) },
+      enableCellEditing: field.writable.update,
+      meta: { ...base.meta, cell: grid.builtin(field) },
     };
   }
 
   const Cell = fieldType?.binding.Cell;
 
   if (Cell) {
-    const editable = attribute.writable.update && grid?.editsInCell === true;
+    const editable = field.writable.update && grid?.editsInCell === true;
 
     return {
       ...base,
-      cell: (context) => <GridFieldCell attribute={attribute} Cell={Cell} cell={context} />,
+      cell: (context) => <GridFieldCell field={field} Cell={Cell} cell={context} />,
       enableCellEditing: editable,
     } satisfies RecordColumn;
   }
@@ -131,15 +132,15 @@ const attributeColumn = (attribute: Attribute) => {
 };
 
 interface RecordColumnsOptions {
-  attributes: readonly Attribute[];
+  fields: readonly Field[];
   object: CrmObject;
   /** Null when the viewer may not add columns (`schema.change`). */
   onAddField: (() => void) | null;
 }
 
-export const buildRecordColumns = ({ attributes, object, onAddField }: RecordColumnsOptions) => [
-  getDataGridSelectColumn<RecordRow>(),
+export const buildRecordColumns = ({ fields, object, onAddField }: RecordColumnsOptions) => [
+  getDataGridSelectColumn<CrmRecord>(),
   openColumn(object),
-  ...attributes.map((attribute) => attributeColumn(attribute)),
+  ...fields.map((field) => fieldColumn(field)),
   ...(onAddField ? [addFieldColumn(onAddField)] : []),
 ];

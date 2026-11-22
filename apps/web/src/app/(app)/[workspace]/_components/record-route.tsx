@@ -1,41 +1,42 @@
 import { objectHref, recordHref } from "@repo/contract/workspace/workspace-paths";
+
 import { requireMember } from "@/auth/require-member";
 import { backHome, FailureState } from "@/components/app/error-state";
 import { fetchRead, HydrateClient, orpc, prefetch, prefetchLayoutSettled } from "@/orpc/server";
 
-import type { RecordFrame } from "./record-view";
-import { RecordView } from "./record-view";
+import type { RecordVariant } from "./record-body";
+import { RecordBody } from "./record-body";
 
 /**
- * A record's route, as its page and the peek render it, behind their own Suspense: URL data and
+ * A record's route, as its page and its sheet render it, behind their own Suspense: URL data and
  * per-viewer records stream in. An unknown or unreadable object or record renders its failure
  * here, on the server.
  */
 export const RecordRoute = async ({
-  frame,
   params,
+  variant,
 }: {
-  frame: RecordFrame;
   params: Promise<{ recordId: string; slug: string; workspace: string }>;
+  variant: RecordVariant;
 }) => {
   const { recordId, slug, workspace } = await params;
   await requireMember(workspace, recordHref(workspace, slug, recordId));
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
 
-  const [schema] = await Promise.all([
+  const [detail] = await Promise.all([
     fetchRead(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
     prefetchLayoutSettled({ object: slug, surface: "record", workspace }),
   ]);
 
-  const withHeader = frame === "page";
+  const withHeader = variant === "page";
 
-  if (schema.kind === "unavailable") {
+  if (detail.kind === "unavailable") {
     return (
-      <FailureState failure={schema.failure} back={backHome(workspace)} withHeader={withHeader} />
+      <FailureState failure={detail.failure} back={backHome(workspace)} withHeader={withHeader} />
     );
   }
 
-  const { object } = schema.data;
+  const { object } = detail.data;
 
   const record = await fetchRead(
     orpc.records.get.queryOptions({ input: { object: object.id, recordId, workspace } }),
@@ -56,7 +57,7 @@ export const RecordRoute = async ({
 
   return (
     <HydrateClient>
-      <RecordView frame={frame} slug={slug} recordId={recordId} />
+      <RecordBody variant={variant} slug={slug} recordId={recordId} />
     </HydrateClient>
   );
 };

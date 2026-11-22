@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+
 import { z } from "zod";
 
-import type { JsonObject } from "../crm/value-schema";
 import { accessAt } from "../index";
+import type { JsonObject } from "../value/value-schema";
 import type { FrameCallAccess } from "./frame-bridge";
 import type { UiNode, UiNodeType } from "./ui-spec";
 import {
@@ -87,7 +88,7 @@ describe("the fixture", () => {
         "data.dealsByStage.input.filter.conditions[0].value",
         "data.openDeals.input.filter.conditions[0].value",
         "root.children[6].children[3].action.input.object",
-        "root.children[6].children[3].action.input.recordId",
+        "root.children[6].children[3].action.input.records[0].recordId",
       ],
     );
   });
@@ -236,7 +237,7 @@ describe("validateUiSpec", () => {
     ]);
 
     const byStage = {
-      input: { groupBy: [{ attributeId: "stage" }], object: "deals" },
+      input: { groupBy: [{ field: "stage" }], object: "deals" },
       procedure: "records.aggregate",
     };
 
@@ -259,9 +260,15 @@ describe("validateUiSpec", () => {
   });
 
   test("an input never names the workspace, and uses $ only for a context ref", () => {
+    const values = {
+      owner: { $context: "viewer" },
+      stage: { $data: "x" },
+      tier: ["a", { $eval: "b" }],
+    };
+
     const input = {
       object: "deals",
-      values: { owner: { $context: "viewer" }, stage: { $data: "x" }, tier: ["a", { $eval: "b" }] },
+      records: [{ recordId: "1", values }],
       workspace: "other-k3x9q0",
     };
 
@@ -269,9 +276,9 @@ describe("validateUiSpec", () => {
       diagnosticsOf(specOf([buttonOf("records.update", input)])).map(({ path }) => path),
       [
         "root.children[0].action.input.workspace",
-        "root.children[0].action.input.values.owner.$context",
-        "root.children[0].action.input.values.stage.$data",
-        "root.children[0].action.input.values.tier[1].$eval",
+        "root.children[0].action.input.records[0].values.owner.$context",
+        "root.children[0].action.input.records[0].values.stage.$data",
+        "root.children[0].action.input.records[0].values.tier[1].$eval",
       ],
     );
   });
@@ -282,7 +289,7 @@ describe("resolveInput", () => {
 
   test("puts the panel's record and object where the input refers to them, at any depth", () => {
     assert.deepEqual(resolveInput(UI_SPEC_FIXTURE.data.openDeals.input, context), {
-      filter: { conditions: [{ attributeId: "company", operator: "eq", value: "7" }] },
+      filter: { conditions: [{ field: "company", operator: "eq", value: "7" }] },
       limit: 5,
       object: "deals",
     });
@@ -299,17 +306,17 @@ describe("resolveInput", () => {
 });
 
 describe("valueAt", () => {
-  const answer = { rows: [{ id: "42" }], total: { count: 3, exact: true } };
+  const answer = { records: [{ id: "42" }], total: { count: 3, exact: true } };
 
   test("follows object keys and array indices", () => {
     assert.equal(valueAt(answer, "total.count"), 3);
-    assert.equal(valueAt(answer, "rows.0.id"), "42");
+    assert.equal(valueAt(answer, "records.0.id"), "42");
     assert.deepEqual(valueAt(answer), answer);
   });
 
   test("is undefined where nothing is, own keys only", () => {
-    assert.equal(valueAt(answer, "rows.1.id"), undefined);
-    assert.equal(valueAt(answer, "rows.first"), undefined);
+    assert.equal(valueAt(answer, "records.1.id"), undefined);
+    assert.equal(valueAt(answer, "records.first"), undefined);
     assert.equal(valueAt(answer, "total.count.value"), undefined);
     assert.equal(valueAt(answer, "constructor"), undefined);
     assert.equal(valueAt(answer, "total.toString"), undefined);

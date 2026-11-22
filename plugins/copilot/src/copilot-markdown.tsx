@@ -1,13 +1,12 @@
 "use client";
 
+import { sameOriginPath } from "@repo/contract/workspace/workspace-paths";
+import { Link } from "@repo/plugin-sdk/app";
+import { cn } from "cn";
 import { createContext, use } from "react";
 import type { ReactNode } from "react";
 import { Streamdown } from "streamdown";
 import type { Components } from "streamdown";
-import { cn } from "cn";
-
-import { sameOriginPath } from "@repo/contract/workspace/workspace-paths";
-import { Link } from "@repo/plugin-sdk/app";
 
 const LINK_CLASSES =
   "font-medium text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground";

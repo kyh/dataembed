@@ -27,9 +27,9 @@ Sonner toasts (copy / paste / clear notices) need a `<Toaster />` from
 ```tsx
 "use client";
 
-import type { FilterGroup } from "@repo/contract/crm/filter-schema";
-import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { FilterGroup } from "@repo/contract/filter/filter-schema";
+import { activeFilterGroup } from "@repo/contract/filter/filter-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
 import { DataGridFilterMenu } from "@repo/datagrid/components/data-grid/data-grid-filter-menu";
@@ -49,7 +49,7 @@ import { functionalUpdate } from "@tanstack/react-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import * as React from "react";
 
-interface RecordRow {
+interface CrmRecord {
   id: string;
   values: Record<string, JsonValue>;
 }
@@ -78,9 +78,9 @@ export const RecordsGrid = ({ savedView }: { savedView: GridView }) => {
     sorts: view.sorts,
   });
 
-  const columns = React.useMemo<ColumnDef<DataGridFeatures, RecordRow>[]>(
+  const columns = React.useMemo<ColumnDef<DataGridFeatures, CrmRecord>[]>(
     () => [
-      getDataGridSelectColumn<RecordRow>(),
+      getDataGridSelectColumn<CrmRecord>(),
       {
         accessorFn: (row) => row.values.name,
         id: "name",
@@ -182,7 +182,7 @@ view schema keeps. Without `view` the grid keeps its layout, sorts and row heigh
 
 - **Row ids.** `getRowId` is required. Edits, selection and focus are keyed by
   row id and column id, never by index, so server re-sorts and refetches can't misplace them.
-- **Values.** Data column accessors return JSON values (`RecordRow.values[attributeId]`);
+- **Values.** Data column accessors return JSON values (`CrmRecord.values[fieldId]`);
   `undefined` means "no value". Writes are `JsonValue`: text and URLs are strings, numbers are
   numbers, checkboxes booleans, select an option value, multi-select a string array, dates
   `"YYYY-MM-DD"` (ISO instants for `withTime` date cells). Cleared cells become `null` (`false`

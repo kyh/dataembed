@@ -1,7 +1,6 @@
 import type { Column, RowData } from "@tanstack/react-table";
-import type * as React from "react";
-
 import { cn } from "cn";
+import type * as React from "react";
 
 import { SELECT_COLUMN_ID } from "../../lib/data-grid-columns";
 import type { DataGridFeatures } from "../../lib/data-grid-features";

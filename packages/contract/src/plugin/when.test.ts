@@ -17,11 +17,11 @@ describe("whenHolds", () => {
     assert.equal(whenHolds({}, facts), true);
   });
 
-  test("attribute types hold when the object has an attribute of one of them", () => {
-    assert.equal(whenHolds({ attributeTypes: ["rating"] }, facts), true);
-    assert.equal(whenHolds({ attributeTypes: ["select", "text"] }, facts), true);
-    assert.equal(whenHolds({ attributeTypes: ["select"] }, facts), false);
-    assert.equal(whenHolds({ attributeTypes: ["select"] }, whenFactsOf(null, [])), false);
+  test("field types hold when the object has a field of one of them", () => {
+    assert.equal(whenHolds({ fieldTypes: ["rating"] }, facts), true);
+    assert.equal(whenHolds({ fieldTypes: ["select", "text"] }, facts), true);
+    assert.equal(whenHolds({ fieldTypes: ["select"] }, facts), false);
+    assert.equal(whenHolds({ fieldTypes: ["select"] }, whenFactsOf(null, [])), false);
   });
 
   test("objects hold on the objects they name, and nowhere off a record page", () => {
@@ -31,8 +31,8 @@ describe("whenHolds", () => {
   });
 
   test("every condition given must hold", () => {
-    assert.equal(whenHolds({ attributeTypes: ["text"], objects: ["deals"] }, facts), true);
-    assert.equal(whenHolds({ attributeTypes: ["select"], objects: ["deals"] }, facts), false);
+    assert.equal(whenHolds({ fieldTypes: ["text"], objects: ["deals"] }, facts), true);
+    assert.equal(whenHolds({ fieldTypes: ["select"], objects: ["deals"] }, facts), false);
   });
 });
 
@@ -53,15 +53,12 @@ describe("contributionStateOf", () => {
 
 describe("contributionWhenSchema", () => {
   test("takes field types and object slugs, never an empty list", () => {
-    const when = { attributeTypes: ["select", "date"], objects: ["deals"] };
+    const when = { fieldTypes: ["select", "date"], objects: ["deals"] };
     assert.deepEqual(contributionWhenSchema.parse(when), when);
-    assert.equal(contributionWhenSchema.safeParse({ attributeTypes: ["selects"] }).success, false);
-    assert.equal(
-      contributionWhenSchema.safeParse({ attributeTypes: ["kanban/board"] }).success,
-      false,
-    );
+    assert.equal(contributionWhenSchema.safeParse({ fieldTypes: ["selects"] }).success, false);
+    assert.equal(contributionWhenSchema.safeParse({ fieldTypes: ["kanban/board"] }).success, false);
     assert.equal(contributionWhenSchema.safeParse({ objects: [] }).success, false);
-    assert.equal(contributionWhenSchema.safeParse({ attributeTypes: [] }).success, false);
+    assert.equal(contributionWhenSchema.safeParse({ fieldTypes: [] }).success, false);
     assert.equal(contributionWhenSchema.safeParse({ objects: ["Deals"] }).success, false);
     assert.equal(contributionWhenSchema.safeParse({ views: ["board"] }).success, false);
   });
@@ -70,10 +67,10 @@ describe("contributionWhenSchema", () => {
 describe("storedWhenSchema", () => {
   test("reads a type this build lacks as written: it matches no field, the others still do", () => {
     const selects = whenFactsOf({ slug: "deals" }, [{ type: "select" }]);
-    const mixed = storedWhenSchema.parse({ attributeTypes: ["select", "kanban/board"] });
-    assert.deepEqual(mixed, { attributeTypes: ["select", "kanban/board"] });
+    const mixed = storedWhenSchema.parse({ fieldTypes: ["select", "kanban/board"] });
+    assert.deepEqual(mixed, { fieldTypes: ["select", "kanban/board"] });
     assert.equal(whenHolds(mixed, selects), true);
-    const unknown = storedWhenSchema.parse({ attributeTypes: ["kanban/board"] });
+    const unknown = storedWhenSchema.parse({ fieldTypes: ["kanban/board"] });
     assert.equal(whenHolds(unknown, selects), false);
   });
 });

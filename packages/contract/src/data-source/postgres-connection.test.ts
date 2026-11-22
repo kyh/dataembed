@@ -72,7 +72,7 @@ describe("postgresConnection", () => {
     assert.equal(connectionInput.parse({ ...base, password: "secret" }).password, "secret");
   });
 
-  test("every connection as data_source.connection has stored it still parses", () => {
+  test("every connection as data_sources.connection has stored it still parses", () => {
     const stored = [
       {
         ca: null,

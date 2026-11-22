@@ -1,3 +1,13 @@
+import "@repo/ui/test/browser";
+
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import type { TestContext } from "node:test";
+
+import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
+import { PluginHostContext } from "@repo/plugin-sdk/app";
+import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
+import { toast } from "@repo/ui/components/sonner";
 import {
   buttonNamed,
   click,
@@ -6,18 +16,10 @@ import {
   settled,
   settledUntil,
   typeInto,
-} from "@/test/client-render";
-
-import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { TestContext } from "node:test";
-import type { ReactNode } from "react";
+} from "@repo/ui/test/client-render";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { toast } from "@repo/ui/components/sonner";
+import type { ReactNode } from "react";
 
-import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
-import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";
@@ -26,7 +28,7 @@ import { AddFieldSheet, FieldEditorSheet } from "./field-editor-sheet";
 
 const WORKSPACE = "workspace";
 const DEALS = makeObject({ labelPlural: "Deals", labelSingular: "Deal", slug: "deals" });
-const NAME = makeAttribute({ label: "Name", objectId: DEALS.id, slug: "name" });
+const NAME = makeField({ label: "Name", objectId: DEALS.id, slug: "name" });
 
 const ADMIN: WorkspaceSummary = {
   dataSourceCount: 1,
@@ -46,7 +48,7 @@ const mountSheet = async (t: TestContext, sheet: ReactNode) => {
     ...client.getDefaultOptions(),
     mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
   });
-  client.setQueryData(orpc.workspace.get.queryKey({ input: { workspace: WORKSPACE } }), ADMIN);
+  client.setQueryData(orpc.workspaces.get.queryKey({ input: { workspace: WORKSPACE } }), ADMIN);
 
   const page = await mount(
     <QueryClientProvider client={client}>
@@ -68,14 +70,14 @@ describe("the field sheets", () => {
   test("an edit can't be dismissed while it saves, then offers Undo", async (t) => {
     const saved = Promise.withResolvers<Response>();
     t.mock.method(globalThis, "fetch", (url: string) =>
-      answered(url, { "/attributes/update": () => saved.promise }),
+      answered(url, { "/fields/update": () => saved.promise }),
     );
     const closes: string[] = [];
     await mountSheet(
       t,
       <FieldEditorSheet
-        attribute={NAME}
-        attributes={[NAME]}
+        field={NAME}
+        fields={[NAME]}
         object={DEALS}
         onClose={() => closes.push("closed")}
       />,
@@ -88,7 +90,7 @@ describe("the field sheets", () => {
     assert.equal(buttonNamed("Close"), undefined, "nor does a close button show");
 
     await settled(() =>
-      saved.resolve(Response.json({ json: { activityIds: ["e1"], attribute: NAME } })),
+      saved.resolve(Response.json({ json: { activityIds: ["e1"], field: NAME } })),
     );
     await settledUntil(() => closes.length > 0);
     assert.ok(
@@ -117,7 +119,7 @@ describe("the field sheets", () => {
     await mountSheet(
       t,
       <AddFieldSheet
-        attributes={[NAME]}
+        fields={[NAME]}
         object={DEALS}
         open
         onOpenChange={(open) => openChanges.push(open)}

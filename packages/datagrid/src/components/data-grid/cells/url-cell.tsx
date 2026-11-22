@@ -1,10 +1,9 @@
 "use client";
 
+import { webLink } from "@repo/contract/value/value-text";
+import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
-
-import { webLink } from "@repo/contract/crm/value-text";
-import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import { getTextCellValue } from "../../../lib/data-grid-values";

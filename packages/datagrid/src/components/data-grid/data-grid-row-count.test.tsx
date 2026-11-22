@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { renderToStaticMarkup } from "react-dom/server";
 
 import type { RecordTotal } from "@repo/contract/record/record-schema";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import { useDataGrid } from "../../hooks/use-data-grid";
 import { ALL_ROWS_LOADED } from "../../lib/data-grid-rows-status";

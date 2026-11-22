@@ -25,7 +25,7 @@ describe("view types", () => {
     assert.deepEqual(
       z
         .object({ properties: z.object({ groupBy: z.record(z.string(), z.unknown()) }) })
-        .parse(described.options).properties.groupBy["x-dataembed-attribute"],
+        .parse(described.options).properties.groupBy["x-dataembed-field"],
       { types: ["select"] },
     );
   });

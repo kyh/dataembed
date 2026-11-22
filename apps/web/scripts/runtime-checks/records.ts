@@ -30,14 +30,18 @@ export const csvImport: Check = {
     const person = run.member;
     const { slug } = await ownWorkspace(run, "Import", person);
     const client = api(person);
-    const { attributes } = await client.objects.get({ object: "companies", workspace: slug });
-    const domain = attributes.find((attribute) => attribute.slug === "domain");
+    const { fields } = await client.objects.get({ object: "companies", workspace: slug });
+    const domain = fields.find((field) => field.slug === "domain");
     assert.ok(domain, "companies have a domain");
 
     const companiesNamed = async (search: string) => {
-      const { rows } = await client.records.list({ object: "companies", search, workspace: slug });
+      const { records } = await client.records.list({
+        object: "companies",
+        search,
+        workspace: slug,
+      });
 
-      return rows;
+      return records;
     };
 
     const globexDomain = async () => {
@@ -106,13 +110,13 @@ export const csvImport: Check = {
   title: "A CSV import, checked then run",
 };
 
-export const peekRoute: Check = {
+export const recordSheet: Check = {
   id: 29,
   run: async (run) => {
     const { slug } = run.shared;
     const { page } = await open(run, run.member, `/${slug}/objects/deals`);
-    const peek = page.getByRole("dialog");
-    const heading = (name: string) => peek.getByRole("heading", { exact: true, name });
+    const sheet = page.getByRole("dialog");
+    const heading = (name: string) => sheet.getByRole("heading", { exact: true, name });
     const deals = new RegExp(`/${slug}/objects/deals$`, "u");
     const companies = new RegExp(`/${slug}/objects/companies$`, "u");
     const globexPage = new RegExp(`/${slug}/objects/companies/${GLOBEX_ID}$`, "u");
@@ -120,7 +124,7 @@ export const peekRoute: Check = {
     await page.getByRole("main").getByRole("link", { exact: true, name: "Globex" }).first().click();
     await shown(heading("Globex"));
     await page.waitForURL(globexPage);
-    await peek.getByRole("link", { exact: true, name: "Globex pilot" }).click();
+    await sheet.getByRole("link", { exact: true, name: "Globex pilot" }).click();
     await shown(heading("Globex pilot"));
     await page.goBack();
     await page.waitForURL(globexPage);
@@ -132,7 +136,7 @@ export const peekRoute: Check = {
         writes.push(request.url());
       }
     });
-    const name = peek.getByLabel("Name", { exact: true }).filter({ visible: true });
+    const name = sheet.getByLabel("Name", { exact: true }).filter({ visible: true });
     await name.focus();
     await page.keyboard.type("x");
     await page.keyboard.press("Escape");
@@ -143,24 +147,24 @@ export const peekRoute: Check = {
 
     await page.keyboard.press("Escape");
     await page.waitForURL(deals);
-    await gone(peek);
+    await gone(sheet);
     await shown(page.getByRole("main").getByRole("link", { exact: true, name: "Globex" }));
     await page.goForward();
     await page.waitForURL(globexPage);
     await shown(heading("Globex"));
 
-    await peek.getByRole("link", { exact: true, name: "Companies" }).click();
+    await sheet.getByRole("link", { exact: true, name: "Companies" }).click();
     await page.waitForURL(companies);
-    await gone(peek);
+    await gone(sheet);
     await page.goBack();
     await page.waitForURL(globexPage);
     await shown(heading("Globex"));
 
     await reload(page);
-    await absent(peek);
+    await absent(sheet);
     await shown(page.getByRole("main").getByRole("heading", { exact: true, name: "Globex" }));
   },
-  title: "The record peek: a record's URL over the page, its trail the history",
+  title: "The record sheet: a record's URL over the page, its trail the history",
 };
 
 const figure = (page: Page) => page.getByRole("main").getByRole("figure");

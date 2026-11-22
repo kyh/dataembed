@@ -1,34 +1,31 @@
-import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import { refusalReasonOf } from "@repo/contract/error-data";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { dataSource } from "@repo/db/drizzle-schema";
+import { dataSources } from "@repo/db/drizzle-schema";
 
+import { tableChanged } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { tableGoneMessage, tableName } from "../object/capabilities";
+import type { ObjectRow } from "../object/object-dto";
 import { DataSourceError } from "../postgres/errors";
-import { tableGoneMessage, tableName } from "../crm/capabilities";
-import type { AttributeRow, ObjectRow } from "../crm/dto";
-import { tableChanged } from "../crm/errors";
 import { syncSoon } from "./table-sync";
 
-interface DriftScope {
-  object: ObjectRow;
-}
-
-/** Every record operation passes here, through `openScope`, before its source is opened. */
-export const assertTablePresent = (scope: DriftScope) => {
-  if (scope.object.drift === "missing") {
-    throw tableChanged(tableGoneMessage(scope.object));
+/** Every record operation passes here, through `openObject`, before its source is opened. */
+export const assertTablePresent = ({ object }: { object: ObjectRow }) => {
+  if (object.missing) {
+    throw tableChanged(tableGoneMessage(object));
   }
 };
 
 /** The column a statement names: a missing one is refused, before its type is, and never sent. */
-export const liveColumnOf = (scope: DriftScope, row: AttributeRow) => {
+export const liveColumnOf = ({ object }: { object: ObjectRow }, row: FieldRow) => {
   if (hasLiveColumn(row)) {
-    return row.columnName;
+    return row.sourceColumn;
   }
 
   throw tableChanged(
-    `${row.label} no longer exists in ${tableName(scope.object)}: it can't be filtered, sorted, grouped or written until a sync finds it again.`,
+    `${row.label} no longer exists in ${tableName(object)}: it can't be filtered, sorted, grouped or written until a sync finds it again.`,
     undefined,
     row,
   );
@@ -45,7 +42,7 @@ const saysTableChanged = (cause: unknown) =>
  * answers past such a failure (a search that skips the object). Never throws: the caller is on its
  * way out with its answer, which a failed claim must not replace.
  */
-export const resyncAfterRefusal = async (organizationId: string, causes: readonly unknown[]) => {
+export const resyncAfterRefusal = async (workspaceId: string, causes: readonly unknown[]) => {
   if (!causes.some(saysTableChanged)) {
     return;
   }
@@ -53,14 +50,14 @@ export const resyncAfterRefusal = async (organizationId: string, causes: readonl
   try {
     const sources = await db
       .select({
-        id: dataSource.id,
-        introspectedAt: dataSource.introspectedAt,
-        organizationId: dataSource.organizationId,
-        syncClaimedAt: dataSource.syncClaimedAt,
-        syncFailedAt: dataSource.syncFailedAt,
+        id: dataSources.id,
+        introspectedAt: dataSources.introspectedAt,
+        syncClaimedAt: dataSources.syncClaimedAt,
+        syncFailedAt: dataSources.syncFailedAt,
+        workspaceId: dataSources.workspaceId,
       })
-      .from(dataSource)
-      .where(eq(dataSource.organizationId, organizationId));
+      .from(dataSources)
+      .where(eq(dataSources.workspaceId, workspaceId));
 
     await Promise.all(sources.map((source) => syncSoon(source, "mismatch")));
   } catch (error) {

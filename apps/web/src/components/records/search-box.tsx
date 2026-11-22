@@ -1,14 +1,13 @@
 "use client";
 
-import { SearchIcon, XIcon } from "lucide-react";
+import { useBufferedValue } from "@repo/datagrid/hooks/use-buffered-value";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
 } from "@repo/ui/components/input-group";
-
-import { useBufferedValue } from "@repo/datagrid/hooks/use-buffered-value";
+import { SearchIcon, XIcon } from "lucide-react";
 
 const SEARCH_PAUSE_MS = 300;
 

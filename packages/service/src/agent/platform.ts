@@ -1,5 +1,5 @@
-import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { ORPCError } from "@orpc/server";
+import type { JsonObject } from "@repo/contract/value/value-schema";
 import { Client, ClientError, SessionNotActiveError } from "eve/client";
 import type { ReconnectOptions, SessionStreamEvent } from "eve/client";
 import { z } from "zod";
@@ -9,7 +9,7 @@ import type { EveTokenSubject } from "./eve-token";
 import { eveOperationId, mintEveToken } from "./eve-token";
 
 /** One event of an eve session's stream, where it was recorded (`meta.position`) attached. */
-export type AgentStreamEvent = SessionStreamEvent;
+export type EveStreamEvent = SessionStreamEvent;
 
 /** Whom a call acts for, and where: what its token carries. */
 export type AgentCaller = Omit<EveTokenSubject, "eveSessionId">;
@@ -39,7 +39,7 @@ export class AgentPlatformError extends Error {
   }
 }
 
-export const isSessionEnded = (cause: unknown) =>
+export const isEveSessionEnded = (cause: unknown) =>
   cause instanceof AgentPlatformError && cause.failure === "ended";
 
 /** Every failure is logged: a caller that can word one for the person maps it before this. */
@@ -73,9 +73,9 @@ export const agentPlatformClientError = (cause: AgentPlatformError) => {
 };
 
 /** A new eve session, and the delivery its first message is. */
-export interface AgentSessionCreated {
+export interface EveSessionCreated {
   deliveryId: string;
-  sessionId: string;
+  eveSessionId: string;
 }
 
 export interface AgentPlatform {
@@ -83,7 +83,7 @@ export interface AgentPlatform {
    * Creates the caller's numbered eve session and starts its first turn. A retry answers the same
    * eve session and delivery, never a second one.
    */
-  createSession: (caller: AgentCaller, message: AgentMessage) => Promise<AgentSessionCreated>;
+  createEveSession: (caller: AgentCaller, message: AgentMessage) => Promise<EveSessionCreated>;
   /**
    * Steers a running turn, or starts the next one. Answers the message's delivery id: the one the
    * session's stream records it as consumed under.
@@ -96,12 +96,12 @@ export interface AgentPlatform {
   /** Retires the eve session for good, stopping whatever it runs: "gone" when it already was. */
   end: (caller: AgentCaller, sessionId: string) => Promise<"ended" | "gone">;
   /** What the session recorded through its tail, read once: what its hooks were handed. */
-  snapshot: (caller: AgentCaller, sessionId: string) => Promise<readonly AgentStreamEvent[]>;
+  snapshot: (caller: AgentCaller, sessionId: string) => Promise<readonly EveStreamEvent[]>;
   stream: (
     caller: AgentCaller,
     sessionId: string,
     options?: AgentStreamOptions,
-  ) => AsyncIterable<AgentStreamEvent>;
+  ) => AsyncIterable<EveStreamEvent>;
 }
 
 const SESSION_ENDED_CODES = new Set(["session_expired", "session_not_active", "session_stranded"]);
@@ -181,7 +181,9 @@ const clientFor = (caller: AgentCaller, eveSessionId: string | null) =>
     headers: bypassHeaders(),
   });
 
-const createdSchema = z.object({ deliveryId: z.string().min(1), sessionId: z.string().min(1) });
+const createdSchema = z
+  .object({ deliveryId: z.string().min(1), sessionId: z.string().min(1) })
+  .transform(({ deliveryId, sessionId }) => ({ deliveryId, eveSessionId: sessionId }));
 
 const STREAM_RECONNECT: ReconnectOptions = { retryableStatuses: [425, 500, 502, 503, 504] };
 
@@ -202,7 +204,7 @@ export const deploymentAgentPlatform = () =>
         await clientFor(caller, sessionId).sessions.attach(sessionId).compact();
       }),
 
-    createSession: (caller, message) =>
+    createEveSession: (caller, message) =>
       calling(async () => {
         const response = await clientFor(caller, null).fetch("/eve/v1/session", {
           body: JSON.stringify({

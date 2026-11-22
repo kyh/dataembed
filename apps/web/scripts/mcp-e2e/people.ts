@@ -119,7 +119,7 @@ export const api = (person: Person) =>
 export const firstWorkspace = async (person: Person) => {
   const {
     workspaces: [first],
-  } = await api(person).workspace.list({});
+  } = await api(person).workspaces.list({});
 
   assert.ok(first, `sign-up made ${person.email}'s workspace`);
 
@@ -133,16 +133,16 @@ export const join = async (
   workspace: string,
   role: "admin" | "member" = "member",
 ) => {
-  const { invitation } = await api(inviter).workspace.invite({
+  const { invitation } = await api(inviter).invitations.create({
     email: person.email,
     role,
     workspace,
   });
 
-  await api(person).workspace.acceptInvitation({ id: invitation.id });
+  await api(person).invitations.accept({ invitationId: invitation.id });
 };
 
 export const giveSample = async (person: Person, workspace: string) => {
-  const { dataSource } = await api(person).dataSources.createSample({ workspace });
+  const { dataSource } = await api(person).dataSources.connectSample({ workspace });
   assert.ok(dataSource.sample, `${dataSource.name} is the sample`);
 };

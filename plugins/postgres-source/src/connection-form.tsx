@@ -1,14 +1,5 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { Button } from "@repo/ui/components/button";
-import { DialogDescription, DialogFooter } from "@repo/ui/components/dialog";
-import { FieldError, FieldGroup, FieldLegend, FieldSet } from "@repo/ui/components/field";
-import { RadioGroup, RadioGroupItem } from "@repo/ui/components/radio-group";
-import { useAppForm, withForm } from "@repo/ui/lib/form";
-import { cn } from "cn";
-
 import {
   ACCESS_MODE_LABELS,
   canWriteRows,
@@ -21,7 +12,15 @@ import type {
 } from "@repo/contract/data-source/data-source-schema";
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import { useHost } from "@repo/plugin-sdk/app";
-import type { ConnectionFormProps } from "@repo/plugin-sdk/contributions/connection-forms";
+import type { DataSourceFormProps } from "@repo/plugin-sdk/contributions/data-source-types";
+import { Button } from "@repo/ui/components/button";
+import { DialogDescription, DialogFooter } from "@repo/ui/components/dialog";
+import { FieldError, FieldGroup, FieldLegend, FieldSet } from "@repo/ui/components/field";
+import { RadioGroup, RadioGroupItem } from "@repo/ui/components/radio-group";
+import { useAppForm, withForm } from "@repo/ui/lib/form";
+import { useMutation } from "@tanstack/react-query";
+import { cn } from "cn";
+import { useState } from "react";
 
 import type { SavePlan, TestPlan } from "./connection-draft";
 import {
@@ -225,7 +224,7 @@ type Outcome =
 
 const NO_OUTCOME: Outcome = { kind: "none" };
 
-export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
+export const ConnectionForm = ({ onSaved, source }: DataSourceFormProps) => {
   const { orpc, slug } = useHost();
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
 
@@ -253,8 +252,8 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
     orpc.dataSources.testConnection.mutationOptions({ ...inForm, onSuccess: tested }),
   );
 
-  const create = useMutation(
-    orpc.dataSources.create.mutationOptions({ ...inForm, onSettled: savedAs(true) }),
+  const connect = useMutation(
+    orpc.dataSources.connect.mutationOptions({ ...inForm, onSettled: savedAs(true) }),
   );
 
   const update = useMutation(
@@ -266,7 +265,7 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
   );
 
   const testing = test.isPending || testConnection.isPending;
-  const busy = testing || create.isPending || update.isPending || updateConnection.isPending;
+  const busy = testing || connect.isPending || update.isPending || updateConnection.isPending;
 
   const run = (plan: Exclude<SavePlan | TestPlan, { kind: "invalid" }>) => {
     if (plan.kind === "needsPassword") {
@@ -288,8 +287,8 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
         break;
       }
 
-      case "create": {
-        create.mutate({ ...plan.input, workspace: slug });
+      case "connect": {
+        connect.mutate({ ...plan.input, workspace: slug });
         break;
       }
 

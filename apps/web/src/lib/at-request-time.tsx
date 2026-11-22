@@ -1,6 +1,6 @@
+import { connection } from "next/server";
 import { Suspense } from "react";
 import type { ReactNode } from "react";
-import { connection } from "next/server";
 
 const Rendered = async ({ render }: { render: () => ReactNode }) => {
   await connection();

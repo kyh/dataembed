@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { db } from "@repo/db/drizzle-client";
+import { getTableName } from "drizzle-orm";
+import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 
 import { quoteIdent } from "../postgres/sql";
@@ -39,12 +41,15 @@ type TriggerTiming = "AFTER" | "BEFORE";
 
 type TriggerEvent = "INSERT" | "UPDATE";
 
+/** `column` of the row a trigger fires for, as its `when` or `body` reads it. */
+export const newValueOf = (column: AnyPgColumn) => `NEW.${quoteIdent(column.name)}`;
+
 /**
  * `when` (SQL on `NEW`) keeps it to the suite's own rows; a condition that reads another table
  * (which `when` can't) goes in `body`. Most suites want `withAppTrigger`.
  */
 export const withTrigger = async <T>(
-  table: "activity" | "attribute" | "object" | "organization" | "view",
+  table: PgTable,
   {
     body,
     on = "INSERT",
@@ -54,25 +59,26 @@ export const withTrigger = async <T>(
   work: () => Promise<T>,
 ) => {
   const name = quoteIdent(`test_trigger_${randomBytes(4).toString("hex")}`);
+  const target = `public.${quoteIdent(getTableName(table))}`;
 
   try {
     await alterSharedTable(
       `CREATE FUNCTION public.${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${body} RETURN NEW; END $$;
-       CREATE TRIGGER ${name} ${timing} ${on} ON public.${table} FOR EACH ROW
+       CREATE TRIGGER ${name} ${timing} ${on} ON ${target} FOR EACH ROW
        ${when ? `WHEN (${when})` : ""} EXECUTE FUNCTION public.${name}()`,
     );
 
     return await work();
   } finally {
     await alterSharedTable(
-      `DROP TRIGGER IF EXISTS ${name} ON public.${table}; DROP FUNCTION IF EXISTS public.${name}()`,
+      `DROP TRIGGER IF EXISTS ${name} ON ${target}; DROP FUNCTION IF EXISTS public.${name}()`,
     );
   }
 };
 
 export const withAppTrigger = <T>(
-  table: "activity" | "attribute" | "object",
-  organizationId: string,
+  table: PgTable & { workspaceId: AnyPgColumn },
+  workspaceId: string,
   body: string,
   work: () => Promise<T>,
   { on, timing, when }: { on?: TriggerEvent; timing?: TriggerTiming; when?: string } = {},
@@ -83,7 +89,7 @@ export const withAppTrigger = <T>(
       body,
       on,
       timing,
-      when: `NEW.organization_id = '${organizationId}'${when ? ` AND (${when})` : ""}`,
+      when: `${newValueOf(table.workspaceId)} = '${workspaceId}'${when ? ` AND (${when})` : ""}`,
     },
     work,
   );

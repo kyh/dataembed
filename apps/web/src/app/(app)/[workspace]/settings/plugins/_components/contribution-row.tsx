@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
-import { cn } from "cn";
 import { Icon } from "@repo/ui/components/icon";
+import { cn } from "cn";
+import type { ReactNode } from "react";
 
 interface ContributionRowProps {
   badges: ReactNode;

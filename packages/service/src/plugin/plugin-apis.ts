@@ -1,8 +1,8 @@
 import type { PluginContext } from "@repo/plugin-sdk/server";
 
+import { listRecords } from "../record/records";
 import { assertProcedureAccess, procedureAccess } from "../workspace/procedure-access";
 import type { ActingContext } from "../workspace/workspace-context";
-import { listRecords } from "../record/records";
 
 const LIST_RECORDS = procedureAccess("records", "list");
 

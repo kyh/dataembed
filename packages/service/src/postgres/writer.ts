@@ -1,18 +1,7 @@
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { sameJson } from "@repo/contract/crm/value-text";
 import { truncate } from "@repo/contract/text";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { sameJson } from "@repo/contract/value/value-text";
 
-import {
-  conflictError,
-  DataSourceError,
-  missingRecordError,
-  notFoundError,
-  queryError,
-  staleError,
-  validationError,
-} from "./errors";
-import { assertWritableRecordId } from "./record-id";
-import type { ObjectBinding, SourceRow } from "./source";
 import { keyColumnsOf } from "./binding";
 import {
   compileDelete,
@@ -30,9 +19,20 @@ import {
 } from "./compile";
 import type { PlannedQuery, RowPlan, TextRow } from "./compile";
 import { hasErrorCode } from "./connect";
+import {
+  conflictError,
+  DataSourceError,
+  missingRecordError,
+  notFoundError,
+  queryError,
+  staleError,
+  validationError,
+} from "./errors";
 import type { Operations } from "./operation";
 import { firstRow } from "./operation";
-import type { TransactionScope } from "./transaction";
+import { assertWritableRecordId } from "./record-id";
+import type { ObjectBinding, SourceRow } from "./source";
+import type { Transaction } from "./transaction";
 
 interface RowUpdate {
   /** An undo's guard, checked against the row under its lock: a mismatch fails the call `stale`. */
@@ -66,8 +66,8 @@ export interface PostgresWriter {
    * All or none: each update must match exactly one row. A relation that can't lock rows checks
    * `expect` as read, so a write meanwhile can slip past it.
    */
-  updateMany: (object: ObjectBinding, updates: RowUpdate[]) => Promise<UpdatedRows>;
-  /** One transaction: the updates as `updateMany` makes them, then the inserts as `insert` does. */
+  update: (object: ObjectBinding, updates: RowUpdate[]) => Promise<UpdatedRows>;
+  /** One transaction: the updates as `update` makes them, then the inserts as `insert` does. */
   importRows: (object: ObjectBinding, batch: ImportBatch) => Promise<ImportedRows>;
 }
 
@@ -252,7 +252,7 @@ const writeStepsOf = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
 };
 
 const writeSteps = async (
-  scope: TransactionScope,
+  tx: Transaction,
   updates: readonly RowUpdate[],
   statements: readonly PlannedQuery[],
   steps: readonly WriteStep<RowUpdate>[],
@@ -263,7 +263,7 @@ const writeSteps = async (
   for (const step of steps) {
     if (step.kind === "row") {
       const compiled = statements[step.index];
-      const result = compiled ? await scope.query(compiled) : [];
+      const result = compiled ? await tx.query(compiled) : [];
       const [row] = result;
 
       if (result.length > 1) {
@@ -281,7 +281,7 @@ const writeSteps = async (
     const { members, statement } = step;
 
     const result = await steppingDown(stepDown, "locked", isBatchRefused, () =>
-      scope.query(statement),
+      tx.query(statement),
     );
 
     const byRequested = new Map<string, SourceRow>();
@@ -324,7 +324,7 @@ const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
     ),
   ];
 
-  const readBefore = async (scope: TransactionScope, lock: boolean) => {
+  const readBefore = async (tx: Transaction, lock: boolean) => {
     const before = new Map<string, SourceRow>();
     const canonical = new Map<string, string>();
 
@@ -333,7 +333,7 @@ const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
         ? compileLockMatches(object, recordIds, written)
         : compileMatchIds(object, recordIds, written);
 
-      for (const text of await scope.query(read)) {
+      for (const text of await tx.query(read)) {
         const requested = text[REQUESTED_ALIAS];
         const row = readRow(read.plan, text);
 
@@ -366,13 +366,11 @@ const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
     };
   };
 
-  return async (scope: TransactionScope, mode: WriteMode, stepDown: StepDown) => {
+  return async (tx: Transaction, mode: WriteMode, stepDown: StepDown) => {
     const read =
       mode === "unlocked"
-        ? await readBefore(scope, false)
-        : await steppingDown(stepDown, "unlocked", isLockUnsupported, () =>
-            readBefore(scope, true),
-          );
+        ? await readBefore(tx, false)
+        : await steppingDown(stepDown, "unlocked", isLockUnsupported, () => readBefore(tx, true));
 
     assertExpected(read.updates, read.before);
     const { statements, steps } = writeStepsOf(object, read.updates);
@@ -380,7 +378,7 @@ const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
     return {
       before: read.before,
       recordIds: read.updates.map((update) => update.recordId),
-      rows: await writeSteps(scope, read.updates, statements, steps[mode], stepDown),
+      rows: await writeSteps(tx, read.updates, statements, steps[mode], stepDown),
     } satisfies UpdatedRows;
   };
 };
@@ -442,8 +440,8 @@ const planInsert = (object: ObjectBinding, rows: readonly InsertRow[]) => {
     return row;
   };
 
-  return async (scope: TransactionScope, mode: WriteMode, stepDown: StepDown) => {
-    const [taken] = existing ? await scope.query(existing) : [];
+  return async (tx: Transaction, mode: WriteMode, stepDown: StepDown) => {
+    const [taken] = existing ? await tx.query(existing) : [];
 
     if (existing && taken) {
       const id = readRow(existing.plan, taken).id ?? named.join(", ");
@@ -455,7 +453,7 @@ const planInsert = (object: ObjectBinding, rows: readonly InsertRow[]) => {
 
     const insertOne = async (index: number) => {
       const statement = statements[index];
-      const text = statement ? await firstRow(scope, statement) : undefined;
+      const text = statement ? await firstRow(tx, statement) : undefined;
 
       if (!statement || !text) {
         throw notFoundError("The database did not return the inserted record.");
@@ -480,7 +478,7 @@ const planInsert = (object: ObjectBinding, rows: readonly InsertRow[]) => {
       const { members, statement } = step;
 
       const result = await steppingDown(stepDown, "locked", isBatchRefused, () =>
-        scope.query(statement),
+        tx.query(statement),
       );
 
       const waiting = new Map(members.map(({ index, item }) => [item.id, index]));
@@ -512,13 +510,13 @@ export const createPostgresWriter = (operations: Operations) => {
   const { run } = operations;
 
   const steppedWrite = async <T>(
-    work: (scope: TransactionScope, mode: WriteMode, stepDown: StepDown) => Promise<T>,
+    work: (tx: Transaction, mode: WriteMode, stepDown: StepDown) => Promise<T>,
   ) => {
     const attempt = async (mode: WriteMode) => {
       const stepDown: StepDown = { next: null };
 
       try {
-        return await run((scope) => work(scope, mode, stepDown));
+        return await run((tx) => work(tx, mode, stepDown));
       } catch (error) {
         const { next } = stepDown;
 
@@ -533,7 +531,7 @@ export const createPostgresWriter = (operations: Operations) => {
     return await onceMoreWhenBusy(async () => await attempt("batched"));
   };
 
-  const updateMany: PostgresWriter["updateMany"] = async (object, updates) =>
+  const update: PostgresWriter["update"] = async (object, updates) =>
     await steppedWrite(planUpdates(object, updates));
 
   const deleteRows: PostgresWriter["delete"] = async (object, recordIds) => {
@@ -557,9 +555,9 @@ export const createPostgresWriter = (operations: Operations) => {
       const stepDown: StepDown = { next: null };
 
       try {
-        return await run(async (scope) => {
+        return await run(async (tx) => {
           const rows = await steppingDown(stepDown, "unlocked", isLockUnsupported, () =>
-            scope.query(lockRows),
+            tx.query(lockRows),
           );
 
           const locked = keysOf(lockRows.plan, rows);
@@ -570,7 +568,7 @@ export const createPostgresWriter = (operations: Operations) => {
 
           const removing = compilePlainDelete(object, locked.recordIds);
 
-          if ((await scope.execute(removing)) > locked.count) {
+          if ((await tx.execute(removing)) > locked.count) {
             throw keyNotUnique("Deleting");
           }
 
@@ -589,9 +587,9 @@ export const createPostgresWriter = (operations: Operations) => {
       const outcome = { refused: false };
 
       try {
-        return await run(async (scope) => {
+        return await run(async (tx) => {
           try {
-            return keysOf(remove.plan, await scope.query(remove));
+            return keysOf(remove.plan, await tx.query(remove));
           } catch (error) {
             outcome.refused = error instanceof Error && isUnsupported(error);
             throw error;
@@ -603,10 +601,10 @@ export const createPostgresWriter = (operations: Operations) => {
         }
       }
 
-      return await run(async (scope) => {
-        const removed = keysOf(check.plan, await scope.query(check));
+      return await run(async (tx) => {
+        const removed = keysOf(check.plan, await tx.query(check));
 
-        if ((await scope.execute(plainRemove)) > removed.count) {
+        if ((await tx.execute(plainRemove)) > removed.count) {
           throw keyNotUnique("Deleting");
         }
 
@@ -624,12 +622,12 @@ export const createPostgresWriter = (operations: Operations) => {
     const applyUpdates = planUpdates(object, updates);
     const applyInserts = planInsert(object, inserts);
 
-    return await steppedWrite(async (scope, mode, stepDown) => {
-      const updated = await applyUpdates(scope, mode, stepDown);
+    return await steppedWrite(async (tx, mode, stepDown) => {
+      const updated = await applyUpdates(tx, mode, stepDown);
 
-      return { inserted: await applyInserts(scope, mode, stepDown), updated };
+      return { inserted: await applyInserts(tx, mode, stepDown), updated };
     });
   };
 
-  return { delete: deleteRows, importRows, insert, updateMany };
+  return { delete: deleteRows, importRows, insert, update };
 };

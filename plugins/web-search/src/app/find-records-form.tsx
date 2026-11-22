@@ -1,12 +1,11 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-
 import type { PluginDetail } from "@repo/contract/plugin/plugin-schema";
 import type { ActionFormProps } from "@repo/plugin-sdk/app";
 import { useHost } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useQuery } from "@tanstack/react-query";
 
 import { findRecordsActionInput, MAX_LIMIT, MAX_QUERY_CHARS } from "../find-records/input";
 import { manifest } from "../manifest";

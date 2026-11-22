@@ -1,9 +1,9 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
-import { Button } from "@repo/ui/components/button";
-
 import { OPERATOR_PATH } from "@repo/contract/waitlist/waitlist-schema";
+import { Button } from "@repo/ui/components/button";
+import { useMutation } from "@tanstack/react-query";
+
 import { authClient } from "@/auth/auth-client";
 
 type Attempt = "first" | "again";

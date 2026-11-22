@@ -1,8 +1,8 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { createContext, use, useEffect } from "react";
 import type { ReactNode } from "react";
-import { useRouter } from "next/navigation";
 
 import { onNotAMember } from "@/orpc/client";
 

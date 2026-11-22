@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { ORPCError } from "@orpc/client";
 import type { Scope } from "@repo/contract/access";
 import { DEFAULT_KEY_SCOPE } from "@repo/contract/access";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
 import { AGENT_TOOLS } from "@repo/service/agent-tools/registry";
 import { chromium } from "playwright";
 
@@ -61,7 +61,7 @@ try {
   const spare = await signUp(origin, emailOf("spare"), "Sam Spare");
   const first = await firstWorkspace(owner);
   const workspace = { id: first.id, name: `E2E ${run}`, slug: first.slug };
-  await api(owner).workspace.rename({ name: workspace.name, workspace: workspace.slug });
+  await api(owner).workspaces.setName({ name: workspace.name, workspace: workspace.slug });
   await giveSample(owner, workspace.slug);
   await join(owner, admin, workspace.slug, "admin");
 
@@ -69,7 +69,7 @@ try {
     await join(owner, person, workspace.slug);
   }
 
-  const { workspace: second } = await api(owner).workspace.create({
+  const { workspace: second } = await api(owner).workspaces.create({
     name: `E2E ${run} (second)`,
   });
 
@@ -134,7 +134,7 @@ try {
   await leaveAndDelete(leg);
 
   step("Delete the second workspace");
-  await api(owner).workspace.delete({ confirmName: second.name, workspace: second.slug });
+  await api(owner).workspaces.delete({ confirmName: second.name, workspace: second.slug });
 
   step("Every tool was called");
   const uncalled = AGENT_TOOLS.map((tool) => tool.name).filter((name) => !calledTools.has(name));

@@ -1,8 +1,11 @@
-import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
+import { walkProcedureContractsSync } from "@orpc/server";
 import { contract } from "@repo/contract";
+import type { Scope } from "@repo/contract/access";
+import { DEFAULT_KEY_SCOPE, getAccess, isIrreversible, SCOPES } from "@repo/contract/access";
 import {
   agentCatalog,
   excludedOperations,
@@ -10,14 +13,11 @@ import {
   procedureAt,
   toolNameOf,
 } from "@repo/contract/agent-catalog";
-import type { Scope } from "@repo/contract/access";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { MEMBER_ROLES } from "@repo/contract/workspace/workspace-schema";
-import { DEFAULT_KEY_SCOPE, getAccess, isIrreversible, SCOPES } from "@repo/contract/access";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { ACCESS_MODES } from "@repo/contract/data-source/data-source-schema";
-import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
-import { walkProcedureContractsSync } from "@orpc/server";
+import type { MemberRole } from "@repo/contract/member/member-schema";
+import { MEMBER_ROLES } from "@repo/contract/member/member-schema";
+import type { JsonValue } from "@repo/contract/value/value-schema";
+import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/value/value-schema";
 import { z } from "zod";
 
 import { TOOL_GUIDE, toolGuide } from "../mcp/instructions";
@@ -76,7 +76,7 @@ const writeOnlyPaths: (schema: JsonValue | undefined, prefix?: string) => string
   ]),
 ];
 
-const RETIRED_NAMESPACES = ["runs"];
+const RETIRED_NAMESPACES = ["attributes", "runs", "workspace"];
 
 const NAMESPACES = [
   ...new Set([
@@ -116,7 +116,7 @@ const limitOf = (name: string) => {
 };
 
 const caller = (role: MemberRole, scope: Scope) => ({
-  actor: { id: "caller", name: "Caller", type: "api_key" as const },
+  actor: { id: "caller", name: "Caller", kind: "api_key" as const },
   role,
   scope,
 });
@@ -163,30 +163,30 @@ describe("the agent surface", () => {
     const excluded = new Set(excludedOperations().map((operation) => operation.path.join(".")));
 
     for (const path of [
-      "workspace.create",
-      "workspace.acceptInvitation",
-      "workspace.declineInvitation",
-      "workspace.list",
-      "workspace.invitation",
+      "workspaces.create",
+      "workspaces.list",
+      "invitations.accept",
+      "invitations.decline",
+      "invitations.get",
       "waitlist.approve",
       "approvals.approve",
       "approvals.reject",
-      "approvals.allowances",
       "approvals.pendingCount",
-      "approvals.revokeAllowance",
-      "agent.delete",
-      "agent.get",
-      "agent.interrupt",
-      "agent.list",
-      "agent.sendMessage",
-      "agent.start",
-      "agent.threadEvents",
+      "allowances.list",
+      "allowances.revoke",
+      "threads.delete",
+      "threads.events",
+      "threads.get",
+      "threads.interrupt",
+      "threads.list",
+      "threads.sendMessage",
+      "threads.start",
     ]) {
       assert.ok(excluded.has(path), path);
     }
 
     assert.equal(excluded.size, 20);
-    assert.equal(AGENT_TOOLS.length, 77);
+    assert.equal(AGENT_TOOLS.length, 76);
 
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
@@ -205,8 +205,8 @@ describe("the agent surface", () => {
       assert.ok(tool.modelDescription.startsWith(tool.description), tool.name);
     }
 
-    assert.equal(toolNameOf(["records", "updateMany"]), "records_update_many");
-    assert.equal(toolNameOf(["dataSources", "createSample"]), "data_sources_create_sample");
+    assert.equal(toolNameOf(["views", "saveForEveryone"]), "views_save_for_everyone");
+    assert.equal(toolNameOf(["dataSources", "connectSample"]), "data_sources_connect_sample");
   });
 
   test("plugin tools point at status.reason for why a plugin isn't ready", () => {
@@ -249,9 +249,9 @@ describe("the agent surface", () => {
   });
 
   test("an action and a connection test say they write or reach outside; reads don't", () => {
-    assert.equal(writesOrReachesOut("plugins_run_action"), true);
+    assert.equal(writesOrReachesOut("actions_run"), true);
     assert.equal(writesOrReachesOut("data_sources_test_connection"), true);
-    assert.equal(writesOrReachesOut("workspace_members"), false);
+    assert.equal(writesOrReachesOut("members_list"), false);
     assert.equal(writesOrReachesOut("records_list"), false);
   });
 
@@ -324,7 +324,7 @@ describe("the agent surface", () => {
       }
     }
 
-    assert.ok(mentionedTools(TOOL_GUIDE).includes("workspace_describe"));
+    assert.ok(mentionedTools(TOOL_GUIDE).includes("workspaces_describe"));
   });
 
   test("how to use the tools is said once, in the guide MCP and the copilot both get", () => {
@@ -355,7 +355,7 @@ describe("the agent surface", () => {
     const everything = agentToolsFor(caller("owner", "admin"));
     assert.ok(tokensOf(everything) <= 27_500, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
-    assert.equal(defaults.length, 46);
+    assert.equal(defaults.length, 45);
     assert.ok(tokensOf(defaults) <= 16_000, `default key: ${tokensOf(defaults)} tokens`);
 
     for (const tool of everything) {
@@ -382,15 +382,15 @@ describe("the agent surface", () => {
     const member = toolNames("member", "admin");
     const admin = toolNames("admin", "admin");
     const owner = toolNames("owner", "admin");
-    assert.ok(member.has("records_update") && member.has("workspace_leave"));
-    assert.equal(member.has("workspace_rename"), false);
-    assert.equal(member.has("data_sources_create_sample"), false);
-    assert.equal(admin.has("workspace_delete"), false);
-    assert.ok(admin.has("workspace_invite") && admin.has("api_keys_create"));
-    assert.ok(owner.has("workspace_delete"));
+    assert.ok(member.has("records_update") && member.has("workspaces_leave"));
+    assert.equal(member.has("workspaces_set_name"), false);
+    assert.equal(member.has("data_sources_connect_sample"), false);
+    assert.equal(admin.has("workspaces_delete"), false);
+    assert.ok(admin.has("invitations_create") && admin.has("api_keys_create"));
+    assert.ok(owner.has("workspaces_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 46);
+    assert.equal(member.size, 45);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     assert.deepEqual(member, toolNames("member", "write"));
     const read = toolNames("owner", "read");

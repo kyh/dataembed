@@ -1,11 +1,10 @@
 "use client";
 
-import * as React from "react";
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
-import { XIcon } from "lucide-react";
-import { cn } from "cn";
-
 import { Button } from "@repo/ui/components/button";
+import { cn } from "cn";
+import { XIcon } from "lucide-react";
+import * as React from "react";
 
 const Sheet = ({ ...props }: SheetPrimitive.Root.Props) => (
   <SheetPrimitive.Root data-slot="sheet" {...props} />

@@ -1,16 +1,19 @@
-import { buttonNamed, click, mount, settledUntil } from "@/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
-import { Suspense } from "react";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { z } from "zod";
 
-import type { Allowance } from "@repo/contract/approval/approval-schema";
-import type { MemberRole, WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
+import type { Allowance } from "@repo/contract/allowance/allowance-schema";
+import type { MemberRole } from "@repo/contract/member/member-schema";
+import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
+import { buttonNamed, click, mount, settledUntil } from "@repo/ui/test/client-render";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { Suspense } from "react";
+import { z } from "zod";
+
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";
@@ -20,7 +23,7 @@ import { AllowanceList } from "./allowance-list";
 const WORKSPACE = "acme-k3x9q0";
 
 const ALLOWANCE: Allowance = {
-  agent: { keyId: "key-1", kind: "api_key" },
+  agent: { apiKeyId: "key-1", kind: "api_key" },
   createdAt: "2026-11-09T10:00:00.000Z",
   createdByName: "Ada",
   id: "11111111-1111-4111-8111-111111111111",
@@ -35,13 +38,13 @@ const summaryAs = (role: MemberRole) =>
     objectCount: 0,
     optionalPluginsOn: 0,
     ownDataSourceCount: 0,
-    workspace: { id: "org", name: "Acme", role, slug: WORKSPACE },
+    workspace: { id: "workspace", name: "Acme", role, slug: WORKSPACE },
   }) satisfies WorkspaceSummary;
 
 const show = async (t: TestContext, role: MemberRole) => {
   const revoked: unknown[] = [];
   t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
-    if (url.endsWith("/approvals/revokeAllowance")) {
+    if (url.endsWith("/allowances/revoke")) {
       revoked.push(rpcSchema.parse(JSON.parse(String(init.body))).json);
 
       return Promise.resolve(Response.json({ json: { allowance: ALLOWANCE } }));
@@ -82,7 +85,7 @@ describe("a key's or an app's allowances", () => {
     assert.match(container.textContent ?? "", /Always allowed: Delete records/u);
     await click(buttonNamed("Revoke always allowing Delete records", container));
     await settledUntil(() => revoked.length === 1 && client.isMutating() === 0);
-    assert.deepEqual(revoked, [{ allowance: ALLOWANCE.id, workspace: WORKSPACE }]);
+    assert.deepEqual(revoked, [{ allowanceId: ALLOWANCE.id, workspace: WORKSPACE }]);
   });
 
   test("a member sees them, with nothing to revoke", async (t) => {

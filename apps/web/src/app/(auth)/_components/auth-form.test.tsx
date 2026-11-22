@@ -1,14 +1,16 @@
-import { buttonNamed, mount, settled, settledUntil, typeInto } from "@/test/client-render";
+import "@repo/ui/test/browser";
 
 import assert from "node:assert/strict";
 import { describe, mock, test } from "node:test";
 import type { TestContext } from "node:test";
-import { renderToStaticMarkup } from "react-dom/server";
-import { createRoot } from "react-dom/client";
+
+import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
+import { toast } from "@repo/ui/components/sonner";
+import { buttonNamed, mount, settled, settledUntil, typeInto } from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { toast } from "@repo/ui/components/sonner";
-import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
+import { createRoot } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import { createQueryClient } from "@/orpc/query-client";
 

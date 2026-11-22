@@ -1,10 +1,9 @@
 "use client";
 
-import { Icon } from "@repo/ui/components/icon";
-
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { NavLink, useHost, useObjects } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
+import { Icon } from "@repo/ui/components/icon";
 
 import type { ObjectsOptions } from "./manifest";
 import { SectionLabel } from "./section-label";

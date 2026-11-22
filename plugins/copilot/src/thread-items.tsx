@@ -1,21 +1,9 @@
 "use client";
 
-import { memo } from "react";
-import type { ComponentProps, ReactNode } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import {
-  BanIcon,
-  CircleAlertIcon,
-  CircleDashedIcon,
-  CircleStopIcon,
-  DatabaseIcon,
-  GlobeIcon,
-  PencilIcon,
-  PlusIcon,
-  ShieldQuestionIcon,
-  WrenchIcon,
-} from "lucide-react";
-import { cn } from "cn";
+import { agentToolNamed } from "@repo/contract/agent-catalog";
+import { jsonText } from "@repo/contract/value/value-text";
+import { ReadFallback, useApprovalDecisions, useHost } from "@repo/plugin-sdk/app";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { Button } from "@repo/ui/components/button";
 import {
   Item,
@@ -34,11 +22,22 @@ import {
   TraceLine,
   TraceTitle,
 } from "@repo/ui/components/trace";
-
-import { agentToolNamed } from "@repo/contract/agent-catalog";
-import { jsonText } from "@repo/contract/crm/value-text";
-import { ReadFallback, useApprovalDecisions, useHost } from "@repo/plugin-sdk/app";
-import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
+import {
+  BanIcon,
+  CircleAlertIcon,
+  CircleDashedIcon,
+  CircleStopIcon,
+  DatabaseIcon,
+  GlobeIcon,
+  PencilIcon,
+  PlusIcon,
+  ShieldQuestionIcon,
+  WrenchIcon,
+} from "lucide-react";
+import { memo } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import type { ToolCall } from "./thread-state";
 import {
@@ -232,7 +231,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
 
   const held = readStateOf(
     useQuery({
-      ...orpc.approvals.get.queryOptions({ input: { approval: approvalId, workspace: slug } }),
+      ...orpc.approvals.get.queryOptions({ input: { approvalId, workspace: slug } }),
       refetchInterval: (query) => heldRefetchMs(query.state.data?.approval),
     }),
   );
@@ -274,10 +273,10 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
     const answering = responding !== null;
 
     const decide = (always: boolean) =>
-      approve.mutate({ always, approval: approval.id, workspace: slug });
+      approve.mutate({ always, approvalId: approval.id, workspace: slug });
 
     const description = [
-      approval.targets === null ? null : `${approval.targets}.`,
+      approval.affectedRecords === null ? null : `${approval.affectedRecords}.`,
       IRREVERSIBLE_NOTE,
       alwaysAllowNote(call.name),
     ]
@@ -308,7 +307,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
             size="sm"
             disabled={answering}
             loading={responding === "deny"}
-            onClick={() => reject.mutate({ approval: approval.id, workspace: slug })}
+            onClick={() => reject.mutate({ approvalId: approval.id, workspace: slug })}
           >
             Deny
           </Button>
@@ -351,7 +350,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
             size="sm"
             disabled={responding !== null}
             loading={responding === "deny"}
-            onClick={() => reject.mutate({ approval: approval.id, workspace: slug })}
+            onClick={() => reject.mutate({ approvalId: approval.id, workspace: slug })}
           >
             Deny
           </Button>

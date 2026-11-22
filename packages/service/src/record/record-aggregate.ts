@@ -1,4 +1,3 @@
-import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type {
   AggregateGrouping,
   AggregateMeasure,
@@ -6,30 +5,31 @@ import type {
   AggregateResult,
 } from "@repo/contract/record/aggregate-schema";
 import { isGroupable, isMeasurable } from "@repo/contract/record/aggregate-schema";
+import type { CrmRecord } from "@repo/contract/record/record-schema";
 
-import type { WorkspaceContext } from "../workspace/workspace-context";
 import { liveColumnOf } from "../data-source/drift";
-import type { AttributeRow } from "../crm/dto";
-import { badRequest } from "../crm/errors";
-import type { RecordScope } from "./records";
+import { badRequest } from "../errors";
+import type { FieldRow } from "../field/field-dto";
+import { viewConfigFor } from "../view/views";
+import type { WorkspaceContext } from "../workspace/workspace-context";
+import type { OpenedObject } from "./records";
 import {
   definitionOf,
-  openScope,
+  openObject,
   referenceLabelsOf,
-  requireAttribute,
+  requireField,
   rowsQueryOf,
-  run,
   sourceFilterOf,
+  withRecordErrors,
 } from "./records";
-import { viewConfigFor } from "../view/views";
 
-const aggregatedOf = (target: AttributeRow) => ({
+const aggregatedOf = (target: FieldRow) => ({
   ...target,
   filterVariant: definitionOf(target).filterVariant,
 });
 
-const groupingOf = (scope: RecordScope, target: AttributeRow, { bucket }: AggregateGrouping) => {
-  const column = liveColumnOf(scope, target);
+const groupingOf = (opened: OpenedObject, target: FieldRow, { bucket }: AggregateGrouping) => {
+  const column = liveColumnOf(opened, target);
 
   if (!isGroupable(aggregatedOf(target))) {
     throw badRequest(
@@ -44,13 +44,13 @@ const groupingOf = (scope: RecordScope, target: AttributeRow, { bucket }: Aggreg
   return { bucket: bucket ?? null, column };
 };
 
-const measureOf = (scope: RecordScope, measure: AggregateMeasure) => {
+const measureOf = (opened: OpenedObject, measure: AggregateMeasure) => {
   if (measure.fn === "count") {
     return measure;
   }
 
-  const target = requireAttribute(scope, measure.attributeId);
-  const column = liveColumnOf(scope, target);
+  const target = requireField(opened, measure.field);
+  const column = liveColumnOf(opened, target);
 
   if (!isMeasurable(measure.fn, aggregatedOf(target))) {
     const takesDates = isMeasurable(measure.fn, { filterVariant: "date", isArray: false });
@@ -63,12 +63,12 @@ const measureOf = (scope: RecordScope, measure: AggregateMeasure) => {
 };
 
 const groupLabelsOf = (
-  scope: RecordScope,
-  groupings: readonly AttributeRow[],
+  opened: OpenedObject,
+  groupings: readonly FieldRow[],
   groups: AggregateResult["groups"],
 ) =>
   referenceLabelsOf(
-    scope,
+    opened,
     groups.map(
       (group) =>
         ({
@@ -76,7 +76,7 @@ const groupLabelsOf = (
           values: Object.fromEntries(
             groupings.map((target, index) => [target.id, group.keys[index] ?? null]),
           ),
-        }) satisfies RecordRow,
+        }) satisfies CrmRecord,
     ),
     groupings,
   );
@@ -85,33 +85,35 @@ export const aggregateRecords = async (
   workspace: WorkspaceContext,
   input: AggregateRecordsInput,
 ) => {
-  const scope = await openScope(workspace, input.object);
+  const opened = await openObject(workspace, input.object);
 
   const view = input.viewId
-    ? await viewConfigFor(workspace, input.viewId, scope.object.id, scope.attributes)
+    ? await viewConfigFor(workspace, input.viewId, opened.object.id, opened.fields)
     : null;
 
   const groupings = input.groupBy.map((grouping) => {
-    const target = requireAttribute(scope, grouping.attributeId);
+    const target = requireField(opened, grouping.field);
 
-    return { group: groupingOf(scope, target, grouping), target };
+    return { group: groupingOf(opened, target, grouping), target };
   });
 
   const query = {
-    ...rowsQueryOf(scope, sourceFilterOf(scope, input.filter ?? view?.filter ?? null), input),
+    ...rowsQueryOf(opened, sourceFilterOf(opened, input.filter ?? view?.filter ?? null), input),
     groupBy: groupings.map(({ group }) => group),
     limit: input.limit,
-    measures: input.measures.map((measure) => measureOf(scope, measure)),
-    object: scope.binding,
+    measures: input.measures.map((measure) => measureOf(opened, measure)),
+    object: opened.binding,
     sort: input.sort,
   };
 
-  const { rows, truncated } = await run(scope, () => scope.handle.reader.aggregate(query));
+  const { rows, truncated } = await withRecordErrors(opened, () =>
+    opened.handle.reader.aggregate(query),
+  );
 
   return {
     groups: rows,
     referenceLabels: await groupLabelsOf(
-      scope,
+      opened,
       groupings.map(({ target }) => target),
       rows,
     ),

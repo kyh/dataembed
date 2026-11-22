@@ -15,9 +15,9 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import type {
+  DragEndEvent,
   DraggableAttributes,
   DraggableSyntheticListeners,
-  DragEndEvent,
   DropAnimation,
   Modifiers,
 } from "@dnd-kit/core";
@@ -28,17 +28,16 @@ import {
 } from "@dnd-kit/modifiers";
 import {
   arrayMove,
+  horizontalListSortingStrategy,
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
-  horizontalListSortingStrategy,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { cn } from "cn";
 import * as React from "react";
 import { createPortal } from "react-dom";
-
-import { cn } from "cn";
 
 type Orientation = "horizontal" | "vertical";
 

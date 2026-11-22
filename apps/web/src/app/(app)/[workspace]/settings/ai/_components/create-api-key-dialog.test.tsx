@@ -1,3 +1,12 @@
+import "@repo/ui/test/browser";
+
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import type { CreatedApiKey } from "@repo/contract/api-key/api-key-schema";
+import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
+import { PluginHostContext } from "@repo/plugin-sdk/app";
+import { fakeHost } from "@repo/plugin-sdk/testing";
 import {
   buttonNamed,
   click,
@@ -7,17 +16,10 @@ import {
   settled,
   settledUntil,
   typeInto,
-} from "@/test/client-render";
-
-import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import { Suspense } from "react";
+} from "@repo/ui/test/client-render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Suspense } from "react";
 
-import type { CreatedApiKey } from "@repo/contract/ai/ai-schema";
-import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
-import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost } from "@repo/plugin-sdk/testing";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
@@ -31,7 +33,7 @@ const SUMMARY: WorkspaceSummary = {
   objectCount: 0,
   optionalPluginsOn: 0,
   ownDataSourceCount: 0,
-  workspace: { id: "org", name: "Workspace", role: "owner", slug: WORKSPACE },
+  workspace: { id: "workspace", name: "Workspace", role: "owner", slug: WORKSPACE },
 };
 
 const CREATED: CreatedApiKey = {
