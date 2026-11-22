@@ -98,9 +98,12 @@ Every Postgres round trip crosses the relay: the server's write is a row and a N
 database, the poll streaming to the bridge takes it, the bridge writes it to the database and
 posts the answer, which is a row and a NOTIFY again. So a round trip costs one round trip between
 the bridge's computer and Vercel, plus about four statements on our database (a few ms in one
-region), plus the database's own time. Measured here, everything on one machine (so the
-internet's share is zero): see the PR for the numbers of a production build. A records page is
-about 8 round trips (a transaction's settings, the page, its count, commit), a new connection 5
-to 7 more (TLS adds 2), so from a laptop 40 ms from Vercel, expect roughly 0.4 s for a page on a
-warm connection and 0.7 s on a cold one. Connections stay open a minute between queries; the SQL
-console opens one per query.
+region), plus the database's own time.
+
+Measured on one machine with a production build (`next start`), so the internet's share is zero
+and what's left is the relay's own floor: a 50-row records page 160–240 ms on a warm connection
+(560 ms for the first, which opens one), and a SQL console query, which opens a connection each
+time, 270 ms. A records page is about 8 round trips (a transaction's settings, the page, its
+count, commit), each 20–30 ms of relay here; a new connection 5 to 7 more (TLS adds 2). From a
+laptop 40 ms from Vercel, add about 40 ms per round trip: roughly 0.5 s for a page on a warm
+connection and 0.9 s on a cold one. Connections stay open a minute between queries.
