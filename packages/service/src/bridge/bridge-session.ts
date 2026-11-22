@@ -111,8 +111,7 @@ export interface BridgeSession {
   tell: (message: ServerMessage) => Promise<void>;
 }
 
-/** Refused at once while the bridge isn't online, so no read waits on a computer that's away. */
-export const assertBridgeOnline = async (route: BridgeRoute) => {
+const assertBridgeOnline = async (route: BridgeRoute) => {
   const refusal = await route.refusal();
 
   if (refusal !== null) {

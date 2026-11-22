@@ -237,6 +237,7 @@ export const sourceHealthOf = async (
   now = new Date(),
 ) => {
   const recorded = await healthOf(row, now);
+
   const refusal =
     bridge === null
       ? null

@@ -19,14 +19,14 @@ export const OUTDATED_BRIDGE_MESSAGE =
 
 const SSL_MODES = ["verify-full", "disable"] as const;
 
-/** How the bridge signs in to its own target: the server's settings, its password the bridge's. */
-export const bridgedLoginSchema = z.object({
+const bridgedLoginSchema = z.object({
   ca: z.string().nullable(),
   database: z.string().min(1),
   sslMode: z.enum(SSL_MODES),
   user: z.string().min(1),
 });
 
+/** How the bridge signs in to its own target: the server's settings, its password the bridge's. */
 export type BridgedLogin = z.infer<typeof bridgedLoginSchema>;
 
 /** A source's whole login, for a copy's other side when it isn't the bridge's own. */
@@ -64,13 +64,7 @@ const copySideSchema = z.discriminatedUnion("kind", [
 
 export type CopySide = z.infer<typeof copySideSchema>;
 
-/**
- * A table copy the bridge's computer runs: `before` (enums, a replace's drops, the tables), each
- * table's rows (`out`, a COPY … TO STDOUT on the source, into `into`, a COPY … FROM STDIN), then
- * `after` (constraints, indexes, sequences), on the target in one transaction, all or nothing. The
- * source reads in one REPEATABLE READ READ ONLY transaction.
- */
-export const copyJobSchema = z.object({
+const copyJobSchema = z.object({
   after: z.array(z.string()),
   before: z.array(z.string()),
   copy: z.string(),
@@ -80,6 +74,12 @@ export const copyJobSchema = z.object({
   target: copySideSchema,
 });
 
+/**
+ * A table copy the bridge's computer runs: `before` (enums, a replace's drops, the tables), each
+ * table's rows (`out`, a COPY … TO STDOUT on the source, into `into`, a COPY … FROM STDIN), then
+ * `after` (constraints, indexes, sequences), on the target in one transaction, all or nothing. The
+ * source reads in one REPEATABLE READ READ ONLY transaction.
+ */
 export type CopyJob = z.infer<typeof copyJobSchema>;
 
 /**
@@ -104,7 +104,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
 
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
 
-export const statementResultSchema = z.object({
+const statementResultSchema = z.object({
   columns: z.array(z.object({ name: z.string(), type: z.number().int() })),
   command: z.string(),
   count: z.number().int().nullable(),
@@ -116,11 +116,9 @@ export const statementResultSchema = z.object({
 
 export type StatementResult = z.infer<typeof statementResultSchema>;
 
-/** Postgres's ErrorResponse, its fields by the names postgres.js gives them. */
-export const serverErrorSchema = z
-  .object({ code: z.string(), message: z.string() })
-  .catchall(z.string());
+const serverErrorSchema = z.object({ code: z.string(), message: z.string() }).catchall(z.string());
 
+/** Postgres's ErrorResponse, its fields by the names postgres.js gives them. */
 export type ServerError = z.infer<typeof serverErrorSchema>;
 
 /** `failed`: the statement after `results` failed, or the commit did once every one ran. */
@@ -154,12 +152,11 @@ export const copyReportSchema = z.discriminatedUnion("kind", [
 
 export type CopyReport = z.infer<typeof copyReportSchema>;
 
-/** The longest message either side reads: a console result and its JSON stay well within it. */
-export const MAX_MESSAGE_BYTES = 32 * 1024 * 1024;
+const MAX_MESSAGE_BYTES = 32 * 1024 * 1024;
 
 const LENGTH_BYTES = 4;
 
-export class MessageError extends Error {
+class MessageError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "MessageError";

@@ -37,7 +37,7 @@ export interface SentStatement extends Cancellable {
 }
 
 /** What a transaction's statements go through: postgres.js's own, or a bridge's. */
-export interface TransactionChannel {
+interface TransactionChannel {
   send: (query: SqlQuery) => SentStatement;
 }
 

@@ -28,7 +28,7 @@ export interface Transport {
   stop: () => Promise<void>;
 }
 
-export const httpsTransport = (pairing: Pairing) =>
+const httpsTransport = (pairing: Pairing) =>
   ({
     poll: (signal, receive, reached) => poll(pairing, signal, receive, reached),
     post: (frames) => post(pairing, frames),

@@ -12,8 +12,7 @@ const APPLICATION_NAME = "dataembed-bridge";
 
 const ignore = () => null;
 
-/** Why a login the database asked a password of has none here: saved on this computer, or nowhere. */
-export const noPassword = (login: BridgedLogin) =>
+const noPassword = (login: BridgedLogin) =>
   ({
     code: "NO_PASSWORD",
     message: `No password is saved on this computer for ${login.user} on ${login.database}: save it with pnpm bridge password (or in the Mac app).`,

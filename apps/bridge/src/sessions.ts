@@ -27,7 +27,7 @@ const CURSOR_BATCH = 100;
 export type PasswordLookup = (login: BridgedLogin) => Promise<string | null>;
 
 /** What a copy job is handed: it runs on its own and reports to the server as it goes. */
-export type CopyRunner = (job: CopyJob) => Promise<"accepted" | Error>;
+type CopyRunner = (job: CopyJob) => Promise<"accepted" | Error>;
 
 export interface SessionsOptions {
   copy: CopyRunner;
