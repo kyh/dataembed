@@ -104,7 +104,7 @@ interface ActionDefinition<
   }) => Promise<ActionOutcome>;
   icon: IconName;
   input: TInput;
-  /** Checked before listing or `execute` (an `field` action's `update`: on its field too). */
+  /** Checked before listing or `execute` (a `field` action's `update`: on its field too). */
   requires?: readonly ObjectCapability[];
   target: K;
   title: string;

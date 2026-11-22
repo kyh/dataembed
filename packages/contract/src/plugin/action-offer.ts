@@ -9,7 +9,7 @@ export interface OfferedAction {
 }
 
 export interface ActionPlace {
-  /** The field, for an `field` action. */
+  /** The field, for a `field` action. */
   field?: { label: string; writable: { update: boolean } };
   object: Pick<CrmObject, "labelPlural" | "writeAccess">;
 }

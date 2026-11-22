@@ -113,7 +113,7 @@ export const cardFieldChoices = (
       return [];
     }
 
-    const checked = shown.some((card) => card.id === field.id);
+    const checked = shown.some((shownField) => shownField.id === field.id);
 
     return [{ field, checked, disabled: full && !checked }];
   });
