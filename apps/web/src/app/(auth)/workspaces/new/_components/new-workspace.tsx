@@ -9,10 +9,11 @@ import {
 
 /**
  * The page a person without a workspace lands on (sign-up couldn't make theirs, or they left or
- * deleted every one): name one, and it opens, empty until a database is connected.
+ * deleted every one): name one, and it opens, empty until a database is connected, or `next`
+ * does, where the person was headed (a computer's pairing link).
  */
-export const NewWorkspace = () => {
-  const create = useCreateWorkspaceForm();
+export const NewWorkspace = ({ next }: { next: string | null }) => {
+  const create = useCreateWorkspaceForm(next);
 
   return (
     <form

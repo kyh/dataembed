@@ -14,6 +14,7 @@ import {
   listRecordsInput,
   MAX_CREATE_RECORDS,
   MAX_RECORDS_PER_WRITE,
+  MAX_SEED_RECORDS,
   recordPageSchema,
   recordRefInput,
   recordSearchResultSchema,
@@ -22,6 +23,8 @@ import {
   relatedRecordsSchema,
   SEARCHED_OBJECTS,
   searchRecordsInput,
+  seededRecordsSchema,
+  seedRecordsInput,
   updateRecordsInput,
 } from "./record-schema";
 
@@ -145,6 +148,22 @@ export const recordContract = {
         skipped: z.array(z.string()).optional(),
       }),
     ),
+
+  seed: workspaceBase
+    .meta(
+      openapi({
+        description: `Generates up to ${MAX_SEED_RECORDS.toLocaleString("en-US")} test records fitting each field, only when asked for test data. activity_undo with its activityIds deletes them while none changed.`,
+        summary: "Seed test records",
+      }),
+      access({
+        callers: "agents",
+        invalidates: ["records", "activity"],
+        kind: "write",
+        scope: "write",
+      }),
+    )
+    .input(seedRecordsInput)
+    .output(seededRecordsSchema),
 
   update: workspaceBase
     .meta(

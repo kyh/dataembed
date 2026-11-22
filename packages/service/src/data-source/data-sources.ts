@@ -4,6 +4,7 @@ import { ORPCError } from "@orpc/server";
 import type {
   AccessMode,
   ConnectDataSourceInput,
+  TestConnectionInput,
   TestConnectionResult,
   UpdateConnectionInput,
   UpdateDataSourceInput,
@@ -17,6 +18,9 @@ import { db } from "@repo/db/drizzle-client";
 import { dataSources, NAME_INDEXES, objects, SAMPLE_INDEX } from "@repo/db/drizzle-schema";
 
 import { scheduleBackground } from "../background";
+import type { BridgeRoute } from "../bridge/bridge-session";
+import { keepPasswordOnBridge } from "../bridge/bridged-source";
+import { bridgeRoute, requireBridgeRef, sourceBridgesOf } from "../bridge/bridges";
 import { badRequest, conflict, toClientError } from "../errors";
 import { dataSourceNameTaken, freeName, violatesIndex, withNameIndex } from "../names";
 import { loadFieldRowsByObject, requireDataSourceRef } from "../object/metadata";
@@ -53,24 +57,40 @@ const seesConnection = (workspace: WorkspaceContext) => ({
   connection: hasScope(workspace, "admin"),
 });
 
-const dto = async (row: DataSourceRow, workspace: WorkspaceContext) => {
-  const counts = await countsOf(row.workspaceId, row.id);
+type SourceBridges = Awaited<ReturnType<typeof sourceBridgesOf>>;
 
-  return await toDataSource(row, counts(row.id), seesConnection(workspace));
+const bridgeOfRow = (row: DataSourceRow, bridges: SourceBridges) =>
+  row.bridgeId === null ? null : (bridges.get(row.bridgeId) ?? null);
+
+const dto = async (row: DataSourceRow, workspace: WorkspaceContext) => {
+  const [counts, bridges] = await Promise.all([
+    countsOf(row.workspaceId, row.id),
+    sourceBridgesOf(row.workspaceId),
+  ]);
+
+  return await toDataSource(
+    row,
+    counts(row.id),
+    seesConnection(workspace),
+    bridgeOfRow(row, bridges),
+  );
 };
 
 export const listDataSources = async (workspace: WorkspaceContext) => {
-  const [rows, counts] = await Promise.all([
+  const [rows, counts, bridges] = await Promise.all([
     db.query.dataSources.findMany({
       orderBy: { createdAt: "asc" },
       where: { workspaceId: workspace.workspaceId },
     }),
     countsOf(workspace.workspaceId),
+    sourceBridgesOf(workspace.workspaceId),
   ]);
 
   return {
     dataSources: await Promise.all(
-      rows.map((row) => toDataSource(row, counts(row.id), seesConnection(workspace))),
+      rows.map((row) =>
+        toDataSource(row, counts(row.id), seesConnection(workspace), bridgeOfRow(row, bridges)),
+      ),
     ),
     sample: { available: sampleAvailable() },
   };
@@ -114,22 +134,53 @@ const assertNameFree = async (workspaceId: string, name: string, exceptId?: stri
 const storingName = <T>(name: string, write: () => Promise<T>) =>
   withNameIndex(NAME_INDEXES.dataSource, () => dataSourceNameTaken(name), write);
 
+/**
+ * The route through the bridge the details name, to their host and port as its computer reaches
+ * them, or null to connect directly.
+ */
+export const routeOfDetails = async (
+  workspace: WorkspaceContext,
+  input: Pick<TestConnectionInput, "bridge" | "connection">,
+  source?: { id: string | null; name: string },
+) => {
+  if (input.bridge === null) {
+    return null;
+  }
+
+  const { row } = await requireBridgeRef(workspace.workspaceId, input.bridge);
+
+  return bridgeRoute(row, {
+    id: source?.id ?? null,
+    name: source?.name ?? "This database",
+    host: input.connection.host,
+    port: input.connection.port,
+  }) satisfies BridgeRoute;
+};
+
 interface NewSource {
   accessMode: AccessMode;
+  bridgeId: string | null;
   connection: ConnectionInput;
   name: string;
   sampleBuiltAt?: Date;
   schemas: string[];
 }
 
+const partsToStore = (input: ConnectionInput, bridgeId: string | null) => {
+  const { connection, credentials } = storedPartsOf(input);
+
+  return { connection, credentials: bridgeId === null ? credentials : {} };
+};
+
 const insertSource = async (workspaceId: string, source: NewSource) => {
   const id = randomUUID();
-  const { connection, credentials } = storedPartsOf(source.connection);
+  const { connection, credentials } = partsToStore(source.connection, source.bridgeId);
 
   const [row] = await db
     .insert(dataSources)
     .values({
       accessMode: source.accessMode,
+      bridgeId: source.bridgeId,
       connection,
       id,
       name: source.name,
@@ -200,8 +251,12 @@ export const connectDataSource = async (
   input: ConnectDataSourceInput,
 ) => {
   await assertNameFree(workspace.workspaceId, input.name);
-  assertConnects(await testConnectionDetails(input));
-  const row = await storingName(input.name, () => insertSource(workspace.workspaceId, input));
+  const bridge = await routeOfDetails(workspace, input, { id: null, name: input.name });
+  assertConnects(await testConnectionDetails(input, bridge));
+
+  const row = await storingName(input.name, () =>
+    insertSource(workspace.workspaceId, { ...input, bridgeId: bridge?.bridge.id ?? null }),
+  );
 
   return { dataSource: await dto(await browse(row), workspace) };
 };
@@ -256,6 +311,7 @@ export const connectSample = async (workspace: WorkspaceContext) => {
     row = await storingName(name, () =>
       insertSource(workspaceId, {
         accessMode: "schema_write",
+        bridgeId: null,
         connection: { ...built.connection, password: built.password },
         name,
         sampleBuiltAt: built.builtAt,
@@ -341,17 +397,26 @@ export const updateConnection = async (
   const row = await requireConnected(workspace, input.dataSource);
   const settings = await settingsAfter(row, input);
 
-  const checked = await testConnectionDetails({
-    accessMode: settings.accessMode ?? row.accessMode,
-    connection: input.connection,
-    schemas: settings.schemas ?? row.schemas,
+  const bridge = await routeOfDetails(workspace, input, {
+    id: row.id,
+    name: settings.name ?? row.name,
   });
 
+  const checked = await testConnectionDetails(
+    {
+      accessMode: settings.accessMode ?? row.accessMode,
+      connection: input.connection,
+      schemas: settings.schemas ?? row.schemas,
+    },
+    bridge,
+  );
+
   assertConnects(checked);
-  const { connection, credentials } = storedPartsOf(input.connection);
+  const { connection, credentials } = partsToStore(input.connection, bridge?.bridge.id ?? null);
 
   const updated = await saveSource(workspace, row, {
     ...settings,
+    bridgeId: bridge?.bridge.id ?? null,
     connection,
     connectionVersion: row.connectionVersion + 1,
     secrets: await sealSecrets(credentials, workspace.workspaceId, row.id),
@@ -400,9 +465,37 @@ export const testDataSource = async (workspace: WorkspaceContext, ref: string) =
 
   const handle = await openSource(row);
   const result = await handle.reader.test(row.schemas);
-  await saveHealth(row, { kind: "checked", result });
+
+  if (result.ok || result.kind !== "bridge_offline") {
+    await saveHealth(row, { kind: "checked", result });
+  }
 
   return result;
+};
+
+/**
+ * Gives a local source's computer the password its database asks for, then tests it there and
+ * records how that went. Nothing of it is stored here.
+ */
+export const setSourcePassword = async (
+  workspace: WorkspaceContext,
+  input: { dataSource: string; password: string },
+) => {
+  const row = await requireConnected(workspace, input.dataSource);
+  const handle = await openSource(row);
+
+  if (handle.kind !== "bridged") {
+    throw badRequest(
+      `${row.name} is in the cloud: its password is changed with its connection, in its settings.`,
+    );
+  }
+
+  await keepPasswordOnBridge(handle.route, handle.begin.login, input.password);
+  const result = await handle.reader.test(row.schemas);
+  await saveHealth(row, { kind: "checked", result });
+  const after = await requireDataSourceRef(db, workspace.workspaceId, row.id);
+
+  return { dataSource: await dto(result.ok ? await browse(after) : after, workspace) };
 };
 
 export const syncDataSourceRef = async (workspace: WorkspaceContext, ref: string) =>

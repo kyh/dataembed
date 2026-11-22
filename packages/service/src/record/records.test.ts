@@ -347,7 +347,9 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       [company("name")],
     );
     assert.deepEqual(
-      view.config.filter.conditions.map((condition) => condition.field),
+      view.config.filter.conditions.map((condition) =>
+        "field" in condition ? condition.field : condition.sql,
+      ),
       [company("industry")],
     );
     const { views: listed } = await getObject(fixture.workspace, "companies");

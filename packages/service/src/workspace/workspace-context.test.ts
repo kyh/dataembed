@@ -5,7 +5,7 @@ import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/member/member-schema";
 
 import type { CredentialPrincipal } from "../orpc-context";
-import { scopeRefusal } from "./procedure-access";
+import { grantRefusal, scopeRefusal } from "./procedure-access";
 import type { CredentialWorkspace } from "./workspace-context";
 import { credentialWorkspace, pluginWorkspace, sessionWorkspace } from "./workspace-context";
 
@@ -55,6 +55,39 @@ describe("workspace context", () => {
     assert.equal(asMember.scope, "write");
     assert.deepEqual(asMember.actor, { id: "user-1", name: "Ada", kind: "user" });
     assert.equal(sessionWorkspace(person, WORKSPACE_ID, "admin").scope, "admin");
+    assert.equal(sessionWorkspace(person, WORKSPACE_ID, "viewer").scope, "read");
+  });
+
+  test("a viewer's key, app, copilot and the plugins they start act with read at most", () => {
+    assert.equal(credentialWorkspace(keyOf("write", "viewer")).scope, "read");
+    assert.equal(credentialWorkspace(grantOf("admin", "viewer")).scope, "read");
+
+    const copilot = credentialWorkspace({
+      agentSessionId: "session-3",
+      kind: "agent_session",
+      role: "viewer",
+      scope: null,
+      sessionKind: "thread",
+      userId: "user-1",
+      workspaceId: WORKSPACE_ID,
+    });
+
+    assert.equal(copilot.scope, "read");
+    const plugin = { id: "enrich", name: "Enrich" };
+    const viewer = sessionWorkspace({ id: "u", name: "Vi" }, WORKSPACE_ID, "viewer");
+    assert.equal(pluginWorkspace(plugin, viewer).scope, "read");
+  });
+
+  test("a viewer grants only read: what they'd allow above it names who may", () => {
+    assert.equal(grantRefusal("viewer", "read", "allow"), null);
+    assert.equal(
+      grantRefusal("viewer", "write", "allow"),
+      "Only owners, admins and members can allow Write (write).",
+    );
+    assert.equal(
+      grantRefusal("member", "admin", "grant"),
+      "Only owners and admins can grant Admin (admin).",
+    );
   });
 
   test("a credential acts for its person, capped by their role now", () => {

@@ -5,6 +5,8 @@ import type { RecordChange } from "@repo/contract/activity/activity-schema";
 import type { FilterVariant } from "@repo/contract/field/field-schema";
 import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/filter/filter-schema";
+import type { SqlCondition } from "@repo/contract/filter/sql-condition";
+import { isSqlCondition, sqlConditionProblem } from "@repo/contract/filter/sql-condition";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
 import {
@@ -30,12 +32,19 @@ import { insertActivityRow, logActivity } from "../activity/activity-log";
 import { assertTablePresent, liveColumnOf, resyncAfterRefusal } from "../data-source/drift";
 import { openSource } from "../data-source/source-handle";
 import type { ColumnField } from "../errors";
-import { badRequest, badValue, databaseUnavailable, notFound, toClientError } from "../errors";
+import {
+  badRequest,
+  badValue,
+  databaseUnavailable,
+  notFound,
+  tableChanged,
+  toClientError,
+} from "../errors";
 import type { FieldRow } from "../field/field-dto";
 import { toField } from "../field/field-dto";
 import { parseFieldValue, registeredFieldType } from "../field/field-types";
 import type { WriteMode } from "../object/capabilities";
-import { assertCan, isSortable, valueWriteRefusal } from "../object/capabilities";
+import { assertCan, isSortable, tableName, valueWriteRefusal } from "../object/capabilities";
 import type { ObjectSchemaRows } from "../object/metadata";
 import {
   bindingOf,
@@ -336,21 +345,106 @@ export const referenceLabelsOf = async (
   return Object.fromEntries(labels.flat());
 };
 
-export const sourceFilterOf = (opened: OpenedObject, filter: FilterGroup | null) => {
+type FilterCondition = Exclude<FilterGroup["conditions"][number], SqlCondition>;
+
+type SchemaRows = Pick<ObjectSchemaRows, "fields" | "object">;
+
+const sourceConditionOf = (owner: SchemaRows, target: FieldRow, condition: FilterCondition) => {
+  const column = liveColumnOf(owner, target);
+  assertConditionAllowed(target, definitionOf(target).filterVariant, condition);
+
+  return { column, operator: condition.operator, path: condition.path, value: condition.value };
+};
+
+const liveColumnNamed = (owner: SchemaRows, name: string) => {
+  const row = owner.fields.find((candidate) => candidate.sourceColumn === name);
+
+  if (!row) {
+    throw tableChanged(
+      `${tableName(owner.object)} has no column ${name}: a reference to it can't filter until a sync finds it again.`,
+    );
+  }
+
+  return liveColumnOf(owner, row);
+};
+
+const relatedConditionOf = async (
+  opened: OpenedObject,
+  reference: FieldRow,
+  condition: FilterCondition & { related: string },
+  open: (objectId: string) => Promise<ObjectSchemaRows>,
+) => {
+  const link = reference.type === "record_reference" ? reference.config.reference : undefined;
+
+  if (!link) {
+    throw badRequest(`${reference.label} isn't a reference, so it has no related fields.`);
+  }
+
+  liveColumnOf(opened, reference);
+  const rows = await open(link.targetObjectId);
+  assertTablePresent(rows);
+
+  if (rows.object.dataSourceId !== opened.object.dataSourceId) {
+    throw badRequest(
+      `${reference.label} points into another data source, so its fields can't filter ${opened.object.labelPlural.toLowerCase()}.`,
+    );
+  }
+
+  const field = resolveField(rows.object.labelPlural, rows.fields, condition.related);
+
+  return {
+    condition: sourceConditionOf(rows, field, condition),
+    on: link.columns.map((column, index) => ({
+      column: liveColumnNamed(opened, column),
+      target: liveColumnNamed(rows, link.targetColumns[index] ?? ""),
+    })),
+    target: bindingOf(rows.object, rows.fields),
+  };
+};
+
+const sqlSourceConditionOf = (condition: SqlCondition) => {
+  const problem = sqlConditionProblem(condition.sql);
+
+  if (problem !== null) {
+    throw badRequest(problem);
+  }
+
+  return { sql: condition.sql };
+};
+
+/** A condition on a reference's `related` field opens that object's fields once per call. */
+export const sourceFilterOf = async (opened: OpenedObject, filter: FilterGroup | null) => {
   if (!filter || filter.conditions.length === 0) {
     return null;
   }
 
-  return {
-    conditions: filter.conditions.map((condition) => {
-      const target = requireField(opened, condition.field);
-      const column = liveColumnOf(opened, target);
-      assertConditionAllowed(target, definitionOf(target).filterVariant, condition);
+  const schemas = new Map<string, Promise<ObjectSchemaRows>>();
 
-      return { column, operator: condition.operator, value: condition.value };
-    }),
-    join: filter.join,
+  const open = (objectId: string) => {
+    const opening =
+      schemas.get(objectId) ?? loadObjectSchema(db, opened.workspace.workspaceId, objectId);
+
+    schemas.set(objectId, opening);
+
+    return opening;
   };
+
+  const conditions = await Promise.all(
+    filter.conditions.map(async (condition) => {
+      if (isSqlCondition(condition)) {
+        return sqlSourceConditionOf(condition);
+      }
+
+      const target = requireField(opened, condition.field);
+      const { related } = condition;
+
+      return related === undefined
+        ? sourceConditionOf(opened, target, condition)
+        : await relatedConditionOf(opened, target, { ...condition, related }, open);
+    }),
+  );
+
+  return { conditions, join: filter.join } satisfies SourceFilter;
 };
 
 const sourceSortsOf = (opened: OpenedObject, sorts: readonly SortItem[]) =>
@@ -452,8 +546,8 @@ export const listRecords = async (workspace: ActingContext, input: ListRecordsOp
     : null;
 
   const filter = bothFilters(
-    sourceFilterOf(opened, input.filter ?? view?.filter ?? null),
-    input.group ? sourceFilterOf(opened, groupConditionOf(opened, input.group)) : null,
+    await sourceFilterOf(opened, input.filter ?? view?.filter ?? null),
+    input.group ? await sourceFilterOf(opened, groupConditionOf(opened, input.group)) : null,
   );
 
   const query = rowsQueryOf(opened, filter, input);

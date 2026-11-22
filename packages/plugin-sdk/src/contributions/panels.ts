@@ -39,8 +39,12 @@ export interface SlotContexts {
   "home.main": Record<never, never>;
   "record.sidebar": RecordSlotContext;
   "record.tabs": RecordSlotContext;
-  /** The dock closes itself through this (the host's side-panel store). */
-  "shell.sidePanel": { close: () => void };
+  "shell.sidePanel": {
+    /** What `askCopilot` put in a new thread's box, or null; each ask mounts the dock afresh. */
+    asked: string | null;
+    /** The dock closes itself through this (the host's side-panel store). */
+    close: () => void;
+  };
   "shell.sidebar": Record<never, never>;
 }
 

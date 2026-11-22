@@ -6,7 +6,14 @@ import {
   AGENT_SESSION_KINDS,
   AGENT_SESSION_STATUSES,
 } from "@repo/contract/agent/agent-schema";
+import { AI_FEATURES, ONE_SHOT_AI_FEATURES } from "@repo/contract/ai/ai-schema";
 import { STORED_APPROVAL_STATUSES } from "@repo/contract/approval/approval-schema";
+import type {
+  AutomationClaim,
+  QueuedChange,
+  StoredTrigger,
+} from "@repo/contract/automation/automation-schema";
+import { FRAME_KINDS } from "@repo/contract/bridge/bridge-frames";
 import {
   ACCESS_MODES,
   CONNECTION_ERROR_KINDS,
@@ -16,6 +23,10 @@ import {
 import type { FieldConfig } from "@repo/contract/field/field-schema";
 import type { LayerEntries } from "@repo/contract/layer/layer-schema";
 import { LAYER_TARGET_KINDS } from "@repo/contract/layer/layer-schema";
+import {
+  STORED_TABLE_COPY_STATES,
+  TABLE_COPY_MODES,
+} from "@repo/contract/table-copy/table-copy-schema";
 import type { ThreadEvent } from "@repo/contract/thread/thread-event-schema";
 import type { Actor, JsonObject } from "@repo/contract/value/value-schema";
 import { sql } from "drizzle-orm";
@@ -23,11 +34,13 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   bigint,
   boolean,
+  bytea,
   check,
   foreignKey,
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   primaryKey,
   snakeCase,
@@ -70,11 +83,85 @@ export const approvalStatus = pgEnum("approval_status", STORED_APPROVAL_STATUSES
 export const credentialKind = pgEnum("credential_kind", CREDENTIAL_KINDS);
 export const scope = pgEnum("scope", SCOPES);
 
+export const tableCopyMode = pgEnum("table_copy_mode", TABLE_COPY_MODES);
+export const tableCopyState = pgEnum("table_copy_state", STORED_TABLE_COPY_STATES);
+export const aiFeature = pgEnum("ai_feature", AI_FEATURES);
+export const bridgeFrameKind = pgEnum("bridge_frame_kind", FRAME_KINDS);
+const BRIDGE_FRAME_DIRECTIONS = ["to_bridge", "to_server"] as const;
+export const bridgeFrameDirection = pgEnum("bridge_frame_direction", BRIDGE_FRAME_DIRECTIONS);
+
+/**
+ * A computer that runs its local sources' statements (`bridge/bridges.ts`): each source names its
+ * own host and port there. One state at a time (`bridges_phase_check`): pairing (the hash of a
+ * one-use code, or of the secret the computer keeps), paired (its credential's hash) or revoked.
+ * It acts for the member who paired it, and only while that membership stands.
+ */
+export const bridges = snakeCase.table.withRLS(
+  "bridges",
+  {
+    ...baseColumns,
+    /** No FK on purpose, as `api_key_issuances.created_by_member_id`: a rejoined member gets a new id. */
+    createdByMemberId: uuid().notNull(),
+    /** When it last asked for frames. */
+    lastSeenAt: timestamp({ withTimezone: true }),
+    name: text().notNull(),
+    nameKey: text().notNull(),
+    /** Until when its last poll counts it online; a bridge that stops ends it then. */
+    onlineUntil: timestamp({ withTimezone: true }),
+    /** When it last polled in a protocol this server no longer speaks; a poll in today's clears it. */
+    outdatedAt: timestamp({ withTimezone: true }),
+    pairedAt: timestamp({ withTimezone: true }),
+    pairingCodeHash: text(),
+    pairingExpiresAt: timestamp({ withTimezone: true }),
+    revokedAt: timestamp({ withTimezone: true }),
+    tokenHash: text(),
+    workspaceId: workspaceId(),
+  },
+  (table) => [
+    uniqueIndex().on(table.workspaceId, table.id),
+    uniqueIndex().on(table.workspaceId, table.nameKey),
+    uniqueIndex().on(table.tokenHash),
+    uniqueIndex().on(table.pairingCodeHash),
+    check(
+      "bridges_phase_check",
+      sql`(${table.pairingCodeHash} is not null and ${table.pairingExpiresAt} is not null and ${table.tokenHash} is null and ${table.revokedAt} is null) or (${table.pairingCodeHash} is null and ${table.pairingExpiresAt} is null and ${table.tokenHash} is not null and ${table.pairedAt} is not null and ${table.revokedAt} is null) or (${table.pairingCodeHash} is null and ${table.pairingExpiresAt} is null and ${table.tokenHash} is null and ${table.revokedAt} is not null)`,
+    ),
+  ],
+);
+
+/**
+ * Bytes on their way through a bridge: deleted by the read that takes them, an untaken one pruned
+ * (`relay.ts`), so never a store of what they carry. Not UNLOGGED: drizzle-kit can't declare it.
+ */
+export const bridgeFrames = snakeCase.table.withRLS(
+  "bridge_frames",
+  {
+    bridgeId: uuid().notNull(),
+    createdAt: baseColumns.createdAt,
+    direction: bridgeFrameDirection().notNull(),
+    kind: bridgeFrameKind().notNull(),
+    payload: bytea().notNull(),
+    seq: bigint({ mode: "number" }).notNull(),
+    tunnelId: uuid().notNull(),
+    workspaceId: workspaceId(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.bridgeId, table.tunnelId, table.direction, table.seq] }),
+    index().on(table.createdAt),
+    foreignKey({
+      columns: [table.workspaceId, table.bridgeId],
+      foreignColumns: [bridges.workspaceId, bridges.id],
+    }).onDelete("cascade"),
+  ],
+);
+
 export const dataSources = snakeCase.table.withRLS(
   "data_sources",
   {
     ...baseColumns,
     accessMode: accessMode().default(DEFAULT_ACCESS_MODE).notNull(),
+    /** The bridge it connects through; null connects directly. */
+    bridgeId: uuid(),
     checkedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
     /** Never a secret; parsed on every read (`connectionOfStored`). */
     connection: jsonb().$type<JsonObject>().notNull(),
@@ -116,6 +203,11 @@ export const dataSources = snakeCase.table.withRLS(
       "data_sources_sync_error_check",
       sql`(${table.syncError} is null) = (${table.syncFailedAt} is null)`,
     ),
+    index().on(table.workspaceId, table.bridgeId),
+    foreignKey({
+      columns: [table.workspaceId, table.bridgeId],
+      foreignColumns: [bridges.workspaceId, bridges.id],
+    }),
   ],
 );
 
@@ -209,6 +301,8 @@ export const fields = snakeCase.table.withRLS(
   ],
 );
 
+const automationColumn: () => AnyPgColumn = () => automations.id;
+
 /**
  * An agent session (a thread or a job), run by one eve session at a time (a thread may outlive
  * several), tombstoned (`deleted_at`) until its eve session is ended.
@@ -217,6 +311,10 @@ export const agentSessions = snakeCase.table.withRLS(
   "agent_sessions",
   {
     ...baseColumns,
+    /** What a run's start claimed from its automation's queue: put back if the start never lands. */
+    automationClaim: jsonb().$type<AutomationClaim>(),
+    /** The automation this run is one of: its next run waits until this one settles. */
+    automationId: uuid().references(automationColumn, { onDelete: "set null" }),
     budgetCents: integer().notNull(),
     /** A job a person cancelled: its tools are refused from then on. */
     cancelRequestedAt: timestamp({ withTimezone: true }),
@@ -256,6 +354,7 @@ export const agentSessions = snakeCase.table.withRLS(
     index().on(table.workspaceId, table.kind, table.createdAt),
     index().on(table.userId),
     index().on(table.objectId),
+    index().on(table.automationId, table.createdAt),
     uniqueIndex().on(table.workspaceId, table.id),
     index("agent_sessions_starting_index")
       .on(table.createdAt)
@@ -287,6 +386,155 @@ export const agentSessions = snakeCase.table.withRLS(
       sql`(${table.kind} = 'thread' or ${table.status} <> 'idle') and (${table.kind} <> 'thread' or ${table.cancelRequestedAt} is null)`,
     ),
     check("agent_sessions_scope_check", sql`(${table.kind} = 'thread') = (${table.scope} is null)`),
+  ],
+);
+
+/**
+ * What wakes the agent on its own, and what it then does, run as `user_id` at `scope`. One run at
+ * a time: what arrives meanwhile waits in `queue` (ids only, never a record's values), cleared
+ * when the next run starts.
+ */
+export const automations = snakeCase.table.withRLS(
+  "automations",
+  {
+    ...baseColumns,
+    /** sha256 of a webhook trigger's secret, hex; null for any other trigger. */
+    hookSecretHash: text(),
+    /** When a schedule last woke it. */
+    lastTickAt: timestamp({ withTimezone: true }),
+    mcpServerIds: uuid()
+      .array()
+      .default(sql`'{}'::uuid[]`)
+      .notNull(),
+    name: text().notNull(),
+    pausedAt: timestamp({ withTimezone: true }),
+    prompt: text().notNull(),
+    queue: jsonb().$type<QueuedChange[]>().default([]).notNull(),
+    /** Changes beyond the queue's cap, counted for the run that takes them. */
+    queueOverflow: integer().default(0).notNull(),
+    scope: scope().notNull(),
+    /** Parsed on every read (`storedTriggerSchema`). */
+    trigger: jsonb().$type<StoredTrigger>().notNull(),
+    userId: uuid().references(() => users.id, { onDelete: "set null" }),
+    workspaceId: workspaceId(),
+  },
+  (table) => [
+    uniqueIndex().on(table.workspaceId, table.id),
+    index().on(table.workspaceId, table.createdAt),
+    index().on(table.userId),
+    check(
+      "automations_hook_check",
+      sql`(${table.trigger}->>'kind' = 'webhook') = (${table.hookSecretHash} is not null)`,
+    ),
+  ],
+);
+
+/**
+ * AI spend as it is recorded: what usage and billing count, by when it was spent. One row per
+ * increase of an agent session's cost, or per one-shot model call, which has no session (a SQL
+ * console completion, edit or fix, an Ask AI filter). In cents to the ten-thousandth: a short
+ * call costs a fraction of one. Kept when its session is purged, so `agent_session_id` names no
+ * row then.
+ */
+export const aiSpend = snakeCase.table.withRLS(
+  "ai_spend",
+  {
+    agentSessionId: uuid(),
+    cents: numeric({ mode: "number", precision: 14, scale: 4 }).notNull(),
+    feature: aiFeature().notNull(),
+    id: baseColumns.id,
+    recordedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+    workspaceId: workspaceId(),
+  },
+  (table) => [
+    index().on(table.workspaceId, table.recordedAt),
+    check("ai_spend_cents_check", sql`${table.cents} > 0`),
+    check(
+      "ai_spend_session_check",
+      sql`(${table.agentSessionId} is null) = (${oneOf(table.feature, ONE_SHOT_AI_FEATURES)})`,
+    ),
+  ],
+);
+
+/** A table as a copy plans it, then the rows copied so far. */
+export interface CopiedTable {
+  from: { schema: string; table: string };
+  rows: number | null;
+  skippedForeignKeys: string[];
+  to: { schema: string; table: string };
+}
+
+/** What a copy a bridge runs needs once it reports back: who started it, and what it ran. */
+export interface BridgedCopy {
+  actor: Actor;
+  agentSessionId: string | null;
+  statements: string[];
+}
+
+/** One copy of tables between data sources: its plan and progress, never a row. */
+export const tableCopies = snakeCase.table.withRLS(
+  "table_copies",
+  {
+    ...baseColumns,
+    error: text(),
+    finishedAt: timestamp({ withTimezone: true }),
+    fromDataSourceId: uuid().notNull(),
+    mode: tableCopyMode().notNull(),
+    /** Set while a bridge's computer runs it (a side of it is bridged), else null. */
+    onBridge: jsonb().$type<BridgedCopy>(),
+    /** Its last progress: a running copy silent for long is interrupted. */
+    progressAt: timestamp({ withTimezone: true }),
+    startedByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    state: tableCopyState().default("running").notNull(),
+    tables: jsonb().$type<CopiedTable[]>().notNull(),
+    toDataSourceId: uuid().notNull(),
+    workspaceId: workspaceId(),
+  },
+  (table) => [
+    uniqueIndex().on(table.workspaceId, table.id),
+    index().on(table.startedByUserId),
+    foreignKey({
+      columns: [table.workspaceId, table.fromDataSourceId],
+      foreignColumns: [dataSources.workspaceId, dataSources.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.workspaceId, table.toDataSourceId],
+      foreignColumns: [dataSources.workspaceId, dataSources.id],
+    }).onDelete("cascade"),
+    check(
+      "table_copies_outcome_check",
+      sql`(${table.state} = 'running') = (${table.finishedAt} is null) and (${table.state} = 'failed') = (${table.error} is not null)`,
+    ),
+  ],
+);
+
+/** An MCP server the workspace's agents may use; its headers sealed (`mcpServerSecretAad`). */
+export const mcpServers = snakeCase.table.withRLS(
+  "mcp_servers",
+  {
+    ...baseColumns,
+    allowedTools: text()
+      .array()
+      .default(sql`'{}'::text[]`)
+      .notNull(),
+    createdByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    description: text().notNull(),
+    disabledAt: timestamp({ withTimezone: true }),
+    headerNames: text()
+      .array()
+      .default(sql`'{}'::text[]`)
+      .notNull(),
+    name: text().notNull(),
+    secrets: text().$type<Sealed>(),
+    /** Bumped on every change of its address or headers, so an agent's open client isn't reused. */
+    secretVersion: integer().default(1).notNull(),
+    url: text().notNull(),
+    workspaceId: workspaceId(),
+  },
+  (table) => [
+    uniqueIndex().on(table.workspaceId, table.name),
+    uniqueIndex().on(table.workspaceId, table.id),
+    index().on(table.createdByUserId),
   ],
 );
 
@@ -492,6 +740,36 @@ export const views = snakeCase.table.withRLS(
     foreignKey({
       columns: [table.workspaceId, table.objectId],
       foreignColumns: [objects.workspaceId, objects.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * A view published read-only at `/share/<token>`: its token is derived from the id with a server
+ * key, never stored, and its rows are read from the source on every visit, never kept here.
+ */
+export const viewLinks = snakeCase.table.withRLS(
+  "view_links",
+  {
+    ...baseColumns,
+    applyFilters: boolean().default(true).notNull(),
+    createdByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    description: text(),
+    expiresAt: timestamp({ withTimezone: true }),
+    name: text().notNull(),
+    passwordHash: text(),
+    revokedAt: timestamp({ withTimezone: true }),
+    rowLimit: integer().notNull(),
+    viewId: uuid().notNull(),
+    workspaceId: workspaceId(),
+  },
+  (table) => [
+    index().on(table.workspaceId, table.viewId),
+    index().on(table.createdByUserId),
+    check("view_links_row_limit_check", sql`${table.rowLimit} between 100 and 10000`),
+    foreignKey({
+      columns: [table.workspaceId, table.viewId],
+      foreignColumns: [views.workspaceId, views.id],
     }).onDelete("cascade"),
   ],
 );

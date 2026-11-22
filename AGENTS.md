@@ -89,11 +89,11 @@ calling work done, walk this list and say which entries applied.
   budgeted in tokens (`agent-surface.test.ts`).
 - **The Mac app.** It shows the deployed web app, so a web change reaches it with the deploy, while
   the shell (`apps/desktop`) changes only with a release and installed copies lag. What may load in
-  its window, frames included, is `navigation.rs`: our origin and GitHub's sign-in. Anything else
-  is refused in place, and reaches the browser (or Mail) only as a new-window request, so an
-  off-site link opens in a new tab. The web app reaches the shell only through
-  `apps/web/src/lib/desktop-bridge.ts`, whose zod schema mirrors `UpdateState` in `updater.rs`,
-  with the `menu-action` and `update-state` events and four commands. Change both sides together,
+  any of its windows, frames included, is `navigation.rs`: our origin and GitHub's sign-in.
+  Anything else is refused in place, and reaches the browser (or Mail) only as a new-window
+  request, so an off-site link opens in a new tab. The web app reaches the shell only through
+  `apps/web/src/lib/desktop-bridge.ts`, whose zod schemas mirror the Rust shapes (`UpdateState`,
+  `BridgeState`, `NotifyOutcome`), with its events and ten commands. Change both sides together,
   and never drop a shape a copy still installed speaks.
 - **Docs.** User docs in `apps/web/content/docs` (bump `modified`), and whatever here or in
   `docs/` the change makes untrue.
@@ -165,11 +165,12 @@ A request names its workspace by slug in its input. `createORPCContext` resolves
 once into a principal; `requireWorkspace` resolves the workspace, enforces the procedure's declared
 access, and holds an irreversible call from anything but a session as an approval. Records are
 read and written only through the record service, which compiles SQL from our metadata (every
-identifier ours, every value a bound parameter), runs one transaction on the customer's database
-and logs activity after it commits. Config (views, layouts, workspace plugins) is layers resolved
-by pure code the server, the browser and agents share. The browser reads with TanStack Query and
-writes with mutations; the mutation cache applies each write's declared `invalidates`. Every AI
-job is a session of one eve agent, which reaches dataembed only through the same tools MCP serves.
+identifier ours, every value a bound parameter; a SQL condition a person wrote only in a read),
+runs one transaction on the customer's database and logs activity after it commits. Config
+(views, layouts, workspace plugins) is layers resolved by pure code the server, the browser and
+agents share. The browser reads with TanStack Query and writes with mutations; the mutation cache
+applies each write's declared `invalidates`. Every AI job is a session of one eve agent, which
+reaches dataembed only through the same tools MCP serves.
 
 The map and its constraints: [docs/internals/overview.md](docs/internals/overview.md). Read the
 page for the area before you change it:
@@ -191,7 +192,8 @@ apps/web/agent/          the eve agent: model, instructions, channel, hooks, too
 apps/web/src/components/ what more than one route uses; a route's own pieces sit in its _components
 apps/web/src/plugin-host/ the registry, the in-app views, plugin actions, workspace plugins (ui-spec, frame)
 apps/web/scripts/        runtime-checks · mcp-e2e · agent-smoke
-apps/desktop/            the Mac app: a Tauri 2 shell in Rust (window, navigation, menu, updater)
+apps/desktop/            the Mac app: a Tauri 2 shell in Rust (window, navigation, menu, updater, bridge)
+apps/bridge/             the command-line bridge (`pnpm bridge`): relays a database only its computer reaches
 packages/contract/       the oRPC contract: schemas, access meta, the agent catalog, layers, layouts
 packages/service/        implements it: a folder per contract domain, its router beside its code; postgres/ the customer database
 packages/db/             Drizzle schema and client, local Supabase config
@@ -238,8 +240,8 @@ Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`,
   registry, oRPC, better-auth (its crypto too), zod, papaparse and `Intl` already do. The theme is
   next-themes; the SQL editor is CodeMirror.
 - **One record service.** Routers, plugins, agent tools and MCP read and write records only
-  through `packages/service/src/record/records.ts`. Customer SQL runs only through `sql.query`, DDL
-  only through `schema.change`.
+  through `packages/service/src/record/records.ts`. Customer SQL runs only through `sql.query` (reads)
+  and `sql.execute` (writes), DDL only through `schema.change` and `sql.execute`.
 - **Mutations go through oRPC or the better-auth client**, never Next Server Actions, and never
   call `invalidateQueries`: a write declares what it changes on the contract. A better-auth call
   is a mutation with `fetchOptions: { throw: true }`; one whose success leaves the page reads

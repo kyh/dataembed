@@ -11,14 +11,25 @@ import {
   DEFAULT_ACCESS_MODE,
   testConnectionInput,
 } from "@repo/contract/data-source/data-source-schema";
+import { isComputerHost } from "@repo/contract/data-source/host-kind";
 import type {
   PostgresConnection,
   PostgresSslMode,
 } from "@repo/contract/data-source/postgres-connection";
 import type { z } from "zod";
 
+import type { ConnectionFill } from "./connection-string";
+
+/**
+ * Where the database is: in the cloud, which the server reaches itself, or on a computer, whose
+ * bridge runs its statements there and signs in with the password kept on it.
+ */
+export type ConnectionRoute = "bridge" | "direct";
+
 export interface ConnectionDraft {
   accessMode: AccessMode;
+  /** The bridge's id, when `route` is bridge. */
+  bridge: string;
   /** The CA certificate(s) as pasted; blank trusts the system's CAs. */
   ca: string;
   database: string;
@@ -26,6 +37,7 @@ export interface ConnectionDraft {
   name: string;
   password: string;
   port: string;
+  route: ConnectionRoute;
   schemas: string;
   sslMode: PostgresSslMode;
   username: string;
@@ -33,29 +45,55 @@ export interface ConnectionDraft {
 
 export const EMPTY_CONNECTION: ConnectionDraft = {
   accessMode: DEFAULT_ACCESS_MODE,
+  bridge: "",
   ca: "",
   database: "",
   host: "",
   name: "",
   password: "",
   port: "5432",
+  route: "direct",
   schemas: "public",
   sslMode: "verify-full",
   username: "",
 };
 
-/** A stored source as an editable draft; the password is write-only, so it starts blank. */
+/** Where a host is served from, as the form picks it until a person picks otherwise. */
+export const routeOfHost = (host: string) =>
+  (isComputerHost(host) ? "bridge" : "direct") satisfies ConnectionRoute;
+
+/**
+ * What a pasted string sets: its fields, and where its host is served from. A local host's
+ * database is reached from a computer, and speaks no TLS unless the string says it does.
+ */
+export const routedFill = (fill: ConnectionFill) => {
+  const route = routeOfHost(fill.host ?? "");
+
+  return {
+    ...fill,
+    route,
+    sslMode: fill.sslMode ?? (route === "bridge" ? "disable" : EMPTY_CONNECTION.sslMode),
+  } satisfies Partial<ConnectionDraft>;
+};
+
+export const draftOfPasted = (fill: ConnectionFill | null) =>
+  (fill === null
+    ? EMPTY_CONNECTION
+    : { ...EMPTY_CONNECTION, ...routedFill(fill) }) satisfies ConnectionDraft;
+
 export const draftOfSource = (source: DataSource) => {
   const settings = source.connection;
 
   return {
     accessMode: source.accessMode,
+    bridge: source.bridge?.id ?? "",
     ca: settings?.ca ?? "",
     database: settings?.database ?? "",
     host: settings?.host ?? "",
     name: source.name,
     password: "",
     port: String(settings?.port ?? 5432),
+    route: source.bridge === null ? "direct" : "bridge",
     schemas: source.schemas.join(", "),
     sslMode: settings?.sslMode ?? EMPTY_CONNECTION.sslMode,
     username: settings?.username ?? "",
@@ -70,6 +108,7 @@ const isDraftField = (key: PropertyKey | undefined): key is keyof ConnectionDraf
 export const DRAFT_FIELDS = Object.keys(EMPTY_CONNECTION).filter(isDraftField);
 
 const FIELD_RULES: Partial<Record<keyof ConnectionDraft, string>> = {
+  bridge: "Pick the computer's bridge, or choose In the cloud.",
   ca: "Paste the CA as PEM: one or more -----BEGIN CERTIFICATE----- blocks.",
   database: "Enter the database name, at most 63 characters.",
   name: "Give the data source a name, at most 80 characters.",
@@ -81,6 +120,7 @@ const FIELD_RULES: Partial<Record<keyof ConnectionDraft, string>> = {
 
 const inputOf = (draft: ConnectionDraft) => ({
   accessMode: draft.accessMode,
+  bridge: draft.route === "bridge" ? draft.bridge : null,
   connection: {
     ca: draft.sslMode === "verify-full" && draft.ca.trim() !== "" ? draft.ca : null,
     database: draft.database,
@@ -143,7 +183,12 @@ const needsPassword = (message: string) => ({ kind: "needsPassword", message }) 
 
 const UNREADABLE = "The saved password can't be read anymore: enter it again.";
 
-const sameEndpoint = (input: PostgresConnection, stored: PostgresConnection) =>
+const sameEndpoint = (
+  input: PostgresConnection,
+  stored: PostgresConnection,
+  bridges: { input: string | null; stored: string | null },
+) =>
+  bridges.input === bridges.stored &&
   Object.values({
     ca: input.sslMode === "disable" || input.ca === stored.ca,
     database: input.database === stored.database,
@@ -164,7 +209,10 @@ const storedPasswordFor = (input: TestConnectionInput, source: DataSource) => {
   return (
     source.connection !== null &&
     input.accessMode === source.accessMode &&
-    sameEndpoint(input.connection, source.connection)
+    sameEndpoint(input.connection, source.connection, {
+      input: input.bridge,
+      stored: source.bridge?.id ?? null,
+    })
       ? "reusable"
       : "changed"
   ) satisfies "changed" | "reusable" | "unreadable";
@@ -178,7 +226,7 @@ export const testPlan = (draft: ConnectionDraft, source: DataSource | null) => {
     return invalid(parsed.error);
   }
 
-  if (source === null || draft.password !== "") {
+  if (source === null || draft.route === "bridge" || draft.password !== "") {
     return { input: parsed.data, kind: "testConnection" } satisfies TestPlan;
   }
 
@@ -211,11 +259,12 @@ export const savePlan = (draft: ConnectionDraft, source: DataSource | null) => {
     return { input: parsed.data, kind: "connect" } satisfies SavePlan;
   }
 
-  const { accessMode, connection, name, schemas } = parsed.data;
+  const { accessMode, bridge, connection, name, schemas } = parsed.data;
+  const local = draft.route === "bridge" && storedPasswordFor(parsed.data, source) !== "reusable";
 
-  if (draft.password !== "") {
+  if (draft.password !== "" || local) {
     return {
-      input: { accessMode, connection, dataSource: source.id, name, schemas },
+      input: { accessMode, bridge, connection, dataSource: source.id, name, schemas },
       kind: "updateConnection",
     } satisfies SavePlan;
   }

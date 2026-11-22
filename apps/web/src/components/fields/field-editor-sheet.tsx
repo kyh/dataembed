@@ -1,6 +1,7 @@
 "use client";
 
 import type { Field, FieldConfigInput, FieldType } from "@repo/contract/field/field-schema";
+import { hasLiveColumn } from "@repo/contract/field/field-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { updateFieldInput } from "@repo/contract/object/object-schema";
 import {
@@ -37,6 +38,8 @@ import { createElement, useId, useState } from "react";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useDeleteField } from "@/components/fields/use-delete-field";
+import { RenameColumnButton, RetypeColumnButton } from "@/components/schema/alter-dialogs";
+import { AlterButton, useMayAlter } from "@/components/schema/schema-alter";
 import {
   SchemaPreviewPanel,
   useSchemaChange,
@@ -112,6 +115,62 @@ const TypeHeading = ({ fieldType, type }: { fieldType: ClientFieldType | null; t
   </SheetDescription>
 );
 
+const ColumnActions = ({
+  field,
+  disabled,
+  object,
+  onDone,
+}: {
+  field: Field;
+  disabled: boolean;
+  object: CrmObject;
+  onDone: () => void;
+}) => {
+  const column = field.sourceColumn;
+  const table = `${object.sourceSchema}.${object.sourceTable}`;
+
+  return (
+    <section aria-labelledby={`column-${field.id}`} className="flex flex-col gap-2 border-t pt-4">
+      <div>
+        <h3 id={`column-${field.id}`} className="text-sm font-medium">
+          Column
+        </h3>
+        <p className="text-xs text-muted-foreground">
+          <code className="font-mono">{column}</code> in {table}: {field.sourceType}
+          {field.isArray ? "[]" : ""}, {field.nullable ? "nullable" : "required"}. Changes here
+          change the database, and nothing undoes them.
+        </p>
+      </div>
+      <fieldset disabled={disabled} className="flex flex-wrap gap-2">
+        <RenameColumnButton column={column} object={object} onDone={onDone} />
+        <RetypeColumnButton column={field} object={object} onDone={onDone} />
+        <AlterButton
+          label={field.nullable ? "Make required" : "Allow empty"}
+          object={object}
+          ops={[{ column, nullable: !field.nullable, op: "setNullable" }]}
+          title={field.nullable ? `Make ${column} required` : `Let ${column} be empty`}
+          confirm={field.nullable ? "Make required" : "Allow empty"}
+          description={
+            field.nullable
+              ? `Every row must hold a value in ${column}: if one doesn't, nothing changes.`
+              : `${column} may be left empty (NULL) from now on.`
+          }
+        />
+        <AlterButton
+          label="Drop column"
+          destructive
+          object={object}
+          ops={[{ column, op: "dropColumn" }]}
+          onDone={onDone}
+          title={`Drop the column ${column}`}
+          confirm="Drop column"
+          description={`Every value of ${column} in ${table} is deleted with it, for good. The field stays, marked missing, until you delete it.`}
+        />
+      </fieldset>
+    </section>
+  );
+};
+
 const useSaveField = () =>
   useMutation(orpc.fields.update.mutationOptions({ meta: { errorToast: false } }));
 
@@ -175,6 +234,8 @@ const FieldSettingsForm = ({ editing, fields, object, onDone, save }: FieldSetti
     save.reset();
     setConfig(next);
   };
+
+  const mayAlter = useMayAlter(object) && hasLiveColumn(editing);
 
   const deleteField =
     confirmDelete &&
@@ -253,6 +314,14 @@ const FieldSettingsForm = ({ editing, fields, object, onDone, save }: FieldSetti
               </FormField>
             )}
           </form.Field>
+          {mayAlter ? (
+            <ColumnActions
+              field={editing}
+              disabled={save.isPending}
+              object={object}
+              onDone={onDone}
+            />
+          ) : null}
         </FieldGroup>
       </div>
       <SheetFooter className="flex-row items-center justify-end border-t">

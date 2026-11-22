@@ -23,11 +23,60 @@ the owner: say so before you do.
   a table only declutters, since access control belongs to the source's role.
 - **Values live only in source columns.** Our database holds config and the activity log, never a
   copy of a row, and the Mac app keeps none on the device: the customer's Postgres is the one
-  truth, with nothing to sync or drift, and a lost laptop holds no offline copy to wipe.
+  truth, with nothing to sync or drift, and a lost laptop holds no offline copy to wipe. The one
+  thing that passes through is a local source's messages: statements going out, the rows they
+  read coming back, each `bridge_frames` row deleted by the read that takes it (one left untaken,
+  its tunnel's other end gone, goes at its bridge's next poll after two minutes, or with the daily
+  prune), never kept or read for what it carries.
+- **The agent runs online; a local source's statements run on its computer.** As the Claude app
+  has cloud and local sessions, a source is in the cloud (the server connects to it) or local, on
+  a computer whose bridge serves it: the Mac app ("Use this Mac") or `pnpm bridge` on a server.
+  Everything else stays in the cloud: the copilot, MCP agents and jobs (eve), metadata,
+  permissions, layers, activity, Undo and approvals. What moves is only execution: the server
+  compiles each statement (every identifier ours, every value a bound parameter) and the bridge
+  runs it on its own connection and answers the rows; it never builds SQL. Whole tool calls never
+  move to the computer, because what they decide lives in our database. A local source whose
+  computer is away refuses every caller at once ("Warehouse is on Kim's MacBook, which is
+  offline"), and an automation on it waits with its changes queued.
+- **A bridge runs statements, not bytes.** A tunnel is one connection on the bridge's computer
+  holding one transaction: `begin` (login and mode, never a password), batches of statements, then
+  commit or close (`@repo/contract/bridge/bridge-protocol.ts`). What a transaction asks in one tick
+  goes as one batch with its `begin`, so a read is one round trip, against about eight when
+  postgres.js spoke the wire protocol through the relay; a read-only one ends by closing, with
+  nothing to wait for, and a write waits for its COMMIT, a lost one reported as lost. The
+  record service, the console, counts, structure and sync run unchanged above `runTransaction`'s
+  driver (`postgres/transaction.ts`). A read-only source's connection there refuses writes
+  whatever a transaction says. Every call names its protocol (`x-dataembed-bridge-protocol`): an
+  older bridge gets a 426 saying to update it, and its sources say so, never a hang. Our database
+  is the relay because a Vercel function can't hold a connection to a desktop: polls stream frames
+  woken by LISTEN/NOTIFY, posts answer them.
+- **A bridge is a computer, not a target; pairing it is the approval.** One bridge serves every
+  local source routed to it, each by the host, port, database and user its `begin` names: any URL
+  that computer reaches (localhost, a private or VPN address, a Tailscale name, a tunnel's local
+  port), with nothing built for any one tool. The computer resolves the host and refuses
+  link-local (a cloud machine's metadata service), multicast, broadcast, unspecified and reserved
+  addresses, for every address a name resolves to; anything else it reaches is what it is for.
+  So pairing is the consent: the person at the computer runs `pnpm bridge` (or clicks Use this Mac
+  in the Mac app, in their own session) and an owner or admin confirms the code it shows; from
+  then on the workspace's admins may route any database that computer reaches through it, as Tamery
+  runs any saved connection. A computer asks with the hash of a secret it keeps, so the link it
+  opens claims nothing; the code is that hash's, for a person to compare with the terminal. A
+  bridge acts for the member who paired it while they stand; pairing and revoking are owners' and
+  admins', and agents' asks wait for an approval, as for API keys.
+- **A local source's password is kept on its computer, asked for when the database wants one.**
+  The server stores none (`secrets` stay null), so it can't sign in, which is why writes run there
+  too. The bridge signs in with the password it keeps for that login (the Keychain in the Mac app,
+  the CLI's 0600 file), else `.pgpass`, else none; when the database asks for one it lacks, the
+  tunnel closes `NEEDS_SECRETS` and any browser asks the person for it. What they type (there, or
+  in the connect form's password, optional for a local host) crosses our server once, on its way
+  to that bridge over the relay, a frame deleted by the read that takes it, and is kept only
+  there.
 - **Activity is best effort, after COMMIT.** Our database can't join the source's transaction, and
   a write the source committed must never report failure; config writes log in their own.
 - **Undo writes `before` back, guarded by `after`**, and never undoes record creates or deletes,
-  an import's inserts or schema changes: their inverse would destroy or invent data.
+  an import's inserts or schema changes: their inverse would destroy or invent data. A seed's
+  records are the one exception: made-up test data, so its undo deletes them, refused whole once
+  any was changed since in dataembed (someone's work is then in it).
 - **Activity covers data and the config members shape** (views, layouts, workspace plugins, field
   and object settings), not admin settings: a plugin's enablement and settings and a data source's
   name and schemas. Those are admin-only and set back in Settings, and enabling a plugin or adding a
@@ -43,21 +92,46 @@ the owner: say so before you do.
   through the activity log; Just-me clicks save best effort (a page exit doesn't wait for
   them: a lost width costs little) and are logged for their owner alone.
 - **Scopes are read < write < admin**, the same for API keys, connected apps and agent sessions,
-  each including the one before; a new key starts at write, enough for an agent's everyday work.
+  each including the one before; a new key starts at write, enough for an agent's everyday work. A
+  role caps them: viewers read, members write, owners and admins admin. What a person does for
+  themselves alone (`forOneself`: their own view, layout and saved-query changes and their undo,
+  their own apps, leaving) their own session may whatever its role, so a viewer keeps Just-me
+  tweaks and can always leave, while a read credential still never writes.
 - **Undo first, approve what can't be undone.** Reversible writes run at once with Undo; an
   `irreversible` call from anything but a person's session waits for any admin: one gate for all.
   An admin may allow one requester one tool for good (a thread or job: until it ends; a key or
   app: until revoked), and its calls still pass that gate, logged as approvals it ran.
 - **Parity by construction.** `callers: "agents"` makes a procedure an MCP and copilot tool, both
   built from the one agent catalog: no hand-written tool can drift from the contract.
-- **AI only through eve, its models through the AI Gateway.** One agent runs every AI job, on any
-  provider's model the gateway serves (a workspace's admins pick it): no provider's agent platform
-  holds our sessions, tools or history.
-- **The host sets every session's budget** (thread $5, fill ≤$50, find_records $10), a hook against
-  the model spend eve records (search and the sandbox aren't counted), and only a person's action
-  starts a job: the deployment pays, so nothing spends it unasked.
+- **Agent work through eve, every model through the AI Gateway.** One agent runs every thread,
+  job and automation run, on any provider's model the gateway serves (a workspace's admins pick
+  it): no provider's agent platform holds our sessions, tools or history. An editor's one-shot
+  assist (the SQL console's completion, edit and fix, Ask AI filter) has no tools and no turns to
+  hold, so it calls the gateway directly with `generateText` (`ai/one-shot.ts`): a quick model for
+  completion, the workspace's for the rest, its output capped in tokens. It is refused as a
+  session would be (AI off, the copilot plugin off) and metered the same way.
+- **The host sets every session's budget** (thread $5, fill ≤$50, find_records $10, an
+  automation's run $2), a hook against the model spend eve records (search and the sandbox aren't
+  counted); a one-shot call's cap is its output tokens. AI use is the workspace's to pay for:
+  `ai_spend` records each increase of a session's cost as eve records it, and each one-shot call's
+  as the gateway reports it (else its listed price times its tokens), by feature; `ai.usage` sums
+  it by month. So a job starts only from a person's action or an automation a person set up: an
+  agent's create, change or resume of one is irreversible, held for an approval, since nothing
+  undoes what it would spend.
 - **`agent_sessions.user_id` has no foreign key**: a deleted account's tombstoned sessions keep
   their person, whose eve token the agent cron needs to end their eve sessions.
+- **An automation runs one run at a time and never wakes from its own runs.** What arrives while
+  one works waits in its queue (a record change as ids and field ids, never its values; a webhook's
+  body as it came, until its run starts) for the next, so a
+  bulk edit is one run, not hundreds; changes an automation's run makes wake no automation, so
+  no chain of them can loop or fan out. A run treats what it reads as data, has no sandbox or
+  fetch, and reaches only the MCP servers its automation names.
+- **A workspace MCP server's credentials never pass through a model**: people add and change
+  servers (admins), agents only list them; headers are sealed like a source's password and read
+  for each connection, never kept in a session.
+- **Others' changes reach an open page by polling**: the workspace layout reads the newest data
+  change every ten seconds while in view and reads records, activity and jobs again when it moved.
+  No socket or LISTEN: serverless functions hold no connection, and one small read is enough.
 - **Workspace plugins are data**: a UI spec of our catalog or a sandboxed frame, with no server
   code, so a workspace never runs code on our servers; bundled plugins are compiled in.
 - **The UI spec catalog only grows** (`uiNodeSchema`): a node or a prop is never renamed, removed
@@ -84,12 +158,15 @@ the owner: say so before you do.
   on a public Vercel Blob store at `desktop/<version>/<file>`, never overwritten (the feed carries
   each archive's signature, which new bytes would fail), and `apps/web` serves the feed and the
   download link.
-- **The Mac app is a shell, not a client**: one window on the deployed web app, with no screens of
-  its own. One view layer: a deploy reaches every installed copy at once, and no second frontend
-  drifts from the first.
+- **The Mac app is a shell, not a client**: windows on the deployed web app, with no screens of
+  its own; what it does natively (more windows, notifications, links) the web app asks for or
+  takes over the bridge. One view layer: a deploy reaches every installed copy at once, and no
+  second frontend drifts from the first.
 - **The Mac app acts as the person's session**: it signs in like a browser, the better-auth
-  cookie in its own WebKit store. To the server it is a tab, so it needs no credential kind, scope
-  or approval rule of its own.
+  cookie in its own WebKit store. To the server it is a tab, so its pages need no credential kind,
+  scope or approval rule of their own. Its bridge is the exception, and only a bridge: a bridge
+  credential, as `pnpm bridge` holds, which runs the statements of the local sources routed to it
+  and nothing else.
 - **The Mac app's bridge never drops a shape a shipped shell speaks**: an installed copy answers
   the commands and sends the events and `UpdateState` it was built with for as long as it is
   installed, while the web app it loads is always the latest, so the web side renaming or dropping
@@ -106,12 +183,53 @@ the owner: say so before you do.
   operator acts only once verified, so a deployment never opens by accident.
 - **Data-source access is `read_only` < `read_write` (default) < `schema_write`**: schema changes
   need their own grant, so raising it is `updateConnection`, irreversible (meta can't key on input).
+- **Schema changes compile from closed ops, and every one is irreversible.** `schema.change` adds
+  columns and tables; `schema.alter` drops, renames and retypes them and changes indexes,
+  constraints, enums, triggers and RLS. Every name is checked against the table as it stands and
+  quoted by us; the few raw expressions (a check, a default, a partial index's `WHERE`) must stay one
+  expression (no `;` or comment, parentheses balanced), since DDL goes over the simple protocol,
+  where a `;` starts a second statement. One call is one transaction; nothing undoes it, so an
+  agent's waits for an approval, and a drop leaves its field or object missing, not deleted.
+- **Copying tables streams rows between sources, never through our database**: `COPY … TO
+  STDOUT` into `COPY … FROM STDIN` on connections of their own, one snapshot on the source and
+  one transaction on the target, which must be `schema_write`, with the statements the server
+  plans (not pg_dump, whose DDL can't be renamed into another schema and isn't on Vercel). A copy
+  with a local side runs on that computer, with no function time limit: the server hands over the
+  plan, a cloud side's login goes to that bridge alone on request, and the bridge reports rows and
+  how it ended to `/api/bridge/copy`, where the activity is logged once the target committed. Two
+  local sides on two computers are refused. Only Postgres's own types and enums travel; a foreign
+  key to a table left out is skipped and named.
 - **Data sources need verified TLS in production** (`disable` is for development): credentials and
-  rows cross the internet.
-- **Customer SQL is read-only by the server's rules**: one statement in a `READ ONLY` transaction
-  that always rolls back, on its own connection, with no check of ours first: what Postgres refuses
-  (a second statement, a write) is its error, worded plainly. The source's role is the real limit,
-  so any member with read scope may run it.
+  rows cross the internet. A local source may turn it off: the bridge's computer connects to its
+  database on a network it reaches (a VPN or tunnel encrypts its own hop; a local listener often
+  speaks no TLS), and what crosses the internet is the bridge's HTTPS and our database's TLS.
+  With `verify-full`, the bridge checks the certificate itself, against the source's CA.
+- **Customer SQL reads by default and writes on purpose.** `sql.query` runs one statement in a
+  `READ ONLY` transaction that always rolls back, with no check of ours first (what Postgres
+  refuses is its error), so any member with read scope may run it. `sql.execute` runs a script in
+  one transaction, all or nothing: irreversible (an agent's or key's run waits for an admin), one
+  activity entry with no undo. Its reach is classified from lang-sql's tokens
+  (`sql/statement-kind.ts`): rows need write and a source that allows writes, anything else admin
+  and `schema_write`, and each command tag Postgres reports is checked against what the caller may
+  run before the commit. Each runs on a connection of its own, so no transaction spans requests (a
+  BEGIN in one, its COMMIT in the next): a serverless instance holds no connection between them.
+  The source's role is still the real limit: a function a SELECT calls runs with its rights.
+- **A filter may hold a person's own SQL, in reads only.** A condition is a field's, compiled from
+  our metadata with every value bound, or a Postgres boolean expression (`{ sql }`). Lists,
+  counts, aggregates, views and exports take one; no write does (`sql-condition.test.ts` walks
+  every write's input, and the writer compiles no filter). It runs in the read's `READ ONLY`
+  transaction, in parentheses on lines of their own, after Postgres has parsed it alone
+  (`withSqlConditions`), so its mistakes are its own and never read as drift. `;`, `$1` and `?` are
+  refused anywhere, as Tamery does, and so are parentheses that don't balance outside quotes. One
+  saved in a view for Everyone runs for every member who opens it, and on its public link: equal
+  power, since any member may run any read in the SQL console.
+- **A public view link is the one way records leave without an account.** Publishing is
+  `irreversible` (a person confirms; an agent's call waits for an admin), revoking is reversible.
+  The page (`/share/<token>`, noindexed, counted per client address) reads the view as everyone
+  sees it, fresh on every visit through the record service, as its publisher with the read scope:
+  a publisher no longer an admin, an expiry or a revoke closes it, and our database keeps none of
+  its rows. It shows values and field labels only, never a record's id, the workspace or the
+  filter that chose them.
 - **The sample is a schema and a role per workspace** on a server of its own, at `schema_write` (a
   safe place to try DDL), kept after a workspace connects its own, never rebuilt; local for now.
 - **Small by choice**: a hand-rolled UI spec renderer (no `@json-render`), charts as a core-views

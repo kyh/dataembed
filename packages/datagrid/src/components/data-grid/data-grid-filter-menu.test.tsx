@@ -83,9 +83,32 @@ const valueInput = () => {
 };
 
 const lastValues = (changes: readonly FilterGroup[]) =>
-  changes.at(-1)?.conditions.map((condition) => condition.value);
+  changes
+    .at(-1)
+    ?.conditions.map((condition) => ("value" in condition ? condition.value : condition.sql));
 
 describe("the filter menu", () => {
+  test("a SQL condition applies once the schema takes it, and says why it isn't otherwise", async (t) => {
+    const { changes, trigger } = await openMenu(t);
+    const write = buttonNamed("Write a SQL condition");
+    assert.ok(write, "Write a SQL condition");
+    await settled(() => write.click());
+    assert.match(document.body.textContent ?? "", /Not applied: needs an expression/u);
+
+    const sql = document.querySelector('input[aria-label="SQL condition"]');
+    assert.ok(sql instanceof HTMLInputElement, "the SQL input");
+    await settled(() => typeInto(sql, "amount > 1; drop"));
+    assert.match(
+      document.body.textContent ?? "",
+      /Not applied: A SQL condition is one expression/u,
+    );
+    assert.equal(trigger.textContent, "Filter");
+
+    await settled(() => typeInto(sql, "amount > 1"));
+    await settledUntil(() => lastValues(changes)?.at(-1) === "amount > 1");
+    assert.equal(trigger.textContent, "Filter1");
+  });
+
   test("a row missing its value says it isn't applied, and isn't counted", async (t) => {
     const { trigger } = await openMenu(t);
     assert.match(document.body.textContent ?? "", /Not applied: needs a value/u);

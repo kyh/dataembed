@@ -2,6 +2,7 @@
 
 import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { Field } from "@repo/contract/field/field-schema";
+import type { FilterCondition } from "@repo/contract/filter/filter-schema";
 import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { ColumnMenuItemsRenderer } from "@repo/datagrid/components/data-grid/data-grid-column-header";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
@@ -24,6 +25,8 @@ export interface TableGrid {
   fieldsById: ReadonlyMap<string, Field>;
   columns: ColumnDef<DataGridFeatures, CrmRecord>[];
   groupCellUpdates: typeof groupCellUpdates;
+  /** Adds a condition to the view's filter (Just me), past its limit nothing. */
+  onFilterAdd: (condition: FilterCondition) => void;
   recordActions: PluginActionSummary[];
   renderColumnMenuItems: ColumnMenuItemsRenderer<CrmRecord>;
 }

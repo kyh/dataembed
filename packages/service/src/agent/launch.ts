@@ -6,7 +6,7 @@ import { preconditionFailed } from "../errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { agentPlatformClientError, AgentPlatformError } from "./platform";
 import { retireAgentSessions } from "./retire";
-import type { AgentRuntime } from "./runtime";
+import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { callerOf } from "./runtime";
 import { sessionPluginOff } from "./session-principal";
 import { markStarted } from "./session-state";
@@ -22,7 +22,7 @@ export interface SessionLaunch {
 
 const createEveSession = async (
   runtime: AgentRuntime,
-  row: typeof agentSessions.$inferSelect,
+  row: AgentSessionRow,
   text: string,
   pageContext: JsonObject | undefined,
 ) => {
@@ -32,6 +32,18 @@ const createEveSession = async (
     await retireAgentSessions(runtime, { agentSessionId: row.id });
     throw error instanceof AgentPlatformError ? agentPlatformClientError(error) : error;
   }
+};
+
+/** Starts the eve session of a row already inserted, `starting`: a failure retires the row. */
+export const startInsertedSession = async (
+  runtime: AgentRuntime,
+  row: AgentSessionRow,
+  message: string,
+  pageContext?: JsonObject,
+) => {
+  const { deliveryId, eveSessionId } = await createEveSession(runtime, row, message, pageContext);
+
+  return { deliveryId, row: await markStarted(runtime, row, eveSessionId) };
 };
 
 /**
@@ -59,7 +71,5 @@ export const launchSession = async (
     throw new Error("The agent session wasn't created.");
   }
 
-  const { deliveryId, eveSessionId } = await createEveSession(runtime, row, message, pageContext);
-
-  return { deliveryId, row: await markStarted(runtime, row, eveSessionId) };
+  return startInsertedSession(runtime, row, message, pageContext);
 };

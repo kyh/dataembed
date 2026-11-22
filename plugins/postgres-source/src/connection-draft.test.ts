@@ -5,7 +5,16 @@ import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { PostgresConnection } from "@repo/contract/data-source/postgres-connection";
 
 import type { ConnectionDraft } from "./connection-draft";
-import { draftOfSource, EMPTY_CONNECTION, savePlan, testPlan } from "./connection-draft";
+import {
+  draftOfPasted,
+  draftOfSource,
+  EMPTY_CONNECTION,
+  routeOfHost,
+  savePlan,
+  testPlan,
+} from "./connection-draft";
+import { parseConnectionString } from "./connection-string";
+import { failureQuestion } from "./failure-question";
 import { summarize } from "./summarize";
 
 const draft = (patch: Partial<ConnectionDraft>) =>
@@ -32,6 +41,7 @@ const STORED_CONNECTION: PostgresConnection = {
 
 const STORED: DataSource = {
   accessMode: "read_write",
+  bridge: null,
   checkedAt: "2026-01-01T00:00:00.000Z",
   connection: STORED_CONNECTION,
   createdAt: "2026-01-01T00:00:00.000Z",
@@ -87,6 +97,23 @@ const caOf = (patch: Partial<ConnectionDraft>) => {
 };
 
 describe("a new connection", () => {
+  test("opened from a postgres:// link, starts with the fields the link names", () => {
+    const opened = draftOfPasted(
+      parseConnectionString("postgres://kim:s3cr%40t@db.example.com:6543/crm?sslmode=disable"),
+    );
+
+    assert.deepEqual(opened, {
+      ...EMPTY_CONNECTION,
+      database: "crm",
+      host: "db.example.com",
+      password: "s3cr@t",
+      port: "6543",
+      sslMode: "disable",
+      username: "kim",
+    });
+    assert.deepEqual(draftOfPasted(parseConnectionString("not a connection")), EMPTY_CONNECTION);
+  });
+
   test("is tested as the contract takes it: nested, trimmed, the port a number", () => {
     assert.deepEqual(
       testPlan(
@@ -101,6 +128,7 @@ describe("a new connection", () => {
       {
         input: {
           accessMode: "read_write",
+          bridge: null,
           connection: {
             ca: null,
             database: "crm",
@@ -230,6 +258,7 @@ describe("a stored connection", () => {
       if (save.kind === "updateConnection") {
         assert.deepEqual(Object.keys(save.input).toSorted(), [
           "accessMode",
+          "bridge",
           "connection",
           "dataSource",
           "name",
@@ -265,9 +294,89 @@ describe("a stored connection", () => {
   });
 });
 
+describe("failureQuestion", () => {
+  test("names the failure and where the form points, never the user or password", () => {
+    const question = failureQuestion(
+      draft({ host: " db.example.com ", password: "hunter2", sslMode: "disable" }),
+      { kind: "auth", message: "password authentication failed", ok: false },
+    );
+
+    assert.equal(
+      question,
+      [
+        "Connecting a Postgres data source failed: The user or password was rejected.",
+        "The error: password authentication failed",
+        "Host db.example.com, port 5432, database crm, sslmode disable.",
+        "What's likely wrong, and how do I fix it?",
+      ].join("\n"),
+    );
+    assert.equal(question.includes("hunter2"), false);
+    assert.equal(question.includes("reader"), false);
+  });
+});
+
 describe("summarize", () => {
   test("says where the database is, or nothing when the server hides the connection", () => {
     assert.equal(summarize(STORED), "reader@db.example.com:5432/crm");
     assert.equal(summarize(HIDDEN), null);
+  });
+});
+
+describe("a connection through a bridge", () => {
+  test("names its bridge, and asks for one when none is picked", () => {
+    const plan = testPlan(draft({ bridge: "bridge-1", route: "bridge" }), null);
+    assert.equal(plan.kind === "testConnection" ? plan.input.bridge : "not tested", "bridge-1");
+    assert.deepEqual(testPlan(draft({ bridge: "", route: "bridge" }), null), {
+      errors: { bridge: "Pick the computer's bridge, or choose In the cloud." },
+      kind: "invalid",
+    });
+    assert.equal(
+      testPlan(draft({ bridge: "bridge-1", route: "direct" }), null).kind,
+      "testConnection",
+    );
+  });
+
+  test("moving a stored source onto a bridge needs no password: one typed goes to that computer to keep", () => {
+    const moved = savePlan(
+      { ...STORED_DETAILS, bridge: "bridge-1", password: "typed", route: "bridge" },
+      STORED,
+    );
+
+    assert.equal(moved.kind, "updateConnection");
+    assert.equal(
+      moved.kind === "updateConnection" ? moved.input.connection.password : null,
+      "typed",
+    );
+
+    const tested = testPlan({ ...STORED_DETAILS, bridge: "bridge-1", route: "bridge" }, STORED);
+    assert.equal(tested.kind === "testConnection" ? tested.input.connection.password : null, "");
+  });
+
+  test("a pasted local URL is served from a computer, without TLS unless it asks; a cloud one goes direct", () => {
+    const local = draftOfPasted({ database: "crm", host: "localhost", port: "54522" });
+    assert.equal(local.route, "bridge");
+    assert.equal(local.sslMode, "disable");
+
+    const tailnet = draftOfPasted({ host: "db.tail1234.ts.net", sslMode: "verify-full" });
+    assert.equal(tailnet.route, "bridge");
+    assert.equal(tailnet.sslMode, "verify-full");
+
+    const cloud = draftOfPasted({ host: "db.example.com" });
+    assert.equal(cloud.route, "direct");
+    assert.equal(cloud.sslMode, "verify-full");
+    assert.equal(routeOfHost("postgres"), "bridge", "a bare service name is a network's own");
+  });
+
+  test("its summary says which computer it is on", () => {
+    const bridged = {
+      ...STORED,
+      bridge: {
+        id: "b1",
+        name: "Kim's Mac",
+        status: { lastSeenAt: null, state: "offline" as const },
+      },
+    };
+
+    assert.equal(summarize(bridged), "reader@db.example.com:5432/crm on Kim's Mac");
   });
 });

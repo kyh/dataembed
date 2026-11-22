@@ -89,4 +89,18 @@ test("only a stale or transient failure is worth retrying", () => {
     .toSorted();
 
   assert.deepEqual(retryable, ["stale", "transient"]);
+  assert.equal(isRetryable({ dataSource: "s1", kind: "needs_password", message: "" }), false);
+});
+
+test("a local source's computer asking for its password names the source", () => {
+  const message = "Warehouse is on Kim's Mac, which needs its password.";
+
+  const asked = (dataSource: string | null) =>
+    new ORPCError("PRECONDITION_FAILED", {
+      data: { dataSource, reason: "needs-password" },
+      message,
+    });
+
+  assert.deepEqual(failureOf(asked("s1")), { dataSource: "s1", kind: "needs_password", message });
+  assert.equal(failureOf(asked(null)).kind, "blocked");
 });

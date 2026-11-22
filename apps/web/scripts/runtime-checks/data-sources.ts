@@ -30,6 +30,22 @@ import { homeObjects, sidebarObjects } from "./layouts";
 const SOURCE = "Scratch";
 const TLS_REFUSED = "TLS cannot be disabled for data sources in production.";
 
+const inTheCloud = async (dialog: Locator) => {
+  const where = dialog.getByRole("group", { name: "Where is the database?" });
+  const computer = where.getByRole("radio", { name: /^On a computer/u });
+  const cloud = where.getByRole("radio", { name: /^In the cloud/u });
+
+  await eventually(async () => {
+    assert.ok(await computer.isChecked(), "a local host is taken for a computer's");
+  });
+
+  await cloud.check();
+
+  await eventually(async () => {
+    assert.ok(await cloud.isChecked(), "the cloud stays chosen");
+  });
+};
+
 const fillConnection = async (dialog: Locator) => {
   const connection = scratchConnection();
   await dialog.getByLabel("Name", { exact: true }).fill(SOURCE);
@@ -39,6 +55,7 @@ const fillConnection = async (dialog: Locator) => {
   await dialog.getByLabel("User", { exact: true }).fill(connection.username);
   await dialog.getByLabel("Password", { exact: true }).fill(connection.password);
   await dialog.getByLabel("Schemas", { exact: true }).fill(SCRATCH_SCHEMA);
+  await inTheCloud(dialog);
 };
 
 const editConnection = async (page: Page) => {
@@ -54,6 +71,7 @@ const editConnection = async (page: Page) => {
   await edit.click();
   const again = page.getByRole("dialog", { name: `Edit ${SOURCE} two` });
   await again.getByLabel("Host", { exact: true }).fill("localhost");
+  await inTheCloud(again);
   await again.getByRole("button", { exact: true, name: "Test connection" }).click();
   await shown(again.getByText("Enter the password to test the changed details."));
   await again.getByRole("button", { exact: true, name: "Save" }).click();

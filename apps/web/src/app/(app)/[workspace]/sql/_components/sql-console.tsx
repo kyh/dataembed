@@ -1,120 +1,38 @@
 "use client";
 
+import { useIsHydrated } from "@base-ui/utils/hydration";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import type { ErrorLocation } from "@repo/contract/sql/error-location";
-import { formatCount, pluralize } from "@repo/contract/text";
+import type { SavedQuery } from "@repo/contract/saved-query/saved-query-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
-import { Button, buttonVariants } from "@repo/ui/components/button";
-import { ItemSelect } from "@repo/ui/components/item-select";
-import { Kbd } from "@repo/ui/components/kbd";
+import { buttonVariants } from "@repo/ui/components/button";
+import { Label } from "@repo/ui/components/label";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
+import { toast } from "@repo/ui/components/sonner";
+import { Switch } from "@repo/ui/components/switch";
+import { readStored, writeStored } from "@repo/ui/lib/stored";
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { PlayIcon, SquareTerminalIcon } from "lucide-react";
-import dynamic from "next/dynamic";
+import { SquareTerminalIcon } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import { ExportMenu } from "@/components/app/export-menu";
 import { PageHeader } from "@/components/app/page-header";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { downloadTable } from "@/lib/export-rows";
+import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
 
-import type { SqlEditorHandle } from "./sql-editor";
-import { SqlResultGrid } from "./sql-result-grid";
-import { useSqlDraft } from "./use-sql-draft";
-import type { SqlRun, SqlRunDone } from "./use-sql-run";
-import { useSqlRun } from "./use-sql-run";
+import { SqlLogSheet } from "./sql-log-sheet";
+import { SqlTabBar } from "./sql-tab-bar";
+import { EDITOR_HEIGHT, SqlTabBody } from "./sql-tab-body";
+import type { SqlHistoryEntry } from "./use-sql-history";
+import { useSqlHistory } from "./use-sql-history";
+import { useSqlLog } from "./use-sql-log";
+import type { SqlTab } from "./use-sql-tabs";
+import { useSqlTabs } from "./use-sql-tabs";
 
 const TITLE = "SQL console";
 const ICON = <SquareTerminalIcon />;
-const EDITOR_HEIGHT = "h-40";
-
-const SqlEditor = dynamic(
-  async () => {
-    const { SqlEditor: Editor } = await import("./sql-editor");
-
-    return Editor;
-  },
-  { ssr: false },
-);
-
-const SqlErrorNotice = ({
-  location,
-  message,
-}: {
-  location: ErrorLocation | null;
-  message: string;
-}) => (
-  <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2">
-    <p className="text-sm text-destructive">{message}</p>
-    {location ? (
-      <pre className="mt-1.5 overflow-x-auto font-mono text-xs text-muted-foreground">
-        {`${location.line} | ${location.text}\n${" ".repeat(String(location.line).length + 3 + location.column)}^`}
-      </pre>
-    ) : null}
-  </div>
-);
-
-const ResultSummary = ({ run }: { run: SqlRunDone }) => (
-  <p className="text-xs text-muted-foreground">
-    {pluralize(run.result.rows.length, "row")} in {formatCount(run.result.durationMs)} ms ·{" "}
-    {run.target.source.name}
-    {run.result.truncated ? " · cut to fit: more rows matched, or long values were cut" : ""}
-  </p>
-);
-
-const RunStatus = ({ run }: { run: SqlRun }) => {
-  switch (run.phase) {
-    case "idle": {
-      return null;
-    }
-
-    case "running": {
-      return (
-        <output className="block text-xs text-muted-foreground">
-          Running on {run.target.source.name}…
-        </output>
-      );
-    }
-
-    case "done": {
-      return <ResultSummary run={run} />;
-    }
-
-    case "failed": {
-      return <SqlErrorNotice location={run.location} message={run.message} />;
-    }
-
-    default: {
-      return run satisfies never;
-    }
-  }
-};
-
-const RunResult = ({ run }: { run: SqlRun }) => {
-  switch (run.phase) {
-    case "idle":
-    case "failed": {
-      return null;
-    }
-
-    case "running": {
-      return run.previous ? (
-        <SqlResultGrid key={run.previous.id} busy result={run.previous.result} />
-      ) : null;
-    }
-
-    case "done": {
-      return <SqlResultGrid key={run.id} busy={false} result={run.result} />;
-    }
-
-    default: {
-      return run satisfies never;
-    }
-  }
-};
+const GHOST_KEY = "dataembed:sql-ghost-text";
 
 const NoSources = ({ workspace }: { workspace: string }) => (
   <div className="flex flex-col items-start gap-3 p-8 text-sm">
@@ -128,91 +46,143 @@ const NoSources = ({ workspace }: { workspace: string }) => (
   </div>
 );
 
+const useGhostSetting = () => {
+  const hydrated = useIsHydrated();
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const on = chosen ?? (hydrated ? readStored(GHOST_KEY) !== "off" : false);
+
+  const set = (next: boolean) => {
+    setChosen(next);
+    writeStored(GHOST_KEY, next ? null : "off");
+  };
+
+  return { on, set };
+};
+
 const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource[]] }) => {
   const workspace = useWorkspaceSlug();
-  const editor = useRef<SqlEditorHandle>(null);
-  const [picked, setPicked] = useState<string | null>(null);
-  const source = sources.find((candidate) => candidate.id === picked) ?? sources[0];
+  const { dispatch, state } = useSqlTabs(workspace);
+  const { history, record } = useSqlHistory(workspace);
+  const sqlLog = useSqlLog(workspace);
+  const [logOpen, setLogOpen] = useState(false);
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const ghost = useGhostSetting();
+  const { set: setGhost } = ghost;
+  const { clear: clearLog } = sqlLog;
 
-  const { data: completion } = useQuery(
-    orpc.dataSources.tables.queryOptions({ input: { dataSource: source.id, workspace } }),
-  );
+  const aiOn =
+    useQuery(orpc.threads.list.queryOptions({ input: { workspace } })).data?.unavailable === null;
 
-  const { setSql, sql } = useSqlDraft(workspace);
-  const { run, start } = useSqlRun({ source, sql });
-  const runHint = useHotkeyLabel("Mod+Enter");
+  const activeTab = state.tabs.find((tab) => tab.id === state.active);
 
-  const runAndPoint =
-    start === null
-      ? null
-      : async () => {
-          const settled = await start();
+  const newTab = () => dispatch({ id: crypto.randomUUID(), kind: "open", tab: {} });
 
-          if (settled.phase === "failed" && settled.location !== null) {
-            editor.current?.pointAt(settled.location.offset);
-          }
-        };
+  const closeTab = (tab: SqlTab) => {
+    const index = state.tabs.findIndex((each) => each.id === tab.id);
+    dispatch({ id: tab.id, kind: "close" });
 
-  const shown = run.phase === "done" ? run : null;
+    if (tab.sql.trim() !== "") {
+      toast(`Closed “${tab.name}”`, {
+        action: { label: "Undo", onClick: () => dispatch({ index, kind: "restore", tab }) },
+      });
+    }
+  };
+
+  useHotkey(SHORTCUTS.newQueryTab, newTab, { ignoreInputs: false });
+
+  useHotkey(SHORTCUTS.closeQueryTab, () => (activeTab ? closeTab(activeTab) : undefined), {
+    ignoreInputs: false,
+  });
+
+  useHotkey(SHORTCUTS.queryLog, () => setLogOpen((open) => !open), { ignoreInputs: false });
+
+  const openSaved = (query: SavedQuery) =>
+    dispatch({
+      id: crypto.randomUUID(),
+      kind: "open",
+      tab: {
+        dataSource: sources.some((source) => source.id === query.dataSource)
+          ? query.dataSource
+          : null,
+        name: query.name,
+        savedQueryId: query.id,
+        sql: query.sql,
+      },
+    });
+
+  const openHistory = (entry: SqlHistoryEntry) =>
+    dispatch({
+      change: {
+        dataSource: sources.some((source) => source.id === entry.dataSource)
+          ? entry.dataSource
+          : null,
+        savedQueryId: null,
+        sql: entry.sql,
+      },
+      id: state.active,
+      kind: "change",
+    });
+
+  const busyFor = (id: string) => (running: boolean) =>
+    setBusy((before) => {
+      const next = new Set(before);
+
+      if (running) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+
+      return next;
+    });
 
   return (
     <>
-      <div className="flex shrink-0 flex-col gap-2 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <ItemSelect
-            aria-label="Data source"
-            className="min-w-40"
-            items={sources.map(({ id, name }) => ({ label: name, value: id }))}
-            value={source.id}
-            onValueChange={setPicked}
-          />
-          <span className="text-xs text-muted-foreground">Read-only · stops after 30 s</span>
-          <div className="ms-auto flex items-center gap-2">
-            <ExportMenu
-              disabled={shown === null || shown.result.rows.length === 0}
-              progress={null}
-              onExport={(format) => {
-                if (shown) {
-                  downloadTable(
-                    {
-                      columns: shown.result.columns.map((column) => column.name),
-                      rows: shown.result.rows,
-                    },
-                    format,
-                    `${shown.target.source.name} query`,
-                  );
-                }
-              }}
-            />
-            <Button
-              loading={run.phase === "running"}
-              disabled={start === null}
-              onClick={() => {
-                void runAndPoint?.();
-              }}
-            >
-              <PlayIcon />
-              Run
-              <Kbd className="bg-primary-foreground/15 text-primary-foreground">{runHint}</Kbd>
-            </Button>
+      <div className="flex flex-wrap items-center gap-2 pe-4">
+        <SqlTabBar
+          busy={busy}
+          dispatch={dispatch}
+          state={state}
+          onClose={closeTab}
+          onNew={newTab}
+        />
+        {aiOn ? (
+          <div className="ms-auto flex items-center gap-1.5 pt-2">
+            <Switch id="sql-ghost-text" checked={ghost.on} onCheckedChange={setGhost} />
+            <Label htmlFor="sql-ghost-text" className="text-xs font-normal">
+              AI suggestions as you type
+            </Label>
           </div>
-        </div>
-        <div
-          className={`${EDITOR_HEIGHT} max-h-[40dvh] min-h-32 resize-y overflow-hidden rounded-md border border-input font-mono text-sm shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30`}
-        >
-          <SqlEditor
-            ref={editor}
-            completion={completion}
-            value={sql}
-            onChange={setSql}
-            onRun={() => {
-              void runAndPoint?.();
-            }}
-          />
-        </div>
-        <RunStatus run={run} />
+        ) : null}
       </div>
-      <RunResult run={run} />
+      {state.tabs.map((tab) => (
+        <SqlTabBody
+          key={tab.id}
+          active={tab.id === state.active}
+          aiOn={aiOn}
+          dispatch={dispatch}
+          ghostOn={ghost.on}
+          history={history}
+          sources={sources}
+          tab={tab}
+          onBusy={busyFor(tab.id)}
+          onLog={() => setLogOpen(true)}
+          onOpenHistory={openHistory}
+          onOpenSaved={openSaved}
+          onSent={(entry) => {
+            sqlLog.record(entry);
+
+            if (entry.via !== "explain") {
+              record({
+                dataSource: tab.dataSource ?? sources[0].id,
+                ranAt: entry.at,
+                sql: entry.sql,
+              });
+            }
+          }}
+        />
+      ))}
+      <SqlLogSheet log={sqlLog.log} open={logOpen} onClear={clearLog} onOpenChange={setLogOpen} />
     </>
   );
 };

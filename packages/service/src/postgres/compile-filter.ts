@@ -5,11 +5,18 @@ import { isCalendarDate } from "@repo/contract/value/value-schema";
 import { isIsoTimestamp, isNumericText } from "@repo/contract/value/value-text";
 
 import type { PgColumn } from "./binding";
-import { columnOf, keyColumnsOf, keyComparableOf } from "./binding";
+import { columnOf, keyColumnsOf, keyComparableOf, tableOf } from "./binding";
 import { validationError } from "./errors";
 import { isUuidText, KIND_TEXT } from "./normalize";
 import { decodeRecordId } from "./record-id";
-import type { ListQuery, ObjectBinding, SourceCondition, SourceFilter } from "./source";
+import type {
+  ListQuery,
+  ObjectBinding,
+  RelatedCondition,
+  SourceCondition,
+  SourceFilter,
+  SqlCondition,
+} from "./source";
 import type { ParamList } from "./sql";
 import { escapeLike, LIKE_ESCAPE, quoteIdent } from "./sql";
 
@@ -41,9 +48,18 @@ const isComparison = (operator: FilterOperator): operator is ComparisonOperator 
 interface FilterContext {
   object: ObjectBinding;
   params: ParamList;
+  /** The alias the object's columns are named by, inside a subquery. */
+  qualifier: string | null;
   timeZone: () => string;
   today: () => string;
 }
+
+const identOf = (context: FilterContext, column: PgColumn) =>
+  context.qualifier === null
+    ? quoteIdent(column.column)
+    : `${context.qualifier}.${quoteIdent(column.column)}`;
+
+const RELATED_ALIAS = quoteIdent("~related");
 
 export const createFilterContext = (
   object: ObjectBinding,
@@ -62,6 +78,7 @@ export const createFilterContext = (
   return {
     object,
     params,
+    qualifier: null,
     timeZone,
     today: () => {
       today ??= `(${params.bind(query.now.toISOString(), "timestamptz")} AT TIME ZONE ${timeZone()})::date`;
@@ -155,8 +172,8 @@ const joined = (parts: readonly (string | null)[], separator = " AND ") => {
   return `(${present.join(separator)})`;
 };
 
-const isEmptyExpression = (column: PgColumn) => {
-  const identifier = quoteIdent(column.column);
+const isEmptyExpression = (context: FilterContext, column: PgColumn) => {
+  const identifier = identOf(context, column);
 
   if (column.isArray) {
     return `(${identifier} IS NULL OR cardinality(${identifier}) = 0)`;
@@ -173,9 +190,9 @@ const isEmptyExpression = (column: PgColumn) => {
   return null;
 };
 
-const emptiness = (column: PgColumn, empty: boolean) => {
-  const expression = isEmptyExpression(column);
-  const identifier = quoteIdent(column.column);
+const emptiness = (context: FilterContext, column: PgColumn, empty: boolean) => {
+  const expression = isEmptyExpression(context, column);
+  const identifier = identOf(context, column);
 
   if (expression === null) {
     return empty ? `${identifier} IS NULL` : `${identifier} IS NOT NULL`;
@@ -198,20 +215,34 @@ const likePattern = (operator: FilterOperator, text: string) => {
   return `%${escaped}%`;
 };
 
-const likeCondition = (context: FilterContext, column: PgColumn, condition: SourceCondition) => {
+const likeMatch = (
+  context: FilterContext,
+  column: PgColumn,
+  condition: SourceCondition,
+  subject: string,
+) => {
   const text = scalarValue(condition.value, column);
-  const identifier = quoteIdent(column.column);
-  const subject = column.kind === "text" ? identifier : `${identifier}::text`;
   const pattern = context.params.bind(likePattern(condition.operator, text), "text");
   const like = `ILIKE ${pattern} ESCAPE '${LIKE_ESCAPE}'`;
 
   return condition.operator === "notILike"
-    ? `(${identifier} IS NULL OR ${subject} NOT ${like})`
+    ? `(${subject} IS NULL OR ${subject} NOT ${like})`
     : `${subject} ${like}`;
 };
 
-const textComparable = (column: PgColumn) => {
-  const identifier = quoteIdent(column.column);
+const likeCondition = (context: FilterContext, column: PgColumn, condition: SourceCondition) => {
+  const identifier = identOf(context, column);
+
+  return likeMatch(
+    context,
+    column,
+    condition,
+    column.kind === "text" ? identifier : `${identifier}::text`,
+  );
+};
+
+const textComparable = (context: FilterContext, column: PgColumn) => {
+  const identifier = identOf(context, column);
 
   if (column.kind === "uuid") {
     return { cast: "uuid", expression: identifier };
@@ -236,7 +267,7 @@ const textCondition = (context: FilterContext, column: PgColumn, condition: Sour
     throw unsupported(operator, column);
   }
 
-  const { cast, expression } = textComparable(column);
+  const { cast, expression } = textComparable(context, column);
 
   const checkUuids = (texts: readonly string[]) =>
     requireValid(column, cast !== "uuid" || texts.every(isUuidText));
@@ -255,7 +286,7 @@ const textCondition = (context: FilterContext, column: PgColumn, condition: Sour
 
     return operator === "inArray"
       ? match
-      : `(${quoteIdent(column.column)} IS NULL OR NOT (${match}))`;
+      : `(${identOf(context, column)} IS NULL OR NOT (${match}))`;
   }
 
   throw unsupported(operator, column);
@@ -288,7 +319,7 @@ const checkedNumber = (column: PgColumn, text: string) => {
 
 const numberCondition = (context: FilterContext, column: PgColumn, condition: SourceCondition) => {
   const { operator } = condition;
-  const identifier = quoteIdent(column.column);
+  const identifier = identOf(context, column);
   const bindNumber = (text: string) => context.params.bind(text, numberCast(column, [text]));
 
   if (isComparison(operator)) {
@@ -328,7 +359,7 @@ const booleanCondition = (context: FilterContext, column: PgColumn, condition: S
   requireValid(column, text === "true" || text === "false");
   const checked = (operator === "eq") === (text === "true");
 
-  return `${quoteIdent(column.column)} ${checked ? "IS TRUE" : "IS NOT TRUE"}`;
+  return `${identOf(context, column)} ${checked ? "IS TRUE" : "IS NOT TRUE"}`;
 };
 
 type DateValue = { day: string; kind: "day" } | { instant: string; kind: "instant" };
@@ -373,7 +404,7 @@ const dayComparison = (
   operator: ComparisonOperator,
   day: string,
 ) => {
-  const identifier = quoteIdent(column.column);
+  const identifier = identOf(context, column);
   const { end, start } = dayBounds(context, column, day);
 
   switch (operator) {
@@ -417,18 +448,18 @@ const instantComparison = (
 ) => {
   const value = context.params.bind(instant, column.cast);
 
-  return `${quoteIdent(column.column)} ${COMPARISON_SQL[operator]} ${value}`;
+  return `${identOf(context, column)} ${COMPARISON_SQL[operator]} ${value}`;
 };
 
 const rangeStart = (context: FilterContext, column: PgColumn, value: DateValue) =>
   value.kind === "day"
-    ? `${quoteIdent(column.column)} >= ${dayBounds(context, column, value.day).start}`
-    : `${quoteIdent(column.column)} >= ${context.params.bind(value.instant, column.cast)}`;
+    ? `${identOf(context, column)} >= ${dayBounds(context, column, value.day).start}`
+    : `${identOf(context, column)} >= ${context.params.bind(value.instant, column.cast)}`;
 
 const rangeEnd = (context: FilterContext, column: PgColumn, value: DateValue) =>
   value.kind === "day"
-    ? `${quoteIdent(column.column)} < ${dayBounds(context, column, value.day).end}`
-    : `${quoteIdent(column.column)} <= ${context.params.bind(value.instant, column.cast)}`;
+    ? `${identOf(context, column)} < ${dayBounds(context, column, value.day).end}`
+    : `${identOf(context, column)} <= ${context.params.bind(value.instant, column.cast)}`;
 
 const relativeCondition = (context: FilterContext, column: PgColumn, text: string) => {
   const relative = parseRelativeDate(text);
@@ -444,7 +475,7 @@ const relativeCondition = (context: FilterContext, column: PgColumn, text: strin
   const amount = context.params.bind(String(relative.amount), "int4");
   const firstDay = `(${context.today()} + make_interval(${unit} => ${amount}))::date`;
   const nextDay = `(${firstDay} + make_interval(${unit} => 1))::date`;
-  const identifier = quoteIdent(column.column);
+  const identifier = identOf(context, column);
 
   return `(${identifier} >= ${dayStart(context, column, firstDay)} AND ${identifier} < ${dayStart(context, column, nextDay)})`;
 };
@@ -490,7 +521,7 @@ const arrayCondition = (context: FilterContext, column: PgColumn, condition: Sou
     requireValid(column, values.every(accepts), `values that are ${expected}`);
   }
 
-  const identifier = quoteIdent(column.column);
+  const identifier = identOf(context, column);
   const byText = column.kind === "enum" || column.kind === "other" || column.kind === "json";
 
   const overlap = byText
@@ -557,12 +588,55 @@ export const recordMembership = (
   return `(${expressions}) IN (SELECT * FROM unnest(${unnest}))`;
 };
 
+const pathCondition = (
+  context: FilterContext,
+  column: PgColumn,
+  condition: SourceCondition,
+  path: readonly string[],
+) => {
+  if (column.kind !== "json" || column.isArray) {
+    throw validationError(`"${column.column}" isn't json, so it takes no path.`, column.column);
+  }
+
+  const { operator } = condition;
+  const text = `(${identOf(context, column)} #>> ${context.params.bindList(path, "text")})`;
+
+  switch (operator) {
+    case "isEmpty":
+    case "isNotEmpty": {
+      return `NULLIF(${text}, '') ${operator === "isEmpty" ? "IS NULL" : "IS NOT NULL"}`;
+    }
+
+    case "iLike":
+    case "notILike":
+    case "startsWith":
+    case "endsWith": {
+      return likeMatch(context, column, condition, text);
+    }
+
+    case "eq":
+    case "ne": {
+      const value = context.params.bind(scalarValue(condition.value, column), "text");
+
+      return `${text} ${COMPARISON_SQL[operator]} ${value}`;
+    }
+
+    default: {
+      throw unsupported(operator, column);
+    }
+  }
+};
+
 const columnCondition = (context: FilterContext, condition: SourceCondition) => {
   const column = columnOf(context.object, condition.column);
   const { operator } = condition;
 
+  if (condition.path !== undefined) {
+    return pathCondition(context, column, condition, condition.path);
+  }
+
   if (operator === "isEmpty" || operator === "isNotEmpty") {
-    return emptiness(column, operator === "isEmpty");
+    return emptiness(context, column, operator === "isEmpty");
   }
 
   if (column.isArray) {
@@ -599,6 +673,37 @@ const columnCondition = (context: FilterContext, condition: SourceCondition) => 
   }
 };
 
+// WARNING: in the subquery an unqualified column the target lacks resolves to the outer table's: name each by the alias.
+const relatedCondition = (context: FilterContext, { condition, on, target }: RelatedCondition) => {
+  const outer = context.qualifier ?? tableOf(context.object);
+  const inner: FilterContext = { ...context, object: target, qualifier: RELATED_ALIAS };
+
+  const links = on.map(
+    (link) =>
+      `${identOf(inner, columnOf(target, link.target))} = ${outer}.${quoteIdent(columnOf(context.object, link.column).column)}`,
+  );
+
+  return `EXISTS (SELECT 1 FROM ${tableOf(target)} AS ${RELATED_ALIAS} WHERE ${[...links, columnCondition(inner, condition)].join(" AND ")})`;
+};
+
+/** On lines of its own, so a trailing `--` comment can't swallow the parenthesis that closes it. */
+export const sqlConditionText = (condition: SqlCondition) => `(\n${condition.sql}\n)`;
+
+const entryCondition = (
+  context: FilterContext,
+  entry: RelatedCondition | SourceCondition | SourceFilter | SqlCondition,
+) => {
+  if ("sql" in entry) {
+    return sqlConditionText(entry);
+  }
+
+  if ("conditions" in entry) {
+    return compileFilter(context, entry);
+  }
+
+  return "target" in entry ? relatedCondition(context, entry) : columnCondition(context, entry);
+};
+
 export const compileFilter: (
   context: FilterContext,
   filter: SourceFilter | null,
@@ -608,9 +713,7 @@ export const compileFilter: (
   }
 
   return joined(
-    filter.conditions.map((entry) =>
-      "conditions" in entry ? compileFilter(context, entry) : columnCondition(context, entry),
-    ),
+    filter.conditions.map((entry) => entryCondition(context, entry)),
     filter.join === "or" ? " OR " : " AND ",
   );
 };

@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 import { RotateCcwIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { AutomateObjectButton } from "@/components/automations/automate-object-button";
 import { JustMeChip } from "@/components/layout/just-me-chip";
 import { PluginSetupNotice } from "@/plugin-host/plugin-setup-notice";
 import type { PluginNeedingSetup } from "@/plugin-host/plugins-needing-setup";
@@ -21,6 +22,8 @@ import type { ViewSaveStatus } from "./use-view-layer";
 import { useViewHost } from "./view-host-context";
 
 export interface ViewToolbarProps {
+  /** In the filter menu, above its conditions: Ask AI. */
+  assist?: ReactNode;
   children?: ReactNode;
   customization: ViewCustomization;
   /** Unfinished conditions included. */
@@ -137,7 +140,10 @@ export const YoursMarker = ({ onReset, part }: { onReset: () => void; part: stri
 
 const ObjectJobs = () => <ActiveJobs object={useViewHost().props.object} />;
 
+const ObjectAutomate = () => <AutomateObjectButton object={useViewHost().props.object.slug} />;
+
 export const ViewToolbar = ({
+  assist,
   children,
   customization,
   filter,
@@ -159,7 +165,12 @@ export const ViewToolbar = ({
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-4 py-2">
       <SearchBox placeholder={searchPlaceholder} value={search} onChange={onSearch} />
-      <DataGridFilterMenu fields={filterFields} value={filter} onChange={onFilterChange} />
+      <DataGridFilterMenu
+        assist={assist}
+        fields={filterFields}
+        value={filter}
+        onChange={onFilterChange}
+      />
       {mine.includes("filter") ? (
         <YoursMarker part="filter" onReset={() => reset(["filter"])} />
       ) : null}
@@ -168,6 +179,7 @@ export const ViewToolbar = ({
       {children}
       <div className="ms-auto flex items-center gap-2">
         <ObjectJobs />
+        <ObjectAutomate />
         <PluginSetupNotice plugins={setupPlugins} />
         <ViewSaveChip
           mine={mine}

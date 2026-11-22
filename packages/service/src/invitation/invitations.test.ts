@@ -181,7 +181,7 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
         .update(invitations)
         .set({ role: sql`'owner'` })
         .where(eq(invitations.id, id)),
-      violatesCheck(checkNameOf(invitations, "role")),
+      violatesCheck(checkNameOf(invitations, "roles")),
     );
     assert.equal(await storedOf(id), "pending");
   });

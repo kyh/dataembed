@@ -8,6 +8,7 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { keylessMessage, updateObjectInput } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import {
+  OBJECT_TAB_PARAM,
   objectHref,
   objectSettingsHref,
   settingsHref,
@@ -24,6 +25,7 @@ import {
 import { showsError } from "@repo/ui/components/form/bound-field";
 import { Icon } from "@repo/ui/components/icon";
 import { Input } from "@repo/ui/components/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
 import { toFieldErrors } from "@repo/ui/lib/field-errors";
 import { useAppForm } from "@repo/ui/lib/form";
 import { useStore } from "@tanstack/react-form";
@@ -31,7 +33,7 @@ import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { PencilIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useId, useState } from "react";
 
 import { ObjectFlags } from "@/app/(app)/[workspace]/settings/_components/object-flags";
@@ -49,7 +51,26 @@ import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugin-host/registry";
 
 import { IconPicker } from "./icon-picker";
+import { ObjectCodeTab } from "./object-code-tab";
+import { ObjectStructure } from "./object-structure";
 import { RecordKeyForm } from "./record-key-form";
+
+const OBJECT_TABS = [
+  { id: "settings", label: "Settings" },
+  { id: "structure", label: "Structure" },
+  { id: "code", label: "Code" },
+] as const;
+
+type ObjectTab = (typeof OBJECT_TABS)[number]["id"];
+
+const objectTabOf = (value: string | null) =>
+  OBJECT_TABS.find((candidate) => candidate.id === value)?.id ?? ("settings" satisfies ObjectTab);
+
+const showTab = (id: string) => {
+  const params = new URLSearchParams(window.location.search);
+  params.set(OBJECT_TAB_PARAM, id);
+  window.history.replaceState(null, "", `?${params.toString()}`);
+};
 
 const LABEL_TYPES = new Set(["text", "email", "url", "phone", "number"]);
 
@@ -375,6 +396,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
   const maySetKey = useMayCall(["objects", "setKey"]);
   const mayHide = useMayCall(["objects", "update"]);
   const { fields, object } = detail.data;
+  const tab = objectTabOf(useSearchParams().get(OBJECT_TAB_PARAM));
 
   return (
     <SettingsPage
@@ -406,14 +428,31 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
       {!maySetKey && object.keyColumns === null ? (
         <AdminOnlyNote>{keylessMessage(object)}</AdminOnlyNote>
       ) : null}
-      <GeneralForm key={draftKeyOf(object)} object={object} fields={fields} />
-      {mayHide ? <VisibilityForm object={object} /> : null}
-      <FieldsTable object={object} fields={fields} />
-      {!mayDeleteFields && fields.some((field) => fieldDeleteProblem(field) === null) ? (
-        <AdminOnlyNote>
-          Only workspace admins can delete a field whose column is gone.
-        </AdminOnlyNote>
-      ) : null}
+      <Tabs value={tab} onValueChange={(next: string) => showTab(next)} className="min-w-0 gap-4">
+        <TabsList variant="line" className="max-w-full justify-start overflow-x-auto">
+          {OBJECT_TABS.map(({ id, label }) => (
+            <TabsTrigger key={id} value={id} className="flex-none">
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="settings" className="flex min-w-0 flex-col gap-6">
+          <GeneralForm key={draftKeyOf(object)} object={object} fields={fields} />
+          {mayHide ? <VisibilityForm object={object} /> : null}
+          <FieldsTable object={object} fields={fields} />
+          {!mayDeleteFields && fields.some((field) => fieldDeleteProblem(field) === null) ? (
+            <AdminOnlyNote>
+              Only workspace admins can delete a field whose column is gone.
+            </AdminOnlyNote>
+          ) : null}
+        </TabsContent>
+        <TabsContent value="structure" className="min-w-0">
+          <ObjectStructure object={object} fields={fields} />
+        </TabsContent>
+        <TabsContent value="code" className="min-w-0">
+          <ObjectCodeTab object={object} fields={fields} />
+        </TabsContent>
+      </Tabs>
     </SettingsPage>
   );
 };

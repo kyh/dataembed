@@ -22,7 +22,8 @@ const getIsEditKey = (event: React.KeyboardEvent) =>
 
 /**
  * The focusable `gridcell` every data cell renders in: focus ring, selection highlight, line
- * clamping per row height, and "start editing" on Enter/F2/typing. While the cell edits, its
+ * clamping per row height, "start editing" on Enter/F2/typing, and Space to peek at the value when
+ * the grid offers it (`onCellPeek`). While the cell edits, its
  * editor handles its own keys.
  */
 export const DataGridCellWrapper = <TData extends RowData>({
@@ -45,6 +46,16 @@ export const DataGridCellWrapper = <TData extends RowData>({
     onKeyDownProp?.(event);
 
     if (event.defaultPrevented || !isFocused || !getIsEditKey(event)) {
+      return;
+    }
+
+    const { onCellPeek } = cell.getContext().table.options;
+
+    if (event.key === " " && onCellPeek) {
+      event.preventDefault();
+      event.stopPropagation();
+      onCellPeek({ columnId: cell.column.id, rowId: cell.row.id });
+
       return;
     }
 

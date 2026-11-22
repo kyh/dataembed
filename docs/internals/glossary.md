@@ -39,6 +39,20 @@ A data source's tables changing under dataembed: a table or column dropped or re
 grant changed. What vanished is flagged missing and refused, never deleted.
 _Avoid_: desync, schema mismatch
 
+**Bridge**:
+A computer paired to a workspace that runs the statements of the data sources only it reaches
+(local sources), and keeps their passwords: the Mac app or `pnpm bridge`.
+_Avoid_: agent, tunnel (for the whole), connector
+
+**Table copy**:
+One copy of tables, or a schema, from one data source into another, all in one transaction on the
+target, followed while it runs.
+_Avoid_: migration, sync, import
+
+**Saved query**:
+SQL a person keeps by name in the SQL console, for themselves or, from an admin, for everyone.
+_Avoid_: snippet, report
+
 ### AI
 
 **Agent**:
@@ -60,7 +74,8 @@ session it is on at a time. It is also the credential the agent's tool calls car
 _Avoid_: run, session (alone), eve session (the platform's half)
 
 **Job**:
-AI work a person starts from a plugin action, which then runs on its own within a budget.
+AI work a person starts from a plugin action, or an automation starts for them, which then runs on
+its own within a budget.
 _Avoid_: run, task, session
 
 **Approval**:
@@ -72,6 +87,15 @@ _Avoid_: request, confirmation
 An admin's standing answer for one agent and one tool: its later calls run at once, until its
 thread or job ends or the allowance is revoked.
 _Avoid_: permission, rule, auto-approve
+
+**Automation**:
+A prompt the agent runs on its own when an object's records change, on a schedule or on a webhook
+call, as the person who set it up; each run is a job of kind `automation`.
+_Avoid_: workflow, trigger (for the whole), rule
+
+**MCP server**:
+Another service's MCP server whose tools the workspace's agents may use, its headers sealed.
+_Avoid_: connection, integration, tool server
 
 ### Views and layouts
 
@@ -131,6 +155,11 @@ _Avoid_: template, JSON UI, schema
 A workspace plugin's panel as HTML in a sandboxed iframe, calling only the procedures it declares,
 for what a spec can't draw. Nothing else in dataembed is a frame.
 _Avoid_: iframe (in prose), embed
+
+**View link**:
+A view published read-only at its own URL, for anyone with the link (and its password, if set),
+until revoked or expired.
+_Avoid_: share, public view, embed
 
 ### Access
 

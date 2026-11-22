@@ -29,7 +29,9 @@ back, guarded by its `after` (changed since → CONFLICT); an entry's undo state
 creates and deletes are final, and so are an import's inserts: `records.import` writes a batch
 (≤500 rows, matched by the key or one field; a row matching several records fails) all or none,
 logs each record it updated as a `record_updated` (the `activityIds` it returns, undoable) and one
-`records_imported` entry of counts. A workspace plugin's delete is final: undo refuses a change to
+`records_imported` entry of counts. `records.seed` logs one `records_seeded` entry holding the ids
+it added (batches of 500, waking no automation), and its undo deletes them unless one has an entry
+since (`undoSeed`). A workspace plugin's delete is final: undo refuses a change to
 it made before (`pluginDeletedSince`, checked again inside the undo's transaction). A page offers
 undo with `useUndo()`'s toast (`components/activity/use-undo.ts`), never a hand-rolled inverse
 write. A link to a record (`RecordLink`, the grid's open column) is a plain link to its page, and

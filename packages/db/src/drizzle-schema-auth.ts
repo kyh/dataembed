@@ -111,7 +111,8 @@ export const members = snakeCase.table.withRLS(
   (table) => [
     index().on(table.userId),
     uniqueIndex().on(table.workspaceId, table.userId),
-    check("members_role_check", oneOf(table.role, MEMBER_ROLES)),
+    // WARNING: push never alters an existing check: a changed check needs a new name.
+    check("members_roles_check", oneOf(table.role, MEMBER_ROLES)),
   ],
 );
 
@@ -135,7 +136,7 @@ export const invitations = snakeCase.table.withRLS(
     index().on(table.email),
     index().on(table.inviterId),
     // WARNING: push never alters an existing check: a changed check needs a new name.
-    check("invitations_role_check", oneOf(table.role, invitedRoleSchema.options)),
+    check("invitations_roles_check", oneOf(table.role, invitedRoleSchema.options)),
     check("invitations_status_check", oneOf(table.status, STORED_INVITATION_STATUSES)),
   ],
 );

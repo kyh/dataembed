@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
+import type { InvitedRole } from "@repo/contract/invitation/invitation-schema";
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
 import { and, eq, inArray, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -99,7 +100,7 @@ const insertInvitation = async (
   return id;
 };
 
-const join = async (inviter: SignedUpPerson, invitee: SignedUpPerson, role: "admin" | "member") => {
+const join = async (inviter: SignedUpPerson, invitee: SignedUpPerson, role: InvitedRole) => {
   const { invitation: sent } = await asPerson(inviter).invitations.create({
     email: invitee.email,
     role,
@@ -377,6 +378,53 @@ describe("member procedures", { skip: dbSuiteSkip }, () => {
       }),
       refused("NOT_FOUND"),
     );
+  });
+
+  test("a viewer joins by invitation, reads and changes nothing; a member made a viewer loses write at once", async () => {
+    const viewer = await newPerson("Vera Viewer");
+    const accepted = await join(owner, viewer, "viewer");
+    assert.equal(accepted.workspace.role, "viewer");
+    const asViewer = asPerson(viewer);
+    const { members: seats } = await asViewer.members.list({ workspace: owner.slug });
+    assert.deepEqual(
+      [seats.at(0)?.role, seats.at(-1)?.role, seats.at(-1)?.isYou],
+      ["owner", "viewer", true],
+    );
+    assert.ok(seats.every((seat) => !seat.changeRole.allowed && !seat.remove.allowed));
+    await assert.rejects(
+      asViewer.invitations.create({
+        email: "x@example.com",
+        role: "viewer",
+        workspace: owner.slug,
+      }),
+      refused("FORBIDDEN", /owners and admins/u),
+    );
+
+    const { token } = await keyOf(plain, owner.workspaceId, "member", "write");
+    const writer = asKey(token);
+    await asPerson(admin).members.setRole({
+      email: plain.email,
+      role: "viewer",
+      workspace: owner.slug,
+    });
+
+    try {
+      assert.equal(await roleIn(owner.workspaceId, plain.id), "viewer");
+      await assert.rejects(
+        writer.records.delete({ object: "nothing", recordIds: ["1"], workspace: owner.slug }),
+        refused("FORBIDDEN", /^Viewers read the workspace/u),
+      );
+      const { workspace } = await writer.workspaces.get({ workspace: owner.slug });
+      assert.equal(workspace.role, "viewer");
+      await asViewer.workspaces.leave({ workspace: owner.slug });
+      assert.equal(await isMemberOf(owner.workspaceId, viewer.id), false);
+    } finally {
+      await asPerson(admin).members.setRole({
+        email: plain.email,
+        role: "member",
+        workspace: owner.slug,
+      });
+    }
   });
 
   test("the only owner can't leave, as the members read says; another owner makes leaving possible", async () => {

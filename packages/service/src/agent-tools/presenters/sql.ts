@@ -1,4 +1,6 @@
 import { call } from "@orpc/server";
+import { runSavedQueryInput } from "@repo/contract/saved-query/saved-query-schema";
+import type { SqlResult } from "@repo/contract/sql/sql-schema";
 import { MAX_SQL_ROWS, sqlQueryInput } from "@repo/contract/sql/sql-schema";
 import { truncate } from "@repo/contract/text";
 import type { JsonObject } from "@repo/contract/value/value-schema";
@@ -11,11 +13,13 @@ import { agentLimit, presenter, toJson } from "./presenter";
 const AGENT_SQL_ROWS = 50;
 const RESULT_FRAME_CHARS = 10_000;
 
-const agentSqlInput = sqlQueryInput.extend({
-  limit: agentLimit(AGENT_SQL_ROWS, MAX_SQL_ROWS).describe(
-    `Rows to return at most (at most ${MAX_SQL_ROWS})`,
-  ),
-});
+const agentSqlLimit = agentLimit(AGENT_SQL_ROWS, MAX_SQL_ROWS).describe(
+  `Rows to return at most (at most ${MAX_SQL_ROWS})`,
+);
+
+const agentSqlInput = sqlQueryInput.extend({ limit: agentSqlLimit });
+
+const agentSavedRunInput = runSavedQueryInput.extend({ limit: agentSqlLimit });
 
 const fitRows = (rows: readonly (readonly (string | null)[])[]) => {
   const kept: (string | null)[][] = [];
@@ -37,22 +41,28 @@ const fitRows = (rows: readonly (readonly (string | null)[])[]) => {
   return { cut, rows: kept };
 };
 
+const presentResult = (result: SqlResult) => {
+  const fitted = fitRows(result.rows);
+
+  const presented: JsonObject = {
+    columns: toJson(result.columns),
+    durationMs: result.durationMs,
+    rows: fitted.rows,
+    truncated: result.truncated || fitted.cut,
+  };
+
+  if (fitted.cut) {
+    presented.note = `Values were cut to ${LIST_TEXT_LIMIT} characters, or rows left out, to fit: select fewer columns or rows, or substr() a long value.`;
+  }
+
+  return presented;
+};
+
 export const sqlPresenters = {
-  "sql.query": presenter(agentSqlInput, async (input, { context }) => {
-    const result = await call(appRouter.sql.query, input, { context });
-    const fitted = fitRows(result.rows);
-
-    const presented: JsonObject = {
-      columns: toJson(result.columns),
-      durationMs: result.durationMs,
-      rows: fitted.rows,
-      truncated: result.truncated || fitted.cut,
-    };
-
-    if (fitted.cut) {
-      presented.note = `Values were cut to ${LIST_TEXT_LIMIT} characters, or rows left out, to fit: select fewer columns or rows, or substr() a long value.`;
-    }
-
-    return presented;
-  }),
+  "savedQueries.run": presenter(agentSavedRunInput, async (input, { context }) =>
+    presentResult(await call(appRouter.savedQueries.run, input, { context })),
+  ),
+  "sql.query": presenter(agentSqlInput, async (input, { context }) =>
+    presentResult(await call(appRouter.sql.query, input, { context })),
+  ),
 } satisfies Presenters;

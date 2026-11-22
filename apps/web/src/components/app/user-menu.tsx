@@ -30,6 +30,7 @@ import { authClient } from "@/auth/auth-client";
 import { useLeaving } from "@/hooks/use-leaving";
 import { initialOf } from "@/lib/initial";
 
+import { DesktopNotificationsToggle } from "./desktop-notifications";
 import { SidebarNavigateContext } from "./sidebar-navigate-context";
 import { useWorkspaceSlug } from "./workspace-provider";
 
@@ -45,7 +46,8 @@ const THEMES = [
 ] as const;
 
 /**
- * The signed-in person: name and email, the workspace's settings, the theme picker, and sign out.
+ * The signed-in person: name and email, the workspace's settings, the theme picker, the Mac app's
+ * notifications switch (in the app alone), and sign out.
  * Settings is always here, so a sidebar whose Settings section is hidden still reaches them.
  */
 export const UserMenu = ({ email, name }: UserMenuProps) => {
@@ -95,6 +97,7 @@ export const UserMenu = ({ email, name }: UserMenuProps) => {
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        <DesktopNotificationsToggle />
         <DropdownMenuItem disabled={signingOut} onClick={() => signOut.mutate()}>
           <LogOutIcon />
           {signingOut ? "Signing out…" : "Sign out"}

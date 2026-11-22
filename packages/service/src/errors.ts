@@ -7,7 +7,7 @@ import { SecretBoxError } from "./crypto/secret-box";
 import type { ConfigValue } from "./layer/config-patch";
 import { causesOf } from "./postgres/driver-error";
 import type { DataSourceErrorCode } from "./postgres/errors";
-import { DataSourceError } from "./postgres/errors";
+import { connectionKindOf, DataSourceError } from "./postgres/errors";
 
 const UNIQUE_VIOLATION: ReadonlySet<string> = new Set(["23505"]);
 
@@ -165,6 +165,22 @@ export const toClientError = (cause: unknown, fieldOf?: ColumnField) => {
 
     if (cause.code === "schema_mismatch") {
       return tableChanged(message, cause, field ?? undefined);
+    }
+
+    if (connectionKindOf(cause) === "needs_password" && cause.code === "connection") {
+      return new ORPCError("PRECONDITION_FAILED", {
+        cause,
+        data: { dataSource: cause.askingSourceId, reason: "needs-password" } satisfies RefusalData,
+        message,
+      });
+    }
+
+    if (connectionKindOf(cause) === "bridge_offline" && cause.code === "connection") {
+      return new ORPCError("PRECONDITION_FAILED", {
+        cause,
+        data: { reason: "bridge-offline" } satisfies RefusalData,
+        message,
+      });
     }
 
     if (cause.code === "commit_lost") {

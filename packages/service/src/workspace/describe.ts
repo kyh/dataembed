@@ -3,10 +3,12 @@ import type { Field } from "@repo/contract/field/field-schema";
 import { isRequiredOnCreate } from "@repo/contract/field/field-schema";
 import { selectOptionText } from "@repo/contract/field/select-options";
 import {
+  NESTED_FILTER_HELP,
   OPERATORS_BY_VARIANT,
   REFERENCE_OPERATORS,
   RELATIVE_DATE_HELP,
 } from "@repo/contract/filter/filter-schema";
+import { SQL_CONDITION_HELP } from "@repo/contract/filter/sql-condition";
 import type { CrmObject, ObjectDetail } from "@repo/contract/object/object-schema";
 import { allowedWritesOf, writeRefusalOf } from "@repo/contract/object/object-schema";
 import { truncate } from "@repo/contract/text";
@@ -341,6 +343,8 @@ export const describeWorkspace = async (
       return entry;
     }),
     dateFilters: RELATIVE_DATE_HELP,
+    nestedFilters: NESTED_FILTER_HELP,
+    sqlConditions: SQL_CONDITION_HELP,
     filterOperators: { ...OPERATORS_BY_VARIANT, reference: REFERENCE_OPERATORS },
     objects: details.map((objectDetail) =>
       describeObject(objectDetail, {

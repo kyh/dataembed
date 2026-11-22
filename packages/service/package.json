@@ -11,6 +11,8 @@
     "./ai/*": "./src/ai/*.ts",
     "./api-key/*": "./src/api-key/*.ts",
     "./auth/*": "./src/auth/*.ts",
+    "./automation/*": "./src/automation/*.ts",
+    "./bridge/*": "./src/bridge/*.ts",
     "./connected-app/*": "./src/connected-app/*.ts",
     "./cron": "./src/cron.ts",
     "./error-status": "./src/error-status.ts",
@@ -18,6 +20,7 @@
     "./rate-limit": "./src/rate-limit.ts",
     "./sample/*": "./src/sample/*.ts",
     "./testing/*": "./src/testing/*.ts",
+    "./view-link/*": "./src/view-link/*.ts",
     "./workspace/*": "./src/workspace/*.ts"
   },
   "scripts": {
@@ -31,6 +34,8 @@
     "@better-auth/cimd": "catalog:",
     "@better-auth/drizzle-adapter": "catalog:",
     "@better-auth/oauth-provider": "catalog:",
+    "@faker-js/faker": "catalog:",
+    "@modelcontextprotocol/client": "catalog:",
     "@modelcontextprotocol/server": "catalog:",
     "@orpc/server": "catalog:",
     "@repo/bundled-plugins": "workspace:^",
@@ -52,7 +57,7 @@
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
-    "@modelcontextprotocol/client": "catalog:",
+    "@repo/bridge": "workspace:^",
     "@types/node": "catalog:",
     "dotenv-cli": "catalog:",
     "tsx": "catalog:",

@@ -1,13 +1,30 @@
+import { deploymentOneShotRuntime } from "../ai/one-shot";
 import { os, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
-import { runSqlQuery } from "./sql";
+import { runSqlExecute, runSqlExplain, runSqlQuery } from "./sql";
+import { assistSql } from "./sql-assist";
 
 const sql = os.sql.use(requireWorkspace);
 
 export const sqlRouter = {
-  query: sql.query.handler(async ({ context, input }) => {
+  assist: sql.assist.handler(async ({ context, input, signal }) => {
+    await takeRateLimit(RATE_LIMITS.aiAssist, context.workspace.userId);
+
+    return await assistSql(await deploymentOneShotRuntime(), context.workspace, input, signal);
+  }),
+  execute: sql.execute.handler(async ({ context, input, signal }) => {
     await takeRateLimit(RATE_LIMITS.sqlQuery, context.workspace.userId);
 
-    return await runSqlQuery(context.workspace, input);
+    return await runSqlExecute(context.workspace, input, signal);
+  }),
+  explain: sql.explain.handler(async ({ context, input, signal }) => {
+    await takeRateLimit(RATE_LIMITS.sqlQuery, context.workspace.userId);
+
+    return await runSqlExplain(context.workspace, input, signal);
+  }),
+  query: sql.query.handler(async ({ context, input, signal }) => {
+    await takeRateLimit(RATE_LIMITS.sqlQuery, context.workspace.userId);
+
+    return await runSqlQuery(context.workspace, input, signal);
   }),
 };

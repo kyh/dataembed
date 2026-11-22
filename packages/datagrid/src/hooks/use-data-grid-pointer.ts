@@ -126,7 +126,7 @@ const onCellContextMenu = <TData extends RowData>(
   event.stopPropagation();
   const table = controller.getTable();
   table.select({ cell, type: "target" });
-  table.openContextMenu({ x: event.clientX, y: event.clientY });
+  table.openContextMenu({ cell, x: event.clientX, y: event.clientY });
 };
 
 /** Delegated event handlers for the grid body (one set for all cells). */

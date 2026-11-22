@@ -9,6 +9,7 @@ import type {
   SortDirection,
 } from "@repo/contract/filter/filter-schema";
 import type { KeyColumns } from "@repo/contract/object/object-schema";
+import type { TableConstraint, TableStructure } from "@repo/contract/object/structure-schema";
 import type {
   AggregateFunction,
   AggregateKey,
@@ -48,11 +49,26 @@ export interface ObjectBinding {
 export interface SourceCondition {
   column: string;
   operator: FilterOperator;
+  /** Keys into a json column: the condition is on the text at them. */
+  path?: readonly string[];
   value: string | string[];
 }
 
+/** Holds when a record of `target` the reference points to meets `condition`. */
+export interface RelatedCondition {
+  condition: SourceCondition;
+  /** Each reference column, and the target column it holds a value of. */
+  on: readonly { column: string; target: string }[];
+  target: ObjectBinding;
+}
+
+/** A person's own boolean expression, run only in a read: Postgres checks it (`checkSqlConditions`). */
+export interface SqlCondition {
+  sql: string;
+}
+
 export interface SourceFilter {
-  conditions: readonly (SourceCondition | SourceFilter)[];
+  conditions: readonly (RelatedCondition | SourceCondition | SourceFilter | SqlCondition)[];
   join: FilterJoin;
 }
 
@@ -141,6 +157,21 @@ export interface IntrospectedTableDetail extends Omit<IntrospectedTable, "column
   columns: IntrospectedColumnDetail[];
 }
 
+type ForeignKeyConstraint = Extract<TableConstraint, { type: "foreign_key" }>;
+
+/** A foreign key as the catalogs name its target: which object that is, the source can't know. */
+export type SourceConstraint =
+  | Exclude<TableConstraint, { type: "foreign_key" }>
+  | (Omit<ForeignKeyConstraint, "references"> & {
+      references: Omit<ForeignKeyConstraint["references"], "object">;
+    });
+
+export interface SourceTableStructure extends Omit<TableStructure, "constraints" | "enums"> {
+  constraints: SourceConstraint[];
+  /** `typeSchema` and `typeName` name the enum for DDL; reads show only `type`. */
+  enums: (TableStructure["enums"][number] & { typeName: string; typeSchema: string })[];
+}
+
 export interface SourceReader {
   aggregate: (query: AggregateQuery) => Promise<AggregateResult>;
   checkKey: (object: ObjectBinding, columns: string[]) => Promise<KeyCheck>;
@@ -164,6 +195,8 @@ export interface SourceReader {
     values: readonly JsonValue[],
     select: string[],
   ) => Promise<MatchedValue[]>;
+  /** Null when the table is gone, or its schema is out of the role's reach. */
+  structure: (schema: string, table: string) => Promise<SourceTableStructure | null>;
   /** A failure is a result, never thrown. A schema_write source also checks it may create in `schemas`. */
   test: (schemas?: readonly string[]) => Promise<TestConnectionResult>;
 }

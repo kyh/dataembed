@@ -15,6 +15,10 @@ const Detail = ({ children, label }: { children: ReactNode; label: string }) => 
 );
 
 const PasswordState = ({ source }: DataSourceDetailsProps) => {
+  if (source.bridge !== null) {
+    return `On ${source.bridge.name}, never here`;
+  }
+
   if (source.health.state === "credentials_unreadable") {
     return <span className="text-destructive">Can&apos;t be read: enter it again</span>;
   }
@@ -27,7 +31,7 @@ export const ConnectionDetails = ({ source }: DataSourceDetailsProps) => {
 
   return settings ? (
     <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-3">
-      <Detail label="Host">
+      <Detail label={source.bridge === null ? "Host" : `Host, as ${source.bridge.name} reaches it`}>
         <span className="font-mono">
           {settings.host}:{settings.port}
         </span>

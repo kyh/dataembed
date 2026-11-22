@@ -5,6 +5,7 @@ import { access } from "../access";
 import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
 import {
+  askFilterInput,
   createViewInput,
   reorderViewsInput,
   saveViewForEveryoneInput,
@@ -15,6 +16,25 @@ import {
 
 /** Views are read with their object, so every view write invalidates `objects.get`. */
 export const viewContract = {
+  askFilter: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "Turns a description of the records wanted into the view's filter (and its sort, when an order is asked for), for the person alone (Just me), with Undo: one model call that reads the object's fields, never its records. Counted in the workspace's AI use.",
+        summary: "Ask AI for a view's filter",
+      }),
+      access({
+        callers: "people",
+        invalidates: ["objects.get", "activity"],
+        kind: "write",
+        openWorld: true,
+        reason:
+          "An agent writes a view's filter itself, with views_update; asking a second model would only spend twice. People ask in the filter menu.",
+      }),
+    )
+    .input(askFilterInput)
+    .output(z.object({ activityIds: activityIdsSchema, view: viewSchema })),
+
   create: workspaceBase
     .meta(
       openapi({
@@ -96,6 +116,7 @@ export const viewContract = {
       }),
       access({
         callers: "agents",
+        forOneself: true,
         idempotent: true,
         invalidates: ["objects.get", "activity"],
         kind: "write",

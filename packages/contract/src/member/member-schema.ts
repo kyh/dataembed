@@ -2,12 +2,13 @@ import { z } from "zod";
 
 import { emailSchema } from "../email";
 
-export const MEMBER_ROLES = ["owner", "admin", "member"] as const;
+export const MEMBER_ROLES = ["owner", "admin", "member", "viewer"] as const;
 export const memberRoleSchema = z.enum(MEMBER_ROLES);
 
 export type MemberRole = z.infer<typeof memberRoleSchema>;
 
-export const roleInSentence = (role: MemberRole) => (role === "member" ? "a member" : `an ${role}`);
+export const roleInSentence = (role: MemberRole) =>
+  role === "admin" || role === "owner" ? `an ${role}` : `a ${role}`;
 
 const refusedSchema = z.object({ allowed: z.literal(false), reason: z.string() });
 
@@ -44,7 +45,7 @@ export type WorkspaceMember = z.infer<typeof workspaceMemberSchema>;
 
 export const workspaceMembersSchema = z.object({
   leave: permitSchema,
-  /** Owners, then admins, then members; by name within each. */
+  /** Owners, then admins, members and viewers; by name within each. */
   members: z.array(workspaceMemberSchema),
   viewerRole: memberRoleSchema,
 });

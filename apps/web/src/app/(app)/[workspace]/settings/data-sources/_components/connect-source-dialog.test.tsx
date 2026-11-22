@@ -28,6 +28,7 @@ const WORKSPACE = "workspace";
 
 const STORED: DataSource = {
   accessMode: "read_write",
+  bridge: null,
   checkedAt: "2026-01-01T00:00:00.000Z",
   connection: {
     ca: null,
@@ -55,7 +56,9 @@ describe("the connect dialog", () => {
     t.mock.method(globalThis, "fetch", (url: string) => {
       sent.push(url);
 
-      return saved.promise;
+      return url.endsWith("/bridges/list")
+        ? Promise.resolve(Response.json({ json: { bridges: [] } }))
+        : saved.promise;
     });
     const openChanges: boolean[] = [];
     const client = createQueryClient();

@@ -39,6 +39,7 @@ const webSearch: PluginActionSummary = {
 const sources = (overrides: Partial<CommandSources> = {}) =>
   ({
     actions: [webSearch],
+    mayCopyTables: false,
     mayQuery: true,
     mayRunActions: true,
     objects: [companies, deals],
@@ -54,7 +55,7 @@ const headings = (groups: CommandMenuGroup[]) => groups.map((group) => group.hea
 const labels = (groups: CommandMenuGroup[], heading: CommandMenuGroup["heading"]) =>
   groups.find((group) => group.heading === heading)?.items.map((item) => item.label) ?? [];
 
-test("the groups come in order: Records, Go to, Actions", () => {
+test("the groups come in order: Records, Go to, Actions, Help", () => {
   const groups = buildCommandGroups(
     sources({
       query: "a",
@@ -62,18 +63,31 @@ test("the groups come in order: Records, Go to, Actions", () => {
     }),
   );
 
-  assert.deepEqual(headings(groups), ["Records", "Go to", "Actions"]);
+  assert.deepEqual(headings(groups), ["Records", "Go to", "Actions", "Help"]);
 
   const blank = buildCommandGroups(sources());
-  assert.deepEqual(headings(blank), ["Go to", "Actions"]);
+  assert.deepEqual(headings(blank), ["Go to", "Actions", "Help"]);
   assert.deepEqual(labels(blank, "Go to"), [
     "Home",
     "Companies",
     "Deals",
     "SQL console",
+    "Schema diagram",
     ...SETTINGS_SECTIONS.map((section) => section.label),
   ]);
   assert.deepEqual(labels(blank, "Actions"), ["Web search"]);
+  assert.deepEqual(labels(blank, "Help"), ["Keyboard shortcuts"]);
+});
+
+test("copying tables is offered to those who may, and opens the data sources with its dialog", () => {
+  const offered = buildCommandGroups(sources({ mayCopyTables: true, query: "migrate" }));
+  const [copy] = offered.find((group) => group.heading === "Actions")?.items ?? [];
+  assert.deepEqual(copy?.run, { href: `/${SLUG}/settings/data-sources?copy`, kind: "navigate" });
+  assert.deepEqual(labels(buildCommandGroups(sources({ mayCopyTables: true })), "Actions"), [
+    "Copy tables to another data source",
+    "Web search",
+  ]);
+  assert.deepEqual(labels(buildCommandGroups(sources()), "Actions"), ["Web search"]);
 });
 
 test("records show only for a non-blank query, an object's at a time", () => {
@@ -91,10 +105,12 @@ test("records show only for a non-blank query, an object's at a time", () => {
   assert.deepEqual(headings(buildCommandGroups(sources({ query: "", results }))), [
     "Go to",
     "Actions",
+    "Help",
   ]);
   assert.deepEqual(headings(buildCommandGroups(sources({ query: "   ", results }))), [
     "Go to",
     "Actions",
+    "Help",
   ]);
 
   const [records] = buildCommandGroups(sources({ query: "globex", results }));
@@ -111,8 +127,20 @@ test("records show only for a non-blank query, an object's at a time", () => {
 
 test("actions appear only when the viewer may run them", () => {
   const groups = buildCommandGroups(sources({ mayRunActions: false }));
-  assert.deepEqual(headings(groups), ["Go to"]);
-  assert.deepEqual(headings(buildCommandGroups(sources({ actions: [] }))), ["Go to"]);
+  assert.deepEqual(headings(groups), ["Go to", "Help"]);
+  assert.deepEqual(headings(buildCommandGroups(sources({ actions: [] }))), ["Go to", "Help"]);
+});
+
+test("Keyboard shortcuts opens their list, and shows the key that does", () => {
+  const [help] = buildCommandGroups(sources({ query: "shortcuts" }));
+  assert.equal(help?.heading, "Help");
+  assert.deepEqual(
+    help.items.map((item) => [item.label, item.hint, item.run]),
+    [["Keyboard shortcuts", "?", { kind: "showShortcuts" }]],
+  );
+  assert.deepEqual(labels(buildCommandGroups(sources({ query: "hotkeys" })), "Help"), [
+    "Keyboard shortcuts",
+  ]);
 });
 
 test("the SQL console shows only when the viewer may query", () => {
@@ -121,6 +149,17 @@ test("the SQL console shows only when the viewer may query", () => {
     !labels(buildCommandGroups(sources({ mayQuery: false })), "Go to").includes("SQL console"),
   );
   assert.deepEqual(labels(buildCommandGroups(sources({ query: "sql" })), "Go to"), ["SQL console"]);
+});
+
+test("the schema diagram is found by what it draws, for any member", () => {
+  for (const query of ["schema", "foreign keys", "erd"]) {
+    const [found] = buildCommandGroups(sources({ mayQuery: false, query }));
+    assert.deepEqual(
+      found?.items.map((item) => [item.label, item.run]),
+      [["Schema diagram", { href: `/${SLUG}/schema`, kind: "navigate" }]],
+      query,
+    );
+  }
 });
 
 test("the query narrows every group but Records, by every word it has", () => {
@@ -172,6 +211,7 @@ test("every href carries the workspace's slug", () => {
       `/${SLUG}/objects/companies`,
       `/${SLUG}/objects/deals`,
       `/${SLUG}/sql`,
+      `/${SLUG}/schema`,
       ...SETTINGS_SECTIONS.map((section) => `/${SLUG}/settings/${section.section}`),
     ],
   );
