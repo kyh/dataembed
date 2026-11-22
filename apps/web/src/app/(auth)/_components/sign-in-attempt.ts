@@ -14,10 +14,14 @@ export type SignInAttempt =
   | { kind: "submitting"; via: "github" }
   | { kind: "redirecting"; via: Via; by: "page" | "auth-client" }
   | { kind: "failed"; message: string }
-  | { kind: "notApproved"; email: string | null };
+  | { kind: "notApproved"; email: string | null }
+  | { kind: "verifyEmail"; email: string };
 
 /** What a page can open on: nothing is in flight before the person presses anything. */
-export type SettledAttempt = Extract<SignInAttempt, { kind: "failed" | "idle" | "notApproved" }>;
+export type SettledAttempt = Extract<
+  SignInAttempt,
+  { kind: "failed" | "idle" | "notApproved" | "verifyEmail" }
+>;
 
 /** What better-auth's client answers a sign-in or sign-up with. */
 export type AuthAnswer =
@@ -39,6 +43,10 @@ type Submitting = Extract<SignInAttempt, { kind: "submitting" }>;
 const CODE_PATTERN = /^\w{1,64}$/u;
 
 const handedOffSchema = z.object({ redirect: z.literal(true), url: z.string() });
+
+const awaitingVerificationSchema = z.object({ token: z.null() });
+
+const EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED";
 
 const UNREACHABLE_MESSAGE = "Couldn't reach Dataembed. Check your connection and try again.";
 
@@ -74,6 +82,15 @@ const startOf = (event: Extract<SignInEvent, { type: "start" }>) =>
     : { kind: "submitting", via: "github" }) satisfies Submitting;
 
 const answeredOf = (attempt: Submitting, answer: AuthAnswer) => {
+  const unverified =
+    answer.error === null
+      ? awaitingVerificationSchema.safeParse(answer.data).success
+      : answer.error.code === EMAIL_NOT_VERIFIED;
+
+  if (attempt.via === "email" && unverified) {
+    return { email: attempt.email, kind: "verifyEmail" } satisfies SignInAttempt;
+  }
+
   if (answer.error !== null) {
     return (
       answer.error.code === SIGN_UP_NOT_APPROVED

@@ -34,18 +34,23 @@ const annotationsOf = (tool: AgentToolInfo) => {
   } satisfies ToolAnnotations;
 };
 
-const withoutFormatPatterns: NonNullable<z.core.ToJSONSchemaParams["override"]> = ({
+const trimmedForListing: NonNullable<z.core.ToJSONSchemaParams["override"]> = ({
   jsonSchema,
+  path,
 }) => {
   if (jsonSchema.format === "uuid") {
     delete jsonSchema.pattern;
+  }
+
+  if (path.length === 0) {
+    delete jsonSchema.additionalProperties;
   }
 };
 
 const jsonSchemaOf = (name: string, input: z.ZodObject) => {
   const { $schema: _dialect, ...inputSchema } = z.toJSONSchema(input, {
     io: "input",
-    override: withoutFormatPatterns,
+    override: trimmedForListing,
   });
 
   const checked = specTypeSchemas.Tool["~standard"].validate({ inputSchema, name });

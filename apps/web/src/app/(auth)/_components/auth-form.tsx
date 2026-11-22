@@ -70,6 +70,14 @@ const Notice = ({ attempt }: { attempt: SignInAttempt }) => {
       return <NotApproved email={attempt.email} />;
     }
 
+    case "verifyEmail": {
+      return (
+        <output className="bg-muted/50 block rounded-md border p-4 text-sm">
+          We sent a link to {attempt.email}. Open it to verify your address, and you&apos;re in.
+        </output>
+      );
+    }
+
     case "idle":
     case "submitting":
     case "redirecting": {
@@ -170,11 +178,16 @@ export const AuthForm = ({
       await settle(
         type === "register"
           ? authClient.signUp.email({
+              callbackURL: nextPath,
               email: value.email,
               name: emailLocalPart(value.email),
               password: value.password,
             })
-          : authClient.signIn.email({ email: value.email, password: value.password }),
+          : authClient.signIn.email({
+              callbackURL: nextPath,
+              email: value.email,
+              password: value.password,
+            }),
       );
     },
     validators: {

@@ -31,15 +31,20 @@ export const agentLimit = (pageDefault: number, max: number) =>
 
 export type CheckedInput<TInput extends z.ZodObject> = z.output<TInput> & WorkspaceInput;
 
-/** The workspace is the credential's (`view.workspace`), never the agent's to name. */
-export const checked = <TInput extends z.ZodObject>(
-  input: TInput,
-  answer: (input: CheckedInput<TInput>, call: PresenterCall) => Promise<string>,
-) =>
-  ({
-    input,
+/**
+ * The workspace is the credential's (`view.workspace`), never the agent's to name. An unknown key
+ * is refused, never dropped: a misnamed `filters` would otherwise run unfiltered.
+ */
+export const checked = <TInputs extends z.ZodObject["shape"]>(
+  input: z.ZodObject<TInputs>,
+  answer: (input: CheckedInput<z.ZodObject<TInputs>>, call: PresenterCall) => Promise<string>,
+) => {
+  const strict = input.strict();
+
+  return {
+    input: strict,
     present: async (args, presenterCall) => {
-      const parsed = input.safeParse(args);
+      const parsed = strict.safeParse(args);
 
       return parsed.success
         ? {
@@ -51,11 +56,12 @@ export const checked = <TInput extends z.ZodObject>(
           }
         : { issues: parsed.error.issues, ok: false };
     },
-  }) satisfies Presenter;
+  } satisfies Presenter;
+};
 
-export const presenter = <TInput extends z.ZodObject>(
-  input: TInput,
-  present: (input: CheckedInput<TInput>, call: PresenterCall) => Promise<JsonValue>,
+export const presenter = <TInputs extends z.ZodObject["shape"]>(
+  input: z.ZodObject<TInputs>,
+  present: (input: CheckedInput<z.ZodObject<TInputs>>, call: PresenterCall) => Promise<JsonValue>,
 ) =>
   checked(input, async (parsed, presenterCall) =>
     JSON.stringify(await present(parsed, presenterCall)),

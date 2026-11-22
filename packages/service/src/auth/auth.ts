@@ -92,7 +92,12 @@ export const DISABLED_ORGANIZATION_PATHS = Object.values(workspaces.endpoints).m
   (endpoint) => endpoint.path,
 );
 
-const createAuth = () =>
+/**
+ * `verifyAddresses`: a password sign-up gets no session until its address is verified, so an
+ * invitation or the sign-up gate never trusts an address nobody proved. Only a deployment that
+ * delivers email can prove one, so that is the default.
+ */
+export const createAuth = ({ verifyAddresses = EMAIL_MODE.kind === "resend" } = {}) =>
   betterAuth({
     account: {
       encryptOAuthTokens: true,
@@ -169,6 +174,15 @@ const createAuth = () =>
       onPasswordReset: async ({ user }) => {
         await revokePersonGrants(user.id);
       },
+      onExistingUserSignUp: async ({ user }) => {
+        await deliverEmail({
+          label: "existing account",
+          subject: "You already have a Dataembed account",
+          text: `Someone, maybe you, tried to create a Dataembed account with this address, which already has one. Sign in, or reset your password:\n\n${APP_URL}/auth/password-reset\n\nIf it wasn't you, you can safely ignore this email.`,
+          to: user.email,
+        });
+      },
+      requireEmailVerification: verifyAddresses,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: sendsEmail
         ? async ({ user, url }) => {
@@ -183,6 +197,8 @@ const createAuth = () =>
     },
     emailVerification: sendsEmail
       ? {
+          autoSignInAfterVerification: true,
+          sendOnSignIn: true,
           sendVerificationEmail: async ({ user, url }) => {
             await sendVerificationLink({
               label: "verification",

@@ -5,9 +5,10 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { after, describe, test } from "node:test";
 
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
-import { inArray } from "@repo/db";
+import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { user } from "@repo/db/drizzle-schema-auth";
+import { APIError } from "better-auth/api";
 
 import { REFUSE_FOR_GOOD, withTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -15,7 +16,7 @@ import type { SignedUpPerson } from "../testing/people";
 import { asPerson, cookieOf, removePeople, sessionOf, signIn, signUp } from "../testing/people";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { landingWorkspace } from "../workspace/resolve-workspace";
-import { getAuth } from "./auth";
+import { createAuth, getAuth } from "./auth";
 
 const refusingWorkspaces = <T>(prefix: string, work: () => Promise<T>) =>
   withTrigger("organization", { body: REFUSE_FOR_GOOD, when: `NEW.name LIKE '${prefix}%'` }, work);
@@ -89,6 +90,24 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
     const none = await db.query.member.findFirst({ where: { userId: session.user.id } });
     assert.equal(none, undefined, "no workspace was made at sign-up");
     assert.equal(await landingWorkspace(session), null);
+  });
+
+  test("where email goes out, a password sign-up has no session until its address is verified, so it can take no invitation", async () => {
+    const verifying = createAuth({ verifyAddresses: true });
+    const email = `${randomUUID()}@example.com`;
+    addresses.push(email);
+    const body = { email, name: "Mallory", password: "password123" };
+    const signedUp = await verifying.api.signUpEmail({ body: { ...body, callbackURL: "/" } });
+    assert.equal(signedUp.token, null, "no session at sign-up");
+    await assert.rejects(
+      verifying.api.signInEmail({ body }),
+      (error) => error instanceof APIError && error.body?.code === "EMAIL_NOT_VERIFIED",
+    );
+    const again = await verifying.api.signUpEmail({ body });
+    assert.equal(again.token, null, "signing up again says nothing about the address");
+    await db.update(user).set({ emailVerified: true }).where(eq(user.email, email));
+    const signedIn = await verifying.api.signInEmail({ body });
+    assert.ok(signedIn.token, "verified, it signs in");
   });
 
   test("a very long or multi-line name still signs up, cut to fit", async () => {

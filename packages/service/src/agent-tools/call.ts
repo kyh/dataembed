@@ -51,7 +51,7 @@ export const callAgentTool = async (
     if (!presented.ok) {
       return {
         kind: "failed",
-        text: invalidInputMessage(tool.name, presented.issues),
+        text: invalidInputMessage(tool.name, presented.issues, Object.keys(tool.input.shape)),
       } satisfies AgentCallOutcome;
     }
 

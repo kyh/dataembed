@@ -657,6 +657,12 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
   ).records;
 
   assert.ok(company, "the scratch database has accounts");
+  await callFails(
+    owner,
+    "records_list",
+    { filters: { conditions: [] }, object: "accounts" },
+    /Unrecognized key: "filters"\. It takes .*\bfilter\b/u,
+  );
 
   const updated = writtenOneOf.parse(
     await callOk(owner, "records_update", {
