@@ -621,6 +621,7 @@ describe("heldOutcome", () => {
         30_000,
       ],
       [{ ...asked, ...decided, run: { state: "running" }, status: "approved" }, 5000],
+      [{ ...asked, ...decided, run: { state: "running" }, status: "allowed" }, 5000],
       [
         { ...asked, ...decided, run: { outcome: null, state: "succeeded" }, status: "approved" },
         false,

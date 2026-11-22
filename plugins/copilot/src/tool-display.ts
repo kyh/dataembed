@@ -1,6 +1,7 @@
 import { agentToolNamed, callTitle } from "@repo/contract/agent-catalog";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
+import { hasRun } from "@repo/contract/approval/approval-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { isJsonObject, isText, jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import { keyLabel, humanize } from "@repo/contract/text";
@@ -265,8 +266,7 @@ export const heldRefetchMs = (approval: Approval | undefined) => {
     return WAITING_POLL_MS;
   }
 
-  return (approval?.status === "approved" || approval?.status === "allowed") &&
-    approval.run.state === "running"
+  return approval !== undefined && hasRun(approval) && approval.run.state === "running"
     ? RUNNING_POLL_MS
     : false;
 };

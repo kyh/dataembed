@@ -6,7 +6,7 @@ import { describe, test } from "node:test";
 
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
-import { APPROVAL_TTL_MS } from "@repo/contract/approval/approval-schema";
+import { APPROVAL_TTL_MS, hasRun } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 
@@ -113,9 +113,7 @@ const decideOf = (approval: Approval) =>
   approval.status === "pending" ? approval.decide : assert.fail(`${approval.status}, not pending`);
 
 const runOf = (approval: Approval) =>
-  approval.status === "approved" || approval.status === "allowed"
-    ? approval.run
-    : assert.fail(`${approval.status}, not run`);
+  hasRun(approval) ? approval.run : assert.fail(`${approval.status}, not run`);
 
 describe("an approval's state", () => {
   test("every stored shape reads as exactly one state", async () => {

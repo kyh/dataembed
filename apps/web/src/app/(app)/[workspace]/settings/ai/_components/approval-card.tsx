@@ -11,6 +11,7 @@ import type {
   ApprovalRun,
   ApprovalStatus,
 } from "@repo/contract/approval/approval-schema";
+import { hasRun } from "@repo/contract/approval/approval-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { schemaChangeInput } from "@repo/contract/schema/schema-op-schema";
 import type { ApprovalDecision } from "@repo/plugin-sdk/app";
@@ -20,10 +21,7 @@ import type { SchemaChange } from "@/components/schema/schema-change-state";
 
 type Pending = Extract<Approval, { status: "pending" }>;
 
-type Ran = Extract<Approval, { status: "allowed" | "approved" }>;
-
-const hasRun = (approval: Approval): approval is Ran =>
-  approval.status === "approved" || approval.status === "allowed";
+type Ran = Extract<Approval, { run: ApprovalRun }>;
 
 const STATUS_BADGE = {
   expired: { label: "Expired", variant: "outline" },

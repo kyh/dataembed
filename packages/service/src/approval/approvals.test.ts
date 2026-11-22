@@ -8,7 +8,7 @@ import { getAccess, isIrreversible } from "@repo/contract/access";
 import { agentCatalog, WRITE_ONLY_MASK } from "@repo/contract/agent-catalog";
 import type { CredentialKind } from "@repo/contract/access";
 import type { Approval } from "@repo/contract/approval/approval-schema";
-import { APPROVAL_STATUSES } from "@repo/contract/approval/approval-schema";
+import { APPROVAL_STATUSES, hasRun } from "@repo/contract/approval/approval-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { approvals } from "@repo/db/drizzle-schema";
@@ -96,9 +96,7 @@ const decideOf = (approval: Approval) =>
   approval.status === "pending" ? approval.decide : assert.fail(`${approval.status}, not pending`);
 
 const runOf = (approval: Approval) =>
-  approval.status === "approved" || approval.status === "allowed"
-    ? approval.run
-    : assert.fail(`${approval.status}, not run`);
+  hasRun(approval) ? approval.run : assert.fail(`${approval.status}, not run`);
 
 const refusedWith = (verdict: { ok: true } | { ok: false; reason: string }) =>
   verdict.ok ? assert.fail("offered, not refused") : verdict.reason;
@@ -525,9 +523,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       const found = listed.find((one) => one.id === id);
       assert.ok(found, id);
 
-      return found.status === "approved" || found.status === "allowed"
-        ? `${found.status}:${found.run.state}`
-        : found.status;
+      return hasRun(found) ? `${found.status}:${found.run.state}` : found.status;
     };
 
     assert.deepEqual(

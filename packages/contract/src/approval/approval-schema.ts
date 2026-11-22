@@ -104,6 +104,10 @@ export const approvalSchema = z.discriminatedUnion("status", [
 
 export type Approval = z.infer<typeof approvalSchema>;
 
+/** Whether the call ran, approved by a person or allowed under an allowance: it has a run. */
+export const hasRun = (approval: Approval): approval is Extract<Approval, { run: ApprovalRun }> =>
+  "run" in approval;
+
 export const listApprovalsInput = z.object({
   status: approvalStatusSchema.optional().describe("Only the approvals in this state"),
 });

@@ -7,6 +7,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import { agentToolAt } from "@repo/contract/agent-catalog";
 import type { Approval } from "@repo/contract/approval/approval-schema";
+import { hasRun } from "@repo/contract/approval/approval-schema";
 import { useApprovalDecisions } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { EmptyNote } from "@/components/settings/settings-table";
@@ -19,8 +20,7 @@ const POLL_MS = 5000;
 
 const WAITING_POLL_MS = 30_000;
 
-const isRunning = (approval: Approval) =>
-  approval.status === "approved" && approval.run.state === "running";
+const isRunning = (approval: Approval) => hasRun(approval) && approval.run.state === "running";
 
 /**
  * The changes agents asked for that can't be undone: those waiting for an owner or admin first,
