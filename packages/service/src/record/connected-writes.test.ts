@@ -15,7 +15,7 @@ import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { closeTestPools, testKeyPrincipal } from "../testing/workspace.fixture";
 import { getObject } from "../object/objects";
-import { canonicalRecordIds, updateRecord, updateRecords } from "./records";
+import { canonicalRecordIds, updateRecords } from "./records";
 import { createRecord } from "../testing/records";
 
 const FIXTURE = (S: string) => `
@@ -86,7 +86,10 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     const duplicate = { [emailId]: "ann@x.io" };
     let precise = "";
     await assert.rejects(
-      updateRecord(fixture.owner.workspace, { object: "people", recordId: "2", values: duplicate }),
+      updateRecords(fixture.owner.workspace, {
+        object: "people",
+        records: [{ recordId: "2", values: duplicate }],
+      }),
       (error: Error) => {
         precise = error.message;
 
@@ -96,8 +99,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     await assert.rejects(
       client.records.update({
         object: "people",
-        recordId: "2",
-        values: duplicate,
+        records: [{ recordId: "2", values: duplicate }],
         workspace: fixture.owner.slug,
       }),
       { code: "CONFLICT", data: undefined, message: precise },
@@ -137,13 +139,13 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     for (const { label, values } of malformed) {
       await assert.rejects(createRecord(ws, { object: "people", values }), invalidText(label));
       await assert.rejects(
-        updateRecord(ws, { object: "people", recordId: "2", values }),
+        updateRecords(ws, { object: "people", records: [{ recordId: "2", values }] }),
         invalidText(label),
       );
       await assert.rejects(
         updateRecords(ws, {
           object: "people",
-          updates: [
+          records: [
             { recordId: "1", values: { [nameId]: "Annie" } },
             { recordId: "2", values },
           ],
@@ -159,16 +161,20 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
   });
 
   test("provenance is cleaned to what we can store", async () => {
-    await updateRecord(fixture.owner.workspace, {
+    await updateRecords(fixture.owner.workspace, {
       object: "people",
-      provenance: {
-        [noteId]: {
-          evidence: "quoted \uDC00 and\u0000 text",
-          sources: [{ title: "Title \uD800", url: "https://example.com/a" }],
+      records: [
+        {
+          provenance: {
+            [noteId]: {
+              evidence: "quoted \uDC00 and\u0000 text",
+              sources: [{ title: "Title \uD800", url: "https://example.com/a" }],
+            },
+          },
+          recordId: "2",
+          values: { [noteId]: "Noted" },
         },
-      },
-      recordId: "2",
-      values: { [noteId]: "Noted" },
+      ],
     });
 
     const [entry] = await db
@@ -203,7 +209,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
         async () => {
           const { records } = await updateRecords(fixture.owner.workspace, {
             object: "people",
-            updates: [
+            records: [
               { recordId: "1", values: { [nameId]: "Annie", [noteId]: "first" } },
               { recordId: "2", values: { [nameId]: "Bobby" } },
               { recordId: "2", values: { [emailId]: "robert@x.io" } },
@@ -247,7 +253,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
   test("a canonical and a non-canonical id of one record both resolve to it", async () => {
     const { activityIds, records } = await updateRecords(fixture.owner.workspace, {
       object: "people",
-      updates: [
+      records: [
         { recordId: "1", values: { [nameId]: "Ann A" } },
         { recordId: "01", values: { [nameId]: "Ann B" } },
       ],
@@ -276,7 +282,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     await assert.rejects(
       updateRecords(fixture.owner.workspace, {
         object: "people",
-        updates: [
+        records: [
           { recordId: "02", values: { [nameId]: "Bo" } },
           { recordId: "999", values: { [nameId]: "Nobody" } },
         ],

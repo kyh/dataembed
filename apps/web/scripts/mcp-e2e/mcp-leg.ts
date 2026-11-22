@@ -667,15 +667,14 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
   const updated = writtenOneOf.parse(
     await callOk(owner, "records_update", {
       object,
-      recordId: alpha.id,
-      values: { company: company.id },
+      records: [{ recordId: alpha.id, values: { company: company.id } }],
     }),
   );
 
   assert.equal(updated.record.id, alpha.id);
-  await callOk(owner, "records_update_many", {
+  await callOk(owner, "records_update", {
     object,
-    updates: [
+    records: [
       { recordId: alpha.id, values: { stage: "won" } },
       { recordId: beta.id, values: { stage: "lead" } },
     ],
@@ -750,8 +749,7 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
   const edit = undoneOf.parse(
     await callOk(owner, "records_update", {
       object,
-      recordId: alpha.id,
-      values: { notes: "Changed by the MCP e2e." },
+      records: [{ recordId: alpha.id, values: { notes: "Changed by the MCP e2e." } }],
     }),
   );
 

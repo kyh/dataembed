@@ -428,8 +428,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     assert.match(
       await refused(copilot, "records_update", {
         object: "people",
-        recordId: ava,
-        values: { company: "Acme Corp" },
+        records: [{ recordId: ava, values: { company: "Acme Corp" } }],
       }),
       /^Company: .* Company takes the id of a record of companies: records_search with object "companies" finds it by name\.$/u,
     );
@@ -495,8 +494,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     const updated = z.object({ record: recordSchema }).parse(
       await ok(copilot, "records_update", {
         object: "people",
-        recordId: samId,
-        values: { job_title: "CEO" },
+        records: [{ recordId: samId, values: { job_title: "CEO" } }],
       }),
     );
 
@@ -663,9 +661,9 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     const updated = z
       .object({ count: z.number(), more: z.string(), records: z.array(z.json()) })
       .parse(
-        await ok(copilot, "records_update_many", {
+        await ok(copilot, "records_update", {
           object: "deals",
-          updates: ids.map((recordId, index) => ({ recordId, values: { name: `Bulk ${index}!` } })),
+          records: ids.map((recordId, index) => ({ recordId, values: { name: `Bulk ${index}!` } })),
         }),
       );
 
@@ -1053,8 +1051,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       assert.equal(narrow.record.label, "Longform");
       await ok(copilot, "records_update", {
         object: "companies",
-        recordId: id,
-        values: { notes: `${long} Signed.` },
+        records: [{ recordId: id, values: { notes: `${long} Signed.` } }],
       });
 
       const events = z
@@ -1077,9 +1074,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         before: long.length,
       });
 
-      for (const name of ["records_update", "records_update_many"]) {
-        assert.match(findAgentTool(name)?.description ?? "", /[Nn]ever write back/u, name);
-      }
+      assert.match(findAgentTool("records_update")?.description ?? "", /[Nn]ever write back/u);
 
       await approvedAnswer(copilot, "records_delete", { object: "companies", recordIds: [id] });
     } finally {
@@ -1410,9 +1405,13 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
       await ok(copilot, "records_update", {
         object: "companies",
-        provenance: { segment: provenance },
-        recordId: acme,
-        values: { segment: "Developer tools" },
+        records: [
+          {
+            provenance: { segment: provenance },
+            recordId: acme,
+            values: { segment: "Developer tools" },
+          },
+        ],
       });
 
       const { entries: events } = z
@@ -1443,12 +1442,12 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       );
 
       const recordId = created.record.id;
-      const later = { object: "people", recordId, values: { summary: "Later" } };
-      await ok(copilot, "records_update", later);
-      await ok(copilot, "records_update", later);
+      const later = { recordId, values: { summary: "Later" } };
+      await ok(copilot, "records_update", { object: "people", records: [later] });
+      await ok(copilot, "records_update", { object: "people", records: [later] });
       await ok(copilot, "records_update", {
-        ...later,
-        provenance: { summary: { evidence: "Checked again." } },
+        object: "people",
+        records: [{ ...later, provenance: { summary: { evidence: "Checked again." } } }],
       });
 
       const events = z
@@ -1498,7 +1497,10 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       const recordId = created.record.id;
 
       const write = (summary: string) =>
-        ok(copilot, "records_update", { object: "people", recordId, values: { summary } });
+        ok(copilot, "records_update", {
+          object: "people",
+          records: [{ recordId, values: { summary } }],
+        });
 
       await write("Old");
       await write("New");

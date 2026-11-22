@@ -140,7 +140,7 @@ const gridKey = orpc.records.list.queryKey({ input: { object: "companies", works
 
 const cellEdit = {
   object: "companies",
-  updates: [{ recordId: "7", values: { name: "Acme" } }],
+  records: [{ recordId: "7", values: { name: "Acme" } }],
   workspace,
 };
 
@@ -188,7 +188,7 @@ describe("a mutation's invalidations", () => {
 
     await run(
       queryClient,
-      orpc.records.updateMany.mutationOptions({
+      orpc.records.update.mutationOptions({
         meta: { updated: [gridKey] },
         mutationFn: () => Promise.resolve({ activityIds: [], records: [] }),
       }),
@@ -336,13 +336,10 @@ describe("a mutation's invalidations", () => {
   test("overlapping saves of one procedure read again once, after the last answers", async () => {
     const queryClient = createQueryClient();
     const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
-    const saved = { activityIds: [], record: { id: "7", values: { name: "Acme" } } };
+    const saved = { activityIds: [], records: [{ id: "7", values: { name: "Acme" } }] };
 
     const save = (mutationFn: () => Promise<typeof saved>) =>
-      run(queryClient, orpc.records.update.mutationOptions({ mutationFn }), {
-        ...recordInput,
-        values: { name: "Acme" },
-      });
+      run(queryClient, orpc.records.update.mutationOptions({ mutationFn }), cellEdit);
 
     const [firstCall, secondCall] = [heldCall<typeof saved>(), heldCall<typeof saved>()];
     const first = save(firstCall.call);
@@ -361,7 +358,7 @@ describe("a mutation's invalidations", () => {
     const column = await firstLoading(queryClient, gridKey);
     await run(
       queryClient,
-      orpc.records.updateMany.mutationOptions({
+      orpc.records.update.mutationOptions({
         meta: { updated: [gridKey] },
         mutationFn: () => Promise.resolve({ activityIds: [], records: [] }),
       }),
@@ -379,7 +376,7 @@ describe("a mutation's invalidations", () => {
     const refused = assert.rejects(
       run(
         queryClient,
-        orpc.records.updateMany.mutationOptions({
+        orpc.records.update.mutationOptions({
           meta: { errorToast: false, updated: [gridKey] },
           mutationFn: () => Promise.reject(new ORPCError("SERVICE_UNAVAILABLE")),
         }),
@@ -401,7 +398,7 @@ describe("a mutation's invalidations", () => {
     const save = (mutationFn: () => Promise<typeof nothingWritten>) =>
       run(
         queryClient,
-        orpc.records.updateMany.mutationOptions({ meta: { updated: [gridKey] }, mutationFn }),
+        orpc.records.update.mutationOptions({ meta: { updated: [gridKey] }, mutationFn }),
         cellEdit,
       );
 
@@ -429,7 +426,7 @@ describe("a mutation's invalidations", () => {
     const save = (mutationFn: () => Promise<typeof nothingWritten>) =>
       run(
         queryClient,
-        orpc.records.updateMany.mutationOptions({ meta: { updated: [gridKey] }, mutationFn }),
+        orpc.records.update.mutationOptions({ meta: { updated: [gridKey] }, mutationFn }),
         cellEdit,
       );
 
@@ -501,7 +498,7 @@ describe("a table gone from its database", () => {
     const write = (mutationFn: () => Promise<never>) =>
       run(
         queryClient,
-        orpc.records.updateMany.mutationOptions({ meta: { errorToast: false }, mutationFn }),
+        orpc.records.update.mutationOptions({ meta: { errorToast: false }, mutationFn }),
         cellEdit,
       );
 
@@ -534,7 +531,7 @@ describe("a schema change that ran without its fields set up", () => {
     await assert.rejects(
       run(
         queryClient,
-        orpc.records.updateMany.mutationOptions({
+        orpc.records.update.mutationOptions({
           meta: { errorToast: false },
           mutationFn: ranButNotSetUp,
         }),

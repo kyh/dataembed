@@ -168,7 +168,7 @@ describe("docs tables from the contract", () => {
     assert.ok(!markdown.includes("\0"), "no placeholder is left");
     assert.ok(markdown.startsWith("Intro.\n\n| Scope | Shown as | Allows | Granted by |"));
     assert.match(markdown, /\| `admin` \| Admin \| .* \| Owners and admins \|$/mu);
-    assert.match(markdown, /\| `records\.updateMany` \| /u);
+    assert.match(markdown, /\| `views\.saveForEveryone` \| /u);
     assert.match(markdown, /\| `workspace\.create` \| /u);
     assert.match(markdown, /\| `shell\.aside` \| `shell` \| /u);
     assert.match(markdown, /\| `recordTable` \| .* \| `columns, data, empty\?` \|$/mu);

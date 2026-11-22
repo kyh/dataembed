@@ -11,7 +11,6 @@ import {
   listRecordsInput,
   recordRefInput,
   searchRecordsInput,
-  updateRecordInput,
   updateRecordsInput,
 } from "@repo/contract/record/record-schema";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
@@ -269,21 +268,11 @@ const presentCreated = async (
   );
 
 const presentUpdated = async (
-  input: CheckedInput<typeof updateRecordInput>,
-  presenterCall: PresenterCall,
-) =>
-  await presentWrite(input.object, presenterCall, async (context) => {
-    const { activityIds, record } = await call(appRouter.records.update, input, { context });
-
-    return { activityIds, records: [record] };
-  });
-
-const presentUpdatedMany = async (
   input: CheckedInput<typeof updateRecordsInput>,
   presenterCall: PresenterCall,
 ) =>
   await presentWrite(input.object, presenterCall, (context) =>
-    call(appRouter.records.updateMany, input, { context }),
+    call(appRouter.records.update, input, { context }),
   );
 
 const numberRefusedRow = async <TResult>(answer: Promise<TResult>) => {
@@ -347,6 +336,5 @@ export const recordPresenters = {
   ),
   "records.related": presenter(recordRefInput, presentRelated),
   "records.search": presenter(searchRecordsInput, presentSearch),
-  "records.update": presenter(updateRecordInput, presentUpdated),
-  "records.updateMany": presenter(updateRecordsInput, presentUpdatedMany),
+  "records.update": presenter(updateRecordsInput, presentUpdated),
 } satisfies Presenters;

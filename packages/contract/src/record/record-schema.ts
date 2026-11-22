@@ -97,16 +97,9 @@ const provenanceInput = z
   .optional()
   .describe("Evidence for values written, keyed like values: sources, model, reasoning");
 
-export const updateRecordInput = z.object({
-  object: objectRefSchema,
-  provenance: provenanceInput,
-  recordId: recordIdSchema,
-  values: recordValuesInput,
-});
-
 export const updateRecordsInput = z.object({
   object: objectRefSchema,
-  updates: z
+  records: z
     .array(
       z.object({
         provenance: provenanceInput,
@@ -115,7 +108,8 @@ export const updateRecordsInput = z.object({
       }),
     )
     .min(1)
-    .max(MAX_RECORDS_PER_WRITE),
+    .max(MAX_RECORDS_PER_WRITE)
+    .describe("The records to change, all or none"),
 });
 
 export const deleteRecordsInput = z.object({

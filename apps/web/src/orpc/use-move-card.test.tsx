@@ -23,7 +23,10 @@ const WON = { color: null, label: "won", value: "won" };
 const COLUMNS = [{ color: null, label: "lead", value: "lead" }, WON];
 
 const listInput = z.object({ group: z.object({ value: z.string() }) });
-const updateInput = z.object({ recordId: z.string(), values: z.object({ stage: z.string() }) });
+
+const updateInput = z.object({
+  records: z.tuple([z.object({ recordId: z.string(), values: z.object({ stage: z.string() }) })]),
+});
 
 const ticks: (left?: number) => Promise<void> = async (left = 12) => {
   await settled();
@@ -51,8 +54,8 @@ const createServer = (stored: Record<string, string[]>) => {
     } satisfies RecordPage;
   };
 
-  const write = ({ recordId, values }: z.infer<typeof updateInput>) => {
-    const answer = Promise.withResolvers<{ activityIds: string[]; record: RecordRow }>();
+  const write = ({ records: [{ recordId, values }] }: z.infer<typeof updateInput>) => {
+    const answer = Promise.withResolvers<{ activityIds: string[]; records: RecordRow[] }>();
     answers.set(recordId, {
       fail: () => answer.reject(new ORPCError("SERVICE_UNAVAILABLE")),
       saved: () => {
@@ -61,7 +64,7 @@ const createServer = (stored: Record<string, string[]>) => {
             value === values.stage ? [...ids, recordId] : ids.filter((id) => id !== recordId);
         }
 
-        answer.resolve({ activityIds: [], record: cardIn(recordId, values.stage) });
+        answer.resolve({ activityIds: [], records: [cardIn(recordId, values.stage)] });
       },
     });
 

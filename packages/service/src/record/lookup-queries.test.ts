@@ -122,7 +122,7 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
     const update = (recordIds: readonly string[]) =>
       updateRecords(ws, {
         object: "people",
-        updates: recordIds.map((recordId) => ({ recordId, values: { [nameId]: "x" } })),
+        records: recordIds.map((recordId) => ({ recordId, values: { [nameId]: "x" } })),
       });
 
     assert.equal(

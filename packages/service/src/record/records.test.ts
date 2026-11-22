@@ -30,7 +30,6 @@ import {
   listRecords,
   relatedRecords,
   searchRecords,
-  updateRecord,
   updateRecords,
 } from "./records";
 import { attributeId, createRecord, recordTimeline } from "../testing/records";
@@ -199,17 +198,17 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
   });
 
   test("updates with a before/after diff and skips no-op edits", async () => {
-    const { record } = await updateRecord(fixture.workspace, {
+    const {
+      records: [record],
+    } = await updateRecords(fixture.workspace, {
       object: "companies",
-      recordId: zetaId,
-      values: companyValues({ employees: 50, name: "Zeta Labs" }),
+      records: [{ recordId: zetaId, values: companyValues({ employees: 50, name: "Zeta Labs" }) }],
     });
 
-    assert.equal(record.values[company("employees")], 50);
-    await updateRecord(fixture.workspace, {
+    assert.equal(record?.values[company("employees")], 50);
+    await updateRecords(fixture.workspace, {
       object: "companies",
-      recordId: zetaId,
-      values: companyValues({ employees: 50 }),
+      records: [{ recordId: zetaId, values: companyValues({ employees: 50 }) }],
     });
 
     const events = await recordTimeline(fixture.workspace, {
@@ -235,7 +234,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
 
     const { records } = await updateRecords(fixture.workspace, {
       object: "companies",
-      updates: [
+      records: [
         { recordId: record.id, values: companyValues({ name: "Middle" }) },
         { recordId: record.id, values: companyValues({ domain: "final.example", name: "Final" }) },
       ],

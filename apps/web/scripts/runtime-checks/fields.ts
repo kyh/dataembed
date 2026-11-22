@@ -239,8 +239,9 @@ export const partTypedDate: Check = {
     const recordId = company.id;
     await client.records.update({
       object: "companies",
-      recordId,
-      values: { [closeDate]: "2025-01-31", [metAt]: "2025-01-31T09:30:00.000Z" },
+      records: [
+        { recordId, values: { [closeDate]: "2025-01-31", [metAt]: "2025-01-31T09:30:00.000Z" } },
+      ],
       workspace: slug,
     });
 
@@ -427,8 +428,7 @@ export const relatedInViewersZone: Check = {
     const companyId = z.string().parse(contact.values[company.id]);
     await client.records.update({
       object: "people",
-      recordId: contact.id,
-      values: { [metOn]: "2026-10-25T15:04:00.000Z" },
+      records: [{ recordId: contact.id, values: { [metOn]: "2026-10-25T15:04:00.000Z" } }],
       workspace: slug,
     });
 
@@ -450,7 +450,7 @@ export const relatedInViewersZone: Check = {
 const UNSAFE_INTEGER = "9007199254740993";
 const SAFE_16_DIGITS = 1_234_567_890_123_456;
 const LONG_DOUBLE = 123_456_789.1234567;
-const GRID_WRITE = "/api/orpc/records/updateMany";
+const GRID_WRITE = "/api/orpc/records/update";
 
 const gridCell = (page: Page, recordId: string, attribute: string) =>
   page.locator(`[role="gridcell"][data-row-id="${recordId}"][data-column-id="${attribute}"]`);
@@ -570,15 +570,19 @@ export const exactNumbers: Check = {
     const recordId = company.id;
     await client.records.update({
       object: "companies",
-      recordId,
-      values: {
-        [founded]: "2026-01-31",
-        [rate]: "-0.1234567890123456789",
-        [score]: LONG_DOUBLE,
-        [shares]: UNSAFE_INTEGER,
-        [units]: SAFE_16_DIGITS,
-        [worth]: "9007199254740993.129",
-      },
+      records: [
+        {
+          recordId,
+          values: {
+            [founded]: "2026-01-31",
+            [rate]: "-0.1234567890123456789",
+            [score]: LONG_DOUBLE,
+            [shares]: UNSAFE_INTEGER,
+            [units]: SAFE_16_DIGITS,
+            [worth]: "9007199254740993.129",
+          },
+        },
+      ],
       workspace: slug,
     });
 

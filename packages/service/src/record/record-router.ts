@@ -7,7 +7,6 @@ import {
   listRecords,
   relatedRecords,
   searchRecords,
-  updateRecord,
   updateRecords,
 } from "./records";
 import { os, requireWorkspace } from "../orpc";
@@ -27,8 +26,5 @@ export const recordsRouter = {
     relatedRecords(context.workspace, input),
   ),
   search: records.search.handler(({ context, input }) => searchRecords(context.workspace, input)),
-  update: records.update.handler(({ context, input }) => updateRecord(context.workspace, input)),
-  updateMany: records.updateMany.handler(({ context, input }) =>
-    updateRecords(context.workspace, input),
-  ),
+  update: records.update.handler(({ context, input }) => updateRecords(context.workspace, input)),
 };

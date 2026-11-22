@@ -366,8 +366,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     assert.ok(filled);
     await asJob.records.update({
       object: "companies",
-      recordId: filled.id,
-      values: { [nameId]: "Filled Co, Inc." },
+      records: [{ recordId: filled.id, values: { [nameId]: "Filled Co, Inc." } }],
       workspace: fixture.slug,
     });
     const seen = await read(job);

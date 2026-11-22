@@ -54,7 +54,7 @@ const serve = (t: TestContext) => {
       );
     }
 
-    if (procedure === "records.updateMany") {
+    if (procedure === "records.update") {
       const save = Promise.withResolvers<Response>();
       saves.push(save);
 
@@ -140,8 +140,8 @@ describe("the grid's saves", () => {
     const server = serve(t);
     const grid = await openList(t);
 
-    await settled(() => grid.list().updateMany([{ recordId: "1", values: { name: "Ada L" } }]));
-    await settled(() => grid.list().updateMany([{ recordId: "2", values: { name: "Bob B" } }]));
+    await settled(() => grid.list().update([{ recordId: "1", values: { name: "Ada L" } }]));
+    await settled(() => grid.list().update([{ recordId: "2", values: { name: "Bob B" } }]));
     assert.deepEqual(grid.list().rows, [
       row("1", { ...ada.values, name: "Ada L" }),
       row("2", { ...bob.values, name: "Bob B" }),
@@ -161,7 +161,7 @@ describe("the grid's saves", () => {
     const server = serve(t);
     const grid = await openList(t);
 
-    await settled(() => grid.list().updateMany([{ recordId: "1", values: { name: "Ada L" } }]));
+    await settled(() => grid.list().update([{ recordId: "1", values: { name: "Ada L" } }]));
     await grid.show({ ...ALL, search: "a" });
     await settledUntil(() => grid.list().rows.length === 1);
     assert.deepEqual(grid.list().rows, [row("1", { ...ada.values, name: "Ada L" })]);

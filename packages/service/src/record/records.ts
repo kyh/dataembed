@@ -821,89 +821,71 @@ const lastRowsOf = (
   );
 };
 
-const updateAll = async (scope: RecordScope, updates: readonly RecordUpdate[]) => {
-  const planned = updates.map((update) => {
-    checkRecordId(scope, update.recordId);
-    const writes = parseValues(scope, update.values, "update");
-
-    return {
-      provenance: provenanceOf(scope, writes, update.provenance),
-      recordId: update.recordId,
-      writes,
-    };
-  });
-
-  const writing = planned.some((update) => update.writes.length > 0);
-
-  if (writing) {
-    assertCan(scope.dto, "update");
-  }
-
-  if (!writing) {
-    const rowOf = await requireRows(
-      scope,
-      planned.map((update) => update.recordId),
-      selectColumns(scope, scope.attributes),
-    );
-
-    return {
-      activityIds: [],
-      records: toRecordRows(
-        scope,
-        planned.map((update) => rowOf(update.recordId)),
-        scope.attributes,
-      ),
-    };
-  }
-
-  const written = await run(scope, () =>
-    scope.handle.writer.updateMany(
-      scope.binding,
-      planned.map((update) => ({
-        recordId: update.recordId,
-        values: columnValues(update.writes),
-      })),
-    ),
-  );
-
-  const canonical = planned.map(
-    (update, index) =>
-      ({
-        ...update,
-        recordId: written.recordIds[index] ?? update.recordId,
-      }) satisfies CanonicalUpdate,
-  );
-
-  const activityIds = await recordActivity(
-    scope.workspace,
-    scope.object,
-    updatedEntries(canonical, written),
-  );
-
-  return { activityIds, records: lastRowsOf(scope, canonical, written) };
-};
-
-export const updateRecord = (
-  workspace: WorkspaceContext,
-  input: RecordUpdate & { object: string },
-) =>
-  loggedWrite("update", workspace, input.object, async (scope) => {
-    const {
-      activityIds,
-      records: [record],
-    } = await updateAll(scope, [input]);
-
-    if (!record) {
-      throw missingRecord(scope, input.recordId);
-    }
-
-    return { activityIds, record };
-  });
-
 export const updateRecords = (
   workspace: WorkspaceContext,
-  input: { object: string; updates: readonly RecordUpdate[] },
-) => loggedWrite("update", workspace, input.object, (scope) => updateAll(scope, input.updates));
+  input: { object: string; records: readonly RecordUpdate[] },
+) =>
+  loggedWrite("update", workspace, input.object, async (scope) => {
+    const planned = input.records.map((update) => {
+      checkRecordId(scope, update.recordId);
+      const writes = parseValues(scope, update.values, "update");
+
+      return {
+        provenance: provenanceOf(scope, writes, update.provenance),
+        recordId: update.recordId,
+        writes,
+      };
+    });
+
+    const writing = planned.some((update) => update.writes.length > 0);
+
+    if (writing) {
+      assertCan(scope.dto, "update");
+    }
+
+    if (!writing) {
+      const rowOf = await requireRows(
+        scope,
+        planned.map((update) => update.recordId),
+        selectColumns(scope, scope.attributes),
+      );
+
+      return {
+        activityIds: [],
+        records: toRecordRows(
+          scope,
+          planned.map((update) => rowOf(update.recordId)),
+          scope.attributes,
+        ),
+      };
+    }
+
+    const written = await run(scope, () =>
+      scope.handle.writer.update(
+        scope.binding,
+        planned.map((update) => ({
+          recordId: update.recordId,
+          values: columnValues(update.writes),
+        })),
+      ),
+    );
+
+    const canonical = planned.map(
+      (update, index) =>
+        ({
+          ...update,
+          recordId: written.recordIds[index] ?? update.recordId,
+        }) satisfies CanonicalUpdate,
+    );
+
+    const activityIds = await recordActivity(
+      scope.workspace,
+      scope.object,
+      updatedEntries(canonical, written),
+    );
+
+    return { activityIds, records: lastRowsOf(scope, canonical, written) };
+  });
 
 export interface RecordRevert {
   changes: readonly RecordChange[];
@@ -944,7 +926,7 @@ export const revertRecordUpdates = (
     }));
 
     const written = await run(scope, () =>
-      scope.handle.writer.updateMany(
+      scope.handle.writer.update(
         scope.binding,
         planned.map(({ fields, revert }) => ({
           expect: Object.fromEntries(

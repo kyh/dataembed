@@ -76,6 +76,10 @@ const fieldPaths: (
     ];
   }
 
+  if (inner instanceof z.ZodArray) {
+    return inner.element instanceof z.ZodType ? fieldPaths(inner.element, matches, prefix) : [];
+  }
+
   if (!(inner instanceof z.ZodObject)) {
     return [];
   }
@@ -235,7 +239,6 @@ const COUNTED_FIELDS = {
   recordIds: "record",
   records: "record",
   tables: "table",
-  updates: "record",
   views: "view",
 };
 

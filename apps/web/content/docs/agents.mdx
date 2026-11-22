@@ -1,7 +1,7 @@
 ---
 title: Agents
 description: The copilot and the model it runs on, approvals for what can't be undone, and connecting your own agent over MCP.
-modified: 2026-11-20
+modified: 2026-11-21
 ---
 
 Every agent works on a workspace the same way: through Dataembed's **MCP server**, with the tools its scope and its person's role allow, logged under its name, undoable where the change is. That includes the copilot.
@@ -85,7 +85,7 @@ A key or an app has one scope, and can do only what it allows **and** its person
 
 ## Tools
 
-One tool per operation of the API, named after it (`records_update_many` is `records.updateMany`), listed only when the credential's scope reaches it and its person's role allows it.
+One tool per operation of the API, named after it (`views_save_for_everyone` is `views.saveForEveryone`), listed only when the credential's scope reaches it and its person's role allows it.
 
 - Tools name objects and fields by **slug**, and return each record with its label and a link. Start with `workspace_describe`.
 - `records_list` pages with filters (`total.kind` says whether its count is `exact`, an `estimate` or `at_least`); `records_aggregate` counts and sums per group; `sql_query` runs one read-only statement ([Query](./query.mdx)).

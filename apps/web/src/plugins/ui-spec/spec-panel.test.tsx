@@ -337,8 +337,7 @@ describe("a spec panel's button", () => {
     assert.match(sent[0]?.url ?? "", /\/api\/orpc\/records\/update$/u);
     assert.deepEqual(JSON.parse(sent[0]?.body ?? "null").json, {
       object: "companies",
-      recordId: "7",
-      values: { tier: "key" },
+      records: [{ recordId: "7", values: { tier: "key" } }],
       workspace: WORKSPACE,
     });
     const [write] = client.getMutationCache().getAll();

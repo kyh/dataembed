@@ -25,7 +25,7 @@ import { describeAttribute } from "../workspace/describe";
 import type { AttributeRow } from "./dto";
 import { toAttribute } from "./dto";
 import { getObject } from "../object/objects";
-import { getRecord, listRecords, updateRecord } from "../record/records";
+import { getRecord, listRecords, updateRecords } from "../record/records";
 
 const row = (patch: Partial<AttributeRow> = {}) =>
   ({
@@ -450,16 +450,18 @@ describe("the record service does what attributes report", { skip: dbSuiteSkip }
     const key = attributes.find((attribute) => attribute.isPrimaryKey);
     assert.ok(meta && key);
     assert.deepEqual(meta.writable, { create: true, update: true });
-    await updateRecord(workspace(), {
+    await updateRecords(workspace(), {
       object: "items",
-      recordId: "1",
-      values: { [meta.id]: { n: 3, tags: ["x"] } },
+      records: [{ recordId: "1", values: { [meta.id]: { n: 3, tags: ["x"] } } }],
     });
     const { record } = await getRecord(workspace(), { object: "items", recordId: "1" });
     assert.deepEqual(record.values[meta.id], { n: 3, tags: ["x"] });
     assert.deepEqual(key.writable, { create: true, update: false });
     await assert.rejects(
-      updateRecord(workspace(), { object: "items", recordId: "1", values: { [key.id]: 9 } }),
+      updateRecords(workspace(), {
+        object: "items",
+        records: [{ recordId: "1", values: { [key.id]: 9 } }],
+      }),
       hasCode("BAD_REQUEST", /part of the record's key/u),
     );
   });

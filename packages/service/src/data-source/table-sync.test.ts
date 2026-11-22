@@ -28,7 +28,7 @@ import {
 import { updateAttribute } from "../object/attributes";
 import { describeWorkspace } from "../workspace/describe";
 import { getObject, listObjects, setObjectKey } from "../object/objects";
-import { getRecord, listRecords, updateRecord } from "../record/records";
+import { getRecord, listRecords, updateRecords } from "../record/records";
 import { applySchemaChange } from "../schema/schema-ops";
 import { attributeOf, createRecord, recordTimeline } from "../testing/records";
 
@@ -247,10 +247,9 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
 
     const [dana] = page.rows;
     assert.ok(dana);
-    await updateRecord(fixture.workspace, {
+    await updateRecords(fixture.workspace, {
       object: "contacts",
-      recordId: dana.id,
-      values: { [status]: "churned" },
+      records: [{ recordId: dana.id, values: { [status]: "churned" } }],
     });
 
     const [stored] = await customer.unsafe(`SELECT status FROM ${S}.contacts WHERE id = $1`, [
@@ -270,10 +269,9 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     ]);
 
     await assert.rejects(
-      updateRecord(fixture.workspace, {
+      updateRecords(fixture.workspace, {
         object: "contacts",
-        recordId: dana.id,
-        values: { [status]: "paused" },
+        records: [{ recordId: dana.id, values: { [status]: "paused" } }],
       }),
       hasCode("BAD_REQUEST"),
     );
@@ -307,10 +305,14 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     const [first] = page.rows;
     assert.ok(first);
     await assert.rejects(
-      updateRecord(fixture.workspace, {
+      updateRecords(fixture.workspace, {
         object: "contacts",
-        recordId: first.id,
-        values: { [attributeOf(contacts, "email").id]: "new@example.com" },
+        records: [
+          {
+            recordId: first.id,
+            values: { [attributeOf(contacts, "email").id]: "new@example.com" },
+          },
+        ],
       }),
       hasCode("FORBIDDEN"),
     );
@@ -411,13 +413,14 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     const [first] = page.rows;
     assert.ok(first);
 
-    const { record } = await updateRecord(fixture.workspace, {
+    const {
+      records: [record],
+    } = await updateRecords(fixture.workspace, {
       object: "contacts",
-      recordId: first.id,
-      values: { [status.id]: "waiting" },
+      records: [{ recordId: first.id, values: { [status.id]: "waiting" } }],
     });
 
-    assert.equal(record.values[status.id], "waiting");
+    assert.equal(record?.values[status.id], "waiting");
   });
 
   test("sync adds new columns and flags vanished ones", async () => {

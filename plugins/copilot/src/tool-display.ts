@@ -73,13 +73,9 @@ interface ProposedRecord {
   values: JsonObject;
 }
 
-const valuesOf = z.object({ values: jsonObjectSchema });
-
-const proposedInput = z.union([
-  z.object({ records: z.array(valuesOf).min(1) }),
-  z.object({ updates: z.array(valuesOf.extend({ recordId: z.string() })).min(1) }),
-  valuesOf,
-]);
+const proposedInput = z.object({
+  records: z.array(z.object({ recordId: z.string().optional(), values: jsonObjectSchema })).min(1),
+});
 
 const proposedRecords = (input: JsonObject) => {
   const parsed = proposedInput.safeParse(input);
@@ -88,18 +84,12 @@ const proposedRecords = (input: JsonObject) => {
     return null;
   }
 
-  const { data } = parsed;
-
-  if ("values" in data) {
-    return [{ heading: null, values: data.values }];
-  }
-
-  const records = "records" in data ? data.records : data.updates;
+  const { records } = parsed.data;
 
   return records.map((record, index) => ({
     ...record,
     heading: records.length === 1 ? null : `Record ${index + 1} of ${records.length}`,
-  })) satisfies ProposedRecord[] | null;
+  })) satisfies ProposedRecord[];
 };
 
 export type ApprovalValue =
@@ -198,15 +188,13 @@ const recordFields = ({ recordId, values }: ProposedRecord) => {
   ) satisfies readonly ApprovalField[];
 };
 
-const RECORD_FIELDS: ReadonlySet<string> = new Set(["records", "updates", "values"]);
-
 /** Every value whole, since the person approves exactly these. */
 export const approvalGroups = (toolName: string, input: JsonObject) => {
   const freeForm = agentToolNamed(toolName)?.freeForm ?? [];
   const records = proposedRecords(input);
 
   const around = records
-    ? Object.fromEntries(Object.entries(input).filter(([key]) => !RECORD_FIELDS.has(key)))
+    ? Object.fromEntries(Object.entries(input).filter(([key]) => key !== "records"))
     : input;
 
   return [

@@ -162,7 +162,7 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
     queryClient.setQueryData(queryKey, update);
 
   const save = useMutation(
-    orpc.records.updateMany.mutationOptions<typeof queryKey>({
+    orpc.records.update.mutationOptions<typeof queryKey>({
       meta,
       onMutate: async () => {
         await queryClient.cancelQueries({ queryKey });
@@ -179,14 +179,14 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
   const saved = async (updates: RecordUpdate[]) => {
     const { activityIds, records } = await save.mutateAsync({
       object: params.object,
-      updates,
+      records: updates,
       workspace,
     });
 
     return { activityIds, message: recordsChanged(nouns, records.length, "updated") };
   };
 
-  const updateMany = (updates: RecordUpdate[]) => {
+  const update = (updates: RecordUpdate[]) => {
     void undo.wrote(saved(updates));
   };
 
@@ -242,6 +242,6 @@ export const useRecordList = (params: ObjectViewQuery, nouns: RecordNouns) => {
     status,
     total,
     undo: undo.undo,
-    updateMany,
+    update,
   };
 };

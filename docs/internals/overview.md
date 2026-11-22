@@ -376,10 +376,10 @@ applies a mutation's declared `invalidates` once it settles, failed or not, and 
 until its reads land. A mutation's options hold only its own (navigation, a toast, a stored record
 put into the read that shows it, that read in `meta.updated`); a failure is a toast unless
 `meta.errorToast` is false. Pending record values aren't written into the cache: the grid, the
-record page and a peek show every pending `records.update` and `records.updateMany` over their
-read, derived from TanStack Query's mutation state (`components/records/optimistic-writes.ts`), so
-a refused save disappears with its mutation and a settled one gives way to its read. A refusal saying a table
-changed, or that a schema change ran, reads objects again; while `objects.list` says a table sync
+record page and a peek show every pending `records.update` over their read, derived from TanStack
+Query's mutation state (`components/records/optimistic-writes.ts`), so a refused save disappears
+with its mutation and a settled one gives way to its read. A refusal saying a table changed, or
+that a schema change ran, reads objects again; while `objects.list` says a table sync
 is under way it is read every two seconds, and everything else of the objects once it lands.
 
 **The database client.** The grid is `@repo/datagrid` (`components/records`); a reference links to

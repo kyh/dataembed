@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { hashKey, useMutationState } from "@tanstack/react-query";
+import { useMutationState } from "@tanstack/react-query";
 import type { DataTag, InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
 import { z } from "zod";
 
@@ -28,26 +28,11 @@ export const recordRow: RowsIn<{ record: RecordRow; referenceLabels: ReferenceLa
   map,
 ) => ({ ...data, record: map(data.record) });
 
-const SAVES = new Set(
-  [orpc.records.update.mutationKey(), orpc.records.updateMany.mutationKey()].map(hashKey),
-);
-
-const savedValues = { recordId: z.string(), values: recordValuesInput.catch({}) };
-
-const pendingSave = z.union([
-  z.object({
-    object: z.string(),
-    updates: z.array(z.object(savedValues)),
-    workspace: z.string(),
-  }),
-  z
-    .object({ ...savedValues, object: z.string(), workspace: z.string() })
-    .transform(({ object, recordId, values, workspace }) => ({
-      object,
-      updates: [{ recordId, values }],
-      workspace,
-    })),
-]);
+const pendingSave = z.object({
+  object: z.string(),
+  records: z.array(z.object({ recordId: z.string(), values: recordValuesInput.catch({}) })),
+  workspace: z.string(),
+});
 
 interface SaveScope {
   object: string;
@@ -65,7 +50,7 @@ const pendingValuesOf = (saves: readonly unknown[], scope: SaveScope) => {
       save.data.object === scope.object &&
       save.data.workspace === scope.workspace
     ) {
-      for (const { recordId, values } of save.data.updates) {
+      for (const { recordId, values } of save.data.records) {
         pending.set(recordId, { ...pending.get(recordId), ...values });
       }
     }
@@ -75,17 +60,14 @@ const pendingValuesOf = (saves: readonly unknown[], scope: SaveScope) => {
 };
 
 /**
- * What pending `records.update` and `records.updateMany` calls on one object's records show, read
+ * What pending `records.update` calls on one object's records show, read
  * from TanStack Query's own mutation state: a save shows from the moment it starts until it
  * settles (its reads landed, or it failed), so there is nothing to take back. The grid, the record
  * page and a peek share it. Values that don't parse show nothing: the server refuses them.
  */
 export const usePendingValues = ({ object, workspace }: SaveScope) => {
   const saves = useMutationState({
-    filters: {
-      predicate: (mutation) => SAVES.has(hashKey(mutation.options.mutationKey ?? [])),
-      status: "pending",
-    },
+    filters: { mutationKey: orpc.records.update.mutationKey(), status: "pending" },
     select: (mutation) => mutation.state.variables,
   });
 

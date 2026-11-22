@@ -58,9 +58,9 @@ export const useRecordEditor = ({
   const update = useMutation(
     orpc.records.update.mutationOptions({
       onMutate: () => queryClient.cancelQueries({ queryKey }),
-      onSuccess: ({ activityIds, record: saved }) => {
-        storeRecords(queryClient, queryKey, recordRow, [saved]);
-        offerUndo(recordsChanged(object, 1, "updated"), activityIds);
+      onSuccess: ({ activityIds, records }) => {
+        storeRecords(queryClient, queryKey, recordRow, records);
+        offerUndo(recordsChanged(object, records.length, "updated"), activityIds);
       },
     }),
   );
@@ -85,8 +85,7 @@ export const useRecordEditor = ({
     try {
       await update.mutateAsync({
         object: object.id,
-        recordId,
-        values: { [attribute.id]: value },
+        records: [{ recordId, values: { [attribute.id]: value } }],
         workspace,
       });
 

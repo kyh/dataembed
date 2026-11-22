@@ -82,7 +82,7 @@ const updateOne = async (
 ) => {
   const {
     rows: [row],
-  } = await target.writer.updateMany(object, [{ recordId, values }]);
+  } = await target.writer.update(object, [{ recordId, values }]);
 
   assert.ok(row, "the updated row");
 
@@ -1026,7 +1026,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
   });
 
   describe("writes report what they changed", () => {
-    test("updateMany returns the rows after and before, read under a row lock", async () => {
+    test("update returns the rows after and before, read under a row lock", async () => {
       const deals = bindingOf("deals");
 
       const [stored] = await admin.unsafe(
@@ -1035,7 +1035,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
 
       const amount = stored?.amount === null ? null : Number(stored?.amount);
 
-      const { before: rowsBefore, rows } = await source.writer.updateMany(deals, [
+      const { before: rowsBefore, rows } = await source.writer.update(deals, [
         { recordId: "4", values: { title: "Four" } },
         { recordId: "4", values: { amount: 44 } },
         { recordId: "3", values: {} },
@@ -1058,7 +1058,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         "before holds every updated row, in key order",
       );
 
-      const respelled = await source.writer.updateMany(deals, [
+      const respelled = await source.writer.update(deals, [
         { recordId: "04", values: { title: "Four again" } },
         { recordId: "4", values: {} },
       ]);
@@ -1073,14 +1073,14 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         ],
       );
       await assert.rejects(
-        source.writer.updateMany(deals, [{ recordId: "100000", values: { title: "Nobody" } }]),
+        source.writer.update(deals, [{ recordId: "100000", values: { title: "Nobody" } }]),
         (error: Error) =>
           error instanceof DataSourceError &&
           error.code === "not_found" &&
           error.missingRecordId === "100000",
       );
       await assert.rejects(
-        source.writer.updateMany(deals, [
+        source.writer.update(deals, [
           { recordId: "4", values: { title: "Rolled back" } },
           { recordId: "100000", values: {} },
         ]),
@@ -1135,7 +1135,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       };
 
       await assert.rejects(
-        source.writer.updateMany(guarded, [
+        source.writer.update(guarded, [
           { expect: { note: "two" }, recordId: "2", values: { note: "two, guarded" } },
           { expect: { ...expect, note: "uno" }, recordId: "1", values: { note: "one, guarded" } },
         ]),
@@ -1150,7 +1150,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
 
       const reordered: JsonValue = JSON.parse('{"b":[1,"two"],"a":{"nested":true}}');
 
-      const { rows } = await source.writer.updateMany(guarded, [
+      const { rows } = await source.writer.update(guarded, [
         { expect: { note: "two" }, recordId: "2", values: { note: "two, guarded" } },
         {
           expect: { ...expect, meta: reordered, note: "one" },
@@ -1167,7 +1167,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         ],
       );
       await assert.rejects(
-        source.writer.updateMany(guarded, [
+        source.writer.update(guarded, [
           { expect: { amount: 12.5 }, recordId: "1", values: { amount: 12.5 } },
         ]),
         hasCode("stale"),
@@ -1193,7 +1193,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
 
       const keys = Array.from({ length: 12 }, (_, index) => String(index + 1));
 
-      const { before: lockedRows } = await source.writer.updateMany(
+      const { before: lockedRows } = await source.writer.update(
         reversed,
         keys.toReversed().map((recordId) => ({ recordId, values: { n: 1 } })),
       );
@@ -1209,7 +1209,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
 
       const outcomes = await Promise.allSettled(
         Array.from({ length: 6 }, (_, index) =>
-          source.writer.updateMany(deals, index % 2 === 0 ? forward : backward),
+          source.writer.update(deals, index % 2 === 0 ? forward : backward),
         ),
       );
 
@@ -1240,7 +1240,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         table: "tags_distinct",
       };
 
-      const { before: viewBefore, rows } = await source.writer.updateMany(view, [
+      const { before: viewBefore, rows } = await source.writer.update(view, [
         { recordId: "2", values: { name: "green" } },
         { recordId: "1", values: { name: "pink" } },
       ]);
@@ -1280,7 +1280,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         );
 
         const outcomes = await Promise.allSettled([
-          source.writer.updateMany(
+          source.writer.update(
             heap,
             ids.map((recordId) => ({ recordId, values: { name: `Round ${round}` } })),
           ),
@@ -1361,7 +1361,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       );
     });
 
-    test("updateMany reads before a row deleted and created again while it waited for the lock", async () => {
+    test("update reads before a row deleted and created again while it waited for the lock", async () => {
       await admin.unsafe(
         `CREATE TABLE ${S}.reborn (id int PRIMARY KEY, name text NOT NULL);
          INSERT INTO ${S}.reborn VALUES (5, 'old'), (6, 'six');`,
@@ -1374,7 +1374,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         await holder.unsafe(`DELETE FROM ${S}.reborn WHERE id = 5`);
         await holder.unsafe(`INSERT INTO ${S}.reborn VALUES (5, 're-created')`);
 
-        const updating = source.writer.updateMany(reborn, [
+        const updating = source.writer.update(reborn, [
           { recordId: "6", values: { name: "six, updated" } },
           { recordId: "5", values: { name: "updated" } },
         ]);
@@ -1411,7 +1411,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         );
       });
 
-      test("updateMany writes a run of rows that set the same columns a statement, a row twice in the order given", async () => {
+      test("update writes a run of rows that set the same columns a statement, a row twice in the order given", async () => {
         await admin.unsafe(
           `CREATE TABLE ${S}.lines (deal int, line int, body text, tags text[], n int NOT NULL DEFAULT 0, PRIMARY KEY (deal, line));
            INSERT INTO ${S}.lines (deal, line, body)
@@ -1434,7 +1434,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
 
         const tags = ['quote"d', "back\\slash", "NULL"];
 
-        const { before: rowsBefore, rows } = await source.writer.updateMany(lines, [
+        const { before: rowsBefore, rows } = await source.writer.update(lines, [
           { recordId: '["1","1"]', values: { body: "one", tags } },
           { recordId: '["2","3"]', values: { body: null, tags: null } },
           { recordId: '["1","1"]', values: { n: 1 } },
@@ -1504,7 +1504,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         ];
 
         for (const table of ["trig_view", ...refusals.map((refusal) => `picky_${refusal}`)]) {
-          const { rows } = await source.writer.updateMany(idName(table), renames);
+          const { rows } = await source.writer.update(idName(table), renames);
           assert.deepEqual(
             rows.map((row) => [row.id, row.values.name]),
             [
@@ -1555,7 +1555,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
           table: "addresses",
         };
 
-        const { rows } = await source.writer.updateMany(addresses, [
+        const { rows } = await source.writer.update(addresses, [
           { recordId: "2", values: { is_default: true, label: "B" } },
           { recordId: "1", values: { is_default: false, label: "A" } },
         ]);
@@ -1740,7 +1740,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         await holder.unsafe("BEGIN");
         await holder.unsafe(`SELECT 1 FROM ${S}.queued WHERE id = 1 FOR UPDATE`);
 
-        const updating = source.writer.updateMany(
+        const updating = source.writer.update(
           queued,
           ids.map((recordId) => ({ recordId, values: { name: "updated" } })),
         );

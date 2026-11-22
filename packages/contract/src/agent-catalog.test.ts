@@ -64,7 +64,7 @@ describe("agent catalog", () => {
   });
 
   test("a map of any JSON is free-form, wherever it sits, and nothing else is", () => {
-    assert.deepEqual(toolNamed("records_update").freeForm, ["values"]);
+    assert.deepEqual(toolNamed("records_update").freeForm, ["records.values"]);
     assert.deepEqual(toolNamed("plugins_update_settings").freeForm, ["settings"]);
     assert.deepEqual(toolNamed("plugins_run_action").freeForm, ["input"]);
     assert.deepEqual(toolNamed("views_update").freeForm, ["options"]);

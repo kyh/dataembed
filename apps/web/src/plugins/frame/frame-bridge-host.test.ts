@@ -221,7 +221,7 @@ describe("a frame's bridge", () => {
   });
 
   test("writes as the app's mutations do, and tells the frame when what it read changed", async (t) => {
-    const updated = { record: { id: "7", values: {} } };
+    const updated = { records: [{ id: "7", values: {} }] };
     fakeServer(t, (url) => Response.json({ json: url.endsWith("/list") ? PAGE : updated }));
     const { frame, heard, queryClient } = await bridged(t, ["records.list", "records.update"]);
     const written: unknown[] = [];
@@ -245,7 +245,7 @@ describe("a frame's bridge", () => {
     queryClient.setQueryData(unread, PAGE);
     frame.post({
       id: 2,
-      input: { object: "companies", recordId: "7", values: { tier: "key" } },
+      input: { object: "companies", records: [{ recordId: "7", values: { tier: "key" } }] },
       path: "records.update",
       type: "call",
     });
@@ -253,7 +253,12 @@ describe("a frame's bridge", () => {
     assert.deepEqual(written, [orpc.records.update.mutationKey()]);
     assert.deepEqual(
       heard.asked,
-      [["records.update", { object: "companies", recordId: "7", values: { tier: "key" } }]],
+      [
+        [
+          "records.update",
+          { object: "companies", records: [{ recordId: "7", values: { tier: "key" } }] },
+        ],
+      ],
       "it may overwrite: the viewer agreed first",
     );
 
@@ -471,7 +476,7 @@ describe("a frame's bridge", () => {
     const update = (id: number) =>
       frame.post({
         id,
-        input: { object: "companies", recordId: "7", values: { tier: "key" } },
+        input: { object: "companies", records: [{ recordId: "7", values: { tier: "key" } }] },
         path: "records.update",
         type: "call",
       });
@@ -518,7 +523,7 @@ describe("a frame's bridge", () => {
 
     frame.post({
       id: 1,
-      input: { object: "companies", recordId: "7", values: { tier: "key" } },
+      input: { object: "companies", records: [{ recordId: "7", values: { tier: "key" } }] },
       path: "records.update",
       type: "call",
     });

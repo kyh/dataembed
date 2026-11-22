@@ -16,7 +16,7 @@ import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { getObject, setObjectKey } from "./objects";
-import { listRecords, updateRecord } from "../record/records";
+import { listRecords, updateRecords } from "../record/records";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.tickets (
@@ -129,10 +129,9 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
       return entries.map((entry) => entry.id);
     };
 
-    await updateRecord(fixture.owner.workspace, {
+    await updateRecords(fixture.owner.workspace, {
       object: "tickets",
-      recordId: "h-2",
-      values: { [note.id]: "Call back" },
+      records: [{ recordId: "h-2", values: { [note.id]: "Call back" } }],
     });
     const logged = await activityOf();
     assert.equal(logged.length, 1);

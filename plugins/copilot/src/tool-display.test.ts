@@ -113,7 +113,6 @@ describe("describeToolCall", () => {
       "ops",
       "records",
       "recordIds",
-      "updates",
       "tables",
       "manifest",
       "target",
@@ -267,7 +266,7 @@ describe("approvalGroups", () => {
       ],
     ]);
     assert.deepEqual(
-      groupsOf("records_update_many", { updates: [{ recordId: "7", values: { record_id: "x" } }] }),
+      groupsOf("records_update", { records: [{ recordId: "7", values: { record_id: "x" } }] }),
       [
         [
           null,
@@ -290,13 +289,13 @@ describe("approvalGroups", () => {
 
     const [, values] = groupsOf("records_update", {
       object: "deals",
-      recordId: "7",
-      values: { meta },
+      records: [{ recordId: "7", values: { meta } }],
     });
 
     assert.deepEqual(values, [
       null,
       [
+        ["Record ID", shownAs("7")],
         [
           "Meta",
           {
@@ -387,13 +386,15 @@ describe("approvalGroups", () => {
 
     const [, values] = groupsOf("records_update", {
       object: "deals",
-      recordId: "7",
-      values: { meta: { gone: null, list: [null, "kept"] }, stage: null },
+      records: [
+        { recordId: "7", values: { meta: { gone: null, list: [null, "kept"] }, stage: null } },
+      ],
     });
 
     assert.deepEqual(values, [
       null,
       [
+        ["Record ID", shownAs("7")],
         [
           "Meta",
           {
@@ -415,9 +416,9 @@ describe("approvalGroups", () => {
 
   test("a record write lists its records, each value by a label, under what they go to", () => {
     assert.deepEqual(
-      approvalGroups("records_update_many", {
+      approvalGroups("records_update", {
         object: "deals",
-        updates: [
+        records: [
           { recordId: "7", values: { deal_stage: "won", tags: ["a", "b"] } },
           { recordId: "8", values: { deal_stage: null } },
         ],
@@ -455,16 +456,19 @@ describe("approvalGroups", () => {
   });
 
   test("a write's input fields all show, values or none", () => {
-    assert.deepEqual(groupsOf("records_update", { object: "deals", recordId: "7", values: {} }), [
+    assert.deepEqual(
+      groupsOf("records_update", { object: "deals", records: [{ recordId: "7", values: {} }] }),
       [
-        null,
+        [null, [["Object", shownAs("deals")]]],
         [
-          ["Object", shownAs("deals")],
-          ["Record ID", shownAs("7")],
+          null,
+          [
+            ["Record ID", shownAs("7")],
+            ["Values", shownNone("(none)")],
+          ],
         ],
       ],
-      [null, [["Values", shownNone("(none)")]]],
-    ]);
+    );
     assert.deepEqual(
       groupsOf("records_create", {
         object: "deals",

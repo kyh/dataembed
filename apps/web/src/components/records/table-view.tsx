@@ -154,7 +154,7 @@ export const TableView = ({
       }
 
       if (updates.length > 0) {
-        list.updateMany(updates);
+        list.update(updates);
       }
     },
     onRedo: list.redo,

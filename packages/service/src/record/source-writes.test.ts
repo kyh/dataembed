@@ -17,7 +17,7 @@ import { COMMIT, startPgProxy, targetOf } from "../testing/pg-proxy";
 import { timed } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { getObject, setObjectKey } from "../object/objects";
-import { deleteRecords, updateRecord } from "./records";
+import { deleteRecords, updateRecords } from "./records";
 import { createRecord } from "../testing/records";
 
 const FIXTURE = (S: string) => `
@@ -164,10 +164,9 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
         opened.push(text.slice(start, text.indexOf("\0", start)));
       },
     });
-    await updateRecord(write(), {
+    await updateRecords(write(), {
       object: "people",
-      recordId: "4",
-      values: valuesOf("people", { name: "Four" }),
+      records: [{ recordId: "4", values: valuesOf("people", { name: "Four" }) }],
     });
     assert.ok(opened.length > 0, "the update's transaction");
 
@@ -198,10 +197,9 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
     assert.equal(await namedCount("people", "Cut"), 1, "it was saved");
     commitThenLose();
     await assert.rejects(
-      updateRecord(write(), {
+      updateRecords(write(), {
         object: "people",
-        recordId: "5",
-        values: valuesOf("people", { name: "Cut again" }),
+        records: [{ recordId: "5", values: valuesOf("people", { name: "Cut again" }) }],
       }),
       mayHaveSaved(/may have been saved/u),
     );
@@ -244,10 +242,9 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
     try {
       const events = await activityCount("loose");
       await assert.rejects(
-        updateRecord(write(), {
+        updateRecords(write(), {
           object: "loose",
-          recordId: "8",
-          values: valuesOf("loose", { name: "one" }),
+          records: [{ recordId: "8", values: valuesOf("loose", { name: "one" }) }],
         }),
         hasCode("CONFLICT"),
       );
@@ -270,20 +267,18 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
     await fixture.customer.unsafe(`INSERT INTO ${fixture.S}.loose VALUES (7, 'other writer')`);
 
     const edit = await timed(
-      updateRecord(write(), {
+      updateRecords(write(), {
         object: "loose",
-        recordId: "7",
-        values: valuesOf("loose", { name: "edited" }),
+        records: [{ recordId: "7", values: valuesOf("loose", { name: "edited" }) }],
       }),
     );
 
     assert.equal(codeOf(edit), "BAD_REQUEST", String(edit.error));
     assert.match(String(edit.error?.message), /this object's key isn't unique/u);
     await assert.rejects(
-      updateRecord(write(), {
+      updateRecords(write(), {
         object: "loose",
-        recordId: "07",
-        values: valuesOf("loose", { name: "edited" }),
+        records: [{ recordId: "07", values: valuesOf("loose", { name: "edited" }) }],
       }),
       hasCode("BAD_REQUEST", /this object's key isn't unique/u),
     );
@@ -308,10 +303,9 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
       },
     });
     await assert.rejects(
-      updateRecord(write(), {
+      updateRecords(write(), {
         object: "upserting",
-        recordId: long,
-        values: valuesOf("upserting", { name: "x" }),
+        records: [{ recordId: long, values: valuesOf("upserting", { name: "x" }) }],
       }),
       hasCode("BAD_REQUEST", /too long to write to/u),
     );

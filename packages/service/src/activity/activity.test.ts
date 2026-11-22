@@ -29,13 +29,7 @@ import {
 } from "../testing/workspace.fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { clearOldActivityValues, commentOn, listActivity, undoActivity } from "./activity";
-import {
-  createRecords,
-  deleteRecords,
-  getRecord,
-  updateRecord,
-  updateRecords,
-} from "../record/records";
+import { createRecords, deleteRecords, getRecord, updateRecords } from "../record/records";
 import { createView, deleteView, saveViewForEveryone } from "../view/views";
 import { reorderAttributes, updateAttribute } from "../object/attributes";
 import { getObject, listObjects, reorderObjects, updateObject } from "../object/objects";
@@ -68,10 +62,9 @@ describe("activity", { skip: dbSuiteSkip }, () => {
   };
 
   const rename = async (workspace: ReturnType<typeof member>, recordId: string, name: string) => {
-    const { activityIds } = await updateRecord(workspace, {
+    const { activityIds } = await updateRecords(workspace, {
       object: "companies",
-      recordId,
-      values: { name },
+      records: [{ recordId, values: { name } }],
     });
 
     const [entryId] = activityIds;
@@ -225,10 +218,9 @@ describe("activity", { skip: dbSuiteSkip }, () => {
   test("a value changed since is CONFLICT naming its field, and nothing is undone", async () => {
     const record = await company("Origin");
 
-    const { activityIds } = await updateRecord(fixture.workspace, {
+    const { activityIds } = await updateRecords(fixture.workspace, {
       object: "companies",
-      recordId: record.id,
-      values: { domain: "origin.example", name: "Edited" },
+      records: [{ recordId: record.id, values: { domain: "origin.example", name: "Edited" } }],
     });
 
     const [edited = ""] = activityIds;
@@ -251,7 +243,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
     const { activityIds } = await updateRecords(fixture.workspace, {
       object: "companies",
-      updates: [
+      records: [
         { recordId: first.id, values: { name: "One edited" } },
         { recordId: second.id, values: { name: "Two edited" } },
       ],
@@ -286,28 +278,36 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
     try {
       const record = await company("Typed");
-      await updateRecord(fixture.workspace, {
+      await updateRecords(fixture.workspace, {
         object: "companies",
-        recordId: record.id,
-        values: {
-          amount: 1200.5,
-          founded: "2020-01-31",
-          labels: ["vip"],
-          met_at: "2024-03-09T12:00:00.000+02:00",
-          profile: { seats: 5, tier: "gold" },
-        },
+        records: [
+          {
+            recordId: record.id,
+            values: {
+              amount: 1200.5,
+              founded: "2020-01-31",
+              labels: ["vip"],
+              met_at: "2024-03-09T12:00:00.000+02:00",
+              profile: { seats: 5, tier: "gold" },
+            },
+          },
+        ],
       });
 
-      const { activityIds } = await updateRecord(fixture.workspace, {
+      const { activityIds } = await updateRecords(fixture.workspace, {
         object: "companies",
-        recordId: record.id,
-        values: {
-          amount: 99.99,
-          founded: "2021-06-01",
-          labels: ["vip", "hot lead"],
-          met_at: "2024-03-10T08:30:00Z",
-          profile: { tier: "silver" },
-        },
+        records: [
+          {
+            recordId: record.id,
+            values: {
+              amount: 99.99,
+              founded: "2021-06-01",
+              labels: ["vip", "hot lead"],
+              met_at: "2024-03-10T08:30:00Z",
+              profile: { tier: "silver" },
+            },
+          },
+        ],
       });
 
       await undoActivity(fixture.workspace, { activityIds });
@@ -350,7 +350,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
     const { activityIds } = await updateRecords(fixture.workspace, {
       object: "companies",
-      updates: records.map((record) => ({
+      records: records.map((record) => ({
         recordId: record.id,
         values: { domain: "bulk.example" },
       })),

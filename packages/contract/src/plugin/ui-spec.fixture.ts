@@ -54,8 +54,7 @@ export const UI_SPEC_FIXTURE = {
               call: "records.update",
               input: {
                 object: { $context: "object" },
-                recordId: { $context: "recordId" },
-                values: { tier: "key" },
+                records: [{ recordId: { $context: "recordId" }, values: { tier: "key" } }],
               },
             },
             label: "Mark as key account",

@@ -153,8 +153,7 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
       activityIds: [activity],
     } = await theirOwner().records.update({
       object: "companies",
-      recordId: record.id,
-      values: { [nameId]: "Theirs Renamed Co" },
+      records: [{ recordId: record.id, values: { [nameId]: "Theirs Renamed Co" } }],
       workspace,
     });
 

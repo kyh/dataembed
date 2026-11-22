@@ -33,7 +33,6 @@ import {
   listRecords,
   relatedRecords,
   searchRecords,
-  updateRecord,
   updateRecords,
 } from "../record/records";
 import { getDataSource, syncDataSourceRef } from "./data-sources";
@@ -320,10 +319,9 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
       ["related", () => relatedRecords(workspace, { object, recordId: "1" })],
       ["aggregate", () => aggregateRecords(workspace, aggregateRecordsInput.parse({ object }))],
       ["create", () => createRecords(workspace, { object, records: [{ values: {} }] })],
-      ["update", () => updateRecord(workspace, { object, recordId: "1", values: {} })],
       [
-        "updateMany",
-        () => updateRecords(workspace, { object, updates: [{ recordId: "1", values: {} }] }),
+        "update",
+        () => updateRecords(workspace, { object, records: [{ recordId: "1", values: {} }] }),
       ],
       ["delete", () => deleteRecords(workspace, { object, recordIds: ["1"] })],
       ["import (dry run)", () => importing(true)],
@@ -387,7 +385,11 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
             aggregateRecordsInput.parse({ measures: [{ attributeId, fn: "sum" }], object }),
           ),
       ],
-      ["update", () => updateRecord(workspace, { object, recordId: "1", values: { score: 8 } })],
+      [
+        "update",
+        () =>
+          updateRecords(workspace, { object, records: [{ recordId: "1", values: { score: 8 } }] }),
+      ],
       ["create", () => createRecords(workspace, { object, records: [{ values: { score: 8 } }] })],
       [
         "import match",

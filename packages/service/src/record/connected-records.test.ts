@@ -25,7 +25,7 @@ import {
   updateConnection,
 } from "../data-source/data-sources";
 import { getObject, updateObject } from "../object/objects";
-import { listRecords, relatedRecords, searchRecords, updateRecord, updateRecords } from "./records";
+import { listRecords, relatedRecords, searchRecords, updateRecords } from "./records";
 import { dataSourceSecretAad } from "../data-source/sources";
 import { createView } from "../view/views";
 
@@ -221,7 +221,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       await assert.rejects(
         updateRecords(workspace(), {
           object: "deals",
-          updates: [
+          records: [
             { recordId: "1", values: { [amount]: 5 } },
             { recordId: "2", values: { [amount]: -1 } },
           ],
@@ -240,7 +240,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
 
       const { records } = await updateRecords(workspace(), {
         object: "deals",
-        updates: [
+        records: [
           { recordId: "1", values: { [amount]: 5 } },
           { recordId: "2", values: { [amount]: 6 } },
         ],
@@ -259,13 +259,16 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       const notes = await getObject(workspace(), "notes");
       const id = "6f1c1a0e-8a8e-4c55-9b55-2a1f3c4d5e6f";
 
-      const { record } = await updateRecord(workspace(), {
+      const {
+        records: [record],
+      } = await updateRecords(workspace(), {
         object: "notes",
-        recordId: id.toUpperCase(),
-        values: { [attributeOf(notes, "body").id]: "updated" },
+        records: [
+          { recordId: id.toUpperCase(), values: { [attributeOf(notes, "body").id]: "updated" } },
+        ],
       });
 
-      assert.equal(record.id, id);
+      assert.equal(record?.id, id);
 
       const events = await db
         .select({ kind: activity.kind, recordId: activity.recordId })
@@ -392,15 +395,13 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       const { rows } = await listRecords(workspace(), { object: "deals" });
       const [first, second] = rows;
       assert.ok(first && second);
-      await updateRecord(workspace(), {
+      await updateRecords(workspace(), {
         object: "deals",
-        recordId: first.id,
-        values: { [temperature.id]: "hot" },
+        records: [{ recordId: first.id, values: { [temperature.id]: "hot" } }],
       });
-      await updateRecord(workspace(), {
+      await updateRecords(workspace(), {
         object: "deals",
-        recordId: second.id,
-        values: { [temperature.id]: "cold" },
+        records: [{ recordId: second.id, values: { [temperature.id]: "cold" } }],
       });
 
       const column = (value: string | null) =>

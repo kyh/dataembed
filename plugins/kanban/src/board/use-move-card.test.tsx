@@ -111,8 +111,10 @@ const openBoard = async (
 
   const saves: Save[] = [];
 
-  const save = (input: Save["input"]) => {
-    const answer = Promise.withResolvers<{ activityIds: string[]; record: RecordRow }>();
+  const save = ({ records }: { records: Save["input"][] }) => {
+    const [input] = records;
+    assert.ok(input && records.length === 1, "a move writes one card");
+    const answer = Promise.withResolvers<{ activityIds: string[]; records: RecordRow[] }>();
     saves.push({
       fail: () => answer.reject(new Error("503")),
       input,
@@ -126,7 +128,7 @@ const openBoard = async (
 
         answer.resolve({
           activityIds: [`activity-${input.recordId}`],
-          record: cardIn(input.recordId, stage),
+          records: [cardIn(input.recordId, stage)],
         });
       },
     });

@@ -66,8 +66,8 @@ export interface PostgresWriter {
    * All or none: each update must match exactly one row. A relation that can't lock rows checks
    * `expect` as read, so a write meanwhile can slip past it.
    */
-  updateMany: (object: ObjectBinding, updates: RowUpdate[]) => Promise<UpdatedRows>;
-  /** One transaction: the updates as `updateMany` makes them, then the inserts as `insert` does. */
+  update: (object: ObjectBinding, updates: RowUpdate[]) => Promise<UpdatedRows>;
+  /** One transaction: the updates as `update` makes them, then the inserts as `insert` does. */
   importRows: (object: ObjectBinding, batch: ImportBatch) => Promise<ImportedRows>;
 }
 
@@ -533,7 +533,7 @@ export const createPostgresWriter = (operations: Operations) => {
     return await onceMoreWhenBusy(async () => await attempt("batched"));
   };
 
-  const updateMany: PostgresWriter["updateMany"] = async (object, updates) =>
+  const update: PostgresWriter["update"] = async (object, updates) =>
     await steppedWrite(planUpdates(object, updates));
 
   const deleteRows: PostgresWriter["delete"] = async (object, recordIds) => {
@@ -631,5 +631,5 @@ export const createPostgresWriter = (operations: Operations) => {
     });
   };
 
-  return { delete: deleteRows, importRows, insert, updateMany };
+  return { delete: deleteRows, importRows, insert, update };
 };

@@ -63,9 +63,13 @@ interface SavedValues {
   values: Record<string, JsonValue>;
 }
 
-type Save =
-  | { object: string; updates: SavedValues[]; workspace: string }
-  | (SavedValues & { object: string; workspace: string });
+interface Save {
+  object: string;
+  records: SavedValues[];
+  workspace: string;
+}
+
+const renamed = (name: string) => [{ recordId: "1", values: { name } }];
 
 const open = async (t: TestContext, pages: RecordRow[][], records: RecordRow[] = []) => {
   const queryClient = new QueryClient();
@@ -112,11 +116,10 @@ const open = async (t: TestContext, pages: RecordRow[][], records: RecordRow[] =
 
   const saving = async (save: Save) => {
     const answer = Promise.withResolvers<null>();
-    const procedure = "updates" in save ? orpc.records.updateMany : orpc.records.update;
 
     const done = new MutationObserver(queryClient, {
       mutationFn: (_save: Save) => answer.promise,
-      mutationKey: procedure.mutationKey(),
+      mutationKey: orpc.records.update.mutationKey(),
     })
       .mutate(save)
       .catch(() => null);
@@ -141,10 +144,11 @@ const open = async (t: TestContext, pages: RecordRow[][], records: RecordRow[] =
 
   return {
     edit: (recordId: string, values: Record<string, JsonValue>) =>
-      saving({ object: OBJECT, recordId, values, workspace: WORKSPACE }),
+      saving({ object: OBJECT, records: [{ recordId, values }], workspace: WORKSPACE }),
     grid: () => grids.at(-1),
     page: () => pagesShown.at(-1),
-    paste: (updates: SavedValues[]) => saving({ object: OBJECT, updates, workspace: WORKSPACE }),
+    paste: (updates: SavedValues[]) =>
+      saving({ object: OBJECT, records: updates, workspace: WORKSPACE }),
     queryClient,
     saving,
   };
@@ -268,8 +272,8 @@ describe("a grid's pending saves", () => {
 
   test("another object's or workspace's saves don't show", async (t) => {
     const { grid, saving } = await open(t, [[ada]]);
-    await saving({ object: "people", recordId: "1", values: { name: "X" }, workspace: WORKSPACE });
-    await saving({ object: OBJECT, recordId: "1", values: { name: "Y" }, workspace: "o-k3x9q0" });
+    await saving({ object: "people", records: renamed("X"), workspace: WORKSPACE });
+    await saving({ object: OBJECT, records: renamed("Y"), workspace: "o-k3x9q0" });
     assert.deepEqual(grid(), [[ada]]);
   });
 });

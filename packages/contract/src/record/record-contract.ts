@@ -1,7 +1,6 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import type { AgentAccess } from "../access";
 import { access, AGENT_READ } from "../access";
 import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
@@ -23,7 +22,6 @@ import {
   relatedRecordsSchema,
   SEARCHED_OBJECTS,
   searchRecordsInput,
-  updateRecordInput,
   updateRecordsInput,
 } from "./record-schema";
 
@@ -31,15 +29,6 @@ const writtenRecords = z.object({
   activityIds: activityIdsSchema,
   records: z.array(recordRowSchema),
 });
-
-const changes: AgentAccess = {
-  callers: "agents",
-  destructive: true,
-  idempotent: true,
-  invalidates: ["records", "activity"],
-  kind: "write",
-  scope: "write",
-};
 
 export const recordContract = {
   aggregate: workspaceBase
@@ -160,22 +149,17 @@ export const recordContract = {
   update: workspaceBase
     .meta(
       openapi({
-        description:
-          "Changes the values given on one record and keeps the rest. Never write back a value a list or a write result shortened (named in truncated): read it whole with records_get first. activity_undo with its activityIds puts the values back.",
-        summary: "Update a record",
-      }),
-      access(changes),
-    )
-    .input(updateRecordInput)
-    .output(z.object({ activityIds: activityIdsSchema, record: recordRowSchema })),
-
-  updateMany: workspaceBase
-    .meta(
-      openapi({
-        description: `Applies 1–${MAX_RECORDS_PER_WRITE} record updates of one object in one call, all or none (bulk edits, fixes across records): each changes the values it gives and keeps the rest. As with records_update, never write back a shortened value; activity_undo with its activityIds undoes them all.`,
+        description: `Changes 1–${MAX_RECORDS_PER_WRITE} records of one object, all or none: each changes the values it gives and keeps the rest. Never write back a value a list or a write result shortened (named in truncated): read it whole with records_get first. activity_undo with its activityIds puts the values back.`,
         summary: "Update records",
       }),
-      access(changes),
+      access({
+        callers: "agents",
+        destructive: true,
+        idempotent: true,
+        invalidates: ["records", "activity"],
+        kind: "write",
+        scope: "write",
+      }),
     )
     .input(updateRecordsInput)
     .output(writtenRecords),

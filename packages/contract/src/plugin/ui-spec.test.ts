@@ -87,7 +87,7 @@ describe("the fixture", () => {
         "data.dealsByStage.input.filter.conditions[0].value",
         "data.openDeals.input.filter.conditions[0].value",
         "root.children[6].children[3].action.input.object",
-        "root.children[6].children[3].action.input.recordId",
+        "root.children[6].children[3].action.input.records[0].recordId",
       ],
     );
   });
@@ -259,9 +259,15 @@ describe("validateUiSpec", () => {
   });
 
   test("an input never names the workspace, and uses $ only for a context ref", () => {
+    const values = {
+      owner: { $context: "viewer" },
+      stage: { $data: "x" },
+      tier: ["a", { $eval: "b" }],
+    };
+
     const input = {
       object: "deals",
-      values: { owner: { $context: "viewer" }, stage: { $data: "x" }, tier: ["a", { $eval: "b" }] },
+      records: [{ recordId: "1", values }],
       workspace: "other-k3x9q0",
     };
 
@@ -269,9 +275,9 @@ describe("validateUiSpec", () => {
       diagnosticsOf(specOf([buttonOf("records.update", input)])).map(({ path }) => path),
       [
         "root.children[0].action.input.workspace",
-        "root.children[0].action.input.values.owner.$context",
-        "root.children[0].action.input.values.stage.$data",
-        "root.children[0].action.input.values.tier[1].$eval",
+        "root.children[0].action.input.records[0].values.owner.$context",
+        "root.children[0].action.input.records[0].values.stage.$data",
+        "root.children[0].action.input.records[0].values.tier[1].$eval",
       ],
     );
   });

@@ -74,7 +74,12 @@ export const useMoveCard = ({
           queryClient.setQueryData(to, undone.to);
         }
       },
-      onMutate: async ({ recordId, values }) => {
+      onMutate: async ({ records: [moving] }) => {
+        if (!moving) {
+          return { undo: null };
+        }
+
+        const { recordId, values } = moving;
         const source = holding(recordId);
         const target = columnWith(columns, values, groupBy.id);
         const touched = [source, target].flatMap((loaded) => (loaded ? [loaded.key] : []));
@@ -110,10 +115,10 @@ export const useMoveCard = ({
           undo: moved.undo && { from: source.key, moved: moved.undo, to: target.key },
         };
       },
-      onSuccess: ({ activityIds, record }, { values }) => {
-        const target = columnWith(columns, values, groupBy.id);
+      onSuccess: ({ activityIds, records: [record] }, { records: [moving] }) => {
+        const target = moving && columnWith(columns, moving.values, groupBy.id);
 
-        if (target) {
+        if (target && record) {
           queryClient.setQueryData<ColumnPages>(target.key, (data) => withStoredCard(data, record));
         }
 
@@ -126,8 +131,7 @@ export const useMoveCard = ({
     async (recordId: string, column: BoardColumn) => {
       await mutateAsync({
         object: object.id,
-        recordId,
-        values: { [groupBy.id]: column.value },
+        records: [{ recordId, values: { [groupBy.id]: column.value } }],
         workspace: slug,
       }).catch(() => null);
     },
