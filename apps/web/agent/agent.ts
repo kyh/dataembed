@@ -1,4 +1,9 @@
-import { agentMockModelOn, MOCK_MODEL_REPLY } from "@repo/service/agent/availability";
+import {
+  agentMockModelOn,
+  FILTER_REQUEST_PREFIX,
+  MOCK_MODEL_REPLY,
+  mockFilterReply,
+} from "@repo/service/agent/availability";
 import { eveCallerOf } from "@repo/service/agent/eve-admission";
 import { workspaceModel } from "@repo/service/ai/models";
 import { defineAgent, defineDynamic } from "eve";
@@ -26,6 +31,10 @@ const mockReply = ({ lastUserMessage, messages }: MockModelRequest) => {
     return {
       toolCalls: [{ input: { instructions: "Say which part is yours.", parts }, name: "fan_out" }],
     } satisfies MockModelResponse;
+  }
+
+  if (said.startsWith(FILTER_REQUEST_PREFIX)) {
+    return { text: mockFilterReply(said) } satisfies MockModelResponse;
   }
 
   if (said.startsWith(MOCK_COMMAND_PREFIX)) {

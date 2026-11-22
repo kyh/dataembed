@@ -14,6 +14,7 @@ type UsageKind = AiUsage["byKind"][number]["kind"];
 const KIND_LABELS = {
   automation: "Automations",
   fill: "AI fills",
+  filter: "Ask AI filters",
   import: "Web imports",
   thread: "Copilot threads",
 } as const satisfies Record<UsageKind, string>;

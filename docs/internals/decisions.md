@@ -44,7 +44,8 @@ the owner: say so before you do.
   provider's model the gateway serves (a workspace's admins pick it): no provider's agent platform
   holds our sessions, tools or history.
 - **The host sets every session's budget** (thread $5, fill ≤$50, import $10, an automation's
-  run $2), a hook against the model spend eve records (search and the sandbox aren't counted).
+  run $2, an Ask AI filter 10¢: one turn with no tools, from the fields alone), a hook against the
+  model spend eve records (search and the sandbox aren't counted).
   AI use is the workspace's to pay for (`ai_spend` records each increase as eve records it, written with the session's cost; `ai.usage` sums it by month), so a job starts only from a
   person's action or an automation a person set up: an agent's create, change or resume of one
   is irreversible, held for an approval, since nothing undoes what it would spend.

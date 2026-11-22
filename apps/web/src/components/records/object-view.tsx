@@ -34,6 +34,7 @@ import type { ClientViewType } from "@/plugins/registry";
 import { appRegistry } from "@/plugins/registry";
 
 import { groupCellUpdates, useGridFields } from "./grid-fields";
+import { AskFilter } from "./ask-filter";
 import { ImportDialog } from "./import/import-dialog";
 import { SeedDialog } from "./seed-dialog";
 import { buildRecordColumns } from "./record-columns";
@@ -348,6 +349,7 @@ export const ObjectView = ({
       props,
       runAction,
       toolbar: {
+        assist: <AskFilter flush={flush} objectId={object.id} viewId={view.id} />,
         customization,
         filter: config.filter,
         filterFields,

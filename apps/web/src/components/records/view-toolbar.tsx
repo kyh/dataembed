@@ -23,6 +23,8 @@ import type { ViewSaveStatus } from "./use-view-layer";
 import { useViewFrame } from "./view-frame";
 
 export interface ViewToolbarProps {
+  /** In the filter menu, above its conditions: Ask AI. */
+  assist?: ReactNode;
   children?: ReactNode;
   customization: ViewCustomization;
   /** Unfinished conditions included. */
@@ -142,6 +144,7 @@ const ObjectJobs = () => <ActiveJobs object={useViewFrame().props.object} />;
 const ObjectAutomate = () => <AutomateObjectButton object={useViewFrame().props.object.slug} />;
 
 export const ViewToolbar = ({
+  assist,
   children,
   customization,
   filter,
@@ -163,7 +166,12 @@ export const ViewToolbar = ({
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-4 py-2">
       <SearchBox placeholder={searchPlaceholder} value={search} onChange={onSearch} />
-      <DataGridFilterMenu fields={filterFields} value={filter} onChange={onFilterChange} />
+      <DataGridFilterMenu
+        assist={assist}
+        fields={filterFields}
+        value={filter}
+        onChange={onFilterChange}
+      />
       {mine.includes("filter") ? (
         <YoursMarker part="filter" onReset={() => reset(["filter"])} />
       ) : null}

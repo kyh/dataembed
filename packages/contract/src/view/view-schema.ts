@@ -277,6 +277,19 @@ export const updateViewInput = viewChangeInput.extend({
 
 export type UpdateViewInput = z.infer<typeof updateViewInput>;
 
+export const MAX_FILTER_REQUEST_LENGTH = 500;
+
+export const askFilterInput = viewRefInput.extend({
+  request: z
+    .string()
+    .trim()
+    .min(1, "Describe the records you want.")
+    .max(MAX_FILTER_REQUEST_LENGTH)
+    .describe("The records wanted, in words"),
+});
+
+export type AskFilterInput = z.infer<typeof askFilterInput>;
+
 export const saveViewForEveryoneInput = viewChangeInput.extend({
   name: z.string().trim().min(1).max(80).optional().describe("A new name for the view"),
   promote: viewPathsSchema

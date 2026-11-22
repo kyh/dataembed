@@ -70,6 +70,12 @@ const sessionIntro = (
       ];
     }
 
+    case "filter": {
+      return [
+        `This session turns ${forWhom}'s description of the records they want into a filter for one view. It has no tools and reads no records: answer from the fields the message lists, once, with the JSON it asks for and nothing else.`,
+      ];
+    }
+
     default: {
       throw kind satisfies never;
     }
@@ -98,15 +104,21 @@ export const sessionContext = async (auth: EveAuth, now = new Date()) => {
   const [person, slug, instructions] = await Promise.all([
     db.query.user.findFirst({ columns: { name: true }, where: { id: userId } }),
     slugOf(organizationId),
-    agentInstructions(credentialWorkspace(acting.principal)),
+    row.kind === "filter" ? "" : agentInstructions(credentialWorkspace(acting.principal)),
   ]);
 
   const forWhom = `${person?.name ?? "a member"} (${role} of the workspace "${slug}")`;
 
+  const today = `Today is ${now.toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`;
+
+  if (row.kind === "filter") {
+    return [...sessionIntro(row, forWhom), today].join("\n\n");
+  }
+
   return [
     ...sessionIntro(row, forWhom),
     `Its agent session id is ${row.id}: activity_list's agentSession filter takes it.`,
-    `Today is ${now.toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`,
+    today,
     instructions,
   ].join("\n\n");
 };
@@ -128,10 +140,14 @@ export const sessionOpening = async (auth: EveAuth) => {
 export const sessionReachesOut = async (auth: EveAuth) => {
   const row = await sessionRow(auth);
 
-  return row !== null && row.kind !== "automation";
+  return row !== null && row.kind !== "automation" && row.kind !== "filter";
 };
 
 const connectionsAllowed = async (row: AgentSessionRow) => {
+  if (row.kind === "filter") {
+    return [];
+  }
+
   if (row.kind !== "automation") {
     return null;
   }
@@ -194,7 +210,7 @@ export const connectionHeaders = async (auth: EveAuth, serverId: string) => {
 export const agentToolNamesFor = async (auth: EveAuth) => {
   const acting = await actingPrincipal(auth);
 
-  return acting.ok
+  return acting.ok && acting.principal.sessionKind !== "filter"
     ? agentToolsFor(credentialWorkspace(acting.principal)).map((tool) => tool.name)
     : [];
 };

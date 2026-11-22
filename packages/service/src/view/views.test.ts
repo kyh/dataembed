@@ -200,7 +200,8 @@ describe("views", { skip: dbSuiteSkip }, () => {
     await assert.rejects(
       make({ name: "Gantt", type: "acme/gantt" }),
       (error: Error) =>
-        hasCode("BAD_REQUEST")(error) && error.message.includes("table, chart, documents, kanban/board"),
+        hasCode("BAD_REQUEST")(error) &&
+        error.message.includes("table, chart, documents, kanban/board"),
     );
   });
 

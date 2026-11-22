@@ -20,6 +20,8 @@ The fastest way is to ask the copilot (**⌘J** / **Ctrl+J**): _"group this boar
 
 Change a view's filters (in the filter menu, or with a cell's **Filter by this value** and a column's **Values**), sorts, columns or type and it changes for you only: the tab's tooltip says "You changed this view: only you see your changes", the toolbar marks each part you changed **Yours** (click it to see everyone's), and its **Just me · Save for everyone · Reset** chip saves your changes for everyone (owners and admins) or drops them.
 
+**Ask AI**, at the top of the filter menu, takes a description of the rows you want ("won deals over $10k, biggest first") and sets the view's filters, and a sort if you asked for one, for you only, with **Undo**. It is one model call that reads the object's fields and their options, never its records; it counts in the workspace's AI use, has a small budget of its own, and is refused while AI isn't set up or the Copilot plugin is off. **Write a SQL condition**, in the same menu, takes a Postgres expression instead ([SQL conditions](./query.mdx#sql-conditions)).
+
 The tab's menu:
 
 - **Change to** another type (table, board, chart, documents: each record a card that expands to its fields as JSON), for you;
