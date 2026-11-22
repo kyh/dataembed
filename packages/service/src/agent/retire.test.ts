@@ -48,9 +48,9 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
     const workspace = sessionWorkspace({ id: userId, name: "Someone" }, workspaceId, role);
 
     const job = await startJob(runtime, workspace, {
-      kind: "import",
-      task: "Find companies",
-      title: "Import",
+      kind: "find_records",
+      message: "Find companies",
+      title: "Find companies",
     });
 
     const row = await agentSessionRow(job.id);
@@ -191,7 +191,11 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
       );
 
       await assert.rejects(
-        startJob(racing, owner, { kind: "import", task: "Find companies", title: "Import" }),
+        startJob(racing, owner, {
+          kind: "find_records",
+          message: "Find companies",
+          title: "Find companies",
+        }),
         hasCode("CONFLICT"),
       );
       assert.equal(await workspaceExists(doomed.workspaceId), false);

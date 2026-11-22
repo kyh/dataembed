@@ -99,7 +99,7 @@ export const ConnectChoice = () => {
   const mayConnect = useMayCall(["dataSources", "connect"]);
   const open = useOpenConnectedSource();
   const [connecting, setConnecting] = useState(false);
-  const form = appRegistry.connectionForm;
+  const form = appRegistry.dataSourceType;
 
   return (
     <div className="flex flex-col gap-4">

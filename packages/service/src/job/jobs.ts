@@ -234,7 +234,7 @@ export const startJob = async (
   const person = await db.query.users.findFirst({ columns: { name: true }, where: { id: userId } });
 
   const { row } = await launchSession(live, initiator, {
-    message: request.task,
+    message: request.message,
     values: {
       budgetCents: jobBudgetCents(request.kind, total),
       kind: request.kind,

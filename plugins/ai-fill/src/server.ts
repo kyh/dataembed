@@ -6,8 +6,8 @@ import type { ActionOutcome, PluginContext } from "@repo/plugin-sdk/server";
 import { ActionRefusalError, definePluginServer } from "@repo/plugin-sdk/server";
 
 import { fillColumnInput, fillRecordsInput } from "./fill/input";
-import type { FillScope } from "./fill/task";
-import { fillTask, fillTotal } from "./fill/task";
+import type { FillSelection } from "./fill/message";
+import { fillMessage, fillTotal } from "./fill/message";
 import { manifest } from "./manifest";
 
 const promptFor = (field: Field, given: string | undefined) => {
@@ -41,20 +41,20 @@ const startFill = async (
     field,
     object,
     prompt,
-    scope,
+    selection,
   }: {
     field: Field;
     object: CrmObject;
     prompt: string;
-    scope: FillScope;
+    selection: FillSelection;
   },
 ) => {
-  const total = fillTotal(scope);
+  const total = fillTotal(selection);
 
   const job = await ctx.agent.startJob({
     kind: "fill",
     objectId: object.id,
-    task: fillTask({ field, object, prompt, scope }),
+    message: fillMessage({ field, object, prompt, selection }),
     title: `Fill ${field.label}`,
     total: total.count,
   });
@@ -106,7 +106,7 @@ export default definePluginServer(manifest, {
           field,
           object,
           prompt,
-          scope: { kind: input.onlyEmpty ? "empty" : "all", total },
+          selection: { kind: input.onlyEmpty ? "empty" : "all", total },
         });
       },
       icon: "sparkles",
@@ -133,7 +133,7 @@ export default definePluginServer(manifest, {
           field,
           object,
           prompt: promptFor(field, input.prompt),
-          scope: { kind: "records", recordIds },
+          selection: { kind: "records", recordIds },
         });
       },
       icon: "sparkles",

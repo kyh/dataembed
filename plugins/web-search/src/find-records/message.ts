@@ -1,12 +1,12 @@
 import type { CrmObject } from "@repo/contract/object/object-schema";
 
-export interface ImportRequest {
+export interface FindRecordsRequest {
   limit: number;
   object: Pick<CrmObject, "labelPlural" | "labelSingular" | "slug">;
   query: string;
 }
 
-export const importTask = ({ limit, object, query }: ImportRequest) => {
+export const findRecordsMessage = ({ limit, object, query }: FindRecordsRequest) => {
   const plural = object.labelPlural.toLowerCase();
   const singular = object.labelSingular.toLowerCase();
 

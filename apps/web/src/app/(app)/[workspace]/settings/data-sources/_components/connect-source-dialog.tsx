@@ -8,7 +8,7 @@ import { busyClose } from "@repo/ui/lib/busy-close";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
-import type { ConnectionFormProps } from "@repo/plugin-sdk/contributions/connection-forms";
+import type { DataSourceFormProps } from "@repo/plugin-sdk/contributions/data-source-types";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { ContributionBoundary, UnknownContribution } from "@/plugins/contribution-boundary";
@@ -50,11 +50,11 @@ export const ConnectSourceDialog = ({
 }: ConnectSourceDialogProps) => {
   const router = useRouter();
   const workspace = useWorkspaceSlug();
-  const form = appRegistry.connectionForm;
+  const form = appRegistry.dataSourceType;
   const title = form?.title ?? "a database";
-  const Form = form?.binding.ConnectionForm;
+  const Form = form?.binding.DataSourceForm;
 
-  const onSaved: ConnectionFormProps["onSaved"] = ({ created, dataSource }) => {
+  const onSaved: DataSourceFormProps["onSaved"] = ({ created, dataSource }) => {
     onOpenChange(false);
 
     if (created) {
@@ -83,7 +83,7 @@ export const ConnectSourceDialog = ({
           <DialogTitle>{source ? `Edit ${source.name}` : `Connect ${title}`}</DialogTitle>
         </DialogHeader>
         {open ? (
-          <ContributionBoundary id={form?.id ?? "connection-form"} title={title}>
+          <ContributionBoundary id={form?.id ?? "data-source-type"} title={title}>
             {Form ? (
               <Form onSaved={onSaved} source={source ?? null} />
             ) : (

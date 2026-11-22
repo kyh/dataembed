@@ -93,7 +93,7 @@ const issuerExpiry = async (
         .for("share");
 
       if (!grant) {
-        throw forbidden("This connection can't make keys: it was revoked.");
+        throw forbidden("This connected app can't make keys: it was revoked.");
       }
 
       const granted = highestScope(grant.scopes);

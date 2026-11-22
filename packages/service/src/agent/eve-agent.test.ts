@@ -189,7 +189,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
   });
 
   test("a session that can't act now is told so, and why, in place of whom it acts for", async () => {
-    const job = await createAgentSession(fixture.workspaceId, fixture.userId, "import");
+    const job = await createAgentSession(fixture.workspaceId, fixture.userId, "find_records");
     await db
       .update(agentSessions)
       .set({ cancelRequestedAt: new Date() })
@@ -221,7 +221,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
   });
 
   test("its tools are its person's now, and none once it can't act", async () => {
-    const owners = await createAgentSession(fixture.workspaceId, fixture.userId, "import");
+    const owners = await createAgentSession(fixture.workspaceId, fixture.userId, "find_records");
     const members = await createAgentSession(fixture.workspaceId, memberId);
     const ownerTools = await agentToolNamesFor(authOf(owners));
     const memberTools = await agentToolNamesFor(authOf(members, memberId));

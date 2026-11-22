@@ -4,23 +4,23 @@ import { describe, test } from "node:test";
 import { agentToolNamed } from "@repo/contract/agent-catalog";
 import { makeObject } from "@repo/plugin-sdk/testing";
 
-import { importTask } from "./task";
+import { findRecordsMessage } from "./message";
 
 const object = makeObject();
 const query = "Series A fintech startups in Berlin";
 
-describe("the import task", () => {
+describe("the find-records message", () => {
   test("quotes the query whole, caps the count, and skips what is already there", () => {
-    const task = importTask({ limit: 5, object, query });
-    assert.match(task, /Find companies on the web.*\("companies"\)/u);
-    assert.ok(task.includes(`<query>\n${query}\n</query>`));
-    assert.match(task, /Add at most 5\./u);
-    assert.match(task, /Skip one that is already there/u);
-    assert.match(task, /activity_add_note/u);
+    const message = findRecordsMessage({ limit: 5, object, query });
+    assert.match(message, /Find companies on the web.*\("companies"\)/u);
+    assert.ok(message.includes(`<query>\n${query}\n</query>`));
+    assert.match(message, /Add at most 5\./u);
+    assert.match(message, /Skip one that is already there/u);
+    assert.match(message, /activity_add_note/u);
   });
 
   test("names only tools the catalog has", () => {
-    const names = importTask({ limit: 5, object, query }).match(/\b[a-z]+(?:_[a-z]+)+\b/gu);
+    const names = findRecordsMessage({ limit: 5, object, query }).match(/\b[a-z]+(?:_[a-z]+)+\b/gu);
     assert.ok(names && names.length > 0);
 
     for (const name of names) {

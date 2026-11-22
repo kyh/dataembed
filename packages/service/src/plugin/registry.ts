@@ -355,11 +355,11 @@ class RegistryBuilder {
       this.samples.push({ ...base, binding, declaration });
     }
 
-    for (const declaration of manifest.contributes.connectionForms ?? []) {
+    for (const declaration of manifest.contributes.dataSourceTypes ?? []) {
       this.claim(
-        "connectionForms",
+        "dataSourceTypes",
         manifest.id,
-        contributionId(manifest, "connectionForms", declaration.id),
+        contributionId(manifest, "dataSourceTypes", declaration.id),
       );
     }
   }

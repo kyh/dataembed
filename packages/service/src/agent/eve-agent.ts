@@ -55,9 +55,9 @@ const sessionIntro = (
     }
 
     case "fill":
-    case "import": {
+    case "find_records": {
       return [
-        `This session is a job, not a conversation: "${title}". Nobody reads along or answers questions, so work from the task alone. When it is done, end your turn with a last message saying what you did and what you couldn't.`,
+        `This session is a job, not a conversation: "${title}". Nobody reads along or answers questions, so work from its first message alone. When it is done, end your turn with a last message saying what you did and what you couldn't.`,
         `It runs for ${forWhom}, with what their role allows.`,
       ];
     }

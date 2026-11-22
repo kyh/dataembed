@@ -61,7 +61,7 @@ const pluginContributionSummarySchema = z.discriminatedUnion("kind", [
     options: jsonObjectSchema.nullable(),
     slot: slotIdSchema,
   }),
-  z.object({ ...contributionInfoBase, kind: z.literal("connectionForms") }),
+  z.object({ ...contributionInfoBase, kind: z.literal("dataSourceTypes") }),
   z.object({ ...contributionInfoBase, kind: z.literal("samples"), tables: z.array(z.string()) }),
 ]);
 

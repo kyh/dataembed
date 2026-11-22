@@ -33,7 +33,7 @@ import {
 } from "../testing/workspace.fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
-import { FILL_BUDGET_MAX_CENTS, IMPORT_BUDGET_CENTS, jobBudgetCents } from "../agent/budgets";
+import { FILL_BUDGET_MAX_CENTS, FIND_RECORDS_BUDGET_CENTS, jobBudgetCents } from "../agent/budgets";
 import { sessionContext } from "../agent/eve-agent";
 import { cancelJob, getJob, jobStarter, listJobs, startJob } from "./jobs";
 import type { AgentRuntime } from "../agent/runtime";
@@ -82,7 +82,7 @@ const jobKit = definePluginServer(jobManifest, {
         job: await ctx.agent.startJob({
           kind: "fill",
           objectId: target.object.id,
-          task: input.task,
+          message: input.message,
           title: "Fill the industry",
           total: 12,
         }),
@@ -90,7 +90,7 @@ const jobKit = definePluginServer(jobManifest, {
         message: "Started",
       }),
       icon: "sparkles",
-      input: z.object({ task: z.string() }),
+      input: z.object({ message: z.string() }),
       target: "object",
       title: "Fill",
     },
@@ -102,7 +102,7 @@ describe("budgets", () => {
     assert.equal(jobBudgetCents("fill", null), 200);
     assert.equal(jobBudgetCents("fill", 100), 500);
     assert.equal(jobBudgetCents("fill", 100_000), FILL_BUDGET_MAX_CENTS);
-    assert.equal(jobBudgetCents("import", 1000), IMPORT_BUDGET_CENTS);
+    assert.equal(jobBudgetCents("find_records", 1000), FIND_RECORDS_BUDGET_CENTS);
   });
 });
 
@@ -118,11 +118,11 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
   const memberWorkspace = () =>
     sessionWorkspace({ id: memberId, name: "Mo" }, fixture.workspaceId, "member");
 
-  const started = (task = "Fill the industry of each company.") =>
+  const started = (message = "Fill the industry of each company.") =>
     startJob(runtime, fixture.workspace, {
       kind: "fill",
       objectId: "companies",
-      task,
+      message,
       title: "Fill industry",
       total: 40,
     });
@@ -199,14 +199,14 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
   test("a job keeps the scope of the call that started it", async () => {
     const job = await startJob(runtime, testKeyWorkspace(fixture, "write"), {
-      kind: "import",
-      task: "Find companies",
-      title: "Import",
+      kind: "find_records",
+      message: "Find companies",
+      title: "Find companies",
     });
 
     const row = await rowOf(job.id);
     assert.deepEqual([row.scope, row.userId], ["write", fixture.userId]);
-    assert.equal(job.budgetCents, IMPORT_BUDGET_CENTS);
+    assert.equal(job.budgetCents, FIND_RECORDS_BUDGET_CENTS);
   });
 
   test("a running job offers cancel only to a call jobs_cancel would take: never a read key", async () => {
@@ -246,7 +246,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       workspaceId: fixture.workspaceId,
     });
 
-    const request = { kind: "fill", task: "Fill", title: "Fill" } as const;
+    const request = { kind: "fill", message: "Fill", title: "Fill" } as const;
     await assert.rejects(startJob(runtime, inJob, request), hasCode("FORBIDDEN"));
     await assert.rejects(
       startJob(null, fixture.workspace, request),
@@ -291,7 +291,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       fixture.workspace,
       {
         actionId: "fill",
-        input: { task: "Do it" },
+        input: { message: "Do it" },
         pluginId: "job-kit",
         target: { object: "companies" },
       },

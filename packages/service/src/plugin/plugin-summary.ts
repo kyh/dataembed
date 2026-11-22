@@ -28,13 +28,13 @@ const contributionsOf = (plugin: LoadedPlugin, registry: PluginRegistry) => {
     [...entries].filter((entry) => entry.pluginId === manifest.id);
 
   return [
-    ...(manifest.contributes.connectionForms ?? []).map(
+    ...(manifest.contributes.dataSourceTypes ?? []).map(
       (form) =>
         ({
           description: form.description,
           icon: form.icon,
-          id: contributionId(manifest, "connectionForms", form.id),
-          kind: "connectionForms",
+          id: contributionId(manifest, "dataSourceTypes", form.id),
+          kind: "dataSourceTypes",
           title: form.title,
         }) satisfies PluginContributionSummary,
     ),

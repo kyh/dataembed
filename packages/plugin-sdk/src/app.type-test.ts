@@ -5,7 +5,7 @@ import { fieldRef } from "@repo/contract/field/field-ref";
 
 import type { AppBindings } from "./app";
 import { definePluginApp, useHost } from "./app";
-import type { ConnectionFormAppBinding } from "./contributions/connection-forms";
+import type { DataSourceTypeAppBinding } from "./contributions/data-source-types";
 import type { PanelContribution, PanelProps } from "./contributions/panels";
 import type { ViewTypeProps } from "./contributions/view-types";
 import { definePluginManifest } from "./manifest";
@@ -17,7 +17,9 @@ const fieldsOptions = z.object({ fields: z.array(fieldRef()).default([]) });
 const manifest = definePluginManifest({
   category: "views",
   contributes: {
-    connectionForms: [{ description: "A test form.", icon: "database", id: "test", title: "Test" }],
+    dataSourceTypes: [
+      { description: "A test data source type.", icon: "database", id: "test", title: "Test" },
+    ],
     panels: [
       { icon: "list", id: "fields", options: fieldsOptions, slot: "record.aside", title: "Fields" },
     ],
@@ -50,33 +52,33 @@ const FieldsPanel = ({ options }: PanelProps<"record.aside", { fields: string[] 
 const WrongBoard = ({ options }: { options: { groupBy: number } | null }) =>
   options?.groupBy ?? null;
 
-const form: ConnectionFormAppBinding = {
-  ConnectionDetails: () => null,
-  ConnectionForm: () => null,
+const dataSourceType: DataSourceTypeAppBinding = {
+  DataSourceDetails: () => null,
+  DataSourceForm: () => null,
   summarize: () => null,
 };
 
-const connectionForms = { test: form };
+const dataSourceTypes = { test: dataSourceType };
 const panels = { fields: { Component: FieldsPanel } };
 const viewTypes = { board: { Component: Board } };
 
 export const complete = definePluginApp(manifest, {
-  connectionForms,
+  dataSourceTypes,
   panels,
   viewTypes,
 });
 
 // @ts-expect-error -- the declared view type "board" has no binding
-export const missingViewType: Bindings = { connectionForms, panels };
+export const missingViewType: Bindings = { dataSourceTypes, panels };
 
 // @ts-expect-error -- the declared panel "fields" has no binding
-export const missingPanel: Bindings = { connectionForms, viewTypes };
+export const missingPanel: Bindings = { dataSourceTypes, viewTypes };
 
-// @ts-expect-error -- the declared connection form "test" has no binding
+// @ts-expect-error -- the declared data source type "test" has no binding
 export const missingConnectionForm: Bindings = { panels, viewTypes };
 
 export const undeclaredId: Bindings = {
-  connectionForms,
+  dataSourceTypes,
   panels: {
     ...panels,
     // @ts-expect-error -- "gauge" isn't a declared panel
@@ -86,7 +88,7 @@ export const undeclaredId: Bindings = {
 };
 
 export const mistypedOptions: Bindings = {
-  connectionForms,
+  dataSourceTypes,
   panels,
   viewTypes: {
     board: {
@@ -97,7 +99,7 @@ export const mistypedOptions: Bindings = {
 };
 
 export const loadedViewType: Bindings = {
-  connectionForms,
+  dataSourceTypes,
   panels,
   viewTypes: {
     board: {
@@ -108,7 +110,7 @@ export const loadedViewType: Bindings = {
 };
 
 export const lazyViewType: Bindings = {
-  connectionForms,
+  dataSourceTypes,
   panels,
   viewTypes: {
     board: {

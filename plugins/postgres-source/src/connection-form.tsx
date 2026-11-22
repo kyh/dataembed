@@ -21,7 +21,7 @@ import type {
 } from "@repo/contract/data-source/data-source-schema";
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import { useHost } from "@repo/plugin-sdk/app";
-import type { ConnectionFormProps } from "@repo/plugin-sdk/contributions/connection-forms";
+import type { DataSourceFormProps } from "@repo/plugin-sdk/contributions/data-source-types";
 
 import type { SavePlan, TestPlan } from "./connection-draft";
 import {
@@ -225,7 +225,7 @@ type Outcome =
 
 const NO_OUTCOME: Outcome = { kind: "none" };
 
-export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
+export const ConnectionForm = ({ onSaved, source }: DataSourceFormProps) => {
   const { orpc, slug } = useHost();
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
 

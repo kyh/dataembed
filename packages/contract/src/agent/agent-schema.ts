@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const AGENT_SESSION_KINDS = ["thread", "fill", "import"] as const;
+export const AGENT_SESSION_KINDS = ["thread", "fill", "find_records"] as const;
 const agentSessionKindSchema = z.enum(AGENT_SESSION_KINDS);
 
 export type AgentSessionKind = z.infer<typeof agentSessionKindSchema>;

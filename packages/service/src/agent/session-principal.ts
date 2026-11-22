@@ -10,7 +10,7 @@ import { grantorStanding, standingColumns } from "../workspace/standing";
 
 const SESSION_PLUGIN: Record<AgentSessionKind, BundledId> = {
   fill: "ai-fill",
-  import: "web-search",
+  find_records: "web-search",
   thread: "copilot",
 };
 

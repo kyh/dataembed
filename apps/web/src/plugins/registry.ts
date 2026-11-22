@@ -13,7 +13,7 @@ import type { ViewTypeSpec } from "@repo/contract/view/view-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import type { ActionFormProps, PluginAppDefinition } from "@repo/plugin-sdk/app";
 import type { ComponentBinding } from "@repo/plugin-sdk/contributions/base";
-import type { ConnectionFormAppBinding } from "@repo/plugin-sdk/contributions/connection-forms";
+import type { DataSourceTypeAppBinding } from "@repo/plugin-sdk/contributions/data-source-types";
 import type { FieldTypeAppBinding } from "@repo/plugin-sdk/contributions/field-type-app";
 import type {
   HostPanelOptionsFormProps,
@@ -61,15 +61,15 @@ interface ClientPanel {
   optionsSchema: z.ZodObject | null;
 }
 
-interface ClientConnectionForm {
-  binding: ConnectionFormAppBinding;
+interface ClientDataSourceType {
+  binding: DataSourceTypeAppBinding;
   id: string;
   title: string;
 }
 
 interface AppRegistry {
   actionForm: (pluginId: string, actionId: string) => ComponentType<ActionFormProps> | null;
-  connectionForm: ClientConnectionForm | null;
+  dataSourceType: ClientDataSourceType | null;
   fieldType: (type: string) => ClientFieldType | null;
   fieldTypes: readonly ClientFieldType[];
   panel: (id: string) => ClientPanel | null;
@@ -117,13 +117,13 @@ const panelsOf = (manifest: PluginManifest, bindings: AppBindingsOf) =>
     optionsSchema: declaration.options ?? null,
   }));
 
-const connectionFormsOf = (manifest: PluginManifest, bindings: AppBindingsOf) =>
+const dataSourceTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf) =>
   boundEach(
-    manifest.contributes.connectionForms,
-    bindings?.connectionForms,
+    manifest.contributes.dataSourceTypes,
+    bindings?.dataSourceTypes,
     (declaration, binding) => ({
       binding,
-      id: contributionId(manifest, "connectionForms", declaration.id),
+      id: contributionId(manifest, "dataSourceTypes", declaration.id),
       title: declaration.title,
     }),
   );
@@ -161,8 +161,8 @@ export const createAppRegistry = (
     ),
   );
 
-  const [connectionForm = null] = bound.flatMap(({ bindings, manifest }) =>
-    connectionFormsOf(manifest, bindings),
+  const [dataSourceType = null] = bound.flatMap(({ bindings, manifest }) =>
+    dataSourceTypesOf(manifest, bindings),
   );
 
   const viewTypeOf = new Map(viewTypes.map((viewType) => [viewType.type, viewType]));
@@ -170,7 +170,7 @@ export const createAppRegistry = (
   return {
     actionForm: (pluginId, actionId) =>
       appOf.get(pluginId)?.bindings.actionForms?.[actionId] ?? null,
-    connectionForm,
+    dataSourceType,
     fieldType: (type) => fieldTypeOf.get(type) ?? null,
     fieldTypes,
     panel: (id) => panels.get(id) ?? null,

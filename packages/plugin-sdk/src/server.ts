@@ -35,7 +35,7 @@ export interface JobRequest {
   /** The object it works on (id or slug): that object's records page lists it. */
   objectId?: string;
   /** Everything it is asked to do, as its first message: nobody answers its questions. */
-  task: string;
+  message: string;
   title: string;
   /** How many records it works through: what its progress counts to, and its budget's measure. */
   total?: number;

@@ -10,7 +10,7 @@ import { parseObjectSchema } from "@/components/forms/json-schema";
 type ContributionKind = PluginContributionSummary["kind"];
 
 const KIND_LABELS = {
-  connectionForms: "Connection form",
+  dataSourceTypes: "Data source type",
   samples: "Sample database",
   viewTypes: "View",
 } as const satisfies Record<Exclude<ContributionKind, "panels">, string>;

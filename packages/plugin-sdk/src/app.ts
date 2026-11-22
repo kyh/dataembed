@@ -21,7 +21,7 @@ import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { mergeReferenceLabels, referenceLabelOf } from "@repo/contract/record/record-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 
-import type { ConnectionFormAppBinding } from "./contributions/connection-forms";
+import type { DataSourceTypeAppBinding } from "./contributions/data-source-types";
 import type { FieldValueContext } from "./contributions/field-type-app";
 import type {
   FieldSaveResult,
@@ -71,18 +71,18 @@ type PanelBindings<M> = [LocalIdsOf<M, "panels">] extends [never]
       };
     };
 
-type ConnectionFormBindings<M> = [LocalIdsOf<M, "connectionForms">] extends [never]
-  ? { readonly connectionForms?: never }
+type DataSourceTypeBindings<M> = [LocalIdsOf<M, "dataSourceTypes">] extends [never]
+  ? { readonly dataSourceTypes?: never }
   : {
-      readonly connectionForms: {
-        readonly [I in LocalIdsOf<M, "connectionForms">]: ConnectionFormAppBinding;
+      readonly dataSourceTypes: {
+        readonly [I in LocalIdsOf<M, "dataSourceTypes">]: DataSourceTypeAppBinding;
       };
     };
 
 /** Declaring some of a kind requires every id; declaring none forbids the key; an extra id is an error. */
 export type AppBindings<M extends PluginManifest> = ViewTypeBindings<M> &
   PanelBindings<M> &
-  ConnectionFormBindings<M> & {
+  DataSourceTypeBindings<M> & {
     /** By action id; actions without one get a form from their input schema. */
     readonly actionForms?: Readonly<Record<string, ComponentType<ActionFormProps>>>;
   };
@@ -91,7 +91,7 @@ export type AppBindings<M extends PluginManifest> = ViewTypeBindings<M> &
 export interface PluginAppDefinition {
   readonly bindings: {
     readonly actionForms?: Readonly<Record<string, ComponentType<ActionFormProps>>>;
-    readonly connectionForms?: Readonly<Record<string, ConnectionFormAppBinding>>;
+    readonly dataSourceTypes?: Readonly<Record<string, DataSourceTypeAppBinding>>;
     readonly panels?: Readonly<
       Record<
         string,

@@ -20,7 +20,7 @@ const apps = new Map(Object.entries(PLUGIN_APPS));
 
 const boundIds = (
   bindings: PluginAppDefinition["bindings"] | undefined,
-  kind: "connectionForms" | "panels" | "viewTypes",
+  kind: "dataSourceTypes" | "panels" | "viewTypes",
 ) => Object.keys(bindings?.[kind] ?? {}).toSorted();
 
 const declared = (declarations: readonly { id: string }[] | undefined) =>
@@ -45,8 +45,8 @@ describe("plugin app registry", () => {
       );
       assert.deepEqual(boundIds(bindings, "panels"), declared(contributes.panels), manifest.id);
       assert.deepEqual(
-        boundIds(bindings, "connectionForms"),
-        declared(contributes.connectionForms),
+        boundIds(bindings, "dataSourceTypes"),
+        declared(contributes.dataSourceTypes),
         manifest.id,
       );
     }
@@ -130,9 +130,9 @@ describe("plugin app registry", () => {
     assert.equal(appRegistry.viewType("kanban/missing"), null);
   });
 
-  test("binds the Postgres connection form", () => {
-    assert.equal(appRegistry.connectionForm?.title, "PostgreSQL");
-    assert.ok(appRegistry.connectionForm.binding.ConnectionForm);
+  test("binds the Postgres data source type", () => {
+    assert.equal(appRegistry.dataSourceType?.title, "PostgreSQL");
+    assert.ok(appRegistry.dataSourceType.binding.DataSourceForm);
   });
 
   test("never throws: a declared id without a binding is simply absent", () => {

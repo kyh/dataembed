@@ -8,7 +8,7 @@ import { BUNDLED_MANIFESTS } from "./manifests";
 
 const MANIFESTS: readonly PluginManifest[] = BUNDLED_MANIFESTS;
 
-const fullIds = (kind: "connectionForms" | "panels" | "samples" | "viewTypes") =>
+const fullIds = (kind: "dataSourceTypes" | "panels" | "samples" | "viewTypes") =>
   MANIFESTS.flatMap((manifest) =>
     (manifest.contributes[kind] ?? []).map((declared) =>
       contributionId(manifest, kind, declared.id),
@@ -32,7 +32,7 @@ describe("bundled plugins", () => {
 
   test("full ids are API: each one is pinned, so a removed or renamed id fails here", () => {
     assert.deepEqual(fullIds("viewTypes"), ["table", "chart", "kanban/board"]);
-    assert.deepEqual(fullIds("connectionForms"), ["postgres"]);
+    assert.deepEqual(fullIds("dataSourceTypes"), ["postgres"]);
     assert.deepEqual(fullIds("panels"), [
       "core-record/fields",
       "core-record/related",

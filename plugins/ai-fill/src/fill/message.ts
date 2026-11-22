@@ -3,7 +3,7 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RecordTotal } from "@repo/contract/record/record-schema";
 import { countLabel } from "@repo/contract/text";
 
-export type FillScope =
+export type FillSelection =
   | { kind: "all"; total: RecordTotal }
   | { kind: "empty"; total: RecordTotal }
   | { kind: "records"; recordIds: readonly string[] };
@@ -12,37 +12,37 @@ export interface FillRequest {
   field: Pick<Field, "label" | "slug" | "type">;
   object: Pick<CrmObject, "labelPlural" | "labelSingular" | "slug">;
   prompt: string;
-  scope: FillScope;
+  selection: FillSelection;
 }
 
-export const fillTotal = (scope: FillScope) =>
-  (scope.kind === "records"
-    ? { count: scope.recordIds.length, kind: "exact" }
-    : scope.total) satisfies RecordTotal;
+export const fillTotal = (selection: FillSelection) =>
+  (selection.kind === "records"
+    ? { count: selection.recordIds.length, kind: "exact" }
+    : selection.total) satisfies RecordTotal;
 
-const recordsLine = ({ field, object, scope }: FillRequest) => {
+const recordsLine = ({ field, object, selection }: FillRequest) => {
   const plural = object.labelPlural.toLowerCase();
 
-  switch (scope.kind) {
+  switch (selection.kind) {
     case "empty": {
-      return `Every one of the ${plural} whose ${field.label} is empty (${countLabel(scope.total)}): page through records_list on "${object.slug}" filtered on "${field.slug}" with the isEmpty operator.`;
+      return `Every one of the ${plural} whose ${field.label} is empty (${countLabel(selection.total)}): page through records_list on "${object.slug}" filtered on "${field.slug}" with the isEmpty operator.`;
     }
 
     case "all": {
-      return `Every one of the ${plural} (${countLabel(scope.total)}), replacing what ${field.label} holds now: page through records_list on "${object.slug}".`;
+      return `Every one of the ${plural} (${countLabel(selection.total)}), replacing what ${field.label} holds now: page through records_list on "${object.slug}".`;
     }
 
     case "records": {
-      return `These ${scope.recordIds.length} ${plural}, by id:\n${scope.recordIds.join("\n")}`;
+      return `These ${selection.recordIds.length} ${plural}, by id:\n${selection.recordIds.join("\n")}`;
     }
 
     default: {
-      throw scope satisfies never;
+      throw selection satisfies never;
     }
   }
 };
 
-export const fillTask = (request: FillRequest) => {
+export const fillMessage = (request: FillRequest) => {
   const { field, object, prompt } = request;
   const singular = object.labelSingular.toLowerCase();
 

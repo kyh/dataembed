@@ -48,9 +48,9 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
 
   const startedJob = async () => {
     const job = await startJob(runtime, fixture.workspace, {
-      kind: "import",
-      task: "Find companies",
-      title: "Import",
+      kind: "find_records",
+      message: "Find companies",
+      title: "Find companies",
     });
 
     const row = await agentSessionRow(job.id);

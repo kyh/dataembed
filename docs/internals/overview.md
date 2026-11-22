@@ -260,7 +260,7 @@ core-views, a server entry, an app entry or both, each added beside the others i
 `bundled-plugins` (`manifests.ts`, `server.ts`, `app.ts`):
 
 - `manifest.ts`, client-safe data: id, tier (`core` always on, `default` on until an admin turns
-  it off), settings, `requiresAi`, and `contributes`: view types, panels, connection forms,
+  it off), settings, `requiresAi`, and `contributes`: view types, panels, data source types,
   samples.
 - `server.ts` (`definePluginServer`): data typed against the manifest: a binding for each
   declared sample (a missing or extra one doesn't compile), actions keyed by id, and instructions.

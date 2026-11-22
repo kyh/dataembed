@@ -1,7 +1,7 @@
 import { definePluginServer } from "@repo/plugin-sdk/server";
 
 import { findRecordsActionInput } from "./find-records/input";
-import { importTask } from "./find-records/task";
+import { findRecordsMessage } from "./find-records/message";
 import { manifest } from "./manifest";
 
 export default definePluginServer(manifest, {
@@ -14,9 +14,9 @@ export default definePluginServer(manifest, {
         const limit = Math.min(input.limit ?? maxResults, maxResults);
 
         const job = await ctx.agent.startJob({
-          kind: "import",
+          kind: "find_records",
           objectId: object.id,
-          task: importTask({ limit, object, query: input.query }),
+          message: findRecordsMessage({ limit, object, query: input.query }),
           title: `Find ${object.labelPlural.toLowerCase()}: ${input.query}`,
           total: limit,
         });

@@ -42,7 +42,7 @@ the owner: say so before you do.
 - **AI only through eve, its models through the AI Gateway.** One agent runs every AI job, on any
   provider's model the gateway serves (a workspace's admins pick it): no provider's agent platform
   holds our sessions, tools or history.
-- **The host sets every session's budget** (thread $5, fill ≤$50, import $10), a hook against the
+- **The host sets every session's budget** (thread $5, fill ≤$50, find_records $10), a hook against the
   model spend eve records (search and the sandbox aren't counted), and only a person's action
   starts a job: the deployment pays, so nothing spends it unasked.
 - **Workspace plugins are data**: a UI spec of our catalog or a sandboxed frame, with no server
@@ -106,8 +106,8 @@ the owner: say so before you do.
   - `unicorn/filename-case` is off in `apps/web/agent/tools/**`: eve names a tool after its file
     and replaces a built-in only through its own slot (`read_file.ts`), and a directive can't reach
     a rule about a path.
-  - `plugins/**` may not import the app, another plugin or Next (`boundaries.test.ts` holds what
-    lint can't: exports, dependencies, versions).
+  - `plugins/**` may not import the app, another plugin, core's field types or Next
+    (`boundaries.test.ts` holds what lint can't: exports, dependencies, versions).
   - `no-fixed-sleep` and `no-flake-masking` allow exact counts in six test files: tests proving
     that nothing arrives within a window (the frame bridge, the filter menu's debounce), that a
     real Postgres times out (`pg-proxy`, the driver patch), and two hang guards, which in

@@ -24,7 +24,7 @@ const SourceSummary = ({ source }: { source: DataSource }) => {
   const summary =
     source.connection === null
       ? null
-      : (appRegistry.connectionForm?.binding.summarize(source) ?? null);
+      : (appRegistry.dataSourceType?.binding.summarize(source) ?? null);
 
   return summary === null ? null : (
     <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">{summary}</span>
@@ -37,7 +37,7 @@ export const DataSourceList = () => {
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const mayConnect = useMayCall(["dataSources", "connect"]);
   const mayUseSample = useMayCall(["dataSources", "connectSample"]);
-  const form = appRegistry.connectionForm;
+  const form = appRegistry.dataSourceType;
   const empty = sources.data.dataSources.length === 0;
   const connectsMore = mayConnect && form && !empty;
 

@@ -102,12 +102,12 @@ const SourceFacts = ({ source }: { source: DataSource }) => (
 );
 
 const SourceConnection = ({ source }: { source: DataSource }) => {
-  const form = appRegistry.connectionForm;
+  const form = appRegistry.dataSourceType;
   const title = form?.title ?? "Connection details";
-  const Details = form?.binding.ConnectionDetails;
+  const Details = form?.binding.DataSourceDetails;
 
   return (
-    <ContributionBoundary id={form?.id ?? "connection-form"} title={title}>
+    <ContributionBoundary id={form?.id ?? "data-source-type"} title={title}>
       {Details ? <Details source={source} /> : <UnknownContribution title={title} />}
     </ContributionBoundary>
   );
