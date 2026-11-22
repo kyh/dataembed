@@ -25,6 +25,103 @@ const endpoint = (url: string) => {
   };
 };
 
+const LOGIN = {
+  ca: null,
+  database: "crm",
+  sslMode: "disable",
+  user: "kim",
+} satisfies BridgedLogin;
+
+const jobOf = (source: CopyJob["source"]) =>
+  ({
+    after: [],
+    before: ["CREATE TABLE s.copied (n int)"],
+    copy: "00000000-0000-4000-8000-0000000000c2",
+    source,
+    statementTimeoutMs: 60_000,
+    tables: [{ into: "COPY s.copied (n) FROM STDIN", out: "COPY (SELECT 1) TO STDOUT" }],
+    target: { kind: "bridge", login: LOGIN },
+  }) satisfies CopyJob;
+
+const finishedOf = (reports: readonly CopyReport[]) =>
+  reports.flatMap((report) => (report.kind === "finished" ? [report.error] : []));
+
+describe("a copy stopped before it runs", () => {
+  test("a stop while it connects ends it at once, and the server hears it stopped, once", async () => {
+    const reports: CopyReport[] = [];
+    const asked = new EventTarget();
+    const loginAsked = once(asked, "login");
+    const stopping = new AbortController();
+
+    const started = startCopy(
+      {
+        allowPrivateRemote: false,
+        log: () => null,
+        passwordFor: () => Promise.resolve(null),
+        report: async (report, signal) => {
+          reports.push(report);
+
+          if (report.kind === "login") {
+            asked.dispatchEvent(new Event("login"));
+            await once(signal ?? new AbortController().signal, "abort");
+          }
+
+          return null;
+        },
+        target: { host: "localhost", port: 5432 },
+      },
+      jobOf({ kind: "remote" }),
+      stopping.signal,
+    );
+
+    await loginAsked;
+    const stoppedAt = performance.now();
+    stopping.abort();
+
+    const answer = await started.accepted;
+    assert.ok(answer instanceof Error);
+    assert.equal(answer.message, STOPPED_COPY);
+    await started.running;
+    assert.ok(performance.now() - stoppedAt < 1000, "at once");
+    assert.deepEqual(finishedOf(reports), [STOPPED_COPY]);
+  });
+
+  test("one started after its relay stopped connects nowhere and reports stopped", async () => {
+    const reports: CopyReport[] = [];
+    let passwordsAsked = 0;
+    const stopping = new AbortController();
+    stopping.abort();
+
+    const started = startCopy(
+      {
+        allowPrivateRemote: false,
+        log: () => null,
+        passwordFor: () => {
+          passwordsAsked += 1;
+
+          return Promise.resolve(null);
+        },
+        report: (report) => {
+          reports.push(report);
+
+          return Promise.resolve(null);
+        },
+        target: { host: "localhost", port: 5432 },
+      },
+      jobOf({ kind: "bridge", login: LOGIN }),
+      stopping.signal,
+    );
+
+    const answer = await started.accepted;
+    await started.running;
+    assert.equal(answer instanceof Error ? answer.message : answer, STOPPED_COPY);
+    assert.equal(passwordsAsked, 0, "it never began to connect");
+    assert.deepEqual(reports, [
+      { copy: jobOf({ kind: "remote" }).copy, error: STOPPED_COPY, kind: "finished", rows: [null] },
+    ]);
+  });
+});
+
 describe("a copy the bridge runs", { skip: databaseUrl === undefined }, () => {
   const schema = `bridge_stop_${randomBytes(4).toString("hex")}`;
   let admin: postgres.Sql;
@@ -61,7 +158,7 @@ describe("a copy the bridge runs", { skip: databaseUrl === undefined }, () => {
       target: { kind: "bridge", login },
     } satisfies CopyJob;
 
-    const started = await startCopy(
+    const started = startCopy(
       {
         allowPrivateRemote: true,
         log: () => null,
@@ -81,7 +178,7 @@ describe("a copy the bridge runs", { skip: databaseUrl === undefined }, () => {
       stopping.signal,
     );
 
-    assert.ok(!(started instanceof Error), String(started));
+    assert.equal(await started.accepted, "accepted");
     await tableStarted;
     stopping.abort();
     await started.running;

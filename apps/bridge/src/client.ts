@@ -148,12 +148,14 @@ export const unpair = async (pairing: Pairing) => {
 };
 
 /** A copy's report; a login report answers the copy's other side, held for that copy alone. */
-export const report = async (pairing: Pairing, sent: CopyReport) => {
+export const report = async (pairing: Pairing, sent: CopyReport, signal?: AbortSignal) => {
+  const timeout = AbortSignal.timeout(CALL_TIMEOUT_MS);
+
   const response = await call(pairing, "copy", {
     body: JSON.stringify(sent),
     headers: { "content-type": "application/json" },
     method: "POST",
-    signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+    signal: signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
   });
 
   return sent.kind === "login" ? remoteLoginSchema.parse(await response.json()) : null;

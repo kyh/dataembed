@@ -21,7 +21,7 @@ use tokio::task::JoinSet;
 
 use crate::discover::{self, Found};
 use crate::frames::{Frame, FrameKind, FrameReader, TunnelId};
-use crate::protocol::{PROTOCOL, PROTOCOL_HEADER, ServerMessage};
+use crate::protocol::{CopyReport, PROTOCOL, PROTOCOL_HEADER, ServerMessage};
 use crate::secrets::{self, LoginKey};
 use crate::sessions::{self, Context, Copies, Incoming, Link, Pool, Session};
 
@@ -141,7 +141,7 @@ struct Running {
 
 /// What stopping a pairing ended, for the server to hear.
 struct Stopped {
-    copies: Vec<String>,
+    copies: Vec<CopyReport>,
     pairing: Pairing,
     tunnels: Vec<TunnelId>,
 }
