@@ -166,6 +166,11 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Bridges {
     pub fn new() -> Self {
+        // reqwest comes without a TLS provider of its own (the updater's `rustls-no-provider`), and
+        // a client built before one is installed panics: the updater installs ring only as it checks
+        if rustls::crypto::CryptoProvider::get_default().is_none() {
+            let _ = rustls::crypto::ring::default_provider().install_default();
+        }
         Self {
             client: reqwest::Client::new(),
             state: Mutex::new(BridgeState::Unpaired),

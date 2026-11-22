@@ -717,6 +717,7 @@ name = "dataembed-desktop"
 version = "0.0.0"
 dependencies = [
  "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",
