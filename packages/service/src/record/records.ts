@@ -40,12 +40,19 @@ import type { ActingContext, WorkspaceContext } from "../workspace/workspace-con
 import type { NewRecordActivity } from "../activity/activity-log";
 import { insertActivityRow, recordActivity } from "../activity/activity-log";
 import type { WriteMode } from "../crm/capabilities";
-import { assertCan, isSortable, valueWriteRefusal } from "../crm/capabilities";
+import { assertCan, isSortable, tableName, valueWriteRefusal } from "../crm/capabilities";
 import { assertTablePresent, liveColumnOf, resyncAfterRefusal } from "../data-source/drift";
 import type { AttributeRow, ObjectRow } from "../crm/dto";
 import { toAttribute, toCrmObject } from "../crm/dto";
 import type { ColumnAttribute } from "../crm/errors";
-import { badRequest, badValue, databaseUnavailable, notFound, toClientError } from "../crm/errors";
+import {
+  badRequest,
+  badValue,
+  databaseUnavailable,
+  notFound,
+  tableChanged,
+  toClientError,
+} from "../crm/errors";
 import { parseFieldValue, registeredFieldType } from "../crm/field-types";
 import { assertConditionAllowed } from "./filter-operators";
 import type { ObjectSchemaRows } from "../crm/metadata";
@@ -330,21 +337,92 @@ export const referenceLabelsOf = async (
   return Object.fromEntries(labels.flat());
 };
 
-export const sourceFilterOf = (scope: RecordScope, filter: FilterGroup | null) => {
+type FilterCondition = FilterGroup["conditions"][number];
+
+type SchemaRows = Pick<ObjectSchemaRows, "attributes" | "object">;
+
+const sourceConditionOf = (owner: SchemaRows, target: AttributeRow, condition: FilterCondition) => {
+  const column = liveColumnOf(owner, target);
+  assertConditionAllowed(target, definitionOf(target).filterVariant, condition);
+
+  return { column, operator: condition.operator, path: condition.path, value: condition.value };
+};
+
+const liveColumnNamed = (owner: SchemaRows, name: string) => {
+  const row = owner.attributes.find((candidate) => candidate.columnName === name);
+
+  if (!row) {
+    throw tableChanged(
+      `${tableName(owner.object)} has no column ${name}: a reference to it can't filter until a sync finds it again.`,
+    );
+  }
+
+  return liveColumnOf(owner, row);
+};
+
+const relatedConditionOf = async (
+  scope: RecordScope,
+  reference: AttributeRow,
+  condition: FilterCondition & { related: string },
+  open: (objectId: string) => Promise<ObjectSchemaRows>,
+) => {
+  const link = reference.type === "record_reference" ? reference.config.reference : undefined;
+
+  if (!link) {
+    throw badRequest(`${reference.label} isn't a reference, so it has no related fields.`);
+  }
+
+  liveColumnOf(scope, reference);
+  const rows = await open(link.targetObjectId);
+  assertTablePresent(rows);
+
+  if (rows.object.dataSourceId !== scope.object.dataSourceId) {
+    throw badRequest(
+      `${reference.label} points into another data source, so its fields can't filter ${scope.object.labelPlural.toLowerCase()}.`,
+    );
+  }
+
+  const field = resolveAttribute(rows.object.labelPlural, rows.attributes, condition.related);
+
+  return {
+    condition: sourceConditionOf(rows, field, condition),
+    on: link.columns.map((column, index) => ({
+      column: liveColumnNamed(scope, column),
+      target: liveColumnNamed(rows, link.targetColumns[index] ?? ""),
+    })),
+    target: bindingOf(rows.object, rows.attributes),
+  };
+};
+
+/** A condition on a reference's `related` field opens that object's fields once per call. */
+export const sourceFilterOf = async (scope: RecordScope, filter: FilterGroup | null) => {
   if (!filter || filter.conditions.length === 0) {
     return null;
   }
 
-  return {
-    conditions: filter.conditions.map((condition) => {
-      const target = requireAttribute(scope, condition.attributeId);
-      const column = liveColumnOf(scope, target);
-      assertConditionAllowed(target, definitionOf(target).filterVariant, condition);
+  const opened = new Map<string, Promise<ObjectSchemaRows>>();
 
-      return { column, operator: condition.operator, value: condition.value };
-    }),
-    join: filter.join,
+  const open = (objectId: string) => {
+    const opening =
+      opened.get(objectId) ?? loadObjectSchema(db, scope.workspace.organizationId, objectId);
+
+    opened.set(objectId, opening);
+
+    return opening;
   };
+
+  const conditions = await Promise.all(
+    filter.conditions.map(async (condition) => {
+      const target = requireAttribute(scope, condition.attributeId);
+      const { related } = condition;
+
+      return related === undefined
+        ? sourceConditionOf(scope, target, condition)
+        : await relatedConditionOf(scope, target, { ...condition, related }, open);
+    }),
+  );
+
+  return { conditions, join: filter.join } satisfies SourceFilter;
 };
 
 const sourceSortsOf = (scope: RecordScope, sorts: readonly SortItem[]) =>
@@ -444,8 +522,8 @@ export const listRecords = async (workspace: ActingContext, input: ListRecordsOp
     : null;
 
   const filter = bothFilters(
-    sourceFilterOf(scope, input.filter ?? view?.filter ?? null),
-    input.group ? sourceFilterOf(scope, groupConditionOf(scope, input.group)) : null,
+    await sourceFilterOf(scope, input.filter ?? view?.filter ?? null),
+    input.group ? await sourceFilterOf(scope, groupConditionOf(scope, input.group)) : null,
   );
 
   const query = rowsQueryOf(scope, filter, input);

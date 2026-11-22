@@ -26,22 +26,22 @@ The **schema diagram** (**Schema diagram** in **Settings → Objects**, or **⌘
 
 A field's type comes from its column, from a fixed set built into Dataembed:
 
-| Type         | Holds                             | Filter           | New column       |
-| ------------ | --------------------------------- | ---------------- | ---------------- |
-| Text         | a short line                      | text             | `text`           |
-| Long text    | paragraphs                        | text             | `text`           |
-| Number       | a number                          | number           | `numeric`        |
-| Currency     | an amount in the field's currency | number           | `numeric`        |
-| Rating       | 1 to a maximum (5 by default)     | number           | `smallint`       |
-| Checkbox     | yes or no                         | yes / no         | `boolean`        |
-| Date         | a calendar day                    | date             | `date`           |
-| Timestamp    | a date and time                   | date             | `timestamptz`    |
-| Select       | one option of a list              | is any of        | `text` + `CHECK` |
-| Multi-select | any number of options             | shares an option | `text[]`         |
-| Email, Phone | text with that meaning            | text             | `text`           |
-| URL          | a link or domain                  | text             | `text`           |
-| Reference    | a record of another object        | empty or not     | foreign key      |
-| JSON         | structured JSON                   | empty or not     | `jsonb`          |
+| Type         | Holds                             | Filter            | New column       |
+| ------------ | --------------------------------- | ----------------- | ---------------- |
+| Text         | a short line                      | text              | `text`           |
+| Long text    | paragraphs                        | text              | `text`           |
+| Number       | a number                          | number            | `numeric`        |
+| Currency     | an amount in the field's currency | number            | `numeric`        |
+| Rating       | 1 to a maximum (5 by default)     | number            | `smallint`       |
+| Checkbox     | yes or no                         | yes / no          | `boolean`        |
+| Date         | a calendar day                    | date              | `date`           |
+| Timestamp    | a date and time                   | date              | `timestamptz`    |
+| Select       | one option of a list              | is any of         | `text` + `CHECK` |
+| Multi-select | any number of options             | shares an option  | `text[]`         |
+| Email, Phone | text with that meaning            | text              | `text`           |
+| URL          | a link or domain                  | text              | `text`           |
+| Reference    | a record of another object        | is, or its fields | foreign key      |
+| JSON         | structured JSON                   | a path's text     | `jsonb`          |
 
 Reading your tables, Dataembed suggests the type from the column: text columns named like `email`, `phone` or `website` become Email, Phone or URL; `numeric` ones named like `price` or `revenue` Currency; enums and `CHECK (column IN (…))` lists Select; arrays of text or enums Multi-select; single-column foreign keys References; any other type Text (read-only when Postgres can't take it as text). Options from the database can be relabelled and recoloured, not changed.
 
@@ -60,6 +60,8 @@ Both show the SQL first, under "Runs on the database". New columns are nullable 
 
 A record's **id** is its primary key as text (a JSON array for a composite key). A plain click on a link to a record opens it in a **sheet** over the page; links inside it stack (back, the breadcrumb, Escape). ⌘-, Ctrl-, Shift- or middle-click opens its page.
 
+**Duplicate record**, in a row's right-click menu, creates a copy of each selected record with every value but its key and the columns your database fills in itself. A create is final: there's no Undo, so delete the copy to take it back.
+
 On a record's page or sheet, a field saves when you leave it or press Enter (⌘↵ / Ctrl+↵ in long text). Text it can't take stays, with the reason, until you fix it, press Escape or choose **Revert**. If someone changes the field while you type, it says so: Enter keeps yours, Escape takes theirs.
 
 Every change made through Dataembed lands in the record's **Activity**, with who made it (a person, the copilot, a plugin, an API key or an app) and the values before and after. Undo it from there; see [Undo](./customize.mdx#undo). Comment from the record's page.
@@ -73,6 +75,15 @@ An object's tabs are its **views**. Each is a type with its own filters, sorts a
 - **Chart**: the records counted or measured per value of a field, as a bar, line, area or pie chart ([Query](./query.mdx#charts)).
 
 Filters combine conditions with _and_ or _or_; dates can be relative to today. The search box isn't saved. Changing a view changes it **for you only** until it's saved for everyone; see [Customize](./customize.mdx#views).
+
+More ways to filter a table:
+
+- **By a cell's value.** Right-click a cell: **Filter by this value** keeps the records holding it, **Exclude this value** leaves them out. A timestamp filters by its day; an empty cell by being empty.
+- **By a column's values.** A column's menu → **Values** lists its most frequent values among the records the view shows, each with its count (a date by day); click one to filter by it.
+- **By a related record's field.** A reference's target fields are in the filter's field list as **Company › Industry**: people whose company's industry is Software. A record with no company matches none of them.
+- **Inside JSON.** On a JSON field, type a path such as `address.city`, then pick **is**, **contains**, **exists** or another text operator. Without a path, the field filters by being empty or not.
+
+The row count is exact up to 10,000 records. Past that it is an estimate (**~1,204,000**) with no filter or search, or a floor (**10,000+**) with one: click it for the exact count, which your database then counts in full.
 
 ## Import
 

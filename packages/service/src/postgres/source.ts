@@ -45,11 +45,21 @@ export interface ObjectBinding {
 export interface SourceCondition {
   column: string;
   operator: FilterOperator;
+  /** Keys into a json column: the condition is on the text at them. */
+  path?: readonly string[];
   value: string | string[];
 }
 
+/** Holds when a record of `target` the reference points to meets `condition`. */
+export interface RelatedCondition {
+  condition: SourceCondition;
+  /** Each reference column, and the target column it holds a value of. */
+  on: readonly { column: string; target: string }[];
+  target: ObjectBinding;
+}
+
 export interface SourceFilter {
-  conditions: readonly (SourceCondition | SourceFilter)[];
+  conditions: readonly (RelatedCondition | SourceCondition | SourceFilter)[];
   join: FilterJoin;
 }
 

@@ -125,8 +125,11 @@ export const recordCount = (object: RecordNouns, count: number) =>
   `${formatCount(count)} ${(count === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}`;
 
 /** A record write's toast, from the grid or a record's page: "Deal updated", "3 deals deleted". */
-export const recordsChanged = (object: RecordNouns, count: number, verb: "deleted" | "updated") =>
-  `${count === 1 ? object.labelSingular : recordCount(object, count)} ${verb}`;
+export const recordsChanged = (
+  object: RecordNouns,
+  count: number,
+  verb: "deleted" | "duplicated" | "updated",
+) => `${count === 1 ? object.labelSingular : recordCount(object, count)} ${verb}`;
 
 /** The confirm before records are deleted, from the grid or a record's page. */
 export const deleteRecordsPrompt = (object: RecordNouns, count: number) => ({

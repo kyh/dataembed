@@ -30,6 +30,7 @@ import type { EndLatch, GridRowsStatus } from "../../lib/data-grid-rows-status";
 import type { ColumnWindow, RowAdd } from "../../lib/data-grid-types";
 import { getBodyColumnLayouts, getColumnLayoutKey } from "./data-grid-column-cell";
 import type { ColumnMenuItemsRenderer } from "./data-grid-column-header";
+import type { ContextMenuItemsRenderer } from "./data-grid-context-menu";
 import { DataGridContextMenu } from "./data-grid-context-menu";
 import { DataGridHeader } from "./data-grid-header";
 import { DataGridPasteDialog } from "./data-grid-paste-dialog";
@@ -53,6 +54,8 @@ export interface DataGridProps<TData extends RowData> extends UseDataGridReturn<
   emptyState?: React.ReactNode;
   /** Max height of the scroll area in px. Defaults to 600. */
   height?: number;
+  /** Items after the grid's own in the cell menu (filter by a value, duplicate a record, …). */
+  renderContextMenuItems?: ContextMenuItemsRenderer;
   /** Items appended to each data column's header menu ("Edit field", plugin actions, …). */
   renderColumnMenuItems?: ColumnMenuItemsRenderer<TData>;
   /**
@@ -719,7 +722,11 @@ const DataGridViewport = <TData extends RowData>({
  */
 export const DataGrid = <TData extends RowData>(props: DataGridProps<TData>) => (
   <div data-slot="data-grid-wrapper" dir="ltr" className="relative flex w-full flex-col">
-    <DataGridContextMenu table={props.table} dataGridRef={props.dataGridRef} />
+    <DataGridContextMenu
+      table={props.table}
+      dataGridRef={props.dataGridRef}
+      renderItems={props.renderContextMenuItems}
+    />
     <DataGridPasteDialog table={props.table} />
     <DataGridViewport {...props} />
   </div>

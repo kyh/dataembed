@@ -98,7 +98,7 @@ export const aggregateRecords = async (
   });
 
   const query = {
-    ...rowsQueryOf(scope, sourceFilterOf(scope, input.filter ?? view?.filter ?? null), input),
+    ...rowsQueryOf(scope, await sourceFilterOf(scope, input.filter ?? view?.filter ?? null), input),
     groupBy: groupings.map(({ group }) => group),
     limit: input.limit,
     measures: input.measures.map((measure) => measureOf(scope, measure)),

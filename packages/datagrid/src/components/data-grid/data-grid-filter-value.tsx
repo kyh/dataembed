@@ -327,6 +327,10 @@ export const DataGridFilterValue = (props: FilterValueProps) => {
     );
   }
 
+  if (condition.path !== undefined) {
+    return <TypedValue {...props} />;
+  }
+
   switch (field.variant) {
     case "boolean": {
       return <BooleanValue {...props} />;
@@ -346,12 +350,13 @@ export const DataGridFilterValue = (props: FilterValueProps) => {
     }
 
     case "text":
-    case "number": {
+    case "number":
+    case "none": {
       return <TypedValue {...props} />;
     }
 
     default: {
-      return null;
+      return field.variant satisfies never;
     }
   }
 };
