@@ -346,7 +346,7 @@ export const approvals = snakeCase.table.withRLS(
     procedure: text().notNull(),
     requesterKind: credentialKind().notNull(),
     requesterLabel: text().notNull(),
-    /** A connected app's scope as it asked, which its token can hold below its consent's. */
+    /** A connected app's scope as it asked, which may sit below the scope it was allowed. */
     requesterScope: scope(),
     /** What a run answered, sealed for the one that asked: it may carry a secret (a minted key). */
     result: text().$type<Sealed>(),

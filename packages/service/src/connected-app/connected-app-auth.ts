@@ -86,7 +86,7 @@ const grantColumns = {
   clientDiscoveryId: oauthClients.clientDiscoveryId,
   clientId: oauthClients.clientId,
   clientName: oauthClients.name,
-  consent: {
+  connectedApp: {
     id: connectedApps.id,
     scopes: connectedApps.scopes,
     userId: connectedApps.userId,
@@ -141,9 +141,9 @@ const refuse = (message: string) => ({ message, ok: false }) satisfies GrantStan
 export const CONNECTED_APP_REVOKED = "This connected app was revoked. Connect it again.";
 
 const standingOf = (row: GrantRow | undefined) => {
-  const consent = row?.consent;
+  const connectedApp = row?.connectedApp;
 
-  if (!row || !consent?.workspaceId || !consent.userId) {
+  if (!row || !connectedApp?.workspaceId || !connectedApp.userId) {
     return refuse(CONNECTED_APP_REVOKED);
   }
 
@@ -165,14 +165,14 @@ const standingOf = (row: GrantRow | undefined) => {
 
   return {
     grant: {
-      connectedAppId: consent.id,
+      connectedAppId: connectedApp.id,
       name: connectedAppActorName(app, grantor.name),
       role: grantor.role,
       userId: grantor.userId,
-      workspaceId: consent.workspaceId,
+      workspaceId: connectedApp.workspaceId,
     },
     ok: true,
-    scopes: consent.scopes,
+    scopes: connectedApp.scopes,
   } satisfies GrantStanding;
 };
 
@@ -238,7 +238,7 @@ const findGrant = async (connectedAppId: string) => {
 
 /**
  * For a call an app made earlier that runs later (approved), with no token at hand: with no more
- * than `asked`, the scope it called with, though its consent may hold more.
+ * than `asked`, the scope it called with, though it may have been allowed more.
  */
 export const connectedAppPrincipalById = async (
   connectedAppId: string,
