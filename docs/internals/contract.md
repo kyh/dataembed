@@ -53,8 +53,8 @@ as the procedure answered it, so what a model needs from it (an invitation's `ur
 contract. Clients type against `ContractClient` and the schema files' DTOs; only server code
 (route handlers, RSC, the MCP route) imports `@repo/service`. No procedure is named `apply`,
 `bind`, `call`, `then`, `toJSON`, `toString` or `valueOf` (the oRPC client's proxy owns them).
-Customer SQL runs only through `sql.query` (`sql-console.ts`, counted per person:
-`RATE_LIMITS.sqlQuery`), DDL only through `schema.change`.
+Customer SQL runs only through `sql.query` and `sql.execute` (`sql-console.ts`, counted per
+person: `RATE_LIMITS.sqlQuery`), DDL only through `schema.change` and `sql.execute`.
 
 ## Mutation path
 

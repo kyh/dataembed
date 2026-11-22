@@ -236,6 +236,9 @@ catalogs:
     cn:
       specifier: ^0.4.0
       version: 0.4.0
+    diff:
+      specifier: 8.0.4
+      version: 8.0.4
     dotenv-cli:
       specifier: ^11.1.0
       version: 11.1.0
@@ -472,6 +475,9 @@ importers:
       cn:
         specifier: 'catalog:'
         version: 0.4.0
+      diff:
+        specifier: 'catalog:'
+        version: 8.0.4
       eve:
         specifier: 'catalog:'
         version: 1.0.0(ai@7.0.173(zod@4.6.7))(just-bash@3.6.0)(next@16.4.6(@babel/core@7.29.13)(@types/node@24.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
@@ -648,6 +654,9 @@ importers:
 
   packages/contract:
     dependencies:
+      '@codemirror/lang-sql':
+        specifier: 'catalog:'
+        version: 6.10.0
       '@orpc/contract':
         specifier: 'catalog:'
         version: 2.0.0-beta.50

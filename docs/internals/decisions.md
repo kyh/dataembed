@@ -115,10 +115,16 @@ the owner: say so before you do.
   Postgres's own types and enums travel; a foreign key to a table left out is skipped and named.
 - **Data sources need verified TLS in production** (`disable` is for development): credentials and
   rows cross the internet.
-- **Customer SQL is read-only by the server's rules**: one statement in a `READ ONLY` transaction
-  that always rolls back, on its own connection, with no check of ours first: what Postgres refuses
-  (a second statement, a write) is its error, worded plainly. The source's role is the real limit,
-  so any member with read scope may run it.
+- **Customer SQL reads by default and writes on purpose.** `sql.query` runs one statement in a
+  `READ ONLY` transaction that always rolls back, with no check of ours first (what Postgres
+  refuses is its error), so any member with read scope may run it. `sql.execute` runs a script in
+  one transaction, all or nothing: irreversible (an agent's or key's run waits for an admin), one
+  activity entry with no undo. Its reach is classified from lang-sql's tokens
+  (`sql/statement-kind.ts`): rows need write and a source that allows writes, anything else admin
+  and `schema_write`, and each command tag Postgres reports is checked against what the caller may
+  run before the commit. Each runs on a connection of its own, so no transaction spans requests (a
+  BEGIN in one, its COMMIT in the next): a serverless instance holds no connection between them.
+  The source's role is still the real limit: a function a SELECT calls runs with its rights.
 - **The sample is a schema and a role per workspace** on a server of its own, at `schema_write` (a
   safe place to try DDL), kept after a workspace connects its own, never rebuilt; local for now.
 - **Small by choice**: a hand-rolled UI spec renderer (no `@json-render`), charts as a core-views

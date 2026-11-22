@@ -16,7 +16,7 @@ import { operationsOf } from "./operation";
 import type { ExternalConnection } from "./pool-cache";
 import { evictExternalPool, getExternalPool, withSideConnection } from "./pool-cache";
 import { createPostgresReader } from "./reader";
-import { runReadOnlySql } from "./sql-console";
+import { explainSql, runReadOnlySql, runSqlScript } from "./sql-console";
 import { createPostgresWriter } from "./writer";
 
 /** Connections per pool. Small: serverless instances each hold their own pools. */
@@ -47,6 +47,10 @@ export const createExternalSource = (connection: ExternalConnection) => {
     session: (work) => withSideConnection(connection, work),
     sql: (text, sqlOptions) =>
       withSideConnection(connection, (side) => runReadOnlySql(side, text, sqlOptions)),
+    sqlPlan: (text, planOptions) =>
+      withSideConnection(connection, (side) => explainSql(side, text, planOptions)),
+    sqlScript: (script, scriptOptions) =>
+      withSideConnection(connection, (side) => runSqlScript(side, script, scriptOptions)),
     writer: createPostgresWriter(operations),
   } satisfies SourceHandle;
 };

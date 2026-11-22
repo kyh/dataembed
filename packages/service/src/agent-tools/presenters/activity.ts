@@ -203,6 +203,17 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry) =
       return body;
     }
 
+    case "sql_executed": {
+      const body: JsonObject = {
+        dataSource: entry.dataSource.name,
+        statements: entry.statements.map(({ command, rowCount }) =>
+          rowCount === null ? command : `${command} ${rowCount}`,
+        ),
+      };
+
+      return body;
+    }
+
     default: {
       const unknownKind: never = entry;
 

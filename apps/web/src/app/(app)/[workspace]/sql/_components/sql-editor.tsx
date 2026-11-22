@@ -11,7 +11,10 @@ import { useTheme } from "next-themes";
 import type { SourceTables } from "@repo/contract/object/object-schema";
 import { SHORTCUTS } from "@/lib/shortcuts";
 
-import type { EditorSelection } from "./sql-statements";
+import type { EditorSelection } from "@repo/contract/sql/sql-statements";
+
+import type { CompleteAt } from "./ghost-text";
+import { ghostText } from "./ghost-text";
 
 export interface SqlEditorHandle {
   /** Focuses the editor on the character at `offset` (UTF-16 units), or the end if it's past it. */
@@ -53,6 +56,11 @@ const namespaceOf = (tables: SourceTables["tables"]) =>
 
 const BASIC_SETUP = { foldGutter: false, highlightActiveLine: false };
 
+const modKey = (event: KeyboardEvent) =>
+  (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey
+    ? event.key.toLowerCase()
+    : null;
+
 const bound = ({ defaultHotkey }: { defaultHotkey: string }, action: () => void) => ({
   key: defaultHotkey.replaceAll("+", "-"),
   run: () => {
@@ -65,11 +73,15 @@ const bound = ({ defaultHotkey }: { defaultHotkey: string }, action: () => void)
 /**
  * CodeMirror with Postgres's SQL, completing the source's tables and columns. In the browser only
  * (loaded with `next/dynamic`), so it opens on the stored draft. Tab leaves it, as it would a
- * textarea; ⌘↵ / Ctrl+↵ runs, ⇧⌘↵ / Shift+Ctrl+↵ runs everything.
+ * textarea, unless ghost text shows, which it takes; ⌘↵ / Ctrl+↵ runs, ⇧⌘↵ / Shift+Ctrl+↵ runs
+ * everything; ⌘K / Ctrl+K here edits with AI rather than opening the command menu.
  */
 export const SqlEditor = ({
   completion,
+  ghost = null,
   onChange,
+  onEditWithAi = null,
+  onFixWithAi = null,
   onRun,
   onRunAll,
   ref,
@@ -77,7 +89,12 @@ export const SqlEditor = ({
 }: {
   /** Until it loads, keywords alone complete. */
   completion: SourceTables | undefined;
+  /** Asks for ghost text after a pause in typing; null asks nothing. */
+  ghost?: CompleteAt | null;
   onChange: (text: string) => void;
+  onEditWithAi?: (() => void) | null;
+  /** True when there was a failed statement to fix; otherwise ⌘I keeps CodeMirror's own binding. */
+  onFixWithAi?: (() => boolean) | null;
   onRun: () => void;
   onRunAll: () => void;
   ref: Ref<SqlEditorHandle>;
@@ -88,6 +105,21 @@ export const SqlEditor = ({
   const change = useStableCallback(onChange);
   const run = useStableCallback(onRun);
   const runAll = useStableCallback(onRunAll);
+
+  const editWithAi = useStableCallback(() => {
+    onEditWithAi?.();
+
+    return true;
+  });
+
+  const fixWithAi = useStableCallback(() => onFixWithAi?.() ?? false);
+
+  const complete = useStableCallback<CompleteAt>((before, after, signal) =>
+    ghost === null ? Promise.resolve("") : ghost(before, after, signal),
+  );
+
+  const ghostOn = ghost !== null;
+  const aiEdits = onEditWithAi !== null;
 
   useImperativeHandle(
     ref,
@@ -142,8 +174,26 @@ export const SqlEditor = ({
         keymap.of([bound(SHORTCUTS.runQuery, run), bound(SHORTCUTS.runQueryAll, runAll)]),
       ),
       EditorView.contentAttributes.of({ "aria-label": "Query" }),
+      aiEdits
+        ? Prec.highest(
+            EditorView.domEventHandlers({
+              keydown: (event) => {
+                const key = modKey(event);
+                const consumed = (key === "k" && editWithAi()) || (key === "i" && fixWithAi());
+
+                if (consumed) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }
+
+                return consumed;
+              },
+            }),
+          )
+        : [],
+      ghostOn ? ghostText(complete) : [],
     ],
-    [completion, run, runAll],
+    [aiEdits, completion, complete, editWithAi, fixWithAi, ghostOn, run, runAll],
   );
 
   return (

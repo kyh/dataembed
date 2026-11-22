@@ -330,6 +330,12 @@ const structureOf = z.object({
 
 const schemaAppliedOf = z.object({ attributes: z.array(z.object({ label: z.string() }).loose()) });
 
+const sqlExecutedOf = z.object({
+  statements: z.array(z.object({ command: z.string(), rowCount: z.number().nullable() }).loose()),
+});
+
+const sqlPlanOf = z.object({ nodes: z.array(z.object({ nodeType: z.string() }).loose()).min(1) });
+
 const keyedObjectOf = z.object({
   object: z.object({ primaryKey: z.array(z.string()).nullable() }),
 });
@@ -442,6 +448,22 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
     { dataSource: SOURCE, sql: `delete from ${SCRATCH_SCHEMA}.accounts` },
     /Only queries that read run here/u,
   );
+
+  const plan = sqlPlanOf.parse(
+    await callOk(owner, "sql_explain", {
+      dataSource: SOURCE,
+      sql: `delete from ${SCRATCH_SCHEMA}.accounts`,
+    }),
+  );
+
+  assert.ok(plan.nodes.length > 0, "a plain plan of a write runs nothing, at read scope");
+  await callApprovedFails(
+    approver,
+    owner,
+    "sql_execute",
+    { dataSource: SOURCE, sql: `delete from ${SCRATCH_SCHEMA}.accounts` },
+    /is read-only/u,
+  );
   await saveQueries(owner);
   const refused = schemaPreviewOf.parse(await callOk(owner, "schema_preview", PRIORITY_COLUMN));
   assert.match(refused.statements.join("\n"), /ADD COLUMN "priority" numeric/u);
@@ -523,6 +545,19 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
   assert.ok(
     ["running", "succeeded"].includes(followed.copy.state),
     `the approved copy runs: ${followed.copy.state}`,
+  );
+
+  const executed = sqlExecutedOf.parse(
+    await callApproved(approver, owner, "sql_execute", {
+      dataSource: SOURCE,
+      sql: `update ${SCRATCH_SCHEMA}.projects set priority = 1; select count(*) from ${SCRATCH_SCHEMA}.projects where priority = 1`,
+    }),
+  );
+
+  assert.deepEqual(
+    executed.statements.map(({ command }) => command),
+    ["UPDATE", "SELECT"],
+    "an approved script ran in one transaction, statement by statement",
   );
   await callOk(owner, "data_sources_list");
   const read = dataSourceOf.parse(await callOk(owner, "data_sources_get", { dataSource: SOURCE }));

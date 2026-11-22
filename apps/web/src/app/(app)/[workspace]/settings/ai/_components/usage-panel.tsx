@@ -15,6 +15,7 @@ const KIND_LABELS = {
   automation: "Automations",
   fill: "AI fills",
   import: "Web imports",
+  sql: "SQL console",
   thread: "Copilot threads",
 } as const satisfies Record<UsageKind, string>;
 
@@ -35,7 +36,7 @@ export const UsagePanel = () => {
           Since {formatPinnedDate(data.from)} (UTC)
         </span>
       </div>
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {AI_USAGE_KINDS.map((kind) => {
           const used = data.byKind.find((entry) => entry.kind === kind);
 

@@ -333,6 +333,10 @@ const byKind = (body: ActivityBody) => {
       return refused("final", "A deleted plugin can't be brought back.");
     }
 
+    case "sql_executed": {
+      return refused("final", "SQL the console ran can't be undone: run SQL that reverses it.");
+    }
+
     default: {
       throw body satisfies never;
     }

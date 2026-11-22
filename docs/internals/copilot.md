@@ -37,6 +37,12 @@ session last recorded (`reconcileJob`). A finished job's eve session is ended an
 deleted workspace's are deleted before it is, or the delete is refused (with AI off, those left are
 logged and the delete goes on).
 
+The SQL console's inline AI (`sql.assist`, `sql/sql-assist.ts`) is a session too, one per request,
+of kind `sql`: the agent with no tools, MCP servers, sandbox or fetch and a short context (no tool
+guide), under `SQL_ASSIST_BUDGET_CENTS`. It ends once its turn settles, like a job, and is no job:
+its spend is metered under its own kind. A one-shot model call outside eve would skip the budget
+hook and the ledger, so it goes through eve like every other.
+
 An automation (`automation/automations.ts`, `automation/automation-runs.ts`) is a row that wakes
 the agent: a records trigger, a schedule or a webhook (`/api/hooks/automations/<id>`, its
 secret's sha256 stored). A logged record write (`recordActivity`) queues what its triggers match

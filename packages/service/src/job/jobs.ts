@@ -5,7 +5,7 @@ import type { AgentSessionEnding } from "@repo/contract/agent/agent-schema";
 import type { EndedJobStatus, Job } from "@repo/contract/job/job-schema";
 import { jobKindSchema } from "@repo/contract/job/job-schema";
 import { displayName } from "@repo/contract/workspace/display-name";
-import { and, countDistinct, desc, eq, inArray, isNull, ne } from "@repo/db";
+import { and, countDistinct, desc, eq, inArray, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity, agentSession } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
@@ -138,7 +138,7 @@ const presentJob = async (workspace: WorkspaceContext, row: AgentSessionRow) =>
 const jobRows = (organizationId: string) =>
   and(
     eq(agentSession.organizationId, organizationId),
-    ne(agentSession.kind, "thread"),
+    inArray(agentSession.kind, jobKindSchema.options),
     isNull(agentSession.deletedAt),
   );
 
