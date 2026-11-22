@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { pipeline } from "node:stream/promises";
 
 import type {
@@ -27,31 +28,77 @@ export interface CopyContext {
   log: (line: string) => void;
   passwordFor: PasswordLookup;
   /** Posts to the server's `/api/bridge/copy`; a login report answers the other side's login. */
-  report: (report: CopyReport) => Promise<RemoteLogin | null>;
+  report: (report: CopyReport, signal?: AbortSignal) => Promise<RemoteLogin | null>;
   target: { host: string; port: number };
 }
 
 const singleCopy = (text: string) => text.startsWith("COPY ") && !text.includes(";");
 
-const openSide = async (context: CopyContext, job: CopyJob, side: CopySide, readOnly: boolean) => {
-  if (side.kind === "bridge") {
-    const address = await resolveTarget(context.target.host);
-    const password = await context.passwordFor(side.login);
+const stoppedError = () => new Error(STOPPED_COPY);
 
-    return connectTo({ ...context.target, address }, side.login, password, readOnly);
+const unlessStopped = async <T>(work: Promise<T>, signal: AbortSignal) => {
+  if (signal.aborted) {
+    throw stoppedError();
   }
 
-  const remote = await context.report({ copy: job.copy, kind: "login" });
+  const settled = new AbortController();
+
+  try {
+    return await Promise.race([
+      work,
+      once(signal, "abort", { signal: settled.signal }).then(() => {
+        throw stoppedError();
+      }),
+    ]);
+  } finally {
+    settled.abort();
+  }
+};
+
+const openSide = async (
+  context: CopyContext,
+  job: CopyJob,
+  side: CopySide,
+  opened: Opened,
+  signal: AbortSignal,
+) => {
+  const readOnly = opened.source === null;
+
+  const keep = (connection: Connection) => {
+    if (readOnly) {
+      opened.source = connection;
+    } else {
+      opened.target = connection;
+    }
+
+    return connection;
+  };
+
+  if (side.kind === "bridge") {
+    const address = await unlessStopped(resolveTarget(context.target.host), signal);
+    const password = await unlessStopped(context.passwordFor(side.login), signal);
+
+    return keep(connectTo({ ...context.target, address }, side.login, password, readOnly));
+  }
+
+  const remote = await unlessStopped(
+    context.report({ copy: job.copy, kind: "login" }, signal),
+    signal,
+  );
 
   if (remote === null) {
     throw new Error("The server sent no login for the copy's other side.");
   }
 
-  const address = await resolveRemote(remote.host, context.allowPrivateRemote);
+  const address = await unlessStopped(
+    resolveRemote(remote.host, context.allowPrivateRemote),
+    signal,
+  );
+
   const { host, password, port, ...rest } = remote;
   const login: BridgedLogin = rest;
 
-  return connectTo({ address, host, port }, login, password, readOnly);
+  return keep(connectTo({ address, host, port }, login, password, readOnly));
 };
 
 const countingRows = (onRows: (rows: number) => void) =>
@@ -65,14 +112,16 @@ const countingRows = (onRows: (rows: number) => void) =>
     }
   };
 
-const reporter = (context: CopyContext, job: CopyJob) => {
+const reporter = (context: CopyContext, job: CopyJob, signal: AbortSignal) => {
   const rows: (number | null)[] = job.tables.map(() => null);
   let sent = 0;
 
   const progress = (force = false) => {
     if (force || Date.now() - sent >= PROGRESS_EVERY_MS) {
       sent = Date.now();
-      void context.report({ copy: job.copy, kind: "progress", rows: [...rows] }).catch(() => null);
+      void context
+        .report({ copy: job.copy, kind: "progress", rows: [...rows] }, signal)
+        .catch(() => null);
     }
   };
 
@@ -127,38 +176,44 @@ const ended = (connections: readonly (Connection | null)[]) =>
 
 const failureOf = (error: Error | null) => error?.message ?? "The copy failed.";
 
+interface Opened {
+  source: Connection | null;
+  target: Connection | null;
+}
+
+const openBoth = async (
+  context: CopyContext,
+  job: CopyJob,
+  opened: Opened,
+  signal: AbortSignal,
+) => {
+  if (!job.tables.every((table) => singleCopy(table.out) && singleCopy(table.into))) {
+    throw new Error("A copy's rows move only by single COPY statements.");
+  }
+
+  const source = await openSide(context, job, job.source, opened, signal);
+  const target = await openSide(context, job, job.target, opened, signal);
+
+  await unlessStopped(
+    source.unsafe(
+      `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = ${job.statementTimeoutMs}`,
+    ),
+    signal,
+  );
+
+  return { source, target };
+};
+
 /**
  * A table copy on this computer, with no time limit but the statements': the source read in one
- * snapshot, the target written in one transaction. It answers once both sides connected; then
- * `running` runs on, reporting each table's rows and then how it ended, until it ends or `signal`
- * aborts: then its connections close at once, so the target's transaction rolls back, and the
- * server hears it stopped.
+ * snapshot, the target written in one transaction. Nothing waits before it is the caller's to
+ * stop: `accepted` answers once both sides connected (or why not), and `running` ends when the
+ * copy does, having told the server how, once: copied, failed, or stopped. When `signal` aborts,
+ * at any step, connecting included, its connections close at once (the target's transaction rolls
+ * back) and it ends as stopped.
  */
-export const startCopy = async (context: CopyContext, job: CopyJob, signal: AbortSignal) => {
-  if (!job.tables.every((table) => singleCopy(table.out) && singleCopy(table.into))) {
-    return new Error("A copy's rows move only by single COPY statements.");
-  }
-
-  let source: Connection | null = null;
-  let target: Connection | null = null;
-
-  try {
-    source = await openSide(context, job, job.source, true);
-    target = await openSide(context, job, job.target, false);
-    signal.throwIfAborted();
-    await source.unsafe(
-      `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = ${job.statementTimeoutMs}`,
-    );
-  } catch (error) {
-    await ended([source, target]);
-
-    return new Error(
-      signal.aborted ? STOPPED_COPY : failureOf(error instanceof Error ? error : null),
-    );
-  }
-
-  const opened = { source, target };
-  const progress = reporter(context, job);
+export const startCopy = (context: CopyContext, job: CopyJob, signal: AbortSignal) => {
+  const opened: Opened = { source: null, target: null };
 
   const stop = () => {
     void ended([opened.source, opened.target]);
@@ -166,11 +221,35 @@ export const startCopy = async (context: CopyContext, job: CopyJob, signal: Abor
 
   signal.addEventListener("abort", stop, { once: true });
 
+  const connecting = openBoth(context, job, opened, signal);
+
+  const accept = async () => {
+    try {
+      await connecting;
+
+      return "accepted" as const;
+    } catch (error) {
+      return new Error(
+        signal.aborted ? STOPPED_COPY : failureOf(error instanceof Error ? error : null),
+      );
+    }
+  };
+
+  const accepted = accept();
+
   const run = async () => {
+    const progress = reporter(context, job, signal);
     let failure: string | null = null;
 
     try {
-      await runRows(opened.source, opened.target, job, progress.onRows);
+      const answer = await accepted;
+
+      if (answer instanceof Error) {
+        throw answer;
+      }
+
+      const sides = await connecting;
+      await runRows(sides.source, sides.target, job, progress.onRows);
       context.log(`copy ${job.copy.slice(0, 8)} done`);
     } catch (error) {
       failure = signal.aborted ? STOPPED_COPY : failureOf(error instanceof Error ? error : null);
@@ -189,5 +268,5 @@ export const startCopy = async (context: CopyContext, job: CopyJob, signal: Abor
     }
   };
 
-  return { running: run() };
+  return { accepted, running: run() };
 };

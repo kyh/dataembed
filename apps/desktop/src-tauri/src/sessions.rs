@@ -3,10 +3,11 @@
 //! back to a small pool once their tunnel closes, rolled back and reset, and close after a minute
 //! unused. The CLI's `apps/bridge/src/sessions.ts` does the same.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -104,30 +105,34 @@ impl Link {
     }
 }
 
-/// The copies a relay runs, which stopping it ends: each a task of its own, aborted with its
-/// connections (the target's transaction rolls back), and the copies it ended named.
+type Outcomes = Arc<Mutex<HashMap<String, Option<CopyReport>>>>;
+
+/// The copies a relay runs, which stopping it ends. Each is registered before it does anything,
+/// connecting included, as a task of its own: stopping aborts it with its connections (the
+/// target's transaction rolls back) and answers each one's last report, which says it stopped
+/// unless it had already ended. One started after the stop ends at once, reporting it stopped.
 #[derive(Clone, Default)]
 pub struct Copies {
     tasks: Arc<Mutex<JoinSet<()>>>,
-    running: Arc<Mutex<HashSet<String>>>,
+    outcomes: Outcomes,
+    stopped: Arc<AtomicBool>,
 }
 
-impl Copies {
-    pub fn spawn(&self, copy: String, work: impl Future<Output = ()> + Send + 'static) {
-        locked(&self.running).insert(copy.clone());
-        let running = Arc::clone(&self.running);
-        let mut tasks = locked(&self.tasks);
-        while tasks.try_join_next().is_some() {}
-        tasks.spawn(async move {
-            work.await;
-            locked(&running).remove(&copy);
-        });
+/// A copy's hold on its own ending: whether its relay stopped, and its last report, kept until
+/// it is posted so a stop meanwhile still sends it.
+pub struct Settle {
+    copy: String,
+    outcomes: Outcomes,
+    stopped: Arc<AtomicBool>,
+}
+
+impl Settle {
+    pub fn stopped(&self) -> bool {
+        self.stopped.load(Ordering::SeqCst)
     }
 
-    /// Aborts every copy, answering the ones that hadn't ended.
-    pub fn stop(&self) -> Vec<String> {
-        locked(&self.tasks).abort_all();
-        locked(&self.running).drain().collect()
+    pub fn settle(&self, report: CopyReport) {
+        locked(&self.outcomes).insert(self.copy.clone(), Some(report));
     }
 }
 
@@ -135,16 +140,60 @@ impl Copies {
 pub const STOPPED_COPY: &str =
     "The bridge stopped during the copy: run it again once the bridge runs.";
 
-/// Tells the server each of `copies` failed because the bridge stopped, as far as it can.
-pub async fn report_stopped(link: &Link, copies: &[String]) {
-    for copy in copies {
-        let _ = link
-            .report(&CopyReport::Finished {
-                copy: copy.clone(),
-                error: Some(STOPPED_COPY.to_owned()),
-                rows: vec![],
-            })
-            .await;
+pub fn stopped_report(copy: &str) -> CopyReport {
+    CopyReport::Finished {
+        copy: copy.to_owned(),
+        error: Some(STOPPED_COPY.to_owned()),
+        rows: vec![],
+    }
+}
+
+impl Copies {
+    pub fn spawn<F: Future<Output = ()> + Send + 'static>(
+        &self,
+        copy: String,
+        work: impl FnOnce(Settle) -> F,
+    ) {
+        locked(&self.outcomes).insert(copy.clone(), None);
+        let running = work(Settle {
+            copy: copy.clone(),
+            outcomes: Arc::clone(&self.outcomes),
+            stopped: Arc::clone(&self.stopped),
+        });
+        let outcomes = Arc::clone(&self.outcomes);
+        let mut tasks = locked(&self.tasks);
+        while tasks.try_join_next().is_some() {}
+        tasks.spawn(async move {
+            running.await;
+            locked(&outcomes).remove(&copy);
+        });
+    }
+
+    /// Waits until no copy is registered, up to `within`: whether none is.
+    #[cfg(test)]
+    pub async fn settled(&self, within: Duration) -> bool {
+        let deadline = Instant::now() + within;
+        while !locked(&self.outcomes).is_empty() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        locked(&self.outcomes).is_empty()
+    }
+
+    /// Aborts every copy, answering each one's last report for the server.
+    pub fn stop(&self) -> Vec<CopyReport> {
+        self.stopped.store(true, Ordering::SeqCst);
+        locked(&self.tasks).abort_all();
+        locked(&self.outcomes)
+            .drain()
+            .map(|(copy, report)| report.unwrap_or_else(|| stopped_report(&copy)))
+            .collect()
+    }
+}
+
+/// Posts the last report of each copy a stop ended, as far as it can.
+pub async fn report_stopped(link: &Link, reports: &[CopyReport]) {
+    for report in reports {
+        let _ = link.report(report).await;
     }
 }
 
@@ -515,14 +564,26 @@ pub async fn run_session(
                 } => tunnel.begin(&login, mode, read_only_source).await,
                 ServerMessage::Run { end, statements } => tunnel.run(&statements, end).await,
                 ServerMessage::Copy { job } => {
-                    let answer = match crate::copy::start(tunnel.context.clone(), job).await {
-                        Ok(()) => BridgeMessage::Accepted,
-                        Err(message) => BridgeMessage::Failed {
+                    let (answer, accepted) = tokio::sync::oneshot::channel();
+                    let context = tunnel.context.clone();
+                    tunnel
+                        .context
+                        .copies
+                        .spawn(job.copy.clone(), move |settle| {
+                            crate::copy::run(context, job, answer, settle)
+                        });
+                    let reply = match accepted.await {
+                        Ok(Ok(())) => BridgeMessage::Accepted,
+                        Ok(Err(message)) => BridgeMessage::Failed {
                             error: refusal("XX000", &message),
                             results: vec![],
                         },
+                        Err(_) => BridgeMessage::Failed {
+                            error: refusal("XX000", STOPPED_COPY),
+                            results: vec![],
+                        },
                     };
-                    tunnel.send(&answer).await;
+                    tunnel.send(&reply).await;
                 }
                 ServerMessage::Cancel => {}
             },

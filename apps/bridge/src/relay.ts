@@ -24,7 +24,8 @@ export interface Transport {
     reached: () => void,
   ) => Promise<void>;
   post: (frames: readonly Frame[]) => Promise<void>;
-  report: (sent: CopyReport) => Promise<RemoteLogin | null>;
+  /** `signal` ends a report a stop made pointless (a login); a copy's last report has none. */
+  report: (sent: CopyReport, signal?: AbortSignal) => Promise<RemoteLogin | null>;
   stop: () => Promise<void>;
 }
 
@@ -32,7 +33,7 @@ const httpsTransport = (pairing: Pairing) =>
   ({
     poll: (signal, receive, reached) => poll(pairing, signal, receive, reached),
     post: (frames) => post(pairing, frames),
-    report: (sent) => report(pairing, sent),
+    report: (sent, signal) => report(pairing, sent, signal),
     stop: () => stop(pairing),
   }) satisfies Transport;
 
@@ -78,7 +79,7 @@ export const runRelay = async (
   const copy = async (job: CopyJob) => {
     const controller = new AbortController();
 
-    const started = await startCopy(
+    const started = startCopy(
       {
         allowPrivateRemote: options.allowPrivateRemote ?? false,
         log,
@@ -90,15 +91,23 @@ export const runRelay = async (
       AbortSignal.any([signal, controller.signal]),
     );
 
-    if (started instanceof Error) {
-      return started;
-    }
-
     const owned = { controller, running: started.running };
     copies.add(owned);
     void started.running.finally(() => copies.delete(owned));
 
-    return "accepted" as const;
+    return await started.accepted;
+  };
+
+  const stopCopies = async () => {
+    while (copies.size > 0) {
+      const running = [...copies];
+
+      for (const owned of running) {
+        owned.controller.abort();
+      }
+
+      await Promise.all(running.map((owned) => owned.running));
+    }
   };
 
   const sessions = createSessions({
@@ -152,13 +161,7 @@ export const runRelay = async (
     }
   } finally {
     clearInterval(sweep);
-    const running = [...copies];
-
-    for (const owned of running) {
-      owned.controller.abort();
-    }
-
-    await Promise.all(running.map((owned) => owned.running));
+    await stopCopies();
     await sessions.stop();
     await transport.stop().catch(() => null);
   }
