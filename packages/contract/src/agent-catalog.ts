@@ -212,6 +212,7 @@ export const SUBJECT_FIELDS = [
   "attribute",
   "attributeId",
   "view",
+  "query",
   "label",
   "labelPlural",
   "dataSource",

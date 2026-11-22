@@ -13,7 +13,7 @@ export const layerSourceSchema = z.enum(["default", ...AUDIENCES]);
 
 export type LayerSource = z.infer<typeof layerSourceSchema>;
 
-export const LAYER_TARGET_KINDS = ["view", "shell", "home", "record", "plugin"] as const;
+export const LAYER_TARGET_KINDS = ["view", "shell", "home", "record", "plugin", "sql"] as const;
 
 export const layerTargetSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("view"), viewId: z.uuid() }),
@@ -21,6 +21,7 @@ export const layerTargetSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("home") }),
   z.strictObject({ kind: z.literal("record"), objectId: z.uuid() }),
   z.strictObject({ kind: z.literal("plugin"), pluginId: workspacePluginIdSchema }),
+  z.strictObject({ kind: z.literal("sql") }),
 ]);
 
 export type LayerTarget = z.infer<typeof layerTargetSchema>;

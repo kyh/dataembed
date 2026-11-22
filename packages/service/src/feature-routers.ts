@@ -18,6 +18,7 @@ import { objectsRouter } from "./object/object-router";
 import { pluginsRouter } from "./plugin/plugin-router";
 import { recordsRouter } from "./record/record-router";
 import { schemaRouter } from "./schema/schema-router";
+import { savedQueriesRouter } from "./sql/saved-query-router";
 import { sqlRouter } from "./sql/sql-router";
 import { viewsRouter } from "./view/view-router";
 import { workspaceRouter } from "./workspace/workspace-router";
@@ -39,6 +40,7 @@ export const featureRouters = {
   objects: objectsRouter,
   plugins: pluginsRouter,
   records: recordsRouter,
+  savedQueries: savedQueriesRouter,
   schema: schemaRouter,
   sql: sqlRouter,
   views: viewsRouter,

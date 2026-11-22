@@ -24,7 +24,11 @@ const sqlError = (error: SqlError, sql: string) =>
     message: `${error.message} (SQLSTATE ${error.code}${error.position === null ? "" : `, ${whereOf(sql, error.position)}`})`,
   });
 
-export const runSqlQuery = async (workspace: WorkspaceContext, input: SqlQueryInput) => {
+export const runSqlQuery = async (
+  workspace: WorkspaceContext,
+  input: SqlQueryInput,
+  signal?: AbortSignal,
+) => {
   const row = await requireDataSourceRef(db, workspace.organizationId, input.dataSource);
 
   try {
@@ -32,6 +36,7 @@ export const runSqlQuery = async (workspace: WorkspaceContext, input: SqlQueryIn
 
     return await handle.sql(input.sql, {
       rowCap: input.limit,
+      signal,
       timeoutMs: SQL_STATEMENT_TIMEOUT_MS,
     });
   } catch (error) {

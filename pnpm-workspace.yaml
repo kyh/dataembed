@@ -70,6 +70,7 @@ catalog:
   react-error-boundary: 6.1.6
   resend: 6.37.0
   schema-dts: 2.1.0
+  sql-formatter: 15.9.0
   streamdown: ^2.7.1
   supabase: ^2.122.0
   tailwindcss: ^4.3.5

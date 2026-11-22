@@ -10,7 +10,15 @@ export const SHORTCUTS = defineAppHotkeys({
     hotkey: "Mod+K",
     meta: { group: "Anywhere", name: "Search records, pages and actions" },
   },
-  runQuery: { hotkey: "Mod+Enter", meta: { group: "SQL console", name: "Run the query" } },
+  formatQuery: { hotkey: "Alt+Shift+F", meta: { group: "SQL console", name: "Format the SQL" } },
+  runQuery: {
+    hotkey: "Mod+Enter",
+    meta: { group: "SQL console", name: "Run the statement under the caret, or the selection" },
+  },
+  runQueryAll: {
+    hotkey: "Mod+Shift+Enter",
+    meta: { group: "SQL console", name: "Run every statement, one at a time" },
+  },
   shortcuts: { hotkey: "?", meta: { group: "Anywhere", name: "Show keyboard shortcuts" } },
   sidePanel: { hotkey: "Mod+J", meta: { group: "Anywhere", name: "Open or close the copilot" } },
 });

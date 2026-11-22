@@ -11,9 +11,15 @@ import { useTheme } from "next-themes";
 import type { SourceTables } from "@repo/contract/object/object-schema";
 import { SHORTCUTS } from "@/lib/shortcuts";
 
+import type { EditorSelection } from "./sql-statements";
+
 export interface SqlEditorHandle {
   /** Focuses the editor on the character at `offset` (UTF-16 units), or the end if it's past it. */
   pointAt: (offset: number) => void;
+  /** Replaces `from`–`to` with `text` as one edit, which Undo takes back, the caret after it. */
+  replace: (from: number, to: number, text: string) => void;
+  /** The main selection, or the caret; at the start before the editor loads. */
+  selection: () => EditorSelection;
 }
 
 const surface = (dark: boolean) =>
@@ -47,15 +53,25 @@ const namespaceOf = (tables: SourceTables["tables"]) =>
 
 const BASIC_SETUP = { foldGutter: false, highlightActiveLine: false };
 
+const bound = ({ defaultHotkey }: { defaultHotkey: string }, action: () => void) => ({
+  key: defaultHotkey.replaceAll("+", "-"),
+  run: () => {
+    action();
+
+    return true;
+  },
+});
+
 /**
  * CodeMirror with Postgres's SQL, completing the source's tables and columns. In the browser only
  * (loaded with `next/dynamic`), so it opens on the stored draft. Tab leaves it, as it would a
- * textarea; ⌘↵ / Ctrl+↵ runs.
+ * textarea; ⌘↵ / Ctrl+↵ runs, ⇧⌘↵ / Shift+Ctrl+↵ runs everything.
  */
 export const SqlEditor = ({
   completion,
   onChange,
   onRun,
+  onRunAll,
   ref,
   value,
 }: {
@@ -63,6 +79,7 @@ export const SqlEditor = ({
   completion: SourceTables | undefined;
   onChange: (text: string) => void;
   onRun: () => void;
+  onRunAll: () => void;
   ref: Ref<SqlEditorHandle>;
   value: string;
 }) => {
@@ -70,6 +87,7 @@ export const SqlEditor = ({
   const editor = useRef<ReactCodeMirrorRef>(null);
   const change = useStableCallback(onChange);
   const run = useStableCallback(onRun);
+  const runAll = useStableCallback(onRunAll);
 
   useImperativeHandle(
     ref,
@@ -89,6 +107,25 @@ export const SqlEditor = ({
         });
         view.focus();
       },
+      replace: (from, to, text) => {
+        const view = editor.current?.view;
+
+        if (!view) {
+          return;
+        }
+
+        view.dispatch({
+          changes: { from, insert: text, to },
+          scrollIntoView: true,
+          selection: { anchor: from + text.length },
+        });
+        view.focus();
+      },
+      selection: () => {
+        const main = editor.current?.view?.state.selection.main;
+
+        return { from: main?.from ?? 0, to: main?.to ?? 0 };
+      },
     }),
     [],
   );
@@ -102,20 +139,11 @@ export const SqlEditor = ({
         upperCaseKeywords: true,
       }),
       Prec.highest(
-        keymap.of([
-          {
-            key: SHORTCUTS.runQuery.defaultHotkey.replaceAll("+", "-"),
-            run: () => {
-              run();
-
-              return true;
-            },
-          },
-        ]),
+        keymap.of([bound(SHORTCUTS.runQuery, run), bound(SHORTCUTS.runQueryAll, runAll)]),
       ),
       EditorView.contentAttributes.of({ "aria-label": "Query" }),
     ],
-    [completion, run],
+    [completion, run, runAll],
   );
 
   return (

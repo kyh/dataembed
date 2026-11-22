@@ -10,16 +10,26 @@ Four ways to get numbers and rows out, each open to every member, with the `read
 
 **SQL console** in the sidebar (`/<workspace>/sql`) runs SQL against a data source you pick. Your objects are its tables, your fields their columns.
 
-- **One statement that reads**: `SELECT`, `WITH`, `VALUES`, `TABLE`, `EXPLAIN` or `SHOW`. **Run**, or **⌘↵** / **Ctrl+↵**.
+- **Statements that read**: `SELECT`, `WITH`, `VALUES`, `TABLE`, `EXPLAIN` or `SHOW`. **Run** (**⌘↵** / **Ctrl+↵**) runs what you selected, or else the statement the caret is in. **Run all** (**⇧⌘↵** / **Ctrl+Shift+↵**) runs every statement in order, each on its own, stopping at the first error, with a tab for each result.
+- **Stop** ends a running query: the database cancels it, so it doesn't run on until the 30 s are up. Leaving the page stops it too.
+- **Format** (**⇧⌥F** / **Alt+Shift+F**) lays out the selection, or the whole text, a clause to a line with keywords in capitals. **⌘Z** / **Ctrl+Z** takes it back.
 - The editor highlights Postgres's SQL and completes your tables' and columns' names, with the schema where Postgres needs it.
-- It runs in a `READ ONLY` transaction that always rolls back, on a connection of its own, as the data source's role. Postgres itself refuses a second statement or a write, and what that role can't read, the console can't either.
+- Each statement runs in a `READ ONLY` transaction that always rolls back, on a connection of its own, as the data source's role. Postgres itself refuses a second statement or a write, and what that role can't read, the console can't either.
 - **Read-only · stops after 30 s.** At most 1,000 rows and 10,000 characters per cell; a bigger result is cut, and says so. Times are in UTC.
-- An error shows Postgres's message and SQLSTATE and, where Postgres says, the line and column, with a caret under the spot, which the editor selects.
+- An error shows Postgres's message and SQLSTATE and, where Postgres says, the line and column, with a caret under the spot, which the editor selects. **Ask the copilot** opens the copilot with the query and the error in its box, for you to send.
 - A result names its source, its rows and its time; while a run goes, the last result stays, dimmed.
-- Your draft stays in this browser, per workspace. **Export** saves the result as CSV or JSON.
+- Your draft stays in this browser, per workspace, and so does **History**: the last 50 statements you ran. Pick one to put it back in the editor (**⌘Z** / **Ctrl+Z** brings back what was there). **Export** saves the result as CSV or JSON.
 - 60 queries per person per minute.
 
 Agents run the same with `sql_query` (50 rows unless they ask for more; the API's `sql.query`, 200).
+
+### Saved queries
+
+**Save** names the query in the editor and keeps it for you (**Just me**). Owners and admins can tick **Save for everyone**, and then everyone in the workspace sees it. **Saved** lists both, each marked with whose it is; pick one to open it on its data source.
+
+- Saving a query you opened changes it, unless you tick **Save as a new query**. Change one saved for everyone and you keep your own version, marked **Just me, over everyone's**; everyone else keeps theirs.
+- Delete your own, or reset your version of everyone's to show theirs again. Only owners and admins delete one saved for everyone. Every save and delete offers **Undo** and is in the activity log.
+- Agents list, run, save and delete them with `saved_queries_list`, `saved_queries_run`, `saved_queries_save` and `saved_queries_delete`; owners' and admins' agents also with `saved_queries_save_for_everyone` and `saved_queries_delete_for_everyone`.
 
 ## Aggregates
 

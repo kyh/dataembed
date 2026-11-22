@@ -39,7 +39,7 @@ export interface ScopeInfo {
 const SCOPE_INFO: Record<Scope, Omit<ScopeInfo, "id">> = {
   admin: {
     description:
-      "Everything Write allows, plus what owners and admins do: connect and disconnect databases and change their connections and access, add tables and columns to a database that allows schema changes, delete fields whose column is gone and set an object's record key, make, reorder and delete views and save views and page layouts for everyone, manage plugins, API keys, everyone's connected apps and the team, choose the model agents run on, and rename the workspace (an owner's key or app may also delete it). Owners and admins only.",
+      "Everything Write allows, plus what owners and admins do: connect and disconnect databases and change their connections and access, add tables and columns to a database that allows schema changes, delete fields whose column is gone and set an object's record key, make, reorder and delete views and save views, page layouts and queries for everyone, manage plugins, API keys, everyone's connected apps and the team, choose the model agents run on, and rename the workspace (an owner's key or app may also delete it). Owners and admins only.",
     label: "Admin",
   },
   read: {
@@ -49,7 +49,7 @@ const SCOPE_INFO: Record<Scope, Omit<ScopeInfo, "id">> = {
   },
   write: {
     description:
-      "Everything Read allows, plus create, import, change and delete records and add notes to them; undo your own changes; change objects and fields and their order; change views and page layouts, and make and change workspace plugins, for yourself; run plugin actions and cancel the jobs you started; see and disconnect your own connected apps; leave the workspace.",
+      "Everything Read allows, plus create, import, change and delete records and add notes to them; undo your own changes; change objects and fields and their order; change views and page layouts, save queries, and make and change workspace plugins, for yourself; run plugin actions and cancel the jobs you started; see and disconnect your own connected apps; leave the workspace.",
     label: "Write",
   },
 };
@@ -85,6 +85,7 @@ export type Namespace =
   | "objects"
   | "plugins"
   | "records"
+  | "savedQueries"
   | "schema"
   | "sql"
   | "views"

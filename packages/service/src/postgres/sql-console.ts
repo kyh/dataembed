@@ -24,6 +24,7 @@ const MAX_SQL_CELL_BYTES = MAX_SQL_CELL_CHARS * 3;
 const SQL_LOCK_TIMEOUT_MS = 2000;
 
 const READ_ONLY_SQL = "25006";
+const QUERY_CANCELED = "57014";
 const SYNTAX_ERROR = "42601";
 const UNDEFINED_PARAMETER = "42P02";
 const PARSE_ROUTINE = "exec_parse_message";
@@ -130,14 +131,57 @@ const typeNames = async (sql: DataSourceSql, oids: number[]) => {
 
 export interface SqlRunOptions {
   rowCap: number;
+  /** Aborting it cancels the statement on the server and refuses with SQLSTATE 57014. */
+  signal?: AbortSignal;
   timeoutMs: number;
 }
+
+const stopped = (signal: AbortSignal | undefined) => signal?.aborted === true;
+
+const stoppedError = () => new SqlError("Stopped.", QUERY_CANCELED);
+
+interface Cancellable {
+  cancel: () => void;
+}
+
+const cancelQuietly = (query: Cancellable) => {
+  void Promise.resolve(query.cancel()).catch(() => null);
+};
+
+const cancelling = (signal: AbortSignal | undefined) => {
+  let running: Cancellable | null = null;
+
+  const cancel = () => {
+    if (running) {
+      cancelQuietly(running);
+    }
+  };
+
+  signal?.addEventListener("abort", cancel, { once: true });
+
+  return {
+    done: () => signal?.removeEventListener("abort", cancel),
+    track: <T extends Cancellable>(query: T) => {
+      running = query;
+
+      if (stopped(signal)) {
+        cancelQuietly(query);
+      }
+
+      return query;
+    },
+  };
+};
 
 export const runReadOnlySql = async (
   sql: DataSourceSql,
   text: string,
-  { rowCap, timeoutMs }: SqlRunOptions,
+  { rowCap, signal, timeoutMs }: SqlRunOptions,
 ) => {
+  if (stopped(signal)) {
+    throw stoppedError();
+  }
+
   const cap = Math.min(Math.max(1, Math.trunc(rowCap)), MAX_SQL_ROWS);
 
   const timeout = Math.min(
@@ -145,11 +189,14 @@ export const runReadOnlySql = async (
     SQL_STATEMENT_TIMEOUT_MS,
   );
 
+  const statements = cancelling(signal);
+
   // WARNING: not `sql.begin` (commits work that returns) nor `sql.reserve` (never resolves without `fetch_types`).
   const run = async () => {
     try {
-      await sql.unsafe(`BEGIN READ ONLY; ${openingStatement(timeout)}`);
-      const { columns, types } = await sql.unsafe(text).describe();
+      await statements.track(sql.unsafe(`BEGIN READ ONLY; ${openingStatement(timeout)}`));
+      const described = statements.track(sql.unsafe(text));
+      const { columns, types } = await described.describe();
 
       if (types.length > 0) {
         throw new SqlError(
@@ -160,12 +207,10 @@ export const runReadOnlySql = async (
 
       const collected = textRows(cap);
       const started = performance.now();
-      await sql
-        .unsafe(text)
-        .raw()
-        .cursor(Math.min(cap + 1, SQL_BATCH_ROWS), (batch: readonly RawRow[]) =>
-          batch.every((row) => collected.add(row)) ? undefined : sql.CLOSE,
-        );
+      const read = statements.track(sql.unsafe(text).raw());
+      await read.cursor(Math.min(cap + 1, SQL_BATCH_ROWS), (batch: readonly RawRow[]) =>
+        batch.every((row) => collected.add(row)) ? undefined : sql.CLOSE,
+      );
       const durationMs = Math.round(performance.now() - started);
 
       const names = await typeNames(
@@ -182,6 +227,7 @@ export const runReadOnlySql = async (
         ...collected.result(),
       };
     } finally {
+      statements.done();
       await sql.unsafe("ROLLBACK").catch(() => null);
     }
   };
@@ -195,6 +241,6 @@ export const runReadOnlySql = async (
       milliseconds: timeout + DEADLINE_GRACE_MS,
     });
   } catch (error) {
-    throw toSqlFailure(error);
+    throw stopped(signal) ? stoppedError() : toSqlFailure(error);
   }
 };
