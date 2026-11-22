@@ -254,7 +254,7 @@ describe("view config schemas", () => {
     assert.deepEqual(emptyViewConfig().filter.conditions, [], "each parse has its own");
   });
 
-  it("a patch changes only the shared parts: options aren't one of its keys", () => {
+  it("a patch changes only the common parts: options aren't one of its keys", () => {
     assert.deepEqual(Object.keys(viewConfigPatchSchema.shape).toSorted(), [
       "columns",
       "filter",

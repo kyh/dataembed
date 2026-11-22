@@ -12,7 +12,7 @@ import {
 } from "@repo/db/drizzle-schema-auth";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 
-import { revokeKeysIssuedThroughGrants } from "../api-key/api-keys";
+import { revokeKeysIssuedThroughConnectedApps } from "../api-key/api-keys";
 import { notFound } from "../errors";
 import { pickByIdOrName } from "../names";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -26,7 +26,7 @@ const lastTokenAt = sql<Date | null>`(
     AND ${oauthAccessTokens.workspaceId} = ${connectedApps.workspaceId}
 )`.mapWith(oauthAccessTokens.createdAt);
 
-const listGrants = async (workspace: WorkspaceContext, where: SQL | undefined) => {
+const selectConnectedApps = async (workspace: WorkspaceContext, where: SQL | undefined) => {
   const viewer = workspace.userId;
 
   const rows = await db
@@ -70,7 +70,7 @@ const listGrants = async (workspace: WorkspaceContext, where: SQL | undefined) =
 };
 
 export const listConnectedApps = async (workspace: WorkspaceContext) => ({
-  apps: await listGrants(
+  apps: await selectConnectedApps(
     workspace,
     hasScope(workspace, "admin") ? undefined : eq(connectedApps.userId, workspace.userId),
   ),
@@ -78,25 +78,25 @@ export const listConnectedApps = async (workspace: WorkspaceContext) => ({
 
 const issuedUnder = (
   table: typeof oauthAccessTokens | typeof oauthRefreshTokens,
-  consentIds: readonly string[],
+  ids: readonly string[],
 ) =>
   sql`(${table.clientId}, ${table.userId}, ${table.workspaceId}) IN (
     SELECT ${connectedApps.clientId}, ${connectedApps.userId}, ${connectedApps.workspaceId}
-    FROM ${connectedApps} WHERE ${inArray(connectedApps.id, consentIds)}
+    FROM ${connectedApps} WHERE ${inArray(connectedApps.id, ids)}
   )`;
 
-const revokeGrants = async (executor: DbExecutor, consentIds: readonly string[]) => {
-  if (consentIds.length === 0) {
+const revokeConnectedApps = async (executor: DbExecutor, ids: readonly string[]) => {
+  if (ids.length === 0) {
     return;
   }
 
-  await revokeKeysIssuedThroughGrants(executor, consentIds);
-  await executor.delete(oauthAccessTokens).where(issuedUnder(oauthAccessTokens, consentIds));
-  await executor.delete(oauthRefreshTokens).where(issuedUnder(oauthRefreshTokens, consentIds));
-  await executor.delete(connectedApps).where(inArray(connectedApps.id, consentIds));
+  await revokeKeysIssuedThroughConnectedApps(executor, ids);
+  await executor.delete(oauthAccessTokens).where(issuedUnder(oauthAccessTokens, ids));
+  await executor.delete(oauthRefreshTokens).where(issuedUnder(oauthRefreshTokens, ids));
+  await executor.delete(connectedApps).where(inArray(connectedApps.id, ids));
 };
 
-const grantIds = async (executor: DbExecutor, where: SQL | undefined) => {
+const lockConnectedApps = async (executor: DbExecutor, where: SQL | undefined) => {
   const rows = await executor
     .select({ id: connectedApps.id })
     .from(connectedApps)
@@ -108,7 +108,7 @@ const grantIds = async (executor: DbExecutor, where: SQL | undefined) => {
 
 const NO_SUCH_APP = "No such connected app in this workspace.";
 
-const grantIdOf = async (workspace: WorkspaceContext, ref: string) => {
+const findConnectedAppId = async (workspace: WorkspaceContext, ref: string) => {
   const { apps } = await listConnectedApps(workspace);
 
   const app = pickByIdOrName(apps, ref, {
@@ -128,25 +128,25 @@ const grantIdOf = async (workspace: WorkspaceContext, ref: string) => {
   return ref;
 };
 
-/** Revoking the grant the call comes through ends it too: this call still gets its answer. */
+/** Revoking the connected app the call comes through ends it too: this call still gets its answer. */
 export const revokeConnectedApp = async (workspace: WorkspaceContext, ref: string) => {
-  const id = await grantIdOf(workspace, ref);
+  const id = await findConnectedAppId(workspace, ref);
   await db.transaction(async (tx) => {
-    const [grant] = await tx
+    const [app] = await tx
       .select({ id: connectedApps.id, userId: connectedApps.userId })
       .from(connectedApps)
       .where(and(eq(connectedApps.id, id), eq(connectedApps.workspaceId, workspace.workspaceId)))
       .for("update");
 
-    if (!grant) {
+    if (!app) {
       throw notFound(NO_SUCH_APP);
     }
 
-    if (grant.userId !== workspace.userId) {
+    if (app.userId !== workspace.userId) {
       assertAdmin(workspace, "disconnect another person's app");
     }
 
-    await revokeGrants(tx, [grant.id]);
+    await revokeConnectedApps(tx, [app.id]);
   });
 
   return { revoked: true } satisfies { revoked: true };
@@ -157,9 +157,9 @@ export const revokeMemberConnectedApps = async (
   workspaceId: string,
   userId: string,
 ) => {
-  await revokeGrants(
+  await revokeConnectedApps(
     executor,
-    await grantIds(
+    await lockConnectedApps(
       executor,
       and(eq(connectedApps.workspaceId, workspaceId), eq(connectedApps.userId, userId)),
     ),
@@ -167,8 +167,8 @@ export const revokeMemberConnectedApps = async (
 };
 
 /** Whoever reset the password shouldn't inherit the apps connected before. Other keys stay. */
-export const revokePersonGrants = async (userId: string) => {
+export const revokePersonConnectedApps = async (userId: string) => {
   await db.transaction(async (tx) => {
-    await revokeGrants(tx, await grantIds(tx, eq(connectedApps.userId, userId)));
+    await revokeConnectedApps(tx, await lockConnectedApps(tx, eq(connectedApps.userId, userId)));
   });
 };

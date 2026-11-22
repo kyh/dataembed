@@ -9,7 +9,7 @@ import react from "ultracite/oxlint/react";
 const nextPackages = ["apps/web/**", "packages/service/**"];
 
 const pluginBoundary = {
-  files: ["plugins/**"],
+  files: ["plugins/**", "packages/field-types/**"],
   rules: {
     "no-restricted-imports": [
       "error",

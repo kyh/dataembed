@@ -150,7 +150,7 @@ const requireResolved = async (
   return resolved;
 };
 
-const infoOf = ({ id, manifest, updatedAt, version }: ResolvedWorkspacePlugin) =>
+const toWorkspacePluginSummary = ({ id, manifest, updatedAt, version }: ResolvedWorkspacePlugin) =>
   ({
     description: manifest.description,
     icon: manifest.icon,
@@ -168,14 +168,14 @@ const infoOf = ({ id, manifest, updatedAt, version }: ResolvedWorkspacePlugin) =
 export const listWorkspacePlugins = async (workspace: WorkspaceContext) => {
   const plugins = await resolveWorkspacePlugins(workspace);
 
-  return plugins.map(infoOf);
+  return plugins.map(toWorkspacePluginSummary);
 };
 
 export const getWorkspacePlugin = async (workspace: WorkspaceContext, pluginId: string) => {
   const resolved = await requireResolved(workspace, pluginId);
 
   return {
-    ...infoOf(resolved),
+    ...toWorkspacePluginSummary(resolved),
     diagnostics: workspacePluginDiagnostics(resolved.manifest.panels, accessAt),
     panels: resolved.manifest.panels,
   };
@@ -249,7 +249,7 @@ const writeMine = async (
     return { ...layers, me: withMine(layers, { set: { [WORKSPACE_PLUGIN_LAYER_PATH]: value } }) };
   });
 
-  return { activityIds, plugin: infoOf(await requireResolved(workspace, id)) };
+  return { activityIds, plugin: toWorkspacePluginSummary(await requireResolved(workspace, id)) };
 };
 
 export const createWorkspacePlugin = (
@@ -282,7 +282,10 @@ export const saveWorkspacePluginForEveryone = async (
     },
   );
 
-  return { activityIds, plugin: infoOf(await requireResolved(workspace, pluginId)) };
+  return {
+    activityIds,
+    plugin: toWorkspacePluginSummary(await requireResolved(workspace, pluginId)),
+  };
 };
 
 export const resetWorkspacePlugin = async (
@@ -300,7 +303,7 @@ export const resetWorkspacePlugin = async (
   return (
     resolved === null
       ? { activityIds, kind: "removed" }
-      : { activityIds, kind: "reverted", plugin: infoOf(resolved) }
+      : { activityIds, kind: "reverted", plugin: toWorkspacePluginSummary(resolved) }
   ) satisfies WorkspacePluginReset;
 };
 

@@ -106,8 +106,9 @@ the owner: say so before you do.
   - `unicorn/filename-case` is off in `apps/web/agent/tools/**`: eve names a tool after its file
     and replaces a built-in only through its own slot (`read_file.ts`), and a directive can't reach
     a rule about a path.
-  - `plugins/**` may not import the app, another plugin, core's field types or Next
-    (`boundaries.test.ts` holds what lint can't: exports, dependencies, versions).
+  - `plugins/**` and `packages/field-types/**`, both written on the plugin API, may not import
+    the app, a plugin, core's field types or Next (`boundaries.test.ts` holds what lint can't:
+    exports, dependencies, versions).
   - `no-fixed-sleep` and `no-flake-masking` allow exact counts in six test files: tests proving
     that nothing arrives within a window (the frame bridge, the filter menu's debounce), that a
     real Postgres times out (`pg-proxy`, the driver patch), and two hang guards, which in

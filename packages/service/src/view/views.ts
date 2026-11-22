@@ -109,7 +109,7 @@ const sanitized = (config: ViewConfig, fields: readonly FieldRow[]) => {
   return { ...kept, filter: activeFilterGroup(kept.filter) };
 };
 
-const sharedOf = ({ columns, filter, rowHeight, sorts }: ViewConfig) => ({
+const commonConfigOf = ({ columns, filter, rowHeight, sorts }: ViewConfig) => ({
   columns,
   filter,
   rowHeight,
@@ -307,11 +307,11 @@ export const insertViewFromInput = async (
 ) => {
   const { fields, object, workspaceId } = options;
   const viewType = requireViewType(input.type);
-  const shared = withFieldIds(object, fields, input.config ?? sharedOf(emptyViewConfig()));
+  const common = withFieldIds(object, fields, input.config ?? commonConfigOf(emptyViewConfig()));
   const typeOptions = resolveViewOptions(object, fields, viewType, input.options ?? {});
 
   const config = sanitized(
-    { ...shared, options: withTypeOptions({}, viewType.id, typeOptions) },
+    { ...common, options: withTypeOptions({}, viewType.id, typeOptions) },
     fields,
   );
 
@@ -563,17 +563,17 @@ const viewChange = (
     return { reset: [], set };
   }
 
-  const shared = withFieldIds(
+  const common = withFieldIds(
     object,
     fields,
     parseOrBadRequest(
       viewCommonConfigSchema,
-      mergeConfigPatch(sharedOf(current.config), change.config),
+      mergeConfigPatch(commonConfigOf(current.config), change.config),
       "view config",
     ),
   );
 
-  const next = sanitized({ ...shared, options: current.config.options }, fields);
+  const next = sanitized({ ...common, options: current.config.options }, fields);
   const { columns, filter, rowHeight, sorts } = change.config;
   Object.assign(
     set,

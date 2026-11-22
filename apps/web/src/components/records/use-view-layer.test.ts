@@ -111,7 +111,7 @@ const refusedSave = async (server: Server, edits: Edits, next: ViewConfig) => {
 };
 
 describe("nextViewSave", () => {
-  test("names only the shared parts that changed, without options when they didn't", () => {
+  test("names only the common parts that changed, without options when they didn't", () => {
     assert.deepEqual(nextViewSave(short, unfinished(tall), BOARD), {
       config: { rowHeight: "tall" },
     });

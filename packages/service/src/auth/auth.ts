@@ -14,7 +14,7 @@ import { retireAgentSessions } from "../agent/retire";
 import { deploymentAgentRuntime } from "../agent/runtime";
 import { createPersonalWorkspace } from "../member/members";
 import { env } from "../env";
-import { revokePersonGrants } from "../connected-app/connected-apps";
+import { revokePersonConnectedApps } from "../connected-app/connected-apps";
 import { startBackground } from "../background";
 import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";
@@ -170,7 +170,7 @@ export const createAuth = ({ verifyAddresses = EMAIL_MODE.kind === "resend" } = 
       enabled: true,
       minPasswordLength: PASSWORD_MIN_LENGTH,
       onPasswordReset: async ({ user }) => {
-        await revokePersonGrants(user.id);
+        await revokePersonConnectedApps(user.id);
       },
       onExistingUserSignUp: async ({ user }) => {
         await deliverEmail({

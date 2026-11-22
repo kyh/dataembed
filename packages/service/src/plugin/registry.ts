@@ -336,7 +336,7 @@ class RegistryBuilder {
     }
   }
 
-  addSamplesAndConnectionForms({ definition, plugin }: Collected) {
+  addSamplesAndDataSourceTypes({ definition, plugin }: Collected) {
     const { manifest } = plugin;
 
     for (const declaration of manifest.contributes.samples ?? []) {
@@ -428,7 +428,7 @@ export const createPluginRegistry = (
     const collected = { definition, plugin: loadPlugin(definition, manifest, rank) };
     builder.plugins.set(manifest.id, collected.plugin);
     builder.addViewTypesAndPanels(collected);
-    builder.addSamplesAndConnectionForms(collected);
+    builder.addSamplesAndDataSourceTypes(collected);
   }
 
   builder.checkFieldTypeNames();

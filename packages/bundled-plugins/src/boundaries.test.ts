@@ -9,6 +9,7 @@ import { BUNDLED_MANIFESTS } from "./manifests";
 import { BUNDLED_SERVERS } from "./server";
 
 const PLUGINS_DIR = new URL("../../../plugins/", import.meta.url);
+const FIELD_TYPES_DIR = new URL("../../field-types/", import.meta.url);
 
 const packageSchema = z.object({
   dependencies: z.record(z.string(), z.string()).default({}),
@@ -23,10 +24,15 @@ const pluginDirs = readdirSync(PLUGINS_DIR, { withFileTypes: true })
   .map((entry) => entry.name)
   .toSorted();
 
-const packageOf = (id: string) =>
-  packageSchema.parse(
-    JSON.parse(readFileSync(new URL(`${id}/package.json`, PLUGINS_DIR), "utf-8")),
-  );
+const packageIn = (dir: URL) =>
+  packageSchema.parse(JSON.parse(readFileSync(new URL("package.json", dir), "utf-8")));
+
+const packageOf = (id: string) => packageIn(new URL(`${id}/`, PLUGINS_DIR));
+
+const pluginApiPackages = [
+  ...pluginDirs.map((id) => ({ id, ...packageOf(id) })),
+  { id: "field-types", ...packageIn(FIELD_TYPES_DIR) },
+];
 
 const ALLOWED_DEPENDENCIES = new Set([
   "@base-ui/utils",
@@ -78,10 +84,8 @@ describe("plugin boundaries", () => {
     }
   });
 
-  test("dependencies stay within what plugins may use", () => {
-    for (const id of pluginDirs) {
-      const { dependencies, devDependencies, peerDependencies } = packageOf(id);
-
+  test("dependencies stay within what plugins and core's field types may use", () => {
+    for (const { dependencies, devDependencies, id, peerDependencies } of pluginApiPackages) {
       const extra = Object.keys(dependencies).filter(
         (name) =>
           !ALLOWED_DEPENDENCIES.has(name) && !(id === "copilot" && COPILOT_DEPENDENCIES.has(name)),
@@ -101,10 +105,8 @@ describe("plugin boundaries", () => {
     }
   });
 
-  test("a plugin names no version of its own: the app and every plugin share the catalog's", () => {
-    for (const id of pluginDirs) {
-      const { dependencies, devDependencies, peerDependencies } = packageOf(id);
-
+  test("plugins and core's field types name no version of their own: they share the app's catalog", () => {
+    for (const { dependencies, devDependencies, id, peerDependencies } of pluginApiPackages) {
       const pinned = Object.entries({ ...dependencies, ...devDependencies, ...peerDependencies })
         .filter(([, spec]) => spec !== "catalog:" && !spec.startsWith("workspace:"))
         .map(([name, spec]) => `${name}@${spec}`);

@@ -248,7 +248,7 @@ const viewPathsSchema = z.union([
 const viewChangeInput = viewRefInput.extend({
   config: viewConfigPatchSchema
     .optional()
-    .describe("Only the shared parts to change; the rest is kept"),
+    .describe("Only the common parts to change; the rest is kept"),
   options: jsonObjectSchema
     .optional()
     .describe("Merged into the options of the view's type (the new type when `type` is given)"),

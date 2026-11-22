@@ -218,10 +218,10 @@ export const revokeKeysMadeBy = (executor: DbExecutor, workspaceId: string, user
     sql`${apiKeyIssuances.workspaceId} = ${workspaceId} AND ${apiKeyIssuances.createdByUserId} = ${userId}`,
   );
 
-export const revokeKeysIssuedThroughGrants = (
+export const revokeKeysIssuedThroughConnectedApps = (
   executor: DbExecutor,
-  consentIds: readonly string[],
-) => revokeLineage(executor, inArray(apiKeyIssuances.issuedByConnectedAppId, consentIds));
+  connectedAppIds: readonly string[],
+) => revokeLineage(executor, inArray(apiKeyIssuances.issuedByConnectedAppId, connectedAppIds));
 
 export const revokeKeysBeyondGrants = async (executor: DbExecutor, userId: string) => {
   const issued = await executor

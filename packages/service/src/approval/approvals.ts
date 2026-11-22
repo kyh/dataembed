@@ -14,7 +14,7 @@ import { connectedAppPrincipalById } from "../connected-app/connected-app-auth";
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { allow } from "../allowance/allowances";
-import { ranOf, recordRun } from "./approval-requests";
+import { ranOf, saveRun } from "./approval-requests";
 import type { AskerGone, StoredApproval } from "./approval-state";
 import {
   allowanceAgentOf,
@@ -304,7 +304,7 @@ export const approveApproval = async (
     workspaceSlug,
   );
 
-  await recordRun(row, ran);
+  await saveRun(row, ran);
   const decided = { at: now, byName: workspace.actor.name };
 
   return { approval: await toRanApproval(workspace, row, decided, ran) };

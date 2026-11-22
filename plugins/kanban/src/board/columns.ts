@@ -119,7 +119,7 @@ export const cardFieldChoices = (
   });
 };
 
-/** Writes the shared config, so a field hidden from the cards is hidden from the table too. */
+/** Writes the common config, so a field hidden from the cards is hidden from the table too. */
 export const withFieldHidden = (
   columns: readonly ViewColumn[],
   fieldId: string,

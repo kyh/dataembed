@@ -78,7 +78,7 @@ const storedBodySchema = z.discriminatedUnion("kind", [
   z.object({ calls: z.array(z.string()), html: z.string(), kind: z.literal("frame") }),
 ]);
 
-const panelInfoFields = {
+const panelDeclarationFields = {
   default: z.object({ order: z.number().int() }).optional(),
   description: z.string().optional(),
   icon: iconNameSchema,
@@ -89,7 +89,7 @@ const panelInfoFields = {
 };
 
 export const storedPanelSchema = z.object({
-  ...panelInfoFields,
+  ...panelDeclarationFields,
   body: storedBodySchema,
   icon: storedIconSchema,
 });
@@ -97,7 +97,7 @@ export const storedPanelSchema = z.object({
 export type StoredPanel = z.infer<typeof storedPanelSchema>;
 
 const panelSummarySchema = z.object({
-  ...panelInfoFields,
+  ...panelDeclarationFields,
   body: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("spec") }),
     z.object({ calls: z.array(z.string()), kind: z.literal("frame") }),

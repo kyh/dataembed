@@ -39,7 +39,7 @@ export const pluginStatusSchema = z.discriminatedUnion("state", [
 
 export type PluginStatus = z.infer<typeof pluginStatusSchema>;
 
-const contributionInfoBase = {
+const contributionSummaryBase = {
   description: z.string().nullable(),
   icon: iconNameSchema,
   id: z.string(),
@@ -48,21 +48,21 @@ const contributionInfoBase = {
 
 const pluginContributionSummarySchema = z.discriminatedUnion("kind", [
   z.object({
-    ...contributionInfoBase,
+    ...contributionSummaryBase,
     fieldTypes: z.array(z.string()),
     kind: z.literal("viewTypes"),
     options: jsonObjectSchema,
   }),
   z.object({
-    ...contributionInfoBase,
+    ...contributionSummaryBase,
     fieldTypes: z.array(z.string()),
     default: z.object({ order: z.number() }).nullable(),
     kind: z.literal("panels"),
     options: jsonObjectSchema.nullable(),
     slot: slotIdSchema,
   }),
-  z.object({ ...contributionInfoBase, kind: z.literal("dataSourceTypes") }),
-  z.object({ ...contributionInfoBase, kind: z.literal("samples"), tables: z.array(z.string()) }),
+  z.object({ ...contributionSummaryBase, kind: z.literal("dataSourceTypes") }),
+  z.object({ ...contributionSummaryBase, kind: z.literal("samples"), tables: z.array(z.string()) }),
 ]);
 
 export type PluginContributionSummary = z.infer<typeof pluginContributionSummarySchema>;

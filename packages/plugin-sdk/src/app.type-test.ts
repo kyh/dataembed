@@ -75,7 +75,7 @@ export const missingViewType: Bindings = { dataSourceTypes, panels };
 export const missingPanel: Bindings = { dataSourceTypes, viewTypes };
 
 // @ts-expect-error -- the declared data source type "test" has no binding
-export const missingConnectionForm: Bindings = { panels, viewTypes };
+export const missingDataSourceType: Bindings = { panels, viewTypes };
 
 export const undeclaredId: Bindings = {
   dataSourceTypes,

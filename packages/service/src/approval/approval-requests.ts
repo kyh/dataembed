@@ -174,8 +174,8 @@ export const ranOf = async (
   return { outcome, sealed, state: "succeeded" } satisfies Ran;
 };
 
-/** Best effort: the change has already run, so failing to record it must not report it failed. */
-export const recordRun = async ({ id, workspaceId }: RunningApproval, ran: Ran) => {
+/** Best effort: the change has already run, so failing to save its outcome must not report it failed. */
+export const saveRun = async ({ id, workspaceId }: RunningApproval, ran: Ran) => {
   try {
     await db
       .update(approvals)
@@ -186,7 +186,7 @@ export const recordRun = async ({ id, workspaceId }: RunningApproval, ran: Ran) 
       )
       .where(and(eq(approvals.workspaceId, workspaceId), eq(approvals.id, id)));
   } catch (error) {
-    console.error(`[approvals] approval ${id} ran but went unrecorded`, error);
+    console.error(`[approvals] approval ${id} ran but its outcome went unsaved`, error);
   }
 };
 
@@ -209,7 +209,7 @@ const runAllowed = async <T extends { output: unknown }>(
   const [settled] = await Promise.allSettled([outputOf(running)]);
 
   try {
-    await recordRun(approval, await ranOf(approval, settled));
+    await saveRun(approval, await ranOf(approval, settled));
   } catch (error) {
     console.error("[approvals] an allowed change's answer couldn't be sealed", error);
   }

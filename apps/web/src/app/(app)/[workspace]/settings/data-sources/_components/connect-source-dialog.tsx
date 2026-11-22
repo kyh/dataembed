@@ -37,7 +37,7 @@ interface ConnectSourceDialogProps {
 
 /**
  * Connects a Postgres database, or edits a stored one. The dialog is the app's; its body
- * (description, fields, footer) is the `ConnectionForm` a plugin binds. A new source opens its
+ * (description, fields, footer) is the `DataSourceForm` a plugin binds. A new source opens its
  * page once saved, unless the caller takes it elsewhere (`onConnected`). It holds while a save the
  * plugin's form sent is out, which it reads from the mutation cache, so the form stays to show how
  * the save ends.

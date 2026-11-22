@@ -39,19 +39,19 @@ export const commonConfigOf = ({ columns, filter, rowHeight, sorts }: ViewCommon
   sorts,
 });
 
-/** What Duplicate starts from: the shared parts a view would store. */
+/** What Duplicate starts from: the common parts a view would store. */
 export const newViewConfigOf = (config: ViewConfig) => commonConfigOf(savableConfig(config));
 
-type SharedPart = keyof ViewCommonConfig;
+type CommonPart = keyof ViewCommonConfig;
 
-const storedPart = (config: ViewConfig, part: SharedPart) => {
+const storedPart = (config: ViewConfig, part: CommonPart) => {
   const parsed = viewCommonConfigSchema.shape[part].safeParse(savableConfig(config)[part]);
 
   return parsed.success ? JSON.stringify(parsed.data) : null;
 };
 
 export const commonConfigChanges = (saved: ViewConfig, next: ViewConfig) => {
-  const changed = (part: SharedPart) => {
+  const changed = (part: CommonPart) => {
     const json = storedPart(next, part);
 
     return json === null || json !== storedPart(saved, part);
