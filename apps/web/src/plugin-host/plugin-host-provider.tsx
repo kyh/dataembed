@@ -20,7 +20,7 @@ import { NavLink as SidebarNavLink } from "@/components/app/nav-link";
 import { ReadFallback } from "@/components/app/read-fallback";
 import { ActivityUndo } from "@/components/activity/activity-undo";
 import { useUndo } from "@/components/activity/use-undo";
-import { SidebarNavigate } from "@/components/app/sidebar-navigate-context";
+import { SidebarNavigateContext } from "@/components/app/sidebar-navigate-context";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { FieldInput } from "@/components/fields/field-input";
@@ -33,13 +33,13 @@ import { orpc } from "@/orpc/client";
 import { appRegistry } from "./registry";
 
 const Link = ({ children, className, href }: LinkProps) => (
-  <NextLink href={href} className={className} onNavigate={use(SidebarNavigate)}>
+  <NextLink href={href} className={className} onNavigate={use(SidebarNavigateContext)}>
     {children}
   </NextLink>
 );
 
 const NavLink = ({ children, href, matchPrefix }: NavLinkProps) => (
-  <SidebarNavLink href={href} matchPrefix={matchPrefix} onNavigate={use(SidebarNavigate)}>
+  <SidebarNavLink href={href} matchPrefix={matchPrefix} onNavigate={use(SidebarNavigateContext)}>
     {children}
   </SidebarNavLink>
 );

@@ -100,7 +100,7 @@ const LegalSwitcher = ({ path }: { path: string }) => (
   </nav>
 );
 
-export const SitePageView = ({ path }: { path: SitePagePath }) => {
+export const SitePage = ({ path }: { path: SitePagePath }) => {
   const page = getSitePage(path);
   const { body: Body, dateline } = page.data;
   const sections = page.data.toc.filter((item) => item.depth === 2);

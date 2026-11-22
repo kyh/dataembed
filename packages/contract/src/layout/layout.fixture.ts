@@ -41,8 +41,8 @@ export const NOTES = "example/notes";
 
 export const RECORD_SECTIONS = [
   section(ACTIVITY, { order: 10, slot: "record.tabs", title: "Activity" }),
-  section(RELATED, { order: 20, slot: "record.aside", title: "Related records" }),
-  section(FIELDS, { order: 10, slot: "record.aside", title: "Fields" }),
+  section(RELATED, { order: 20, slot: "record.sidebar", title: "Related records" }),
+  section(FIELDS, { order: 10, slot: "record.sidebar", title: "Fields" }),
   section(NOTES, { order: null, rank: 10, slot: "record.tabs", title: "Notes" }),
 ];
 
@@ -55,7 +55,7 @@ export const SHELL_SECTIONS = [
   section(NAV_HOME, { order: 10, rank: 4, slot: "shell.sidebar", title: "Home" }),
   section(NAV_OBJECTS, { order: 20, rank: 4, slot: "shell.sidebar", title: "Objects" }),
   section(NAV_SETTINGS, { order: 30, rank: 4, slot: "shell.sidebar", title: "Settings" }),
-  section(DOCK, { order: 10, rank: 9, slot: "shell.aside", title: "Copilot" }),
+  section(DOCK, { order: 10, rank: 9, slot: "shell.sidePanel", title: "Copilot" }),
 ];
 
 const fieldsOptions = z.strictObject({ fields: z.array(z.string()).default([]) });

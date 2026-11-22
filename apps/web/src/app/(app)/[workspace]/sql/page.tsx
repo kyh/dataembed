@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   title: "SQL console",
 };
 
-const Gated = async ({ params }: Pick<PageProps<"/[workspace]/sql">, "params">) => {
+const SqlConsoleContent = async ({ params }: Pick<PageProps<"/[workspace]/sql">, "params">) => {
   const { workspace } = await params;
   await requireMember(workspace, sqlHref(workspace));
   prefetch(orpc.dataSources.list.queryOptions({ input: { workspace } }));
@@ -25,7 +25,7 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]/sql">, "params">) 
 
 const Page = ({ params }: PageProps<"/[workspace]/sql">) => (
   <Suspense fallback={<SqlConsoleSkeleton />}>
-    <Gated params={params} />
+    <SqlConsoleContent params={params} />
   </Suspense>
 );
 

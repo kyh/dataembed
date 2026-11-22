@@ -10,9 +10,7 @@ export interface RecordsGridContextValue {
   fieldContext: FieldValueContext;
 }
 
-const RecordsGridContext = createContext<RecordsGridContextValue | null>(null);
-
-export const RecordsGridProvider = RecordsGridContext;
+export const RecordsGridContext = createContext<RecordsGridContextValue | null>(null);
 
 export const useRecordsGrid = () => {
   const value = useContext(RecordsGridContext);

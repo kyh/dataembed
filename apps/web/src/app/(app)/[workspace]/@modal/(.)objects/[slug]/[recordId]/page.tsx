@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { RecordViewSkeleton } from "@/app/(app)/[workspace]/_components/record-body";
+import { RecordBodySkeleton } from "@/app/(app)/[workspace]/_components/record-body";
 import { RecordRoute } from "@/app/(app)/[workspace]/_components/record-route";
 
 export const metadata: Metadata = {
@@ -10,8 +10,8 @@ export const metadata: Metadata = {
 
 /** A record link followed within the workspace: the record in a sheet over the page it was on. */
 const Page = ({ params }: PageProps<"/[workspace]/objects/[slug]/[recordId]">) => (
-  <Suspense fallback={<RecordViewSkeleton frame="peek" />}>
-    <RecordRoute frame="peek" params={params} />
+  <Suspense fallback={<RecordBodySkeleton variant="sheet" />}>
+    <RecordRoute params={params} variant="sheet" />
   </Suspense>
 );
 

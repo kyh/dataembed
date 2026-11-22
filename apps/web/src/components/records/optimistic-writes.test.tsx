@@ -281,7 +281,7 @@ describe("a grid's pending saves", () => {
 });
 
 describe("a record page's pending saves", () => {
-  test("the grid, the record page and a peek share one record's saves", async (t) => {
+  test("the grid, the record page and the record sheet share one record's saves", async (t) => {
     const { edit, grid, page, paste } = await open(t, [[ada, bob]], [ada]);
     await edit("1", { name: "Ada L" });
     await paste([{ recordId: "1", values: { email: "ada@new.example" } }]);

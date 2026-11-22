@@ -5,7 +5,7 @@ import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { requireMember } from "@/auth/require-member";
 import { HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
 
-import { MembersView } from "./_components/member-list";
+import { MemberList } from "./_components/member-list";
 
 export const metadata: Metadata = {
   title: "Members",
@@ -22,7 +22,7 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/members">) => {
 
   return (
     <HydrateClient>
-      <MembersView />
+      <MemberList />
     </HydrateClient>
   );
 };

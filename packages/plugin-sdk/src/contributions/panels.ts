@@ -38,10 +38,10 @@ export interface RecordSlotContext {
 /** A section may move only between additive slots of one surface, so a moved section's context type never changes. */
 export interface SlotContexts {
   "home.main": Record<never, never>;
-  "record.aside": RecordSlotContext;
+  "record.sidebar": RecordSlotContext;
   "record.tabs": RecordSlotContext;
   /** The dock closes itself through this (the host's side-panel store). */
-  "shell.aside": { close: () => void };
+  "shell.sidePanel": { close: () => void };
   "shell.sidebar": Record<never, never>;
 }
 

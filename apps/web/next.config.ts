@@ -22,7 +22,7 @@ const config: NextConfig = {
   redirects: () =>
     Promise.resolve([
       {
-        destination: "/:workspace/settings/workspace",
+        destination: "/:workspace/settings/general",
         permanent: false,
         source: `/:workspace(${WORKSPACE_SLUG_SOURCE})/settings`,
       },

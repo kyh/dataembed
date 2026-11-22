@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   title: "Create a workspace",
 };
 
-const Gate = async () => {
+const RequireSignedIn = async () => {
   await requireUser({ next: NEW_WORKSPACE_PATH });
 
   return null;
@@ -20,7 +20,7 @@ const Page = () => (
   <div className="mx-auto flex w-full flex-col justify-center px-4 sm:w-[380px] sm:px-0">
     <NewWorkspace />
     <Suspense fallback={null}>
-      <Gate />
+      <RequireSignedIn />
     </Suspense>
   </div>
 );

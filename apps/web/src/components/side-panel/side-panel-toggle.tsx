@@ -12,14 +12,14 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
 
-import { asideOccupantOf } from "./side-panel";
-import type { Aside } from "./side-panel-provider";
-import { useAside } from "./side-panel-provider";
+import { sidePanelOccupantOf } from "./side-panel";
+import type { SidePanelState } from "./side-panel-provider";
+import { useSidePanel } from "./side-panel-provider";
 
-const AsideToggleButton = ({
-  aside: { isDesktop, open: docked, openMobile, toggle },
+const SidePanelToggleButton = ({
+  sidePanel: { isDesktop, open: docked, openMobile, toggle },
 }: {
-  aside: Aside;
+  sidePanel: SidePanelState;
 }) => {
   const workspace = useWorkspaceSlug();
   const open = isDesktop ? docked : openMobile;
@@ -29,7 +29,7 @@ const AsideToggleButton = ({
   const layout = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }))
     .data?.layout;
 
-  const occupant = hydrated && layout ? asideOccupantOf(layout) : undefined;
+  const occupant = hydrated && layout ? sidePanelOccupantOf(layout) : undefined;
 
   if (occupant === null) {
     return null;
@@ -65,8 +65,8 @@ const AsideToggleButton = ({
  * The page header's side-panel button: opens and closes the panel (also the `sidePanel` shortcut,
  * ⌘J or Ctrl+J). Nothing outside a workspace's shell, which alone has the panel.
  */
-export const AsideToggle = () => {
-  const aside = useAside();
+export const SidePanelToggle = () => {
+  const sidePanel = useSidePanel();
 
-  return aside ? <AsideToggleButton aside={aside} /> : null;
+  return sidePanel ? <SidePanelToggleButton sidePanel={sidePanel} /> : null;
 };

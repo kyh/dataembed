@@ -30,7 +30,7 @@ export interface TableGrid {
 }
 
 /** Read by the bound `Header`, `Toolbar` and `Original`, so they stay the same components. */
-export interface ViewFrame {
+export interface ViewHostValue {
   clearSearch: () => void;
   grid: TableGrid;
   header: Omit<ViewHeaderProps, "add" | "count">;
@@ -39,14 +39,14 @@ export interface ViewFrame {
   toolbar: Omit<ViewToolbarProps, "children">;
 }
 
-export const ViewFrameContext = createContext<ViewFrame | null>(null);
+export const ViewHostContext = createContext<ViewHostValue | null>(null);
 
-export const useViewFrame = () => {
-  const frame = use(ViewFrameContext);
+export const useViewHost = () => {
+  const host = use(ViewHostContext);
 
-  if (!frame) {
-    throw new Error("useViewFrame() renders only inside a records page's ObjectView.");
+  if (!host) {
+    throw new Error("useViewHost() renders only inside an object page's ViewHost.");
   }
 
-  return frame;
+  return host;
 };

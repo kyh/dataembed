@@ -10,16 +10,16 @@ import { SidebarSections, WorkspaceName } from "@/components/app/app-sidebar";
 import { PageContextProvider } from "@/components/app/page-context";
 import { UserMenu } from "@/components/app/user-menu";
 import { WorkspaceProvider } from "@/components/app/workspace-provider";
-import { ShellAside } from "@/components/side-panel/side-panel";
-import { ASIDE_COOKIE } from "@/components/side-panel/side-panel-cookie";
-import { AsideProvider } from "@/components/side-panel/side-panel-provider";
+import { SidePanel } from "@/components/side-panel/side-panel";
+import { SIDE_PANEL_COOKIE } from "@/components/side-panel/side-panel-cookie";
+import { SidePanelProvider } from "@/components/side-panel/side-panel-provider";
 import { noIndex } from "@/lib/page-metadata";
 import { HydrateClient, orpc, prefetchLayoutSettled, prefetchSettled } from "@/orpc/server";
 import { PluginHostProvider } from "@/plugin-host/plugin-host-provider";
 
 export const metadata: Metadata = { robots: noIndex };
 
-const WorkspaceFrame = async ({ children, params, peek }: LayoutProps<"/[workspace]">) => {
+const WorkspaceLayoutBody = async ({ children, modal, params }: LayoutProps<"/[workspace]">) => {
   const { workspace } = await params;
   const session = await getSession();
 
@@ -36,7 +36,7 @@ const WorkspaceFrame = async ({ children, params, peek }: LayoutProps<"/[workspa
   ]);
 
   const requestCookies = await cookies();
-  const asideOpen = requestCookies.get(ASIDE_COOKIE)?.value === "true";
+  const sidePanelOpen = requestCookies.get(SIDE_PANEL_COOKIE)?.value === "true";
 
   const snapshot = [
     orpc.workspaces.get.queryKey({ input: { workspace } }),
@@ -49,9 +49,9 @@ const WorkspaceFrame = async ({ children, params, peek }: LayoutProps<"/[workspa
       <PageContextProvider>
         <PluginHostProvider>
           <HydrateClient queries={snapshot}>
-            <AsideProvider defaultOpen={asideOpen}>
+            <SidePanelProvider defaultOpen={sidePanelOpen}>
               <AppShell
-                aside={<ShellAside />}
+                sidePanel={<SidePanel />}
                 sidebar={{
                   sections: <SidebarSections />,
                   user: <UserMenu email={session.user.email} name={session.user.name} />,
@@ -60,8 +60,8 @@ const WorkspaceFrame = async ({ children, params, peek }: LayoutProps<"/[workspa
               >
                 {children}
               </AppShell>
-              {peek}
-            </AsideProvider>
+              {modal}
+            </SidePanelProvider>
           </HydrateClient>
         </PluginHostProvider>
       </PageContextProvider>
@@ -71,7 +71,7 @@ const WorkspaceFrame = async ({ children, params, peek }: LayoutProps<"/[workspa
 
 const Layout = (props: LayoutProps<"/[workspace]">) => (
   <Suspense fallback={<AppShellSkeleton />}>
-    <WorkspaceFrame {...props} />
+    <WorkspaceLayoutBody {...props} />
   </Suspense>
 );
 

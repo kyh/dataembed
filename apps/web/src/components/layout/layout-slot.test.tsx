@@ -25,7 +25,7 @@ import { orpc } from "@/orpc/client";
 import { optionsEditorOf } from "./editable-section";
 import { LayoutEditorProvider, useLayoutEditor } from "./layout-editor";
 import { previewLayout } from "./layout-preview";
-import { dragMoveOf, editLayoutOf, shownSectionIds, Slot } from "./layout-slot";
+import { dragMoveOf, editLayoutOf, shownSectionIds, LayoutSlot } from "./layout-slot";
 
 const workspace = "acme-k3x9q0";
 const HOME = { surface: "home" } as const;
@@ -81,7 +81,7 @@ const Home = () => {
 
   return (
     <LayoutEditorProvider editor={editor}>
-      <Slot context={{}} slot="home.main" />
+      <LayoutSlot context={{}} slot="home.main" />
     </LayoutEditorProvider>
   );
 };
@@ -194,7 +194,7 @@ describe("the sections a layout shows", () => {
       {
         occupant: null,
         sections: [resolved("core-record/fields", true), resolved("core-record/related", false)],
-        slot: "record.aside",
+        slot: "record.sidebar",
       },
       { occupant: null, sections: [resolved("core-record/activity", true)], slot: "record.tabs" },
     ];

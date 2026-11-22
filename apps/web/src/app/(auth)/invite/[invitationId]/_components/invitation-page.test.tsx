@@ -9,7 +9,7 @@ import { orpc } from "@/orpc/client";
 
 mock.method(globalThis, "fetch", () => Promise.resolve(Response.json({ success: true })));
 
-const { InvitationView } = await import("./invitation-page");
+const { InvitationPage } = await import("./invitation-page");
 
 const INVITATION: InvitationDetail = {
   alreadyMember: false,
@@ -27,7 +27,7 @@ const INVITATION: InvitationDetail = {
 
 const spins = (button: HTMLButtonElement) => button.querySelector('[data-slot="spinner"]') !== null;
 
-describe("InvitationView", () => {
+describe("InvitationPage", () => {
   test("switching accounts stays busy while the browser leaves, until Back restores the page", async (t) => {
     const left: string[] = [];
     t.mock.method(window.location, "assign", (href: string) => {
@@ -45,7 +45,7 @@ describe("InvitationView", () => {
 
     const page = await mount(
       <QueryClientProvider client={client}>
-        <InvitationView email="ada@example.com" id={INVITATION.id} />
+        <InvitationPage email="ada@example.com" invitationId={INVITATION.id} />
       </QueryClientProvider>,
     );
 

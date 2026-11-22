@@ -20,26 +20,26 @@ import { PageFailure } from "@/components/app/route-error";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { formatFieldValue } from "@/components/fields/format-field-value";
 import { CustomizeButton } from "@/components/layout/customize-button";
-import { CustomizedChip } from "@/components/layout/just-me-chip";
+import { LayoutJustMeChip } from "@/components/layout/just-me-chip";
 import {
   LayoutEditorProvider,
   LayoutEditorToolbar,
   useLayoutEditor,
 } from "@/components/layout/layout-editor";
-import { Slot, shownSectionIds } from "@/components/layout/layout-slot";
+import { LayoutSlot, shownSectionIds } from "@/components/layout/layout-slot";
 import { panelOptionsParser } from "@/components/layout/panel-options";
 import { orpc } from "@/orpc/client";
 
-import { RecordPeekBar } from "./record-sheet";
+import { RecordSheetHeader } from "./record-sheet";
 import { RecordTitleCard } from "./record-title-card";
 import { useRecordEditor } from "./use-record-editor";
 
-/** Where a record shows: its own page, or the peek, a sheet over the page it was opened from. */
-export type RecordFrame = "page" | "peek";
+/** Where a record shows: its own page, or a sheet over the page it was opened from. */
+export type RecordVariant = "page" | "sheet";
 
-export const RecordViewSkeleton = ({ frame }: { frame: RecordFrame }) => (
+export const RecordBodySkeleton = ({ variant }: { variant: RecordVariant }) => (
   <>
-    {frame === "page" ? <PageHeader title={<Skeleton className="h-4 w-40" />} /> : null}
+    {variant === "page" ? <PageHeader title={<Skeleton className="h-4 w-40" />} /> : null}
     <div className="flex flex-col gap-3 p-6">
       <Skeleton className="h-6 w-64" />
       <Skeleton className="h-8 w-full max-w-md" />
@@ -49,22 +49,22 @@ export const RecordViewSkeleton = ({ frame }: { frame: RecordFrame }) => (
   </>
 );
 
-interface RecordPageProps {
+interface RecordContentProps {
   fields: Field[];
-  frame: RecordFrame;
   object: CrmObject;
   recordId: string;
   slug: string;
+  variant: RecordVariant;
 }
 
-const RecordPage = ({ fields, frame, object, recordId, slug }: RecordPageProps) => {
+const RecordContent = ({ fields, object, recordId, slug, variant }: RecordContentProps) => {
   const workspace = useWorkspaceSlug();
   const router = useRouter();
 
   const { confirmDelete, deleted, deleting, record, referenceLabels, save } = useRecordEditor({
     object,
     onDeleted: () =>
-      frame === "page" ? router.replace(objectHref(workspace, object.slug)) : router.back(),
+      variant === "page" ? router.replace(objectHref(workspace, object.slug)) : router.back(),
     recordId,
   });
 
@@ -87,7 +87,7 @@ const RecordPage = ({ fields, frame, object, recordId, slug }: RecordPageProps) 
     label: `All ${object.labelPlural.toLowerCase()}`,
   };
 
-  const withHeader = frame === "page";
+  const withHeader = variant === "page";
 
   if (deleted) {
     return (
@@ -101,7 +101,7 @@ const RecordPage = ({ fields, frame, object, recordId, slug }: RecordPageProps) 
   }
 
   if (record.kind === "loading") {
-    return <RecordViewSkeleton frame={frame} />;
+    return <RecordBodySkeleton variant={variant} />;
   }
 
   if (record.kind !== "ready") {
@@ -139,7 +139,7 @@ const RecordPage = ({ fields, frame, object, recordId, slug }: RecordPageProps) 
 
   return (
     <LayoutEditorProvider editor={editor}>
-      {frame === "page" ? (
+      {variant === "page" ? (
         <>
           <PageHeader
             breadcrumbs={[crumb]}
@@ -147,7 +147,7 @@ const RecordPage = ({ fields, frame, object, recordId, slug }: RecordPageProps) 
             actions={
               <>
                 {deleteButton}
-                <CustomizedChip />
+                <LayoutJustMeChip />
                 <CustomizeButton />
               </>
             }
@@ -155,7 +155,7 @@ const RecordPage = ({ fields, frame, object, recordId, slug }: RecordPageProps) 
           <LayoutEditorToolbar />
         </>
       ) : (
-        <RecordPeekBar
+        <RecordSheetHeader
           actions={deleteButton}
           crumb={crumb}
           href={recordHref(workspace, slug, recordId)}
@@ -166,10 +166,10 @@ const RecordPage = ({ fields, frame, object, recordId, slug }: RecordPageProps) 
         <div className="flex min-h-0 flex-1 flex-col @3xl:flex-row">
           <aside className="shrink-0 border-b p-4 @3xl:w-[400px] @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0">
             <RecordTitleCard object={object} title={title} />
-            <Slot slot="record.aside" context={context} />
+            <LayoutSlot slot="record.sidebar" context={context} />
           </aside>
           <div className="flex min-w-0 flex-1 flex-col p-4 md:p-6 @3xl:overflow-y-auto">
-            <Slot slot="record.tabs" context={context} />
+            <LayoutSlot slot="record.tabs" context={context} />
           </div>
         </div>
       </div>
@@ -177,15 +177,15 @@ const RecordPage = ({ fields, frame, object, recordId, slug }: RecordPageProps) 
   );
 };
 
-/** One record UI for its page and the peek, whose bar stands for the page's header. */
-export const RecordView = ({
-  frame,
+/** One record UI for its page and its sheet, whose header stands for the page's. */
+export const RecordBody = ({
   recordId,
   slug,
+  variant,
 }: {
-  frame: RecordFrame;
   recordId: string;
   slug: string;
+  variant: RecordVariant;
 }) => {
   const workspace = useWorkspaceSlug();
 
@@ -194,12 +194,12 @@ export const RecordView = ({
   );
 
   return (
-    <RecordPage
+    <RecordContent
       fields={data.fields}
-      frame={frame}
       object={data.object}
       recordId={recordId}
       slug={slug}
+      variant={variant}
     />
   );
 };

@@ -10,13 +10,16 @@ import { resolveLayout } from "@repo/contract/layout/resolve-layout";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-import { ShellAside } from "./side-panel";
-import { AsideProvider } from "./side-panel-provider";
+import { SidePanel } from "./side-panel";
+import { SidePanelProvider } from "./side-panel-provider";
 
 const workspace = "acme-k3x9q0";
 
 const shellWithPanel = () => {
-  const contributions = [section("test/panel", { order: 10, slot: "shell.aside", title: "Notes" })];
+  const contributions = [
+    section("test/panel", { order: 10, slot: "shell.sidePanel", title: "Notes" }),
+  ];
+
   const layers = { everyone: EMPTY_LAYOUT_DOC, me: EMPTY_LAYOUT_DOC };
 
   return {
@@ -37,10 +40,10 @@ const renderBesidePage = async (queryClient: QueryClient, docked: boolean) => {
   const { prelude } = await prerender(
     <QueryClientProvider client={queryClient}>
       <WorkspaceSlug value={workspace}>
-        <AsideProvider defaultOpen={docked}>
+        <SidePanelProvider defaultOpen={docked}>
           <main>The page</main>
-          <ShellAside />
-        </AsideProvider>
+          <SidePanel />
+        </SidePanelProvider>
       </WorkspaceSlug>
     </QueryClientProvider>,
     {

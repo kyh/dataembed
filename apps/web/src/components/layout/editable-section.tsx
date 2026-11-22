@@ -23,18 +23,13 @@ import type {
   ResolvedSection,
 } from "@repo/contract/layout/layout-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
-import type { SlotId } from "@repo/contract/plugin/slots";
-import { slotsOf, SLOTS } from "@repo/contract/plugin/slots";
+import type { AdditiveSlotId } from "@repo/contract/plugin/slots";
+import { isAdditiveSlot, slotsOf, SLOTS } from "@repo/contract/plugin/slots";
 import type { HostPanelOptionsFormProps } from "@repo/plugin-sdk/contributions/panels";
 import { parseObjectSchema } from "@/components/forms/json-schema";
 import { appRegistry } from "@/plugin-host/registry";
 
 import { useLayoutEditorContext } from "./layout-editor";
-
-/** The side panel is the shell's `ShellAside`: it frames nothing. */
-export type PageSlot = Exclude<SlotId, "shell.aside">;
-
-const isPageSlot = (slot: SlotId): slot is PageSlot => slot !== "shell.aside";
 
 const layerNames = (doc: LayoutDoc, id: string) => doc.items[id] !== undefined;
 
@@ -57,14 +52,14 @@ const SectionBadges = ({
   </span>
 );
 
-interface SectionFrameProps {
-  /** The section's content, shown inert (none for a tab: its frame is a chip). */
+interface EditableSectionProps {
+  /** The section's content, shown inert (none for a tab: it edits as a chip). */
   children?: ReactNode;
   index: number;
   onConfigure: () => void;
   section: ResolvedSection;
   siblings: readonly ResolvedSection[];
-  slot: PageSlot;
+  slot: AdditiveSlotId;
 }
 
 type OptionsEditor =
@@ -96,14 +91,14 @@ export const optionsEditorOf = (contribution: LayoutContributionSummary | undefi
   ) satisfies OptionsEditor | null;
 };
 
-export const SectionFrame = ({
+export const EditableSection = ({
   children,
   index,
   onConfigure,
   section,
   siblings,
   slot,
-}: SectionFrameProps) => {
+}: EditableSectionProps) => {
   const { dispatch, layout, moveFocus, resetForEveryone, saveForEveryone } =
     useLayoutEditorContext();
 
@@ -119,7 +114,7 @@ export const SectionFrame = ({
   const contribution = layout.contributions.find((candidate) => candidate.id === section.id);
 
   const destinations = slotsOf(layout.surface)
-    .filter(isPageSlot)
+    .filter(isAdditiveSlot)
     .filter((other) => other !== slot);
 
   const configurable = optionsEditorOf(contribution) !== null;

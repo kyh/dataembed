@@ -11,10 +11,10 @@ const SHEET_CLASS =
   "gap-0 p-0 starting:opacity-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl data-[side=right]:starting:translate-x-[2.5rem]";
 
 /**
- * The record peek: a sheet over the page a record link was followed from (`@peek` intercepts the
- * record's route). Closing it goes Back, so the browser's history is the trail of records peeked.
+ * The record sheet: over the page a record link was followed from (`@modal` intercepts the
+ * record's route). Closing it goes Back, so the browser's history is the trail of records opened.
  */
-export const RecordPeekSheet = ({ children }: { children: ReactNode }) => {
+export const RecordSheet = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
 
   return (
@@ -27,11 +27,11 @@ export const RecordPeekSheet = ({ children }: { children: ReactNode }) => {
 };
 
 /**
- * The peek's bar, clear of the sheet's close button: the page header's crumb and actions. Open
- * page loads the document, since a soft navigation to the record's URL is intercepted into the
- * peek again.
+ * The sheet's header, clear of its close button: the page header's crumb and actions. Open page
+ * loads the document, since a soft navigation to the record's URL is intercepted into the sheet
+ * again.
  */
-export const RecordPeekBar = ({
+export const RecordSheetHeader = ({
   actions,
   crumb,
   href,

@@ -20,7 +20,7 @@ const contribution = (
   optionsSchema: LayoutContributionSummary["optionsSchema"] = null,
 ) =>
   ({
-    default: { order: 10, placed: true, slot: "record.aside" },
+    default: { order: 10, placed: true, slot: "record.sidebar" },
     description: null,
     icon: "list",
     id,
@@ -73,7 +73,7 @@ const LAYOUT: Layout = {
           title: "Related records",
         },
       ],
-      slot: "record.aside",
+      slot: "record.sidebar",
     },
     { occupant: null, sections: [], slot: "record.tabs" },
   ],
@@ -94,7 +94,7 @@ describe("presenters", () => {
       offered: [{ id: "example/notes", title: "Notes" }],
       optionsSchemas: { "core-record/fields": fieldsSchema },
       slots: {
-        "record.aside": [
+        "record.sidebar": [
           {
             id: "core-record/fields",
             options: { fields: ["name", "stage", "gone"] },

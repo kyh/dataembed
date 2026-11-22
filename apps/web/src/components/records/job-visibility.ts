@@ -7,7 +7,7 @@ export const ENDED_JOB_SHOWN_MS = 24 * 60 * 60 * 1000;
  * Whether a job shows on its object's toolbar: at work while it runs, then how it ended, to every
  * member, for a day after it ends unless this viewer dismissed it.
  */
-export const jobOnScreen = (job: Job, dismissed: ReadonlySet<string>, now: number) => {
+export const jobVisibilityOf = (job: Job, dismissed: ReadonlySet<string>, now: number) => {
   if (isJobActive(job)) {
     return "atWork";
   }

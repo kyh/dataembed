@@ -16,7 +16,7 @@ import { authPageHref } from "@/auth/next-path";
 import { useLeaving } from "@/hooks/use-leaving";
 import { orpc } from "@/orpc/client";
 
-import { HomeButton, InvitationPanel } from "./invitation-card";
+import { HomeButton, InvitationCard } from "./invitation-card";
 import { invitationState } from "./invitation-state";
 
 const AcceptInvitation = ({ invitation }: { invitation: InvitationDetail }) => {
@@ -39,7 +39,7 @@ const AcceptInvitation = ({ invitation }: { invitation: InvitationDetail }) => {
       : `${invitation.inviterName} (${invitation.inviterEmail})`;
 
   return (
-    <InvitationPanel
+    <InvitationCard
       title={`Join ${invitation.workspaceName}`}
       actions={
         <>
@@ -64,7 +64,7 @@ const AcceptInvitation = ({ invitation }: { invitation: InvitationDetail }) => {
       <p className="[overflow-wrap:anywhere]">
         {inviter} invited you to join as {roleInSentence(invitation.role)}.
       </p>
-    </InvitationPanel>
+    </InvitationCard>
   );
 };
 
@@ -79,7 +79,7 @@ const WrongAccount = ({ email, invitation }: { email: string; invitation: Invita
   const switching = useLeaving(switchAccount);
 
   return (
-    <InvitationPanel
+    <InvitationCard
       title="This invitation is for someone else"
       actions={
         <>
@@ -94,7 +94,7 @@ const WrongAccount = ({ email, invitation }: { email: string; invitation: Invita
         This invitation was sent to {invitation.invitedEmailHint}. You&apos;re signed in as{" "}
         <span className="font-medium text-foreground">{email}</span>.
       </p>
-    </InvitationPanel>
+    </InvitationCard>
   );
 };
 
@@ -102,7 +102,7 @@ const AlreadyMember = ({ invitation }: { invitation: InvitationDetail }) => {
   const { workspaceSlug } = invitation;
 
   return (
-    <InvitationPanel
+    <InvitationCard
       title={`You're in ${invitation.workspaceName}`}
       actions={
         workspaceSlug === null ? (
@@ -131,11 +131,11 @@ const ClosedInvitation = ({
   invitation: InvitationDetail;
   status: keyof typeof CLOSED_TITLES;
 }) => (
-  <InvitationPanel title={CLOSED_TITLES[status]} actions={<HomeButton />}>
+  <InvitationCard title={CLOSED_TITLES[status]} actions={<HomeButton />}>
     <p>
       Ask {invitation.inviterName} for a new invitation to {invitation.workspaceName}.
     </p>
-  </InvitationPanel>
+  </InvitationCard>
 );
 
 /**
@@ -144,16 +144,16 @@ const ClosedInvitation = ({
  * hydrates, which accepting or declining reads again, so every answer lands on the screen a reload
  * shows.
  */
-export const InvitationView = ({
+export const InvitationPage = ({
   email,
-  id,
+  invitationId,
 }: {
   /** The signed-in person's address. */
   email: string;
-  id: string;
+  invitationId: string;
 }) => {
   const { data: invitation } = useSuspenseQuery(
-    orpc.invitations.get.queryOptions({ input: { invitationId: id } }),
+    orpc.invitations.get.queryOptions({ input: { invitationId } }),
   );
 
   const state = invitationState(invitation);

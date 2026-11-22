@@ -77,7 +77,7 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
 
   test("the route answers what a run did", async () => {
     const response = await serveAgentCron(
-      new Request("http://localhost/api/cron/agent", {
+      new Request("http://localhost/api/cron/agent-sweep", {
         headers: { authorization: `Bearer ${CRON_SECRET}` },
       }),
       { cronSecret: CRON_SECRET, runtime: null },

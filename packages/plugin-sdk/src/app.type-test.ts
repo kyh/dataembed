@@ -21,7 +21,13 @@ const manifest = definePluginManifest({
       { description: "A test data source type.", icon: "database", id: "test", title: "Test" },
     ],
     panels: [
-      { icon: "list", id: "fields", options: fieldsOptions, slot: "record.aside", title: "Fields" },
+      {
+        icon: "list",
+        id: "fields",
+        options: fieldsOptions,
+        slot: "record.sidebar",
+        title: "Fields",
+      },
     ],
     samples: [{ description: "Sales.", icon: "database", id: "sales", tables: [], title: "Sales" }],
     viewTypes: [
@@ -46,7 +52,7 @@ type Bindings = AppBindings<typeof manifest>;
 
 const Board = ({ options }: ViewTypeProps<typeof boardOptions>) => options?.groupBy ?? null;
 
-const FieldsPanel = ({ options }: PanelProps<"record.aside", { fields: string[] }>) =>
+const FieldsPanel = ({ options }: PanelProps<"record.sidebar", { fields: string[] }>) =>
   options.fields.join(", ");
 
 const WrongBoard = ({ options }: { options: { groupBy: number } | null }) =>

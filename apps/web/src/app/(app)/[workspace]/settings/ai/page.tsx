@@ -6,7 +6,7 @@ import { APP_URL } from "@repo/service/auth/app-url";
 import { requireMember } from "@/auth/require-member";
 import { HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
 
-import { AiSettingsView } from "./_components/ai-settings";
+import { AiSettings } from "./_components/ai-settings";
 
 export const metadata: Metadata = {
   title: "AI & agents",
@@ -26,7 +26,7 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/ai">) => {
 
   return (
     <HydrateClient>
-      <AiSettingsView origin={APP_URL} />
+      <AiSettings origin={APP_URL} />
     </HydrateClient>
   );
 };

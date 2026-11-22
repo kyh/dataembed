@@ -17,9 +17,9 @@ const KIND_LABELS = {
 
 const PANEL_LABELS = {
   "home.main": "Home section",
-  "record.aside": "Record section",
+  "record.sidebar": "Record section",
   "record.tabs": "Record section",
-  "shell.aside": "Side panel",
+  "shell.sidePanel": "Side panel",
   "shell.sidebar": "Sidebar section",
 } as const satisfies Record<SlotId, string>;
 
@@ -31,7 +31,7 @@ export const contributionLabel = (contribution: PluginContributionSummary) =>
 
 const nounOf = (contribution: PluginContributionSummary) => {
   if (contribution.kind === "panels") {
-    return contribution.slot === "shell.aside" ? "side panel" : "section";
+    return contribution.slot === "shell.sidePanel" ? "side panel" : "section";
   }
 
   return KIND_LABELS[contribution.kind].toLowerCase();

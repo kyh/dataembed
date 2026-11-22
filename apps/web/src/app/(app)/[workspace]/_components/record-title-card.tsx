@@ -2,7 +2,7 @@ import { Icon } from "@repo/ui/components/icon";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 
-/** The record's title and its object, above the aside's sections. */
+/** The record's title and its object, above the record sidebar's sections. */
 export const RecordTitleCard = ({ object, title }: { object: CrmObject; title: string }) => (
   <div className="mb-4 flex items-center gap-3">
     <span className="flex size-10 items-center justify-center rounded-lg border bg-muted/40">

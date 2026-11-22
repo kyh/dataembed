@@ -19,7 +19,7 @@ export const HomeButton = () => (
  * One state of the invitation page: what it is, what it means, and what to do next. Server-safe,
  * so the page renders the signed-out and unknown states itself.
  */
-export const InvitationPanel = ({
+export const InvitationCard = ({
   actions,
   children,
   title,
@@ -42,11 +42,11 @@ export const InvitationPanel = ({
 );
 
 /**
- * Holds the panel's place, box for box, while the page reads the session: as a link opened signed
+ * Holds the card's place, box for box, while the page reads the session: as a link opened signed
  * out shows it, two lines of title over its text (three lines on a phone, two from `sm`), and two
  * buttons. Each bar sets the type of the text it holds, so its `lh` lines are that text's.
  */
-export const InvitationPanelSkeleton = () => (
+export const InvitationCardSkeleton = () => (
   <div className="flex flex-col gap-6">
     <div className="flex flex-col items-center gap-2">
       <Skeleton className="h-[2lh] w-64 text-xl" />

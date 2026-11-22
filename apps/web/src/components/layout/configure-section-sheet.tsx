@@ -31,7 +31,7 @@ const mergedOptions = (current: JsonObject, changes: JsonObject) =>
  * field offers the record's fields). Apply saves a `configure` op to the viewer's own layer;
  * the page shows it at once.
  */
-export const ConfigureSectionSheet = <S extends Exclude<SlotId, "shell.aside">>({
+export const ConfigureSectionSheet = <S extends Exclude<SlotId, "shell.sidePanel">>({
   fields,
   context,
   onClose,

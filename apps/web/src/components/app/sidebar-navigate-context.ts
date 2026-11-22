@@ -7,4 +7,4 @@ import { createContext } from "react";
  * sidebar's sections are rendered by the layout on the server, which can't hand them a callback,
  * and plugin UI's links (the host's `Link` and `NavLink`) read it where they render.
  */
-export const SidebarNavigate = createContext<(() => void) | undefined>(undefined);
+export const SidebarNavigateContext = createContext<(() => void) | undefined>(undefined);

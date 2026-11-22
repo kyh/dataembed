@@ -15,12 +15,8 @@ import { useUndo } from "@/components/activity/use-undo";
 import { ErrorState } from "@/components/app/error-state";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import {
-  SettingsBackLink,
-  SettingsPanel,
-  SettingsSection,
-} from "@/components/settings/settings-nav";
 import { JsonSchemaForm } from "@/components/forms/json-schema-form";
+import { SettingsBackLink, SettingsCard, SettingsPage } from "@/components/settings/settings-page";
 import { orpc } from "@/orpc/client";
 
 import { ContributionRow } from "./contribution-row";
@@ -45,7 +41,7 @@ const PluginContributions = ({ plugin }: { plugin: BundledPluginSummary }) => {
   }
 
   return (
-    <SettingsPanel
+    <SettingsCard
       title="What it adds"
       description={
         plugin.actions.length > 0
@@ -73,7 +69,7 @@ const PluginContributions = ({ plugin }: { plugin: BundledPluginSummary }) => {
           />
         ))}
       </ul>
-    </SettingsPanel>
+    </SettingsCard>
   );
 };
 
@@ -125,7 +121,7 @@ const BundledPluginPage = ({ plugin }: { plugin: BundledPluginSummary }) => {
   const workspace = useWorkspaceSlug();
 
   return (
-    <SettingsSection
+    <SettingsPage
       title={
         <span className="flex items-center gap-2">
           <SettingsBackLink href={settingsHref(workspace, "plugins")} label="All plugins" />
@@ -154,12 +150,12 @@ const BundledPluginPage = ({ plugin }: { plugin: BundledPluginSummary }) => {
         </div>
       ) : null}
       {hasSettings(plugin) ? (
-        <SettingsPanel title="Settings">
+        <SettingsCard title="Settings">
           <PluginSettings plugin={plugin} readOnly={!mayChangeSettings} />
-        </SettingsPanel>
+        </SettingsCard>
       ) : null}
       <PluginContributions plugin={plugin} />
-    </SettingsSection>
+    </SettingsPage>
   );
 };
 

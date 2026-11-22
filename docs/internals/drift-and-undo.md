@@ -35,10 +35,10 @@ logs each record it updated as a `record_updated` (the `activityIds` it returns,
 it made before (`pluginDeletedSince`, checked again inside the undo's transaction). A page offers
 undo with `useUndo()`'s toast (`components/activity/use-undo.ts`), never a hand-rolled inverse
 write. A link to a record (`RecordLink`, the grid's open column) is a plain link to its page, and
-a soft navigation there from within the workspace opens the peek instead: an intercepting route
-(`[workspace]/@peek/(.)objects/[slug]/[recordId]`) that shows the same `RecordView` in a sheet
-over the page (`record-peek.tsx`). Back closes it and the history is its trail; another page
-closes it (`@peek/page.tsx` and `@peek/[...rest]` match every page but a peek); a refresh, a
+a soft navigation there from within the workspace opens the record sheet instead: an intercepting
+route (`[workspace]/@modal/(.)objects/[slug]/[recordId]`) that shows the same `RecordBody` in a
+sheet over the page (`record-sheet.tsx`). Back closes it and the history is its trail; another page
+closes it (`@modal/page.tsx` and `@modal/[...rest]` match every page but a record's); a refresh, a
 shared link or Open page (a document load) opens the full page; ⌘, Ctrl, Shift, Alt or middle
 click does what a link does.
 

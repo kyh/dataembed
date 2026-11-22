@@ -8,23 +8,26 @@ import { fetchQuery, fetchRead, HydrateClient, orpc, prefetch } from "@/orpc/ser
 
 export const generateMetadata = async ({
   params,
-}: PageProps<"/[workspace]/settings/data-sources/[id]">) => {
-  const { id, workspace } = await params;
+}: PageProps<"/[workspace]/settings/data-sources/[dataSourceId]">) => {
+  const { dataSourceId, workspace } = await params;
 
   return titleFromRead(
-    () => fetchQuery(orpc.dataSources.get.queryOptions({ input: { dataSource: id, workspace } })),
+    () =>
+      fetchQuery(
+        orpc.dataSources.get.queryOptions({ input: { dataSource: dataSourceId, workspace } }),
+      ),
     ({ dataSource }) => dataSource.name,
     "Data source",
   );
 };
 
-const Page = async ({ params }: PageProps<"/[workspace]/settings/data-sources/[id]">) => {
-  const { id, workspace } = await params;
-  await requireMember(workspace, dataSourceSettingsHref(workspace, id));
+const Page = async ({ params }: PageProps<"/[workspace]/settings/data-sources/[dataSourceId]">) => {
+  const { dataSourceId, workspace } = await params;
+  await requireMember(workspace, dataSourceSettingsHref(workspace, dataSourceId));
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
 
   const source = await fetchRead(
-    orpc.dataSources.get.queryOptions({ input: { dataSource: id, workspace } }),
+    orpc.dataSources.get.queryOptions({ input: { dataSource: dataSourceId, workspace } }),
   );
 
   if (source.kind === "unavailable") {
@@ -39,7 +42,7 @@ const Page = async ({ params }: PageProps<"/[workspace]/settings/data-sources/[i
 
   return (
     <HydrateClient>
-      <DataSourceDetail id={id} />
+      <DataSourceDetail dataSourceId={dataSourceId} />
     </HydrateClient>
   );
 };

@@ -30,7 +30,7 @@ import { authClient } from "@/auth/auth-client";
 import { useLeaving } from "@/hooks/use-leaving";
 import { initialOf } from "@/lib/initial";
 
-import { SidebarNavigate } from "./sidebar-navigate-context";
+import { SidebarNavigateContext } from "./sidebar-navigate-context";
 import { useWorkspaceSlug } from "./workspace-provider";
 
 interface UserMenuProps {
@@ -59,7 +59,7 @@ export const UserMenu = ({ email, name }: UserMenuProps) => {
   const signingOut = useLeaving(signOut);
   const { setTheme, theme } = useTheme();
   const workspace = useWorkspaceSlug();
-  const onNavigate = use(SidebarNavigate);
+  const onNavigate = use(SidebarNavigateContext);
   const initial = initialOf(name.trim() || email);
 
   return (
@@ -77,7 +77,7 @@ export const UserMenu = ({ email, name }: UserMenuProps) => {
       <DropdownMenuContent side="top" align="start" className="w-56">
         <DropdownMenuLinkItem
           closeOnClick
-          render={<Link href={settingsHref(workspace, "workspace")} onNavigate={onNavigate} />}
+          render={<Link href={settingsHref(workspace, "general")} onNavigate={onNavigate} />}
         >
           <SettingsIcon />
           Settings

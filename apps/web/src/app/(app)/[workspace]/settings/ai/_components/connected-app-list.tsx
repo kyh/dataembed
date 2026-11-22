@@ -87,7 +87,7 @@ const APP_COLUMNS = [
  * admins everyone's, with what each may do. Disconnecting one ends its access at once, with the
  * API keys it made.
  */
-export const ConnectedAppsPanel = () => {
+export const ConnectedAppList = () => {
   const workspace = useWorkspaceSlug();
   const { data } = useSuspenseQuery(orpc.connectedApps.list.queryOptions({ input: { workspace } }));
   const { apps } = data;

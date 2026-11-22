@@ -1,7 +1,7 @@
-import { SitePageView, sitePageMetadata } from "../_components/site-page-view";
+import { SitePage, sitePageMetadata } from "../_components/site-page";
 
 export const metadata = sitePageMetadata("/privacy");
 
-const Page = () => <SitePageView path="/privacy" />;
+const Page = () => <SitePage path="/privacy" />;
 
 export default Page;

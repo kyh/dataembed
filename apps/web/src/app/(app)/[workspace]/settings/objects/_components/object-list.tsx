@@ -9,7 +9,7 @@ import { Icon } from "@repo/ui/components/icon";
 
 import { CreateTableDialog } from "@/components/schema/create-table-dialog";
 import { inOrder, ReorderArrows } from "@/components/settings/reorder";
-import { SettingsSection } from "@/components/settings/settings-nav";
+import { SettingsPage } from "@/components/settings/settings-page";
 import { canChangeSchema } from "@repo/contract/data-source/data-source-schema";
 import { EmptyNote } from "@/components/settings/settings-table";
 import { formatCount } from "@repo/contract/text";
@@ -45,7 +45,7 @@ export const ObjectList = () => {
   const ids = list.map((object) => object.id);
 
   return (
-    <SettingsSection
+    <SettingsPage
       title="Objects"
       description="Every table of your connected databases, in the order the sidebar and home show them. A sync of a data source adds the tables made since."
       actions={
@@ -143,6 +143,6 @@ export const ObjectList = () => {
         onOpenChange={setCreatingTable}
         sources={schemaSources}
       />
-    </SettingsSection>
+    </SettingsPage>
   );
 };

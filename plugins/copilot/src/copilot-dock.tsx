@@ -131,7 +131,7 @@ const NewThread = ({
   );
 };
 
-export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
+export const CopilotDock = ({ context }: PanelProps<"shell.sidePanel">) => {
   const { orpc, slug } = useHost();
   const [view, setView] = useState<"chat" | "history">("chat");
   const [activeId, setActiveId] = useState<string | null>(() => readStored(threadKeyOf(slug)));

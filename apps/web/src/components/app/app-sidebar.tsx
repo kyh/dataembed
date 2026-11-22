@@ -13,21 +13,21 @@ import { useHotkeyLabel } from "@repo/ui/hooks/use-hotkey-label";
 import type { Layout, LayoutTarget } from "@repo/contract/layout/layout-schema";
 import { byDefaultPlace } from "@repo/contract/layout/resolve-layout";
 import { CustomizeButton } from "@/components/layout/customize-button";
-import { CustomizedChip } from "@/components/layout/just-me-chip";
+import { LayoutJustMeChip } from "@/components/layout/just-me-chip";
 import {
   LayoutEditorProvider,
   LayoutEditorToolbar,
   useLayoutEditor,
   useLayoutEditorContext,
 } from "@/components/layout/layout-editor";
-import { Slot } from "@/components/layout/layout-slot";
+import { LayoutSlot } from "@/components/layout/layout-slot";
 import { panelOptionsParser } from "@/components/layout/panel-options";
 import { WorkspaceSwitcher } from "@/components/workspace/workspace-switcher";
 import { SHORTCUTS } from "@/lib/shortcuts";
 import { orpc } from "@/orpc/client";
 
 import { useOpenCommandMenu } from "./command-menu";
-import { SidebarNavigate } from "./sidebar-navigate-context";
+import { SidebarNavigateContext } from "./sidebar-navigate-context";
 import { useWorkspaceSlug } from "./workspace-provider";
 
 export const WorkspaceNameSkeleton = () => (
@@ -46,7 +46,7 @@ export const useWorkspaceName = () => {
 };
 
 export const WorkspaceName = () => {
-  const onNavigate = use(SidebarNavigate);
+  const onNavigate = use(SidebarNavigateContext);
   const name = useWorkspaceName();
 
   return name === undefined ? (
@@ -68,31 +68,31 @@ const SHELL: LayoutTarget = { surface: "shell" };
 
 const parseOptions = panelOptionsParser([]);
 
-const asideCandidates = (layout: Layout) =>
+const sidePanelCandidates = (layout: Layout) =>
   layout.contributions
     .filter(
       (contribution) =>
-        contribution.default.slot === "shell.aside" && contribution.state === "available",
+        contribution.default.slot === "shell.sidePanel" && contribution.state === "available",
     )
     .toSorted(byDefaultPlace);
 
 const SidePanelSwitch = () => {
   const { dispatch, layout, mode } = useLayoutEditorContext();
   const id = useId();
-  const [first] = asideCandidates(layout);
+  const [first] = sidePanelCandidates(layout);
 
   if (mode.kind !== "editing" || !first) {
     return null;
   }
 
-  const aside = layout.slots.find((slot) => slot.slot === "shell.aside");
+  const sidePanel = layout.slots.find((slot) => slot.slot === "shell.sidePanel");
 
   return (
     <Field orientation="horizontal" className="mt-4 px-2">
       <Switch
         id={id}
         size="sm"
-        checked={(aside?.occupant ?? null) !== null}
+        checked={(sidePanel?.occupant ?? null) !== null}
         onCheckedChange={(checked) => {
           if (checked) {
             dispatch({ op: { id: first.id, op: "show" }, type: "op" });
@@ -100,7 +100,7 @@ const SidePanelSwitch = () => {
             return;
           }
 
-          for (const section of aside?.sections ?? []) {
+          for (const section of sidePanel?.sections ?? []) {
             if (section.hiddenBy === null) {
               dispatch({ op: { id: section.id, op: "hide" }, type: "op" });
             }
@@ -121,9 +121,9 @@ const ShellSections = () => {
     <LayoutEditorProvider editor={editor}>
       <LayoutEditorToolbar />
       <div className="px-2 pb-2 empty:hidden">
-        <CustomizedChip />
+        <LayoutJustMeChip />
       </div>
-      <Slot slot="shell.sidebar" context={{}} />
+      <LayoutSlot slot="shell.sidebar" context={{}} />
       <SidePanelSwitch />
       <div className="sticky bottom-0 mt-auto hidden bg-sidebar pt-4 md:block">
         <CustomizeButton label="Customize sidebar" />
@@ -172,16 +172,16 @@ interface AppSidebarProps {
 
 export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => (
   <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
-    <SidebarNavigate value={onNavigate}>{slots.workspace}</SidebarNavigate>
+    <SidebarNavigateContext value={onNavigate}>{slots.workspace}</SidebarNavigateContext>
     <nav
       aria-label="Workspace"
       className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-2"
     >
       <SearchButton onNavigate={onNavigate} />
-      <SidebarNavigate value={onNavigate}>{slots.sections}</SidebarNavigate>
+      <SidebarNavigateContext value={onNavigate}>{slots.sections}</SidebarNavigateContext>
     </nav>
     <div className="border-t border-sidebar-border p-2">
-      <SidebarNavigate value={onNavigate}>{slots.user}</SidebarNavigate>
+      <SidebarNavigateContext value={onNavigate}>{slots.user}</SidebarNavigateContext>
     </div>
   </div>
 );

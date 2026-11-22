@@ -3,7 +3,7 @@ import Link from "next/link";
 import { cn } from "cn";
 import { SIGN_UP_GATE } from "@repo/service/auth/sign-up-gate";
 
-import { AuthFormSlot, SwitchFormLink } from "@/app/(auth)/_components/auth-page";
+import { ServerAuthForm, SwitchFormLink } from "@/app/(auth)/_components/auth-page";
 import { AtRequestTime } from "@/lib/at-request-time";
 
 export const metadata: Metadata = {
@@ -30,7 +30,7 @@ const Page = ({ searchParams }: PageProps<"/auth/register">) => (
         {() => (SIGN_UP_GATE.kind === "invite-only" ? <InviteOnlyNotice /> : null)}
       </AtRequestTime>
     </div>
-    <AuthFormSlot type="register" searchParams={searchParams} />
+    <ServerAuthForm type="register" searchParams={searchParams} />
     <p className="text-muted-foreground px-8 text-center text-sm">
       Already have an account?{" "}
       <SwitchFormLink page="/auth/login" label="Sign in" searchParams={searchParams} />

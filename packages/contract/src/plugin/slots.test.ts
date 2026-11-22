@@ -18,15 +18,15 @@ describe("slot catalog", () => {
   test("the side panel is the only exclusive slot", () => {
     assert.deepEqual(
       SLOT_IDS.filter((slot) => !isAdditiveSlot(slot)),
-      ["shell.aside"],
+      ["shell.sidePanel"],
     );
   });
 
-  test("each id is <surface>.<region>, its prefix its surface", () => {
+  test("each id is <surface>.<region>, its prefix its surface and its region camelCase", () => {
     for (const slot of SLOT_IDS) {
       const [surface, region, ...rest] = slot.split(".");
       assert.equal(surface, SLOTS[slot].surface, slot);
-      assert.match(region ?? "", /^[a-z]+$/u, slot);
+      assert.match(region ?? "", /^[a-z]+(?:[A-Z][a-z]+)*$/u, slot);
       assert.deepEqual(rest, [], slot);
     }
   });

@@ -118,7 +118,7 @@ const KEY_COLUMNS = [
 ];
 
 /** The workspace's API keys: who made them, what they may do, when they were last used. */
-export const ApiKeysPanel = ({ origin }: { origin: string }) => {
+export const ApiKeyList = ({ origin }: { origin: string }) => {
   const workspace = useWorkspaceSlug();
   const [creating, setCreating] = useState(false);
   const keys = useSuspenseQuery(orpc.apiKeys.list.queryOptions({ input: { workspace } }));

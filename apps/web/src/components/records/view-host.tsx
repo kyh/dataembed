@@ -40,23 +40,23 @@ import { useColumnMenu } from "./use-column-menu";
 import { useViewCustomization } from "./use-view-customization";
 import { useViewLayer } from "./use-view-layer";
 import { ViewHeader } from "./view-header";
-import type { TableGrid, ViewFrame } from "./view-host-context";
-import { useViewFrame, ViewFrameContext } from "./view-host-context";
+import type { TableGrid, ViewHostValue } from "./view-host-context";
+import { useViewHost, ViewHostContext } from "./view-host-context";
 import { ViewSwitcher } from "./view-switcher";
 import { ViewToolbar } from "./view-toolbar";
 
 const viewerTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-const FrameHeader = ({ add, count }: ViewTypeHeaderProps) => (
-  <ViewHeader {...useViewFrame().header} add={add} count={count} />
+const HostHeader = ({ add, count }: ViewTypeHeaderProps) => (
+  <ViewHeader {...useViewHost().header} add={add} count={count} />
 );
 
-const FrameToolbar = ({ children }: { children?: ReactNode }) => (
-  <ViewToolbar {...useViewFrame().toolbar}>{children}</ViewToolbar>
+const HostToolbar = ({ children }: { children?: ReactNode }) => (
+  <ViewToolbar {...useViewHost().toolbar}>{children}</ViewToolbar>
 );
 
 const OriginalTable = ({ notice }: { notice?: ReactNode }) => (
-  <TableView {...useViewFrame().props} notice={notice} />
+  <TableView {...useViewHost().props} notice={notice} />
 );
 
 const optionsOf = (viewType: ClientViewType | null, stored: JsonObject | undefined) => {
@@ -94,7 +94,7 @@ const PluginOffNotice = ({ viewType }: { viewType: ClientViewType }) => {
 };
 
 const CrashedViewType = ({ error }: { error: Error }) => {
-  const { props } = useViewFrame();
+  const { props } = useViewHost();
   const title = appRegistry.viewType(props.view.type)?.declaration.title.toLowerCase() ?? "view";
 
   return (
@@ -142,7 +142,7 @@ const ViewBody = ({
   );
 };
 
-interface ObjectViewProps {
+interface ViewHostProps {
   objectsById: ReadonlyMap<string, CrmObject>;
   onRenamingViewChange: (viewId: string | null) => void;
   onSelectView: (viewId: string) => void;
@@ -154,11 +154,11 @@ interface ObjectViewProps {
 }
 
 /**
- * The frame every view type renders in. Which type renders is `view.typeState` and this bundle's
+ * The host every view type renders in. Which type renders is `view.typeState` and this bundle's
  * to say, so server render and hydration agree; one off, unknown or crashed shows the table. Mount
  * per view and type (`key`): the draft starts from that view.
  */
-export const ObjectView = ({
+export const ViewHost = ({
   objectsById,
   onRenamingViewChange,
   onSelectView,
@@ -166,7 +166,7 @@ export const ObjectView = ({
   detail,
   view,
   views,
-}: ObjectViewProps) => {
+}: ViewHostProps) => {
   const { object } = detail;
   const visible = useMemo(() => detail.fields.filter(isVisibleField), [detail.fields]);
 
@@ -229,9 +229,9 @@ export const ObjectView = ({
 
   const props = useMemo<HostViewTypeProps>(
     () => ({
-      Header: FrameHeader,
+      Header: HostHeader,
       Original: OriginalTable,
-      Toolbar: FrameToolbar,
+      Toolbar: HostToolbar,
       fields: detail.fields,
       config,
       object,
@@ -291,7 +291,7 @@ export const ObjectView = ({
     [actions, fieldsById, columns, object, renderColumnMenuItems],
   );
 
-  const frame = useMemo<ViewFrame>(
+  const host = useMemo<ViewHostValue>(
     () => ({
       clearSearch,
       grid,
@@ -363,7 +363,7 @@ export const ObjectView = ({
   );
 
   return (
-    <ViewFrameContext value={frame}>
+    <ViewHostContext value={host}>
       <ViewBody props={props} viewType={viewType} />
       <FieldEditorSheet
         field={editing}
@@ -384,6 +384,6 @@ export const ObjectView = ({
         object={object}
       />
       {actionDialog}
-    </ViewFrameContext>
+    </ViewHostContext>
   );
 };

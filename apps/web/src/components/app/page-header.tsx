@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ChevronRightIcon } from "lucide-react";
 import { cn } from "cn";
 
-import { AsideToggle } from "@/components/side-panel/side-panel-toggle";
+import { SidePanelToggle } from "@/components/side-panel/side-panel-toggle";
 
 interface Crumb {
   href: string;
@@ -49,6 +49,6 @@ export const PageHeader = ({
       <h1 className="truncate font-semibold">{title}</h1>
     </div>
     {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
-    <AsideToggle />
+    <SidePanelToggle />
   </header>
 );

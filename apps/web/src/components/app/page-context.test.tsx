@@ -87,12 +87,12 @@ describe("page context", () => {
     assertShows(container, DEAL);
   });
 
-  test("a peek over the page shows, and the page under it shows again once it leaves", async () => {
-    const pages = (selected: string[], peek: boolean) =>
+  test("a record sheet over the page shows, and the page under it shows again once it leaves", async () => {
+    const pages = (selected: string[], sheet: boolean) =>
       strict(
         <>
           <Page key="object" context={companies(selected)} />
-          {peek ? <Page key="peek" context={DEAL} /> : null}
+          {sheet ? <Page key="sheet" context={DEAL} /> : null}
         </>,
       );
 

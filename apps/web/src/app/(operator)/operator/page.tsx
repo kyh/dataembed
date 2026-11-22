@@ -36,7 +36,7 @@ const Unverified = ({ email, mode }: { email: string; mode: EmailMode["kind"] })
   );
 };
 
-const Gated = async () => {
+const OperatorContent = async () => {
   const { user } = await requireUser({ next: OPERATOR_PATH });
   const standing = operatorStanding(user);
 
@@ -68,7 +68,7 @@ const Gated = async () => {
 const Page = () => (
   <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-10">
     <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-      <Gated />
+      <OperatorContent />
     </Suspense>
   </div>
 );

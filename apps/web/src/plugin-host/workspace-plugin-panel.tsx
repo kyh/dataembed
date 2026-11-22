@@ -4,10 +4,10 @@ import { useMemo } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 
 import type { JsonValue } from "@repo/contract/value/value-schema";
+import type { AdditiveSlotId } from "@repo/contract/plugin/slots";
 import type { SpecContext } from "@repo/contract/plugin/ui-spec";
 import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import type { PageSlot } from "@/components/layout/editable-section";
 import { orpc } from "@/orpc/client";
 
 import { RemovedContribution, UnknownContribution } from "./contribution-boundary";
@@ -15,7 +15,7 @@ import { FramePanel } from "./frame/frame-panel";
 import { salvageSpec } from "./ui-spec/salvage-spec";
 import { SpecPanel } from "./ui-spec/spec-panel";
 
-const specContextOf = (context: SlotContexts[PageSlot]) =>
+const specContextOf = (context: SlotContexts[AdditiveSlotId]) =>
   "recordId" in context ? { object: context.object.slug, recordId: context.recordId } : null;
 
 const SpecSection = ({
@@ -41,13 +41,13 @@ const SpecSection = ({
  * plugin, drawn as a spec or run as a frame. A panel the plugin no longer has, or a spec nothing
  * of which this version can draw, says so in its place.
  */
-export const WorkspacePanel = ({
+export const WorkspacePluginPanel = ({
   context,
   pluginId,
   sectionId,
   title,
 }: {
-  context: SlotContexts[PageSlot];
+  context: SlotContexts[AdditiveSlotId];
   pluginId: string;
   sectionId: string;
   title: string;

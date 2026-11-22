@@ -41,7 +41,7 @@ import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { Flag } from "@/components/settings/flag";
 import { inOrder, ReorderArrows } from "@/components/settings/reorder";
-import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
+import { SettingsBackLink, SettingsPage } from "@/components/settings/settings-page";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugin-host/registry";
@@ -377,7 +377,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
   const { fields, object } = detail.data;
 
   return (
-    <SettingsSection
+    <SettingsPage
       title={
         <span className="flex items-center gap-2">
           <SettingsBackLink href={settingsHref(workspace, "objects")} label="All objects" />
@@ -414,6 +414,6 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
           Only workspace admins can delete a field whose column is gone.
         </AdminOnlyNote>
       ) : null}
-    </SettingsSection>
+    </SettingsPage>
   );
 };

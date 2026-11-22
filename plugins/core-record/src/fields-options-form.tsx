@@ -17,7 +17,7 @@ export const FieldsOptionsForm = ({
   context,
   onChange,
   options,
-}: PanelOptionsFormProps<"record.aside" | "record.tabs", FieldsOptions>) => {
+}: PanelOptionsFormProps<"record.sidebar" | "record.tabs", FieldsOptions>) => {
   const host = useHost();
   const id = useId();
   const shownFields = fieldsToShow(context.fields, options.fields);

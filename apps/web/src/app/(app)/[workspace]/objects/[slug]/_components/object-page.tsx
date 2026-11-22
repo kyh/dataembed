@@ -11,9 +11,9 @@ import { PageHeader } from "@/components/app/page-header";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-import { ObjectView } from "@/components/records/view-host";
+import { ViewHost } from "@/components/records/view-host";
 
-export const RecordsViewSkeleton = () => (
+export const ObjectPageSkeleton = () => (
   <>
     <PageHeader title={<Skeleton className="h-4 w-32" />} />
     <div className="flex items-center gap-2 border-b px-4 py-2">
@@ -27,7 +27,7 @@ export const RecordsViewSkeleton = () => (
   </>
 );
 
-export const RecordsView = ({ slug }: { slug: string }) => {
+export const ObjectPage = ({ slug }: { slug: string }) => {
   const searchParams = useSearchParams();
   const workspace = useWorkspaceSlug();
 
@@ -72,7 +72,7 @@ export const RecordsView = ({ slug }: { slug: string }) => {
   }
 
   return (
-    <ObjectView
+    <ViewHost
       key={`${view.id}:${view.type}`}
       detail={detail.data}
       view={view}

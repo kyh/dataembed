@@ -1,10 +1,10 @@
 import type { ComponentProps } from "react";
 
-import type { SectionFrame } from "./editable-section";
+import type { EditableSection } from "./editable-section";
 
-type FrameSlot = ComponentProps<typeof SectionFrame>["slot"];
+type SectionSlot = ComponentProps<typeof EditableSection>["slot"];
 
-export const sidebar: FrameSlot = "shell.sidebar";
+export const sidebar: SectionSlot = "shell.sidebar";
 
-// @ts-expect-error -- the side panel shows its occupant with no frame
-export const sidePanel: FrameSlot = "shell.aside";
+// @ts-expect-error -- the side panel shows its occupant, never an editable section
+export const sidePanel: SectionSlot = "shell.sidePanel";

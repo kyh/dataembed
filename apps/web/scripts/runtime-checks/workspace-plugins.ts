@@ -160,20 +160,20 @@ export const pluginFrame: Check = {
       await shown(frame.getByText(`records: ${GLOBEX_ID}`));
       await shown(frame.getByText("fetch refused"));
       await shown(frame.getByText("parent refused"));
-      const peek = page.getByRole("dialog");
-      await absent(peek);
+      const sheet = page.getByRole("dialog");
+      await absent(sheet);
 
-      const heading = (name: string) => peek.getByRole("heading", { exact: true, name });
+      const heading = (name: string) => sheet.getByRole("heading", { exact: true, name });
       await frame.getByRole("button", { exact: true, name: "Open Globex" }).click();
       await shown(heading("Globex"));
       await page.waitForURL(new RegExp(`/${slug}/objects/companies/${GLOBEX_ID}$`, "u"));
-      await peek.getByRole("link", { exact: true, name: "Globex pilot" }).click();
+      await sheet.getByRole("link", { exact: true, name: "Globex pilot" }).click();
       await shown(heading("Globex pilot"));
       await page.keyboard.press("Escape");
       await shown(heading("Globex"));
       await gone(heading("Globex pilot"));
       await page.keyboard.press("Escape");
-      await gone(peek);
+      await gone(sheet);
       await page.waitForURL(new RegExp(`/${slug}$`, "u"));
 
       await frame.getByRole("button", { exact: true, name: "Mark" }).click();
@@ -188,7 +188,7 @@ export const pluginFrame: Check = {
       await frame.getByRole("button", { exact: true, name: "Open Globex" }).click();
       await shown(heading("Globex"));
       await page.keyboard.press("Escape");
-      await gone(peek);
+      await gone(sheet);
 
       await frame.getByRole("button", { exact: true, name: "Leave" }).click();
       await shown(

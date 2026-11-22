@@ -32,7 +32,7 @@ const panelBodySchema = z.discriminatedUnion("kind", [specBodySchema, frameBodyS
 const workspacePanelSchema = recordPanelDeclarationSchema
   .extend({
     body: panelBodySchema,
-    slot: slotIdSchema.extract(["home.main", "shell.sidebar", "record.aside", "record.tabs"]),
+    slot: slotIdSchema.extract(["home.main", "shell.sidebar", "record.sidebar", "record.tabs"]),
   })
   .refine((panel) => panel.when === undefined || isRecordSlot(panel.slot), {
     message: WHEN_NEEDS_RECORD_SLOT,

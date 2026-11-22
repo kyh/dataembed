@@ -85,7 +85,7 @@ of one eve agent, `apps/web/agent`, which the app serves at `/eve/v1` and reache
 1. **Connects the AI Gateway.** On Vercel the deployment's OIDC token reaches it; anywhere else,
    `AI_GATEWAY_API_KEY`. Each workspace's admins pick its model in Settings → AI & agents (the
    default is Claude Opus 5.5).
-2. **Runs the cron.** `GET /api/cron/agent` with `Authorization: Bearer $CRON_SECRET`, every 15
+2. **Runs the cron.** `GET /api/cron/agent-sweep` with `Authorization: Bearer $CRON_SECRET`, every 15
    minutes on Vercel (`apps/web/vercel.json`); locally, `curl` it.
 
 A deployed agent's sandbox is a Vercel Sandbox; locally it is Docker when a daemon runs, else

@@ -14,7 +14,7 @@ import type { FieldsOptions } from "./manifest";
 export const FieldsPanel = ({
   context,
   options,
-}: PanelProps<"record.aside" | "record.tabs", FieldsOptions>) => {
+}: PanelProps<"record.sidebar" | "record.tabs", FieldsOptions>) => {
   const { fields, object, record, recordId, referenceLabels, save } = context;
   const host = useHost();
   const objects = useObjects();

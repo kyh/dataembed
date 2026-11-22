@@ -11,13 +11,13 @@ import { PageHeader } from "@/components/app/page-header";
 import { useSetPageContext } from "@/components/app/page-context";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { CustomizeButton } from "@/components/layout/customize-button";
-import { CustomizedChip } from "@/components/layout/just-me-chip";
+import { LayoutJustMeChip } from "@/components/layout/just-me-chip";
 import {
   LayoutEditorProvider,
   LayoutEditorToolbar,
   useLayoutEditor,
 } from "@/components/layout/layout-editor";
-import { Slot, shownSectionIds } from "@/components/layout/layout-slot";
+import { LayoutSlot, shownSectionIds } from "@/components/layout/layout-slot";
 import { panelOptionsParser } from "@/components/layout/panel-options";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { orpc } from "@/orpc/client";
@@ -35,7 +35,7 @@ const SectionSkeleton = ({ children }: { children: ReactNode }) => (
 
 const FEED_ROWS = [1, 2, 3, 4, 5];
 
-export const HomeViewSkeleton = () => (
+export const HomeSkeleton = () => (
   <>
     <PageHeader title="Home" />
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-8">
@@ -72,7 +72,7 @@ export const HomeViewSkeleton = () => (
   </>
 );
 
-export const HomeView = () => {
+export const Home = () => {
   const slug = useWorkspaceSlug();
 
   const summary = useSuspenseQuery(
@@ -90,7 +90,7 @@ export const HomeView = () => {
         title="Home"
         actions={
           <>
-            <CustomizedChip />
+            <LayoutJustMeChip />
             <CustomizeButton />
           </>
         }
@@ -108,7 +108,7 @@ export const HomeView = () => {
             </AdminOnlyNote>
           ) : null}
         </div>
-        <Slot slot="home.main" context={{}} />
+        <LayoutSlot slot="home.main" context={{}} />
       </div>
     </LayoutEditorProvider>
   );

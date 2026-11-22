@@ -8,13 +8,13 @@ import { settingsHref, workspacePath } from "@repo/contract/workspace/workspace-
 import { requireMember } from "@/auth/require-member";
 import { HydrateClient, orpc, prefetch, prefetchLayoutSettled } from "@/orpc/server";
 
-import { HomeView, HomeViewSkeleton } from "./_components/home";
+import { Home, HomeSkeleton } from "./_components/home";
 
 export const metadata: Metadata = {
   title: "Home",
 };
 
-const Gated = async ({ params }: Pick<PageProps<"/[workspace]">, "params">) => {
+const HomeContent = async ({ params }: Pick<PageProps<"/[workspace]">, "params">) => {
   const { workspace } = await params;
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
   prefetch(orpc.activity.list.queryOptions({ input: { limit: HOME_FEED_SIZE, workspace } }));
@@ -33,14 +33,14 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]">, "params">) => {
 
   return (
     <HydrateClient>
-      <HomeView />
+      <Home />
     </HydrateClient>
   );
 };
 
 const Page = ({ params }: PageProps<"/[workspace]">) => (
-  <Suspense fallback={<HomeViewSkeleton />}>
-    <Gated params={params} />
+  <Suspense fallback={<HomeSkeleton />}>
+    <HomeContent params={params} />
   </Suspense>
 );
 

@@ -10,7 +10,7 @@ import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
 import { FieldInput } from "@/components/fields/field-input";
 
 import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog";
-import { RecordsGridProvider } from "./records-grid-context";
+import { RecordsGridContext } from "./records-grid-context";
 
 const COMPANIES = makeObject({ labelSingular: "Company" });
 
@@ -24,7 +24,7 @@ const mountDialog = async (
 
   const page = await mount(
     <PluginHostContext value={{ ...host, components: { ...host.components, FieldInput } }}>
-      <RecordsGridProvider
+      <RecordsGridContext
         value={{
           fieldContext: {
             labelOf: () => "",
@@ -44,7 +44,7 @@ const mountDialog = async (
             return Promise.resolve();
           }}
         />
-      </RecordsGridProvider>
+      </RecordsGridContext>
     </PluginHostContext>,
   );
 

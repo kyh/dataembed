@@ -68,7 +68,7 @@ export const ContributionBoundary = ({
   title,
 }: {
   children: ReactNode;
-  /** Replaces the crash chip (the view frame renders the table here). */
+  /** Replaces the crash chip (the view host renders the table here). */
   fallback?: CrashFallback;
   id: string;
   title: string;

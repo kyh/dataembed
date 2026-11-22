@@ -6,7 +6,7 @@ import { backHome, FailureState } from "@/components/app/error-state";
 import { titleFromRead } from "@/lib/page-metadata";
 import { fetchQuery, fetchRead, HydrateClient, orpc, prefetch } from "@/orpc/server";
 
-import { RecordsView, RecordsViewSkeleton } from "./_components/object-page";
+import { ObjectPage, ObjectPageSkeleton } from "./_components/object-page";
 
 export const generateMetadata = async ({ params }: PageProps<"/[workspace]/objects/[slug]">) => {
   const { slug, workspace } = await params;
@@ -18,7 +18,9 @@ export const generateMetadata = async ({ params }: PageProps<"/[workspace]/objec
   );
 };
 
-const Gated = async ({ params }: Pick<PageProps<"/[workspace]/objects/[slug]">, "params">) => {
+const ObjectContent = async ({
+  params,
+}: Pick<PageProps<"/[workspace]/objects/[slug]">, "params">) => {
   const { slug, workspace } = await params;
   await requireMember(workspace, objectHref(workspace, slug));
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
@@ -33,14 +35,14 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]/objects/[slug]">, 
 
   return (
     <HydrateClient>
-      <RecordsView slug={slug} />
+      <ObjectPage slug={slug} />
     </HydrateClient>
   );
 };
 
 const Page = ({ params }: PageProps<"/[workspace]/objects/[slug]">) => (
-  <Suspense fallback={<RecordsViewSkeleton />}>
-    <Gated params={params} />
+  <Suspense fallback={<ObjectPageSkeleton />}>
+    <ObjectContent params={params} />
   </Suspense>
 );
 

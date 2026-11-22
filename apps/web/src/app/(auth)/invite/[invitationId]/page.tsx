@@ -8,22 +8,18 @@ import { getSession } from "@/auth/auth-server";
 import { authPageHref } from "@/auth/next-path";
 import { fetchRead, HydrateClient, orpc } from "@/orpc/server";
 
-import {
-  HomeButton,
-  InvitationPanel,
-  InvitationPanelSkeleton,
-} from "./_components/invitation-card";
-import { InvitationView } from "./_components/invitation-page";
+import { HomeButton, InvitationCard, InvitationCardSkeleton } from "./_components/invitation-card";
+import { InvitationPage } from "./_components/invitation-page";
 
 export const metadata: Metadata = {
   title: "Invitation",
 };
 
-const SignedOut = ({ id }: { id: string }) => {
-  const back = invitationPath(id);
+const SignedOut = ({ invitationId }: { invitationId: string }) => {
+  const back = invitationPath(invitationId);
 
   return (
-    <InvitationPanel
+    <InvitationCard
       title="You've been invited to a Dataembed workspace"
       actions={
         <>
@@ -43,26 +39,26 @@ const SignedOut = ({ id }: { id: string }) => {
         Sign in, or create an account, with the address the invitation was sent to. You&apos;ll come
         back here to accept it.
       </p>
-    </InvitationPanel>
+    </InvitationCard>
   );
 };
 
 const Missing = () => (
-  <InvitationPanel title="This invitation doesn't exist" actions={<HomeButton />}>
+  <InvitationCard title="This invitation doesn't exist" actions={<HomeButton />}>
     <p>The link may be incomplete. Ask whoever invited you to send it again.</p>
-  </InvitationPanel>
+  </InvitationCard>
 );
 
-const Invitation = async ({ params }: Pick<PageProps<"/invite/[id]">, "params">) => {
-  const { id } = await params;
+const Invitation = async ({ params }: Pick<PageProps<"/invite/[invitationId]">, "params">) => {
+  const { invitationId } = await params;
   const session = await getSession();
 
   if (!session?.user) {
-    return <SignedOut id={id} />;
+    return <SignedOut invitationId={invitationId} />;
   }
 
   const invitation = await fetchRead(
-    orpc.invitations.get.queryOptions({ input: { invitationId: id } }),
+    orpc.invitations.get.queryOptions({ input: { invitationId } }),
   );
 
   if (invitation.kind === "unavailable") {
@@ -71,14 +67,14 @@ const Invitation = async ({ params }: Pick<PageProps<"/invite/[id]">, "params">)
 
   return (
     <HydrateClient>
-      <InvitationView email={session.user.email} id={id} />
+      <InvitationPage email={session.user.email} invitationId={invitationId} />
     </HydrateClient>
   );
 };
 
-const Page = ({ params }: PageProps<"/invite/[id]">) => (
+const Page = ({ params }: PageProps<"/invite/[invitationId]">) => (
   <div className="mx-auto flex w-full flex-col justify-center px-4 sm:w-[380px] sm:px-0">
-    <Suspense fallback={<InvitationPanelSkeleton />}>
+    <Suspense fallback={<InvitationCardSkeleton />}>
       <Invitation params={params} />
     </Suspense>
   </div>

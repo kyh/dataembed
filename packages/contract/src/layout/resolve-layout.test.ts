@@ -63,46 +63,51 @@ describe("resolveLayout: defaults", () => {
     const { offered, slots } = resolve({
       contributions: [
         ...RECORD_SECTIONS,
-        section("zeta/notes", { order: 10, rank: 1, slot: "record.aside", title: "Notes" }),
+        section("zeta/notes", { order: 10, rank: 1, slot: "record.sidebar", title: "Notes" }),
       ],
     });
 
     assert.deepEqual(
       slots.map((slot) => slot.slot),
-      ["record.aside", "record.tabs"],
+      ["record.sidebar", "record.tabs"],
     );
-    assert.deepEqual(idsIn(slots, "record.aside"), ["zeta/notes", FIELDS, RELATED]);
+    assert.deepEqual(idsIn(slots, "record.sidebar"), ["zeta/notes", FIELDS, RELATED]);
     assert.deepEqual(idsIn(slots, "record.tabs"), [ACTIVITY]);
     assert.deepEqual(offered, [NOTES]);
-    assert.equal(slotOf(slots, "record.aside").occupant, null);
+    assert.equal(slotOf(slots, "record.sidebar").occupant, null);
   });
 
   test("an exclusive slot's occupant is its first shown section; hiding it leaves none", () => {
-    assert.equal(slotOf(shell(EMPTY_LAYOUT_DOC).slots, "shell.aside").occupant, DOCK);
+    assert.equal(slotOf(shell(EMPTY_LAYOUT_DOC).slots, "shell.sidePanel").occupant, DOCK);
     const hidden = shell(doc({ items: { [DOCK]: { hidden: true } } }));
-    assert.equal(slotOf(hidden.slots, "shell.aside").occupant, null);
-    assert.deepEqual(idsIn(hidden.slots, "shell.aside"), [DOCK]);
+    assert.equal(slotOf(hidden.slots, "shell.sidePanel").occupant, null);
+    assert.deepEqual(idsIn(hidden.slots, "shell.sidePanel"), [DOCK]);
     assert.deepEqual(idsIn(hidden.slots, "shell.sidebar"), [NAV_HOME, NAV_OBJECTS, NAV_SETTINGS]);
   });
 
   test("byDefaultPlace is the resolver's order: declared order, unplaced at 100, then rank", () => {
-    const early = section("a/early", { order: 10, rank: 5, slot: "shell.aside", title: "Early" });
+    const early = section("a/early", {
+      order: 10,
+      rank: 5,
+      slot: "shell.sidePanel",
+      title: "Early",
+    });
 
     const unplaced = section("b/unplaced", {
       order: null,
       rank: 0,
-      slot: "shell.aside",
+      slot: "shell.sidePanel",
       title: "B",
     });
 
     const tied = section("c/tied", {
       order: UNPLACED_ORDER,
       rank: 1,
-      slot: "shell.aside",
+      slot: "shell.sidePanel",
       title: "C",
     });
 
-    const late = section("d/late", { order: 101, rank: 0, slot: "shell.aside", title: "Late" });
+    const late = section("d/late", { order: 101, rank: 0, slot: "shell.sidePanel", title: "Late" });
     assert.deepEqual(
       [late, tied, unplaced, early].toSorted(byDefaultPlace).map(({ id }) => id),
       [early.id, unplaced.id, tied.id, late.id],
@@ -110,11 +115,11 @@ describe("resolveLayout: defaults", () => {
     const contributions = [...SHELL_SECTIONS, early];
 
     const [first] = contributions
-      .filter((contribution) => contribution.default.slot === "shell.aside")
+      .filter((contribution) => contribution.default.slot === "shell.sidePanel")
       .toSorted(byDefaultPlace);
 
     const { slots } = resolve({ contributions, surface: "shell" });
-    assert.equal(slotOf(slots, "shell.aside").occupant, early.id);
+    assert.equal(slotOf(slots, "shell.sidePanel").occupant, early.id);
     assert.equal(first?.id, early.id);
   });
 });
@@ -145,19 +150,19 @@ describe("resolveLayout: layers", () => {
   });
 
   test("a slot move goes to the end of the slot; a pinned order puts its ids first", () => {
-    const moved = layered(doc({ items: { [ACTIVITY]: { slot: "record.aside" } } }));
-    assert.deepEqual(idsIn(moved.slots, "record.aside"), [FIELDS, RELATED, ACTIVITY]);
+    const moved = layered(doc({ items: { [ACTIVITY]: { slot: "record.sidebar" } } }));
+    assert.deepEqual(idsIn(moved.slots, "record.sidebar"), [FIELDS, RELATED, ACTIVITY]);
     assert.deepEqual(idsIn(moved.slots, "record.tabs"), []);
 
     const pinned = resolve({
       contributions: [
         ...RECORD_SECTIONS,
-        section("zeta/notes", { order: 5, slot: "record.aside", title: "Notes" }),
+        section("zeta/notes", { order: 5, slot: "record.sidebar", title: "Notes" }),
       ],
-      layers: { everyone: doc({ order: { "record.aside": [RELATED, FIELDS] } }), me: doc() },
+      layers: { everyone: doc({ order: { "record.sidebar": [RELATED, FIELDS] } }), me: doc() },
     });
 
-    assert.deepEqual(idsIn(pinned.slots, "record.aside"), [RELATED, FIELDS, "zeta/notes"]);
+    assert.deepEqual(idsIn(pinned.slots, "record.sidebar"), [RELATED, FIELDS, "zeta/notes"]);
     assert.equal(sectionIn(pinned.slots, RELATED).setBy, "everyone");
     assert.equal(sectionIn(pinned.slots, "zeta/notes").setBy, "default");
   });
@@ -188,7 +193,7 @@ describe("resolveLayout: diagnostics", () => {
     const { diagnostics, slots } = layered(
       doc({
         items: { "gone/panel": { hidden: false } },
-        order: { "record.aside": ["gone/panel"] },
+        order: { "record.sidebar": ["gone/panel"] },
       }),
     );
 
@@ -196,7 +201,7 @@ describe("resolveLayout: diagnostics", () => {
       diagnostics.map(({ code, id, layer }) => ({ code, id, layer })),
       [{ code: "UNKNOWN_SECTION", id: "gone/panel", layer: "everyone" }],
     );
-    assert.deepEqual(idsIn(slots, "record.aside"), [FIELDS, RELATED]);
+    assert.deepEqual(idsIn(slots, "record.sidebar"), [FIELDS, RELATED]);
   });
 
   test("a section whose plugin is off or that doesn't apply is reported only when a layer names it", () => {
@@ -210,7 +215,7 @@ describe("resolveLayout: diagnostics", () => {
       }),
       section("kanban/summary", {
         order: 30,
-        slot: "record.aside",
+        slot: "record.sidebar",
         state: "plugin_off",
         title: "Summary",
       }),
@@ -248,13 +253,13 @@ describe("resolveLayout: diagnostics", () => {
       diagnostics.map(({ code, id }) => [code, id]),
       [["WRONG_SLOT", RELATED]],
     );
-    assert.deepEqual(idsIn(slots, "record.aside"), [FIELDS, RELATED]);
+    assert.deepEqual(idsIn(slots, "record.sidebar"), [FIELDS, RELATED]);
     const dock = shell(doc({ items: { [DOCK]: { slot: "shell.sidebar" } } }));
     assert.deepEqual(
       dock.diagnostics.map(({ code }) => code),
       ["WRONG_SLOT"],
     );
-    assert.equal(slotOf(dock.slots, "shell.aside").occupant, DOCK);
+    assert.equal(slotOf(dock.slots, "shell.sidePanel").occupant, DOCK);
   });
 
   test("options that fail their schema fall back to the layer below's", () => {

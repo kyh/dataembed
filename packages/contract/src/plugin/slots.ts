@@ -24,7 +24,7 @@ export const SLOTS = {
     surface: "home",
     title: "Home",
   },
-  "record.aside": {
+  "record.sidebar": {
     cardinality: "additive",
     description: "Sections in the record page's left column, under its title.",
     surface: "record",
@@ -36,7 +36,7 @@ export const SLOTS = {
     surface: "record",
     title: "Record tabs",
   },
-  "shell.aside": {
+  "shell.sidePanel": {
     cardinality: "exclusive",
     description:
       "The panel docked on the right of every page, opened from the page header (⌘J): the first shown section; hide it to have none.",
@@ -56,9 +56,9 @@ export type SlotId = keyof typeof SLOTS;
 /** In catalog order, since the object's keys are sorted; the test holds it to them. */
 export const SLOT_IDS = [
   "shell.sidebar",
-  "shell.aside",
+  "shell.sidePanel",
   "home.main",
-  "record.aside",
+  "record.sidebar",
   "record.tabs",
 ] as const satisfies readonly SlotId[];
 
@@ -79,4 +79,9 @@ export const recordSlotIdSchema = slotIdSchema.extract(SLOT_IDS.filter(isRecordS
 
 export const WHEN_NEEDS_RECORD_SLOT = `Only a record page's panels (${recordSlotIdSchema.options.join(", ")}) take a when`;
 
-export const isAdditiveSlot = (slot: SlotId) => SLOTS[slot].cardinality === "additive";
+export type AdditiveSlotId = {
+  [Slot in SlotId]: (typeof SLOTS)[Slot]["cardinality"] extends "additive" ? Slot : never;
+}[SlotId];
+
+export const isAdditiveSlot = (slot: SlotId): slot is AdditiveSlotId =>
+  SLOTS[slot].cardinality === "additive";

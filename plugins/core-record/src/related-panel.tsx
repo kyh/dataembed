@@ -94,7 +94,7 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
   );
 };
 
-export const RelatedPanel = ({ context }: PanelProps<"record.aside" | "record.tabs">) => {
+export const RelatedPanel = ({ context }: PanelProps<"record.sidebar" | "record.tabs">) => {
   const { object, recordId } = context;
   const { orpc, slug } = useHost();
 

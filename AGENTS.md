@@ -62,7 +62,7 @@ calling work done, walk this list and say which entries applied.
   the most one that should not.
 - **Layers.** Defaults, Everyone, Just me. A config change says which layer it writes, shows which
   layer a value comes from, and resets.
-- **Ways in.** What the object page does, the record page, the record peek, the board, the command
+- **Ways in.** What the object page does, the record page, the record sheet, the board, the command
   menu and a spec or frame panel often do too.
 - **Reverse states.** A way in needs a way out and a way to see it: Undo for a reversible write,
   an approval for one that isn't, show for hide. A one-way door is a bug.
@@ -234,7 +234,7 @@ Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`,
   (`PluginContext` on the server, `useHost()` in the browser). Lint and
   `packages/bundled-plugins/src/boundaries.test.ts` hold it.
 - **Auth gating is per page.** Every workspace page calls `requireMember(workspace, path)` behind
-  `<Suspense>` or its own `loading.tsx` (the `@peek` slot's empty pages render nothing, so gate
+  `<Suspense>` or its own `loading.tsx` (the `@modal` slot's empty pages render nothing, so gate
   nothing); `apps/web/src/proxy.ts` is only an optimistic redirect.
 - **Cache Components are on.** Request data (`headers()`, the session, `params`, `searchParams`)
   sits inside `<Suspense>`; no route segment `dynamic` or `revalidate`; what the server's

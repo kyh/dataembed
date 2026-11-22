@@ -12,16 +12,16 @@ import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import { mayCall } from "@repo/contract/procedure-access";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { SettingsSection } from "@/components/settings/settings-nav";
-import { orpc } from "@/orpc/client";
-
-import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";
+import { SettingsPage } from "@/components/settings/settings-page";
 import { typedWorkspaceName } from "@/components/workspace/workspace-name";
 import {
   focusHeadingOnRefusal,
   useFocusHeadingWhenControlsGo,
 } from "@/hooks/use-focus-heading-when-controls-go";
 import type { HeadingRef } from "@/hooks/use-focus-heading-when-controls-go";
+import { orpc } from "@/orpc/client";
+
+import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";
 
 const RenameForm = ({
   headingRef,
@@ -156,7 +156,7 @@ export const WorkspaceGeneral = () => {
   useFocusHeadingWhenControlsGo(headingRef, mayRename);
 
   return (
-    <SettingsSection
+    <SettingsPage
       headingRef={headingRef}
       title="General"
       description={mayDelete ? "The workspace's name, and deleting it." : "The workspace's name."}
@@ -167,6 +167,6 @@ export const WorkspaceGeneral = () => {
         <ReadOnlyName workspace={workspace} />
       )}
       {mayDelete ? <DangerZone headingRef={headingRef} workspace={workspace} /> : null}
-    </SettingsSection>
+    </SettingsPage>
   );
 };

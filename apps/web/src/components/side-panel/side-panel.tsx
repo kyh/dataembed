@@ -9,13 +9,13 @@ import { SHORTCUTS } from "@/lib/shortcuts";
 import { ContributionBoundary, UnknownContribution } from "@/plugin-host/contribution-boundary";
 import { appRegistry } from "@/plugin-host/registry";
 
-import { useSurfaceLayout } from "@/components/layout/layout-editor";
+import { useLayout } from "@/components/layout/layout-editor";
 
-import type { Aside } from "./side-panel-provider";
-import { useAside } from "./side-panel-provider";
+import type { SidePanelState } from "./side-panel-provider";
+import { useSidePanel } from "./side-panel-provider";
 
-export const asideOccupantOf = (layout: Layout) => {
-  const slot = layout.slots.find((candidate) => candidate.slot === "shell.aside");
+export const sidePanelOccupantOf = (layout: Layout) => {
+  const slot = layout.slots.find((candidate) => candidate.slot === "shell.sidePanel");
 
   return slot?.sections.find((section) => section.id === slot.occupant) ?? null;
 };
@@ -23,13 +23,13 @@ export const asideOccupantOf = (layout: Layout) => {
 const DOCK =
   "hidden w-[22rem] shrink-0 flex-col border-l border-sidebar-border md:flex lg:w-[26rem]";
 
-const AsideOccupant = ({
-  aside: { isDesktop, open, openMobile, setOpen, setOpenMobile, toggle },
+const SidePanelOccupant = ({
+  sidePanel: { isDesktop, open, openMobile, setOpen, setOpenMobile, toggle },
 }: {
-  aside: Aside;
+  sidePanel: SidePanelState;
 }) => {
-  const layout = useSurfaceLayout({ surface: "shell" });
-  const occupant = asideOccupantOf(layout);
+  const layout = useLayout({ surface: "shell" });
+  const occupant = sidePanelOccupantOf(layout);
   useHotkey(SHORTCUTS.sidePanel, toggle, { enabled: occupant !== null });
 
   if (!occupant) {
@@ -80,16 +80,16 @@ const AsideOccupant = ({
  * Suspends within its own boundary, so a layout the server couldn't prefetch leaves only the panel
  * to the client. Meanwhile a docked panel keeps its width, so the page doesn't reflow when it lands.
  */
-export const ShellAside = () => {
-  const aside = useAside();
+export const SidePanel = () => {
+  const sidePanel = useSidePanel();
 
-  if (!aside) {
+  if (!sidePanel) {
     return null;
   }
 
   return (
-    <Suspense fallback={aside.open ? <div aria-hidden className={DOCK} /> : null}>
-      <AsideOccupant aside={aside} />
+    <Suspense fallback={sidePanel.open ? <div aria-hidden className={DOCK} /> : null}>
+      <SidePanelOccupant sidePanel={sidePanel} />
     </Suspense>
   );
 };

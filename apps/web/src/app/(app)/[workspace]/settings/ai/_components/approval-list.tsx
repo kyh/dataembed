@@ -27,7 +27,7 @@ const isRunning = (approval: Approval) => hasRun(approval) && approval.run.state
  * then the decided, newest first. Allowing one runs it at once, as the agent that asked; always allowing it also lets
  * that agent make the same call from then on without asking.
  */
-export const ApprovalsPanel = () => {
+export const ApprovalList = () => {
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   const router = useRouter();

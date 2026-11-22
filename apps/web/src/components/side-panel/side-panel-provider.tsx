@@ -5,9 +5,9 @@ import type { ReactNode } from "react";
 
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 
-import { ASIDE_COOKIE } from "./side-panel-cookie";
+import { SIDE_PANEL_COOKIE } from "./side-panel-cookie";
 
-const ASIDE_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const SIDE_PANEL_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const saveDocked = async (docked: boolean) => {
   if (!("cookieStore" in window)) {
@@ -16,8 +16,8 @@ const saveDocked = async (docked: boolean) => {
 
   await cookieStore
     .set({
-      expires: Date.now() + ASIDE_COOKIE_MAX_AGE_MS,
-      name: ASIDE_COOKIE,
+      expires: Date.now() + SIDE_PANEL_COOKIE_MAX_AGE_MS,
+      name: SIDE_PANEL_COOKIE,
       path: "/",
       sameSite: "lax",
       value: String(docked),
@@ -25,7 +25,7 @@ const saveDocked = async (docked: boolean) => {
     .catch(() => null);
 };
 
-export interface Aside {
+export interface SidePanelState {
   isDesktop: boolean;
   /** Docked beside the page, from `md`. Kept across loads. */
   open: boolean;
@@ -37,16 +37,16 @@ export interface Aside {
   toggle: () => void;
 }
 
-const AsideContext = createContext<Aside | null>(null);
+const SidePanelContext = createContext<SidePanelState | null>(null);
 
-/** Null outside a workspace's shell, the only frame with a side panel. */
-export const useAside = () => use(AsideContext);
+/** Null outside a workspace's shell, the only place with a side panel. */
+export const useSidePanel = () => use(SidePanelContext);
 
 /**
  * shadcn's SidebarProvider, for the side panel. `defaultOpen` is the cookie the request carried, so
  * the server renders the panel docked as the person left it, and hydration agrees.
  */
-export const AsideProvider = ({
+export const SidePanelProvider = ({
   children,
   defaultOpen,
 }: {
@@ -57,7 +57,7 @@ export const AsideProvider = ({
   const [docked, setDocked] = useState(defaultOpen);
   const [openMobile, setOpenMobile] = useState(false);
 
-  const aside = useMemo(() => {
+  const sidePanel = useMemo(() => {
     const setOpen = (next: boolean) => {
       setDocked(next);
       void saveDocked(next);
@@ -74,5 +74,5 @@ export const AsideProvider = ({
     return { isDesktop, open: docked, openMobile, setOpen, setOpenMobile, toggle };
   }, [isDesktop, docked, openMobile]);
 
-  return <AsideContext value={aside}>{children}</AsideContext>;
+  return <SidePanelContext value={sidePanel}>{children}</SidePanelContext>;
 };

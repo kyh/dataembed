@@ -22,7 +22,7 @@ export const manifest = definePluginManifest({
         icon: "list",
         id: "fields",
         options: fieldsOptions,
-        slot: "record.aside",
+        slot: "record.sidebar",
         title: "Fields",
       },
       {
@@ -30,7 +30,7 @@ export const manifest = definePluginManifest({
         description: "Records on other objects that link to this one, by the field that links.",
         icon: "link",
         id: "related",
-        slot: "record.aside",
+        slot: "record.sidebar",
         title: "Related records",
       },
       {

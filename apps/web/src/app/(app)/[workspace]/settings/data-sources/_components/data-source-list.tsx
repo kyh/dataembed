@@ -12,7 +12,7 @@ import { formatCount, pluralNoun } from "@repo/contract/text";
 import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { SettingsSection } from "@/components/settings/settings-nav";
+import { SettingsPage } from "@/components/settings/settings-page";
 import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugin-host/registry";
 
@@ -48,7 +48,7 @@ export const DataSourceList = () => {
     sources.data.dataSources.every((source) => source.sample === null);
 
   return (
-    <SettingsSection
+    <SettingsPage
       title="Data sources"
       description="Where your records live: connect your own database to work on its tables in place — rows are read live, never copied."
       actions={
@@ -99,6 +99,6 @@ export const DataSourceList = () => {
         </ul>
       )}
       {connectsMore ? <ConnectSourceDialog open={connecting} onOpenChange={setConnecting} /> : null}
-    </SettingsSection>
+    </SettingsPage>
   );
 };

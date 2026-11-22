@@ -12,7 +12,7 @@ import type {
   ResolvedSection,
   ResolvedSlot,
 } from "@repo/contract/layout/layout-schema";
-import type { SlotId } from "@repo/contract/plugin/slots";
+import type { AdditiveSlotId, SlotId } from "@repo/contract/plugin/slots";
 import { isWorkspacePluginId } from "@repo/contract/plugin/workspace-plugin-schema";
 import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";
 import { ContributionBoundary, UnknownContribution } from "@/plugin-host/contribution-boundary";
@@ -20,38 +20,38 @@ import { appRegistry } from "@/plugin-host/registry";
 
 import { AddSectionMenu } from "./add-section-menu";
 import { ConfigureSectionSheet } from "./configure-section-sheet";
-import type { PageSlot } from "./editable-section";
-import { SectionFrame } from "./editable-section";
+import { EditableSection } from "./editable-section";
 import { useLayoutEditorContext } from "./layout-editor";
 
-const SLOT_FRAMES = {
+const SLOT_PRESENTATION = {
   "home.main": "titled",
-  "record.aside": "titled",
+  "record.sidebar": "titled",
   "record.tabs": "tabs",
-  "shell.aside": "bare",
+  "shell.sidePanel": "bare",
   "shell.sidebar": "bare",
 } as const satisfies Record<SlotId, "bare" | "tabs" | "titled">;
 
 /** A tab bar edits as a single row, like the tabs, so a drag and the arrow keys move along it. */
 export const editLayoutOf = (slot: SlotId) =>
-  SLOT_FRAMES[slot] === "tabs"
+  SLOT_PRESENTATION[slot] === "tabs"
     ? ({ className: "flex gap-2 overflow-x-auto *:shrink-0", orientation: "horizontal" } as const)
     : ({ className: "flex flex-col gap-2", orientation: "vertical" } as const);
 
-interface SlotProps<S extends PageSlot> {
+interface LayoutSlotProps<S extends AdditiveSlotId> {
   context: SlotContexts[S];
   slot: S;
 }
 
-const fieldsOf = (context: SlotContexts[PageSlot]) => ("fields" in context ? context.fields : []);
+const fieldsOf = (context: SlotContexts[AdditiveSlotId]) =>
+  "fields" in context ? context.fields : [];
 
-const WorkspacePanel = lazy(async () => {
-  const { WorkspacePanel: Panel } = await import("@/plugin-host/workspace-plugin-panel");
+const WorkspacePluginPanel = lazy(async () => {
+  const { WorkspacePluginPanel: Panel } = await import("@/plugin-host/workspace-plugin-panel");
 
   return { default: Panel };
 });
 
-const SectionPanel = <S extends PageSlot>({
+const SectionPanel = <S extends AdditiveSlotId>({
   context,
   section,
 }: {
@@ -61,7 +61,7 @@ const SectionPanel = <S extends PageSlot>({
   if (isWorkspacePluginId(section.pluginId)) {
     return (
       <ContributionBoundary id={section.id} title={section.title}>
-        <WorkspacePanel
+        <WorkspacePluginPanel
           context={context}
           pluginId={section.pluginId}
           sectionId={section.id}
@@ -110,7 +110,7 @@ export const dragMoveOf = (sections: readonly ResolvedSection[], { from, to }: S
   ) satisfies LayoutOp | null;
 };
 
-const EditSlot = <S extends PageSlot>({
+const EditLayoutSlot = <S extends AdditiveSlotId>({
   context,
   resolved,
   slot,
@@ -140,7 +140,7 @@ const EditSlot = <S extends PageSlot>({
       >
         <SortableContent className={className}>
           {resolved.sections.map((section, index) => (
-            <SectionFrame
+            <EditableSection
               key={section.id}
               index={index}
               section={section}
@@ -148,10 +148,10 @@ const EditSlot = <S extends PageSlot>({
               slot={slot}
               onConfigure={() => setConfiguringId(section.id)}
             >
-              {SLOT_FRAMES[slot] === "tabs" || !section.shown ? undefined : (
+              {SLOT_PRESENTATION[slot] === "tabs" || !section.shown ? undefined : (
                 <SectionPanel context={context} section={section} />
               )}
-            </SectionFrame>
+            </EditableSection>
           ))}
         </SortableContent>
       </Sortable>
@@ -174,7 +174,7 @@ const selectTab = (id: string) => {
   window.history.replaceState(null, "", `?${params.toString()}`);
 };
 
-const SlotTabs = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
+const LayoutSlotTabs = <S extends AdditiveSlotId>({ context, slot }: LayoutSlotProps<S>) => {
   const { layout } = useLayoutEditorContext();
   const tab = useSearchParams().get("tab");
   const shown = slotIn(layout.slots, slot)?.sections.filter((section) => section.shown) ?? [];
@@ -204,7 +204,7 @@ const SlotTabs = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
   );
 };
 
-export const Slot = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
+export const LayoutSlot = <S extends AdditiveSlotId>({ context, slot }: LayoutSlotProps<S>) => {
   const { layout, mode } = useLayoutEditorContext();
   const resolved = slotIn(layout.slots, slot);
 
@@ -213,11 +213,11 @@ export const Slot = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
   }
 
   if (mode.kind === "editing") {
-    return <EditSlot context={context} resolved={resolved} slot={slot} />;
+    return <EditLayoutSlot context={context} resolved={resolved} slot={slot} />;
   }
 
-  if (SLOT_FRAMES[slot] === "tabs") {
-    return <SlotTabs context={context} slot={slot} />;
+  if (SLOT_PRESENTATION[slot] === "tabs") {
+    return <LayoutSlotTabs context={context} slot={slot} />;
   }
 
   const shown = resolved.sections.filter((section) => section.shown);
@@ -225,7 +225,7 @@ export const Slot = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
   return (
     <div className="flex flex-col gap-6">
       {shown.map((section) =>
-        SLOT_FRAMES[slot] === "titled" ? (
+        SLOT_PRESENTATION[slot] === "titled" ? (
           <section key={section.id} aria-label={section.title} className="flex flex-col gap-2">
             <h2 className="text-sm font-semibold">{section.title}</h2>
             <SectionPanel context={context} section={section} />

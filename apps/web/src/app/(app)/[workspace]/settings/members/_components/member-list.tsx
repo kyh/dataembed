@@ -10,23 +10,23 @@ import { toast } from "@repo/ui/components/sonner";
 
 import { mayCall } from "@repo/contract/procedure-access";
 import type { WorkspaceMember, WorkspaceMembers } from "@repo/contract/member/member-schema";
+import { LocalDate } from "@/components/app/local-date";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { SettingsSection } from "@/components/settings/settings-nav";
+import { SettingsPage } from "@/components/settings/settings-page";
 import { SettingsTable } from "@/components/settings/settings-table";
-import { orpc } from "@/orpc/client";
-
-import { InviteDialog } from "./invite-dialog";
-import { LeaveWorkspace } from "./leave-workspace";
-import { PendingInvitations } from "./pending-invitations";
-import { RoleSelect } from "./role-select";
-import { LocalDate } from "@/components/app/local-date";
 import { ROLE_LABELS } from "@/components/workspace/role-labels";
 import {
   focusHeadingOnRefusal,
   useFocusHeadingWhenControlsGo,
 } from "@/hooks/use-focus-heading-when-controls-go";
 import type { HeadingRef } from "@/hooks/use-focus-heading-when-controls-go";
+import { orpc } from "@/orpc/client";
+
+import { InviteDialog } from "./invite-dialog";
+import { LeaveWorkspace } from "./leave-workspace";
+import { PendingInvitations } from "./pending-invitations";
+import { RoleSelect } from "./role-select";
 
 const RemoveButton = ({
   headingRef,
@@ -183,7 +183,7 @@ const MembersTable = ({
  * The invite dialog mounts whatever the viewer's role: an invitation refused because they're no
  * longer an admin stays on screen with its reason until closed, then focus goes to the heading.
  */
-export const MembersView = () => {
+export const MemberList = () => {
   const slug = useWorkspaceSlug();
 
   const { workspace } = useSuspenseQuery(
@@ -200,7 +200,7 @@ export const MembersView = () => {
   useFocusHeadingWhenControlsGo(headingRef, manages);
 
   return (
-    <SettingsSection
+    <SettingsPage
       headingRef={headingRef}
       title="Members"
       description={`Everyone in ${workspace.name}. Owners and admins invite people and manage their roles.`}
@@ -226,6 +226,6 @@ export const MembersView = () => {
         onOpenChange={setInviting}
         workspaceName={workspace.name}
       />
-    </SettingsSection>
+    </SettingsPage>
   );
 };

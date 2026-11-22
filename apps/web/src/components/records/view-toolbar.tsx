@@ -18,7 +18,7 @@ import { ActiveJobs } from "./active-jobs";
 import { SearchBox } from "./search-box";
 import type { ViewCustomization } from "./use-view-customization";
 import type { ViewSaveStatus } from "./use-view-layer";
-import { useViewFrame } from "./view-host-context";
+import { useViewHost } from "./view-host-context";
 
 export interface ViewToolbarProps {
   children?: ReactNode;
@@ -135,7 +135,7 @@ export const YoursMarker = ({ onReset, part }: { onReset: () => void; part: stri
   </Tooltip>
 );
 
-const ObjectJobs = () => <ActiveJobs object={useViewFrame().props.object} />;
+const ObjectJobs = () => <ActiveJobs object={useViewHost().props.object} />;
 
 export const ViewToolbar = ({
   children,

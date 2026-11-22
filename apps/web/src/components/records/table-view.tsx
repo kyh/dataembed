@@ -30,11 +30,11 @@ import { useElementHeight } from "@/hooks/use-element-height";
 
 import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog";
 import { RecordsEmptyState } from "./records-empty-state";
-import { RecordsGridProvider } from "./records-grid-context";
+import { RecordsGridContext } from "./records-grid-context";
 import type { RecordsGridContextValue } from "./records-grid-context";
 import { useExportRecords } from "./use-export-records";
 import { useRecordList } from "./use-record-list";
-import { useViewFrame } from "./view-host-context";
+import { useViewHost } from "./view-host-context";
 import { YoursMarker } from "./view-toolbar";
 
 const MAX_PASTE_ROWS = 50;
@@ -64,8 +64,8 @@ export const TableView = ({
   Toolbar,
 }: TableViewProps) => {
   const workspace = useWorkspaceSlug();
-  const { clearSearch, grid: frameGrid, runAction, toolbar } = useViewFrame();
-  const { fieldsById, columns, groupCellUpdates, recordActions } = frameGrid;
+  const { clearSearch, grid: hostGrid, runAction, toolbar } = useViewHost();
+  const { fieldsById, columns, groupCellUpdates, recordActions } = hostGrid;
   const { height, ref: gridAreaRef } = useElementHeight();
 
   const filtered = query.filter.conditions.length > 0 || query.search !== "";
@@ -193,7 +193,7 @@ export const TableView = ({
   }, [grid.table, listKey]);
 
   return (
-    <RecordsGridProvider value={gridContext}>
+    <RecordsGridContext value={gridContext}>
       <Header
         add={
           rowAdd.kind === "unavailable"
@@ -252,7 +252,7 @@ export const TableView = ({
           {...grid}
           height={height}
           status={list.status}
-          renderColumnMenuItems={frameGrid.renderColumnMenuItems}
+          renderColumnMenuItems={hostGrid.renderColumnMenuItems}
           emptyState={
             <RecordsEmptyState
               filtered={filtered}
@@ -302,6 +302,6 @@ export const TableView = ({
           onCreate={async (values) => answer(await addRecord(values))}
         />
       ) : null}
-    </RecordsGridProvider>
+    </RecordsGridContext>
   );
 };

@@ -25,7 +25,7 @@ export const inRecordPages: RecordsIn<InfiniteData<RecordPage, string | undefine
   pages: data.pages.map((page) => ({ ...page, records: page.records.map(map) })),
 });
 
-/** `records.get`: the one record a record page or a peek shows. */
+/** `records.get`: the one record a record page or the record sheet shows. */
 export const inOneRecord: RecordsIn<{ record: CrmRecord; referenceLabels: ReferenceLabels }> = (
   data,
   map,
@@ -66,7 +66,7 @@ const pendingValuesOf = (saves: readonly unknown[], scope: SaveScope) => {
  * What pending `records.update` calls on one object's records show, read
  * from TanStack Query's own mutation state: a save shows from the moment it starts until it
  * settles (its reads landed, or it failed), so there is nothing to take back. The grid, the record
- * page and a peek share it. Values that don't parse show nothing: the server refuses them.
+ * page and the record sheet share it. Values that don't parse show nothing: the server refuses them.
  */
 export const usePendingValues = ({ object, workspace }: SaveScope) => {
   const saves = useMutationState({

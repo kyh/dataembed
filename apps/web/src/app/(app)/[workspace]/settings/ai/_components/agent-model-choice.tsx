@@ -157,7 +157,7 @@ const ModelNote = ({ model }: { model: AgentModel | undefined }) => {
   );
 };
 
-export const AgentModelPanel = () => {
+export const AgentModelChoice = () => {
   const workspace = useWorkspaceSlug();
   const mayChoose = useMayCall(["ai", "setModel"]);
   const read = readStateOf(useQuery(orpc.ai.models.queryOptions({ input: { workspace } })));

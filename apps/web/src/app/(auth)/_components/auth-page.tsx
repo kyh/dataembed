@@ -32,7 +32,7 @@ const Form = async ({ searchParams, type }: AuthPageProps & { type: AuthFormType
  * arrives in one piece, with what the deployment offers (GitHub, a password reset), streamed into
  * a skeleton of its own size while the heading stays in the prerendered shell.
  */
-export const AuthFormSlot = ({ searchParams, type }: AuthPageProps & { type: AuthFormType }) => (
+export const ServerAuthForm = ({ searchParams, type }: AuthPageProps & { type: AuthFormType }) => (
   <Suspense fallback={<AuthFormSkeleton type={type} />}>
     <Form searchParams={searchParams} type={type} />
   </Suspense>

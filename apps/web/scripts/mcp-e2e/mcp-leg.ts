@@ -530,25 +530,25 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
   const page = { object: made.object, surface: "record" };
   const fresh = await layoutFrom(owner, "layouts_get", page);
   assert.deepEqual(fresh.customized, { everyone: false, me: false }, "an untouched page");
-  assert.deepEqual(idsIn(fresh, "record.aside"), [FIELDS_SECTION, RELATED_SECTION]);
+  assert.deepEqual(idsIn(fresh, "record.sidebar"), [FIELDS_SECTION, RELATED_SECTION]);
   assert.deepEqual(idsIn(fresh, "record.tabs"), [ACTIVITY_SECTION]);
 
   const changed = await layoutFrom(owner, "layouts_save_for_everyone", {
     ...page,
     ops: [
       { id: RELATED_SECTION, op: "hide" },
-      { after: FIELDS_SECTION, id: ACTIVITY_SECTION, op: "move", slot: "record.aside" },
+      { after: FIELDS_SECTION, id: ACTIVITY_SECTION, op: "move", slot: "record.sidebar" },
     ],
   });
 
   assert.deepEqual(changed.customized, { everyone: true, me: false });
-  assert.equal(sectionIn(changed, "record.aside", RELATED_SECTION)?.hiddenBy, "everyone");
-  assert.deepEqual(idsIn(changed, "record.aside"), [
+  assert.equal(sectionIn(changed, "record.sidebar", RELATED_SECTION)?.hiddenBy, "everyone");
+  assert.deepEqual(idsIn(changed, "record.sidebar"), [
     FIELDS_SECTION,
     ACTIVITY_SECTION,
     RELATED_SECTION,
   ]);
-  assert.deepEqual(idsIn(changed, "record.tabs"), [], "the only tab moved to the aside");
+  assert.deepEqual(idsIn(changed, "record.tabs"), [], "the only tab moved to the record sidebar");
 
   const fields = ["name", "stage"];
 
@@ -558,23 +558,23 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
   });
 
   assert.deepEqual(
-    sectionIn(mine, "record.aside", FIELDS_SECTION)?.options,
+    sectionIn(mine, "record.sidebar", FIELDS_SECTION)?.options,
     { fields },
     "options read back by slug",
   );
 
   const fieldsOf = async (agent: Agent) =>
-    sectionIn(await layoutFrom(agent, "layouts_get", page), "record.aside", FIELDS_SECTION)
+    sectionIn(await layoutFrom(agent, "layouts_get", page), "record.sidebar", FIELDS_SECTION)
       ?.options;
 
   const theirs = await layoutFrom(leg.adminKey.agent, "layouts_get", page);
   assert.deepEqual(
-    sectionIn(theirs, "record.aside", FIELDS_SECTION)?.options,
+    sectionIn(theirs, "record.sidebar", FIELDS_SECTION)?.options,
     { fields: [] },
     "a change of one's own stays with its person",
   );
   assert.equal(
-    sectionIn(theirs, "record.aside", RELATED_SECTION)?.hiddenBy,
+    sectionIn(theirs, "record.sidebar", RELATED_SECTION)?.hiddenBy,
     "everyone",
     "a change for everyone doesn't",
   );
@@ -597,7 +597,7 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
   });
 
   assert.deepEqual(reset.customized, { everyone: false, me: false });
-  assert.equal(sectionIn(reset, "record.aside", RELATED_SECTION)?.hiddenBy, undefined);
+  assert.equal(sectionIn(reset, "record.sidebar", RELATED_SECTION)?.hiddenBy, undefined);
   assert.deepEqual(await fieldsOf(leg.adminKey.agent), { fields: [] }, "a reset is everyone's");
 
   const sidebar = await layoutFrom(owner, "layouts_update", {
