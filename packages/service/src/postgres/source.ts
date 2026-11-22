@@ -157,8 +157,10 @@ export type SourceConstraint =
       references: Omit<ForeignKeyConstraint["references"], "object">;
     });
 
-export interface SourceTableStructure extends Omit<TableStructure, "constraints"> {
+export interface SourceTableStructure extends Omit<TableStructure, "constraints" | "enums"> {
   constraints: SourceConstraint[];
+  /** `typeSchema` and `typeName` name the enum for DDL; reads show only `type`. */
+  enums: (TableStructure["enums"][number] & { typeName: string; typeSchema: string })[];
 }
 
 export interface SourceReader {

@@ -190,7 +190,7 @@ describe("the agent surface", () => {
     }
 
     assert.equal(excluded.size, 25);
-    assert.equal(AGENT_TOOLS.length, 93);
+    assert.equal(AGENT_TOOLS.length, 95);
 
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
@@ -359,7 +359,7 @@ describe("the agent surface", () => {
     const everything = agentToolsFor(caller("owner", "admin"));
     assert.ok(tokensOf(everything) <= 31_000, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
-    assert.equal(defaults.length, 60);
+    assert.equal(defaults.length, 61);
     assert.ok(tokensOf(defaults) <= 19_000, `default key: ${tokensOf(defaults)} tokens`);
 
     for (const tool of everything) {
@@ -394,12 +394,16 @@ describe("the agent surface", () => {
     assert.ok(owner.has("workspace_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 60);
+    assert.equal(member.size, 61);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     assert.deepEqual(member, toolNames("member", "write"));
     const read = toolNames("owner", "read");
     assert.ok(read.has("records_list") && !read.has("records_update"));
     assert.ok(read.has("records_aggregate") && !read.has("records_import"));
     assert.ok(member.has("records_import"));
+    const viewer = toolNames("viewer", "admin");
+    assert.deepEqual(viewer, toolNames("owner", "read"));
+    assert.ok(viewer.has("schema_preview_alter") && !viewer.has("schema_alter"));
+    assert.equal(viewer.has("views_update"), false);
   });
 });

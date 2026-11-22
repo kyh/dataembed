@@ -339,6 +339,14 @@ const PRIORITY_COLUMN = {
   target: { kind: "object", object: "projects" },
 };
 
+const PRIORITY_INDEX = {
+  object: "projects",
+  ops: [
+    { columns: ["priority"], op: "createIndex", where: "priority IS NOT NULL" },
+    { expression: "priority >= 0", op: "addCheck" },
+  ],
+};
+
 const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approver) => {
   const sample = dataSourceOf.parse(await callOk(owner, "data_sources_create_sample"));
   assert.ok(sample.dataSource.sample, "asking again answers the workspace's sample");
@@ -446,6 +454,31 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
   assert.deepEqual(
     added.attributes.map((attribute) => attribute.label),
     ["Priority"],
+  );
+
+  const indexed = schemaPreviewOf.parse(
+    await callOk(owner, "schema_preview_alter", PRIORITY_INDEX),
+  );
+
+  assert.deepEqual(
+    [indexed.refusal, indexed.statements.length],
+    [null, 2],
+    "a table change previews each op's statement",
+  );
+  assert.match(indexed.statements.join("\n"), /CREATE INDEX "projects_priority_idx"/u);
+  await callApproved(approver, owner, "schema_alter", PRIORITY_INDEX);
+
+  const projects = structureOf.parse(
+    await callOk(owner, "objects_structure", { object: "projects" }),
+  );
+
+  assert.ok(
+    projects.indexes.some((index) => index.name === "projects_priority_idx"),
+    "the approved alter made its index",
+  );
+  assert.ok(
+    projects.constraints.some((constraint) => constraint.type === "check"),
+    "and its check",
   );
   await callOk(owner, "data_sources_list");
   const read = dataSourceOf.parse(await callOk(owner, "data_sources_get", { dataSource: SOURCE }));
