@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
 use std::time::{Duration, Instant};
 
 use tokio::sync::{Notify, mpsc};
@@ -26,6 +26,18 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(20);
 pub const IDLE_CONNECTION: Duration = Duration::from_secs(60);
 /// The most a post carries, half the server's limit (`MAX_BODY_BYTES`).
 const POST_BYTES: usize = 1024 * 1024;
+
+static TLS_PROVIDER: Once = Once::new();
+
+/// The one way this app builds an HTTP client. reqwest comes without a TLS provider of its own
+/// (the updater's `rustls-no-provider`), and one built before a provider is installed panics, so
+/// this installs ring first, once, whoever asks first (a test included).
+pub fn http_client() -> reqwest::Client {
+    TLS_PROVIDER.call_once(|| {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    });
+    reqwest::Client::new()
+}
 
 /// How this app reaches the server for one pairing.
 #[derive(Clone)]
@@ -543,6 +555,14 @@ mod tests {
             close_reason(&unreachable, &login, true),
             ("ECONNREFUSED".into(), "refused".into())
         );
+    }
+
+    #[test]
+    fn builds_clients_whatever_runs_first() {
+        let first = http_client();
+        let second = http_client();
+        assert!(rustls::crypto::CryptoProvider::get_default().is_some());
+        drop((first, second));
     }
 
     #[test]
