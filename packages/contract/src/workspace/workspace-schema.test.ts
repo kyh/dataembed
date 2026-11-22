@@ -9,6 +9,7 @@ describe("roleInSentence", () => {
     assert.equal(roleInSentence("member"), "a member");
     assert.equal(roleInSentence("admin"), "an admin");
     assert.equal(roleInSentence("owner"), "an owner");
+    assert.equal(roleInSentence("viewer"), "a viewer");
   });
 });
 

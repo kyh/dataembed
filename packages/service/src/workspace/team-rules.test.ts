@@ -80,11 +80,11 @@ describe("team rules", () => {
   test("the role picker offers what the write takes, theirs included, strongest first", () => {
     assert.deepEqual(actionsOn(teamOf("owner", 1), seat("member"), NONE_REFUSED).changeRole, {
       allowed: true,
-      roles: ["owner", "admin", "member"],
+      roles: ["owner", "admin", "member", "viewer"],
     });
     assert.deepEqual(actionsOn(teamOf("admin", 1), seat("admin"), NONE_REFUSED).changeRole, {
       allowed: true,
-      roles: ["admin", "member"],
+      roles: ["admin", "member", "viewer"],
     });
     assert.deepEqual(actionsOn(teamOf("admin", 1), seat("owner"), NONE_REFUSED), {
       changeRole: { allowed: false, reason: "Only an owner gives or takes the owner role." },

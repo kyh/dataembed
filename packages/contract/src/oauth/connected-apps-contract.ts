@@ -19,6 +19,7 @@ export const connectedAppsContract = {
       }),
       access({
         callers: "agents",
+        forOneself: true,
         kind: "read",
         scope: "write",
       }),
@@ -35,6 +36,7 @@ export const connectedAppsContract = {
       access({
         callers: "agents",
         destructive: true,
+        forOneself: true,
         idempotent: true,
         invalidates: ["connectedApps", "apiKeys"],
         irreversible: true,

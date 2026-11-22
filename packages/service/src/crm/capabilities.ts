@@ -1,3 +1,5 @@
+import type { Scope } from "@repo/contract/access";
+import { scopeReaches } from "@repo/contract/access";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import { canChangeSchema, canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import type {
@@ -72,6 +74,15 @@ const refuseAll = (refusal: WriteRefusal) => {
 
   return { delete: refused, insert: refused, update: refused };
 };
+
+const READ_SCOPE: WriteRefusal = {
+  message: "Read-only for you: viewers, and keys or apps with the Read scope, change no records.",
+  reason: "read_scope",
+};
+
+/** As the caller may write it: a read-scope caller's projection refuses every record write. */
+export const forCaller = (caller: { scope: Scope }, object: CrmObject) =>
+  scopeReaches(caller.scope, "write") ? object : { ...object, writeAccess: refuseAll(READ_SCOPE) };
 
 /** Whether the object's rows take each write, and why not; recomputed on every projection. */
 export const writeAccessOf = (object: ObjectFacts, source: Pick<DataSourceRow, "accessMode">) => {
@@ -179,6 +190,7 @@ export const assertCan = (
     }
 
     case "not_permitted":
+    case "read_scope":
     case "relation_read_only":
     case "source_read_only": {
       throw forbidden(message);

@@ -26,6 +26,7 @@ export const savedQueryContract = {
       access({
         callers: "agents",
         destructive: true,
+        forOneself: true,
         invalidates: SAVED_QUERY_READS,
         kind: "write",
         scope: "write",
@@ -86,6 +87,7 @@ export const savedQueryContract = {
       }),
       access({
         callers: "agents",
+        forOneself: true,
         invalidates: SAVED_QUERY_READS,
         kind: "write",
         scope: "write",

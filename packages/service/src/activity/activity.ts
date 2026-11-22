@@ -344,12 +344,19 @@ const undoableByMaker = (body: ActivityBody) =>
   body.kind === "attribute_updated" ||
   body.kind === "object_updated";
 
+const personalLayer = (body: ActivityBody) =>
+  body.kind === "layer_updated" && body.audience === "me" && body.target.kind !== "plugin";
+
 const permissionRefusal = (workspace: WorkspaceContext, { body, row }: ParsedRow) => {
+  const own = row.userId === workspace.userId;
+
+  if (personalLayer(body)) {
+    return own ? null : refused("forbidden", "Only the person who made it can undo it.");
+  }
+
   if (!hasScope(workspace, "write")) {
     return refused("forbidden", scopeRefusal(workspace, "write"));
   }
-
-  const own = row.userId === workspace.userId;
 
   if (body.kind === "layer_updated" && body.audience === "me") {
     return own ? null : refused("forbidden", "Only the person who made it can undo it.");

@@ -22,7 +22,8 @@ import type { FieldChanges } from "../crm/config-changes";
 import { changedFields, undoneFields } from "../crm/config-changes";
 import type { DbExecutor, DbTransaction } from "../crm/db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "../crm/dto";
-import { toCrmObject, toObjectSchema } from "../crm/dto";
+import { toCallerObjectSchema, toCrmObject } from "../crm/dto";
+import { forCaller } from "../crm/capabilities";
 import { badRequest, conflict, notFound } from "../crm/errors";
 import { objectNameColumns } from "../crm/metadata-store";
 import { NAME_INDEXES, objectNameTaken, storableLabel, withNameIndex } from "../crm/names";
@@ -83,7 +84,7 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       }
 
       const listed: ListedObject = {
-        ...toCrmObject(row, source),
+        ...forCaller(workspace, toCrmObject(row, source)),
         visibleFieldCount: visibleFields.get(row.id) ?? 0,
       };
 
@@ -137,7 +138,7 @@ export const getObject = async (workspace: WorkspaceContext, ref: string) => {
     new Map([[schema.object.id, schema.attributes]]),
   );
 
-  return { ...toObjectSchema(schema), views: views.get(schema.object.id) ?? [] };
+  return { ...toCallerObjectSchema(workspace, schema), views: views.get(schema.object.id) ?? [] };
 };
 
 const keyAttributes = (attributes: readonly AttributeRow[], primaryKey: KeyColumns) => {

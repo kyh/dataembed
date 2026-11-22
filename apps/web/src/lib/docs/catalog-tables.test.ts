@@ -61,7 +61,11 @@ describe("docs tables from the contract", () => {
       assert.equal(row?.[2]?.text, scope.description);
     }
 
-    assert.deepEqual(texts(rows, 3), ["Any member", "Any member", "Owners and admins"]);
+    assert.deepEqual(texts(rows, 3), [
+      "Anyone in the workspace, viewers too",
+      "Members, admins and owners",
+      "Owners and admins",
+    ]);
   });
 
   test("the tool table has every agent tool once, by scope, with the role it needs", () => {
@@ -82,7 +86,7 @@ describe("docs tables from the contract", () => {
     }
 
     const who = (name: string) => table.rows.find((cells) => cells[0]?.text === name)?.[3]?.text;
-    assert.equal(who("records_list"), "Any member");
+    assert.equal(who("records_list"), "Anyone in the workspace, viewers too");
     assert.equal(who("data_sources_delete"), "Owners and admins");
     assert.equal(who("workspace_delete"), "Owners");
   });

@@ -1,5 +1,5 @@
 import type { AgentAccess, Scope } from "@repo/contract/access";
-import { roleCeiling, SCOPE_INFOS, SCOPES, scopeReaches } from "@repo/contract/access";
+import { SCOPE_INFOS, SCOPES } from "@repo/contract/access";
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentCatalog, excludedOperations } from "@repo/contract/agent-catalog";
 import { SLOT_IDS, SLOTS } from "@repo/contract/plugin/slots";
@@ -26,8 +26,13 @@ export interface DocTable {
 const prose = (text: string) => ({ text });
 const code = (text: string) => ({ code: true, text }) satisfies DocCell;
 
-const holders = (scope: Scope) =>
-  scopeReaches(roleCeiling("member"), scope) ? "Any member" : "Owners and admins";
+const HOLDERS: Record<Scope, string> = {
+  admin: "Owners and admins",
+  read: "Anyone in the workspace, viewers too",
+  write: "Members, admins and owners",
+};
+
+const holders = (scope: Scope) => HOLDERS[scope];
 
 const callers = (access: AgentAccess) =>
   access.ownerOnly === true ? "Owners" : holders(access.scope);

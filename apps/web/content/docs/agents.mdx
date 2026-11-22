@@ -1,7 +1,7 @@
 ---
 title: Agents
 description: The copilot and the model it runs on, automations that run on their own, approvals for what can't be undone, MCP servers your agents use, and connecting your own agent over MCP.
-modified: 2026-11-21
+modified: 2026-11-22
 ---
 
 Every agent works on a workspace the same way: through Dataembed's **MCP server**, with the tools its scope and its person's role allow, logged under its name, undoable where the change is. That includes the copilot.
@@ -71,7 +71,7 @@ Add the URL as a custom connector or MCP server. Claude Code:
 claude mcp add --transport http dataembed https://<your-dataembed>/api/mcp
 ```
 
-The app sends you to Dataembed to sign in, pick the workspace and approve what it may do: one [scope](#scopes), starting at the highest it asked for below `admin` (only owners and admins are offered `admin`). An app that names a verified domain shows it; one that registered itself shows **Unverified app**. It then acts **as you**, with your role now; its changes show as "Claude via Ada". Access tokens last an hour and refresh for 30 days; an app that uses DPoP gets tokens bound to its key.
+The app sends you to Dataembed to sign in, pick the workspace and approve what it may do: one [scope](#scopes), starting at the highest it asked for below `admin` (only owners and admins are offered `admin`, and a viewer only `read`). An app that names a verified domain shows it; one that registered itself shows **Unverified app**. It then acts **as you**, with your role now; its changes show as "Claude via Ada". Access tokens last an hour and refresh for 30 days; an app that uses DPoP gets tokens bound to its key.
 
 **Settings → AI & agents → Connected apps** lists the apps (owners and admins see everyone's); **Disconnect** stops one at once. Leaving the workspace disconnects yours there.
 
