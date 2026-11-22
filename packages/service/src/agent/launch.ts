@@ -52,7 +52,7 @@ export const launchSession = async (
 
   const [row] = await db
     .insert(agentSessions)
-    .values({ ...values, userId, workspaceId })
+    .values({ ...values, eveCallerId: userId, userId, workspaceId })
     .returning();
 
   if (!row) {

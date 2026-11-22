@@ -25,17 +25,17 @@ const RECONNECT_MS = 1000;
 
 type LiveRow = Pick<
   AgentSessionRow,
-  "deletedAt" | "eveSessionId" | "eveSessionNumber" | "id" | "userId" | "workspaceId"
+  "deletedAt" | "eveCallerId" | "eveSessionId" | "eveSessionNumber" | "id" | "workspaceId"
 >;
 
 const readThread = (agentSessionId: string) =>
   db.query.agentSessions.findFirst({
     columns: {
       deletedAt: true,
+      eveCallerId: true,
       eveSessionId: true,
       eveSessionNumber: true,
       id: true,
-      userId: true,
       workspaceId: true,
     },
     where: { id: agentSessionId },

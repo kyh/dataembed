@@ -117,7 +117,8 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
     assert.ok(await isRefused(closing), "its tools are refused once the account is gone");
     const tombstoned = await agentSessionRow(closing.id);
     assert.ok(tombstoned?.deletedAt, "tombstoned, for its platform half to be deleted");
-    assert.equal(tombstoned.userId, closingId, "whom its platform half is ended as");
+    assert.equal(tombstoned.userId, null);
+    assert.equal(tombstoned.eveCallerId, closingId, "whom its platform half is ended as");
   });
 
   test("a deleted workspace's sessions are deleted on the platform before its rows go", async () => {

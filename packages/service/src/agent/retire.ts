@@ -12,14 +12,14 @@ import { callerOf } from "./runtime";
 /** Nothing records an eve session on a tombstoned row, so the row as it was retired names it. */
 export type RetiredRow = Pick<
   AgentSessionRow,
-  "eveSessionId" | "eveSessionNumber" | "id" | "userId" | "workspaceId"
+  "eveCallerId" | "eveSessionId" | "eveSessionNumber" | "id" | "workspaceId"
 >;
 
 export const retiredColumns = {
+  eveCallerId: agentSessions.eveCallerId,
   eveSessionId: agentSessions.eveSessionId,
   eveSessionNumber: agentSessions.eveSessionNumber,
   id: agentSessions.id,
-  userId: agentSessions.userId,
   workspaceId: agentSessions.workspaceId,
 };
 

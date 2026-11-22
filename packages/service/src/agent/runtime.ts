@@ -29,12 +29,12 @@ export type AgentSessionRow = typeof agentSessions.$inferSelect;
 export const RETIRED_WHILE_STARTING =
   "It was stopped as it started: the thread was deleted, or its person or workspace is gone.";
 
-type CalledRow = Pick<AgentSessionRow, "eveSessionNumber" | "id" | "userId" | "workspaceId">;
+type CalledRow = Pick<AgentSessionRow, "eveCallerId" | "eveSessionNumber" | "id" | "workspaceId">;
 
 /** Whom the row's eve session acts for. */
 export const callerOf = (row: CalledRow) => ({
   agentSessionId: row.id,
   eveSessionNumber: row.eveSessionNumber,
-  userId: row.userId,
+  userId: row.eveCallerId,
   workspaceId: row.workspaceId,
 });

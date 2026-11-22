@@ -229,6 +229,11 @@ export const agentSessions = snakeCase.table.withRLS(
     deletedAt: timestamp({ withTimezone: true }),
     endedAt: timestamp({ withTimezone: true }),
     endReason: agentSessionEndReason(),
+    /**
+     * Whom its eve sessions act as: its person, kept once `userId` goes null with their account. No
+     * FK on purpose: the agent cron still ends a session retired as its person left, as them.
+     */
+    eveCallerId: uuid().notNull(),
     /** What the eve session it runs now has cost so far, counted in `costCents`. */
     eveSessionCostCents: integer().default(0).notNull(),
     /** The eve session it runs on: a thread's next message starts another once this one ended. */
@@ -248,11 +253,7 @@ export const agentSessions = snakeCase.table.withRLS(
     /** Written only by `agent/session-state.ts`, read through its `phaseOf`. */
     status: agentSessionStatus().default("starting").notNull(),
     title: text().notNull(),
-    /**
-     * The person it acts for, and its eve session's caller. No FK on purpose: a session retired as
-     * its person left is still ended as them by the agent cron once their row is gone.
-     */
-    userId: uuid().notNull(),
+    userId: uuid().references(() => users.id, { onDelete: "set null" }),
     workspaceId: workspaceId(),
   },
   (table) => [
