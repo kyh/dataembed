@@ -98,9 +98,10 @@ the owner: say so before you do.
   on a public Vercel Blob store at `desktop/<version>/<file>`, never overwritten (the feed carries
   each archive's signature, which new bytes would fail), and `apps/web` serves the feed and the
   download link.
-- **The Mac app is a shell, not a client**: one window on the deployed web app, with no screens of
-  its own. One view layer: a deploy reaches every installed copy at once, and no second frontend
-  drifts from the first.
+- **The Mac app is a shell, not a client**: windows on the deployed web app, with no screens of
+  its own; what it does natively (more windows, notifications, links) the web app asks for or
+  takes over the bridge. One view layer: a deploy reaches every installed copy at once, and no
+  second frontend drifts from the first.
 - **The Mac app acts as the person's session**: it signs in like a browser, the better-auth
   cookie in its own WebKit store. To the server it is a tab, so its pages need no credential kind,
   scope or approval rule of their own. Its bridge is the exception, and only a bridge: a bridge

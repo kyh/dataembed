@@ -75,11 +75,11 @@ calling work done, walk this list and say which entries applied.
   budgeted in tokens (`agent-surface.test.ts`).
 - **The Mac app.** It shows the deployed web app, so a web change reaches it with the deploy, while
   the shell (`apps/desktop`) changes only with a release and installed copies lag. What may load in
-  its window, frames included, is `navigation.rs`: our origin and GitHub's sign-in. Anything else
-  is refused in place, and reaches the browser (or Mail) only as a new-window request, so an
-  off-site link opens in a new tab. The web app reaches the shell only through
-  `apps/web/src/lib/desktop-bridge.ts`, whose zod schema mirrors `UpdateState` in `updater.rs`,
-  with the `menu-action`, `update-state` and `bridge-state` events and seven commands. Change both sides together,
+  any of its windows, frames included, is `navigation.rs`: our origin and GitHub's sign-in.
+  Anything else is refused in place, and reaches the browser (or Mail) only as a new-window
+  request, so an off-site link opens in a new tab. The web app reaches the shell only through
+  `apps/web/src/lib/desktop-bridge.ts`, whose zod schemas mirror the Rust shapes (`UpdateState`,
+  `BridgeState`, `NotifyOutcome`), with its events and nine commands. Change both sides together,
   and never drop a shape a copy still installed speaks.
 - **Docs.** User docs in `apps/web/content/docs` (bump `modified`), and whatever here or in
   `docs/` the change makes untrue.

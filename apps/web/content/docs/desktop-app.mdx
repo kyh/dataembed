@@ -1,12 +1,12 @@
 ---
 title: Mac app
-description: Dataembed in its own window on your Mac. Download it, sign in, and keep it up to date.
+description: Dataembed in its own windows on your Mac. Download it, sign in, open links, get notified, and keep it up to date.
 modified: 2026-11-22
 ---
 
-The **Mac app** is Dataembed in a window of its own: the same pages as dataembed.com, signed in as you. It keeps none of your records on your Mac, so like the web app it needs a connection.
+The **Mac app** is Dataembed in windows of its own: the same pages as dataembed.com, signed in as you. It keeps none of your records on your Mac, so like the web app it needs a connection.
 
-It can also be a data source's [bridge](./data-sources.mdx#through-a-bridge), for a database only your Mac reaches: **Pair a bridge** in **Settings → Data sources** (or **Bridge…** in the app menu), then **Run it in this Mac app**. It relays while the app is open.
+It can also be a data source's [bridge](./data-sources.mdx#through-a-bridge), for a database only your Mac reaches: **Pair a bridge** in **Settings → Data sources** (or **Bridge…** in the app menu), then **Run it in this Mac app**. It relays while the app is open, closes a connection nothing has used for 10 minutes, and tells Dataembed it stopped when you quit, so the bridge shows as offline at once.
 
 ## Download
 
@@ -18,13 +18,41 @@ Open **Dataembed** and sign in the same way as on the web. The app keeps its own
 
 Links in emails, such as an invitation or a password reset, open in your browser. Finish there, then sign in to the app.
 
+## Windows
+
+**File → New Window** (**⌘N**) opens another window on the page you're on, signed in the same way. Each window goes its own way from there: a list in one, a record or the SQL console in another. Each window opens again at the size and place you left it.
+
+## Links
+
+The app opens two kinds of links from anywhere on your Mac (Mail, Slack, a terminal):
+
+- **`dataembed://` links** open a page of Dataembed: `dataembed://acme/objects/deals` opens `/acme/objects/deals` in the front window. They only ever open Dataembed's own pages.
+- **`postgres://` and `postgresql://` links** open **Settings → Data sources** in the workspace you're in, with **Connect PostgreSQL** filled from the link: host, port, database, user, password and encryption. Check the fields, give the source a name, then test and connect. The password never goes into a page address and is forgotten when you close the form; a link nobody opened within 5 minutes is dropped. Connecting a database is for workspace owners and admins.
+
+Another app on your Mac (a database client, say) may also open `postgres://` links. Which one opens them is up to macOS.
+
+## Notifications
+
+While the app is in the background, it notifies you of:
+
+- **Approvals waiting for you**, if you're an owner or admin: a change an agent asked for that can't be undone. Click the notification to go to the approvals in **Settings → AI & agents**.
+- **Automation runs** that finished, failed or ran out of budget.
+
+They cover the workspaces open in a window, and each shows once, however many windows you have open. While you're working in the app you get none, since you see the change there.
+
+To turn them off in the app, open your name at the bottom of the sidebar and uncheck **Notifications**. To turn them off everywhere, or change how they look, use **System Settings → Notifications → Dataembed**: the app never shows one macOS turned off.
+
 ## What's the same
 
-- **Everything you see.** The window shows dataembed.com itself: your workspaces, records, views, the copilot and Settings. A change to Dataembed reaches the app as soon as it's out on the web, with no update.
+- **Everything you see.** The windows show dataembed.com itself: your workspaces, records, views, the copilot and Settings. A change to Dataembed reaches the app as soon as it's out on the web, with no update.
 - **Shortcuts.** **⌘K** and **⌘J** work as in the browser. **Settings…** in the **Dataembed** menu (**⌘,**) opens the settings of the workspace you're in.
-- **Links.** A link to another site opens in your default browser.
-- **What stays on your Mac.** Only what a browser keeps for dataembed.com: your sign-in, and small preferences such as the theme, whether the side panel is open and your SQL console tabs. See the [Privacy Policy](/privacy).
+- **Links in pages.** A link to another site opens in your default browser.
+- **What stays on your Mac.** Only what a browser keeps for dataembed.com: your sign-in, and small preferences such as the theme, whether the side panel is open, whether notifications are on and your SQL console tabs, plus where each window was. See the [Privacy Policy](/privacy).
 
 ## Updates
 
 Each time it opens, the app checks dataembed.com for a newer version of itself. When there is one, a notice says so: **Download**, then **Restart** to finish. Nothing downloads or restarts until you click. **Dataembed → Check for Updates…** checks at any time, and says so when you're up to date. The app installs only an update signed by Dataembed.
+
+## Windows and Linux
+
+The same app builds for Windows (an MSI or setup program) and Linux (a .deb or AppImage), with the same links and notifications. There is no menu bar there, so no **New Window** yet: Settings and the bridge are in the sidebar as on the web, and opening the app again brings its window forward. These builds aren't published yet.
