@@ -339,7 +339,7 @@ const PRIORITY_COLUMN = {
   target: { kind: "object", object: "projects" },
 };
 
-const PRIORITY_INDEX = {
+const PRIORITY_INDEX: JsonObject = {
   object: "projects",
   ops: [
     { columns: ["priority"], op: "createIndex", where: "priority IS NOT NULL" },

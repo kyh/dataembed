@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type {
   ForeignKeyAction,
@@ -18,6 +19,12 @@ import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { ReadFallback } from "@/components/app/read-fallback";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import {
+  AddConstraintButton,
+  AddIndexButton,
+  RenameTableButton,
+} from "@/components/schema/alter-dialogs";
+import { AlterButton, useMayAlter } from "@/components/schema/schema-alter";
 import { Flag } from "@/components/settings/flag";
 import { orpc } from "@/orpc/client";
 
@@ -48,21 +55,26 @@ const Code = ({ children }: { children: ReactNode }) => (
 );
 
 const Part = ({
+  action = null,
   children,
   count,
   empty,
   title,
 }: {
+  action?: ReactNode;
   children: ReactNode;
   count: number;
   empty: string;
   title: string;
 }) => (
   <section className="flex min-w-0 flex-col gap-2">
-    <h4 className="text-sm font-semibold">
-      {title}
-      <span className="ml-1.5 font-normal text-muted-foreground tabular-nums">{count}</span>
-    </h4>
+    <div className="flex min-w-0 items-center justify-between gap-2">
+      <h4 className="text-sm font-semibold">
+        {title}
+        <span className="ml-1.5 font-normal text-muted-foreground tabular-nums">{count}</span>
+      </h4>
+      {action}
+    </div>
     {count === 0 ? <p className="text-sm text-muted-foreground">{empty}</p> : children}
   </section>
 );
@@ -75,18 +87,27 @@ const Row = ({ children }: { children: ReactNode }) => (
   <li className="flex min-w-0 flex-col gap-1 px-3 py-2">{children}</li>
 );
 
-const RowHead = ({ children, name }: { children?: ReactNode; name: string }) => (
+const RowHead = ({
+  action = null,
+  children,
+  name,
+}: {
+  action?: ReactNode;
+  children?: ReactNode;
+  name: string;
+}) => (
   <div className="flex min-w-0 flex-wrap items-center gap-1.5">
     <span className="font-mono text-xs font-medium [overflow-wrap:anywhere]">{name}</span>
     {children}
+    {action === null ? null : <span className="ml-auto">{action}</span>}
   </div>
 );
 
 const list = (items: readonly string[]) => items.join(", ");
 
-const IndexRow = ({ index }: { index: TableIndex }) => (
+const IndexRow = ({ action, index }: { action: ReactNode; index: TableIndex }) => (
   <Row>
-    <RowHead name={index.name}>
+    <RowHead name={index.name} action={action}>
       {index.primary ? <Flag>Primary key</Flag> : null}
       {index.unique && !index.primary ? <Flag>Unique</Flag> : null}
       {index.predicate === null ? null : <Flag>Partial</Flag>}
@@ -167,18 +188,24 @@ const ConstraintDetail = ({ constraint }: { constraint: TableConstraint }) => {
   }
 };
 
-const ConstraintRow = ({ constraint }: { constraint: TableConstraint }) => (
+const ConstraintRow = ({
+  action,
+  constraint,
+}: {
+  action: ReactNode;
+  constraint: TableConstraint;
+}) => (
   <Row>
-    <RowHead name={constraint.name}>
+    <RowHead name={constraint.name} action={action}>
       <Flag>{CONSTRAINT_LABELS[constraint.type]}</Flag>
     </RowHead>
     <ConstraintDetail constraint={constraint} />
   </Row>
 );
 
-const TriggerRow = ({ trigger }: { trigger: TableTrigger }) => (
+const TriggerRow = ({ action, trigger }: { action: ReactNode; trigger: TableTrigger }) => (
   <Row>
-    <RowHead name={trigger.name}>
+    <RowHead name={trigger.name} action={action}>
       {trigger.enabled ? null : <Flag tone="warn">Disabled</Flag>}
     </RowHead>
     <p className="text-muted-foreground">
@@ -218,40 +245,156 @@ const securityStatus = ({ enabled, forced }: TableStructure["rowLevelSecurity"])
     : "On: rows show only as its policies allow, except to the table's owner.";
 };
 
-const StructureBody = ({ structure }: { structure: TableStructure }) => (
+interface Altering {
+  attributes: readonly Attribute[];
+  object: CrmObject;
+}
+
+const tableOf = (object: CrmObject) => `${object.sourceSchema}.${object.sourceTable}`;
+
+const indexAction = ({ object }: Altering, index: TableIndex) =>
+  index.primary ? null : (
+    <AlterButton
+      label="Drop"
+      destructive
+      object={object}
+      ops={[{ name: index.name, op: "dropIndex" }]}
+      title={`Drop the index ${index.name}`}
+      confirm="Drop index"
+      description={`Reads that used it on ${tableOf(object)} go slower; a unique index stops holding its rows to it.`}
+    />
+  );
+
+const constraintAction = ({ object }: Altering, constraint: TableConstraint) =>
+  constraint.type === "primary_key" ? null : (
+    <AlterButton
+      label="Drop"
+      destructive
+      object={object}
+      ops={[{ name: constraint.name, op: "dropConstraint" }]}
+      title={`Drop the constraint ${constraint.name}`}
+      confirm="Drop constraint"
+      description={`${tableOf(object)} stops holding its rows to it.`}
+    />
+  );
+
+const triggerAction = ({ object }: Altering, trigger: TableTrigger) => (
+  <AlterButton
+    label={trigger.enabled ? "Disable" : "Enable"}
+    destructive={trigger.enabled}
+    object={object}
+    ops={[{ enabled: !trigger.enabled, name: trigger.name, op: "setTrigger" }]}
+    title={`${trigger.enabled ? "Disable" : "Enable"} the trigger ${trigger.name}`}
+    confirm={trigger.enabled ? "Disable trigger" : "Enable trigger"}
+    description={
+      trigger.enabled
+        ? `${trigger.function}() stops running on ${tableOf(object)}'s writes, ours and everyone's.`
+        : `${trigger.function}() runs again on ${tableOf(object)}'s writes.`
+    }
+  />
+);
+
+const securityAction = ({ object }: Altering, { enabled }: TableStructure["rowLevelSecurity"]) => (
+  <AlterButton
+    label={enabled ? "Turn off" : "Turn on"}
+    destructive={enabled}
+    object={object}
+    ops={[{ enabled: !enabled, op: "setRowLevelSecurity" }]}
+    title={`Turn row-level security ${enabled ? "off" : "on"}`}
+    confirm={enabled ? "Turn off" : "Turn on"}
+    description={
+      enabled
+        ? `Every role with access to ${tableOf(object)} reads and writes all of its rows again, whatever its policies say.`
+        : `Rows of ${tableOf(object)} show only as its policies allow, except to its owner: with no policy, other roles, dataembed's included if it isn't the owner, see none.`
+    }
+  />
+);
+
+const TableActions = ({ altering }: { altering: Altering }) => (
+  <div className="flex flex-wrap items-center gap-2">
+    <RenameTableButton object={altering.object} />
+    <AlterButton
+      label="Drop table"
+      destructive
+      object={altering.object}
+      ops={[{ op: "dropTable" }]}
+      title={`Drop the table ${tableOf(altering.object)}`}
+      confirm="Drop table"
+      description={`Every row of ${tableOf(altering.object)} is deleted with it, for good. Its object stays, marked missing, until you delete its fields.`}
+    />
+  </div>
+);
+
+const StructureBody = ({
+  altering,
+  structure,
+}: {
+  altering: Altering | null;
+  structure: TableStructure;
+}) => (
   <div className="flex flex-col gap-6">
+    {altering ? <TableActions altering={altering} /> : null}
     <Part
       title="Indexes"
       count={structure.indexes.length}
       empty={structure.kind === "view" ? "A view has no indexes." : "No indexes."}
+      action={
+        altering ? (
+          <AddIndexButton attributes={altering.attributes} object={altering.object} />
+        ) : null
+      }
     >
       <Rows>
         {structure.indexes.map((index) => (
-          <IndexRow key={index.name} index={index} />
+          <IndexRow
+            key={index.name}
+            index={index}
+            action={altering ? indexAction(altering, index) : null}
+          />
         ))}
       </Rows>
     </Part>
-    <Part title="Constraints" count={structure.constraints.length} empty="No constraints.">
+    <Part
+      title="Constraints"
+      count={structure.constraints.length}
+      empty="No constraints."
+      action={
+        altering ? (
+          <AddConstraintButton attributes={altering.attributes} object={altering.object} />
+        ) : null
+      }
+    >
       <Rows>
         {structure.constraints.map((constraint) => (
-          <ConstraintRow key={constraint.name} constraint={constraint} />
+          <ConstraintRow
+            key={constraint.name}
+            constraint={constraint}
+            action={altering ? constraintAction(altering, constraint) : null}
+          />
         ))}
       </Rows>
     </Part>
     <Part title="Triggers" count={structure.triggers.length} empty="No triggers.">
       <Rows>
         {structure.triggers.map((trigger) => (
-          <TriggerRow key={trigger.name} trigger={trigger} />
+          <TriggerRow
+            key={trigger.name}
+            trigger={trigger}
+            action={altering ? triggerAction(altering, trigger) : null}
+          />
         ))}
       </Rows>
     </Part>
     <section className="flex min-w-0 flex-col gap-2">
-      <h4 className="flex items-center gap-1.5 text-sm font-semibold">
-        Row-level security
-        <Flag tone={structure.rowLevelSecurity.enabled ? "muted" : "warn"}>
-          {structure.rowLevelSecurity.enabled ? "On" : "Off"}
-        </Flag>
-      </h4>
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <h4 className="flex items-center gap-1.5 text-sm font-semibold">
+          Row-level security
+          <Flag tone={structure.rowLevelSecurity.enabled ? "muted" : "warn"}>
+            {structure.rowLevelSecurity.enabled ? "On" : "Off"}
+          </Flag>
+        </h4>
+        {altering ? securityAction(altering, structure.rowLevelSecurity) : null}
+      </div>
       <p className="text-sm text-muted-foreground">{securityStatus(structure.rowLevelSecurity)}</p>
       {structure.rowLevelSecurity.policies.length > 0 ? (
         <Rows>
@@ -292,8 +435,15 @@ const StructureSkeleton = () => (
 );
 
 /** The table as its database defines it, read live: never for a table already known gone. */
-export const ObjectStructure = ({ object }: { object: CrmObject }) => {
+export const ObjectStructure = ({
+  attributes,
+  object,
+}: {
+  attributes: readonly Attribute[];
+  object: CrmObject;
+}) => {
   const workspace = useWorkspaceSlug();
+  const mayAlter = useMayAlter(object);
 
   const structure = readStateOf(
     useQuery(
@@ -321,7 +471,10 @@ export const ObjectStructure = ({ object }: { object: CrmObject }) => {
         </p>
       ) : null}
       {!object.missing && structure.kind === "ready" ? (
-        <StructureBody structure={structure.data} />
+        <StructureBody
+          structure={structure.data}
+          altering={mayAlter && structure.data.kind !== "view" ? { attributes, object } : null}
+        />
       ) : null}
       {!object.missing && structure.kind !== "ready" ? (
         <ReadFallback read={structure} loading={<StructureSkeleton />} />

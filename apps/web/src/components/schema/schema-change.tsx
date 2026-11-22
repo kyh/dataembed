@@ -54,7 +54,11 @@ const Statements = ({
   </div>
 );
 
-export const SchemaPreviewPanel = ({ preview }: { preview: SchemaPreviewState }) => {
+export const SchemaPreviewPanel = <Change,>({
+  preview,
+}: {
+  preview: SchemaPreviewState<Change>;
+}) => {
   switch (preview.kind) {
     case "incomplete": {
       return null;

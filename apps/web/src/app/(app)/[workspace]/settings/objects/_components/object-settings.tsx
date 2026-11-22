@@ -454,7 +454,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
           ) : null}
         </TabsContent>
         <TabsContent value="structure" className="min-w-0">
-          <ObjectStructure object={object} />
+          <ObjectStructure object={object} attributes={attributes} />
         </TabsContent>
         <TabsContent value="code" className="min-w-0">
           <ObjectCodePanel object={object} attributes={attributes} />
