@@ -20,7 +20,7 @@ use crate::protocol::{
     self, BridgeMessage, CopyReport, End, Login, MessageReader, Mode, PROTOCOL, PROTOCOL_HEADER,
     RemoteLogin, ServerError, ServerMessage, StatementResult,
 };
-use crate::secrets::{self, LoginKey};
+use crate::secrets;
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(20);
 /// A connection no tunnel used for this long closes.
@@ -197,15 +197,13 @@ pub async fn report_stopped(link: &Link, reports: &[CopyReport]) {
     }
 }
 
-/// What a tunnel's task needs: how to answer, where its target is, and where passwords are kept.
+/// What a tunnel's task needs: how to answer, and where passwords are kept.
 #[derive(Clone)]
 pub struct Context {
     pub copies: Copies,
     pub folder: PathBuf,
     pub link: Link,
     pub pool: Pool,
-    pub target_host: String,
-    pub target_port: u16,
 }
 
 pub enum Incoming {
@@ -334,17 +332,19 @@ fn close_reason(failure: &Failure, login: &Login, had_password: bool) -> (String
     match failure {
         Failure::Connection { code, message } => (code.clone(), message.clone()),
         Failure::Server(_) if is_auth(failure) && !had_password => (
-            "NO_PASSWORD".into(),
+            protocol::NEEDS_SECRETS.into(),
             format!(
-                "No password is saved in this Mac app for {} on {}: enter it under Settings → Data sources in the app.",
-                login.user, login.database
+                "This Mac has no password for {} on {} at {}:{}: enter it in dataembed, and it's kept in this Mac's Keychain.",
+                login.user, login.database, login.host, login.port
             ),
         ),
         Failure::Server(_) => (
             "AUTH".into(),
             format!(
-                "{}. Save the right password for it in this Mac app.",
-                failure.message()
+                "{}. Enter the right password for {} on {} in dataembed, and it's kept in this Mac's Keychain.",
+                failure.message(),
+                login.user,
+                login.database
             ),
         ),
     }
@@ -426,21 +426,13 @@ impl Tunnel {
         login: &Login,
         read_only: bool,
     ) -> Result<(Connection, bool), (Failure, bool)> {
-        let address = resolve(&self.context.target_host, self.context.target_port)
+        let address = resolve(&login.host, login.port)
             .await
             .map_err(|failure| (failure, true))?;
-        let password = secrets::password_for(
-            &self.context.folder,
-            &LoginKey {
-                host: self.context.target_host.clone(),
-                port: self.context.target_port,
-                database: login.database.clone(),
-                user: login.user.clone(),
-            },
-        );
+        let password = secrets::password_for(&self.context.folder, &login.key());
         let endpoint = Endpoint {
             address,
-            host: self.context.target_host.clone(),
+            host: login.host.clone(),
         };
         let had_password = password.is_some();
         Connection::connect(&endpoint, login, password.as_deref(), read_only)
@@ -570,7 +562,7 @@ pub async fn run_session(
                         .context
                         .copies
                         .spawn(job.copy.clone(), move |settle| {
-                            crate::copy::run(context, job, answer, settle)
+                            crate::copy::run(context, *job, answer, settle)
                         });
                     let reply = match accepted.await {
                         Ok(Ok(())) => BridgeMessage::Accepted,
@@ -580,6 +572,16 @@ pub async fn run_session(
                         },
                         Err(_) => BridgeMessage::Failed {
                             error: refusal("XX000", STOPPED_COPY),
+                            results: vec![],
+                        },
+                    };
+                    tunnel.send(&reply).await;
+                }
+                ServerMessage::Password { login, password } => {
+                    let reply = match secrets::save(&tunnel.context.folder, &login, &password) {
+                        Ok(()) => BridgeMessage::Accepted,
+                        Err(message) => BridgeMessage::Failed {
+                            error: refusal("XX000", &message),
                             results: vec![],
                         },
                     };
@@ -602,11 +604,18 @@ mod tests {
         let login = Login {
             ca: None,
             database: "crm".into(),
+            host: "100.101.102.103".into(),
+            port: 5432,
             ssl_mode: protocol::SslMode::Disable,
             user: "kim".into(),
         };
         let refused = Failure::Server(refusal("28P01", "password authentication failed"));
-        assert_eq!(close_reason(&refused, &login, false).0, "NO_PASSWORD");
+        let (code, message) = close_reason(&refused, &login, false);
+        assert_eq!(code, protocol::NEEDS_SECRETS);
+        assert!(
+            message.contains("kim on crm at 100.101.102.103:5432"),
+            "{message}"
+        );
         assert_eq!(close_reason(&refused, &login, true).0, "AUTH");
         let unreachable = Failure::Connection {
             code: "ECONNREFUSED".into(),

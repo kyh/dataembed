@@ -6,19 +6,40 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::secrets::LoginKey;
+
 /// The protocol this shell speaks; it says so on every call (`PROTOCOL_HEADER`).
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
+/// The close code of a tunnel whose database asked for a password this Mac doesn't keep: the
+/// server asks a person for it and sends it here (`ServerMessage::Password`).
+pub const NEEDS_SECRETS: &str = "NEEDS_SECRETS";
 pub const PROTOCOL_HEADER: &str = "x-dataembed-bridge-protocol";
 /// The longest message either side reads.
 const MAX_MESSAGE_BYTES: usize = 32 * 1024 * 1024;
 
+/// How the bridge signs in to a local source: its host and port as this Mac reaches them, and
+/// the server's settings; the password is the one kept here.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Login {
     pub ca: Option<String>,
     pub database: String,
+    pub host: String,
+    pub port: u16,
     pub ssl_mode: SslMode,
     pub user: String,
+}
+
+impl Login {
+    /// What its password is kept for here.
+    pub fn key(&self) -> LoginKey {
+        LoginKey {
+            host: self.host.clone(),
+            port: self.port,
+            database: self.database.clone(),
+            user: self.user.clone(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -47,6 +68,8 @@ impl RemoteLogin {
         Login {
             ca: self.ca.clone(),
             database: self.database.clone(),
+            host: self.host.clone(),
+            port: self.port,
             ssl_mode: self.ssl_mode,
             user: self.user.clone(),
         }
@@ -118,7 +141,12 @@ pub enum ServerMessage {
     },
     Cancel,
     Copy {
-        job: CopyJob,
+        job: Box<CopyJob>,
+    },
+    /// A password to keep for `login`, replacing the one kept; answered `Accepted` once saved.
+    Password {
+        login: LoginKey,
+        password: String,
     },
 }
 
@@ -231,7 +259,7 @@ mod tests {
     fn reads_the_messages_the_server_sends_cut_anywhere() {
         let begin = framed(&json!({
             "type": "begin",
-            "login": { "ca": null, "database": "crm", "sslMode": "disable", "user": "kim" },
+            "login": { "ca": null, "database": "crm", "host": "localhost", "port": 54522, "sslMode": "disable", "user": "kim" },
             "mode": "read_only",
             "readOnlySource": true,
         }));
@@ -253,6 +281,8 @@ mod tests {
                 login: Login {
                     ca: None,
                     database: "crm".into(),
+                    host: "localhost".into(),
+                    port: 54522,
                     ssl_mode: SslMode::Disable,
                     user: "kim".into(),
                 },
@@ -267,6 +297,30 @@ mod tests {
         assert_eq!(statements[0].params, vec![Some("1".into()), None]);
         assert_eq!(statements[0].row_cap, Some(51));
         assert_eq!(statements[0].stop_at_cap, Some(true));
+    }
+
+    #[test]
+    fn reads_a_password_to_keep_for_one_login() {
+        let mut reader = MessageReader::default();
+        let read = reader
+            .push(&framed(&json!({
+                "type": "password",
+                "login": { "database": "crm", "host": "db.internal", "port": 5433, "user": "kim" },
+                "password": "s3cret",
+            })))
+            .unwrap_or_default();
+        assert_eq!(
+            read,
+            vec![ServerMessage::Password {
+                login: LoginKey {
+                    host: "db.internal".into(),
+                    port: 5433,
+                    database: "crm".into(),
+                    user: "kim".into(),
+                },
+                password: "s3cret".into(),
+            }]
+        );
     }
 
     #[test]

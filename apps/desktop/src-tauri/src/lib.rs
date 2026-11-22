@@ -1,5 +1,5 @@
 //! The Dataembed desktop shell: windows on the web app, the macOS menu, the update flow the web
-//! app drives through four commands, the bridge it pairs through three, the notifications it asks
+//! app drives through four commands, the bridge it pairs and asks through four, the notifications it asks
 //! for, and the links (`dataembed://`, `postgres://`) the OS hands the app.
 
 mod bridge;
@@ -72,7 +72,6 @@ pub fn run() {
             bridge::bridge_state,
             bridge::pair_bridge,
             bridge::unpair_bridge,
-            bridge::save_bridge_password,
             bridge::discover_databases,
             notify::notify,
             links::take_connection,

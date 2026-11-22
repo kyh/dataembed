@@ -1,6 +1,7 @@
-//! The passwords the bridge signs in to its databases with, typed in this app and kept here: in the
-//! macOS Keychain (a file only this user reads, on another system), never on the server. A login
-//! with none saved falls back to `~/.pgpass`, as libpq would.
+//! The passwords the bridge signs in to its databases with, kept here: in the macOS Keychain (a
+//! file only this user reads, on another system), never on the server. A person gives one in the
+//! web app when a database asks for it, and the server hands it to this bridge once, to keep. A
+//! login with none kept falls back to `~/.pgpass`, as libpq would.
 
 #[cfg(not(target_os = "macos"))]
 use std::collections::BTreeMap;
@@ -8,10 +9,13 @@ use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use serde::Deserialize;
+
 use crate::discover::pgpass_password;
 
-/// What a password is saved for: the bridge's target, and a login on it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What a password is kept for: one user on one database, at its host and port as this Mac
+/// reaches them.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct LoginKey {
     pub host: String,
     pub port: u16,
@@ -185,6 +189,11 @@ mod tests {
             ..key.clone()
         };
         assert_eq!(kept(&folder, &other), None);
+        let elsewhere = LoginKey {
+            host: "100.101.102.103".into(),
+            ..key.clone()
+        };
+        assert_eq!(kept(&folder, &elsewhere), None, "another host is another login");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

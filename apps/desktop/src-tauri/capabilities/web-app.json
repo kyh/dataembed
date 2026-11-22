@@ -13,7 +13,6 @@
     "allow-bridge-state",
     "allow-pair-bridge",
     "allow-unpair-bridge",
-    "allow-save-bridge-password",
     "allow-discover-databases",
     "allow-notify",
     "allow-take-connection"

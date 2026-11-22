@@ -1,7 +1,7 @@
-//! What Postgres this Mac seems to reach, as `pnpm bridge discover` finds it, its most useful part:
-//! a Postgres answering on localhost's ports 5432–5439, `~/.pgpass`, `pg_service.conf`, and
-//! `sdm status` when `StrongDM`'s CLI is on the `PATH`. It never reads a password but `.pgpass`'s,
-//! and never shows one: the bridge signs in with it here (`secrets.rs`).
+//! What Postgres this Mac seems to reach, by Postgres's own conventions, as `pnpm bridge discover`
+//! finds it: a Postgres answering on localhost's ports 5432–5439, `~/.pgpass` and
+//! `pg_service.conf`. It never reads a password but `.pgpass`'s, and never shows one: the bridge
+//! signs in with it here (`secrets.rs`).
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -13,7 +13,6 @@ use crate::secrets::LoginKey;
 
 const LOCAL_PORTS: std::ops::RangeInclusive<u16> = 5432..=5439;
 const PROBE_TIMEOUT: Duration = Duration::from_millis(300);
-const SDM_TIMEOUT: Duration = Duration::from_secs(5);
 const DEFAULT_PORT: u16 = 5432;
 
 /// Mirrored by `discoveredSchema` in `apps/web/src/lib/desktop-bridge.ts`.
@@ -25,7 +24,6 @@ pub struct Found {
     pub has_password: bool,
     pub host: String,
     pub name: String,
-    pub note: Option<String>,
     pub port: u16,
     pub source: &'static str,
     pub user: Option<String>,
@@ -145,7 +143,6 @@ pub fn parse_pg_service(text: &str) -> Vec<Found> {
             has_password: false,
             host,
             name,
-            note: None,
             port: get("port")
                 .and_then(|port| port.parse().ok())
                 .unwrap_or(DEFAULT_PORT),
@@ -174,97 +171,11 @@ pub fn parse_pg_service(text: &str) -> Vec<Found> {
     found
 }
 
-/// `sdm status`'s Postgres datasources: rows under a header naming STATUS, PORT and TYPE, cells
-/// parted by two spaces.
-pub fn parse_sdm_status(text: &str) -> Vec<Found> {
-    let mut found = Vec::new();
-    let mut header: Option<Vec<String>> = None;
-    for line in text.lines() {
-        let cells: Vec<String> = line
-            .trim()
-            .split("  ")
-            .map(str::trim)
-            .filter(|cell| !cell.is_empty())
-            .map(str::to_owned)
-            .collect();
-        if cells.is_empty() {
-            header = None;
-            continue;
-        }
-        let upper: Vec<String> = cells.iter().map(|cell| cell.to_uppercase()).collect();
-        if upper.iter().any(|cell| cell == "STATUS") && upper.iter().any(|cell| cell == "PORT") {
-            header = Some(upper);
-            continue;
-        }
-        let Some(columns) = header.as_ref() else {
-            continue;
-        };
-        let cell = |name: &str| {
-            columns
-                .iter()
-                .position(|column| column == name || (name == "NAME" && column.ends_with("NAME")))
-                .and_then(|index| cells.get(index))
-                .cloned()
-                .unwrap_or_default()
-        };
-        let kind = cell("TYPE").to_lowercase();
-        if ![
-            "postgres",
-            "citus",
-            "cockroach",
-            "redshift",
-            "timescale",
-            "alloydb",
-            "yugabyte",
-        ]
-        .iter()
-        .any(|word| kind.contains(word))
-        {
-            continue;
-        }
-        let address = cell("PORT");
-        let (host, port) = address.rsplit_once(':').map_or(
-            ("localhost".to_owned(), address.as_str()),
-            |(host, port)| (host.to_owned(), port),
-        );
-        let Ok(port) = port.parse::<u16>() else {
-            continue;
-        };
-        let name = cell("NAME");
-        let status = cell("STATUS");
-        found.push(Found {
-            database: None,
-            has_password: false,
-            host,
-            note: (!status.eq_ignore_ascii_case("connected"))
-                .then(|| format!("not connected: run sdm connect {name}")),
-            name,
-            port,
-            source: "sdm",
-            user: None,
-        });
-    }
-    found
-}
-
 async fn answers(port: u16) -> bool {
     matches!(
         tokio::time::timeout(PROBE_TIMEOUT, TcpStream::connect(("127.0.0.1", port))).await,
         Ok(Ok(_))
     )
-}
-
-async fn sdm() -> Vec<Found> {
-    let run = tokio::process::Command::new("sdm")
-        .arg("status")
-        .kill_on_drop(true)
-        .output();
-    match tokio::time::timeout(SDM_TIMEOUT, run).await {
-        Ok(Ok(output)) if output.status.success() => {
-            parse_sdm_status(&String::from_utf8_lossy(&output.stdout))
-        }
-        _ => Vec::new(),
-    }
 }
 
 fn pg_service() -> Vec<Found> {
@@ -275,7 +186,7 @@ fn pg_service() -> Vec<Found> {
         .unwrap_or_default()
 }
 
-/// Everything found, a host and port once: the local ports first, then what tools saved.
+/// Everything found, a login once: the local ports first, then `.pgpass` and `pg_service.conf`.
 pub async fn discover() -> Vec<Found> {
     let mut found = Vec::new();
     for port in LOCAL_PORTS {
@@ -285,7 +196,6 @@ pub async fn discover() -> Vec<Found> {
                 has_password: false,
                 host: "localhost".into(),
                 name: format!("Postgres on port {port}"),
-                note: None,
                 port,
                 source: "port",
                 user: None,
@@ -297,13 +207,11 @@ pub async fn discover() -> Vec<Found> {
         has_password: true,
         name: format!("{}@{}", line.user.as_deref().unwrap_or("*"), line.host),
         host: line.host,
-        note: None,
         port: line.port,
         source: "pgpass",
         user: line.user,
     }));
     found.extend(pg_service());
-    found.extend(sdm().await);
     let mut seen = Vec::new();
     found.retain(|entry| {
         let key = (
@@ -358,22 +266,12 @@ mod tests {
     }
 
     #[test]
-    fn reads_services_with_a_host_and_sdm_postgres_datasources() {
+    fn reads_services_with_a_host() {
         let services = parse_pg_service(
             "[crm]\nhost=localhost\nport=5433\ndbname=crm\nuser=kim\n[socket]\nhost=/tmp\n",
         );
         assert_eq!(services.len(), 1);
         assert_eq!(services[0].port, 5433);
         assert_eq!(services[0].database.as_deref(), Some("crm"));
-
-        let sdm = parse_sdm_status(
-            "DATASOURCE NAME    STATUS          PORT     TYPE\nprod-db            connected       10001    postgres\nredis              connected       10002    redis\nstaging            not connected   10003    postgres\n",
-        );
-        assert_eq!(
-            sdm.iter()
-                .map(|found| (found.name.as_str(), found.port, found.note.is_some()))
-                .collect::<Vec<_>>(),
-            vec![("prod-db", 10001, false), ("staging", 10003, true)]
-        );
     }
 }
