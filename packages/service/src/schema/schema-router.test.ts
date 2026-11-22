@@ -10,8 +10,8 @@ import type { newColumnSchema, schemaChangeInput } from "@repo/contract/schema/s
 import { ORPCError } from "@orpc/server";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { dataSource } from "@repo/db/drizzle-schema";
-import { member } from "@repo/db/drizzle-schema-auth";
+import { dataSources } from "@repo/db/drizzle-schema";
+import { members } from "@repo/db/drizzle-schema-auth";
 import type { z } from "zod";
 
 import { recordHealth, startSync } from "../data-source/source-health";
@@ -64,9 +64,9 @@ const ranButNotSetUp = (error: Error) => {
   return true;
 };
 
-const schemaChangesOn = async (organizationId: string, column: string) => {
+const schemaChangesOn = async (workspaceId: string, column: string) => {
   const logged = await db.query.activity.findMany({
-    where: { kind: "schema_changed", organizationId },
+    where: { kind: "schema_changed", workspaceId },
   });
 
   return logged.filter((entry) => JSON.stringify(entry.payload).includes(column));
@@ -89,7 +89,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   };
 
   const setAccess = (accessMode: AccessMode) =>
-    db.update(dataSource).set({ accessMode }).where(eq(dataSource.id, fixture.dataSourceId));
+    db.update(dataSources).set({ accessMode }).where(eq(dataSources.id, fixture.dataSourceId));
 
   const columnsOf = async (table: string) => {
     const rows = await fixture.customer.unsafe(
@@ -131,12 +131,12 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   before(async () => {
     fixture = await createConnectedFixture(FIXTURE);
     colleague = await createTestWorkspace("Colleague");
-    await db.insert(member).values({
+    await db.insert(members).values({
       createdAt: new Date(),
       id: randomUUID(),
-      organizationId: fixture.owner.organizationId,
       role: "member",
       userId: colleague.userId,
+      workspaceId: fixture.owner.workspaceId,
     });
     await setAccess("schema_write");
   });
@@ -235,7 +235,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   });
 
   test("the sync after a change records how it went on the source: a failure shown before is cleared", async () => {
-    const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+    const row = await db.query.dataSources.findFirst({ where: { id: fixture.dataSourceId } });
     assert.ok(row);
     const attempt = await startSync(row, "asked");
     assert.ok(attempt);
@@ -329,7 +329,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     );
 
     const logged = await db.query.activity.findMany({
-      where: { kind: "schema_changed", organizationId: fixture.owner.organizationId },
+      where: { kind: "schema_changed", workspaceId: fixture.owner.workspaceId },
     });
 
     const created = logged.find((entry) => entry.objectId === object.id);
@@ -379,11 +379,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   });
 
   test("an agent's change waits for approval, and is logged as its session's once it runs", async () => {
-    const copilot = await agentPrincipal(
-      fixture.owner.organizationId,
-      fixture.owner.userId,
-      "owner",
-    );
+    const copilot = await agentPrincipal(fixture.owner.workspaceId, fixture.owner.userId, "owner");
 
     const ran = await approvedRun(
       owner(),
@@ -432,13 +428,13 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
       workspace: workspace(),
     });
 
-    const logged = await schemaChangesOn(fixture.owner.organizationId, "remarks");
+    const logged = await schemaChangesOn(fixture.owner.workspaceId, "remarks");
     assert.deepEqual(
       logged.map((entry) => entry.objectId),
       [deals.id],
     );
     await until(async () => {
-      const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+      const row = await db.query.dataSources.findFirst({ where: { id: fixture.dataSourceId } });
 
       return row?.syncClaimedAt === null;
     }, "the sync it started ends");
@@ -454,9 +450,9 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
         via: { host: "127.0.0.1", port: proxy.port },
       });
       await db
-        .update(dataSource)
+        .update(dataSources)
         .set({ accessMode: "schema_write" })
-        .where(eq(dataSource.id, proxied.dataSourceId));
+        .where(eq(dataSources.id, proxied.dataSourceId));
     });
 
     after(async () => {
@@ -486,7 +482,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
 
       assert.equal(columns.length, 1);
       const { object: deals } = await client.objects.get({ object: "deals", workspace: slug });
-      const logged = await schemaChangesOn(proxied.owner.organizationId, "contact_email");
+      const logged = await schemaChangesOn(proxied.owner.workspaceId, "contact_email");
       assert.deepEqual(
         logged.map((entry) => entry.objectId),
         [deals.id],

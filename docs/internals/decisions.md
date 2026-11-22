@@ -51,8 +51,8 @@ the owner: say so before you do.
 - **Outputs are zod schemas**: oRPC strips undeclared keys, so a secret can't leak through a spread.
 - **Invalidation is declared on the contract**: the MutationCache and the copilot apply the same
   `invalidates`, so no mutation hand-picks what to refetch.
-- **Tenancy by composite foreign keys**: `(organization_id, id)` between workspace tables, and no
-  organization id from input, so a row can't point across workspaces. The `set null` links
+- **Tenancy by composite foreign keys**: `(workspace_id, id)` between workspace tables, and no
+  workspace id from input, so a row can't point across workspaces. The `set null` links
   between workspace tables are single-column (overview.md, Our database) and are written only
   from resolved rows.
 - **Production's schema takes only additions without the owner** (`pnpm db:push-remote`,

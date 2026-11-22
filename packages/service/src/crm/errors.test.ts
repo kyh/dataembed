@@ -6,7 +6,7 @@ import { after, describe, test } from "node:test";
 
 import { eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { organization } from "@repo/db/drizzle-schema-auth";
+import { workspaces } from "@repo/db/drizzle-schema-auth";
 import postgres from "postgres";
 
 import { connectionKindOf, DataSourceError } from "../postgres/errors";
@@ -103,11 +103,11 @@ describe("unique violations", { skip: dbSuiteSkip }, () => {
   test("are recognized raw, wrapped by drizzle, and wrapped by a source", async () => {
     const slug = `unique-${randomUUID()}`;
     const row = { createdAt: new Date(), name: "Twice", slug };
-    await db.insert(organization).values({ ...row, id: randomUUID() });
+    await db.insert(workspaces).values({ ...row, id: randomUUID() });
 
     try {
       const failure = await db
-        .insert(organization)
+        .insert(workspaces)
         .values({ ...row, id: randomUUID() })
         .then(() => null)
         .catch((error: Error) => error);
@@ -128,7 +128,7 @@ describe("unique violations", { skip: dbSuiteSkip }, () => {
       assert.equal(isUniqueViolation(new Error("other")), false);
       assert.equal(isUniqueViolation("23505"), false);
     } finally {
-      await db.delete(organization).where(eq(organization.slug, slug));
+      await db.delete(workspaces).where(eq(workspaces.slug, slug));
     }
   });
 });

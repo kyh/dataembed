@@ -22,7 +22,7 @@ import type {
 } from "@repo/contract/record/record-schema";
 import { and, asc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject } from "@repo/db/drizzle-schema";
+import { attribute, objects } from "@repo/db/drizzle-schema";
 
 import { DataSourceError } from "../postgres/errors";
 import type { SourceHandle } from "../postgres/handle";
@@ -114,10 +114,10 @@ const presentScope = async (workspace: ActingContext, rows: ObjectSchemaRows) =>
 
 /** Every record operation opens its object here: a gone table is refused before its source opens. */
 export const openScope = async (workspace: ActingContext, ref: string) =>
-  await presentScope(workspace, await loadObjectSchema(db, workspace.organizationId, ref));
+  await presentScope(workspace, await loadObjectSchema(db, workspace.workspaceId, ref));
 
 const loadScope = async (workspace: ActingContext, ref: string) =>
-  await scopeOf(workspace, await loadObjectSchema(db, workspace.organizationId, ref));
+  await scopeOf(workspace, await loadObjectSchema(db, workspace.workspaceId, ref));
 
 type OpenReached = (objectId: string) => Promise<RecordScope>;
 
@@ -1034,12 +1034,12 @@ export const searchRecords = async (
     return { results: await searchObject(scope, query, input.limit) };
   }
 
-  const { objects } = await listObjects(workspace);
+  const { objects: listed } = await listObjects(workspace);
 
   const searched = await loadObjectSchemas(
     db,
-    workspace.organizationId,
-    objects
+    workspace.workspaceId,
+    listed
       .filter((object) => isListed(object) && object.primaryKey !== null)
       .slice(0, SEARCHED_OBJECTS)
       .map((object) => object.id),
@@ -1058,34 +1058,31 @@ export const searchRecords = async (
     .map((rows) => rows.object.slug);
 
   const failures = settled.flatMap((found) => (found.status === "rejected" ? [found.reason] : []));
-  await resyncAfterRefusal(workspace.organizationId, failures);
+  await resyncAfterRefusal(workspace.workspaceId, failures);
 
   return skipped.length > 0 ? { results, skipped } : { results };
 };
 
-const inverseReferences = async (organizationId: string, objectId: string) => {
+const inverseReferences = async (workspaceId: string, objectId: string) => {
   const rows = await db
     .select({ attribute })
     .from(attribute)
     .innerJoin(
-      crmObject,
-      and(
-        eq(crmObject.organizationId, attribute.organizationId),
-        eq(crmObject.id, attribute.objectId),
-      ),
+      objects,
+      and(eq(objects.workspaceId, attribute.workspaceId), eq(objects.id, attribute.objectId)),
     )
     .where(
       and(
-        eq(attribute.organizationId, organizationId),
+        eq(attribute.workspaceId, workspaceId),
         eq(attribute.type, "record_reference"),
         eq(attribute.drift, "ok"),
-        eq(crmObject.drift, "ok"),
+        eq(objects.drift, "ok"),
         sql`${attribute.config} -> 'reference' ->> 'targetObjectId' = ${objectId}`,
       ),
     )
     .orderBy(
-      asc(crmObject.position),
-      asc(crmObject.createdAt),
+      asc(objects.position),
+      asc(objects.createdAt),
       asc(attribute.position),
       asc(attribute.createdAt),
     )
@@ -1102,7 +1099,7 @@ export const relatedRecords = async (
 
   const [rowOf, references] = await Promise.all([
     requireRows(scope, [input.recordId], []),
-    inverseReferences(workspace.organizationId, scope.object.id),
+    inverseReferences(workspace.workspaceId, scope.object.id),
   ]);
 
   const record = rowOf(input.recordId);

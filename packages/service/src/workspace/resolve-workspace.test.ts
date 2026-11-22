@@ -6,10 +6,11 @@ import { after, before, describe, test } from "node:test";
 
 import { eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { member, session } from "@repo/db/drizzle-schema-auth";
+import { members, sessions } from "@repo/db/drizzle-schema-auth";
 import { RPCHandler } from "@orpc/server/fetch";
 import { z } from "zod";
 
+import { lastWorkspaceIdOf } from "../auth/auth-schema";
 import { appRouter } from "../root-router";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
@@ -28,8 +29,8 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
   let team: TestWorkspace;
   let stranger: TestWorkspace;
 
-  const carolsSession = (lastUsed: string | null = carol.organizationId) =>
-    fakeSession({ activeOrganizationId: lastUsed, name: "Carol", userId: carol.userId });
+  const carolsSession = (lastUsed: string | null = carol.workspaceId) =>
+    fakeSession({ lastWorkspaceId: lastUsed, name: "Carol", userId: carol.userId });
 
   const resolve = (requested: string | null, lastUsed?: string | null) =>
     resolveWorkspace({ kind: "session", session: carolsSession(lastUsed) }, requested);
@@ -38,12 +39,12 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
     carol = await createTestWorkspace("Carol");
     team = await createTestWorkspace("Team");
     stranger = await createTestWorkspace("Stranger");
-    await db.insert(member).values({
+    await db.insert(members).values({
       createdAt: new Date(),
       id: randomUUID(),
-      organizationId: team.organizationId,
       role: "member",
       userId: carol.userId,
+      workspaceId: team.workspaceId,
     });
   });
 
@@ -54,16 +55,16 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
   });
 
   test("acts in the workspace it names, as a member there, whichever was used last", async () => {
-    for (const lastUsed of [carol.organizationId, team.organizationId, null]) {
+    for (const lastUsed of [carol.workspaceId, team.workspaceId, null]) {
       const own = await resolve(carol.slug, lastUsed);
-      assert.deepEqual([own.organizationId, own.role], [carol.organizationId, "owner"]);
+      assert.deepEqual([own.workspaceId, own.role], [carol.workspaceId, "owner"]);
       const joined = await resolve(team.slug, lastUsed);
-      assert.deepEqual([joined.organizationId, joined.role], [team.organizationId, "member"]);
+      assert.deepEqual([joined.workspaceId, joined.role], [team.workspaceId, "member"]);
     }
   });
 
   test("one the person isn't in is FORBIDDEN, whether it exists or not; none named is BAD_REQUEST", async () => {
-    for (const slug of [stranger.slug, "nowhere-abcdef", carol.organizationId]) {
+    for (const slug of [stranger.slug, "nowhere-abcdef", carol.workspaceId]) {
       await assert.rejects(resolve(slug), {
         code: "FORBIDDEN",
         data: { reason: "not-a-member" },
@@ -103,7 +104,7 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
 
     const inTeam = await call(team.slug);
     assert.equal(inTeam.status, 200);
-    assert.match(JSON.stringify(inTeam.body), new RegExp(team.organizationId, "u"));
+    assert.match(JSON.stringify(inTeam.body), new RegExp(team.workspaceId, "u"));
     const elsewhere = await call(stranger.slug);
     assert.equal(elsewhere.status, 403);
     assert.deepEqual(rpcErrorSchema.parse(elsewhere.body).json, {
@@ -128,8 +129,8 @@ describe("the workspace a session used last", { skip: dbSuiteSkip }, () => {
     const versionOf = async () => {
       const [row] = await db
         .select({ version: sql<string>`xmin::text` })
-        .from(session)
-        .where(eq(session.id, signedIn.session.id));
+        .from(sessions)
+        .where(eq(sessions.id, signedIn.session.id));
 
       return row?.version;
     };
@@ -140,7 +141,7 @@ describe("the workspace a session used last", { skip: dbSuiteSkip }, () => {
     const fresh = await versionOf();
     await resolveAs();
     const recorded = await sessionOf(person);
-    assert.equal(recorded.session.activeOrganizationId, person.organizationId);
+    assert.equal(lastWorkspaceIdOf(recorded.session), person.workspaceId);
     const written = await versionOf();
     assert.notEqual(written, fresh, "the first request records it");
     await resolveAs();

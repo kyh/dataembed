@@ -49,28 +49,29 @@ and `datagrid` of ours (`oxlint.config.ts` enforces it); they reach the app thro
 
 `packages/db/src/drizzle-schema.ts`, every table `snakeCase.table.withRLS`: a column's name is its
 key in snake_case, never written by hand. Ours, but `waitlist`, are keyed
-by `organization_id`, and reference each other by composite `(organization_id, id)` keys, so a
+by `workspace_id`, and reference each other by composite `(workspace_id, id)` keys, so a
 row never points into another workspace. The five `on delete set null` links between workspace
-tables are single-column (`object.label_attribute_id`, `agent_session.object_id`,
-`api_key_issuer.issued_by_consent_id`, and `agent_session_id` on `pending_approval` and
-`activity`): their ids come from rows already resolved in the workspace, never from input. PostgreSQL 15+ (`layer`'s key is `NULLS NOT DISTINCT`).
+tables are single-column (`objects.label_attribute_id`, `agent_sessions.object_id`,
+`api_key_issuances.issued_by_consent_id`, and `agent_session_id` on `approvals` and
+`activity`): their ids come from rows already resolved in the workspace, never from input. PostgreSQL 15+ (`layers`' key is `NULLS NOT DISTINCT`).
 No migrations: `drizzle-kit push` brings a database to the schema, and `pnpm -F db push:check`
 fails when a second push would change anything.
 
-- `data_source`: `connection` (never a secret), sealed `secrets`, `secret_version`,
+- `data_sources`: `connection` (never a secret), sealed `secrets`, `secret_version`,
   `access_mode` (`read_only`, `read_write`, `schema_write`), `schemas[]`, health evidence (the
   last check, sync, claim and failure, written only by `data-source/source-health.ts`), and
   `sample_built_at`, set only on the workspace's sample.
-- `object`, `attribute`: a table and its columns, with keys, capabilities, `drift`, `is_hidden`,
+- `objects`, `attribute`: a table and its columns, with keys, capabilities, `drift`, `is_hidden`,
   a field `type` and `config`.
-- `view` (a name and a place) and `layer` (everything layered).
-- `activity`; `agent_session`, `thread_event` (a thread's history), `pending_approval` and
-  `approval_allowance`; `plugin_installation` (on or off, and settings); `ai_settings` (the
-  workspace's model, null for the deployment's default); `api_key_issuer` (a key's scope, creator
-  and issuer); `waitlist`.
-- better-auth's (`packages/db/src/drizzle-schema-auth.ts`): users, sessions, organizations,
-  members, invitations, `rate_limit`, `apikey` (the api-key plugin's, sha256 only), the `oauth_*`
-  tables.
+- `views` (a name and a place) and `layers` (everything layered).
+- `activity`; `agent_sessions`, `thread_events` (a thread's history), `approvals` and
+  `allowances`; `plugin_installations` (on or off, and settings); `api_key_issuances` (a key's
+  scope, creator and issuer); `waitlist`.
+- better-auth's (`packages/db/src/drizzle-schema-auth.ts`): `users`, `sessions`, `workspaces`
+  (its organizations, with `ai_model`: the agents' model, null for the deployment's default),
+  `members`, `invitations`, `rate_limits`, `api_keys` (the api-key plugin's, sha256 only),
+  `connected_apps` (the OAuth provider's consents) and the other `oauth_*` tables.
+  `auth/auth-schema.ts` maps its models and fields onto these names for both instances.
 
 Credentials we must read back, and an approval's input, targets and answer, are sealed with
 better-auth's `symmetricEncrypt` (`crypto/secret-box.ts`): XChaCha20-Poly1305 in its versioned
@@ -127,7 +128,7 @@ it. Last, `holdForApproval` holds an irreversible call by anything but a session
 allowance lets it run (see Approvals).
 A credential acts only while its person stands (`workspace/standing.ts`): leaving ends it. A key
 is better-auth's api-key plugin's, on an instance never mounted (`auth/api-keys.ts`), so only
-`apiKeys.*` makes, lists and revokes one; `api_key_issuer` holds what the plugin can't: its scope,
+`apiKeys.*` makes, lists and revokes one; `api_key_issuances` holds what the plugin can't: its scope,
 the membership it was made with and who issued it. Its status is
 derived on every read (`api-keys/key-state.ts`), through that membership, so it stays dead after a
 rejoin. Who may change whose
@@ -224,7 +225,7 @@ browser and agents share (`@repo/contract/layer/layers.ts`). Writes lock the row
 merge per path (`layer/layers.ts`): no revisions, no compare-and-set; the last write to a path wins,
 and each answers what it changed, for undo.
 
-- **Views.** The `view` row is a name and a place; type, columns, filter, sorts, row height and
+- **Views.** The `views` row is a name and a place; type, columns, filter, sorts, row height and
   per-type options are paths (`@repo/contract/view/view-layer.ts`), sanitized against the object's
   fields on every read and write (`view/views.ts`). `views.update` changes Just-me; create, rename,
   reorder, delete and `views.saveForEveryone` are admin.
@@ -310,12 +311,12 @@ In `packages/service/src/agent`:
   it alone (`eve-token.ts`, HS256 under a key derived from the auth secret, 5 minutes) that `eve-admission.ts` admits
   only for its own session. Tests swap in `packages/service/src/testing/fake-agent-platform.ts`;
   `next dev` with `AGENT_MOCK_MODEL=true` runs eve's mock model.
-- **Sessions.** A copilot thread or a job is an `agent_session` row and one eve session at a time.
+- **Sessions.** A copilot thread or a job is an `agent_sessions` row and one eve session at a time.
   `launch.ts` starts every one: the row, then the eve session with its first message; a failure
   retires what was made. Every tool call reads the row (`session-principal.ts`): a retired session,
   a removed member or a plugin turned off stops at once.
 - **Threads** (`sessions.ts`): the `agent` namespace, people only. A thread idle a week goes on in
-  a new eve session, its history carried over: what it said is ours (`thread_event`, written by
+  a new eve session, its history carried over: what it said is ours (`thread_events`, written by
   the record hook, cleared after `ACTIVITY_VALUES_KEPT_DAYS`). The browser reads a thread only
   from the relay (`relay.ts`), the `agent.threadEvents` stream: the contract's `ThreadEvent`,
   history then live, resumed by `lastEventId`. Its route (`api/orpc/agent/threadEvents`) outlives
@@ -334,15 +335,15 @@ In `packages/service/src/agent`:
   response. A finished job is released (eve session ended, row kept); a deleted workspace's
   sessions go first.
 - **Approvals.** An irreversible call by an API key, a connected app or an agent session becomes a
-  sealed, hashed `pending_approval` row and a `PENDING_APPROVAL` error (`approval-requests.ts`). An
+  sealed, hashed `approvals` row and a `PENDING_APPROVAL` error (`approval-requests.ts`). An
   owner or admin approves it in the app (`approvals.ts`), which replays exactly that input as the
   asker through the feature routers; only the asker reads the result. `approval-state.ts` reads a
   row as one status: pending, expired (by its date, never stored), rejected, or approved with its run (running, succeeded,
   failed or unknown). A card names what a call hits when it's asked (a record delete's records by
   label, sealed like the input) and what its run came to (`approval-describers.ts`), and offers
   approve only while the asker can still act. Approving with `always` also writes an
-  `approval_allowance` for that asker and procedure (`approval-allowances.ts`), keyed by exactly
-  one of its agent session, API key or OAuth consent, so it goes when they do (composite
+  `allowances` row for that asker and procedure (`approval-allowances.ts`), keyed by exactly
+  one of its agent session, API key or connected app, so it goes when they do (composite
   foreign keys, cascading). While it stands, the asker's call to that procedure runs at once, as
   its own call past every other check, and is recorded as an approved row with `by_allowance`,
   `decided_by` naming who allowed it. Settings lists a key's or app's allowances on its row, where

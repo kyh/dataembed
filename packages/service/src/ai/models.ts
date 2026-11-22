@@ -2,7 +2,7 @@ import type { AgentModel } from "@repo/contract/ai/ai-schema";
 import { ORPCError } from "@orpc/server";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { aiSettings } from "@repo/db/drizzle-schema";
+import { workspaces } from "@repo/db/drizzle-schema-auth";
 import { LRUCache } from "lru-cache";
 import { z } from "zod";
 
@@ -112,11 +112,11 @@ export const gatewayCatalog: ModelCatalog = async () => {
   }
 };
 
-const chosenModel = async (organizationId: string) => {
+const chosenModel = async (workspaceId: string) => {
   const [row] = await db
-    .select({ model: aiSettings.model })
-    .from(aiSettings)
-    .where(eq(aiSettings.organizationId, organizationId));
+    .select({ model: workspaces.aiModel })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
 
   return row?.model ?? null;
 };
@@ -127,10 +127,10 @@ const chosenModel = async (organizationId: string) => {
  * chosen model brings the gateway's window. One the listing can't say leaves it to eve.
  */
 export const workspaceModel = async (
-  organizationId: string,
+  workspaceId: string,
   catalog: ModelCatalog = gatewayCatalog,
 ) => {
-  const model = await chosenModel(organizationId);
+  const model = await chosenModel(workspaceId);
 
   if (model === null) {
     return AGENT_MODEL;
@@ -146,7 +146,7 @@ const choiceOf = (model: string | null) => ({ defaultModel: AGENT_MODEL, model }
 
 /** Without the gateway it lists none and says why, as a state of the deployment, not a failure. */
 export const listAgentModels = async (workspace: WorkspaceContext, catalog: ModelCatalog) => {
-  const [models, model] = await Promise.all([catalog(), chosenModel(workspace.organizationId)]);
+  const [models, model] = await Promise.all([catalog(), chosenModel(workspace.workspaceId)]);
 
   return {
     ...choiceOf(model),
@@ -179,9 +179,9 @@ export const setAgentModel = async (
   }
 
   await db
-    .insert(aiSettings)
-    .values({ model, organizationId: workspace.organizationId })
-    .onConflictDoUpdate({ set: { model }, target: aiSettings.organizationId });
+    .update(workspaces)
+    .set({ aiModel: model })
+    .where(eq(workspaces.id, workspace.workspaceId));
 
   return choiceOf(model);
 };

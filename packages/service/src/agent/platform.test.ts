@@ -27,8 +27,8 @@ interface SentRequest {
 const caller: AgentCaller = {
   agentSessionId: randomUUID(),
   eveSessionNumber: 1,
-  organizationId: randomUUID(),
   userId: "user-1",
+  workspaceId: randomUUID(),
 };
 
 const receipt = (sessionId: string) => Response.json({ deliveryId: "dlv_1", ok: true, sessionId });

@@ -44,7 +44,7 @@ export const isCredential = (principal: RequestPrincipal): principal is Credenti
 export interface AgentRequestPrincipal {
   agentSessionId: string;
   kind: "agent";
-  organizationId: string;
+  workspaceId: string;
   role: MemberRole;
   /** The scope a job keeps from the call that started it; a thread holds the role's ceiling. */
   scope?: Scope;

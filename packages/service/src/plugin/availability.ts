@@ -63,11 +63,11 @@ export interface PluginAvailability {
 
 /** One read of the workspace's installations answers for every plugin. */
 export const loadPluginAvailability = async (
-  organizationId: string,
+  workspaceId: string,
   options: { executor?: DbExecutor; registry?: PluginRegistry } = {},
 ) => {
   const registry = options.registry ?? getPluginRegistry();
-  const installationOf = await loadInstallations(organizationId, options.executor);
+  const installationOf = await loadInstallations(workspaceId, options.executor);
 
   const refusal = (pluginId: string) => {
     const plugin = registry.plugins.get(pluginId);

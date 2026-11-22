@@ -10,7 +10,7 @@ import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity as activityTable, attribute as attributeTable } from "@repo/db/drizzle-schema";
-import { invitation as invitationTable } from "@repo/db/drizzle-schema-auth";
+import { invitations } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { APP_URL } from "../auth/app-url";
@@ -136,7 +136,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
 
   const checkIndustries = (options: readonly SelectOption[]) =>
     alterSalesSample(
-      fixture.organizationId,
+      fixture.workspaceId,
       `ALTER TABLE companies DROP CONSTRAINT companies_industry_check;
 ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   CHECK (industry IN (${options.map(({ value }) => `'${value}'`).join(", ")})) NOT VALID`,
@@ -145,8 +145,8 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
   before(async () => {
     fixture = await createTestWorkspace("Dana");
-    await connectSalesSample(fixture.organizationId);
-    copilot = await agentPrincipal(fixture.organizationId, fixture.userId, "owner");
+    await connectSalesSample(fixture.workspaceId);
+    copilot = await agentPrincipal(fixture.workspaceId, fixture.userId, "owner");
   });
 
   after(async () => {
@@ -605,15 +605,11 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   });
 
   test("a write whose activity can't be logged is saved all the same", async () => {
-    const created = await withAppTrigger(
-      activityTable,
-      fixture.organizationId,
-      REFUSE_FOR_GOOD,
-      () =>
-        ok(copilot, "records_create", {
-          object: "deals",
-          records: [{ values: { name: "Unlogged" } }],
-        }),
+    const created = await withAppTrigger(activityTable, fixture.workspaceId, REFUSE_FOR_GOOD, () =>
+      ok(copilot, "records_create", {
+        object: "deals",
+        records: [{ values: { name: "Unlogged" } }],
+      }),
     );
 
     const { activityIds, record } = z
@@ -677,7 +673,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   test("a read too large to return is a tool error asking for less, never cut JSON", async () => {
     const slugs = Array.from({ length: 35 }, (_, index) => `part_${index}`);
     await alterSalesSample(
-      fixture.organizationId,
+      fixture.workspaceId,
       `CREATE TABLE essays (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, ${slugs.map((slug) => `${slug} text`).join(", ")})`,
       Object.fromEntries(slugs.map((slug) => [`essays.${slug}`, { type: "long_text" as const }])),
     );
@@ -795,9 +791,9 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       url: `${APP_URL}/invite/${invited.invitation.id}`,
     });
     await db
-      .update(invitationTable)
+      .update(invitations)
       .set({ expiresAt: new Date(Date.now() - 60_000) })
-      .where(eq(invitationTable.id, invited.invitation.id));
+      .where(eq(invitations.id, invited.invitation.id));
     assert.deepEqual(await listedOf(), { email, status: "expired" });
     await approvedAnswer(copilot, "workspace_revoke_invitation", { email });
 
@@ -1008,7 +1004,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   });
 
   test("long text: lists and write results cut it and say so; records_get reads it whole", async () => {
-    await addSalesColumn(fixture.organizationId, "companies", "notes text", { type: "long_text" });
+    await addSalesColumn(fixture.workspaceId, "companies", "notes text", { type: "long_text" });
     const long = `${"Pricing tiers and renewal terms. ".repeat(145)}Discuss the 12% discount.`;
 
     try {
@@ -1078,7 +1074,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
       await approvedAnswer(copilot, "records_delete", { object: "companies", recordIds: [id] });
     } finally {
-      await dropSalesColumn(fixture.organizationId, "companies", "notes");
+      await dropSalesColumn(fixture.workspaceId, "companies", "notes");
     }
   });
 
@@ -1139,8 +1135,8 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     const listing = z.object({ syncing: z.boolean().optional() });
     assert.equal(listing.parse(await ok(copilot, "objects_list")).syncing, undefined);
 
-    const source = await db.query.dataSource.findFirst({
-      where: { organizationId: fixture.organizationId },
+    const source = await db.query.dataSources.findFirst({
+      where: { workspaceId: fixture.workspaceId },
     });
 
     assert.ok(source);
@@ -1284,7 +1280,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     }));
 
     await addSalesColumn(
-      fixture.organizationId,
+      fixture.workspaceId,
       "deals",
       `pipeline_step text CHECK (pipeline_step IN (${options.map(({ value }) => `'${value}'`).join(", ")}))`,
       { options, type: "select" },
@@ -1321,18 +1317,14 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
       assert.equal(fromGet?.options.length, 40);
     } finally {
-      await dropSalesColumn(fixture.organizationId, "deals", "pipeline_step");
+      await dropSalesColumn(fixture.workspaceId, "deals", "pipeline_step");
     }
   });
 
   test("a column's AI prompt is described: shortened in the overview, whole for its object", async () => {
     const prompt = `How many people work at {{name}}? ${"Count contractors too. ".repeat(20)}`;
 
-    const attribute = await addSalesColumn(
-      fixture.organizationId,
-      "deals",
-      "headcount_guess integer",
-    );
+    const attribute = await addSalesColumn(fixture.workspaceId, "deals", "headcount_guess integer");
 
     await updateAttribute(fixture.workspace, {
       attribute: attribute.id,
@@ -1362,13 +1354,13 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       assert.equal(one?.aiPrompt, prompt.trim());
       assert.equal(one?.truncated, undefined);
     } finally {
-      await dropSalesColumn(fixture.organizationId, "deals", "headcount_guess");
+      await dropSalesColumn(fixture.workspaceId, "deals", "headcount_guess");
     }
   });
 
   test("an attribute whose column went missing is flagged", async () => {
     const attributes = await db.query.attribute.findMany({
-      where: { organizationId: fixture.organizationId },
+      where: { workspaceId: fixture.workspaceId },
     });
 
     const domain = attributes.find((row) => row.slug === "domain");
@@ -1391,7 +1383,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   });
 
   test("activity_list tells what a value written is based on: model, sources, evidence and reasoning", async () => {
-    await addSalesColumn(fixture.organizationId, "companies", "segment text");
+    await addSalesColumn(fixture.workspaceId, "companies", "segment text");
 
     try {
       const acme = await idOf("companies", "Acme Corp");
@@ -1426,12 +1418,12 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         provenance,
       });
     } finally {
-      await dropSalesColumn(fixture.organizationId, "companies", "segment");
+      await dropSalesColumn(fixture.workspaceId, "companies", "segment");
     }
   });
 
   test("activity_list tells a value set again apart from a change, and a record's first values from both", async () => {
-    await addSalesColumn(fixture.organizationId, "people", "summary text");
+    await addSalesColumn(fixture.workspaceId, "people", "summary text");
 
     try {
       const created = z.object({ record: recordSchema }).parse(
@@ -1479,12 +1471,12 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         ],
       );
     } finally {
-      await dropSalesColumn(fixture.organizationId, "people", "summary");
+      await dropSalesColumn(fixture.workspaceId, "people", "summary");
     }
   });
 
   test("activity_list names a cleared edit's fields, never its values, and who undid an edit", async () => {
-    await addSalesColumn(fixture.organizationId, "people", "summary text");
+    await addSalesColumn(fixture.workspaceId, "people", "summary text");
 
     try {
       const created = z.object({ record: recordSchema }).parse(
@@ -1553,7 +1545,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         state: "refused",
       });
     } finally {
-      await dropSalesColumn(fixture.organizationId, "people", "summary");
+      await dropSalesColumn(fixture.workspaceId, "people", "summary");
     }
   });
 

@@ -87,7 +87,7 @@ const pageOf = async (workspace: WorkspaceContext, input: LayoutTarget) => {
     return { object: null, surface: page.surface };
   }
 
-  const row = await requireObjectRow(db, workspace.organizationId, page.object);
+  const row = await requireObjectRow(db, workspace.workspaceId, page.object);
   requireKey(row);
 
   return { object: row, surface: page.surface };
@@ -231,8 +231,8 @@ const openPage = async (workspace: WorkspaceContext, page: Page, options: Layout
   const registry = registryOf(options);
 
   const [attributes, availability, plugins] = await Promise.all([
-    page.object === null ? [] : loadAttributeRows(db, workspace.organizationId, page.object.id),
-    loadPluginAvailability(workspace.organizationId, { registry }),
+    page.object === null ? [] : loadAttributeRows(db, workspace.workspaceId, page.object.id),
+    loadPluginAvailability(workspace.workspaceId, { registry }),
     resolveWorkspacePlugins(workspace),
   ]);
 

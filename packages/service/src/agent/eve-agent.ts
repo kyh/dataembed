@@ -28,19 +28,19 @@ import { recordedThreadEvent } from "./thread-events";
 export type EveAuth = Parameters<typeof eveCallerOf>[0];
 
 const sessionRow = async (auth: EveAuth) => {
-  const { agentSessionId, organizationId } = eveCallerOf(auth);
+  const { agentSessionId, workspaceId } = eveCallerOf(auth);
 
-  const row = await db.query.agentSession.findFirst({
-    where: { id: agentSessionId, organizationId },
+  const row = await db.query.agentSessions.findFirst({
+    where: { id: agentSessionId, workspaceId },
   });
 
   return row && row.deletedAt === null ? row : null;
 };
 
 const actingPrincipal = (auth: EveAuth) => {
-  const { agentSessionId, organizationId, userId } = eveCallerOf(auth);
+  const { agentSessionId, workspaceId, userId } = eveCallerOf(auth);
 
-  return agentSessionPrincipal(agentSessionId, organizationId, userId);
+  return agentSessionPrincipal(agentSessionId, workspaceId, userId);
 };
 
 const sessionIntro = (
@@ -85,11 +85,11 @@ export const sessionContext = async (auth: EveAuth, now = new Date()) => {
     return `This session can't act in dataembed now: ${acting.message}`;
   }
 
-  const { organizationId, role, userId } = acting.principal;
+  const { workspaceId, role, userId } = acting.principal;
 
   const [person, slug, instructions] = await Promise.all([
-    db.query.user.findFirst({ columns: { name: true }, where: { id: userId } }),
-    slugOf(organizationId),
+    db.query.users.findFirst({ columns: { name: true }, where: { id: userId } }),
+    slugOf(workspaceId),
     agentInstructions(credentialWorkspace(acting.principal)),
   ]);
 

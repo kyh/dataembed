@@ -3,7 +3,7 @@ import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import { agentSessionPrincipalSchema } from "@repo/contract/agent/agent-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { member, user } from "@repo/db/drizzle-schema-auth";
+import { members, users } from "@repo/db/drizzle-schema-auth";
 
 import type { AgentRequestPrincipal } from "../orpc-context";
 import { loadPluginAvailability } from "../plugin/availability";
@@ -16,8 +16,8 @@ const SESSION_PLUGIN: Record<AgentSessionKind, BundledId> = {
 };
 
 /** Why a session of this kind can't start or act now, or null when it can. */
-export const sessionPluginOff = async (organizationId: string, kind: AgentSessionKind) => {
-  const availability = await loadPluginAvailability(organizationId);
+export const sessionPluginOff = async (workspaceId: string, kind: AgentSessionKind) => {
+  const availability = await loadPluginAvailability(workspaceId);
 
   return availability.refusal(SESSION_PLUGIN[kind]);
 };
@@ -26,12 +26,12 @@ type SessionAuth = { ok: true; principal: AgentRequestPrincipal } | { message: s
 
 const refuse = (message: string) => ({ message, ok: false }) satisfies SessionAuth;
 
-const grantorOf = async (organizationId: string, userId: string) => {
+const grantorOf = async (workspaceId: string, userId: string) => {
   const [row] = await db
     .select(standingColumns)
-    .from(member)
-    .innerJoin(user, eq(user.id, member.userId))
-    .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)))
+    .from(members)
+    .innerJoin(users, eq(users.id, members.userId))
+    .where(and(eq(members.workspaceId, workspaceId), eq(members.userId, userId)))
     .limit(1);
 
   return row;
@@ -39,16 +39,16 @@ const grantorOf = async (organizationId: string, userId: string) => {
 
 export const agentSessionPrincipal = async (
   agentSessionId: string,
-  organizationId: string,
+  workspaceId: string,
   userId: string,
 ) => {
   const [session, grantor, availability] = await Promise.all([
-    db.query.agentSession.findFirst({
+    db.query.agentSessions.findFirst({
       columns: { cancelRequestedAt: true, deletedAt: true, kind: true, principal: true },
-      where: { id: agentSessionId, organizationId },
+      where: { id: agentSessionId, workspaceId },
     }),
-    grantorOf(organizationId, userId),
-    loadPluginAvailability(organizationId),
+    grantorOf(workspaceId, userId),
+    loadPluginAvailability(workspaceId),
   ]);
 
   if (!session || session.deletedAt !== null) {
@@ -88,11 +88,11 @@ export const agentSessionPrincipal = async (
     principal: {
       agentSessionId,
       kind: "agent",
-      organizationId,
       role: person.role,
       scope: acting.data.scope,
       sessionKind: session.kind,
       userId,
+      workspaceId,
     },
   } satisfies SessionAuth;
 };

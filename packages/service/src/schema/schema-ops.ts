@@ -11,7 +11,7 @@ import { humanize, singularNoun } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject, view } from "@repo/db/drizzle-schema";
+import { attribute, objects, views } from "@repo/db/drizzle-schema";
 
 import type { DdlColumn, DdlTable } from "../postgres/ddl";
 import { addColumnsStatements, createTableStatements, isKeySourceType } from "../postgres/ddl";
@@ -75,7 +75,7 @@ const referenceColumn = async (
   name: string,
   targetRef: string,
 ) => {
-  const schema = await loadObjectSchema(db, workspace.organizationId, targetRef);
+  const schema = await loadObjectSchema(db, workspace.workspaceId, targetRef);
   const target = schema.object;
 
   if (target.dataSourceId !== source.id) {
@@ -249,7 +249,7 @@ const planAddColumns = async (
     attributes,
     dataSource: source,
     object,
-  } = await loadObjectSchema(db, workspace.organizationId, ref);
+  } = await loadObjectSchema(db, workspace.workspaceId, ref);
 
   const refusal = addColumnsRefusal(object, source);
 
@@ -282,12 +282,12 @@ const planAddColumns = async (
 };
 
 const syncedObject = (workspace: WorkspaceContext, plan: Pick<PlanBase, "source" | "table">) =>
-  db.query.crmObject.findFirst({
+  db.query.objects.findFirst({
     where: {
       dataSourceId: plan.source.id,
-      organizationId: workspace.organizationId,
       sourceSchema: plan.table.schema,
       sourceTable: plan.table.table,
+      workspaceId: workspace.workspaceId,
     },
   });
 
@@ -296,7 +296,7 @@ const planCreateTable = async (
   target: Extract<SchemaTarget, { kind: "newTable" }>,
   columns: readonly NewColumn[],
 ) => {
-  const source = await requireDataSourceRef(db, workspace.organizationId, target.dataSource);
+  const source = await requireDataSourceRef(db, workspace.workspaceId, target.dataSource);
 
   if (!source.schemas.includes(target.schema)) {
     throw badRequest(
@@ -314,8 +314,8 @@ const planCreateTable = async (
   const label = target.label === undefined ? null : storableLabel(target.label, "An object's name");
 
   if (label !== null) {
-    const named = await db.query.crmObject.findFirst({
-      where: { nameKey: nameKey(label), organizationId: workspace.organizationId },
+    const named = await db.query.objects.findFirst({
+      where: { nameKey: nameKey(label), workspaceId: workspace.workspaceId },
     });
 
     if (named && named.id !== existing?.id) {
@@ -324,7 +324,7 @@ const planCreateTable = async (
   }
 
   const revived = existing
-    ? takenBy(await loadAttributeRows(db, workspace.organizationId, existing.id), [
+    ? takenBy(await loadAttributeRows(db, workspace.workspaceId, existing.id), [
         ...NEW_TABLE_COLUMNS,
         ...columns.map((column) => column.name),
       ])
@@ -411,7 +411,7 @@ const finishColumn = async (
       ...attributeLabelColumns(label),
       type: reference ? row.type : column.definition.type,
     })
-    .where(and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)))
+    .where(and(eq(attribute.workspaceId, workspace.workspaceId), eq(attribute.id, row.id)))
     .returning();
 
   return updated ?? row;
@@ -424,15 +424,15 @@ const nameObject = async (
   label: string,
 ) => {
   const [named] = await executor
-    .update(crmObject)
+    .update(objects)
     .set({ ...objectNameColumns(label), labelSingular: singularNoun(label) })
-    .where(and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)))
+    .where(and(eq(objects.workspaceId, workspace.workspaceId), eq(objects.id, object.id)))
     .returning();
 
   await executor
-    .update(view)
+    .update(views)
     .set({ name: `All ${label.toLowerCase()}` })
-    .where(and(eq(view.organizationId, workspace.organizationId), eq(view.objectId, object.id)));
+    .where(and(eq(views.workspaceId, workspace.workspaceId), eq(views.objectId, object.id)));
 
   return named ?? object;
 };
@@ -444,7 +444,7 @@ const finish = (workspace: WorkspaceContext, plan: Plan, object: ObjectRow) =>
         ? await nameObject(tx, workspace, object, plan.label)
         : object;
 
-    const synced = await loadAttributeRows(tx, workspace.organizationId, named.id);
+    const synced = await loadAttributeRows(tx, workspace.workspaceId, named.id);
     const rows = new Map(synced.map((row) => [row.columnName, row]));
     const projected = toCrmObject(named, plan.source);
     const attributes = [];

@@ -16,7 +16,7 @@ import { isText, jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { SQL } from "@repo/db";
 import { and, desc, eq, gt, lt, lte, not, or, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { pendingApproval } from "@repo/db/drizzle-schema";
+import { approvals } from "@repo/db/drizzle-schema";
 
 import type { Refusal } from "../crm/errors";
 import { openSecret } from "../crypto/secret-box";
@@ -36,7 +36,7 @@ import {
  */
 export const RUN_DEADLINE_MS = 5 * 60_000;
 
-type ApprovalRow = typeof pendingApproval.$inferSelect;
+type ApprovalRow = typeof approvals.$inferSelect;
 
 export type StoredApproval = Pick<
   ApprovalRow,
@@ -49,7 +49,7 @@ export type StoredApproval = Pick<
   | "id"
   | "input"
   | "inputHash"
-  | "organizationId"
+  | "workspaceId"
   | "outcome"
   | "procedure"
   | "requesterId"
@@ -210,9 +210,9 @@ export const requesterRefusal = (row: Pick<StoredApproval, "requesterLabel">, wh
 /** Why the credential that asked can no longer act (revoked, ended), or null while it can. */
 export type AskerGone = string | null;
 
-const storedInput = async (row: Pick<StoredApproval, "id" | "input" | "organizationId">) => {
+const storedInput = async (row: Pick<StoredApproval, "id" | "input" | "workspaceId">) => {
   try {
-    const text = await openSecret(row.input, approvalInputAad(row.organizationId, row.id));
+    const text = await openSecret(row.input, approvalInputAad(row.workspaceId, row.id));
 
     return jsonObjectSchema.safeParse(JSON.parse(text)).data ?? null;
   } catch {
@@ -366,7 +366,7 @@ const succeeded = async (
 
   try {
     const result: JsonValue = JSON.parse(
-      await openSecret(sealed, approvalResultAad(row.organizationId, row.id)),
+      await openSecret(sealed, approvalResultAad(row.workspaceId, row.id)),
     );
 
     return { outcome, result, state: "succeeded" } satisfies Extract<
@@ -384,7 +384,7 @@ const targetsIn = async (row: StoredApproval) => {
   }
 
   try {
-    return await openSecret(row.targets, approvalTargetsAad(row.organizationId, row.id));
+    return await openSecret(row.targets, approvalTargetsAad(row.workspaceId, row.id));
   } catch {
     return null;
   }
@@ -491,12 +491,12 @@ export const rejectedView = async (row: StoredApproval, decided: Decided) =>
     status: "rejected",
   }) satisfies RejectedApproval;
 
-const lapsed = (now: Date) => lte(pendingApproval.expiresAt, now);
+const lapsed = (now: Date) => lte(approvals.expiresAt, now);
 
-const stored = (status: StoredApprovalStatus) => eq(pendingApproval.status, status);
+const stored = (status: StoredApprovalStatus) => eq(approvals.status, status);
 
 const waiting = (now: Date) =>
-  sql<boolean>`(${stored("pending")} and ${gt(pendingApproval.expiresAt, now)})`;
+  sql<boolean>`(${stored("pending")} and ${gt(approvals.expiresAt, now)})`;
 
 /** Each lists exactly the rows `approvalStateAt` reads as that status. */
 export const STATUS_FILTERS = {
@@ -517,9 +517,9 @@ export const pruneApprovals = async (now: Date) => {
   const cutoff = new Date(now.getTime() - ACTIVITY_VALUES_KEPT_DAYS * 24 * 60 * 60 * 1000);
 
   const pruned = await db
-    .delete(pendingApproval)
-    .where(and(lt(pendingApproval.createdAt, cutoff), or(not(stored("pending")), lapsed(now))))
-    .returning({ id: pendingApproval.id });
+    .delete(approvals)
+    .where(and(lt(approvals.createdAt, cutoff), or(not(stored("pending")), lapsed(now))))
+    .returning({ id: approvals.id });
 
   return pruned.length;
 };

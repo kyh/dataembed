@@ -12,7 +12,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
-export const user = snakeCase.table.withRLS("user", {
+export const users = snakeCase.table.withRLS("users", {
   createdAt: timestamp()
     .$defaultFn(() => new Date())
     .notNull(),
@@ -28,7 +28,9 @@ export const user = snakeCase.table.withRLS("user", {
     .notNull(),
 });
 
-export const organization = snakeCase.table.withRLS("organization", {
+export const workspaces = snakeCase.table.withRLS("workspaces", {
+  /** An AI Gateway model id for its agents; null runs the deployment's default. */
+  aiModel: text(),
   createdAt: timestamp().notNull(),
   id: text().primaryKey(),
   logo: text(),
@@ -37,11 +39,11 @@ export const organization = snakeCase.table.withRLS("organization", {
   slug: text().notNull().unique(),
 });
 
-export const session = snakeCase.table.withRLS(
-  "session",
+export const sessions = snakeCase.table.withRLS(
+  "sessions",
   {
     /** Only picks where `/workspaces` opens: every page and call names its workspace itself. */
-    activeOrganizationId: text(),
+    activeWorkspaceId: text(),
     createdAt: timestamp().notNull(),
     expiresAt: timestamp().notNull(),
     id: text().primaryKey(),
@@ -51,13 +53,13 @@ export const session = snakeCase.table.withRLS(
     userAgent: text(),
     userId: text()
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => users.id, { onDelete: "cascade" }),
   },
   (table) => [index("session_userId_idx").on(table.userId)],
 );
 
-export const account = snakeCase.table.withRLS(
-  "account",
+export const accounts = snakeCase.table.withRLS(
+  "accounts",
   {
     accessToken: text(),
     accessTokenExpiresAt: timestamp(),
@@ -73,13 +75,13 @@ export const account = snakeCase.table.withRLS(
     updatedAt: timestamp().notNull(),
     userId: text()
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => users.id, { onDelete: "cascade" }),
   },
   (table) => [index("account_userId_idx").on(table.userId)],
 );
 
-export const verification = snakeCase.table.withRLS(
-  "verification",
+export const verifications = snakeCase.table.withRLS(
+  "verifications",
   {
     createdAt: timestamp()
       .$defaultFn(() => new Date())
@@ -95,30 +97,30 @@ export const verification = snakeCase.table.withRLS(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
-export const member = snakeCase.table.withRLS(
-  "member",
+export const members = snakeCase.table.withRLS(
+  "members",
   {
     createdAt: timestamp().notNull(),
     id: text().primaryKey(),
-    organizationId: text()
-      .notNull()
-      .references(() => organization.id, { onDelete: "cascade" }),
     role: text().default("member").notNull(),
     userId: text()
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => users.id, { onDelete: "cascade" }),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
   },
   (table) => [
     index("member_userId_idx").on(table.userId),
-    uniqueIndex("member_org_user_uidx").on(table.organizationId, table.userId),
+    uniqueIndex("member_org_user_uidx").on(table.workspaceId, table.userId),
   ],
 );
 
 /** better-auth's words; `expired` is never stored, only read from `expires_at`. */
 export const STORED_INVITATION_STATUSES = ["pending", "accepted", "rejected", "canceled"] as const;
 
-export const invitation = snakeCase.table.withRLS(
-  "invitation",
+export const invitations = snakeCase.table.withRLS(
+  "invitations",
   {
     createdAt: timestamp().defaultNow().notNull(),
     email: text().notNull(),
@@ -126,34 +128,34 @@ export const invitation = snakeCase.table.withRLS(
     id: text().primaryKey(),
     inviterId: text()
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    organizationId: text()
-      .notNull()
-      .references(() => organization.id, { onDelete: "cascade" }),
+      .references(() => users.id, { onDelete: "cascade" }),
     role: text(),
     status: text({ enum: STORED_INVITATION_STATUSES }).default("pending").notNull(),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
   },
   (table) => [
-    index("invitation_organizationId_idx").on(table.organizationId),
+    index("invitation_organizationId_idx").on(table.workspaceId),
     index("invitation_email_idx").on(table.email),
     index("invitation_inviterId_idx").on(table.inviterId),
     // WARNING: push never alters an existing check: a changed check needs a new name.
     check(
-      "invitation_status_check",
+      "invitations_status_check",
       sql`${table.status} in ('pending', 'accepted', 'rejected', 'canceled')`,
     ),
   ],
 );
 
-export const rateLimit = snakeCase.table.withRLS("rate_limit", {
+export const rateLimits = snakeCase.table.withRLS("rate_limits", {
   count: integer().notNull(),
   id: text().primaryKey(),
   key: text().notNull().unique(),
   lastRequest: bigint({ mode: "number" }).notNull(),
 });
 
-export const apikey = snakeCase.table.withRLS(
-  "apikey",
+export const apiKeys = snakeCase.table.withRLS(
+  "api_keys",
   {
     configId: text().notNull(),
     createdAt: timestamp().notNull(),
@@ -171,25 +173,25 @@ export const apikey = snakeCase.table.withRLS(
     rateLimitEnabled: boolean(),
     rateLimitMax: integer(),
     rateLimitTimeWindow: integer(),
-    referenceId: text()
-      .notNull()
-      .references(() => organization.id, { onDelete: "cascade" }),
     refillAmount: integer(),
     refillInterval: integer(),
     remaining: integer(),
     requestCount: integer(),
     start: text(),
     updatedAt: timestamp().notNull(),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
   },
   (table) => [
     uniqueIndex("apikey_key_uidx").on(table.key),
-    uniqueIndex("apikey_reference_id_uidx").on(table.referenceId, table.id),
+    uniqueIndex("apikey_reference_id_uidx").on(table.workspaceId, table.id),
     index("apikey_config_id_idx").on(table.configId),
   ],
 );
 
-export const oauthClient = snakeCase.table.withRLS(
-  "oauth_client",
+export const oauthClients = snakeCase.table.withRLS(
+  "oauth_clients",
   {
     applicationType: text(),
     backchannelLogoutSessionRequired: boolean(),
@@ -227,12 +229,12 @@ export const oauthClient = snakeCase.table.withRLS(
     tos: text(),
     updatedAt: timestamp(),
     uri: text(),
-    userId: text().references(() => user.id, { onDelete: "cascade" }),
+    userId: text().references(() => users.id, { onDelete: "cascade" }),
   },
   (table) => [index("oauth_client_userId_idx").on(table.userId)],
 );
 
-export const oauthResource = snakeCase.table.withRLS("oauth_resource", {
+export const oauthResources = snakeCase.table.withRLS("oauth_resources", {
   accessTokenTtl: integer(),
   allowedScopes: text().array(),
   createdAt: timestamp(),
@@ -250,18 +252,18 @@ export const oauthResource = snakeCase.table.withRLS("oauth_resource", {
   updatedAt: timestamp(),
 });
 
-export const oauthClientResource = snakeCase.table.withRLS(
-  "oauth_client_resource",
+export const oauthClientResources = snakeCase.table.withRLS(
+  "oauth_client_resources",
   {
     clientId: text()
       .notNull()
-      .references(() => oauthClient.clientId, { onDelete: "cascade" }),
+      .references(() => oauthClients.clientId, { onDelete: "cascade" }),
     createdAt: timestamp(),
     id: text().primaryKey(),
     metadata: jsonb(),
     resourceId: text()
       .notNull()
-      .references(() => oauthResource.identifier, { onDelete: "cascade" }),
+      .references(() => oauthResources.identifier, { onDelete: "cascade" }),
   },
   (table) => [
     index("oauth_client_resource_resourceId_idx").on(table.resourceId),
@@ -269,86 +271,86 @@ export const oauthClientResource = snakeCase.table.withRLS(
   ],
 );
 
-/** A person's grant to an app in one workspace (`reference_id`); revoking it deletes its tokens. */
-export const oauthConsent = snakeCase.table.withRLS(
-  "oauth_consent",
+/** A person's grant to an app in one workspace; revoking it deletes its tokens. */
+export const connectedApps = snakeCase.table.withRLS(
+  "connected_apps",
   {
     clientId: text()
       .notNull()
-      .references(() => oauthClient.clientId, { onDelete: "cascade" }),
+      .references(() => oauthClients.clientId, { onDelete: "cascade" }),
     createdAt: timestamp(),
     id: text().primaryKey(),
-    referenceId: text().references(() => organization.id, { onDelete: "cascade" }),
     requestedUserInfoClaims: text().array(),
     resources: text().array(),
     scopes: text().array().notNull(),
     updatedAt: timestamp(),
-    userId: text().references(() => user.id, { onDelete: "cascade" }),
+    userId: text().references(() => users.id, { onDelete: "cascade" }),
+    workspaceId: text().references(() => workspaces.id, { onDelete: "cascade" }),
   },
   (table) => [
     index("oauth_consent_clientId_idx").on(table.clientId),
     index("oauth_consent_userId_idx").on(table.userId),
-    index("oauth_consent_referenceId_idx").on(table.referenceId),
-    uniqueIndex("oauth_consent_reference_id_uidx").on(table.referenceId, table.id),
+    index("oauth_consent_referenceId_idx").on(table.workspaceId),
+    uniqueIndex("oauth_consent_reference_id_uidx").on(table.workspaceId, table.id),
   ],
 );
 
-export const oauthRefreshToken = snakeCase.table.withRLS(
-  "oauth_refresh_token",
+export const oauthRefreshTokens = snakeCase.table.withRLS(
+  "oauth_refresh_tokens",
   {
     authTime: timestamp(),
     authorizationCodeId: text(),
     clientId: text()
       .notNull()
-      .references(() => oauthClient.clientId, { onDelete: "cascade" }),
+      .references(() => oauthClients.clientId, { onDelete: "cascade" }),
     confirmation: jsonb(),
     createdAt: timestamp(),
     expiresAt: timestamp(),
     id: text().primaryKey(),
-    referenceId: text().references(() => organization.id, { onDelete: "cascade" }),
     requestedUserInfoClaims: text().array(),
     resources: text().array(),
-    revoked: timestamp(),
+    revokedAt: timestamp(),
     rotatedAt: timestamp(),
     rotationReplayExpiresAt: timestamp(),
     rotationReplayResponse: text(),
     scopes: text().array().notNull(),
-    sessionId: text().references(() => session.id, { onDelete: "set null" }),
+    sessionId: text().references(() => sessions.id, { onDelete: "set null" }),
     token: text().notNull().unique(),
     userId: text()
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => users.id, { onDelete: "cascade" }),
+    workspaceId: text().references(() => workspaces.id, { onDelete: "cascade" }),
   },
   (table) => [
     index("oauth_refresh_token_clientId_idx").on(table.clientId),
     index("oauth_refresh_token_sessionId_idx").on(table.sessionId),
     index("oauth_refresh_token_userId_idx").on(table.userId),
     index("oauth_refresh_token_authorizationCodeId_idx").on(table.authorizationCodeId),
-    index("oauth_refresh_token_referenceId_idx").on(table.referenceId),
+    index("oauth_refresh_token_referenceId_idx").on(table.workspaceId),
   ],
 );
 
 /** Hashed without their `deo_` prefix. */
-export const oauthAccessToken = snakeCase.table.withRLS(
-  "oauth_access_token",
+export const oauthAccessTokens = snakeCase.table.withRLS(
+  "oauth_access_tokens",
   {
     authorizationCodeId: text(),
     clientId: text()
       .notNull()
-      .references(() => oauthClient.clientId, { onDelete: "cascade" }),
+      .references(() => oauthClients.clientId, { onDelete: "cascade" }),
     confirmation: jsonb(),
     createdAt: timestamp(),
     expiresAt: timestamp(),
     id: text().primaryKey(),
-    referenceId: text().references(() => organization.id, { onDelete: "cascade" }),
-    refreshId: text().references(() => oauthRefreshToken.id, { onDelete: "cascade" }),
+    refreshId: text().references(() => oauthRefreshTokens.id, { onDelete: "cascade" }),
     requestedUserInfoClaims: text().array(),
     resources: text().array(),
-    revoked: timestamp(),
+    revokedAt: timestamp(),
     scopes: text().array().notNull(),
-    sessionId: text().references(() => session.id, { onDelete: "set null" }),
+    sessionId: text().references(() => sessions.id, { onDelete: "set null" }),
     token: text().unique(),
-    userId: text().references(() => user.id, { onDelete: "cascade" }),
+    userId: text().references(() => users.id, { onDelete: "cascade" }),
+    workspaceId: text().references(() => workspaces.id, { onDelete: "cascade" }),
   },
   (table) => [
     index("oauth_access_token_clientId_idx").on(table.clientId),
@@ -356,12 +358,12 @@ export const oauthAccessToken = snakeCase.table.withRLS(
     index("oauth_access_token_userId_idx").on(table.userId),
     index("oauth_access_token_authorizationCodeId_idx").on(table.authorizationCodeId),
     index("oauth_access_token_refreshId_idx").on(table.refreshId),
-    index("oauth_access_token_referenceId_idx").on(table.referenceId),
+    index("oauth_access_token_referenceId_idx").on(table.workspaceId),
   ],
 );
 
 /** Single-use `private_key_jwt` assertion ids (the row id is their digest). */
-export const oauthClientAssertion = snakeCase.table.withRLS("oauth_client_assertion", {
+export const oauthClientAssertions = snakeCase.table.withRLS("oauth_client_assertions", {
   expiresAt: timestamp().notNull(),
   id: text().primaryKey(),
 });

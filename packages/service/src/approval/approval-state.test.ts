@@ -41,8 +41,8 @@ const raesKey = (id: string, name: string) =>
       creatorRole: "owner",
       id,
       name,
-      organizationId: ORG,
       scope: "admin",
+      workspaceId: ORG,
     },
     kind: "api_key",
   });
@@ -56,10 +56,10 @@ const copilot = (session: string) =>
   credentialWorkspace({
     agentSessionId: session,
     kind: "agent",
-    organizationId: ORG,
     role: "owner",
     sessionKind: "thread",
     userId: "user-Rae",
+    workspaceId: ORG,
   });
 
 const RENAME = { name: "Renamed" };
@@ -78,7 +78,6 @@ const heldRow = async (own: JsonObject = RENAME, procedure = "workspace.rename")
     id,
     input: await sealSecret(JSON.stringify(own), approvalInputAad(ORG, id)),
     inputHash: hashApprovalInput(own),
-    organizationId: ORG,
     outcome: null,
     procedure,
     requesterId: "key-1",
@@ -89,6 +88,7 @@ const heldRow = async (own: JsonObject = RENAME, procedure = "workspace.rename")
     status: "pending",
     summary: "Rename the workspace",
     targets: null,
+    workspaceId: ORG,
   } satisfies StoredApproval;
 };
 
@@ -329,10 +329,10 @@ describe("deciding an approval", () => {
           grant: {
             consentId: "consent-1",
             name: "Claude",
-            organizationId: ORG,
             role: "owner",
             scope: "admin",
             userId: "user-Rae",
+            workspaceId: ORG,
           },
           kind: "oauth",
         }),

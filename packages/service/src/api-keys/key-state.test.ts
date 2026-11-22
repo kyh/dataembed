@@ -25,15 +25,15 @@ const rowOf = ({
       ...creator,
     },
     issuer: {
+      apiKeyId: "key",
       createdBy: "ada",
       creatorMemberId: "ada-member",
       issuedByConsentId: null,
       issuedByKeyId: null,
       issuedByName: null,
-      keyId: "key",
-      organizationId: "workspace",
       revokedAt: null,
       scope: "write",
+      workspaceId: "workspace",
       ...issuer,
     },
     key: {

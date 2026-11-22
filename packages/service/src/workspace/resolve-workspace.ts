@@ -1,10 +1,11 @@
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { member, organization, session as sessionTable } from "@repo/db/drizzle-schema-auth";
+import { members, sessions, workspaces } from "@repo/db/drizzle-schema-auth";
 import type { RefusalData } from "@repo/contract/error-data";
 import { ORPCError } from "@orpc/server";
 
 import type { Session } from "../auth/auth";
+import { lastWorkspaceIdOf } from "../auth/auth-schema";
 import type { CredentialPrincipal, RequestPrincipal } from "../orpc-context";
 import { credentialWorkspace, sessionWorkspace, strongestRole } from "./workspace-context";
 
@@ -13,23 +14,21 @@ export const NOT_A_MEMBER_MESSAGE = "You're not a member of this workspace.";
 
 const membershipBySlug = async (userId: string, slug: string) => {
   const [row] = await db
-    .select({ organizationId: organization.id, role: member.role })
-    .from(organization)
-    .innerJoin(member, and(eq(member.organizationId, organization.id), eq(member.userId, userId)))
-    .where(eq(organization.slug, slug))
+    .select({ role: members.role, workspaceId: workspaces.id })
+    .from(workspaces)
+    .innerJoin(members, and(eq(members.workspaceId, workspaces.id), eq(members.userId, userId)))
+    .where(eq(workspaces.slug, slug))
     .limit(1);
 
   return row ?? null;
 };
 
-const lastUsedOf = (session: Session) => session.session.activeOrganizationId ?? null;
-
-const rememberLastUsed = async (session: Session, organizationId: string) => {
-  if (lastUsedOf(session) !== organizationId) {
+const rememberLastUsed = async (session: Session, workspaceId: string) => {
+  if (lastWorkspaceIdOf(session.session) !== workspaceId) {
     await db
-      .update(sessionTable)
-      .set({ activeOrganizationId: organizationId })
-      .where(eq(sessionTable.id, session.session.id));
+      .update(sessions)
+      .set({ activeWorkspaceId: workspaceId })
+      .where(eq(sessions.id, session.session.id));
   }
 };
 
@@ -43,23 +42,23 @@ const fromSession = async (session: Session, requested: string) => {
     });
   }
 
-  await rememberLastUsed(session, membership.organizationId);
+  await rememberLastUsed(session, membership.workspaceId);
 
-  return sessionWorkspace(session.user, membership.organizationId, strongestRole(membership.role));
+  return sessionWorkspace(session.user, membership.workspaceId, strongestRole(membership.role));
 };
 
 export const landingWorkspace = async (session: Session) => {
   const memberships = await db
-    .select({ organizationId: organization.id, slug: organization.slug })
-    .from(member)
-    .innerJoin(organization, eq(organization.id, member.organizationId))
-    .where(eq(member.userId, session.user.id))
-    .orderBy(asc(member.createdAt), asc(member.id));
+    .select({ slug: workspaces.slug, workspaceId: workspaces.id })
+    .from(members)
+    .innerJoin(workspaces, eq(workspaces.id, members.workspaceId))
+    .where(eq(members.userId, session.user.id))
+    .orderBy(asc(members.createdAt), asc(members.id));
 
-  const lastUsed = lastUsedOf(session);
+  const lastUsed = lastWorkspaceIdOf(session.session);
 
   const landing =
-    memberships.find((membership) => membership.organizationId === lastUsed) ?? memberships[0];
+    memberships.find((membership) => membership.workspaceId === lastUsed) ?? memberships[0];
 
   return landing?.slug ?? null;
 };
@@ -74,10 +73,10 @@ export const unauthenticated = (
         : "You must be logged in to access this resource",
   });
 
-export const slugOf = async (organizationId: string) => {
-  const row = await db.query.organization.findFirst({
+export const slugOf = async (workspaceId: string) => {
+  const row = await db.query.workspaces.findFirst({
     columns: { slug: true },
-    where: { id: organizationId },
+    where: { id: workspaceId },
   });
 
   if (!row) {
@@ -91,7 +90,7 @@ const ownSlugs = new WeakMap<CredentialPrincipal, Promise<string>>();
 
 /** Read once per principal: an agent tool call's view and its procedure's check share it. */
 export const ownSlugOf = (principal: CredentialPrincipal) => {
-  const known = ownSlugs.get(principal) ?? slugOf(credentialWorkspace(principal).organizationId);
+  const known = ownSlugs.get(principal) ?? slugOf(credentialWorkspace(principal).workspaceId);
   ownSlugs.set(principal, known);
 
   return known;

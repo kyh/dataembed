@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { member } from "@repo/db/drizzle-schema-auth";
+import { members } from "@repo/db/drizzle-schema-auth";
 
 import { listRecords } from "../record/records";
 import { deleteWorkspace } from "./team";
@@ -44,13 +44,13 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
   before(async () => {
     alice = await createTestWorkspace("Alice");
     bob = await createTestWorkspace("Bob");
-    await connectSalesSample(alice.organizationId);
-    await db.insert(member).values({
+    await connectSalesSample(alice.workspaceId);
+    await db.insert(members).values({
       createdAt: new Date(),
       id: randomUUID(),
-      organizationId: alice.organizationId,
       role: "member",
       userId: bob.userId,
+      workspaceId: alice.workspaceId,
     });
   });
 
@@ -68,9 +68,9 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
     const page = await bobsTab().records.list({ object: "companies", workspace });
     assert.ok(page.rows.length > 0);
     await db
-      .update(member)
+      .update(members)
       .set({ role: "member,admin" })
-      .where(eq(member.id, await membershipOf(alice.organizationId, bob.userId)));
+      .where(eq(members.id, await membershipOf(alice.workspaceId, bob.userId)));
 
     try {
       const { apiKey: created } = await bobsTab().apiKeys.create({
@@ -87,18 +87,18 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
       });
     } finally {
       await db
-        .update(member)
+        .update(members)
         .set({ role: "member" })
-        .where(eq(member.id, await membershipOf(alice.organizationId, bob.userId)));
+        .where(eq(members.id, await membershipOf(alice.workspaceId, bob.userId)));
     }
   });
 
   test("a page of a workspace the person left can't act in it, nor in any other", async () => {
     await db
-      .delete(member)
-      .where(and(eq(member.organizationId, alice.organizationId), eq(member.userId, bob.userId)));
-    await connectSalesSample(bob.organizationId);
-    const session = fakeSession({ activeOrganizationId: alice.organizationId, userId: bob.userId });
+      .delete(members)
+      .where(and(eq(members.workspaceId, alice.workspaceId), eq(members.userId, bob.userId)));
+    await connectSalesSample(bob.workspaceId);
+    const session = fakeSession({ lastWorkspaceId: alice.workspaceId, userId: bob.userId });
     const tab = routerClientFor({ kind: "session", session });
     const [bobs, alices] = [await companiesOf(bob.workspace), await companiesOf(alice.workspace)];
 
@@ -116,20 +116,20 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
     assert.equal(await companiesOf(bob.workspace), bobs, "nor in his own workspace");
 
     const own = await tab.workspace.get({ workspace: bob.slug });
-    assert.equal(own.workspace.id, bob.organizationId);
+    assert.equal(own.workspace.id, bob.workspaceId);
     await assert.rejects(tab.workspace.get({ workspace: "" }), { code: "BAD_REQUEST" });
   });
 
   test("deleting a workspace leaves the databases it connected as they are", async () => {
     const doomed = await createTestWorkspace("Doomed");
-    await connectSalesSample(doomed.organizationId);
-    const schema = salesSchemaOf(doomed.organizationId);
+    await connectSalesSample(doomed.workspaceId);
+    const schema = salesSchemaOf(doomed.workspaceId);
     assert.equal(await schemaExists(schema), true);
     assert.deepEqual(await deleteWorkspace(doomed.workspace, "Doomed's workspace"), {
       deleted: true,
     });
     assert.equal(await schemaExists(schema), true);
-    const gone = await db.query.organization.findFirst({ where: { id: doomed.organizationId } });
+    const gone = await db.query.workspaces.findFirst({ where: { id: doomed.workspaceId } });
     assert.equal(gone, undefined);
     await doomed.remove();
   });

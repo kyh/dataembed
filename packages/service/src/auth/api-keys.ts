@@ -1,7 +1,5 @@
 import { apiKey } from "@better-auth/api-key";
-import { db } from "@repo/db/drizzle-client";
 import { betterAuth } from "better-auth";
-import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { organization } from "better-auth/plugins";
 import { createAccessControl } from "better-auth/plugins/access";
 import {
@@ -13,6 +11,7 @@ import {
 
 import { startBackground } from "../background";
 import { APP_URL } from "./app-url";
+import { apiKeySchema, authDatabase, workspaceSchema } from "./auth-schema";
 
 export const API_KEY_PREFIX = "de_";
 const SHOWN_CHARACTERS = API_KEY_PREFIX.length + 4;
@@ -33,7 +32,7 @@ const createApiKeyAuth = () =>
       },
     },
     baseURL: APP_URL,
-    database: drizzleAdapter(db, { provider: "pg" }),
+    database: authDatabase(),
     plugins: [
       organization({
         ac: access,
@@ -42,6 +41,7 @@ const createApiKeyAuth = () =>
           member: access.newRole({ ...memberAc.statements, apiKey: API_KEY_ACTIONS }),
           owner: access.newRole({ ...ownerAc.statements, apiKey: API_KEY_ACTIONS }),
         },
+        schema: workspaceSchema,
       }),
       apiKey({
         defaultPrefix: API_KEY_PREFIX,
@@ -50,6 +50,7 @@ const createApiKeyAuth = () =>
         keyExpiration: { minExpiresIn: 0 },
         rateLimit: { enabled: false },
         references: "organization",
+        schema: apiKeySchema,
         startingCharactersConfig: { charactersLength: SHOWN_CHARACTERS },
       }),
     ],
@@ -62,3 +63,19 @@ export const apiKeyAuth = () => {
 
   return made;
 };
+
+/** The plugin's body names the workspace `organizationId`, whatever column it maps to. */
+export const createWorkspaceApiKey = ({
+  expiresIn,
+  name,
+  userId,
+  workspaceId,
+}: {
+  expiresIn?: number | null;
+  name: string;
+  userId: string;
+  workspaceId: string;
+}) =>
+  apiKeyAuth().api.createApiKey({
+    body: { expiresIn, name, organizationId: workspaceId, userId },
+  });

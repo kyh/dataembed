@@ -42,7 +42,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { apikey, member, oauthConsent, organization, user } from "./drizzle-schema-auth";
+import { apiKeys, connectedApps, members, users, workspaces } from "./drizzle-schema-auth";
 
 /** The unique indexes on a name: a write that breaks one is answered as the name being taken. */
 export const NAME_INDEXES = {
@@ -54,10 +54,10 @@ export const NAME_INDEXES = {
 /** One sample per workspace: an insert that breaks it lost a race to another build. */
 export const SAMPLE_INDEX = "data_source_org_sample_idx";
 
-const organizationId = () =>
+const workspaceId = () =>
   text()
     .notNull()
-    .references(() => organization.id, { onDelete: "cascade" });
+    .references(() => workspaces.id, { onDelete: "cascade" });
 
 const createdAt = () => timestamp({ withTimezone: true }).defaultNow().notNull();
 
@@ -85,8 +85,8 @@ export const approvalRequesterKindEnum = pgEnum(
 
 export const accessScopeEnum = pgEnum("access_scope", SCOPES);
 
-export const dataSource = snakeCase.table.withRLS(
-  "data_source",
+export const dataSources = snakeCase.table.withRLS(
+  "data_sources",
   {
     accessMode: accessModeEnum().default(DEFAULT_ACCESS_MODE).notNull(),
     checkedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
@@ -101,7 +101,6 @@ export const dataSource = snakeCase.table.withRLS(
     introspectedAt: timestamp({ withTimezone: true }),
     name: text().notNull(),
     nameKey: text().notNull(),
-    organizationId: organizationId(),
     /** When the sample was built; null for a database people connected. */
     sampleBuiltAt: timestamp({ withTimezone: true }),
     schemas: text()
@@ -118,19 +117,20 @@ export const dataSource = snakeCase.table.withRLS(
     syncError: text(),
     syncFailedAt: timestamp({ withTimezone: true }),
     updatedAt: updatedAt(),
+    workspaceId: workspaceId(),
   },
   (table) => [
-    uniqueIndex(NAME_INDEXES.dataSource).on(table.organizationId, table.nameKey),
-    uniqueIndex("data_source_org_id_idx").on(table.organizationId, table.id),
+    uniqueIndex(NAME_INDEXES.dataSource).on(table.workspaceId, table.nameKey),
+    uniqueIndex("data_source_org_id_idx").on(table.workspaceId, table.id),
     uniqueIndex(SAMPLE_INDEX)
-      .on(table.organizationId)
+      .on(table.workspaceId)
       .where(sql`${table.sampleBuiltAt} IS NOT NULL`),
     check(
-      "data_source_connection_error_check",
+      "data_sources_connection_error_check",
       sql`(${table.connectionError} is null) = (${table.connectionErrorKind} is null)`,
     ),
     check(
-      "data_source_sync_error_check",
+      "data_sources_sync_error_check",
       sql`(${table.syncError} is null) = (${table.syncFailedAt} is null)`,
     ),
   ],
@@ -138,8 +138,8 @@ export const dataSource = snakeCase.table.withRLS(
 
 const labelAttributeColumn: () => AnyPgColumn = () => attribute.id;
 
-export const crmObject = snakeCase.table.withRLS(
-  "object",
+export const objects = snakeCase.table.withRLS(
+  "objects",
   {
     approxRows: bigint({ mode: "number" }),
     canDelete: boolean().default(false).notNull(),
@@ -159,10 +159,9 @@ export const crmObject = snakeCase.table.withRLS(
     labelPlural: text().notNull(),
     labelSingular: text().notNull(),
     nameKey: text().notNull(),
-    organizationId: organizationId(),
     position: integer().default(0).notNull(),
     /**
-     * Key columns in order, never empty (`object_primary_key_check`): null while keyless. Written
+     * Key columns in order, never empty (`objects_primary_key_check`): null while keyless. Written
      * at insert, then only by `designateKey`, keyless to keyed (`objects.setKey`, or a sync that
      * finds the table keyed); read as `KeyColumns` through `toKeyColumns`.
      */
@@ -172,15 +171,16 @@ export const crmObject = snakeCase.table.withRLS(
     sourceSchema: text().notNull(),
     sourceTable: text().notNull(),
     updatedAt: updatedAt(),
+    workspaceId: workspaceId(),
   },
   (table) => [
-    uniqueIndex("object_org_slug_idx").on(table.organizationId, table.slug),
-    uniqueIndex(NAME_INDEXES.object).on(table.organizationId, table.nameKey),
-    uniqueIndex("object_org_id_idx").on(table.organizationId, table.id),
+    uniqueIndex("object_org_slug_idx").on(table.workspaceId, table.slug),
+    uniqueIndex(NAME_INDEXES.object).on(table.workspaceId, table.nameKey),
+    uniqueIndex("object_org_id_idx").on(table.workspaceId, table.id),
     index("object_label_attribute_idx").on(table.labelAttributeId),
     foreignKey({
-      columns: [table.organizationId, table.dataSourceId],
-      foreignColumns: [dataSource.organizationId, dataSource.id],
+      columns: [table.workspaceId, table.dataSourceId],
+      foreignColumns: [dataSources.workspaceId, dataSources.id],
       name: "object_data_source_fk",
     }).onDelete("cascade"),
     uniqueIndex("object_source_table_idx").on(
@@ -189,7 +189,7 @@ export const crmObject = snakeCase.table.withRLS(
       table.sourceTable,
     ),
     check(
-      "object_primary_key_check",
+      "objects_primary_key_check",
       sql`${table.primaryKey} is null or cardinality(${table.primaryKey}) > 0`,
     ),
   ],
@@ -212,22 +212,22 @@ export const attribute = snakeCase.table.withRLS(
     label: text().notNull(),
     labelKey: text().notNull(),
     objectId: uuid().notNull(),
-    organizationId: organizationId(),
     position: integer().default(0).notNull(),
     slug: text().notNull(),
     sourceType: text().notNull(),
     /** A core field type (`text`, `select`, …): field types are core's. */
     type: text().notNull(),
     updatedAt: updatedAt(),
+    workspaceId: workspaceId(),
   },
   (table) => [
     uniqueIndex("attribute_object_slug_idx").on(table.objectId, table.slug),
     uniqueIndex(NAME_INDEXES.field).on(table.objectId, table.labelKey),
     uniqueIndex("attribute_object_column_idx").on(table.objectId, table.columnName),
-    index("attribute_org_object_idx").on(table.organizationId, table.objectId),
+    index("attribute_org_object_idx").on(table.workspaceId, table.objectId),
     foreignKey({
-      columns: [table.organizationId, table.objectId],
-      foreignColumns: [crmObject.organizationId, crmObject.id],
+      columns: [table.workspaceId, table.objectId],
+      foreignColumns: [objects.workspaceId, objects.id],
       name: "attribute_object_fk",
     }).onDelete("cascade"),
   ],
@@ -237,8 +237,8 @@ export const attribute = snakeCase.table.withRLS(
  * An agent session (a thread or a job), run by one eve session at a time (a thread may outlive
  * several), tombstoned (`deleted_at`) until its eve session is ended.
  */
-export const agentSession = snakeCase.table.withRLS(
-  "agent_session",
+export const agentSessions = snakeCase.table.withRLS(
+  "agent_sessions",
   {
     budgetCents: integer().notNull(),
     /** A job a person cancelled: its tools are refused from then on. */
@@ -262,8 +262,7 @@ export const agentSession = snakeCase.table.withRLS(
     eveSessionStartedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
     id: uuid().defaultRandom().primaryKey(),
     kind: agentSessionKindEnum().notNull(),
-    objectId: uuid().references(() => crmObject.id, { onDelete: "set null" }),
-    organizationId: organizationId(),
+    objectId: uuid().references(() => objects.id, { onDelete: "set null" }),
     /** Parsed on every read: a job an external client started acts as that client. */
     principal: jsonb().$type<JsonObject>().notNull(),
     progressTotal: integer(),
@@ -272,13 +271,14 @@ export const agentSession = snakeCase.table.withRLS(
     stopReason: agentSessionEndingEnum(),
     title: text().notNull(),
     updatedAt: updatedAt(),
-    userId: text().references(() => user.id, { onDelete: "set null" }),
+    userId: text().references(() => users.id, { onDelete: "set null" }),
+    workspaceId: workspaceId(),
   },
   (table) => [
-    index("agent_session_org_kind_idx").on(table.organizationId, table.kind, table.createdAt),
+    index("agent_session_org_kind_idx").on(table.workspaceId, table.kind, table.createdAt),
     index("agent_session_user_idx").on(table.userId),
     index("agent_session_object_idx").on(table.objectId),
-    uniqueIndex("agent_session_org_id_idx").on(table.organizationId, table.id),
+    uniqueIndex("agent_session_org_id_idx").on(table.workspaceId, table.id),
     index("agent_session_starting_idx")
       .on(table.createdAt)
       .where(sql`${table.status} = 'starting' and ${table.deletedAt} is null`),
@@ -297,15 +297,15 @@ export const agentSession = snakeCase.table.withRLS(
       ),
     // WARNING: push never alters an existing check: a changed check needs a new name.
     check(
-      "agent_session_ended_check",
+      "agent_sessions_ended_check",
       sql`(${table.status} in ('ended', 'failed')) = (${table.endedAt} is not null) and (${table.endedAt} is null) = (${table.stopReason} is null)`,
     ),
     check(
-      "agent_session_eve_check",
+      "agent_sessions_eve_check",
       sql`${table.status} not in ('running', 'idle') or ${table.eveSessionId} is not null`,
     ),
     check(
-      "agent_session_kind_check",
+      "agent_sessions_kind_check",
       sql`(${table.kind} = 'thread' or ${table.status} <> 'idle') and (${table.kind} <> 'thread' or ${table.cancelRequestedAt} is null)`,
     ),
   ],
@@ -315,8 +315,8 @@ export const agentSession = snakeCase.table.withRLS(
  * What a thread said, as the panel shows it (`ThreadEvent`): eve deletes an ended session's
  * history, and a thread outlives its eve sessions. Keyed by where eve recorded each event.
  */
-export const threadEvent = snakeCase.table.withRLS(
-  "thread_event",
+export const threadEvents = snakeCase.table.withRLS(
+  "thread_events",
   {
     agentSessionId: uuid().notNull(),
     createdAt: createdAt(),
@@ -324,7 +324,7 @@ export const threadEvent = snakeCase.table.withRLS(
     event: jsonb().$type<ThreadEvent>().notNull(),
     index: integer().notNull(),
     line: integer().notNull(),
-    organizationId: organizationId(),
+    workspaceId: workspaceId(),
   },
   (table) => [
     primaryKey({
@@ -332,33 +332,32 @@ export const threadEvent = snakeCase.table.withRLS(
     }),
     index("thread_event_created_idx").on(table.createdAt),
     foreignKey({
-      columns: [table.organizationId, table.agentSessionId],
-      foreignColumns: [agentSession.organizationId, agentSession.id],
+      columns: [table.workspaceId, table.agentSessionId],
+      foreignColumns: [agentSessions.workspaceId, agentSessions.id],
       name: "thread_event_agent_session_fk",
     }).onDelete("cascade"),
   ],
 );
 
 /** An `irreversible` call by a key, app or agent, held for a person's approval, replayed as the asker. */
-export const pendingApproval = snakeCase.table.withRLS(
-  "pending_approval",
+export const approvals = snakeCase.table.withRLS(
+  "approvals",
   {
-    agentSessionId: uuid().references(() => agentSession.id, {
+    agentSessionId: uuid().references(() => agentSessions.id, {
       onDelete: "set null",
     }),
     /** It ran at once under an allowance, never waiting: `decided_by` gave the allowance. */
     byAllowance: boolean().default(false).notNull(),
     createdAt: createdAt(),
     decidedAt: timestamp({ withTimezone: true }),
-    decidedBy: text().references(() => user.id, { onDelete: "set null" }),
+    decidedBy: text().references(() => users.id, { onDelete: "set null" }),
     error: text(),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     id: uuid().defaultRandom().primaryKey(),
-    /** Sealed like `data_source.secrets`, bound to the row: it may carry customer data. */
+    /** Sealed like `data_sources.secrets`, bound to the row: it may carry customer data. */
     input: text().notNull(),
     /** sha256 of the input, hex: an approved replay must carry the same input. */
     inputHash: text().notNull(),
-    organizationId: organizationId(),
     /** What a run answered that anyone deciding may read (a count), never the answer itself. */
     outcome: text(),
     procedure: text().notNull(),
@@ -374,34 +373,31 @@ export const pendingApproval = snakeCase.table.withRLS(
     /** Sealed, like the input: the records the call hits, by label, which are customer data. */
     targets: text(),
     updatedAt: updatedAt(),
+    workspaceId: workspaceId(),
   },
   (table) => [
-    index("pending_approval_org_status_idx").on(
-      table.organizationId,
-      table.status,
-      table.createdAt,
-    ),
+    index("pending_approval_org_status_idx").on(table.workspaceId, table.status, table.createdAt),
     index("pending_approval_session_idx").on(table.agentSessionId),
     index("pending_approval_decided_by_idx").on(table.decidedBy),
     // WARNING: push never alters a check's body (rename it), and fails retyping an enum a check names when the enum loses a value.
     check(
-      "pending_approval_decision_check",
+      "approvals_decision_check",
       sql`(${table.status} = 'approved' or ${table.status} = 'rejected') = (${table.decidedAt} is not null)`,
     ),
     check(
-      "pending_approval_result_check",
+      "approvals_result_check",
       sql`(${table.result} is null or ${table.error} is null) and (${table.status} = 'approved' or (${table.result} is null and ${table.error} is null))`,
     ),
     check(
-      "pending_approval_run_outcome_check",
+      "approvals_run_outcome_check",
       sql`${table.outcome} is null or ${table.result} is not null`,
     ),
     check(
-      "pending_approval_requester_check",
+      "approvals_requester_check",
       sql`(${table.requesterKind} = 'oauth') = (${table.requesterScope} is not null) and (${table.requesterKind} = 'agent' or ${table.agentSessionId} is null)`,
     ),
     check(
-      "pending_approval_by_allowance_check",
+      "approvals_by_allowance_check",
       sql`not ${table.byAllowance} or ${table.status} = 'approved'`,
     ),
   ],
@@ -411,49 +407,49 @@ export const pendingApproval = snakeCase.table.withRLS(
  * A tool an admin always allows one agent: its irreversible calls to that procedure run at once,
  * each recorded as an approval. It goes with its agent: a thread's session, a key, an app's grant.
  */
-export const approvalAllowance = snakeCase.table.withRLS(
-  "approval_allowance",
+export const allowances = snakeCase.table.withRLS(
+  "allowances",
   {
     agentSessionId: uuid(),
     apiKeyId: text(),
+    connectedAppId: text(),
     createdAt: createdAt(),
-    createdBy: text().references(() => user.id, { onDelete: "set null" }),
+    createdBy: text().references(() => users.id, { onDelete: "set null" }),
     id: uuid().defaultRandom().primaryKey(),
-    oauthConsentId: text(),
-    organizationId: organizationId(),
     procedure: text().notNull(),
+    workspaceId: workspaceId(),
   },
   (table) => [
     unique("approval_allowance_key")
       .on(
-        table.organizationId,
+        table.workspaceId,
         table.agentSessionId,
         table.apiKeyId,
-        table.oauthConsentId,
+        table.connectedAppId,
         table.procedure,
       )
       .nullsNotDistinct(),
-    index("approval_allowance_api_key_idx").on(table.organizationId, table.apiKeyId),
-    index("approval_allowance_oauth_consent_idx").on(table.organizationId, table.oauthConsentId),
+    index("approval_allowance_api_key_idx").on(table.workspaceId, table.apiKeyId),
+    index("approval_allowance_oauth_consent_idx").on(table.workspaceId, table.connectedAppId),
     index("approval_allowance_created_by_idx").on(table.createdBy),
     foreignKey({
-      columns: [table.organizationId, table.agentSessionId],
-      foreignColumns: [agentSession.organizationId, agentSession.id],
+      columns: [table.workspaceId, table.agentSessionId],
+      foreignColumns: [agentSessions.workspaceId, agentSessions.id],
       name: "approval_allowance_agent_session_fk",
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.organizationId, table.apiKeyId],
-      foreignColumns: [apikey.referenceId, apikey.id],
+      columns: [table.workspaceId, table.apiKeyId],
+      foreignColumns: [apiKeys.workspaceId, apiKeys.id],
       name: "approval_allowance_api_key_fk",
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.organizationId, table.oauthConsentId],
-      foreignColumns: [oauthConsent.referenceId, oauthConsent.id],
+      columns: [table.workspaceId, table.connectedAppId],
+      foreignColumns: [connectedApps.workspaceId, connectedApps.id],
       name: "approval_allowance_oauth_consent_fk",
     }).onDelete("cascade"),
     check(
-      "approval_allowance_agent_check",
-      sql`num_nonnulls(${table.agentSessionId}, ${table.apiKeyId}, ${table.oauthConsentId}) = 1`,
+      "allowances_agent_check",
+      sql`num_nonnulls(${table.agentSessionId}, ${table.apiKeyId}, ${table.connectedAppId}) = 1`,
     ),
   ],
 );
@@ -471,24 +467,24 @@ export const activity = snakeCase.table.withRLS(
   {
     actor: jsonb().$type<Actor>().notNull(),
     /** The agent session that made the change, if one did: a job's progress counts these. */
-    agentSessionId: uuid().references(() => agentSession.id, {
+    agentSessionId: uuid().references(() => agentSessions.id, {
       onDelete: "set null",
     }),
     createdAt: createdAt(),
     id: uuid().defaultRandom().primaryKey(),
     kind: activityKindEnum().notNull(),
     objectId: uuid(),
-    organizationId: organizationId(),
     payload: jsonb().$type<ActivityPayload>().notNull(),
     recordId: text(),
     revertsId: uuid(),
     /** The person the change was made for; the actor may be their agent. */
-    userId: text().references(() => user.id, { onDelete: "set null" }),
+    userId: text().references(() => users.id, { onDelete: "set null" }),
+    workspaceId: workspaceId(),
   },
   (table) => [
-    index("activity_org_created_idx").on(table.organizationId, table.createdAt),
+    index("activity_org_created_idx").on(table.workspaceId, table.createdAt),
     index("activity_record_idx").on(
-      table.organizationId,
+      table.workspaceId,
       table.objectId,
       table.recordId,
       table.createdAt,
@@ -500,69 +496,62 @@ export const activity = snakeCase.table.withRLS(
       .on(table.revertsId)
       .where(sql`${table.revertsId} is not null`),
     foreignKey({
-      columns: [table.organizationId, table.objectId],
-      foreignColumns: [crmObject.organizationId, crmObject.id],
+      columns: [table.workspaceId, table.objectId],
+      foreignColumns: [objects.workspaceId, objects.id],
       name: "activity_object_fk",
     }).onDelete("cascade"),
   ],
 );
 
-/** Its type and config live in its layers (`layer`, target `view`). */
-export const view = snakeCase.table.withRLS(
-  "view",
+/** Its type and config live in its layers (`layers`, target `view`). */
+export const views = snakeCase.table.withRLS(
+  "views",
   {
     createdAt: createdAt(),
-    createdBy: text().references(() => user.id, { onDelete: "set null" }),
+    createdBy: text().references(() => users.id, { onDelete: "set null" }),
     id: uuid().defaultRandom().primaryKey(),
     name: text().notNull(),
     objectId: uuid().notNull(),
-    organizationId: organizationId(),
     position: integer().default(0).notNull(),
     updatedAt: updatedAt(),
+    workspaceId: workspaceId(),
   },
   (table) => [
     index("view_object_idx").on(table.objectId),
     index("view_created_by_idx").on(table.createdBy),
-    uniqueIndex("view_org_id_idx").on(table.organizationId, table.id),
+    uniqueIndex("view_org_id_idx").on(table.workspaceId, table.id),
     foreignKey({
-      columns: [table.organizationId, table.objectId],
-      foreignColumns: [crmObject.organizationId, crmObject.id],
+      columns: [table.workspaceId, table.objectId],
+      foreignColumns: [objects.workspaceId, objects.id],
       name: "view_object_fk",
     }).onDelete("cascade"),
   ],
 );
 
-export const pluginInstallation = snakeCase.table.withRLS(
-  "plugin_installation",
+export const pluginInstallations = snakeCase.table.withRLS(
+  "plugin_installations",
   {
     createdAt: createdAt(),
     /** Null until an admin sets it: the plugin follows its tier. Core plugins never get a value. */
     enabled: boolean(),
-    organizationId: organizationId(),
     pluginId: text().notNull(),
     settings: jsonb().$type<JsonObject>().default({}).notNull(),
     updatedAt: updatedAt(),
+    workspaceId: workspaceId(),
   },
-  (table) => [primaryKey({ columns: [table.organizationId, table.pluginId] })],
+  (table) => [primaryKey({ columns: [table.workspaceId, table.pluginId] })],
 );
 
-/** What a workspace's admins chose for its agents; without a row, every default. */
-export const aiSettings = snakeCase.table.withRLS("ai_settings", {
-  /** An AI Gateway model id; null runs the deployment's default. */
-  model: text(),
-  organizationId: organizationId().primaryKey(),
-  updatedAt: updatedAt(),
-});
-
-/** What a key (better-auth's `apikey`) carries beyond the plugin; a key without a row is refused. */
-export const apiKeyIssuer = snakeCase.table.withRLS(
-  "api_key_issuer",
+/** What a key (better-auth's `api_keys`) carries beyond the plugin; a key without a row is refused. */
+export const apiKeyIssuances = snakeCase.table.withRLS(
+  "api_key_issuances",
   {
-    createdBy: text().references(() => user.id, { onDelete: "set null" }),
-    /** No FK on purpose: a creator who left and is re-invited gets a new `member.id`; the key stays dead. */
+    apiKeyId: text().primaryKey(),
+    createdBy: text().references(() => users.id, { onDelete: "set null" }),
+    /** No FK on purpose: a creator who left and is re-invited gets a new `members.id`; the key stays dead. */
     creatorMemberId: text().notNull(),
     /** The OAuth grant an agent made this key with: revoking the grant revokes this key. */
-    issuedByConsentId: text().references(() => oauthConsent.id, {
+    issuedByConsentId: text().references(() => connectedApps.id, {
       onDelete: "set null",
     }),
     /**
@@ -571,42 +560,40 @@ export const apiKeyIssuer = snakeCase.table.withRLS(
      */
     issuedByKeyId: text(),
     issuedByName: text(),
-    keyId: text().primaryKey(),
-    organizationId: organizationId(),
     revokedAt: timestamp({ withTimezone: true }),
     scope: accessScopeEnum().notNull(),
+    workspaceId: workspaceId(),
   },
   (table) => [
-    index("api_key_issuer_org_idx").on(table.organizationId),
+    index("api_key_issuer_org_idx").on(table.workspaceId),
     index("api_key_issuer_created_by_idx").on(table.createdBy),
-    index("api_key_issuer_issued_by_key_idx").on(table.organizationId, table.issuedByKeyId),
+    index("api_key_issuer_issued_by_key_idx").on(table.workspaceId, table.issuedByKeyId),
     index("api_key_issuer_issued_by_consent_idx").on(table.issuedByConsentId),
     check(
-      "api_key_issuer_one_issuer_check",
+      "api_key_issuances_one_issuer_check",
       sql`${table.issuedByConsentId} is null or ${table.issuedByKeyId} is null`,
     ),
     foreignKey({
-      columns: [table.organizationId, table.keyId],
-      foreignColumns: [apikey.referenceId, apikey.id],
+      columns: [table.workspaceId, table.apiKeyId],
+      foreignColumns: [apiKeys.workspaceId, apiKeys.id],
       name: "api_key_issuer_key_fk",
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.organizationId, table.issuedByKeyId],
-      foreignColumns: [apikey.referenceId, apikey.id],
+      columns: [table.workspaceId, table.issuedByKeyId],
+      foreignColumns: [apiKeys.workspaceId, apiKeys.id],
       name: "api_key_issuer_issued_by_key_fk",
     }).onDelete("cascade"),
   ],
 );
 
-export const layer = snakeCase.table.withRLS(
-  "layer",
+export const layers = snakeCase.table.withRLS(
+  "layers",
   {
     createdAt: createdAt(),
     /** Sparse: a path it leaves out inherits the layer below. */
     entries: jsonb().$type<LayerEntries>().notNull(),
     id: uuid().defaultRandom().primaryKey(),
     objectId: uuid(),
-    organizationId: organizationId(),
     pluginId: text(),
     /** Picks which of `view_id`, `object_id`, `plugin_id` is set, and only that one. */
     target: layerTargetEnum().notNull(),
@@ -614,11 +601,12 @@ export const layer = snakeCase.table.withRLS(
     /** The member whose own (Just me) layer it is; null for everyone's. */
     userId: text(),
     viewId: uuid(),
+    workspaceId: workspaceId(),
   },
   (table) => [
     unique("layer_target_key")
       .on(
-        table.organizationId,
+        table.workspaceId,
         table.target,
         table.viewId,
         table.objectId,
@@ -626,26 +614,26 @@ export const layer = snakeCase.table.withRLS(
         table.userId,
       )
       .nullsNotDistinct(),
-    index("layer_view_idx").on(table.organizationId, table.viewId),
-    index("layer_object_idx").on(table.organizationId, table.objectId),
-    index("layer_member_idx").on(table.organizationId, table.userId),
+    index("layer_view_idx").on(table.workspaceId, table.viewId),
+    index("layer_object_idx").on(table.workspaceId, table.objectId),
+    index("layer_member_idx").on(table.workspaceId, table.userId),
     check(
-      "layer_target_check",
+      "layers_target_check",
       sql`(${table.target} = 'view') = (${table.viewId} is not null) and (${table.target} = 'record') = (${table.objectId} is not null) and (${table.target} = 'plugin') = (${table.pluginId} is not null)`,
     ),
     foreignKey({
-      columns: [table.organizationId, table.viewId],
-      foreignColumns: [view.organizationId, view.id],
+      columns: [table.workspaceId, table.viewId],
+      foreignColumns: [views.workspaceId, views.id],
       name: "layer_view_fk",
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.organizationId, table.objectId],
-      foreignColumns: [crmObject.organizationId, crmObject.id],
+      columns: [table.workspaceId, table.objectId],
+      foreignColumns: [objects.workspaceId, objects.id],
       name: "layer_object_fk",
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.organizationId, table.userId],
-      foreignColumns: [member.organizationId, member.userId],
+      columns: [table.workspaceId, table.userId],
+      foreignColumns: [members.workspaceId, members.userId],
       name: "layer_member_fk",
     }).onDelete("cascade"),
   ],
@@ -656,7 +644,7 @@ export const waitlist = snakeCase.table.withRLS(
   {
     /** When an operator let it in; null while it waits. */
     approvedAt: timestamp({ withTimezone: true }),
-    approvedBy: text().references(() => user.id, { onDelete: "set null" }),
+    approvedBy: text().references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     email: text().notNull(),
     id: uuid().defaultRandom().primaryKey(),

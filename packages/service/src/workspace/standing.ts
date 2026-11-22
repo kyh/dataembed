@@ -1,5 +1,5 @@
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { member, user } from "@repo/db/drizzle-schema-auth";
+import { members, users } from "@repo/db/drizzle-schema-auth";
 
 import { strongestRole } from "./workspace-context";
 
@@ -14,9 +14,9 @@ export type Standing =
  * left-joined table, so each field stays nullable and a missing grantor reads as `left`.
  */
 export const standingColumns = {
-  name: user.name,
-  role: member.role,
-  userId: user.id,
+  name: users.name,
+  role: members.role,
+  userId: users.id,
 };
 
 interface StandingRow {

@@ -1,6 +1,6 @@
 import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { crmObject, dataSource } from "@repo/db/drizzle-schema";
+import { dataSources, objects } from "@repo/db/drizzle-schema";
 
 import { loadPluginAvailability } from "../plugin/availability";
 import { getPluginRegistry } from "../plugin/registry";
@@ -9,19 +9,18 @@ import { notFound } from "../crm/errors";
 import { workspaceDtoOf } from "./team";
 
 export const getWorkspaceSummary = async (workspace: WorkspaceContext) => {
-  const { organizationId, role } = workspace;
-  const ofWorkspace = eq(dataSource.organizationId, organizationId);
+  const { workspaceId, role } = workspace;
+  const ofWorkspace = eq(dataSources.workspaceId, workspaceId);
 
-  const [organization, objectCount, dataSourceCount, ownDataSourceCount, availability] =
-    await Promise.all([
-      db.query.organization.findFirst({ where: { id: organizationId } }),
-      db.$count(crmObject, eq(crmObject.organizationId, organizationId)),
-      db.$count(dataSource, ofWorkspace),
-      db.$count(dataSource, and(ofWorkspace, isNull(dataSource.sampleBuiltAt))),
-      loadPluginAvailability(organizationId),
-    ]);
+  const [row, objectCount, dataSourceCount, ownDataSourceCount, availability] = await Promise.all([
+    db.query.workspaces.findFirst({ where: { id: workspaceId } }),
+    db.$count(objects, eq(objects.workspaceId, workspaceId)),
+    db.$count(dataSources, ofWorkspace),
+    db.$count(dataSources, and(ofWorkspace, isNull(dataSources.sampleBuiltAt))),
+    loadPluginAvailability(workspaceId),
+  ]);
 
-  if (!organization) {
+  if (!row) {
     throw notFound("This workspace no longer exists.");
   }
 
@@ -34,6 +33,6 @@ export const getWorkspaceSummary = async (workspace: WorkspaceContext) => {
     objectCount,
     optionalPluginsOn,
     ownDataSourceCount,
-    workspace: workspaceDtoOf(organization, role),
+    workspace: workspaceDtoOf(row, role),
   };
 };

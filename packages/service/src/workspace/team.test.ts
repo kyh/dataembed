@@ -7,7 +7,7 @@ import { after, before, describe, test } from "node:test";
 import type { MemberRole, WorkspaceMembers } from "@repo/contract/workspace/workspace-schema";
 import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { invitation, member, organization, user } from "@repo/db/drizzle-schema-auth";
+import { invitations, members, users, workspaces } from "@repo/db/drizzle-schema-auth";
 import postgres from "postgres";
 
 import { heldViewSql, holdReads } from "../testing/connected-source";
@@ -68,20 +68,20 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
   let plain: Person;
   let other: TestWorkspace;
   const extraUsers: string[] = [];
-  const extraOrganizations: string[] = [];
+  const extraWorkspaces: string[] = [];
 
   const join = async (name: string, role: string, email?: string) => {
     const userId = randomUUID();
     const address = email ?? `${userId}@example.com`;
-    await db.insert(user).values({ email: address, id: userId, name });
+    await db.insert(users).values({ email: address, id: userId, name });
     extraUsers.push(userId);
     const memberId = randomUUID();
-    await db.insert(member).values({
+    await db.insert(members).values({
       createdAt: new Date(),
       id: memberId,
-      organizationId: owner.organizationId,
       role,
       userId,
+      workspaceId: owner.workspaceId,
     });
 
     return { email: address, memberId, name, userId };
@@ -90,7 +90,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
   const contextOf = (person: { userId: string; name?: string }, role: MemberRole) =>
     sessionWorkspace(
       { id: person.userId, name: person.name ?? "Someone" },
-      owner.organizationId,
+      owner.workspaceId,
       role,
     );
 
@@ -98,18 +98,18 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     email: string;
     expiresInMs: number;
     role: string;
-    status: (typeof invitation.$inferSelect)["status"];
+    status: (typeof invitations.$inferSelect)["status"];
   }) => {
     const id = randomUUID();
-    await db.insert(invitation).values({
+    await db.insert(invitations).values({
       createdAt: new Date(),
       email: values.email,
       expiresAt: new Date(Date.now() + values.expiresInMs),
       id,
       inviterId: owner.userId,
-      organizationId: owner.organizationId,
       role: values.role,
       status: values.status,
+      workspaceId: owner.workspaceId,
     });
 
     return id;
@@ -123,12 +123,12 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
   });
 
   after(async () => {
-    if (extraOrganizations.length > 0) {
-      await db.delete(organization).where(inArray(organization.id, extraOrganizations));
+    if (extraWorkspaces.length > 0) {
+      await db.delete(workspaces).where(inArray(workspaces.id, extraWorkspaces));
     }
 
     if (extraUsers.length > 0) {
-      await db.delete(user).where(inArray(user.id, extraUsers));
+      await db.delete(users).where(inArray(users.id, extraUsers));
     }
 
     await owner.remove();
@@ -171,7 +171,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
 
       assert.deepEqual(asOwner.leave, { allowed: true }, "another owner remains");
     } finally {
-      await db.delete(member).where(eq(member.id, coOwner.memberId));
+      await db.delete(members).where(eq(members.id, coOwner.memberId));
     }
 
     const lastOwner = await listMembers(
@@ -183,11 +183,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
 
   test("through a narrower key, the read refuses what the router would: the key's scope is named", async () => {
     const keyOf = (scope: "admin" | "read" | "write") =>
-      testKeyWorkspace(
-        { organizationId: owner.organizationId, userId: admin.userId },
-        scope,
-        "admin",
-      );
+      testKeyWorkspace({ userId: admin.userId, workspaceId: owner.workspaceId }, scope, "admin");
 
     const read = await listMembers(keyOf("read"));
     assert.deepEqual(read.leave, { allowed: false, reason: keyLacks("Write") });
@@ -211,23 +207,23 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
 
   test("a person's workspaces are listed by name, with the slugs their pages are at", async () => {
     const extra = randomUUID();
-    extraOrganizations.push(extra);
-    await db.insert(organization).values({
+    extraWorkspaces.push(extra);
+    await db.insert(workspaces).values({
       createdAt: new Date(),
       id: extra,
       name: "Aardvark Labs",
       slug: `test-${extra}`,
     });
-    await db.insert(member).values({
+    await db.insert(members).values({
       createdAt: new Date(),
       id: randomUUID(),
-      organizationId: extra,
       role: "admin,member",
       userId: plain.userId,
+      workspaceId: extra,
     });
-    const { workspaces } = await listWorkspaces(plain.userId);
+    const { workspaces: listed } = await listWorkspaces(plain.userId);
     assert.deepEqual(
-      workspaces.map((row) => [row.name, row.role, row.slug]),
+      listed.map((row) => [row.name, row.role, row.slug]),
       [
         ["Aardvark Labs", "admin", `test-${extra}`],
         ["Olive Owner's workspace", "member", owner.slug],
@@ -253,8 +249,8 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     await invite({ email: "done@x.io", expiresInMs: DAY, role: "member", status: "accepted" });
     await invite({ email: "gone@x.io", expiresInMs: DAY, role: "member", status: "canceled" });
 
-    const { invitations } = await listPendingInvitations(contextOf(admin, "admin"));
-    const byId = new Map(invitations.map((row) => [row.id, row]));
+    const { invitations: pending } = await listPendingInvitations(contextOf(admin, "admin"));
+    const byId = new Map(pending.map((row) => [row.id, row]));
     assert.deepEqual(
       [...byId.keys()].toSorted(),
       [live, stale].toSorted(),
@@ -272,7 +268,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
   });
 
   test("an invitation link shows its status, whom it is for and a masked address", async () => {
-    await db.update(user).set({ emailVerified: true }).where(eq(user.id, owner.userId));
+    await db.update(users).set({ emailVerified: true }).where(eq(users.id, owner.userId));
     const outsider = { email: "Invitee@Example.COM", id: other.userId };
 
     const pending = await invite({
@@ -329,13 +325,13 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
 
     const address = `${owner.userId}@example.com`;
 
-    await db.update(user).set({ emailVerified: true }).where(eq(user.id, owner.userId));
+    await db.update(users).set({ emailVerified: true }).where(eq(users.id, owner.userId));
     assert.equal(await inviterEmailOf(recipient, pending), address);
     const stranger = { email: `${randomUUID()}@example.com`, id: randomUUID() };
     assert.equal(await inviterEmailOf(stranger, pending), null);
     assert.equal(await inviterEmailOf(recipient, accepted), null);
 
-    await db.update(user).set({ emailVerified: false }).where(eq(user.id, owner.userId));
+    await db.update(users).set({ emailVerified: false }).where(eq(users.id, owner.userId));
     assert.equal(await inviterEmailOf(recipient, pending), null);
   });
 

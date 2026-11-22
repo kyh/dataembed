@@ -1,8 +1,8 @@
 import type { AllowanceAgent } from "@repo/contract/approval/approval-schema";
 import { and, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { approvalAllowance } from "@repo/db/drizzle-schema";
-import { user } from "@repo/db/drizzle-schema-auth";
+import { allowances } from "@repo/db/drizzle-schema";
+import { users } from "@repo/db/drizzle-schema-auth";
 
 import type { DbExecutor } from "../crm/db-executor";
 import { notFound } from "../crm/errors";
@@ -12,15 +12,15 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 const agentColumns = (agent: AllowanceAgent) => {
   switch (agent.kind) {
     case "agent": {
-      return { agentSessionId: agent.agentSessionId, apiKeyId: null, oauthConsentId: null };
+      return { agentSessionId: agent.agentSessionId, apiKeyId: null, connectedAppId: null };
     }
 
     case "api_key": {
-      return { agentSessionId: null, apiKeyId: agent.keyId, oauthConsentId: null };
+      return { agentSessionId: null, apiKeyId: agent.keyId, connectedAppId: null };
     }
 
     case "oauth": {
-      return { agentSessionId: null, apiKeyId: null, oauthConsentId: agent.appId };
+      return { agentSessionId: null, apiKeyId: null, connectedAppId: agent.appId };
     }
 
     default: {
@@ -32,15 +32,15 @@ const agentColumns = (agent: AllowanceAgent) => {
 const isAgent = (agent: AllowanceAgent) => {
   switch (agent.kind) {
     case "agent": {
-      return eq(approvalAllowance.agentSessionId, agent.agentSessionId);
+      return eq(allowances.agentSessionId, agent.agentSessionId);
     }
 
     case "api_key": {
-      return eq(approvalAllowance.apiKeyId, agent.keyId);
+      return eq(allowances.apiKeyId, agent.keyId);
     }
 
     case "oauth": {
-      return eq(approvalAllowance.oauthConsentId, agent.appId);
+      return eq(allowances.connectedAppId, agent.appId);
     }
 
     default: {
@@ -50,8 +50,8 @@ const isAgent = (agent: AllowanceAgent) => {
 };
 
 type AllowanceRow = Pick<
-  typeof approvalAllowance.$inferSelect,
-  "agentSessionId" | "apiKeyId" | "createdAt" | "id" | "oauthConsentId" | "procedure"
+  typeof allowances.$inferSelect,
+  "agentSessionId" | "apiKeyId" | "connectedAppId" | "createdAt" | "id" | "procedure"
 > & { createdByName: string | null };
 
 const agentOf = (row: AllowanceRow) => {
@@ -63,8 +63,8 @@ const agentOf = (row: AllowanceRow) => {
     return { keyId: row.apiKeyId, kind: "api_key" } satisfies AllowanceAgent;
   }
 
-  if (row.oauthConsentId !== null) {
-    return { appId: row.oauthConsentId, kind: "oauth" } satisfies AllowanceAgent;
+  if (row.connectedAppId !== null) {
+    return { appId: row.connectedAppId, kind: "oauth" } satisfies AllowanceAgent;
   }
 
   throw new Error(`Allowance ${row.id} names no agent.`);
@@ -81,30 +81,30 @@ const allowanceView = (row: AllowanceRow) => ({
 const selectAllowances = () =>
   db
     .select({
-      agentSessionId: approvalAllowance.agentSessionId,
-      apiKeyId: approvalAllowance.apiKeyId,
-      createdAt: approvalAllowance.createdAt,
-      createdByName: user.name,
-      id: approvalAllowance.id,
-      oauthConsentId: approvalAllowance.oauthConsentId,
-      procedure: approvalAllowance.procedure,
+      agentSessionId: allowances.agentSessionId,
+      apiKeyId: allowances.apiKeyId,
+      connectedAppId: allowances.connectedAppId,
+      createdAt: allowances.createdAt,
+      createdByName: users.name,
+      id: allowances.id,
+      procedure: allowances.procedure,
     })
-    .from(approvalAllowance)
-    .leftJoin(user, eq(user.id, approvalAllowance.createdBy));
+    .from(allowances)
+    .leftJoin(users, eq(users.id, allowances.createdBy));
 
 /** Who allowed `agent` `procedure` here, or undefined while nobody has. */
 export const allowanceFor = async (
-  organizationId: string,
+  workspaceId: string,
   agent: AllowanceAgent,
   procedure: string,
 ) => {
   const [found] = await db
-    .select({ createdBy: approvalAllowance.createdBy })
-    .from(approvalAllowance)
+    .select({ createdBy: allowances.createdBy })
+    .from(allowances)
     .where(
       and(
-        eq(approvalAllowance.organizationId, organizationId),
-        eq(approvalAllowance.procedure, procedure),
+        eq(allowances.workspaceId, workspaceId),
+        eq(allowances.procedure, procedure),
         isAgent(agent),
       ),
     )
@@ -119,25 +119,25 @@ export const allow = async (
   {
     agent,
     by,
-    organizationId,
+    workspaceId,
     procedure,
   }: {
     agent: AllowanceAgent;
     by: string;
-    organizationId: string;
+    workspaceId: string;
     procedure: string;
   },
 ) => {
   await executor
-    .insert(approvalAllowance)
-    .values({ ...agentColumns(agent), createdBy: by, organizationId, procedure })
+    .insert(allowances)
+    .values({ ...agentColumns(agent), createdBy: by, procedure, workspaceId })
     .onConflictDoNothing();
 };
 
 export const listAllowances = async (workspace: WorkspaceContext) => {
   const rows = await selectAllowances()
-    .where(eq(approvalAllowance.organizationId, workspace.organizationId))
-    .orderBy(desc(approvalAllowance.createdAt), desc(approvalAllowance.id));
+    .where(eq(allowances.workspaceId, workspace.workspaceId))
+    .orderBy(desc(allowances.createdAt), desc(allowances.id));
 
   return { allowances: rows.map(allowanceView) };
 };
@@ -147,14 +147,14 @@ export const revokeAllowance = async (workspace: WorkspaceContext, allowanceId: 
   assertAdmin(workspace, "revoke what agents are always allowed");
 
   const inWorkspace = and(
-    eq(approvalAllowance.organizationId, workspace.organizationId),
-    eq(approvalAllowance.id, allowanceId),
+    eq(allowances.workspaceId, workspace.workspaceId),
+    eq(allowances.id, allowanceId),
   );
 
   const [row] = await selectAllowances().where(inWorkspace).limit(1);
 
   const deleted = row
-    ? await db.delete(approvalAllowance).where(inWorkspace).returning({ id: approvalAllowance.id })
+    ? await db.delete(allowances).where(inWorkspace).returning({ id: allowances.id })
     : [];
 
   if (!row || deleted.length === 0) {

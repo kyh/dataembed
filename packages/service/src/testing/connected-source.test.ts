@@ -53,7 +53,7 @@ describe("the connected-source fixture", { skip: dbSuiteSkip }, () => {
     );
     assert.equal(await schemaExists(S), false);
 
-    const sources = await db.query.dataSource.findMany({
+    const sources = await db.query.dataSources.findMany({
       where: { name: `Fixture ${S.slice(1, -1)}` },
     });
 

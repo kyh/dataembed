@@ -45,7 +45,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
 
   before(async () => {
     fixture = await fixtures.createTestWorkspace();
-    await fixtures.connectSalesSample(fixture.organizationId);
+    await fixtures.connectSalesSample(fixture.workspaceId);
   });
 
   after(async () => {
@@ -159,7 +159,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     const { randomUUID } = await import("node:crypto");
     const { eq } = await import("@repo/db");
     const { db } = await import("@repo/db/drizzle-client");
-    const { rateLimit } = await import("@repo/db/drizzle-schema-auth");
+    const { rateLimits } = await import("@repo/db/drizzle-schema-auth");
     const { credentialLimitKey, RATE_LIMITS } = await import("@repo/service/rate-limit");
 
     const { apiKey, token } = await createApiKey(fixture.workspace, {
@@ -168,7 +168,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     });
 
     const key = credentialLimitKey(apiKey.id);
-    await db.insert(rateLimit).values({
+    await db.insert(rateLimits).values({
       count: RATE_LIMITS.credential.max,
       id: randomUUID(),
       key,
@@ -183,13 +183,13 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
         message: RATE_LIMITS.credential.message,
       });
       await db
-        .update(rateLimit)
+        .update(rateLimits)
         .set({ lastRequest: Date.now() - 61_000 })
-        .where(eq(rateLimit.key, key));
+        .where(eq(rateLimits.key, key));
       const later = await post("/records/list", token, { object: "companies" });
       assert.equal(later.status, 200);
     } finally {
-      await db.delete(rateLimit).where(eq(rateLimit.key, key));
+      await db.delete(rateLimits).where(eq(rateLimits.key, key));
     }
   });
 });

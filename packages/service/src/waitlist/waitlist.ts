@@ -7,7 +7,7 @@ import type { SQL } from "@repo/db";
 import { and, asc, desc, eq, exists, isNotNull, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { waitlist } from "@repo/db/drizzle-schema";
-import { user } from "@repo/db/drizzle-schema-auth";
+import { users } from "@repo/db/drizzle-schema-auth";
 
 import { APP_URL } from "../auth/app-url";
 import type { EmailMessage } from "../auth/send-email";
@@ -84,8 +84,8 @@ const entries = async (where?: SQL) => {
       signedUp: sql<boolean>`${exists(
         db
           .select({ one: sql`1` })
-          .from(user)
-          .where(eq(sql`lower(${user.email})`, sql`lower(${waitlist.email})`)),
+          .from(users)
+          .where(eq(sql`lower(${users.email})`, sql`lower(${waitlist.email})`)),
       )}`,
     })
     .from(waitlist)

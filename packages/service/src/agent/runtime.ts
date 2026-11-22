@@ -1,5 +1,5 @@
 import { agentSessionPrincipalSchema } from "@repo/contract/agent/agent-schema";
-import type { agentSession } from "@repo/db/drizzle-schema";
+import type { agentSessions } from "@repo/db/drizzle-schema";
 
 import { scheduleBackground } from "../background";
 import { conflict, preconditionFailed } from "../crm/errors";
@@ -25,7 +25,7 @@ export const requireRuntime = (runtime: AgentRuntime | null) => {
   return runtime;
 };
 
-export type AgentSessionRow = typeof agentSession.$inferSelect;
+export type AgentSessionRow = typeof agentSessions.$inferSelect;
 
 const actingUserOf = (row: Pick<AgentSessionRow, "principal">) =>
   agentSessionPrincipalSchema.safeParse(row.principal).data?.userId ?? null;
@@ -33,7 +33,7 @@ const actingUserOf = (row: Pick<AgentSessionRow, "principal">) =>
 export const RETIRED_WHILE_STARTING =
   "It was stopped as it started: the thread was deleted, or its person or workspace is gone.";
 
-type CalledRow = Pick<AgentSessionRow, "eveSessionNumber" | "id" | "organizationId" | "principal">;
+type CalledRow = Pick<AgentSessionRow, "eveSessionNumber" | "id" | "workspaceId" | "principal">;
 
 /** Whom the row's eve session acts for; null when it stores no principal it can act as. */
 export const callerOf = (row: CalledRow) => {
@@ -44,8 +44,8 @@ export const callerOf = (row: CalledRow) => {
     : {
         agentSessionId: row.id,
         eveSessionNumber: row.eveSessionNumber,
-        organizationId: row.organizationId,
         userId,
+        workspaceId: row.workspaceId,
       };
 };
 

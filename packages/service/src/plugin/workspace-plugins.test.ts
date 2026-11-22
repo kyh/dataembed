@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import type { workspacePluginManifestSchema } from "@repo/contract/plugin/workspace-plugin-schema";
 import { and, eq, inArray, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, layer } from "@repo/db/drizzle-schema";
+import { activity, layers } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
 import { listedPayload } from "../activity/activity";
@@ -67,7 +67,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Owner");
-    memberId = await addMember(fixture.organizationId, "member", "Mia");
+    memberId = await addMember(fixture.workspaceId, "member", "Mia");
   });
 
   after(async () => {
@@ -281,13 +281,13 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     };
 
     await db
-      .update(layer)
+      .update(layers)
       .set({ entries: { manifest: { value: stale } } })
       .where(
         and(
-          eq(layer.organizationId, fixture.organizationId),
-          eq(layer.pluginId, "ws-stale"),
-          eq(layer.userId, fixture.userId),
+          eq(layers.workspaceId, fixture.workspaceId),
+          eq(layers.pluginId, "ws-stale"),
+          eq(layers.userId, fixture.userId),
         ),
       );
 
@@ -365,13 +365,13 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await workspaceIdsFor(member()), ["ws-pipeline"]);
 
     const everyones = await db
-      .select({ id: layer.id })
-      .from(layer)
+      .select({ id: layers.id })
+      .from(layers)
       .where(
         and(
-          eq(layer.organizationId, fixture.organizationId),
-          eq(layer.pluginId, "ws-two"),
-          isNull(layer.userId),
+          eq(layers.workspaceId, fixture.workspaceId),
+          eq(layers.pluginId, "ws-two"),
+          isNull(layers.userId),
         ),
       );
 

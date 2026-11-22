@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { user } from "@repo/db/drizzle-schema-auth";
+import { users } from "@repo/db/drizzle-schema-auth";
 
 import { e2eFetch } from "./mcp-e2e/client-address";
 import type { Person } from "./mcp-e2e/people";
@@ -64,9 +64,9 @@ const operatorOf = async () => {
   }
 
   const address = email.trim();
-  const [known] = await db.select({ id: user.id }).from(user).where(eq(user.email, address));
+  const [known] = await db.select({ id: users.id }).from(users).where(eq(users.email, address));
   const operator = await (known ? signIn : signUp)(origin, address, "Otto Operator");
-  await db.update(user).set({ emailVerified: true }).where(eq(user.email, address));
+  await db.update(users).set({ emailVerified: true }).where(eq(users.email, address));
 
   return operator;
 };

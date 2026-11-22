@@ -6,10 +6,10 @@ import type { Scope } from "@repo/contract/access";
 import type { ApiKey } from "@repo/contract/ai/ai-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { apiKeyIssuer } from "@repo/db/drizzle-schema";
-import { apikey } from "@repo/db/drizzle-schema-auth";
+import { apiKeyIssuances } from "@repo/db/drizzle-schema";
+import { apiKeys } from "@repo/db/drizzle-schema-auth";
 
-import { apiKeyAuth } from "../auth/api-keys";
+import { createWorkspaceApiKey } from "../auth/api-keys";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { checkNameOf, violatesCheck } from "../testing/errors";
 import { backendOf, waiterOn } from "../testing/row-locks";
@@ -26,9 +26,9 @@ const DAY_MS = 86_400_000;
 
 const lapse = (id: string) =>
   db
-    .update(apikey)
+    .update(apiKeys)
     .set({ expiresAt: new Date(Date.now() - DAY_MS) })
-    .where(eq(apikey.id, id));
+    .where(eq(apiKeys.id, id));
 
 const keyContext = async (token: string) => {
   const auth = await authenticateApiKey(token);
@@ -58,7 +58,7 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
   });
 
   const asRole = (role: "admin" | "member") =>
-    sessionWorkspace({ id: fixture.userId, name: "Key Maker" }, fixture.organizationId, role);
+    sessionWorkspace({ id: fixture.userId, name: "Key Maker" }, fixture.workspaceId, role);
 
   const statusOf = async (id: string, workspace: WorkspaceContext = fixture.workspace) => {
     const listed = await listApiKeys(workspace);
@@ -83,7 +83,7 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     assert.ok(!("hash" in apiKey));
     assert.ok(!JSON.stringify(apiKey).includes(token.slice(7)));
 
-    const stored = await db.query.apikey.findFirst({ where: { id: apiKey.id } });
+    const stored = await db.query.apiKeys.findFirst({ where: { id: apiKey.id } });
     assert.equal(stored?.key, await defaultKeyHasher(token), "only the token's hash is stored");
     const auth = await authenticateApiKey(token);
     assert.deepEqual(auth, {
@@ -92,8 +92,8 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
         creatorRole: "owner",
         id: apiKey.id,
         name: "Claude Code",
-        organizationId: fixture.organizationId,
         scope: "write",
+        workspaceId: fixture.workspaceId,
       },
       ok: true,
     });
@@ -248,22 +248,20 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
   test("a revoke waits for a key being stored through the one it revokes, then revokes it too", async () => {
     const parent = await makeKey(fixture.workspace, "Racing issuer", "write");
 
-    const child = await apiKeyAuth().api.createApiKey({
-      body: {
-        name: "Racing child",
-        organizationId: fixture.organizationId,
-        userId: fixture.userId,
-      },
+    const child = await createWorkspaceApiKey({
+      name: "Racing child",
+      userId: fixture.userId,
+      workspaceId: fixture.workspaceId,
     });
 
     const { revoking } = await db.transaction(async (tx) => {
-      await tx.insert(apiKeyIssuer).values({
+      await tx.insert(apiKeyIssuances).values({
+        apiKeyId: child.id,
         createdBy: fixture.userId,
         creatorMemberId: fixture.memberId,
         issuedByKeyId: parent.apiKey.id,
-        keyId: child.id,
-        organizationId: fixture.organizationId,
         scope: "read",
+        workspaceId: fixture.workspaceId,
       });
       const revoke = revokeApiKey(fixture.workspace, parent.apiKey.id);
       await waiterOn(await backendOf(tx));
@@ -277,16 +275,16 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
 
   test("a key has one issuer at most: a key or a connected app, never both", async () => {
     await assert.rejects(
-      db.insert(apiKeyIssuer).values({
+      db.insert(apiKeyIssuances).values({
+        apiKeyId: "a-child",
         createdBy: fixture.userId,
         creatorMemberId: fixture.memberId,
         issuedByConsentId: "a-consent",
         issuedByKeyId: "a-key",
-        keyId: "a-child",
-        organizationId: fixture.organizationId,
         scope: "read",
+        workspaceId: fixture.workspaceId,
       }),
-      violatesCheck(checkNameOf(apiKeyIssuer, "one_issuer")),
+      violatesCheck(checkNameOf(apiKeyIssuances, "one_issuer")),
     );
   });
 

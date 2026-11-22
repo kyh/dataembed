@@ -11,7 +11,7 @@ const DEV_PASSWORD = "password123";
 const DEV_NAME = "Dev User";
 
 const seed = async () => {
-  const existing = await db.query.user.findFirst({ where: { email: DEV_EMAIL } });
+  const existing = await db.query.users.findFirst({ where: { email: DEV_EMAIL } });
 
   let userId: string;
 
@@ -29,10 +29,10 @@ const seed = async () => {
     console.log(`  ✓ created ${DEV_EMAIL} (password: ${DEV_PASSWORD})`);
   }
 
-  const membership = await db.query.member.findFirst({ where: { userId } });
+  const membership = await db.query.members.findFirst({ where: { userId } });
 
   const workspace = membership
-    ? await db.query.organization.findFirst({ where: { id: membership.organizationId } })
+    ? await db.query.workspaces.findFirst({ where: { id: membership.workspaceId } })
     : undefined;
 
   if (!workspace) {

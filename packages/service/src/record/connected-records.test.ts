@@ -8,7 +8,7 @@ import { postgresConnection } from "@repo/contract/data-source/postgres-connecti
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, attribute, dataSource } from "@repo/db/drizzle-schema";
+import { activity, attribute, dataSources } from "@repo/db/drizzle-schema";
 
 import { createSecretBox } from "../crypto/secret-box";
 import type { ConnectedFixture } from "../testing/connected-source";
@@ -474,7 +474,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
 
   describe("credentials that no longer decrypt", () => {
     test("fail its test with a clear message and can be entered again", async () => {
-      const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+      const row = await db.query.dataSources.findFirst({ where: { id: fixture.dataSourceId } });
       assert.ok(row);
 
       const otherKey = createSecretBox({
@@ -484,14 +484,14 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
 
       const { password } = customerEndpoint();
       await db
-        .update(dataSource)
+        .update(dataSources)
         .set({
           secrets: await otherKey.seal(
             JSON.stringify({ password }),
-            dataSourceSecretAad(row.organizationId, row.id),
+            dataSourceSecretAad(row.workspaceId, row.id),
           ),
         })
-        .where(eq(dataSource.id, row.id));
+        .where(eq(dataSources.id, row.id));
 
       const { dataSource: unreadable } = await getDataSource(workspace(), row.id);
       assert.deepEqual(unreadable.health, { state: "credentials_unreadable" });

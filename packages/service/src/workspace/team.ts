@@ -23,7 +23,7 @@ import type {
 import type { SQL } from "@repo/db";
 import { and, asc, desc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { invitation, member, organization, user } from "@repo/db/drizzle-schema-auth";
+import { invitations, members, users, workspaces } from "@repo/db/drizzle-schema-auth";
 
 import type { AgentRuntime } from "../agent/runtime";
 import { deploymentAgentRuntime } from "../agent/runtime";
@@ -76,15 +76,15 @@ export const workspaceDtoOf = (
 export const listWorkspaces = async (userId: string) => {
   const rows = await db
     .select({
-      id: organization.id,
-      name: organization.name,
-      role: member.role,
-      slug: organization.slug,
+      id: workspaces.id,
+      name: workspaces.name,
+      role: members.role,
+      slug: workspaces.slug,
     })
-    .from(member)
-    .innerJoin(organization, eq(organization.id, member.organizationId))
-    .where(eq(member.userId, userId))
-    .orderBy(asc(organization.name), asc(organization.id));
+    .from(members)
+    .innerJoin(workspaces, eq(workspaces.id, members.workspaceId))
+    .where(eq(members.userId, userId))
+    .orderBy(asc(workspaces.name), asc(workspaces.id));
 
   return { workspaces: rows.map((row) => workspaceDtoOf(row, strongestRole(row.role))) };
 };
@@ -98,16 +98,16 @@ export const listMembers = async (workspace: WorkspaceContext) => {
 
   const rows = await db
     .select({
-      email: user.email,
-      id: member.id,
-      joinedAt: member.createdAt,
-      name: user.name,
-      role: member.role,
-      userId: member.userId,
+      email: users.email,
+      id: members.id,
+      joinedAt: members.createdAt,
+      name: users.name,
+      role: members.role,
+      userId: members.userId,
     })
-    .from(member)
-    .innerJoin(user, eq(user.id, member.userId))
-    .where(eq(member.organizationId, workspace.organizationId));
+    .from(members)
+    .innerJoin(users, eq(users.id, members.userId))
+    .where(eq(members.workspaceId, workspace.workspaceId));
 
   const seats = rows.map((row) => ({ ...row, role: strongestRole(row.role) }));
   const viewer = seats.find((seat) => seat.userId === viewerId);
@@ -120,7 +120,7 @@ export const listMembers = async (workspace: WorkspaceContext) => {
 
   const refused = credentialRefusals(workspace);
 
-  const members = seats.map((seat) => ({
+  const listed = seats.map((seat) => ({
     ...actionsOn(team, seat, refused),
     email: seat.email,
     id: seat.id,
@@ -133,12 +133,12 @@ export const listMembers = async (workspace: WorkspaceContext) => {
 
   return {
     leave: leavePermission(team, refused),
-    members: members.toSorted(byRoleThenName),
+    members: listed.toSorted(byRoleThenName),
     viewerRole,
   };
 };
 
-type InvitationRow = typeof invitation.$inferSelect;
+type InvitationRow = typeof invitations.$inferSelect;
 
 const invitationTermOf: (
   row: InvitationRow,
@@ -157,11 +157,11 @@ export const listPendingInvitations: (
   workspace: WorkspaceContext,
 ) => Promise<PendingInvitations> = async (workspace: WorkspaceContext) => {
   const rows = await db
-    .select({ invitation, inviterName: user.name })
-    .from(invitation)
-    .innerJoin(user, eq(user.id, invitation.inviterId))
-    .where(and(eq(invitation.organizationId, workspace.organizationId), AWAITING_ANSWER))
-    .orderBy(desc(invitation.createdAt), asc(invitation.id));
+    .select({ invitation: invitations, inviterName: users.name })
+    .from(invitations)
+    .innerJoin(users, eq(users.id, invitations.inviterId))
+    .where(and(eq(invitations.workspaceId, workspace.workspaceId), AWAITING_ANSWER))
+    .orderBy(desc(invitations.createdAt), asc(invitations.id));
 
   const now = new Date();
 
@@ -194,29 +194,29 @@ export const getInvitation: (
 ) => {
   const [row] = await db
     .select({
-      email: invitation.email,
-      expiresAt: invitation.expiresAt,
-      id: invitation.id,
-      inviterEmail: user.email,
-      inviterEmailVerified: user.emailVerified,
-      inviterName: user.name,
-      organizationId: invitation.organizationId,
-      role: invitation.role,
-      status: invitation.status,
-      workspaceName: organization.name,
-      workspaceSlug: organization.slug,
+      email: invitations.email,
+      expiresAt: invitations.expiresAt,
+      id: invitations.id,
+      inviterEmail: users.email,
+      inviterEmailVerified: users.emailVerified,
+      inviterName: users.name,
+      role: invitations.role,
+      status: invitations.status,
+      workspaceId: invitations.workspaceId,
+      workspaceName: workspaces.name,
+      workspaceSlug: workspaces.slug,
     })
-    .from(invitation)
-    .innerJoin(organization, eq(organization.id, invitation.organizationId))
-    .innerJoin(user, eq(user.id, invitation.inviterId))
-    .where(eq(invitation.id, invitationId))
+    .from(invitations)
+    .innerJoin(workspaces, eq(workspaces.id, invitations.workspaceId))
+    .innerJoin(users, eq(users.id, invitations.inviterId))
+    .where(eq(invitations.id, invitationId))
     .limit(1);
 
   if (!row) {
     throw notFound("This invitation doesn't exist. Ask for a new link.");
   }
 
-  const alreadyMember = (await membershipIdOf(row.organizationId, viewer.id)) !== null;
+  const alreadyMember = (await membershipIdOf(row.workspaceId, viewer.id)) !== null;
   const forYou = row.email.toLowerCase() === viewer.email.toLowerCase();
   const status = invitationStatusAt(row, new Date());
 
@@ -240,16 +240,16 @@ export const getInvitation: (
 
 const SLUG_ATTEMPTS = 3;
 
-const insertOrganization = async (
+const insertWorkspace = async (
   tx: DbTransaction,
   values: { createdAt: Date; id: string; name: string },
 ) => {
   for (let attempt = 1; attempt <= SLUG_ATTEMPTS; attempt += 1) {
     const [created] = await tx
-      .insert(organization)
+      .insert(workspaces)
       .values({ ...values, slug: workspaceSlug(values.name, randomSlugSuffix()) })
-      .onConflictDoNothing({ target: organization.slug })
-      .returning({ id: organization.id, name: organization.name, slug: organization.slug });
+      .onConflictDoNothing({ target: workspaces.slug })
+      .returning({ id: workspaces.id, name: workspaces.name, slug: workspaces.slug });
 
     if (created) {
       return created;
@@ -260,17 +260,17 @@ const insertOrganization = async (
 };
 
 const createWorkspace = async (creator: Pick<SignedInPerson, "id" | "name">, name: string) => {
-  const organizationId = randomUUID();
+  const workspaceId = randomUUID();
 
   return await db.transaction(async (tx) => {
     const now = new Date();
-    const workspace = await insertOrganization(tx, { createdAt: now, id: organizationId, name });
-    await tx.insert(member).values({
+    const workspace = await insertWorkspace(tx, { createdAt: now, id: workspaceId, name });
+    await tx.insert(members).values({
       createdAt: now,
       id: randomUUID(),
-      organizationId,
       role: "owner",
       userId: creator.id,
+      workspaceId,
     });
 
     return workspace;
@@ -294,13 +294,13 @@ export const createOwnWorkspace = async (person: SignedInPerson, name: string) =
 
 const lockTeam = async (
   tx: DbTransaction,
-  organizationId: string,
+  workspaceId: string,
   strength: "no key update" | "update" = "no key update",
 ) => {
   const [locked] = await tx
-    .select({ id: organization.id, name: organization.name, slug: organization.slug })
-    .from(organization)
-    .where(eq(organization.id, organizationId))
+    .select({ id: workspaces.id, name: workspaces.name, slug: workspaces.slug })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
     .for(strength);
 
   if (!locked) {
@@ -317,24 +317,29 @@ interface TeamMember {
   userId: string;
 }
 
-const findTeamMember = async (tx: DbTransaction, organizationId: string, which: SQL) => {
+const findTeamMember = async (tx: DbTransaction, workspaceId: string, which: SQL) => {
   const [row] = await tx
-    .select({ email: user.email, memberId: member.id, role: member.role, userId: member.userId })
-    .from(member)
-    .innerJoin(user, eq(user.id, member.userId))
-    .where(and(eq(member.organizationId, organizationId), which))
+    .select({
+      email: users.email,
+      memberId: members.id,
+      role: members.role,
+      userId: members.userId,
+    })
+    .from(members)
+    .innerJoin(users, eq(users.id, members.userId))
+    .where(and(eq(members.workspaceId, workspaceId), which))
     .limit(1);
 
   return row ? { ...row, role: strongestRole(row.role) } : null;
 };
 
-const byEmail = (email: string) => eq(sql`lower(${user.email})`, email.toLowerCase());
+const byEmail = (email: string) => eq(sql`lower(${users.email})`, email.toLowerCase());
 
 const actingMember = async (tx: DbTransaction, workspace: WorkspaceContext) => {
   const acting = await findTeamMember(
     tx,
-    workspace.organizationId,
-    eq(member.userId, workspace.userId),
+    workspace.workspaceId,
+    eq(members.userId, workspace.userId),
   );
 
   if (!acting) {
@@ -354,8 +359,8 @@ const managingMember = async (tx: DbTransaction, workspace: WorkspaceContext) =>
   return acting;
 };
 
-const memberByEmail = async (tx: DbTransaction, organizationId: string, email: string) => {
-  const found = await findTeamMember(tx, organizationId, byEmail(email));
+const memberByEmail = async (tx: DbTransaction, workspaceId: string, email: string) => {
+  const found = await findTeamMember(tx, workspaceId, byEmail(email));
 
   if (!found) {
     throw notFound(`${email} isn't a member of this workspace.`);
@@ -364,31 +369,31 @@ const memberByEmail = async (tx: DbTransaction, organizationId: string, email: s
   return found;
 };
 
-const ownerCount = async (tx: DbTransaction, organizationId: string) => {
+const ownerCount = async (tx: DbTransaction, workspaceId: string) => {
   const rows = await tx
-    .select({ role: member.role })
-    .from(member)
-    .where(eq(member.organizationId, organizationId));
+    .select({ role: members.role })
+    .from(members)
+    .where(eq(members.workspaceId, workspaceId));
 
   return rows.filter((row) => strongestRole(row.role) === "owner").length;
 };
 
 const lockedTeam = async (tx: DbTransaction, workspace: WorkspaceContext) => {
-  await lockTeam(tx, workspace.organizationId);
+  await lockTeam(tx, workspace.workspaceId);
   const viewer = await actingMember(tx, workspace);
 
-  return { owners: await ownerCount(tx, workspace.organizationId), viewer };
+  return { owners: await ownerCount(tx, workspace.workspaceId), viewer };
 };
 
-const endMembership = async (tx: DbTransaction, organizationId: string, ending: TeamMember) => {
+const endMembership = async (tx: DbTransaction, workspaceId: string, ending: TeamMember) => {
   await tx
-    .delete(member)
-    .where(and(eq(member.organizationId, organizationId), eq(member.id, ending.memberId)));
-  await revokeKeysMadeBy(tx, organizationId, ending.userId);
-  await revokeMemberGrants(tx, organizationId, ending.userId);
-  await closeInvitations(tx, { email: ending.email, organizationId }, "revoked");
+    .delete(members)
+    .where(and(eq(members.workspaceId, workspaceId), eq(members.id, ending.memberId)));
+  await revokeKeysMadeBy(tx, workspaceId, ending.userId);
+  await revokeMemberGrants(tx, workspaceId, ending.userId);
+  await closeInvitations(tx, { email: ending.email, workspaceId }, "revoked");
 
-  return tombstoneSessions(tx, { organizationId, userId: ending.userId });
+  return tombstoneSessions(tx, { userId: ending.userId, workspaceId });
 };
 
 export const updateMemberRole = async (
@@ -397,14 +402,12 @@ export const updateMemberRole = async (
 ) => {
   await db.transaction(async (tx) => {
     const team = await lockedTeam(tx, workspace);
-    const target = await memberByEmail(tx, workspace.organizationId, input.email);
+    const target = await memberByEmail(tx, workspace.workspaceId, input.email);
     assertTeamChange(team, { kind: "changeRole", target, to: input.role });
     await tx
-      .update(member)
+      .update(members)
       .set({ role: input.role })
-      .where(
-        and(eq(member.organizationId, workspace.organizationId), eq(member.id, target.memberId)),
-      );
+      .where(and(eq(members.workspaceId, workspace.workspaceId), eq(members.id, target.memberId)));
   });
   const team = await listMembers(workspace);
   const updated = team.members.find((row) => row.email.toLowerCase() === input.email.toLowerCase());
@@ -423,10 +426,10 @@ export const removeMember = async (
 ) => {
   const retired = await db.transaction(async (tx) => {
     const team = await lockedTeam(tx, workspace);
-    const target = await memberByEmail(tx, workspace.organizationId, email);
+    const target = await memberByEmail(tx, workspace.workspaceId, email);
     assertTeamChange(team, { kind: "remove", target });
 
-    return endMembership(tx, workspace.organizationId, target);
+    return endMembership(tx, workspace.workspaceId, target);
   });
 
   purgeRetired(agents, retired);
@@ -443,7 +446,7 @@ export const leaveWorkspace = async (
     const team = await lockedTeam(tx, workspace);
     assertTeamChange(team, { kind: "leave" });
 
-    return endMembership(tx, workspace.organizationId, team.viewer);
+    return endMembership(tx, workspace.workspaceId, team.viewer);
   });
 
   purgeRetired(agents, retired);
@@ -457,22 +460,22 @@ const MAX_MEMBERS = 100;
 
 const newInvitationId = () => randomBytes(24).toString("base64url");
 
-const assertRoomForMember = async (tx: DbTransaction, organizationId: string) => {
-  const members = await tx.$count(member, eq(member.organizationId, organizationId));
+const assertRoomForMember = async (tx: DbTransaction, workspaceId: string) => {
+  const count = await tx.$count(members, eq(members.workspaceId, workspaceId));
 
-  if (members >= MAX_MEMBERS) {
+  if (count >= MAX_MEMBERS) {
     throw badRequest(`A workspace can have at most ${MAX_MEMBERS} members.`);
   }
 };
 
 const insertInvitation = async (
   tx: DbTransaction,
-  values: Omit<typeof invitation.$inferInsert, "createdAt" | "id" | "status">,
+  values: Omit<typeof invitations.$inferInsert, "createdAt" | "id" | "status">,
   now: Date,
 ) => {
   const open = await tx.$count(
-    invitation,
-    and(eq(invitation.organizationId, values.organizationId), openAt(now)),
+    invitations,
+    and(eq(invitations.workspaceId, values.workspaceId), openAt(now)),
   );
 
   if (open >= MAX_OPEN_INVITATIONS) {
@@ -482,7 +485,7 @@ const insertInvitation = async (
   }
 
   const [created] = await tx
-    .insert(invitation)
+    .insert(invitations)
     .values({ ...values, createdAt: now, id: newInvitationId() })
     .returning();
 
@@ -497,20 +500,20 @@ export const inviteMember: (
   const email = input.email.toLowerCase();
 
   const sent = await db.transaction(async (tx) => {
-    const team = await lockTeam(tx, workspace.organizationId);
+    const team = await lockTeam(tx, workspace.workspaceId);
     const inviter = await managingMember(tx, workspace);
 
-    if (await findTeamMember(tx, workspace.organizationId, byEmail(email))) {
+    if (await findTeamMember(tx, workspace.workspaceId, byEmail(email))) {
       throw badRequest(`${email} is already a member of this workspace.`);
     }
 
-    await assertRoomForMember(tx, workspace.organizationId);
+    await assertRoomForMember(tx, workspace.workspaceId);
     const now = new Date();
 
     const awaiting = await tx
       .select()
-      .from(invitation)
-      .where(and(addressedTo(workspace.organizationId, email), AWAITING_ANSWER));
+      .from(invitations)
+      .where(and(addressedTo(workspace.workspaceId, email), AWAITING_ANSWER));
 
     const live = awaiting.find((row) => awaitingStatusAt(row.expiresAt, now) === "open");
     const lapsed = awaiting.filter((row) => row !== live).map((row) => row.id);
@@ -523,19 +526,13 @@ export const inviteMember: (
     };
 
     const [saved] = live
-      ? await tx.update(invitation).set(term).where(eq(invitation.id, live.id)).returning()
-      : [
-          await insertInvitation(
-            tx,
-            { ...term, email, organizationId: workspace.organizationId },
-            now,
-          ),
-        ];
+      ? await tx.update(invitations).set(term).where(eq(invitations.id, live.id)).returning()
+      : [await insertInvitation(tx, { ...term, email, workspaceId: workspace.workspaceId }, now)];
 
     const [person] = await tx
-      .select({ email: user.email, emailVerified: user.emailVerified, name: user.name })
-      .from(user)
-      .where(eq(user.id, inviter.userId));
+      .select({ email: users.email, emailVerified: users.emailVerified, name: users.name })
+      .from(users)
+      .where(eq(users.id, inviter.userId));
 
     if (!saved || !person) {
       throw new Error("The invitation could not be saved.");
@@ -564,14 +561,10 @@ export const inviteMember: (
 
 export const revokeInvitation = async (workspace: WorkspaceContext, email: string) => {
   const revoked = await db.transaction(async (tx) => {
-    await lockTeam(tx, workspace.organizationId);
+    await lockTeam(tx, workspace.workspaceId);
     await managingMember(tx, workspace);
 
-    return await closeInvitations(
-      tx,
-      { email, organizationId: workspace.organizationId },
-      "revoked",
-    );
+    return await closeInvitations(tx, { email, workspaceId: workspace.workspaceId }, "revoked");
   });
 
   if (revoked.length === 0) {
@@ -583,12 +576,9 @@ export const revokeInvitation = async (workspace: WorkspaceContext, email: strin
 
 export const renameWorkspace = async (workspace: WorkspaceContext, name: string) =>
   await db.transaction(async (tx) => {
-    const team = await lockTeam(tx, workspace.organizationId);
+    const team = await lockTeam(tx, workspace.workspaceId);
     const acting = await managingMember(tx, workspace);
-    await tx
-      .update(organization)
-      .set({ name })
-      .where(eq(organization.id, workspace.organizationId));
+    await tx.update(workspaces).set({ name }).where(eq(workspaces.id, workspace.workspaceId));
 
     return { workspace: workspaceDtoOf({ ...team, name }, acting.role) };
   });
@@ -604,7 +594,7 @@ const assertMayDelete = async (
   workspace: WorkspaceContext,
   confirmName: string,
 ) => {
-  const team = await lockTeam(tx, workspace.organizationId, "update");
+  const team = await lockTeam(tx, workspace.workspaceId, "update");
   const acting = await actingMember(tx, workspace);
 
   if (acting.role !== "owner") {
@@ -623,18 +613,18 @@ export const deleteWorkspace = async (
   confirmName: string,
   agents: AgentRuntime | null = deploymentAgentRuntime(),
 ) => {
-  const { organizationId } = workspace;
+  const { workspaceId } = workspace;
   await db.transaction(async (tx) => {
     await assertMayDelete(tx, workspace, confirmName);
-    await tombstoneSessions(tx, { organizationId });
+    await tombstoneSessions(tx, { workspaceId });
   });
-  await purgeWorkspaceSessions(agents, organizationId);
+  await purgeWorkspaceSessions(agents, workspaceId);
 
   const sources = await db.transaction(async (tx) => {
     await assertMayDelete(tx, workspace, confirmName);
-    await assertWorkspaceSessionsGone(tx, agents, organizationId);
-    const rows = await tx.query.dataSource.findMany({ where: { organizationId } });
-    await tx.delete(organization).where(eq(organization.id, organizationId));
+    await assertWorkspaceSessionsGone(tx, agents, workspaceId);
+    const rows = await tx.query.dataSources.findMany({ where: { workspaceId } });
+    await tx.delete(workspaces).where(eq(workspaces.id, workspaceId));
 
     return rows;
   });
@@ -650,16 +640,16 @@ const openInvitationFor = async (
   invitationId: string,
 ) => {
   const [found] = await tx
-    .select({ organizationId: invitation.organizationId })
-    .from(invitation)
-    .where(eq(invitation.id, invitationId));
+    .select({ workspaceId: invitations.workspaceId })
+    .from(invitations)
+    .where(eq(invitations.id, invitationId));
 
   if (!found) {
     throw notFound("This invitation doesn't exist. Ask for a new link.");
   }
 
-  const team = await lockTeam(tx, found.organizationId);
-  const [row] = await tx.select().from(invitation).where(eq(invitation.id, invitationId));
+  const team = await lockTeam(tx, found.workspaceId);
+  const [row] = await tx.select().from(invitations).where(eq(invitations.id, invitationId));
 
   if (!row) {
     throw notFound("This invitation doesn't exist. Ask for a new link.");
@@ -679,23 +669,23 @@ const openInvitationFor = async (
 export const acceptInvitation = async (person: SignedInPerson, invitationId: string) =>
   await db.transaction(async (tx) => {
     const { invitation: accepted, team } = await openInvitationFor(tx, person, invitationId);
-    const { organizationId } = accepted;
+    const { workspaceId } = accepted;
 
-    if (await findTeamMember(tx, organizationId, eq(member.userId, person.id))) {
+    if (await findTeamMember(tx, workspaceId, eq(members.userId, person.id))) {
       throw badRequest("You're already a member of this workspace.");
     }
 
-    await assertRoomForMember(tx, organizationId);
+    await assertRoomForMember(tx, workspaceId);
     const role = invitedRole(accepted.role);
-    await tx.insert(member).values({
+    await tx.insert(members).values({
       createdAt: new Date(),
       id: randomUUID(),
-      organizationId,
       role,
       userId: person.id,
+      workspaceId,
     });
     await closeInvitations(tx, { ids: [accepted.id] }, "accepted");
-    await closeInvitations(tx, { email: accepted.email, organizationId }, "revoked");
+    await closeInvitations(tx, { email: accepted.email, workspaceId }, "revoked");
 
     return { workspace: workspaceDtoOf(team, role) };
   });

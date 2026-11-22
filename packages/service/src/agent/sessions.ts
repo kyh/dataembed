@@ -2,7 +2,7 @@ import type { SendThreadMessageInput, StartThreadInput } from "@repo/contract/ag
 import { displayName } from "@repo/contract/workspace/display-name";
 import { and, desc, eq, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession } from "@repo/db/drizzle-schema";
+import { agentSessions } from "@repo/db/drizzle-schema";
 
 import { conflict, notFound, preconditionFailed } from "../crm/errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -52,17 +52,17 @@ const throwingPlatformFailures = async <T>(work: () => Promise<T>) => {
 
 const ownThreads = (workspace: WorkspaceContext) =>
   and(
-    eq(agentSession.organizationId, workspace.organizationId),
-    eq(agentSession.userId, workspace.userId),
-    eq(agentSession.kind, "thread"),
-    isNull(agentSession.deletedAt),
+    eq(agentSessions.workspaceId, workspace.workspaceId),
+    eq(agentSessions.userId, workspace.userId),
+    eq(agentSessions.kind, "thread"),
+    isNull(agentSessions.deletedAt),
   );
 
 export const ownThread = async (workspace: WorkspaceContext, threadId: string) => {
   const [row] = await db
     .select()
-    .from(agentSession)
-    .where(and(ownThreads(workspace), eq(agentSession.id, threadId)));
+    .from(agentSessions)
+    .where(and(ownThreads(workspace), eq(agentSessions.id, threadId)));
 
   if (!row) {
     throw notFound("No such thread.");
@@ -96,7 +96,7 @@ const rotate = (runtime: AgentRuntime, superseded: AgentSessionRow, message: Age
   db.transaction(async (tx) => {
     const { platform } = runtime;
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${superseded.id}))`);
-    const row = await tx.query.agentSession.findFirst({ where: { id: superseded.id } });
+    const row = await tx.query.agentSessions.findFirst({ where: { id: superseded.id } });
 
     if (!row || row.deletedAt !== null) {
       throw notFound("No such thread.");
@@ -151,7 +151,7 @@ export const sendThreadMessage = async (
 ) => {
   const live = requireRuntime(runtime);
   const row = await ownThread(workspace, input.thread);
-  const pluginOff = await sessionPluginOff(row.organizationId, row.kind);
+  const pluginOff = await sessionPluginOff(row.workspaceId, row.kind);
 
   if (pluginOff !== null) {
     throw preconditionFailed(pluginOff);
@@ -214,9 +214,9 @@ export const getThread = async (workspace: WorkspaceContext, threadId: string) =
 export const listThreads = async (workspace: WorkspaceContext) => {
   const rows = await db
     .select()
-    .from(agentSession)
+    .from(agentSessions)
     .where(ownThreads(workspace))
-    .orderBy(desc(agentSession.updatedAt))
+    .orderBy(desc(agentSessions.updatedAt))
     .limit(MAX_THREADS_LISTED);
 
   return rows.map(toThread);

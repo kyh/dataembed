@@ -1,20 +1,20 @@
 import { randomUUID } from "node:crypto";
 
 export const fakeSession = ({
-  activeOrganizationId = null,
   id = randomUUID(),
+  lastWorkspaceId = null,
   name = "Test User",
   userId,
 }: {
-  activeOrganizationId?: string | null;
   id?: string;
+  lastWorkspaceId?: string | null;
   name?: string;
   userId: string;
 }) => {
   const now = new Date();
 
   const session = {
-    activeOrganizationId,
+    activeOrganizationId: lastWorkspaceId,
     createdAt: now,
     expiresAt: new Date(now.getTime() + 60_000),
     id,

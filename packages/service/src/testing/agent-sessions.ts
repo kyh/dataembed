@@ -1,7 +1,7 @@
 import type { AgentSessionKind, AgentSessionPrincipal } from "@repo/contract/agent/agent-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession } from "@repo/db/drizzle-schema";
+import { agentSessions } from "@repo/db/drizzle-schema";
 
 import { recordEveFact } from "../agent/eve-agent";
 import type { AgentPlatform } from "../agent/platform";
@@ -11,23 +11,23 @@ import { createFakeAgentPlatform } from "./fake-agent-platform";
 
 /** Starts an agent session of `kind` acting for `userId`, as its row; returns its id. */
 export const createAgentSession = async (
-  organizationId: string,
+  workspaceId: string,
   userId: string,
   kind: AgentSessionKind = "thread",
 ) => {
   const principal: AgentSessionPrincipal = { kind: "person", userId };
 
   const [row] = await db
-    .insert(agentSession)
+    .insert(agentSessions)
     .values({
       budgetCents: 100,
       kind,
-      organizationId,
       principal,
       title: "Test session",
       userId,
+      workspaceId,
     })
-    .returning({ id: agentSession.id });
+    .returning({ id: agentSessions.id });
 
   if (!row) {
     throw new Error("The agent session wasn't created.");
@@ -37,7 +37,7 @@ export const createAgentSession = async (
 };
 
 export const agentSessionRow = async (id: string) => {
-  const row = await db.query.agentSession.findFirst({ where: { id } });
+  const row = await db.query.agentSessions.findFirst({ where: { id } });
 
   return row ?? null;
 };
@@ -69,12 +69,12 @@ export const fakeEveRuntime = () => {
 };
 
 /** The copilot as a request carries it: a live session for `userId`, checked with `role`. */
-export const agentPrincipal = async (organizationId: string, userId: string, role: MemberRole) =>
+export const agentPrincipal = async (workspaceId: string, userId: string, role: MemberRole) =>
   ({
-    agentSessionId: await createAgentSession(organizationId, userId),
+    agentSessionId: await createAgentSession(workspaceId, userId),
     kind: "agent",
-    organizationId,
     role,
     sessionKind: "thread",
     userId,
+    workspaceId,
   }) satisfies AgentRequestPrincipal;

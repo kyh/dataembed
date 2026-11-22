@@ -56,7 +56,7 @@ export interface EveRequest {
 const callerAttributesSchema = z.object({
   agentSessionId: z.uuid(),
   eveSessionNumber: z.coerce.number().int().positive(),
-  organizationId: z.string().min(1),
+  workspaceId: z.string().min(1),
 });
 
 /** eve's `SessionAuthContext`, by structure: the session's caller, as tools read it. */
@@ -140,7 +140,7 @@ export const admitEveRequest = async (request: EveRequest) => {
   if (route.kind !== "stop") {
     const acting = await agentSessionPrincipal(
       subject.agentSessionId,
-      subject.organizationId,
+      subject.workspaceId,
       subject.userId,
     );
 
@@ -155,7 +155,7 @@ export const admitEveRequest = async (request: EveRequest) => {
       attributes: {
         agentSessionId: subject.agentSessionId,
         eveSessionNumber: String(subject.eveSessionNumber),
-        organizationId: subject.organizationId,
+        workspaceId: subject.workspaceId,
       },
       authenticator: ISSUER,
       issuer: ISSUER,

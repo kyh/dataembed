@@ -8,7 +8,7 @@ import { nameKey } from "@repo/contract/workspace/display-name";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { dataSource } from "@repo/db/drizzle-schema";
+import { dataSources } from "@repo/db/drizzle-schema";
 
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture, heldViewSql, holdReads } from "../testing/connected-source";
@@ -121,7 +121,7 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
       await until(() => held, "the slower save's connection test is held");
       await change(direct);
       await assert.rejects(slower, hasCode("CONFLICT"));
-      const stored = await db.query.dataSource.findFirst({ where: { id: other.dataSourceId } });
+      const stored = await db.query.dataSources.findFirst({ where: { id: other.dataSourceId } });
       assert.equal(stored?.secretVersion, 2);
       assert.equal(stored?.connection.port, direct.port);
     } finally {
@@ -133,9 +133,9 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
   test("a settings save writes only what it names, keeping a rename made meanwhile", async () => {
     const { saving } = await db.transaction(async (tx) => {
       await tx
-        .update(dataSource)
+        .update(dataSources)
         .set({ name: "Renamed meanwhile", nameKey: nameKey("Renamed meanwhile") })
-        .where(eq(dataSource.id, fixture.dataSourceId));
+        .where(eq(dataSources.id, fixture.dataSourceId));
 
       const save = updateDataSource(fixture.owner.workspace, {
         dataSource: fixture.dataSourceId,

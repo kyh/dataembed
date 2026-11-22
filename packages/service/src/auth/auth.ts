@@ -5,10 +5,8 @@ import {
   PERSON_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
 import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
-import { db } from "@repo/db/drizzle-client";
 import { betterAuth } from "better-auth";
 import { APIError, getIP } from "better-auth/api";
-import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { nextCookies } from "better-auth/next-js";
 import { oAuthProxy, organization } from "better-auth/plugins";
 
@@ -24,6 +22,7 @@ import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth";
 import type { EmailMessage } from "./send-email";
 import { deliverEmail, EMAIL_MODE, emailModeWarning } from "./send-email";
 import { assertSignUpAllowed } from "./sign-up-gate";
+import { authDatabase, workspaceSchema } from "./auth-schema";
 
 // WARNING: only proxy OAuth callbacks on Vercel deployments that know their production URL; never fall back to a foreign domain.
 const oAuthProxyProductionUrl = process.env.VERCEL ? VERCEL_PRODUCTION_URL : null;
@@ -86,9 +85,9 @@ export const sendsEmail = EMAIL_MODE.kind !== "off";
 export const clientAddressOf = (headers: Headers) =>
   getIP(headers, { advanced: { ipAddress: clientIp.ipAddress } });
 
-const workspaces = organization();
+const workspacePlugin = organization({ schema: workspaceSchema });
 
-export const DISABLED_ORGANIZATION_PATHS = Object.values(workspaces.endpoints).map(
+export const DISABLED_WORKSPACE_PATHS = Object.values(workspacePlugin.endpoints).map(
   (endpoint) => endpoint.path,
 );
 
@@ -113,9 +112,7 @@ export const createAuth = ({ verifyAddresses = EMAIL_MODE.kind === "resend" } = 
       ipAddress: clientIp.ipAddress,
     },
     baseURL: APP_URL,
-    database: drizzleAdapter(db, {
-      provider: "pg",
-    }),
+    database: authDatabase(),
     databaseHooks: {
       user: {
         create: {
@@ -167,7 +164,7 @@ export const createAuth = ({ verifyAddresses = EMAIL_MODE.kind === "resend" } = 
         },
       },
     },
-    disabledPaths: [...DISABLED_ORGANIZATION_PATHS, ...DISABLED_OAUTH_PATHS],
+    disabledPaths: [...DISABLED_WORKSPACE_PATHS, ...DISABLED_OAUTH_PATHS],
     emailAndPassword: {
       enabled: true,
       minPasswordLength: PASSWORD_MIN_LENGTH,
@@ -214,7 +211,7 @@ export const createAuth = ({ verifyAddresses = EMAIL_MODE.kind === "resend" } = 
       ...(oAuthProxyProductionUrl
         ? ([oAuthProxy({ currentURL: APP_URL, productionURL: oAuthProxyProductionUrl })] as const)
         : ([] as const)),
-      workspaces,
+      workspacePlugin,
       ...oauthPlugins(),
       nextCookies(),
     ],

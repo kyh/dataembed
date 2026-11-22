@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject } from "@repo/db/drizzle-schema";
+import { attribute, objects } from "@repo/db/drizzle-schema";
 import { getTableName } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 
@@ -58,16 +58,16 @@ describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () =>
     );
 
     const [renamed, synced] = await withAppTrigger(
-      crmObject,
-      fixture.owner.organizationId,
+      objects,
+      fixture.owner.workspaceId,
       `PERFORM pg_sleep(${HOLD_S});`,
       async () => {
         const renaming = updateObject(ws, { labelPlural: "Gadgets", object: things.object.id });
-        await heldWrite(crmObject);
+        await heldWrite(objects);
 
         return await Promise.all([renaming, syncDataSourceRef(ws, fixture.dataSourceId)]);
       },
-      { on: "UPDATE", timing: "AFTER", when: `${newValueOf(crmObject.labelPlural)} = 'Gadgets'` },
+      { on: "UPDATE", timing: "AFTER", when: `${newValueOf(objects.labelPlural)} = 'Gadgets'` },
     );
 
     assert.equal(renamed.object.labelPlural, "Gadgets");
@@ -85,7 +85,7 @@ describe("a sync racing a rename to the same name", { skip: dbSuiteSkip }, () =>
 
     const [, synced] = await withAppTrigger(
       attribute,
-      fixture.owner.organizationId,
+      fixture.owner.workspaceId,
       `PERFORM pg_sleep(${HOLD_S});`,
       async () => {
         const renaming = updateAttribute(ws, {

@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import type { TestConnectionResult } from "@repo/contract/data-source/data-source-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { dataSource } from "@repo/db/drizzle-schema";
+import { dataSources } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -38,7 +38,6 @@ const rowOf = (overrides: Partial<DataSourceRow> = {}) =>
     introspectedAt: null,
     name: "Warehouse",
     nameKey: "warehouse",
-    organizationId: "00000000-0000-4000-8000-0000000000a1",
     sampleBuiltAt: null,
     schemas: ["public"],
     secretVersion: 1,
@@ -47,6 +46,7 @@ const rowOf = (overrides: Partial<DataSourceRow> = {}) =>
     syncError: null,
     syncFailedAt: null,
     updatedAt: BORN,
+    workspaceId: "00000000-0000-4000-8000-0000000000a1",
     ...overrides,
   }) satisfies DataSourceRow;
 
@@ -114,7 +114,7 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
   let id: string;
 
   const stored = async () => {
-    const row = await db.query.dataSource.findFirst({ where: { id } });
+    const row = await db.query.dataSources.findFirst({ where: { id } });
     assert.ok(row);
 
     return row;
@@ -150,7 +150,7 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
 
   const reset = (readAgo: number) =>
     db
-      .update(dataSource)
+      .update(dataSources)
       .set({
         connectionError: null,
         connectionErrorKind: null,
@@ -159,18 +159,18 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
         syncError: null,
         syncFailedAt: null,
       })
-      .where(eq(dataSource.id, id));
+      .where(eq(dataSources.id, id));
 
   before(async () => {
     owner = await createTestWorkspace();
 
     const [row] = await db
-      .insert(dataSource)
+      .insert(dataSources)
       .values({
         connection: {},
         name: "Warehouse",
         nameKey: "warehouse",
-        organizationId: owner.organizationId,
+        workspaceId: owner.workspaceId,
       })
       .returning();
 
@@ -242,9 +242,9 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
     assert.equal(await startSync(await stored(), "mismatch"), null);
 
     await db
-      .update(dataSource)
+      .update(dataSources)
       .set({ syncFailedAt: new Date(Date.now() - MISMATCH_RESYNC_MS - 1000) })
-      .where(eq(dataSource.id, id));
+      .where(eq(dataSources.id, id));
     const claimed = await startSync(await stored(), "mismatch");
     assert.ok(claimed);
     const asked = await startSync(claimed.source, "asked");
@@ -338,9 +338,9 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
   test("a claim is later than the last sync that committed, whatever this server's clock says", async () => {
     const ahead = new Date(Date.now() + 60 * 60_000);
     await db
-      .update(dataSource)
+      .update(dataSources)
       .set({ introspectedAt: ahead, syncClaimedAt: null, syncFailedAt: null })
-      .where(eq(dataSource.id, id));
+      .where(eq(dataSources.id, id));
     const attempt = await startSync(await stored(), "asked");
     assert.ok(attempt);
     assert.ok(attempt.startedAt > ahead);
@@ -353,11 +353,11 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
   test("a cause can't be stored half written", async () => {
     await reset(0);
     await assert.rejects(
-      db.update(dataSource).set({ connectionError: "Refused." }).where(eq(dataSource.id, id)),
+      db.update(dataSources).set({ connectionError: "Refused." }).where(eq(dataSources.id, id)),
       violatesCheck(),
     );
     await assert.rejects(
-      db.update(dataSource).set({ syncError: "Failed." }).where(eq(dataSource.id, id)),
+      db.update(dataSources).set({ syncError: "Failed." }).where(eq(dataSources.id, id)),
       violatesCheck(),
     );
   });

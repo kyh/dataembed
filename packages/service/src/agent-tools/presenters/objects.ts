@@ -14,8 +14,8 @@ const presentObject = async (
   { attributes, object, views }: ObjectWithSchema,
   presentFor: PresentView,
 ) => {
-  const { organizationId } = presentFor;
-  const slugsById = await objectSlugs(organizationId);
+  const { workspaceId } = presentFor;
+  const slugsById = await objectSlugs(workspaceId);
   const attributeSlugs = new Map(attributes.map((attribute) => [attribute.id, attribute.slug]));
   const label = attributes.find((attribute) => attribute.id === object.labelAttributeId);
 

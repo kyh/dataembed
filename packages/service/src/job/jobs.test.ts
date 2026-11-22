@@ -7,8 +7,8 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import type { Job } from "@repo/contract/job/job-schema";
 import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, agentSession } from "@repo/db/drizzle-schema";
-import { user } from "@repo/db/drizzle-schema-auth";
+import { activity, agentSessions } from "@repo/db/drizzle-schema";
+import { users } from "@repo/db/drizzle-schema-auth";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import type { Fact } from "eve/events";
@@ -42,7 +42,7 @@ import { applyEveTransition } from "../agent/session-state";
 import { BUDGET_HOOK } from "../agent/thread-events";
 
 const rowOf = async (id: string) => {
-  const row = await db.query.agentSession.findFirst({ where: { id } });
+  const row = await db.query.agentSessions.findFirst({ where: { id } });
   assert.ok(row, `job ${id} has a row`);
 
   return row;
@@ -116,7 +116,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
   let afterResponse: () => Promise<void>;
 
   const memberWorkspace = () =>
-    sessionWorkspace({ id: memberId, name: "Mo" }, fixture.organizationId, "member");
+    sessionWorkspace({ id: memberId, name: "Mo" }, fixture.workspaceId, "member");
 
   const started = (task = "Fill the industry of each company.") =>
     startJob(runtime, fixture.workspace, {
@@ -132,12 +132,12 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Jo");
-    memberId = await addMember(fixture.organizationId, "member", "Mo");
-    adminId = await addMember(fixture.organizationId, "admin", "Al");
-    await connectSalesSample(fixture.organizationId);
+    memberId = await addMember(fixture.workspaceId, "member", "Mo");
+    adminId = await addMember(fixture.workspaceId, "admin", "Al");
+    await connectSalesSample(fixture.workspaceId);
 
-    const object = await db.query.crmObject.findFirst({
-      where: { organizationId: fixture.organizationId, slug: "companies" },
+    const object = await db.query.objects.findFirst({
+      where: { slug: "companies", workspaceId: fixture.workspaceId },
     });
 
     assert.ok(object);
@@ -151,7 +151,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
   after(async () => {
     await fixture.remove();
-    await db.delete(user).where(inArray(user.id, [memberId, adminId]));
+    await db.delete(users).where(inArray(users.id, [memberId, adminId]));
     await closeTestPools();
   });
 
@@ -189,8 +189,8 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(session.caller, {
       agentSessionId: job.id,
       eveSessionNumber: 1,
-      organizationId: fixture.organizationId,
       userId: fixture.userId,
+      workspaceId: fixture.workspaceId,
     });
     assert.deepEqual(session.sent, [
       { pageContext: undefined, text: "Fill the industry of each company." },
@@ -225,7 +225,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
   test("another person's job is cancelled only with an admin's role and the admin scope", async () => {
     const job = await started();
-    const admin = { organizationId: fixture.organizationId, userId: adminId };
+    const admin = { userId: adminId, workspaceId: fixture.workspaceId };
     const adminWriteKey = testKeyWorkspace(admin, "write", "admin");
     const seen = await getJob(adminWriteKey, { job: job.id, waitSeconds: 0 });
     assert.ok(seen.status === "running" && !seen.canCancel, seen.status);
@@ -239,10 +239,10 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     const inJob = credentialWorkspace({
       agentSessionId: randomUUID(),
       kind: "agent",
-      organizationId: fixture.organizationId,
       role: "owner",
       sessionKind: "fill",
       userId: fixture.userId,
+      workspaceId: fixture.workspaceId,
     });
 
     const request = { kind: "fill", task: "Fill", title: "Fill" } as const;
@@ -256,9 +256,9 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
   test("a job whose plugin is off is refused before anything is made", async () => {
     const rows = () =>
       db
-        .select({ id: agentSession.id })
-        .from(agentSession)
-        .where(eq(agentSession.organizationId, fixture.organizationId));
+        .select({ id: agentSessions.id })
+        .from(agentSessions)
+        .where(eq(agentSessions.workspaceId, fixture.workspaceId));
 
     const existing = await rows();
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "ai-enrich" });
@@ -315,12 +315,12 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
         agentSessionId: job.id,
         kind,
         objectId: companies,
-        organizationId: fixture.organizationId,
         payload:
           kind === "comment"
             ? { message: "Source: example.com" }
             : { changes: [{ after: "Fintech", attributeId: "industry", before: null }] },
         recordId,
+        workspaceId: fixture.workspaceId,
       }) satisfies typeof activity.$inferInsert;
 
     await db
@@ -347,10 +347,10 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     const asJob = routerClientFor({
       agentSessionId: job.id,
       kind: "agent",
-      organizationId: fixture.organizationId,
       role: "owner",
       sessionKind: "fill",
       userId: fixture.userId,
+      workspaceId: fixture.workspaceId,
     });
 
     const { attributes } = await getObject(fixture.workspace, "companies");
@@ -441,7 +441,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     const cancelled = await cancelJob(runtime, fixture.workspace, job.id);
     assert.equal(cancelled.status, "cancelled");
     assert.ok(!("canCancel" in cancelled));
-    const acting = await agentSessionPrincipal(job.id, fixture.organizationId, fixture.userId);
+    const acting = await agentSessionPrincipal(job.id, fixture.workspaceId, fixture.userId);
     assert.ok(!acting.ok, "its tools are refused at once");
     const again = await cancelJob(runtime, fixture.workspace, job.id);
     assert.equal(again.status, "cancelled");

@@ -43,11 +43,11 @@ const configuredServer = () =>
 
 export const sampleAvailable = () => env.SAMPLE_DATABASE_URL !== undefined;
 
-export const sampleName = (organizationId: string) =>
-  `sample_${createHash("sha256").update(organizationId).digest("hex").slice(0, 16)}`;
+export const sampleName = (workspaceId: string) =>
+  `sample_${createHash("sha256").update(workspaceId).digest("hex").slice(0, 16)}`;
 
-const samplePassword = (organizationId: string) =>
-  createHmac("sha256", deriveSecret("sample-role")).update(organizationId).digest("base64url");
+const samplePassword = (workspaceId: string) =>
+  createHmac("sha256", deriveSecret("sample-role")).update(workspaceId).digest("base64url");
 
 const adminOf = (server: SampleServer) =>
   ({
@@ -84,7 +84,7 @@ const runAll = async (server: SampleServer, statements: readonly string[]) => {
   }
 };
 
-export const buildSample = async (organizationId: string, sql: string) => {
+export const buildSample = async (workspaceId: string, sql: string) => {
   const server = configuredServer();
 
   if (server === null) {
@@ -92,8 +92,8 @@ export const buildSample = async (organizationId: string, sql: string) => {
   }
 
   const { database } = server.connection;
-  const name = sampleName(organizationId);
-  const password = samplePassword(organizationId);
+  const name = sampleName(workspaceId);
+  const password = samplePassword(workspaceId);
   const builtAt = new Date();
   await runAll(server, buildSampleStatements({ builtAt, database, name, password, sql }));
   const connection: PostgresConnection = { ...server.connection, username: name };
@@ -101,10 +101,10 @@ export const buildSample = async (organizationId: string, sql: string) => {
   return { builtAt, connection, password, schema: name };
 };
 
-export const dropSample = async (organizationId: string, builtBy = new Date()) => {
+export const dropSample = async (workspaceId: string, builtBy = new Date()) => {
   const server = configuredServer();
 
   if (server !== null) {
-    await runAll(server, dropSampleStatements(sampleName(organizationId), builtBy));
+    await runAll(server, dropSampleStatements(sampleName(workspaceId), builtBy));
   }
 };

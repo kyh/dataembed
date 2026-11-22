@@ -34,7 +34,7 @@ export const readAuthorizationRequest = async (query: string) => {
     return null;
   }
 
-  const client = await db.query.oauthClient.findFirst({
+  const client = await db.query.oauthClients.findFirst({
     columns: { clientDiscoveryId: true, clientId: true, disabled: true, name: true },
     where: { clientId },
   });

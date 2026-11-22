@@ -8,7 +8,7 @@ import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import type { DescribedAction } from "@repo/contract/workspace/describe-schema";
 import { db } from "@repo/db/drizzle-client";
 import { and, eq } from "@repo/db";
-import { crmObject, pluginInstallation } from "@repo/db/drizzle-schema";
+import { objects, pluginInstallations } from "@repo/db/drizzle-schema";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import type { AgentApi } from "@repo/plugin-sdk/server";
@@ -209,7 +209,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.organizationId);
+    await connectSalesSample(fixture.workspaceId);
     companies = await getObject(fixture.workspace, "companies");
   });
 
@@ -251,8 +251,8 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   });
 
   test("saving settings leaves the plugin following its default: enabled stays NULL", async () => {
-    const row = await db.query.pluginInstallation.findFirst({
-      where: { organizationId: fixture.organizationId, pluginId: "test-kit" },
+    const row = await db.query.pluginInstallations.findFirst({
+      where: { pluginId: "test-kit", workspaceId: fixture.workspaceId },
     });
 
     assert.ok(row);
@@ -264,12 +264,12 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   test("a stored setting that no longer fits falls back, with one warning, keeping the rest", async (t) => {
     const warn = t.mock.method(console, "warn", () => null);
     await db
-      .update(pluginInstallation)
+      .update(pluginInstallations)
       .set({ settings: { greeting: "hey", retries: "lots" } })
       .where(
         and(
-          eq(pluginInstallation.organizationId, fixture.organizationId),
-          eq(pluginInstallation.pluginId, "test-kit"),
+          eq(pluginInstallations.workspaceId, fixture.workspaceId),
+          eq(pluginInstallations.pluginId, "test-kit"),
         ),
       );
 
@@ -290,7 +290,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     );
 
     assert.deepEqual(off.status, { state: "disabled" });
-    const stayedOff = await loadInstallation(fixture.organizationId, "test-kit");
+    const stayedOff = await loadInstallation(fixture.workspaceId, "test-kit");
     assert.equal(stayedOff.enabled, false);
 
     const on = await setPluginEnabled(
@@ -300,7 +300,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     );
 
     assert.deepEqual(on.status, { byDefault: false, state: "enabled" });
-    const stayedOn = await loadInstallation(fixture.organizationId, "test-kit");
+    const stayedOn = await loadInstallation(fixture.workspaceId, "test-kit");
     assert.equal(stayedOn.enabled, true);
     await assert.rejects(
       setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "core-views" }),
@@ -309,8 +309,8 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         error.message === "Table and chart views is a core plugin, always on.",
     );
 
-    const core = await db.query.pluginInstallation.findFirst({
-      where: { organizationId: fixture.organizationId, pluginId: "core-views" },
+    const core = await db.query.pluginInstallations.findFirst({
+      where: { pluginId: "core-views", workspaceId: fixture.workspaceId },
     });
 
     assert.equal(core, undefined);
@@ -557,7 +557,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
 
     assert.deepEqual(await ids("people"), ["add-records"]);
     const people = await getObject(fixture.workspace, "people");
-    await db.update(crmObject).set({ canInsert: false }).where(eq(crmObject.id, people.object.id));
+    await db.update(objects).set({ canInsert: false }).where(eq(objects.id, people.object.id));
 
     try {
       assert.deepEqual(await ids("people"), []);
@@ -567,7 +567,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       );
       assert.deepEqual(insertedInto, [], "execute never ran");
     } finally {
-      await db.update(crmObject).set({ canInsert: true }).where(eq(crmObject.id, people.object.id));
+      await db.update(objects).set({ canInsert: true }).where(eq(objects.id, people.object.id));
     }
 
     await addTo("people");

@@ -16,7 +16,7 @@ type ActorOf<T extends Actor["type"]> = Actor & { type: T };
 
 /** A person's call. Narrow to an agent with `agentSession !== null`, not with `actor.type`. */
 export type WorkspaceContext = {
-  organizationId: string;
+  workspaceId: string;
   role: MemberRole;
   /** Capped by `role`'s ceiling, so a demoted admin's key loses admin at once. */
   scope: Scope;
@@ -34,7 +34,7 @@ export type CredentialWorkspace = WorkspaceContext & {
 export interface PluginWorkspace {
   actor: ActorOf<"plugin">;
   agentSession: null;
-  organizationId: string;
+  workspaceId: string;
   role: null;
   scope: Scope;
   userId: null;
@@ -50,19 +50,19 @@ export const AGENT_ACTOR_NAMES: Record<AgentSessionKind, string> = {
 
 export const sessionWorkspace: (
   person: { id: string; name: string },
-  organizationId: string,
+  workspaceId: string,
   role: MemberRole,
 ) => WorkspaceContext = (
   person: { id: string; name: string },
-  organizationId: string,
+  workspaceId: string,
   role: MemberRole,
 ) => ({
   actor: { id: person.id, name: person.name, type: "user" },
   agentSession: null,
-  organizationId,
   role,
   scope: roleCeiling(role),
   userId: person.id,
+  workspaceId,
 });
 
 export const credentialWorkspace = (principal: CredentialPrincipal) => {
@@ -73,10 +73,10 @@ export const credentialWorkspace = (principal: CredentialPrincipal) => {
       return {
         actor: { id: key.id, name: key.name, type: "api_key" },
         agentSession: null,
-        organizationId: key.organizationId,
         role: key.creatorRole,
         scope: lowerScope(key.scope, roleCeiling(key.creatorRole)),
         userId: key.creatorId,
+        workspaceId: key.workspaceId,
       } satisfies CredentialWorkspace;
     }
 
@@ -86,10 +86,10 @@ export const credentialWorkspace = (principal: CredentialPrincipal) => {
       return {
         actor: { id: grant.consentId, name: grant.name, type: "oauth" },
         agentSession: null,
-        organizationId: grant.organizationId,
         role: grant.role,
         scope: lowerScope(grant.scope, roleCeiling(grant.role)),
         userId: grant.userId,
+        workspaceId: grant.workspaceId,
       } satisfies CredentialWorkspace;
     }
 
@@ -103,10 +103,10 @@ export const credentialWorkspace = (principal: CredentialPrincipal) => {
           type: "agent",
         },
         agentSession: { id: principal.agentSessionId, kind: principal.sessionKind },
-        organizationId: principal.organizationId,
         role: principal.role,
         scope: principal.scope === undefined ? ceiling : lowerScope(principal.scope, ceiling),
         userId: principal.userId,
+        workspaceId: principal.workspaceId,
       } satisfies CredentialWorkspace;
     }
 
@@ -121,10 +121,10 @@ export const pluginWorkspace = (plugin: { id: string; name: string }, starter: W
   ({
     actor: { id: plugin.id, name: plugin.name, type: "plugin" },
     agentSession: null,
-    organizationId: starter.organizationId,
     role: null,
     scope: lowerScope(starter.scope, roleCeiling(null)),
     userId: null,
+    workspaceId: starter.workspaceId,
   }) satisfies PluginWorkspace;
 
 /** A better-auth role may be a comma-separated list, or unknown. */

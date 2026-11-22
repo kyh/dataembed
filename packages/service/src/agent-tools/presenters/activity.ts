@@ -263,8 +263,8 @@ const presentActivity = async (
   );
 
   const [objects, indexes] = await Promise.all([
-    objectSlugs(view.organizationId),
-    Promise.all([...changed].map((objectId) => openObjectIndex(view.organizationId, objectId))),
+    objectSlugs(view.workspaceId),
+    Promise.all([...changed].map((objectId) => openObjectIndex(view.workspaceId, objectId))),
   ]);
 
   const slugs = new Map(indexes.flatMap((index) => [...index.slugs]));

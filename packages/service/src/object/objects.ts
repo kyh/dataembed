@@ -10,7 +10,7 @@ import type {
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { and, asc, count, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject, dataSource, NAME_INDEXES } from "@repo/db/drizzle-schema";
+import { attribute, dataSources, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 import { pluralize } from "@repo/contract/text";
 
@@ -43,15 +43,15 @@ import { listViewsByObject } from "../view/views";
 export const listObjects = async (workspace: WorkspaceContext) => {
   const sources = await db
     .select({
-      accessMode: dataSource.accessMode,
-      id: dataSource.id,
-      introspectedAt: dataSource.introspectedAt,
-      organizationId: dataSource.organizationId,
-      syncClaimedAt: dataSource.syncClaimedAt,
-      syncFailedAt: dataSource.syncFailedAt,
+      accessMode: dataSources.accessMode,
+      id: dataSources.id,
+      introspectedAt: dataSources.introspectedAt,
+      syncClaimedAt: dataSources.syncClaimedAt,
+      syncFailedAt: dataSources.syncFailedAt,
+      workspaceId: dataSources.workspaceId,
     })
-    .from(dataSource)
-    .where(eq(dataSource.organizationId, workspace.organizationId));
+    .from(dataSources)
+    .where(eq(dataSources.workspaceId, workspace.workspaceId));
 
   const underWay = await Promise.all(sources.map((source) => syncSoon(source, "listed")));
   const syncing = underWay.some(Boolean);
@@ -59,15 +59,13 @@ export const listObjects = async (workspace: WorkspaceContext) => {
   const [rows, fieldCounts] = await Promise.all([
     db
       .select()
-      .from(crmObject)
-      .where(eq(crmObject.organizationId, workspace.organizationId))
-      .orderBy(asc(crmObject.position), asc(crmObject.createdAt)),
+      .from(objects)
+      .where(eq(objects.workspaceId, workspace.workspaceId))
+      .orderBy(asc(objects.position), asc(objects.createdAt)),
     db
       .select({ count: count(), objectId: attribute.objectId })
       .from(attribute)
-      .where(
-        and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.isHidden, false)),
-      )
+      .where(and(eq(attribute.workspaceId, workspace.workspaceId), eq(attribute.isHidden, false)))
       .groupBy(attribute.objectId),
   ]);
 
@@ -98,23 +96,23 @@ const defaultSchemaOf = (source: DataSourceRow) =>
 
 /** Hidden tables and columns too, since SQL reads them; not one that's gone. */
 export const listSourceTables = async (workspace: WorkspaceContext, ref: string) => {
-  const source = await requireDataSourceRef(db, workspace.organizationId, ref);
+  const source = await requireDataSourceRef(db, workspace.workspaceId, ref);
 
   const rows = await db
-    .select({ id: crmObject.id, name: crmObject.sourceTable, schema: crmObject.sourceSchema })
-    .from(crmObject)
+    .select({ id: objects.id, name: objects.sourceTable, schema: objects.sourceSchema })
+    .from(objects)
     .where(
       and(
-        eq(crmObject.organizationId, workspace.organizationId),
-        eq(crmObject.dataSourceId, source.id),
-        eq(crmObject.drift, "ok"),
+        eq(objects.workspaceId, workspace.workspaceId),
+        eq(objects.dataSourceId, source.id),
+        eq(objects.drift, "ok"),
       ),
     )
-    .orderBy(asc(crmObject.sourceSchema), asc(crmObject.sourceTable));
+    .orderBy(asc(objects.sourceSchema), asc(objects.sourceTable));
 
   const columns = await loadAttributeRowsByObject(
     db,
-    workspace.organizationId,
+    workspace.workspaceId,
     rows.map((row) => row.id),
   );
 
@@ -129,7 +127,7 @@ export const listSourceTables = async (workspace: WorkspaceContext, ref: string)
 };
 
 export const getObject = async (workspace: WorkspaceContext, ref: string) => {
-  const schema = await loadObjectSchema(db, workspace.organizationId, ref);
+  const schema = await loadObjectSchema(db, workspace.workspaceId, ref);
 
   const views = await listViewsByObject(
     db,
@@ -226,11 +224,11 @@ const objectSnapshotOf = (row: ObjectRow) => ({
   position: row.position,
 });
 
-const lockObject = async (executor: DbExecutor, organizationId: string, id: string) => {
+const lockObject = async (executor: DbExecutor, workspaceId: string, id: string) => {
   const [row] = await executor
     .select()
-    .from(crmObject)
-    .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.id, id)))
+    .from(objects)
+    .where(and(eq(objects.workspaceId, workspaceId), eq(objects.id, id)))
     .for("update");
 
   return row;
@@ -262,7 +260,7 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
     attributes,
     dataSource: source,
     object,
-  } = await loadObjectSchema(db, workspace.organizationId, input.object);
+  } = await loadObjectSchema(db, workspace.workspaceId, input.object);
 
   const labelAttributeId =
     input.labelAttribute === undefined || input.labelAttribute === null
@@ -280,10 +278,10 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
       : storableLabel(input.labelSingular, "An object's singular name");
 
   const renamed = async (tx: DbTransaction) => {
-    const locked = await lockObject(tx, workspace.organizationId, object.id);
+    const locked = await lockObject(tx, workspace.workspaceId, object.id);
 
     const [row] = await tx
-      .update(crmObject)
+      .update(objects)
       .set({
         description: input.description,
         icon: input.icon,
@@ -293,9 +291,7 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
         updatedAt: sql`now()`,
         ...(labelPlural !== undefined && objectNameColumns(labelPlural)),
       })
-      .where(
-        and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)),
-      )
+      .where(and(eq(objects.workspaceId, workspace.workspaceId), eq(objects.id, object.id)))
       .returning();
 
     if (!locked || !row) {
@@ -332,7 +328,7 @@ export const setObjectKey = async (workspace: WorkspaceContext, input: SetObject
     attributes,
     dataSource: source,
     object,
-  } = await loadObjectSchema(db, workspace.organizationId, input.object);
+  } = await loadObjectSchema(db, workspace.workspaceId, input.object);
 
   const columns = toKeyColumns(input.primaryKey);
 
@@ -354,7 +350,7 @@ export const undoObjectChange = async (
   objectId: string,
   change: Extract<ConfigActivityBody, { kind: "object_updated" }>,
 ) => {
-  const row = await lockObject(tx, workspace.organizationId, objectId);
+  const row = await lockObject(tx, workspace.workspaceId, objectId);
 
   if (!row) {
     throw notFound("That object is gone.");
@@ -369,7 +365,7 @@ export const undoObjectChange = async (
       .from(attribute)
       .where(
         and(
-          eq(attribute.organizationId, workspace.organizationId),
+          eq(attribute.workspaceId, workspace.workspaceId),
           eq(attribute.objectId, objectId),
           eq(attribute.id, labelAttributeId),
         ),
@@ -385,11 +381,9 @@ export const undoObjectChange = async (
     () => conflict(`Another object is called "${labelPlural ?? row.labelPlural}" now.`),
     () =>
       tx
-        .update(crmObject)
+        .update(objects)
         .set({ ...undone.after, ...(labelPlural !== undefined && objectNameColumns(labelPlural)) })
-        .where(
-          and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, objectId)),
-        )
+        .where(and(eq(objects.workspaceId, workspace.workspaceId), eq(objects.id, objectId)))
         .returning(),
   );
 
@@ -400,14 +394,14 @@ export const reorderObjects = async (workspace: WorkspaceContext, input: Reorder
   const activityIds = await db.transaction(async (tx) => {
     const rows = await tx
       .select({
-        id: crmObject.id,
-        labelPlural: crmObject.labelPlural,
-        position: crmObject.position,
-        slug: crmObject.slug,
+        id: objects.id,
+        labelPlural: objects.labelPlural,
+        position: objects.position,
+        slug: objects.slug,
       })
-      .from(crmObject)
-      .where(eq(crmObject.organizationId, workspace.organizationId))
-      .orderBy(asc(crmObject.position), asc(crmObject.createdAt))
+      .from(objects)
+      .where(eq(objects.workspaceId, workspace.workspaceId))
+      .orderBy(asc(objects.position), asc(objects.createdAt))
       .for("update");
 
     const { ids, moved, ordered } = planReorder(rows, input.objects, {
@@ -426,11 +420,9 @@ export const reorderObjects = async (workspace: WorkspaceContext, input: Reorder
     });
 
     await tx
-      .update(crmObject)
-      .set({ position: positionCase(crmObject.id, ordered) })
-      .where(
-        and(eq(crmObject.organizationId, workspace.organizationId), inArray(crmObject.id, ids)),
-      );
+      .update(objects)
+      .set({ position: positionCase(objects.id, ordered) })
+      .where(and(eq(objects.workspaceId, workspace.workspaceId), inArray(objects.id, ids)));
 
     return await logObjectChanges(
       tx,

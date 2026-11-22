@@ -29,13 +29,13 @@ its `invalidates`, and a zod output.
 through `os.<ns>.use(requireWorkspace)`, which resolves the workspace the input names for a
 session (once the person is checked to be a member), API key, connected app (OAuth) or agent
 session (eve's caller, in process: only its own workspace, checked against its live
-`agent_session` row) into
+`agent_sessions` row) into
 `context.workspace` and enforces the declared access before input validation. Agent tools hide
 `workspace` and fill in the credential's. An `irreversible` call by anything but a session is
-held there (`approval/approval-requests.ts`): a sealed `pending_approval` row and a
+held there (`approval/approval-requests.ts`): a sealed `approvals` row and a
 `PENDING_APPROVAL` error; `approvals.approve` (any admin) replays it as the asker through
 `feature-routers.ts`, and only the asker (the key, the grant, or the very agent session) reads
-what it answered. With `always` it also writes an `approval_allowance` (that asker, that
+what it answered. With `always` it also writes an `allowances` row (that asker, that
 procedure): the asker's later calls to it run at once, as its own call, recorded as approved rows
 (`by_allowance`).
 

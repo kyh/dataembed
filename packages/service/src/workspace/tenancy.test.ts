@@ -137,8 +137,8 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
   before(async () => {
     mine = await createTestWorkspace("Mine");
     theirs = await createTestWorkspace("Theirs");
-    await connectSalesSample(mine.organizationId);
-    const dataSource = await connectSalesSample(theirs.organizationId);
+    await connectSalesSample(mine.workspaceId);
+    const dataSource = await connectSalesSample(theirs.workspaceId);
     const workspace = theirs.slug;
 
     const companies = await getObject(theirs.workspace, "companies");
@@ -183,7 +183,7 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
       approval: pending.id,
       dataSource: dataSource.id,
       object: companies.object.id,
-      schema: salesSchemaOf(theirs.organizationId),
+      schema: salesSchemaOf(theirs.workspaceId),
       view: view.id,
     };
   });
@@ -214,7 +214,7 @@ describe("a workspace's ids under another workspace's slug", { skip: dbSuiteSkip
       allowances.map(({ id }) => id),
       [theirIds.allowance],
     );
-    const view = await db.query.view.findFirst({ where: { id: theirIds.view } });
+    const view = await db.query.views.findFirst({ where: { id: theirIds.view } });
     assert.equal(view?.name, "Their view");
 
     const { dataSource } = await theirOwner().dataSources.get({

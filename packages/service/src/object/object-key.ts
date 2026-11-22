@@ -1,7 +1,7 @@
 import type { KeyColumns } from "@repo/contract/object/object-schema";
 import { keylessMessage, toKeyColumns } from "@repo/contract/object/object-schema";
 import { and, eq, isNull } from "@repo/db";
-import { crmObject } from "@repo/db/drizzle-schema";
+import { objects } from "@repo/db/drizzle-schema";
 
 import type { DbExecutor } from "../crm/db-executor";
 import type { ObjectRow } from "../crm/dto";
@@ -18,25 +18,22 @@ export const keyText = (key: readonly string[]) => key.map((column) => `"${colum
  */
 export const designateKey = async (
   executor: DbExecutor,
-  object: Pick<ObjectRow, "id" | "organizationId">,
+  object: Pick<ObjectRow, "id" | "workspaceId">,
   columns: KeyColumns,
 ) => {
-  const ofObject = and(
-    eq(crmObject.organizationId, object.organizationId),
-    eq(crmObject.id, object.id),
-  );
+  const ofObject = and(eq(objects.workspaceId, object.workspaceId), eq(objects.id, object.id));
 
   const [keyed] = await executor
-    .update(crmObject)
+    .update(objects)
     .set({ primaryKey: columns })
-    .where(and(ofObject, isNull(crmObject.primaryKey)))
+    .where(and(ofObject, isNull(objects.primaryKey)))
     .returning();
 
   if (keyed) {
     return keyed;
   }
 
-  const [current] = await executor.select().from(crmObject).where(ofObject);
+  const [current] = await executor.select().from(objects).where(ofObject);
 
   if (!current) {
     throw notFound("No such object in this workspace.");

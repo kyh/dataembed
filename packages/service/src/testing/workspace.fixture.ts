@@ -5,10 +5,10 @@ import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import type { SampleFieldDisplay } from "@repo/plugin-sdk/contributions/samples";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { apiKeyIssuer, attribute } from "@repo/db/drizzle-schema";
-import { member, organization, user } from "@repo/db/drizzle-schema-auth";
+import { apiKeyIssuances, attribute } from "@repo/db/drizzle-schema";
+import { members, users, workspaces } from "@repo/db/drizzle-schema-auth";
 
-import { apiKeyAuth } from "../auth/api-keys";
+import { createWorkspaceApiKey } from "../auth/api-keys";
 import { createDataSource } from "../data-source/data-sources";
 import { applyFieldDisplays, applySamplePresets } from "../sample/sample-presets";
 import { syncRecorded } from "../data-source/table-sync";
@@ -29,93 +29,93 @@ import { closeCustomerAdmin, customerAdmin, customerConnection } from "./custome
 
 export interface TestWorkspace {
   memberId: string;
-  organizationId: string;
+  workspaceId: string;
   remove: () => Promise<void>;
   slug: string;
   userId: string;
   workspace: WorkspaceContext;
 }
 
-export const salesSchemaOf = (organizationId: string) =>
-  `sales_it_${createHash("sha256").update(organizationId).digest("hex").slice(0, 16)}`;
+export const salesSchemaOf = (workspaceId: string) =>
+  `sales_it_${createHash("sha256").update(workspaceId).digest("hex").slice(0, 16)}`;
 
-export const dropSalesSample = async (organizationId: string) => {
+export const dropSalesSample = async (workspaceId: string) => {
   await customerAdmin().unsafe(
-    `DROP SCHEMA IF EXISTS ${quoteIdent(salesSchemaOf(organizationId))} CASCADE`,
+    `DROP SCHEMA IF EXISTS ${quoteIdent(salesSchemaOf(workspaceId))} CASCADE`,
   );
 };
 
 export const createTestWorkspace = async (name = "Test User") => {
-  const organizationId = randomUUID();
+  const workspaceId = randomUUID();
   const userId = randomUUID();
   const now = new Date();
   const workspaceName = `${name}'s workspace`;
   const slug = workspaceSlug(workspaceName, randomSlugSuffix());
-  await db.insert(user).values({ email: `${userId}@example.com`, id: userId, name });
+  await db.insert(users).values({ email: `${userId}@example.com`, id: userId, name });
   await db
-    .insert(organization)
-    .values({ createdAt: now, id: organizationId, name: workspaceName, slug });
+    .insert(workspaces)
+    .values({ createdAt: now, id: workspaceId, name: workspaceName, slug });
   const memberId = randomUUID();
   await db
-    .insert(member)
-    .values({ createdAt: now, id: memberId, organizationId, role: "owner", userId });
+    .insert(members)
+    .values({ createdAt: now, id: memberId, role: "owner", userId, workspaceId });
 
   return {
     memberId,
-    organizationId,
     remove: async () => {
-      await dropSalesSample(organizationId);
+      await dropSalesSample(workspaceId);
 
-      const sample = await db.query.dataSource.findFirst({
-        where: { organizationId, sampleBuiltAt: { isNotNull: true } },
+      const sample = await db.query.dataSources.findFirst({
+        where: { sampleBuiltAt: { isNotNull: true }, workspaceId },
       });
 
       if (sample) {
-        await dropSample(organizationId);
+        await dropSample(workspaceId);
       }
 
-      await db.delete(organization).where(eq(organization.id, organizationId));
-      await db.delete(user).where(eq(user.id, userId));
+      await db.delete(workspaces).where(eq(workspaces.id, workspaceId));
+      await db.delete(users).where(eq(users.id, userId));
     },
     slug,
     userId,
-    workspace: sessionWorkspace({ id: userId, name }, organizationId, "owner"),
+    workspace: sessionWorkspace({ id: userId, name }, workspaceId, "owner"),
+    workspaceId,
   };
 };
 
-const ownerSession = async (organizationId: string) => {
-  const members = await db
-    .select({ id: user.id, name: user.name, role: member.role })
-    .from(member)
-    .innerJoin(user, eq(user.id, member.userId))
-    .where(eq(member.organizationId, organizationId))
-    .orderBy(asc(member.createdAt), asc(member.id));
+const ownerSession = async (workspaceId: string) => {
+  const roster = await db
+    .select({ id: users.id, name: users.name, role: members.role })
+    .from(members)
+    .innerJoin(users, eq(users.id, members.userId))
+    .where(eq(members.workspaceId, workspaceId))
+    .orderBy(asc(members.createdAt), asc(members.id));
 
-  const owner = members.find((row) => strongestRole(row.role) === "owner");
+  const owner = roster.find((row) => strongestRole(row.role) === "owner");
 
   if (!owner) {
-    throw new Error(`${organizationId} has no owner to connect the Sales sample as.`);
+    throw new Error(`${workspaceId} has no owner to connect the Sales sample as.`);
   }
 
-  return sessionWorkspace(owner, organizationId, "owner");
+  return sessionWorkspace(owner, workspaceId, "owner");
 };
 
 /** Like `createSample`, but on a plain read-write source in the customer database: no sample server. */
-export const connectSalesSample = async (organizationId: string) => {
+export const connectSalesSample = async (workspaceId: string) => {
   const sample = getPluginRegistry().samples.find(({ id }) => id === "crm-starter/sales");
 
   if (!sample) {
     throw new Error("No Sales sample is registered.");
   }
 
-  const schema = salesSchemaOf(organizationId);
+  const schema = salesSchemaOf(workspaceId);
   await customerAdmin().begin(async (sql) => {
     await sql.unsafe(`CREATE SCHEMA ${quoteIdent(schema)}`);
     await sql.unsafe(`SET LOCAL search_path = ${quoteIdent(schema)}`);
     await sql.unsafe(sample.binding.sql);
   });
 
-  const { dataSource } = await createDataSource(await ownerSession(organizationId), {
+  const { dataSource } = await createDataSource(await ownerSession(workspaceId), {
     ...customerConnection(schema),
     name: "Sales",
   });
@@ -126,7 +126,7 @@ export const connectSalesSample = async (organizationId: string) => {
     );
   }
 
-  const row = await db.query.dataSource.findFirst({ where: { id: dataSource.id } });
+  const row = await db.query.dataSources.findFirst({ where: { id: dataSource.id } });
 
   if (!row) {
     throw new Error("The Sales sample's data source is gone.");
@@ -138,15 +138,15 @@ export const connectSalesSample = async (organizationId: string) => {
 };
 
 export const alterSalesSample = async (
-  organizationId: string,
+  workspaceId: string,
   ddl: string,
   fields: Readonly<Record<string, SampleFieldDisplay>> = {},
 ) => {
   await customerAdmin().begin(async (sql) => {
-    await sql.unsafe(`SET LOCAL search_path = ${quoteIdent(salesSchemaOf(organizationId))}`);
+    await sql.unsafe(`SET LOCAL search_path = ${quoteIdent(salesSchemaOf(workspaceId))}`);
     await sql.unsafe(ddl);
   });
-  const source = await db.query.dataSource.findFirst({ where: { name: "Sales", organizationId } });
+  const source = await db.query.dataSources.findFirst({ where: { name: "Sales", workspaceId } });
 
   if (!source) {
     throw new Error("The workspace has no Sales sample: connectSalesSample first.");
@@ -158,9 +158,9 @@ export const alterSalesSample = async (
   return synced;
 };
 
-export const salesField = async (organizationId: string, table: string, column: string) => {
-  const object = await db.query.crmObject.findFirst({
-    where: { organizationId, sourceTable: table },
+export const salesField = async (workspaceId: string, table: string, column: string) => {
+  const object = await db.query.objects.findFirst({
+    where: { sourceTable: table, workspaceId },
   });
 
   const field =
@@ -175,7 +175,7 @@ export const salesField = async (organizationId: string, table: string, column: 
 };
 
 export const addSalesColumn = async (
-  organizationId: string,
+  workspaceId: string,
   table: string,
   definition: string,
   display?: SampleFieldDisplay,
@@ -187,20 +187,20 @@ export const addSalesColumn = async (
     fields[`${table}.${column}`] = display;
   }
 
-  await alterSalesSample(organizationId, `ALTER TABLE ${table} ADD COLUMN ${definition}`, fields);
+  await alterSalesSample(workspaceId, `ALTER TABLE ${table} ADD COLUMN ${definition}`, fields);
 
-  return await salesField(organizationId, table, column);
+  return await salesField(workspaceId, table, column);
 };
 
-export const dropSalesColumn = async (organizationId: string, table: string, column: string) => {
-  const { id } = await salesField(organizationId, table, column);
+export const dropSalesColumn = async (workspaceId: string, table: string, column: string) => {
+  const { id } = await salesField(workspaceId, table, column);
   await db.delete(attribute).where(eq(attribute.id, id));
-  await alterSalesSample(organizationId, `ALTER TABLE ${table} DROP COLUMN ${column}`);
+  await alterSalesSample(workspaceId, `ALTER TABLE ${table} DROP COLUMN ${column}`);
 };
 
 /** A key `creator` made, acting with `role` (capped by it): no stored row. */
 export const testKeyPrincipal = (
-  creator: Pick<TestWorkspace, "organizationId" | "userId">,
+  creator: Pick<TestWorkspace, "workspaceId" | "userId">,
   scope: Scope,
   role: MemberRole = "owner",
 ) =>
@@ -210,39 +210,39 @@ export const testKeyPrincipal = (
       creatorRole: role,
       id: "00000000-0000-4000-8000-00000000a11c",
       name: "Test key",
-      organizationId: creator.organizationId,
       scope,
+      workspaceId: creator.workspaceId,
     },
     kind: "api_key",
   }) satisfies CredentialPrincipal;
 
 export const testKeyWorkspace = (
-  creator: Pick<TestWorkspace, "organizationId" | "userId">,
+  creator: Pick<TestWorkspace, "workspaceId" | "userId">,
   scope: Scope,
   role: MemberRole = "owner",
 ) => credentialWorkspace(testKeyPrincipal(creator, scope, role));
 
-export const addMember = async (organizationId: string, role: MemberRole, name: string = role) => {
+export const addMember = async (workspaceId: string, role: MemberRole, name: string = role) => {
   const userId = randomUUID();
-  await db.insert(user).values({ email: `${userId}@example.com`, id: userId, name });
+  await db.insert(users).values({ email: `${userId}@example.com`, id: userId, name });
   await db
-    .insert(member)
-    .values({ createdAt: new Date(), id: randomUUID(), organizationId, role, userId });
+    .insert(members)
+    .values({ createdAt: new Date(), id: randomUUID(), role, userId, workspaceId });
 
   return userId;
 };
 
-export const setMemberRole = (organizationId: string, userId: string, role: MemberRole) =>
+export const setMemberRole = (workspaceId: string, userId: string, role: MemberRole) =>
   db
-    .update(member)
+    .update(members)
     .set({ role })
-    .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)));
+    .where(and(eq(members.workspaceId, workspaceId), eq(members.userId, userId)));
 
-export const membershipOf = async (organizationId: string, userId: string) => {
-  const id = await membershipIdOf(organizationId, userId);
+export const membershipOf = async (workspaceId: string, userId: string) => {
+  const id = await membershipIdOf(workspaceId, userId);
 
   if (id === null) {
-    throw new Error(`${userId} is no member of ${organizationId}.`);
+    throw new Error(`${userId} is no member of ${workspaceId}.`);
   }
 
   return id;
@@ -250,20 +250,22 @@ export const membershipOf = async (organizationId: string, userId: string) => {
 
 /** A key past `apiKeys.create`'s ceilings, for a test to hold one it couldn't otherwise make. */
 export const insertTestKey = async (
-  creator: Pick<TestWorkspace, "memberId" | "organizationId" | "userId">,
+  creator: Pick<TestWorkspace, "memberId" | "workspaceId" | "userId">,
   scope: Scope,
   { name = "Script" }: { name?: string } = {},
 ) => {
-  const created = await apiKeyAuth().api.createApiKey({
-    body: { name, organizationId: creator.organizationId, userId: creator.userId },
+  const created = await createWorkspaceApiKey({
+    name,
+    userId: creator.userId,
+    workspaceId: creator.workspaceId,
   });
 
-  await db.insert(apiKeyIssuer).values({
+  await db.insert(apiKeyIssuances).values({
+    apiKeyId: created.id,
     createdBy: creator.userId,
     creatorMemberId: creator.memberId,
-    keyId: created.id,
-    organizationId: creator.organizationId,
     scope,
+    workspaceId: creator.workspaceId,
   });
 
   return { id: created.id, token: created.key };

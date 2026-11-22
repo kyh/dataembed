@@ -66,12 +66,12 @@ export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>
   };
 };
 
-const presentLayoutOf = async ({ layout }: { layout: Layout }, { organizationId }: PresentView) => {
+const presentLayoutOf = async ({ layout }: { layout: Layout }, { workspaceId }: PresentView) => {
   if (layout.object === null) {
     return presentLayout(layout, new Map());
   }
 
-  const index = await openObjectIndex(organizationId, layout.object.id);
+  const index = await openObjectIndex(workspaceId, layout.object.id);
 
   return presentLayout(layout, index.slugs);
 };

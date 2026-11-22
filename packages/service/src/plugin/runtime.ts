@@ -62,7 +62,7 @@ const requestContext = (
 
 export const listPlugins = async (workspace: WorkspaceContext, options: RegistryOptions = {}) => {
   const registry = registryOf(options);
-  const installationOf = await loadInstallations(workspace.organizationId);
+  const installationOf = await loadInstallations(workspace.workspaceId);
 
   return [...registry.plugins.values()].map((plugin) =>
     toPluginInfo({ installation: installationOf(plugin.manifest.id), plugin, registry }),
@@ -76,7 +76,7 @@ export const getPluginInfo = async (
 ) => {
   const registry = registryOf(options);
   const plugin = requirePlugin(registry, pluginId);
-  const installation = await loadInstallation(workspace.organizationId, pluginId);
+  const installation = await loadInstallation(workspace.workspaceId, pluginId);
 
   return toPluginInfo({ installation, plugin, registry });
 };
@@ -92,7 +92,7 @@ export const listPluginActionsByTarget = async (
   targets: readonly (ActionPlace | null)[],
   options: RegistryOptions = {},
 ) => {
-  const installationOf = await loadInstallations(workspace.organizationId);
+  const installationOf = await loadInstallations(workspace.workspaceId);
 
   const runnable = [...registryOf(options).plugins.values()].filter(
     ({ manifest }) =>
@@ -114,7 +114,7 @@ export const listPluginActions = async (
   }
 
   const schema = input.object
-    ? await loadObjectSchema(db, workspace.organizationId, input.object)
+    ? await loadObjectSchema(db, workspace.workspaceId, input.object)
     : null;
 
   const on = schema && { object: toCrmObject(schema.object, schema.dataSource) };
@@ -124,7 +124,7 @@ export const listPluginActions = async (
 };
 
 const requireUsable = async (workspace: WorkspaceContext, { manifest }: LoadedPlugin) => {
-  const installation = await loadInstallation(workspace.organizationId, manifest.id);
+  const installation = await loadInstallation(workspace.workspaceId, manifest.id);
   const refusal = pluginRefusal(manifest, pluginStatusOf(manifest, installation.enabled), "ready");
 
   if (refusal !== null) {
@@ -183,7 +183,7 @@ export const setPluginEnabled = async (
   }
 
   const installation = await updateInstallation(
-    workspace.organizationId,
+    workspace.workspaceId,
     plugin.manifest.id,
     (state) => ({ ...state, enabled: input.enabled }),
   );
@@ -200,7 +200,7 @@ export const updatePluginSettings = async (
   const plugin = requirePlugin(registry, input.pluginId);
   const { manifest } = plugin;
 
-  const installation = await updateInstallation(workspace.organizationId, manifest.id, (state) => ({
+  const installation = await updateInstallation(workspace.workspaceId, manifest.id, (state) => ({
     ...state,
     settings: applySettingsUpdate(manifest, state.settings, input.settings),
   }));
@@ -217,7 +217,7 @@ export const collectPluginInstructions = async (
     ({ instructions, ...plugin }) => (instructions ? [{ ...plugin, instructions }] : []),
   );
 
-  const installationOf = await loadInstallations(workspace.organizationId);
+  const installationOf = await loadInstallations(workspace.workspaceId);
 
   const sections = await Promise.all(
     plugins.map(async (plugin) => {

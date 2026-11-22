@@ -13,7 +13,7 @@ import type {
 import { LAYOUT_SURFACES } from "@repo/contract/plugin/slots";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { crmObject, layer } from "@repo/db/drizzle-schema";
+import { layers, objects } from "@repo/db/drizzle-schema";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
@@ -158,11 +158,11 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Owner");
-    await connectSalesSample(fixture.organizationId);
+    await connectSalesSample(fixture.workspaceId);
     other = await createTestWorkspace("Stranger");
-    await connectSalesSample(other.organizationId);
-    memberId = await addMember(fixture.organizationId, "member", "Mia");
-    member = sessionWorkspace({ id: memberId, name: "Mia" }, fixture.organizationId, "member");
+    await connectSalesSample(other.workspaceId);
+    memberId = await addMember(fixture.workspaceId, "member", "Mia");
+    member = sessionWorkspace({ id: memberId, name: "Mia" }, fixture.workspaceId, "member");
   });
 
   after(async () => {
@@ -340,9 +340,9 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     const { object: people } = await getObject(fixture.workspace, "people");
 
     const [stored] = await db
-      .select({ entries: layer.entries })
-      .from(layer)
-      .where(and(eq(layer.objectId, people.id), eq(layer.userId, memberId)));
+      .select({ entries: layers.entries })
+      .from(layers)
+      .where(and(eq(layers.objectId, people.id), eq(layers.userId, memberId)));
 
     assert.deepEqual(Object.keys(stored?.entries ?? {}), [`section:${RELATED}`]);
   });
@@ -406,7 +406,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     });
     const { attributes } = await getObject(fixture.workspace, "companies");
     const name = attributes.find((attribute) => attribute.slug === "name");
-    await alterSalesSample(fixture.organizationId, "ALTER TABLE companies DROP COLUMN industry");
+    await alterSalesSample(fixture.workspaceId, "ALTER TABLE companies DROP COLUMN industry");
     await deleteAttribute(fixture.workspace, { attribute: "industry", object: "companies" });
     const afterDelete = await read(fixture.workspace);
     assert.deepEqual(sectionOf(afterDelete, FIELDS).options, { attributes: [name?.id] });
@@ -458,14 +458,14 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     const { object } = await getObject(other.workspace, "companies");
     await assert.rejects(read(fixture.workspace, object.id), hasCode("NOT_FOUND"));
     await alterSalesSample(
-      fixture.organizationId,
+      fixture.workspaceId,
       "CREATE TABLE notes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text)",
     );
     const { object: notes } = await getObject(fixture.workspace, "notes");
     await db
-      .update(crmObject)
+      .update(objects)
       .set({ primaryKey: null })
-      .where(and(eq(crmObject.organizationId, fixture.organizationId), eq(crmObject.id, notes.id)));
+      .where(and(eq(objects.workspaceId, fixture.workspaceId), eq(objects.id, notes.id)));
     await assert.rejects(
       read(fixture.workspace, "notes"),
       hasCode(
@@ -478,9 +478,9 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
   test("a member's layers go with their membership; an object's with the object", async () => {
     const layersOf = async (userId: string) => {
       const rows = await db
-        .select({ id: layer.id })
-        .from(layer)
-        .where(and(eq(layer.organizationId, fixture.organizationId), eq(layer.userId, userId)));
+        .select({ id: layers.id })
+        .from(layers)
+        .where(and(eq(layers.workspaceId, fixture.workspaceId), eq(layers.userId, userId)));
 
       return rows.length;
     };
@@ -489,13 +489,9 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     await removeMember(fixture.workspace, `${memberId}@example.com`);
     assert.equal(await layersOf(memberId), 0);
 
-    const leaverId = await addMember(fixture.organizationId, "member", "Leo");
+    const leaverId = await addMember(fixture.workspaceId, "member", "Leo");
 
-    const leaver = sessionWorkspace(
-      { id: leaverId, name: "Leo" },
-      fixture.organizationId,
-      "member",
-    );
+    const leaver = sessionWorkspace({ id: leaverId, name: "Leo" }, fixture.workspaceId, "member");
 
     await update(leaver, { ops: [{ id: "test-pages/objects", op: "hide" }], surface: "home" });
     assert.equal(await layersOf(leaverId), 1);
@@ -503,7 +499,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     assert.equal(await layersOf(leaverId), 0);
 
     await alterSalesSample(
-      fixture.organizationId,
+      fixture.workspaceId,
       "CREATE TABLE projects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text)",
     );
     const { object: projects } = await getObject(fixture.workspace, "projects");
@@ -511,14 +507,12 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       ...record("projects"),
       ops: [{ id: RELATED, op: "hide" }],
     });
-    await db.delete(crmObject).where(eq(crmObject.id, projects.id));
+    await db.delete(objects).where(eq(objects.id, projects.id));
 
     const left = await db
-      .select({ id: layer.id })
-      .from(layer)
-      .where(
-        and(eq(layer.organizationId, fixture.organizationId), eq(layer.objectId, projects.id)),
-      );
+      .select({ id: layers.id })
+      .from(layers)
+      .where(and(eq(layers.workspaceId, fixture.workspaceId), eq(layers.objectId, projects.id)));
 
     assert.deepEqual(left, []);
   });

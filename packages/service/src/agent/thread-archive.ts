@@ -2,7 +2,7 @@ import { ACTIVITY_VALUES_KEPT_DAYS } from "@repo/contract/activity/activity-sche
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 import { and, asc, eq, lt, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { threadEvent } from "@repo/db/drizzle-schema";
+import { threadEvents } from "@repo/db/drizzle-schema";
 
 import type { ThreadPosition } from "./thread-events";
 
@@ -13,7 +13,7 @@ export interface ArchivedEvent {
 
 interface Thread {
   id: string;
-  organizationId: string;
+  workspaceId: string;
 }
 
 export const archiveThreadEvents = async (thread: Thread, events: readonly ArchivedEvent[]) => {
@@ -22,7 +22,7 @@ export const archiveThreadEvents = async (thread: Thread, events: readonly Archi
   }
 
   await db
-    .insert(threadEvent)
+    .insert(threadEvents)
     .values(
       events.map(({ at, event }) => ({
         agentSessionId: thread.id,
@@ -30,13 +30,13 @@ export const archiveThreadEvents = async (thread: Thread, events: readonly Archi
         event,
         index: at.index,
         line: at.line,
-        organizationId: thread.organizationId,
+        workspaceId: thread.workspaceId,
       })),
     )
     .onConflictDoNothing();
 };
 
-const positionOf = (row: typeof threadEvent.$inferSelect) => ({
+const positionOf = (row: typeof threadEvents.$inferSelect) => ({
   index: row.index,
   line: row.line,
   session: row.eveSessionNumber,
@@ -46,16 +46,16 @@ const positionOf = (row: typeof threadEvent.$inferSelect) => ({
 export const threadHistory = async (agentSessionId: string, after: ThreadPosition | null) => {
   const rows = await db
     .select()
-    .from(threadEvent)
+    .from(threadEvents)
     .where(
       and(
-        eq(threadEvent.agentSessionId, agentSessionId),
+        eq(threadEvents.agentSessionId, agentSessionId),
         after === null
           ? undefined
-          : sql`(${threadEvent.eveSessionNumber}, ${threadEvent.line}, ${threadEvent.index}) > (${after.session}, ${after.line}, ${after.index})`,
+          : sql`(${threadEvents.eveSessionNumber}, ${threadEvents.line}, ${threadEvents.index}) > (${after.session}, ${after.line}, ${after.index})`,
       ),
     )
-    .orderBy(asc(threadEvent.eveSessionNumber), asc(threadEvent.line), asc(threadEvent.index));
+    .orderBy(asc(threadEvents.eveSessionNumber), asc(threadEvents.line), asc(threadEvents.index));
 
   return rows.map((row) => ({ at: positionOf(row), event: row.event }));
 };
@@ -90,9 +90,9 @@ export const pruneThreadEvents = async (now: Date) => {
   const cutoff = new Date(now.getTime() - ACTIVITY_VALUES_KEPT_DAYS * 24 * 60 * 60 * 1000);
 
   const pruned = await db
-    .delete(threadEvent)
-    .where(lt(threadEvent.createdAt, cutoff))
-    .returning({ line: threadEvent.line });
+    .delete(threadEvents)
+    .where(lt(threadEvents.createdAt, cutoff))
+    .returning({ line: threadEvents.line });
 
   return pruned.length;
 };

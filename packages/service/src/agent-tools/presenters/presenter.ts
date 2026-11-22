@@ -7,7 +7,7 @@ import type { RecordLinks } from "../compact";
 import { openObjectIndex } from "../object-index";
 
 export interface PresentView extends RecordLinks {
-  organizationId: string;
+  workspaceId: string;
 }
 
 export interface PresenterCall {
@@ -77,13 +77,10 @@ export const toJson = <TValue>(value: TValue) => {
 /** The index is used only once the call answered, so a refused call reports its own error. */
 export const answerWithIndex = async <TResult>(
   answer: Promise<TResult>,
-  { organizationId }: PresentView,
+  { workspaceId }: PresentView,
   object: string,
 ) => {
-  const [result, read] = await Promise.allSettled([
-    answer,
-    openObjectIndex(organizationId, object),
-  ]);
+  const [result, read] = await Promise.allSettled([answer, openObjectIndex(workspaceId, object)]);
 
   if (result.status === "rejected") {
     throw result.reason;

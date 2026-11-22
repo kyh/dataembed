@@ -9,7 +9,7 @@ import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { sqlResultSchema } from "@repo/contract/sql/sql-schema";
 import { ORPCError } from "@orpc/server";
 import { db } from "@repo/db/drizzle-client";
-import { member, rateLimit } from "@repo/db/drizzle-schema-auth";
+import { members, rateLimits } from "@repo/db/drizzle-schema-auth";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -57,7 +57,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
 
   const keyWith = (scope: Scope) =>
     testKeyPrincipal(
-      { organizationId: fixture.owner.organizationId, userId: colleague.userId },
+      { userId: colleague.userId, workspaceId: fixture.owner.workspaceId },
       scope,
       "member",
     );
@@ -77,12 +77,12 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
   before(async () => {
     fixture = await createConnectedFixture(FIXTURE);
     colleague = await createTestWorkspace("Colleague");
-    await db.insert(member).values({
+    await db.insert(members).values({
       createdAt: new Date(),
       id: randomUUID(),
-      organizationId: fixture.owner.organizationId,
       role: "member",
       userId: colleague.userId,
+      workspaceId: fixture.owner.workspaceId,
     });
   });
 
@@ -192,7 +192,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
 
   test("a person past the limit is refused until the minute is up", async () => {
     const key = personLimitKey(fixture.owner.userId, RATE_LIMITS.sqlQuery);
-    await db.insert(rateLimit).values({
+    await db.insert(rateLimits).values({
       count: RATE_LIMITS.sqlQuery.max,
       id: randomUUID(),
       key,
@@ -209,7 +209,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
         (error: Error) => error instanceof ORPCError && error.code === "TOO_MANY_REQUESTS",
       );
     } finally {
-      await db.delete(rateLimit).where(eq(rateLimit.key, key));
+      await db.delete(rateLimits).where(eq(rateLimits.key, key));
     }
   });
 

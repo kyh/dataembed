@@ -1,11 +1,11 @@
 import type { InvitationStatus } from "@repo/contract/workspace/workspace-schema";
 import { and, eq, gt, inArray, sql } from "@repo/db";
-import { invitation } from "@repo/db/drizzle-schema-auth";
+import { invitations } from "@repo/db/drizzle-schema-auth";
 
 import type { DbTransaction } from "../crm/db-executor";
 import { conflict } from "../crm/errors";
 
-type StoredInvitation = Pick<typeof invitation.$inferSelect, "expiresAt" | "status">;
+type StoredInvitation = Pick<typeof invitations.$inferSelect, "expiresAt" | "status">;
 
 /** Expired is only ever read from the term, never written. */
 export type ClosingStatus = Exclude<InvitationStatus, "open" | "expired">;
@@ -45,18 +45,18 @@ export const invitationStatusAt = (row: StoredInvitation, now: Date) => {
 };
 
 /** Open or expired: the rows `invitationStatusAt` reads as either. */
-export const AWAITING_ANSWER = eq(invitation.status, "pending");
+export const AWAITING_ANSWER = eq(invitations.status, "pending");
 
 /** The rows `invitationStatusAt` reads as open. */
-export const openAt = (now: Date) => and(AWAITING_ANSWER, gt(invitation.expiresAt, now));
+export const openAt = (now: Date) => and(AWAITING_ANSWER, gt(invitations.expiresAt, now));
 
-export const addressedTo = (organizationId: string, email: string) =>
+export const addressedTo = (workspaceId: string, email: string) =>
   and(
-    eq(invitation.organizationId, organizationId),
-    eq(sql`lower(${invitation.email})`, email.toLowerCase()),
+    eq(invitations.workspaceId, workspaceId),
+    eq(sql`lower(${invitations.email})`, email.toLowerCase()),
   );
 
-type Closing = { ids: readonly string[] } | { email: string; organizationId: string };
+type Closing = { ids: readonly string[] } | { email: string; workspaceId: string };
 
 /** Closes only rows still awaiting an answer, so a closed one stays as it ended. Answers their ids. */
 export const closeInvitations = async (tx: DbTransaction, which: Closing, as: ClosingStatus) => {
@@ -66,14 +66,14 @@ export const closeInvitations = async (tx: DbTransaction, which: Closing, as: Cl
 
   const selected =
     "ids" in which
-      ? inArray(invitation.id, [...which.ids])
-      : addressedTo(which.organizationId, which.email);
+      ? inArray(invitations.id, [...which.ids])
+      : addressedTo(which.workspaceId, which.email);
 
   const closed = await tx
-    .update(invitation)
+    .update(invitations)
     .set({ status: STORED_CLOSING[as] })
     .where(and(selected, AWAITING_ANSWER))
-    .returning({ id: invitation.id });
+    .returning({ id: invitations.id });
 
   return closed.map(({ id }) => id);
 };

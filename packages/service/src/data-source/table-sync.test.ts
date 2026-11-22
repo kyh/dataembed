@@ -85,7 +85,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
   before(async () => {
     await customer.unsafe(FIXTURE);
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.organizationId);
+    await connectSalesSample(fixture.workspaceId);
   });
 
   after(async () => {
@@ -128,7 +128,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
         ["CRM demo", false],
       ],
     );
-    const stored = await db.query.dataSource.findFirst({ where: { id: dataSourceId } });
+    const stored = await db.query.dataSources.findFirst({ where: { id: dataSourceId } });
     assert.equal("password" in (stored?.connection ?? {}), false);
 
     if (password !== "") {
@@ -147,7 +147,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     ]);
 
     const writtenAt = () =>
-      db.query.crmObject.findMany({
+      db.query.objects.findMany({
         columns: { id: true, updatedAt: true },
         orderBy: { id: "asc" },
         where: { dataSourceId },

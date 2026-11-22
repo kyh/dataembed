@@ -6,8 +6,8 @@ import { after, before, beforeEach, describe, test } from "node:test";
 
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession } from "@repo/db/drizzle-schema";
-import { user } from "@repo/db/drizzle-schema-auth";
+import { agentSessions } from "@repo/db/drizzle-schema";
+import { users } from "@repo/db/drizzle-schema-auth";
 
 import { authenticateApiKey } from "../api-keys/api-key-auth";
 import { setPluginEnabled } from "../plugin/runtime";
@@ -90,7 +90,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Tess");
-    otherId = await addMember(fixture.organizationId, "member", "Otto");
+    otherId = await addMember(fixture.workspaceId, "member", "Otto");
   });
 
   beforeEach(() => {
@@ -100,7 +100,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
   after(async () => {
     await fixture.remove();
-    await db.delete(user).where(eq(user.id, otherId));
+    await db.delete(users).where(eq(users.id, otherId));
     await closeTestPools();
   });
 
@@ -117,8 +117,8 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(session.caller, {
       agentSessionId: row.id,
       eveSessionNumber: 1,
-      organizationId: fixture.organizationId,
       userId: fixture.userId,
+      workspaceId: fixture.workspaceId,
     });
     assert.deepEqual(session.sent, [{ pageContext: PAGE, text: "Which companies are in Berlin?" }]);
     assert.equal(row.status, "idle", "its turn settled");
@@ -154,9 +154,9 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
           const created = await fake.createSession(caller, message);
           made = created.sessionId;
           await db
-            .update(agentSession)
+            .update(agentSessions)
             .set({ deletedAt: new Date() })
-            .where(eq(agentSession.id, caller.agentSessionId));
+            .where(eq(agentSessions.id, caller.agentSessionId));
 
           return created;
         },
@@ -244,9 +244,9 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
           const created = await fake.createSession(caller, message);
           made = created.sessionId;
           await db
-            .update(agentSession)
+            .update(agentSessions)
             .set({ deletedAt: new Date() })
-            .where(eq(agentSession.id, caller.agentSessionId));
+            .where(eq(agentSessions.id, caller.agentSessionId));
 
           return created;
         },
@@ -267,9 +267,9 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
     const weekOld = (status: "idle" | "running") =>
       db
-        .update(agentSession)
+        .update(agentSessions)
         .set({ eveSessionStartedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000), status })
-        .where(eq(agentSession.id, row.id));
+        .where(eq(agentSessions.id, row.id));
 
     await weekOld("running");
     await sendThreadMessage(runtime, fixture.workspace, { message: "Second", thread: row.id });
@@ -349,10 +349,10 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
   test("a session row ends with how it ended, and only then", async () => {
     const row = await startedRow();
 
-    const stored = (values: Partial<typeof agentSession.$inferInsert>) =>
-      db.update(agentSession).set(values).where(eq(agentSession.id, row.id));
+    const stored = (values: Partial<typeof agentSessions.$inferInsert>) =>
+      db.update(agentSessions).set(values).where(eq(agentSessions.id, row.id));
 
-    const refused = violatesCheck(checkNameOf(agentSession, "ended"));
+    const refused = violatesCheck(checkNameOf(agentSessions, "ended"));
     await assert.rejects(stored({ endedAt: new Date() }), refused, "working, yet ended");
     await assert.rejects(stored({ status: "ended" }), refused, "ended, with no end");
     await assert.rejects(
@@ -365,9 +365,9 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
   test("a thread that spent its budget takes no more messages", async () => {
     const row = await startedRow();
     await db
-      .update(agentSession)
+      .update(agentSessions)
       .set({ costCents: THREAD_BUDGET_CENTS })
-      .where(eq(agentSession.id, row.id));
+      .where(eq(agentSessions.id, row.id));
     await assert.rejects(
       sendThreadMessage(runtime, fixture.workspace, { message: "More?", thread: row.id }),
       hasCode("CONFLICT", THREAD_OUT_OF_BUDGET),
@@ -426,7 +426,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
   test("a thread is its person's own: another member neither sees nor touches it", async () => {
     const row = await startedRow();
-    const other = sessionWorkspace({ id: otherId, name: "Otto" }, fixture.organizationId, "member");
+    const other = sessionWorkspace({ id: otherId, name: "Otto" }, fixture.workspaceId, "member");
     const othersList = await listThreads(other);
     assert.ok(!othersList.some((thread) => thread.id === row.id));
     assert.equal(await codeOf(getThread(other, row.id)), "NOT_FOUND");

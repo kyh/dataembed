@@ -6,8 +6,8 @@ import { after, before, describe, test } from "node:test";
 import type { Scope } from "@repo/contract/access";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { apiKeyIssuer } from "@repo/db/drizzle-schema";
-import { apikey } from "@repo/db/drizzle-schema-auth";
+import { apiKeyIssuances } from "@repo/db/drizzle-schema";
+import { apiKeys } from "@repo/db/drizzle-schema-auth";
 
 import { createORPCContext } from "../orpc-context";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -36,13 +36,13 @@ const clientOf = async (token: string) => routerClientFor(await principalOf(toke
 const resolved = async (token: string, slug: string) => {
   const workspace = await asKey(token, slug);
 
-  return { organizationId: workspace.organizationId, role: workspace.role };
+  return { role: workspace.role, workspaceId: workspace.workspaceId };
 };
 
 describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
   let owner: SignedUpPerson;
   let bob: SignedUpPerson;
-  let organizationId = "";
+  let workspaceId = "";
   const people: string[] = [];
 
   const invite = async (role: "admin" | "member") => {
@@ -56,13 +56,13 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
   };
 
   const bobsKey = async (name: string, scope: Scope = "admin") => {
-    const bobAdmin = sessionWorkspace({ id: bob.id, name: "Bob" }, organizationId, "admin");
+    const bobAdmin = sessionWorkspace({ id: bob.id, name: "Bob" }, workspaceId, "admin");
 
     return await createApiKey(bobAdmin, { name, scope });
   };
 
   const listedAs = async (id: string) => {
-    const owners = sessionWorkspace({ id: owner.id, name: "Owner" }, organizationId, "owner");
+    const owners = sessionWorkspace({ id: owner.id, name: "Owner" }, workspaceId, "owner");
     const listed = await listApiKeys(owners);
     const found = listed.find((key) => key.id === id);
 
@@ -73,8 +73,8 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     owner = await signUp("Owner");
     bob = await signUp("Bob");
     people.push(owner.id, bob.id);
-    ({ organizationId } = owner);
-    await connectSalesSample(organizationId);
+    ({ workspaceId } = owner);
+    await connectSalesSample(workspaceId);
   });
 
   after(async () => {
@@ -124,14 +124,14 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     });
 
     await db
-      .update(apiKeyIssuer)
+      .update(apiKeyIssuances)
       .set({ revokedAt: null })
-      .where(eq(apiKeyIssuer.keyId, created.id));
-    await db.update(apikey).set({ enabled: true }).where(eq(apikey.id, created.id));
+      .where(eq(apiKeyIssuances.apiKeyId, created.id));
+    await db.update(apiKeys).set({ enabled: true }).where(eq(apiKeys.id, created.id));
     await invite("member");
     assert.equal(await listedAs(created.id), "dead/creator_left");
     const left = "This API key's creator left the workspace. Create a new key.";
-    assert.deepEqual(await apiKeyPrincipalById(created.id, organizationId), {
+    assert.deepEqual(await apiKeyPrincipalById(created.id, workspaceId), {
       message: left,
       ok: false,
     });

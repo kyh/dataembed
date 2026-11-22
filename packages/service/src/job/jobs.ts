@@ -7,8 +7,8 @@ import { jobKindSchema } from "@repo/contract/job/job-schema";
 import { displayName } from "@repo/contract/workspace/display-name";
 import { and, countDistinct, desc, eq, inArray, isNull, ne } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, agentSession } from "@repo/db/drizzle-schema";
-import { user } from "@repo/db/drizzle-schema-auth";
+import { activity, agentSessions } from "@repo/db/drizzle-schema";
+import { users } from "@repo/db/drizzle-schema-auth";
 import type { AgentApi, JobRequest } from "@repo/plugin-sdk/server";
 
 import { forbidden, notFound } from "../crm/errors";
@@ -109,7 +109,7 @@ const factsOf = async (rows: readonly AgentSessionRow[]) => {
           .groupBy(activity.agentSessionId),
     people.length === 0
       ? []
-      : db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, people)),
+      : db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, people)),
   ]);
 
   const done = new Map(entries.map((entry) => [entry.agentSessionId, entry.done]));
@@ -125,18 +125,18 @@ const factsOf = async (rows: readonly AgentSessionRow[]) => {
 const presentJob = async (workspace: WorkspaceContext, row: AgentSessionRow) =>
   toJob(workspace, row, (await factsOf([row]))(row));
 
-const jobRows = (organizationId: string) =>
+const jobRows = (workspaceId: string) =>
   and(
-    eq(agentSession.organizationId, organizationId),
-    ne(agentSession.kind, "thread"),
-    isNull(agentSession.deletedAt),
+    eq(agentSessions.workspaceId, workspaceId),
+    ne(agentSessions.kind, "thread"),
+    isNull(agentSessions.deletedAt),
   );
 
 const loadJob = async (workspace: WorkspaceContext, jobId: string) => {
   const [row] = await db
     .select()
-    .from(agentSession)
-    .where(and(jobRows(workspace.organizationId), eq(agentSession.id, jobId)));
+    .from(agentSessions)
+    .where(and(jobRows(workspace.workspaceId), eq(agentSessions.id, jobId)));
 
   if (!row) {
     throw notFound(NO_SUCH_JOB);
@@ -149,18 +149,18 @@ export const listJobs = async (workspace: WorkspaceContext, input: { object?: st
   const object =
     input.object === undefined
       ? null
-      : await requireObjectRow(db, workspace.organizationId, input.object);
+      : await requireObjectRow(db, workspace.workspaceId, input.object);
 
   const rows = await db
     .select()
-    .from(agentSession)
+    .from(agentSessions)
     .where(
       and(
-        jobRows(workspace.organizationId),
-        object === null ? undefined : eq(agentSession.objectId, object.id),
+        jobRows(workspace.workspaceId),
+        object === null ? undefined : eq(agentSessions.objectId, object.id),
       ),
     )
-    .orderBy(desc(agentSession.createdAt), desc(agentSession.id))
+    .orderBy(desc(agentSessions.createdAt), desc(agentSessions.id))
     .limit(MAX_JOBS_LISTED);
 
   const facts = await factsOf(rows);
@@ -228,10 +228,10 @@ export const startJob = async (
   const object =
     request.objectId === undefined
       ? null
-      : await requireObjectRow(db, initiator.organizationId, request.objectId);
+      : await requireObjectRow(db, initiator.workspaceId, request.objectId);
 
   const total = request.total ?? null;
-  const person = await db.query.user.findFirst({ columns: { name: true }, where: { id: userId } });
+  const person = await db.query.users.findFirst({ columns: { name: true }, where: { id: userId } });
 
   const { row } = await launchSession(live, initiator, {
     message: request.task,

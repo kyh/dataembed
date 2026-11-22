@@ -15,6 +15,7 @@ import {
   OAUTH_TOKEN_PREFIX,
 } from "../oauth/oauth-auth";
 import { pickOf, pickOfCurrentRequest, pickRefusal } from "../oauth/workspace-pick";
+import { oauthProviderSchema } from "./auth-schema";
 import { grantRefusal } from "../workspace/procedure-access";
 
 const OAUTH_PAGES = {
@@ -169,6 +170,7 @@ export const oauthPlugins = () =>
       },
       refreshTokenExpiresIn: 30 * DAY_SECONDS,
       resources: [MCP_RESOURCE],
+      schema: oauthProviderSchema,
       scopes: [...OAUTH_SCOPES],
       storeTokens: { hash: (token) => hashOAuthToken(token) },
     }),

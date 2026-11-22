@@ -19,7 +19,7 @@ import {
 import { and, desc, eq, inArray, lt, lte, not, notExists, or, sql } from "@repo/db";
 import type { SQL } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, crmObject, layer, unclearedActivity, view } from "@repo/db/drizzle-schema";
+import { activity, layers, objects, unclearedActivity, views } from "@repo/db/drizzle-schema";
 import { getColumns } from "drizzle-orm";
 
 import { undoWorkspacePluginChange } from "../plugin/workspace-plugins";
@@ -107,16 +107,13 @@ end`;
 const selectListed = (read: "list" | "whole") =>
   db
     .select({
-      objectLabel: crmObject.labelSingular,
+      objectLabel: objects.labelSingular,
       row: { ...getColumns(activity), payload: read === "list" ? listedPayload : activity.payload },
     })
     .from(activity)
     .leftJoin(
-      crmObject,
-      and(
-        eq(crmObject.organizationId, activity.organizationId),
-        eq(crmObject.id, activity.objectId),
-      ),
+      objects,
+      and(eq(objects.workspaceId, activity.workspaceId), eq(objects.id, activity.objectId)),
     );
 
 const revertsOf = async (workspace: WorkspaceContext, ids: readonly string[]) => {
@@ -133,7 +130,7 @@ const revertsOf = async (workspace: WorkspaceContext, ids: readonly string[]) =>
           .from(activity)
           .where(
             and(
-              eq(activity.organizationId, workspace.organizationId),
+              eq(activity.workspaceId, workspace.workspaceId),
               inArray(activity.revertsId, [...ids]),
               visibleTo(workspace),
             ),
@@ -174,14 +171,14 @@ const viewIdOf = (body: ActivityBody) => {
   }
 };
 
-const viewNamesOf = async (organizationId: string, ids: readonly string[]) => {
+const viewNamesOf = async (workspaceId: string, ids: readonly string[]) => {
   const rows =
     ids.length === 0
       ? []
       : await db
-          .select({ id: view.id, name: view.name })
-          .from(view)
-          .where(and(eq(view.organizationId, organizationId), inArray(view.id, [...new Set(ids)])));
+          .select({ id: views.id, name: views.name })
+          .from(views)
+          .where(and(eq(views.workspaceId, workspaceId), inArray(views.id, [...new Set(ids)])));
 
   return new Map(rows.map((row) => [row.id, row.name]));
 };
@@ -191,7 +188,7 @@ const changesPlugin = (body: ActivityBody) =>
 
 const pluginDeletedSince = async (
   executor: DbExecutor,
-  organizationId: string,
+  workspaceId: string,
   ids: readonly string[],
 ) => {
   if (ids.length === 0) {
@@ -199,15 +196,15 @@ const pluginDeletedSince = async (
   }
 
   const changedLayer = executor
-    .select({ id: layer.id })
-    .from(layer)
+    .select({ id: layers.id })
+    .from(layers)
     .where(
       and(
-        eq(layer.organizationId, activity.organizationId),
-        eq(layer.target, "plugin"),
-        sql`${layer.pluginId} = ${activity.payload}->'target'->>'pluginId'`,
-        sql`${layer.userId} is not distinct from (case when ${activity.payload}->>'audience' = 'me' then ${activity.userId} end)`,
-        lte(layer.createdAt, activity.createdAt),
+        eq(layers.workspaceId, activity.workspaceId),
+        eq(layers.target, "plugin"),
+        sql`${layers.pluginId} = ${activity.payload}->'target'->>'pluginId'`,
+        sql`${layers.userId} is not distinct from (case when ${activity.payload}->>'audience' = 'me' then ${activity.userId} end)`,
+        lte(layers.createdAt, activity.createdAt),
       ),
     );
 
@@ -216,7 +213,7 @@ const pluginDeletedSince = async (
     .from(activity)
     .where(
       and(
-        eq(activity.organizationId, organizationId),
+        eq(activity.workspaceId, workspaceId),
         inArray(activity.id, [...ids]),
         eq(activity.kind, "layer_updated"),
         sql`${activity.payload}->'target'->>'kind' = 'plugin'`,
@@ -227,10 +224,10 @@ const pluginDeletedSince = async (
   return new Set(rows.map((row) => row.id)) satisfies ReadonlySet<string>;
 };
 
-const pluginDeletedAmong = (organizationId: string, rows: readonly ParsedRow[]) =>
+const pluginDeletedAmong = (workspaceId: string, rows: readonly ParsedRow[]) =>
   pluginDeletedSince(
     db,
-    organizationId,
+    workspaceId,
     rows.flatMap(({ body, row }) => (changesPlugin(body) ? [row.id] : [])),
   );
 
@@ -398,7 +395,7 @@ const verdictsOf = async (workspace: WorkspaceContext, rows: readonly ParsedRow[
       workspace,
       rows.map(({ row }) => row.id),
     ),
-    pluginDeletedAmong(workspace.organizationId, rows),
+    pluginDeletedAmong(workspace.workspaceId, rows),
   ]);
 
   return rows.map((entry) => ({
@@ -475,7 +472,7 @@ const toEntries = async (workspace: WorkspaceContext, rows: readonly ParsedRow[]
   const [judged, viewNames] = await Promise.all([
     verdictsOf(workspace, rows),
     viewNamesOf(
-      workspace.organizationId,
+      workspace.workspaceId,
       rows.flatMap(({ body }) => viewIdOf(body) ?? []),
     ),
   ]);
@@ -507,10 +504,10 @@ export const listActivity = async (workspace: WorkspaceContext, input: ListActiv
   const object =
     input.object === undefined
       ? null
-      : await requireObjectRow(db, workspace.organizationId, input.object);
+      : await requireObjectRow(db, workspace.workspaceId, input.object);
 
   const conditions: (SQL | undefined)[] = [
-    eq(activity.organizationId, workspace.organizationId),
+    eq(activity.workspaceId, workspace.workspaceId),
     visibleTo(workspace),
     object === null ? undefined : eq(activity.objectId, object.id),
     input.recordId === undefined ? undefined : eq(activity.recordId, input.recordId),
@@ -522,9 +519,7 @@ export const listActivity = async (workspace: WorkspaceContext, input: ListActiv
     const at = db
       .select({ createdAt: activity.createdAt, id: activity.id })
       .from(activity)
-      .where(
-        and(eq(activity.organizationId, workspace.organizationId), eq(activity.id, input.cursor)),
-      );
+      .where(and(eq(activity.workspaceId, workspace.workspaceId), eq(activity.id, input.cursor)));
 
     conditions.push(sql`(${activity.createdAt}, ${activity.id}) < (${at})`);
   }
@@ -650,7 +645,7 @@ const undoConfig = async (
         pluginId: body.target.pluginId,
       });
 
-      const deleted = await pluginDeletedSince(tx, workspace.organizationId, [row.id]);
+      const deleted = await pluginDeletedSince(tx, workspace.workspaceId, [row.id]);
 
       if (deleted.size > 0) {
         throw cantUndo({ id: row.id, several }, PLUGIN_DELETED);
@@ -723,7 +718,7 @@ export const undoActivity = async (
   const rows = parsedRows(
     await selectListed("whole").where(
       and(
-        eq(activity.organizationId, workspace.organizationId),
+        eq(activity.workspaceId, workspace.workspaceId),
         inArray(activity.id, ids),
         visibleTo(workspace),
       ),

@@ -4,7 +4,7 @@ import type {
 } from "@repo/contract/data-source/data-source-schema";
 import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { dataSource } from "@repo/db/drizzle-schema";
+import { dataSources } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
 import type { DbExecutor } from "../crm/db-executor";
@@ -42,7 +42,7 @@ export interface SyncAttempt {
 
 export type SyncCandidate = Pick<
   DataSourceRow,
-  "id" | "introspectedAt" | "organizationId" | "syncClaimedAt" | "syncFailedAt"
+  "id" | "introspectedAt" | "workspaceId" | "syncClaimedAt" | "syncFailedAt"
 >;
 
 const cutoffOf = (trigger: SyncTrigger, now: Date) =>
@@ -64,11 +64,11 @@ export const isSyncDue = (
 ) => isDue(source, new Date(now.getTime() - WINDOWS[trigger]));
 
 type SyncMoment =
-  | typeof dataSource.introspectedAt
-  | typeof dataSource.syncClaimedAt
-  | typeof dataSource.syncFailedAt;
+  | typeof dataSources.introspectedAt
+  | typeof dataSources.syncClaimedAt
+  | typeof dataSources.syncFailedAt;
 
-type SyncFailure = typeof dataSource.syncError | typeof dataSource.syncFailedAt;
+type SyncFailure = typeof dataSources.syncError | typeof dataSources.syncFailedAt;
 
 const later = (at: SyncMoment) => sql`${at} + interval '1 millisecond'`;
 
@@ -81,21 +81,19 @@ export const startSync = async (source: SyncCandidate, trigger: SyncTrigger) => 
     return null;
   }
 
-  const lastActivity = sql`greatest(${dataSource.introspectedAt}, ${dataSource.syncClaimedAt}, ${dataSource.syncFailedAt})`;
+  const lastActivity = sql`greatest(${dataSources.introspectedAt}, ${dataSources.syncClaimedAt}, ${dataSources.syncFailedAt})`;
 
   const due =
     cutoff === null
       ? undefined
       : sql`coalesce(${lastActivity} < ${cutoff.toISOString()}::timestamptz, true)`;
 
-  const claim = sql`greatest(date_trunc('milliseconds', clock_timestamp()), ${later(dataSource.syncClaimedAt)}, ${later(dataSource.introspectedAt)}, ${later(dataSource.syncFailedAt)})`;
+  const claim = sql`greatest(date_trunc('milliseconds', clock_timestamp()), ${later(dataSources.syncClaimedAt)}, ${later(dataSources.introspectedAt)}, ${later(dataSources.syncFailedAt)})`;
 
   const [claimed] = await db
-    .update(dataSource)
+    .update(dataSources)
     .set({ syncClaimedAt: claim })
-    .where(
-      and(eq(dataSource.organizationId, source.organizationId), eq(dataSource.id, source.id), due),
-    )
+    .where(and(eq(dataSources.workspaceId, source.workspaceId), eq(dataSources.id, source.id), due))
     .returning();
 
   return claimed?.syncClaimedAt ? { source: claimed, startedAt: claimed.syncClaimedAt } : null;
@@ -144,23 +142,23 @@ const columnsOf = (event: HealthEvent, now: Date) => {
 const at = (moment: Date) => sql`${moment.toISOString()}::timestamptz`;
 
 const notSuperseded = (startedAt: Date) =>
-  sql`coalesce(${dataSource.introspectedAt} < ${at(startedAt)}, true)`;
+  sql`coalesce(${dataSources.introspectedAt} < ${at(startedAt)}, true)`;
 
 const notOutlived = (startedAt: Date) =>
-  sql`coalesce(${dataSource.syncFailedAt} < ${at(startedAt)}, true)`;
+  sql`coalesce(${dataSources.syncFailedAt} < ${at(startedAt)}, true)`;
 
 const released = (startedAt: Date) =>
-  sql`case when ${dataSource.syncClaimedAt} = ${at(startedAt)} then null else ${dataSource.syncClaimedAt} end`;
+  sql`case when ${dataSources.syncClaimedAt} = ${at(startedAt)} then null else ${dataSources.syncClaimedAt} end`;
 
 const unlessFailedLater = (startedAt: Date, column: SyncFailure) =>
-  sql`case when ${dataSource.syncFailedAt} > ${at(startedAt)} then ${column} end`;
+  sql`case when ${dataSources.syncFailedAt} > ${at(startedAt)} then ${column} end`;
 
 const syncColumnsOf = (event: Exclude<HealthEvent, { kind: "checked" }>) =>
   event.kind === "synced"
     ? {
         syncClaimedAt: released(event.startedAt),
-        syncError: unlessFailedLater(event.startedAt, dataSource.syncError),
-        syncFailedAt: unlessFailedLater(event.startedAt, dataSource.syncFailedAt),
+        syncError: unlessFailedLater(event.startedAt, dataSources.syncError),
+        syncFailedAt: unlessFailedLater(event.startedAt, dataSources.syncFailedAt),
       }
     : { syncClaimedAt: released(event.startedAt) };
 
@@ -171,25 +169,25 @@ const syncColumnsOf = (event: Exclude<HealthEvent, { kind: "checked" }>) =>
  * one that fails leaves an earlier sync still reading to commit unannounced.
  */
 export const recordHealth = async (
-  source: Pick<DataSourceRow, "id" | "organizationId" | "secretVersion">,
+  source: Pick<DataSourceRow, "id" | "workspaceId" | "secretVersion">,
   event: HealthEvent,
   executor: DbExecutor = db,
 ) => {
   const columns = columnsOf(event, new Date());
 
   const written = await executor
-    .update(dataSource)
+    .update(dataSources)
     .set(event.kind === "checked" ? columns : { ...columns, ...syncColumnsOf(event) })
     .where(
       and(
-        eq(dataSource.organizationId, source.organizationId),
-        eq(dataSource.id, source.id),
-        eq(dataSource.secretVersion, source.secretVersion),
+        eq(dataSources.workspaceId, source.workspaceId),
+        eq(dataSources.id, source.id),
+        eq(dataSources.secretVersion, source.secretVersion),
         event.kind === "checked" ? undefined : notSuperseded(event.startedAt),
         event.kind === "syncFailed" ? notOutlived(event.startedAt) : undefined,
       ),
     )
-    .returning({ id: dataSource.id });
+    .returning({ id: dataSources.id });
 
   return written.length > 0;
 };

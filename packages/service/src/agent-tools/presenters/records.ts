@@ -201,7 +201,7 @@ const presentAggregate = async (
 };
 
 const writeRecords = async <TResult>(
-  { object, organizationId }: { object: string; organizationId: string },
+  { object, workspaceId }: { object: string; workspaceId: string },
   write: () => Promise<TResult>,
 ) => {
   try {
@@ -217,7 +217,7 @@ const writeRecords = async <TResult>(
       throw error;
     }
 
-    const index = await openObjectIndex(organizationId, object);
+    const index = await openObjectIndex(workspaceId, object);
 
     const reference = index.attributes.find(
       (attribute) =>
@@ -230,7 +230,7 @@ const writeRecords = async <TResult>(
       throw error;
     }
 
-    const slugs = await objectSlugs(organizationId);
+    const slugs = await objectSlugs(workspaceId);
     const target = slugs.get(targetId) ?? targetId;
     throw new ORPCError("BAD_REQUEST", {
       cause: error,
@@ -251,7 +251,7 @@ const presentWrite = async (
     index,
     result: { activityIds, records },
   } = await answerWithIndex(
-    writeRecords({ object, organizationId: view.organizationId }, () => write(context)),
+    writeRecords({ object, workspaceId: view.workspaceId }, () => write(context)),
     view,
     object,
   );
@@ -298,7 +298,7 @@ const presentImport = async (
   { context, view }: PresenterCall,
 ) => {
   const { index, result } = await answerWithIndex(
-    writeRecords({ object: input.object, organizationId: view.organizationId }, () =>
+    writeRecords({ object: input.object, workspaceId: view.workspaceId }, () =>
       numberRefusedRow(call(appRouter.records.import, input, { context })),
     ),
     view,

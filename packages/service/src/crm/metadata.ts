@@ -6,7 +6,7 @@ import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { listSome } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, eq, inArray } from "@repo/db";
-import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
+import { attribute, dataSources, objects } from "@repo/db/drizzle-schema";
 
 import { bindColumn } from "../postgres/type-map";
 import type { DbExecutor } from "./db-executor";
@@ -19,12 +19,12 @@ const NAMES_LISTED = 40;
 export const nameList = (names: readonly string[]) =>
   names.length === 0 ? "none" : listSome(names, NAMES_LISTED);
 
-const objectNamed = (organizationId: string, ref: string) => {
+const objectNamed = (workspaceId: string, ref: string) => {
   const name = ref.trim();
 
   return and(
-    eq(crmObject.organizationId, organizationId),
-    isUuid(name) ? eq(crmObject.id, name) : eq(crmObject.slug, name.toLowerCase()),
+    eq(objects.workspaceId, workspaceId),
+    isUuid(name) ? eq(objects.id, name) : eq(objects.slug, name.toLowerCase()),
   );
 };
 
@@ -32,11 +32,11 @@ const objectNamed = (organizationId: string, ref: string) => {
 export const noObjectNamed = (ref: string, slugs: readonly string[]) =>
   `No object "${ref}" in this workspace. Its objects' slugs: ${nameList(slugs.toSorted())}.`;
 
-const noSuchObject = async (executor: DbExecutor, organizationId: string, ref: string) => {
+const noSuchObject = async (executor: DbExecutor, workspaceId: string, ref: string) => {
   const rows = await executor
-    .select({ slug: crmObject.slug })
-    .from(crmObject)
-    .where(eq(crmObject.organizationId, organizationId));
+    .select({ slug: objects.slug })
+    .from(objects)
+    .where(eq(objects.workspaceId, workspaceId));
 
   return notFound(
     noObjectNamed(
@@ -46,19 +46,11 @@ const noSuchObject = async (executor: DbExecutor, organizationId: string, ref: s
   );
 };
 
-export const requireObjectRow = async (
-  executor: DbExecutor,
-  organizationId: string,
-  ref: string,
-) => {
-  const [row] = await executor
-    .select()
-    .from(crmObject)
-    .where(objectNamed(organizationId, ref))
-    .limit(1);
+export const requireObjectRow = async (executor: DbExecutor, workspaceId: string, ref: string) => {
+  const [row] = await executor.select().from(objects).where(objectNamed(workspaceId, ref)).limit(1);
 
   if (!row) {
-    throw await noSuchObject(executor, organizationId, ref);
+    throw await noSuchObject(executor, workspaceId, ref);
   }
 
   return row;
@@ -66,7 +58,7 @@ export const requireObjectRow = async (
 
 export const loadAttributeRowsByObject = async (
   executor: DbExecutor,
-  organizationId: string,
+  workspaceId: string,
   objectIds: readonly string[],
 ) => {
   const byObject = new Map<string, AttributeRow[]>(objectIds.map((id) => [id, []]));
@@ -78,9 +70,7 @@ export const loadAttributeRowsByObject = async (
   const rows = await executor
     .select()
     .from(attribute)
-    .where(
-      and(eq(attribute.organizationId, organizationId), inArray(attribute.objectId, objectIds)),
-    )
+    .where(and(eq(attribute.workspaceId, workspaceId), inArray(attribute.objectId, objectIds)))
     .orderBy(asc(attribute.position), asc(attribute.createdAt));
 
   for (const row of rows) {
@@ -92,27 +82,27 @@ export const loadAttributeRowsByObject = async (
 
 export const loadAttributeRows = async (
   executor: DbExecutor,
-  organizationId: string,
+  workspaceId: string,
   objectId: string,
 ) => {
-  const byObject = await loadAttributeRowsByObject(executor, organizationId, [objectId]);
+  const byObject = await loadAttributeRowsByObject(executor, workspaceId, [objectId]);
 
   return byObject.get(objectId) ?? [];
 };
 
 export const requireDataSourceRef = async (
   executor: DbExecutor,
-  organizationId: string,
+  workspaceId: string,
   ref: string,
 ) => {
   const name = ref.trim();
 
   const found =
     (isUuid(name)
-      ? await executor.query.dataSource.findFirst({ where: { id: name, organizationId } })
+      ? await executor.query.dataSources.findFirst({ where: { id: name, workspaceId } })
       : undefined) ??
-    (await executor.query.dataSource.findFirst({
-      where: { nameKey: nameKey(name), organizationId },
+    (await executor.query.dataSources.findFirst({
+      where: { nameKey: nameKey(name), workspaceId },
     }));
 
   if (!found) {
@@ -195,22 +185,18 @@ export interface ObjectSchemaRows {
 }
 
 /** One round trip: the object with its source, beside its fields found by the same name. */
-export const loadObjectSchema = async (
-  executor: DbExecutor,
-  organizationId: string,
-  ref: string,
-) => {
-  const named = objectNamed(organizationId, ref);
+export const loadObjectSchema = async (executor: DbExecutor, workspaceId: string, ref: string) => {
+  const named = objectNamed(workspaceId, ref);
 
   const [[found], attributes] = await Promise.all([
     executor
-      .select({ dataSource, object: crmObject })
-      .from(crmObject)
+      .select({ dataSource: dataSources, object: objects })
+      .from(objects)
       .innerJoin(
-        dataSource,
+        dataSources,
         and(
-          eq(dataSource.organizationId, crmObject.organizationId),
-          eq(dataSource.id, crmObject.dataSourceId),
+          eq(dataSources.workspaceId, objects.workspaceId),
+          eq(dataSources.id, objects.dataSourceId),
         ),
       )
       .where(named)
@@ -220,10 +206,10 @@ export const loadObjectSchema = async (
       .from(attribute)
       .where(
         and(
-          eq(attribute.organizationId, organizationId),
+          eq(attribute.workspaceId, workspaceId),
           inArray(
             attribute.objectId,
-            executor.select({ id: crmObject.id }).from(crmObject).where(named),
+            executor.select({ id: objects.id }).from(objects).where(named),
           ),
         ),
       )
@@ -231,7 +217,7 @@ export const loadObjectSchema = async (
   ]);
 
   if (!found) {
-    throw await noSuchObject(executor, organizationId, ref);
+    throw await noSuchObject(executor, workspaceId, ref);
   }
 
   return { attributes, dataSource: found.dataSource, object: found.object };
@@ -240,7 +226,7 @@ export const loadObjectSchema = async (
 /** In the order of `objectIds`; an object deleted meanwhile is left out. */
 export const loadObjectSchemas = async (
   executor: DbExecutor,
-  organizationId: string,
+  workspaceId: string,
   objectIds: readonly string[],
 ) => {
   if (objectIds.length === 0) {
@@ -249,17 +235,17 @@ export const loadObjectSchemas = async (
 
   const [found, attributesOf] = await Promise.all([
     executor
-      .select({ dataSource, object: crmObject })
-      .from(crmObject)
+      .select({ dataSource: dataSources, object: objects })
+      .from(objects)
       .innerJoin(
-        dataSource,
+        dataSources,
         and(
-          eq(dataSource.organizationId, crmObject.organizationId),
-          eq(dataSource.id, crmObject.dataSourceId),
+          eq(dataSources.workspaceId, objects.workspaceId),
+          eq(dataSources.id, objects.dataSourceId),
         ),
       )
-      .where(and(eq(crmObject.organizationId, organizationId), inArray(crmObject.id, objectIds))),
-    loadAttributeRowsByObject(executor, organizationId, objectIds),
+      .where(and(eq(objects.workspaceId, workspaceId), inArray(objects.id, objectIds))),
+    loadAttributeRowsByObject(executor, workspaceId, objectIds),
   ]);
 
   const byId = new Map(found.map((row) => [row.object.id, row]));

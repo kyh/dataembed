@@ -7,7 +7,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import { ACTIVITY_VALUES_KEPT_DAYS } from "@repo/contract/activity/activity-schema";
 import { and, eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession, pendingApproval, threadEvent } from "@repo/db/drizzle-schema";
+import { agentSessions, approvals, threadEvents } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
 import { agentSessionRow, createAgentSession, fakeEveRuntime } from "../testing/agent-sessions";
@@ -58,7 +58,7 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     return { eveSessionId: row.eveSessionId, id: job.id };
   };
 
-  const run = () => runAgentCron(runtime, { organizationId: fixture.organizationId });
+  const run = () => runAgentCron(runtime, { workspaceId: fixture.workspaceId });
 
   before(async () => {
     fixture = await createTestWorkspace("Cass");
@@ -117,9 +117,9 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     ]);
     await fake.expire(expired.eveSessionId);
     await db
-      .update(agentSession)
+      .update(agentSessions)
       .set({ updatedAt: new Date(Date.now() - JOB_SILENT_MS - 60_000) })
-      .where(inArray(agentSession.id, [settled.id, expired.id, working.id]));
+      .where(inArray(agentSessions.id, [settled.id, expired.id, working.id]));
     const stuck = await agentSessionRow(settled.id);
     assert.equal(stuck?.status, "running", "the lost hook left it at work");
 
@@ -141,12 +141,12 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
   });
 
   test("retires a start that died with its process, then deletes it", async () => {
-    const id = await createAgentSession(fixture.organizationId, fixture.userId, "fill");
+    const id = await createAgentSession(fixture.workspaceId, fixture.userId, "fill");
     await db
-      .update(agentSession)
+      .update(agentSessions)
       .set({ createdAt: new Date(Date.now() - STRANDED_START_MS - 60_000) })
-      .where(eq(agentSession.id, id));
-    const fresh = await createAgentSession(fixture.organizationId, fixture.userId, "fill");
+      .where(eq(agentSessions.id, id));
+    const fresh = await createAgentSession(fixture.workspaceId, fixture.userId, "fill");
     const summary = await run();
     assert.ok(summary.retired >= 1);
     assert.equal(await agentSessionRow(id), null);
@@ -165,18 +165,18 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
   });
 
   test("clears a thread's history once it is older than activity values are kept", async () => {
-    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
-    await archiveThreadEvents({ id: thread, organizationId: fixture.organizationId }, [
+    const thread = await createAgentSession(fixture.workspaceId, fixture.userId);
+    await archiveThreadEvents({ id: thread, workspaceId: fixture.workspaceId }, [
       said(1, "Long ago"),
       said(2, "Today"),
     ]);
     await db
-      .update(threadEvent)
+      .update(threadEvents)
       .set({ createdAt: new Date(Date.now() - 91 * DAY_MS) })
-      .where(and(eq(threadEvent.agentSessionId, thread), eq(threadEvent.line, 1)));
-    const summary = await runAgentCron(null, { organizationId: fixture.organizationId });
+      .where(and(eq(threadEvents.agentSessionId, thread), eq(threadEvents.line, 1)));
+    const summary = await runAgentCron(null, { workspaceId: fixture.workspaceId });
     assert.ok(summary.pruned >= 1);
-    const left = await db.query.threadEvent.findMany({ where: { agentSessionId: thread } });
+    const left = await db.query.threadEvents.findMany({ where: { agentSessionId: thread } });
     assert.deepEqual(
       left.map((row) => row.line),
       [2],
@@ -192,12 +192,12 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
       id: randomUUID(),
       input: "sealed",
       inputHash: "hash",
-      organizationId: fixture.organizationId,
       procedure: "objects.delete",
       requesterId: fixture.userId,
       requesterKind: "agent" as const,
       requesterLabel: "Copilot",
       summary: "Delete an object",
+      workspaceId: fixture.workspaceId,
     });
 
     const lapsedLongAgo = approval(old, new Date(old.getTime() + DAY_MS));
@@ -214,7 +214,7 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     const rejectedLongAgo = decided(old, "rejected");
     const approvedLately = decided(new Date(), "approved");
     await db
-      .insert(pendingApproval)
+      .insert(approvals)
       .values([
         lapsedLongAgo,
         lapsedLately,
@@ -223,11 +223,11 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
         rejectedLongAgo,
         approvedLately,
       ]);
-    const summary = await runAgentCron(null, { organizationId: fixture.organizationId });
+    const summary = await runAgentCron(null, { workspaceId: fixture.workspaceId });
     assert.ok(summary.prunedApprovals >= 3);
 
-    const rows = await db.query.pendingApproval.findMany({
-      where: { organizationId: fixture.organizationId },
+    const rows = await db.query.approvals.findMany({
+      where: { workspaceId: fixture.workspaceId },
     });
 
     assert.deepEqual(

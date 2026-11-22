@@ -11,7 +11,7 @@ before), never from the platform; the panel folds them in one view machine
 (`plugins/copilot/src/thread-state.ts`). Every session starts through `agent/launch.ts`;
 its eve sessions are short (a thread idle a week, or on an eve session a week old, goes on in a
 new one: eve keeps a session's events on the deployment that started it, which Vercel deletes in
-time; its history is ours: `thread_event`, which only the hooks write, as eve records each event;
+time; its history is ours: `thread_events`, which only the hooks write, as eve records each event;
 nothing copies an ended session into it), and a delete tombstones the row first and purges after
 the response.
 

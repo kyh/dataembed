@@ -12,7 +12,7 @@ import { storedPartsOf } from "@repo/contract/data-source/postgres-connection";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, count, eq, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { crmObject, dataSource, NAME_INDEXES, SAMPLE_INDEX } from "@repo/db/drizzle-schema";
+import { dataSources, NAME_INDEXES, objects, SAMPLE_INDEX } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
 import { scheduleBackground } from "../background";
@@ -30,19 +30,19 @@ import { recordHealth } from "./source-health";
 import { canOpenSecrets, evictSource, openSource, sealSecrets } from "./sources";
 import { syncRecorded } from "./table-sync";
 
-const countsOf = async (organizationId: string, only?: string) => {
-  const objects = await db
-    .select({ dataSourceId: crmObject.dataSourceId, total: count() })
-    .from(crmObject)
+const countsOf = async (workspaceId: string, only?: string) => {
+  const totals = await db
+    .select({ dataSourceId: objects.dataSourceId, total: count() })
+    .from(objects)
     .where(
       and(
-        eq(crmObject.organizationId, organizationId),
-        only === undefined ? undefined : eq(crmObject.dataSourceId, only),
+        eq(objects.workspaceId, workspaceId),
+        only === undefined ? undefined : eq(objects.dataSourceId, only),
       ),
     )
-    .groupBy(crmObject.dataSourceId);
+    .groupBy(objects.dataSourceId);
 
-  const objectCounts = new Map(objects.map((row) => [row.dataSourceId, row.total]));
+  const objectCounts = new Map(totals.map((row) => [row.dataSourceId, row.total]));
 
   return (dataSourceId: string) => ({ objects: objectCounts.get(dataSourceId) ?? 0 });
 };
@@ -52,18 +52,18 @@ const seesConnection = (workspace: WorkspaceContext) => ({
 });
 
 const dto = async (row: DataSourceRow, workspace: WorkspaceContext) => {
-  const counts = await countsOf(row.organizationId, row.id);
+  const counts = await countsOf(row.workspaceId, row.id);
 
   return await toDataSource(row, counts(row.id), seesConnection(workspace));
 };
 
 export const listDataSources = async (workspace: WorkspaceContext) => {
   const [rows, counts] = await Promise.all([
-    db.query.dataSource.findMany({
+    db.query.dataSources.findMany({
       orderBy: { createdAt: "asc" },
-      where: { organizationId: workspace.organizationId },
+      where: { workspaceId: workspace.workspaceId },
     }),
-    countsOf(workspace.organizationId),
+    countsOf(workspace.workspaceId),
   ]);
 
   return {
@@ -75,13 +75,13 @@ export const listDataSources = async (workspace: WorkspaceContext) => {
 };
 
 export const getDataSource = async (workspace: WorkspaceContext, ref: string) => {
-  const row = await requireDataSourceRef(db, workspace.organizationId, ref);
+  const row = await requireDataSourceRef(db, workspace.workspaceId, ref);
 
   return { dataSource: await dto(row, workspace) };
 };
 
 const requireConnected = async (workspace: WorkspaceContext, ref: string) => {
-  const row = await requireDataSourceRef(db, workspace.organizationId, ref);
+  const row = await requireDataSourceRef(db, workspace.workspaceId, ref);
 
   if (row.sampleBuiltAt !== null) {
     throw badRequest(
@@ -98,10 +98,10 @@ const assertConnects = (result: TestConnectionResult) => {
   }
 };
 
-const assertNameFree = async (organizationId: string, name: string, exceptId?: string) => {
-  const existing = await db.query.dataSource.findFirst({
+const assertNameFree = async (workspaceId: string, name: string, exceptId?: string) => {
+  const existing = await db.query.dataSources.findFirst({
     columns: { id: true },
-    where: { nameKey: nameKey(name), organizationId },
+    where: { nameKey: nameKey(name), workspaceId },
   });
 
   if (existing && existing.id !== exceptId) {
@@ -120,22 +120,22 @@ interface NewSource {
   schemas: string[];
 }
 
-const insertSource = async (organizationId: string, source: NewSource) => {
+const insertSource = async (workspaceId: string, source: NewSource) => {
   const id = randomUUID();
   const { connection, credentials } = storedPartsOf(source.connection);
 
   const [row] = await db
-    .insert(dataSource)
+    .insert(dataSources)
     .values({
       accessMode: source.accessMode,
       connection,
       id,
       name: source.name,
       nameKey: nameKey(source.name),
-      organizationId,
       sampleBuiltAt: source.sampleBuiltAt,
       schemas: source.schemas,
-      secrets: await sealSecrets(credentials, organizationId, id),
+      secrets: await sealSecrets(credentials, workspaceId, id),
+      workspaceId,
     })
     .returning();
 
@@ -155,30 +155,30 @@ const browse = async (row: DataSourceRow) => {
     }
   }
 
-  return (await db.query.dataSource.findFirst({ where: { id: row.id } })) ?? row;
+  return (await db.query.dataSources.findFirst({ where: { id: row.id } })) ?? row;
 };
 
 export const createDataSource = async (
   workspace: WorkspaceContext,
   input: CreateDataSourceInput,
 ) => {
-  await assertNameFree(workspace.organizationId, input.name);
+  await assertNameFree(workspace.workspaceId, input.name);
   assertConnects(await testConnectionDetails(input));
-  const row = await storingName(input.name, () => insertSource(workspace.organizationId, input));
+  const row = await storingName(input.name, () => insertSource(workspace.workspaceId, input));
 
   return { dataSource: await dto(await browse(row), workspace) };
 };
 
-const sampleRowOf = (organizationId: string) =>
-  db.query.dataSource.findFirst({
-    where: { organizationId, sampleBuiltAt: { isNotNull: true } },
+const sampleRowOf = (workspaceId: string) =>
+  db.query.dataSources.findFirst({
+    where: { sampleBuiltAt: { isNotNull: true }, workspaceId },
   });
 
-const coverRebuild = async (organizationId: string, builtAt: Date) => {
+const coverRebuild = async (workspaceId: string, builtAt: Date) => {
   const [raced] = await db
-    .update(dataSource)
-    .set({ sampleBuiltAt: sql`greatest(${dataSource.sampleBuiltAt}, ${builtAt})` })
-    .where(and(eq(dataSource.organizationId, organizationId), isNotNull(dataSource.sampleBuiltAt)))
+    .update(dataSources)
+    .set({ sampleBuiltAt: sql`greatest(${dataSources.sampleBuiltAt}, ${builtAt})` })
+    .where(and(eq(dataSources.workspaceId, workspaceId), isNotNull(dataSources.sampleBuiltAt)))
     .returning();
 
   return raced ?? null;
@@ -189,8 +189,8 @@ const coverRebuild = async (organizationId: string, builtAt: Date) => {
  * come with the sync that creates its objects (`prepareFirstObjects`), whichever sync that is.
  */
 export const createSample = async (workspace: WorkspaceContext) => {
-  const { organizationId } = workspace;
-  const existing = await sampleRowOf(organizationId);
+  const { workspaceId } = workspace;
+  const existing = await sampleRowOf(workspaceId);
 
   if (existing) {
     return { dataSource: await dto(existing, workspace) };
@@ -204,11 +204,11 @@ export const createSample = async (workspace: WorkspaceContext) => {
     });
   }
 
-  const built = await buildSample(organizationId, sample.binding.sql);
+  const built = await buildSample(workspaceId, sample.binding.sql);
 
-  const names = await db.query.dataSource.findMany({
+  const names = await db.query.dataSources.findMany({
     columns: { nameKey: true },
-    where: { organizationId },
+    where: { workspaceId },
   });
 
   const taken = new Set(names.map((row) => row.nameKey));
@@ -217,7 +217,7 @@ export const createSample = async (workspace: WorkspaceContext) => {
 
   try {
     row = await storingName(name, () =>
-      insertSource(organizationId, {
+      insertSource(workspaceId, {
         accessMode: "schema_write",
         connection: { ...built.connection, password: built.password },
         name,
@@ -227,7 +227,7 @@ export const createSample = async (workspace: WorkspaceContext) => {
     );
   } catch (error) {
     const raced = violatesIndex(error, SAMPLE_INDEX)
-      ? await coverRebuild(organizationId, built.builtAt)
+      ? await coverRebuild(workspaceId, built.builtAt)
       : null;
 
     if (raced) {
@@ -247,7 +247,7 @@ const settingsAfter = async (
   const { accessMode, name, schemas } = input;
 
   if (name !== undefined && name !== row.name) {
-    await assertNameFree(row.organizationId, name, row.id);
+    await assertNameFree(row.workspaceId, name, row.id);
   }
 
   return { accessMode, name, nameKey: name === undefined ? undefined : nameKey(name), schemas };
@@ -256,17 +256,17 @@ const settingsAfter = async (
 const saveSource = async (
   workspace: WorkspaceContext,
   row: DataSourceRow,
-  changes: Partial<typeof dataSource.$inferInsert>,
+  changes: Partial<typeof dataSources.$inferInsert>,
 ) => {
   const [updated] = await storingName(changes.name ?? row.name, () =>
     db
-      .update(dataSource)
+      .update(dataSources)
       .set({ ...changes, updatedAt: sql`now()` })
       .where(
         and(
-          eq(dataSource.organizationId, workspace.organizationId),
-          eq(dataSource.id, row.id),
-          eq(dataSource.secretVersion, row.secretVersion),
+          eq(dataSources.workspaceId, workspace.workspaceId),
+          eq(dataSources.id, row.id),
+          eq(dataSources.secretVersion, row.secretVersion),
         ),
       )
       .returning(),
@@ -317,7 +317,7 @@ export const updateConnection = async (
     ...settings,
     connection,
     secretVersion: row.secretVersion + 1,
-    secrets: await sealSecrets(credentials, workspace.organizationId, row.id),
+    secrets: await sealSecrets(credentials, workspace.workspaceId, row.id),
   });
 
   await recordHealth(updated, { kind: "checked", result: checked });
@@ -333,25 +333,25 @@ export const releaseSource = (row: DataSourceRow) => {
 
   if (builtBy !== null) {
     scheduleBackground(
-      () => dropSample(row.organizationId, builtBy),
-      `drop the sample of workspace ${row.organizationId}`,
+      () => dropSample(row.workspaceId, builtBy),
+      `drop the sample of workspace ${row.workspaceId}`,
     );
   }
 };
 
 /** A database people connected is untouched; the sample is dropped. */
 export const deleteDataSource = async (workspace: WorkspaceContext, ref: string) => {
-  const row = await requireDataSourceRef(db, workspace.organizationId, ref);
+  const row = await requireDataSourceRef(db, workspace.workspaceId, ref);
   await db
-    .delete(dataSource)
-    .where(and(eq(dataSource.organizationId, workspace.organizationId), eq(dataSource.id, row.id)));
+    .delete(dataSources)
+    .where(and(eq(dataSources.workspaceId, workspace.workspaceId), eq(dataSources.id, row.id)));
   releaseSource(row);
 
   return { deleted: true };
 };
 
 export const testDataSource = async (workspace: WorkspaceContext, ref: string) => {
-  const row = await requireDataSourceRef(db, workspace.organizationId, ref);
+  const row = await requireDataSourceRef(db, workspace.workspaceId, ref);
 
   if (!(await canOpenSecrets(row))) {
     return {
@@ -369,4 +369,4 @@ export const testDataSource = async (workspace: WorkspaceContext, ref: string) =
 };
 
 export const syncDataSourceRef = async (workspace: WorkspaceContext, ref: string) =>
-  await syncRecorded(await requireDataSourceRef(db, workspace.organizationId, ref));
+  await syncRecorded(await requireDataSourceRef(db, workspace.workspaceId, ref));

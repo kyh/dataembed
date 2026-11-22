@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { rateLimit } from "@repo/db/drizzle-schema-auth";
+import { rateLimits } from "@repo/db/drizzle-schema-auth";
 import { ORPCError } from "@orpc/server";
 
 export interface RateLimit {
@@ -81,19 +81,19 @@ export const RATE_LIMITS = {
 
 const count = async (limit: RateLimit, key: string, now: number, requests = 1) => {
   const windowStartedBefore = now - limit.windowMs;
-  const expired = sql`${rateLimit.lastRequest} <= ${windowStartedBefore}`;
+  const expired = sql`${rateLimits.lastRequest} <= ${windowStartedBefore}`;
 
   const [counted] = await db
-    .insert(rateLimit)
+    .insert(rateLimits)
     .values({ count: requests, id: randomUUID(), key, lastRequest: now })
     .onConflictDoUpdate({
       set: {
-        count: sql`CASE WHEN ${expired} THEN ${requests} ELSE ${rateLimit.count} + ${requests} END`,
-        lastRequest: sql`CASE WHEN ${expired} THEN ${now} ELSE ${rateLimit.lastRequest} END`,
+        count: sql`CASE WHEN ${expired} THEN ${requests} ELSE ${rateLimits.count} + ${requests} END`,
+        lastRequest: sql`CASE WHEN ${expired} THEN ${now} ELSE ${rateLimits.lastRequest} END`,
       },
-      target: rateLimit.key,
+      target: rateLimits.key,
     })
-    .returning({ count: rateLimit.count });
+    .returning({ count: rateLimits.count });
 
   return counted !== undefined && counted.count <= limit.max;
 };

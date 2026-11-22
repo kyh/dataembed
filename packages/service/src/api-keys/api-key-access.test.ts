@@ -32,7 +32,7 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.organizationId);
+    await connectSalesSample(fixture.workspaceId);
   });
 
   after(async () => {
@@ -56,7 +56,7 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     const { objects } = await client.objects.list({ workspace: fixture.slug });
     assert.ok(objects.length > 0);
     await until(async () => {
-      const stored = await db.query.apikey.findFirst({ where: { id: key.id } });
+      const stored = await db.query.apiKeys.findFirst({ where: { id: key.id } });
 
       return Boolean(stored?.lastRequest);
     }, "the plugin records the key's last request");
@@ -95,7 +95,7 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
 
   test("a bearer credential wins over a session, and one that isn't a valid key is refused", async () => {
     const session = fakeSession({
-      activeOrganizationId: fixture.organizationId,
+      lastWorkspaceId: fixture.workspaceId,
       userId: fixture.userId,
     });
 

@@ -8,8 +8,8 @@ import type { View, ViewColumn } from "@repo/contract/view/view-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { crmObject, layer, view as viewTable } from "@repo/db/drizzle-schema";
-import { organization } from "@repo/db/drizzle-schema-auth";
+import { layers, objects, views as viewTable } from "@repo/db/drizzle-schema";
+import { workspaces } from "@repo/db/drizzle-schema-auth";
 
 import { setPluginEnabled } from "../plugin/runtime";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -49,9 +49,9 @@ const viewNamed = (schema: ObjectWithSchema, name: string) => {
 
 const holdLayer = async (tx: DbExecutor, viewId: string) => {
   const [held] = await tx
-    .select({ id: layer.id })
-    .from(layer)
-    .where(and(eq(layer.viewId, viewId), isNull(layer.userId)))
+    .select({ id: layers.id })
+    .from(layers)
+    .where(and(eq(layers.viewId, viewId), isNull(layers.userId)))
     .for("update");
 
   assert.ok(held, "the view has everyone's layer");
@@ -78,9 +78,9 @@ const hidden = (shown: View) =>
 
 const everyonesEntries = async (viewId: string) => {
   const [row] = await db
-    .select({ entries: layer.entries })
-    .from(layer)
-    .where(and(eq(layer.viewId, viewId), isNull(layer.userId)));
+    .select({ entries: layers.entries })
+    .from(layers)
+    .where(and(eq(layers.viewId, viewId), isNull(layers.userId)));
 
   assert.ok(row, "the view has everyone's layer");
 
@@ -100,14 +100,14 @@ describe("views", { skip: dbSuiteSkip }, () => {
   let memberId = "";
 
   const member = () =>
-    sessionWorkspace({ id: memberId, name: "Mia" }, fixture.organizationId, "member");
+    sessionWorkspace({ id: memberId, name: "Mia" }, fixture.workspaceId, "member");
 
   const make = (parts: Partial<Parameters<typeof createView>[1]> & { name: string }) =>
     createView(fixture.workspace, { object: "deals", type: "table", ...parts });
 
   const newObject = async (table: string, columns = "") => {
     await alterSalesSample(
-      fixture.organizationId,
+      fixture.workspaceId,
       `CREATE TABLE ${table} (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text${columns})`,
     );
 
@@ -138,8 +138,8 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Owen");
-    await connectSalesSample(fixture.organizationId);
-    memberId = await addMember(fixture.organizationId, "member", "Mia");
+    await connectSalesSample(fixture.workspaceId);
+    memberId = await addMember(fixture.workspaceId, "member", "Mia");
     deals = await getObject(fixture.workspace, "deals");
   });
 
@@ -172,7 +172,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
   });
 
   test("a board's group-by field must be a select field of the object", async () => {
-    await addSalesColumn(fixture.organizationId, "deals", "notes text", { type: "long_text" });
+    await addSalesColumn(fixture.workspaceId, "deals", "notes text", { type: "long_text" });
     await assert.rejects(
       make({ name: "By notes", options: { groupBy: "notes" }, type: BOARD }),
       (error: Error) =>
@@ -268,7 +268,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       type: BOARD,
     });
 
-    await alterSalesSample(fixture.organizationId, "ALTER TABLE tasks DROP COLUMN status");
+    await alterSalesSample(fixture.workspaceId, "ALTER TABLE tasks DROP COLUMN status");
     await deleteAttribute(fixture.workspace, { attribute: "status", object: "tasks" });
     const tasks = await getObject(fixture.workspace, "tasks");
     assert.deepEqual(viewNamed(tasks, "Board").config.options[BOARD], {
@@ -363,14 +363,14 @@ describe("views", { skip: dbSuiteSkip }, () => {
       .values({
         name: "Gantt",
         objectId: deals.object.id,
-        organizationId: fixture.organizationId,
+        workspaceId: fixture.workspaceId,
       })
       .returning();
 
     assert.ok(row);
     await insertEveryoneLayer(
       db,
-      fixture.organizationId,
+      fixture.workspaceId,
       { kind: "view", viewId: row.id },
       { type: "acme/gantt" },
     );
@@ -540,7 +540,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
     const [priority] = view.config.columns;
     assert.ok(priority, "the view lists the field");
-    await alterSalesSample(fixture.organizationId, "ALTER TABLE tickets DROP COLUMN priority");
+    await alterSalesSample(fixture.workspaceId, "ALTER TABLE tickets DROP COLUMN priority");
     await deleteAttribute(fixture.workspace, { attribute: "priority", object: "tickets" });
     await saveViewForEveryone(fixture.workspace, {
       config: { rowHeight: "tall" },
@@ -615,7 +615,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       const holder = await holdObject(tx, objectId);
       const reorder = reorderViews(fixture.workspace, { object: objectId, views });
       const reorderer = await waiterOn(holder);
-      const deletion = db.delete(crmObject).where(eq(crmObject.id, objectId)).execute();
+      const deletion = db.delete(objects).where(eq(objects.id, objectId)).execute();
       await waiterOn(reorderer);
 
       return { deleting: deletion, reordering: reorder };
@@ -650,7 +650,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
     await Promise.all([deleting, saving]);
 
-    const rows = await db.select().from(layer).where(eq(layer.viewId, doomed));
+    const rows = await db.select().from(layers).where(eq(layers.viewId, doomed));
     assert.deepEqual(rows, []);
   });
 
@@ -693,7 +693,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
     const doomed = await createTestWorkspace("Dee");
 
     try {
-      await connectSalesSample(doomed.organizationId);
+      await connectSalesSample(doomed.workspaceId);
 
       const { view } = await createView(doomed.workspace, {
         name: "Going",
@@ -724,10 +724,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       const { error } = await saving;
       assert.equal(error, null);
 
-      const rows = await db
-        .select()
-        .from(organization)
-        .where(eq(organization.id, doomed.organizationId));
+      const rows = await db.select().from(workspaces).where(eq(workspaces.id, doomed.workspaceId));
 
       assert.deepEqual(rows, []);
     } finally {
@@ -739,9 +736,9 @@ describe("views", { skip: dbSuiteSkip }, () => {
     const { view } = await make({ name: "Unhurried" });
     await db.transaction(async (tx) => {
       await tx
-        .select({ id: organization.id })
-        .from(organization)
-        .where(eq(organization.id, fixture.organizationId))
+        .select({ id: workspaces.id })
+        .from(workspaces)
+        .where(eq(workspaces.id, fixture.workspaceId))
         .for("no key update");
       await noWaiterOn(
         await backendOf(tx),

@@ -83,7 +83,7 @@ export const createConnectedFixture = async (
     owner = created;
 
     if (sales) {
-      await connectSalesSample(created.organizationId);
+      await connectSalesSample(created.workspaceId);
     }
 
     const { dataSource } = await createDataSource(created.workspace, {
@@ -98,7 +98,7 @@ export const createConnectedFixture = async (
     }
 
     const sync = async () => {
-      const row = await db.query.dataSource.findFirst({ where: { id: dataSource.id } });
+      const row = await db.query.dataSources.findFirst({ where: { id: dataSource.id } });
 
       if (!row) {
         throw new Error("The fixture's data source is gone.");

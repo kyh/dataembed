@@ -43,12 +43,12 @@ const row = (patch: Partial<AttributeRow> = {}) =>
     label: "Name",
     labelKey: "name",
     objectId: "00000000-0000-4000-8000-000000000002",
-    organizationId: "org",
     position: 0,
     slug: "name",
     sourceType: "text",
     type: "text",
     updatedAt: new Date(0),
+    workspaceId: "org",
     ...patch,
   }) satisfies AttributeRow;
 

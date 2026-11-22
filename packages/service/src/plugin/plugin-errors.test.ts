@@ -22,7 +22,7 @@ const failedQuery = () => {
   const query = new QueryBuilder()
     .select({ payload: activity.payload })
     .from(activity)
-    .where(eq(activity.organizationId, "org_secret"))
+    .where(eq(activity.workspaceId, "org_secret"))
     .toSQL();
 
   return new DrizzleQueryError(

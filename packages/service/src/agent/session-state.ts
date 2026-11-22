@@ -1,7 +1,7 @@
 import type { AgentSessionEnding, AgentSessionStatus } from "@repo/contract/agent/agent-schema";
 import { and, eq, inArray, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession } from "@repo/db/drizzle-schema";
+import { agentSessions } from "@repo/db/drizzle-schema";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { Fact, Progress, TurnSettled } from "eve/events";
 
@@ -84,16 +84,16 @@ type Written =
 const write = async (
   row: Pick<AgentSessionRow, "id">,
   from: readonly AgentSessionStatus[],
-  values: PgUpdateSetSource<typeof agentSession>,
+  values: PgUpdateSetSource<typeof agentSessions>,
 ) => {
   const [written] = await db
-    .update(agentSession)
+    .update(agentSessions)
     .set(values)
     .where(
       and(
-        eq(agentSession.id, row.id),
-        isNull(agentSession.deletedAt),
-        inArray(agentSession.status, [...from]),
+        eq(agentSessions.id, row.id),
+        isNull(agentSessions.deletedAt),
+        inArray(agentSessions.status, [...from]),
       ),
     )
     .returning();
@@ -102,7 +102,7 @@ const write = async (
     return { row: written, written: true } satisfies Written;
   }
 
-  const current = await db.query.agentSession.findFirst({ where: { id: row.id } });
+  const current = await db.query.agentSessions.findFirst({ where: { id: row.id } });
 
   return { row: current ?? null, written: false } satisfies Written;
 };
@@ -125,13 +125,13 @@ export const releaseJobSession = async (platform: AgentPlatform, row: AgentSessi
 
   await platform.end(caller, eveSessionId);
   await db
-    .update(agentSession)
+    .update(agentSessions)
     .set({ eveSessionId: null })
     .where(
       and(
-        eq(agentSession.id, row.id),
-        eq(agentSession.eveSessionId, eveSessionId),
-        inArray(agentSession.status, ["ended", "failed"]),
+        eq(agentSessions.id, row.id),
+        eq(agentSessions.eveSessionId, eveSessionId),
+        inArray(agentSessions.status, ["ended", "failed"]),
       ),
     );
 };
@@ -151,7 +151,7 @@ const finish = async (
   runtime: AgentRuntime | null,
   row: AgentSessionRow,
   ending: AgentSessionEnding,
-  values: PgUpdateSetSource<typeof agentSession> = {},
+  values: PgUpdateSetSource<typeof agentSessions> = {},
 ) => {
   const finished = await write(row, AT_WORK, {
     ...values,
@@ -210,7 +210,7 @@ export const markStarted = async (
 /** A thread whose eve session ended, or grew old, goes on in another, numbered after it. */
 export const markRotated = async (row: AgentSessionRow, eveSessionId: string) => {
   const [rotated] = await db
-    .update(agentSession)
+    .update(agentSessions)
     .set({
       copyCostCents: {},
       eveSessionCostCents: 0,
@@ -220,9 +220,9 @@ export const markRotated = async (row: AgentSessionRow, eveSessionId: string) =>
     })
     .where(
       and(
-        eq(agentSession.id, row.id),
-        eq(agentSession.eveSessionNumber, row.eveSessionNumber),
-        isNull(agentSession.deletedAt),
+        eq(agentSessions.id, row.id),
+        eq(agentSessions.eveSessionNumber, row.eveSessionNumber),
+        isNull(agentSessions.deletedAt),
       ),
     )
     .returning();
@@ -237,7 +237,7 @@ export const markRotated = async (row: AgentSessionRow, eveSessionId: string) =>
  */
 export const requestCancel = async (runtime: AgentRuntime | null, row: AgentSessionRow) => {
   const flagged = await write(row, AT_WORK, {
-    cancelRequestedAt: sql`coalesce(${agentSession.cancelRequestedAt}, now())`,
+    cancelRequestedAt: sql`coalesce(${agentSessions.cancelRequestedAt}, now())`,
   });
 
   if (!flagged.written || flagged.row.status === "starting") {
@@ -306,7 +306,7 @@ export const applyEveTransition = async (
   eveSessionId: string,
   transition: EveTransition,
 ) => {
-  const known = { eveSessionId: sql`coalesce(${agentSession.eveSessionId}, ${eveSessionId})` };
+  const known = { eveSessionId: sql`coalesce(${agentSessions.eveSessionId}, ${eveSessionId})` };
 
   switch (transition.kind) {
     case "turnStarted": {
@@ -392,12 +392,12 @@ export const reconcileJob = async (runtime: AgentRuntime, row: AgentSessionRow) 
 };
 
 const spentColumns = {
-  budgetCents: agentSession.budgetCents,
+  budgetCents: agentSessions.budgetCents,
   copiesCents:
-    sql`(SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(${agentSession.copyCostCents}))`.mapWith(
+    sql`(SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(${agentSessions.copyCostCents}))`.mapWith(
       Number,
     ),
-  costCents: agentSession.costCents,
+  costCents: agentSessions.costCents,
 };
 
 const atBudget = (
@@ -405,7 +405,7 @@ const atBudget = (
 ) => row !== undefined && row.costCents + row.copiesCents >= row.budgetCents;
 
 const onEveSession = (agentSessionId: string, eveSessionNumber: number) =>
-  and(eq(agentSession.id, agentSessionId), eq(agentSession.eveSessionNumber, eveSessionNumber));
+  and(eq(agentSessions.id, agentSessionId), eq(agentSessions.eveSessionNumber, eveSessionNumber));
 
 /**
  * Counts what the eve session has cost so far, which only grows, so a hook run twice counts once.
@@ -417,13 +417,13 @@ export const recordEveSessionCost = async (
   eveSessionNumber: number,
   costCents: number,
 ) => {
-  const counted = sql`greatest(${agentSession.eveSessionCostCents}, ${costCents}::int)`;
+  const counted = sql`greatest(${agentSessions.eveSessionCostCents}, ${costCents}::int)`;
 
   const [row] = await db
-    .update(agentSession)
+    .update(agentSessions)
     .set({
-      copyCostCents: sql`CASE WHEN ${costCents}::int > ${agentSession.eveSessionCostCents} THEN '{}'::jsonb ELSE ${agentSession.copyCostCents} END`,
-      costCents: sql`${agentSession.costCents} - ${agentSession.eveSessionCostCents} + ${counted}`,
+      copyCostCents: sql`CASE WHEN ${costCents}::int > ${agentSessions.eveSessionCostCents} THEN '{}'::jsonb ELSE ${agentSessions.copyCostCents} END`,
+      costCents: sql`${agentSessions.costCents} - ${agentSessions.eveSessionCostCents} + ${counted}`,
       eveSessionCostCents: counted,
     })
     .where(onEveSession(agentSessionId, eveSessionNumber))
@@ -439,12 +439,12 @@ export const recordCopyCost = async (
   copySessionId: string,
   costCents: number,
 ) => {
-  const prior = sql`coalesce((${agentSession.copyCostCents} ->> ${copySessionId}::text)::int, 0)`;
+  const prior = sql`coalesce((${agentSessions.copyCostCents} ->> ${copySessionId}::text)::int, 0)`;
 
   const [row] = await db
-    .update(agentSession)
+    .update(agentSessions)
     .set({
-      copyCostCents: sql`jsonb_set(${agentSession.copyCostCents}, array[${copySessionId}::text], to_jsonb(greatest(${prior}, ${costCents}::int)))`,
+      copyCostCents: sql`jsonb_set(${agentSessions.copyCostCents}, array[${copySessionId}::text], to_jsonb(greatest(${prior}, ${costCents}::int)))`,
     })
     .where(onEveSession(agentSessionId, eveSessionNumber))
     .returning(spentColumns);

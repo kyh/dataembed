@@ -8,11 +8,11 @@ import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import {
-  member,
-  oauthAccessToken,
-  oauthClient,
-  oauthConsent,
-  user,
+  connectedApps,
+  members,
+  oauthAccessTokens,
+  oauthClients,
+  users,
 } from "@repo/db/drizzle-schema-auth";
 import { getConfirmationJkt } from "better-auth/oauth2";
 
@@ -67,7 +67,7 @@ export const grantActorName = (app: AppIdentity, personName: string) =>
 export interface OAuthPrincipal {
   consentId: string;
   name: string;
-  organizationId: string;
+  workspaceId: string;
   role: MemberRole;
   scope: Scope;
   userId: string;
@@ -82,22 +82,22 @@ type OAuthAuthResult =
   | { message: string; ok: false };
 
 const grantColumns = {
-  clientDisabled: oauthClient.disabled,
-  clientDiscoveryId: oauthClient.clientDiscoveryId,
-  clientId: oauthClient.clientId,
-  clientName: oauthClient.name,
+  clientDisabled: oauthClients.disabled,
+  clientDiscoveryId: oauthClients.clientDiscoveryId,
+  clientId: oauthClients.clientId,
+  clientName: oauthClients.name,
   consent: {
-    id: oauthConsent.id,
-    organizationId: oauthConsent.referenceId,
-    scopes: oauthConsent.scopes,
-    userId: oauthConsent.userId,
+    id: connectedApps.id,
+    scopes: connectedApps.scopes,
+    userId: connectedApps.userId,
+    workspaceId: connectedApps.workspaceId,
   },
   grantor: standingColumns,
 };
 
 const grantorMembership = and(
-  eq(member.organizationId, oauthConsent.referenceId),
-  eq(member.userId, oauthConsent.userId),
+  eq(members.workspaceId, connectedApps.workspaceId),
+  eq(members.userId, connectedApps.userId),
 );
 
 const findToken = async (stored: string) => {
@@ -105,26 +105,26 @@ const findToken = async (stored: string) => {
     .select({
       ...grantColumns,
       token: {
-        confirmation: oauthAccessToken.confirmation,
-        expiresAt: oauthAccessToken.expiresAt,
-        resources: oauthAccessToken.resources,
-        revoked: oauthAccessToken.revoked,
-        scopes: oauthAccessToken.scopes,
+        confirmation: oauthAccessTokens.confirmation,
+        expiresAt: oauthAccessTokens.expiresAt,
+        resources: oauthAccessTokens.resources,
+        revoked: oauthAccessTokens.revokedAt,
+        scopes: oauthAccessTokens.scopes,
       },
     })
-    .from(oauthAccessToken)
-    .innerJoin(oauthClient, eq(oauthClient.clientId, oauthAccessToken.clientId))
+    .from(oauthAccessTokens)
+    .innerJoin(oauthClients, eq(oauthClients.clientId, oauthAccessTokens.clientId))
     .leftJoin(
-      oauthConsent,
+      connectedApps,
       and(
-        eq(oauthConsent.clientId, oauthAccessToken.clientId),
-        eq(oauthConsent.userId, oauthAccessToken.userId),
-        eq(oauthConsent.referenceId, oauthAccessToken.referenceId),
+        eq(connectedApps.clientId, oauthAccessTokens.clientId),
+        eq(connectedApps.userId, oauthAccessTokens.userId),
+        eq(connectedApps.workspaceId, oauthAccessTokens.workspaceId),
       ),
     )
-    .leftJoin(member, grantorMembership)
-    .leftJoin(user, eq(user.id, oauthConsent.userId))
-    .where(eq(oauthAccessToken.token, stored))
+    .leftJoin(members, grantorMembership)
+    .leftJoin(users, eq(users.id, connectedApps.userId))
+    .where(eq(oauthAccessTokens.token, stored))
     .limit(1);
 
   return row;
@@ -141,7 +141,7 @@ const refuse = (message: string) => ({ message, ok: false }) satisfies GrantStan
 const standingOf = (row: GrantRow | undefined) => {
   const consent = row?.consent;
 
-  if (!row || !consent?.organizationId || !consent.userId) {
+  if (!row || !consent?.workspaceId || !consent.userId) {
     return refuse("This app's connection was revoked. Connect it again.");
   }
 
@@ -165,9 +165,9 @@ const standingOf = (row: GrantRow | undefined) => {
     grant: {
       consentId: consent.id,
       name: grantActorName(app, grantor.name),
-      organizationId: consent.organizationId,
       role: grantor.role,
       userId: grantor.userId,
+      workspaceId: consent.workspaceId,
     },
     ok: true,
     scopes: consent.scopes,
@@ -224,11 +224,11 @@ export const authenticateOAuthToken = async (token: string) => {
 const findGrant = async (consentId: string) => {
   const [row] = await db
     .select(grantColumns)
-    .from(oauthConsent)
-    .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
-    .leftJoin(member, grantorMembership)
-    .leftJoin(user, eq(user.id, oauthConsent.userId))
-    .where(eq(oauthConsent.id, consentId))
+    .from(connectedApps)
+    .innerJoin(oauthClients, eq(oauthClients.clientId, connectedApps.clientId))
+    .leftJoin(members, grantorMembership)
+    .leftJoin(users, eq(users.id, connectedApps.userId))
+    .where(eq(connectedApps.id, consentId))
     .limit(1);
 
   return row;
@@ -240,7 +240,7 @@ const findGrant = async (consentId: string) => {
  */
 export const oauthPrincipalByConsent = async (
   consentId: string,
-  organizationId: string,
+  workspaceId: string,
   asked: Scope,
 ) => {
   const standing = standingOf(await findGrant(consentId));
@@ -251,7 +251,7 @@ export const oauthPrincipalByConsent = async (
 
   const scope = highestScope(standing.scopes);
 
-  if (standing.grant.organizationId !== organizationId || scope === null) {
+  if (standing.grant.workspaceId !== workspaceId || scope === null) {
     return { message: "This app's connection was revoked. Connect it again.", ok: false } satisfies
       | { grant: OAuthPrincipal; ok: true }
       | { message: string; ok: false };

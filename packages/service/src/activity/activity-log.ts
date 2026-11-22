@@ -47,11 +47,11 @@ const rowOf: (
     id: randomUUID(),
     kind,
     objectId,
-    organizationId: workspace.organizationId,
     payload,
     recordId,
     revertsId: revertsId ?? null,
     userId: workspace.userId,
+    workspaceId: workspace.workspaceId,
   };
 };
 

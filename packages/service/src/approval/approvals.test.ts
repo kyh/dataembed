@@ -10,8 +10,8 @@ import type { Approval, ApprovalRequesterKind } from "@repo/contract/approval/ap
 import { APPROVAL_STATUSES } from "@repo/contract/approval/approval-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { pendingApproval } from "@repo/db/drizzle-schema";
-import { user } from "@repo/db/drizzle-schema-auth";
+import { approvals } from "@repo/db/drizzle-schema";
+import { users } from "@repo/db/drizzle-schema-auth";
 import { call, getRouter, ORPCError, Procedure } from "@orpc/server";
 
 import { authenticateApiKey } from "../api-keys/api-key-auth";
@@ -99,7 +99,7 @@ const refusedWith = (verdict: { ok: true } | { ok: false; reason: string }) =>
   verdict.ok ? assert.fail("offered, not refused") : verdict.reason;
 
 const storedRow = async (id: string) => {
-  const row = await db.query.pendingApproval.findFirst({ where: { id } });
+  const row = await db.query.approvals.findFirst({ where: { id } });
   assert.ok(row, `approval ${id}`);
 
   return row;
@@ -135,26 +135,23 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     return workspace.name;
   };
 
-  const heldAndStored = async (
-    name: string,
-    fields: Partial<typeof pendingApproval.$inferInsert>,
-  ) => {
+  const heldAndStored = async (name: string, fields: Partial<typeof approvals.$inferInsert>) => {
     const { approval } = await heldRename(`${name} script`, name);
-    await db.update(pendingApproval).set(fields).where(eq(pendingApproval.id, approval.id));
+    await db.update(approvals).set(fields).where(eq(approvals.id, approval.id));
 
     return approval.id;
   };
 
   before(async () => {
     fixture = await createTestWorkspace("Rae");
-    adminId = await addMember(fixture.organizationId, "admin", "Ada");
-    memberId = await addMember(fixture.organizationId, "member", "Mo");
+    adminId = await addMember(fixture.workspaceId, "admin", "Ada");
+    memberId = await addMember(fixture.workspaceId, "member", "Mo");
   });
 
   after(async () => {
     await fixture.remove();
-    await db.delete(user).where(eq(user.id, adminId));
-    await db.delete(user).where(eq(user.id, memberId));
+    await db.delete(users).where(eq(users.id, adminId));
+    await db.delete(users).where(eq(users.id, memberId));
     await closeTestPools();
   });
 
@@ -166,7 +163,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
 
     assert.equal(renamed.workspace.name, "Rae's renamed");
     const { principal: key } = await ownersKey("Rename script");
-    const copilot = await agentPrincipal(fixture.organizationId, fixture.userId, "owner");
+    const copilot = await agentPrincipal(fixture.workspaceId, fixture.userId, "owner");
 
     const askers: { kind: ApprovalRequesterKind; label: string; principal: RequestPrincipal }[] = [
       { kind: "api_key", label: "Rename script", principal: key },
@@ -177,10 +174,10 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
           grant: {
             consentId: randomUUID(),
             name: "Claude via Rae",
-            organizationId: fixture.organizationId,
             role: "owner",
             scope: "admin",
             userId: fixture.userId,
+            workspaceId: fixture.workspaceId,
           },
           kind: "oauth",
         },
@@ -308,7 +305,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       outcome: null,
       result: {
         workspace: {
-          id: fixture.organizationId,
+          id: fixture.workspaceId,
           name: "Approved name",
           role: "owner",
           slug: fixture.slug,
@@ -413,7 +410,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
   });
 
   test("an asker demoted while its call waits runs it at its role now, and is refused", async () => {
-    const admin = sessionWorkspace({ id: adminId, name: "Ada" }, fixture.organizationId, "admin");
+    const admin = sessionWorkspace({ id: adminId, name: "Ada" }, fixture.workspaceId, "admin");
     const { token } = await createApiKey(admin, { name: "Ada's script", scope: "admin" });
     const found = await authenticateApiKey(token);
     assert.ok(found.ok);
@@ -426,7 +423,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       }),
     );
 
-    await setMemberRole(fixture.organizationId, adminId, "member");
+    await setMemberRole(fixture.workspaceId, adminId, "member");
 
     try {
       const { approval } = await as(fixture.userId).approvals.approve({
@@ -445,12 +442,12 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
 
       assert.ok(dataSources.every(({ name }) => name !== "Demoted admin's source"));
     } finally {
-      await setMemberRole(fixture.organizationId, adminId, "admin");
+      await setMemberRole(fixture.workspaceId, adminId, "admin");
     }
   });
 
   test("a held record delete names its records, and its run says what it came to", async () => {
-    await connectSalesSample(fixture.organizationId);
+    await connectSalesSample(fixture.workspaceId);
     const companies = await getObject(fixture.workspace, "companies");
 
     const { record } = await createRecord(fixture.workspace, {
@@ -469,9 +466,9 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
 
     const nobody = randomUUID();
     const held = await heldAs(deleting([record.id, nobody]));
-    const { approvals } = await as(memberId).approvals.list({ workspace: fixture.slug });
+    const { approvals: listed } = await as(memberId).approvals.list({ workspace: fixture.slug });
     assert.equal(
-      approvals.find((approval) => approval.id === held.id)?.targets,
+      listed.find((approval) => approval.id === held.id)?.targets,
       `Acme; not found: ${nobody}`,
     );
     const stored = await storedRow(held.id);
@@ -518,10 +515,10 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     };
 
     const client = as(fixture.userId);
-    const { approvals } = await client.approvals.list({ workspace: fixture.slug });
+    const { approvals: listed } = await client.approvals.list({ workspace: fixture.slug });
 
     const readAs = (id: string) => {
-      const found = approvals.find((one) => one.id === id);
+      const found = listed.find((one) => one.id === id);
       assert.ok(found, id);
 
       return found.status === "approved" ? `approved:${found.run.state}` : found.status;
@@ -539,21 +536,21 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
         stale: "approved:unknown",
       },
     );
-    const firstDecided = approvals.findIndex((one) => one.status !== "pending");
+    const firstDecided = listed.findIndex((one) => one.status !== "pending");
     assert.ok(
-      approvals.slice(firstDecided).every((one) => one.status !== "pending"),
+      listed.slice(firstDecided).every((one) => one.status !== "pending"),
       "the ones waiting lead the list, however old",
     );
 
     assert.deepEqual(await client.approvals.pendingCount({ workspace: fixture.slug }), {
-      count: approvals.filter((one) => one.status === "pending").length,
+      count: listed.filter((one) => one.status === "pending").length,
     });
 
     for (const status of APPROVAL_STATUSES) {
       const filtered = await client.approvals.list({ status, workspace: fixture.slug });
       assert.deepEqual(
         filtered.approvals.map((one) => one.id),
-        approvals.filter((one) => one.status === status).map((one) => one.id),
+        listed.filter((one) => one.status === status).map((one) => one.id),
         status,
       );
     }
@@ -574,7 +571,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
   });
 
   test("the store refuses rows no transition writes", async () => {
-    const refused: [string, Partial<typeof pendingApproval.$inferInsert>][] = [
+    const refused: [string, Partial<typeof approvals.$inferInsert>][] = [
       ["decision", { status: "approved" }],
       ["result", { decidedAt: new Date(), error: "Boom", status: "rejected" }],
       ["result", { decidedAt: new Date(), error: "Boom", result: "x", status: "approved" }],
@@ -585,7 +582,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     ];
 
     for (const [purpose, fields] of refused) {
-      const constraint = checkNameOf(pendingApproval, purpose);
+      const constraint = checkNameOf(approvals, purpose);
       await assert.rejects(heldAndStored("Refused", fields), violatesCheck(constraint), constraint);
     }
   });

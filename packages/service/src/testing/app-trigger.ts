@@ -77,8 +77,8 @@ export const withTrigger = async <T>(
 };
 
 export const withAppTrigger = <T>(
-  table: PgTable & { organizationId: AnyPgColumn },
-  organizationId: string,
+  table: PgTable & { workspaceId: AnyPgColumn },
+  workspaceId: string,
   body: string,
   work: () => Promise<T>,
   { on, timing, when }: { on?: TriggerEvent; timing?: TriggerTiming; when?: string } = {},
@@ -89,7 +89,7 @@ export const withAppTrigger = <T>(
       body,
       on,
       timing,
-      when: `${newValueOf(table.organizationId)} = '${organizationId}'${when ? ` AND (${when})` : ""}`,
+      when: `${newValueOf(table.workspaceId)} = '${workspaceId}'${when ? ` AND (${when})` : ""}`,
     },
     work,
   );

@@ -3,11 +3,11 @@ import type { SQL } from "@repo/db";
 import { and, desc, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import {
-  oauthAccessToken,
-  oauthClient,
-  oauthConsent,
-  oauthRefreshToken,
-  user,
+  connectedApps,
+  oauthAccessTokens,
+  oauthClients,
+  oauthRefreshTokens,
+  users,
 } from "@repo/db/drizzle-schema-auth";
 
 import { revokeKeysIssuedThroughGrants } from "../api-keys/api-keys";
@@ -19,33 +19,33 @@ import { assertAdmin, hasScope } from "../workspace/procedure-access";
 import { appIdentity } from "./oauth-auth";
 
 const lastTokenAt = sql<Date | null>`(
-  SELECT max(${oauthAccessToken.createdAt}) FROM ${oauthAccessToken}
-  WHERE ${oauthAccessToken.clientId} = ${oauthConsent.clientId}
-    AND ${oauthAccessToken.userId} = ${oauthConsent.userId}
-    AND ${oauthAccessToken.referenceId} = ${oauthConsent.referenceId}
-)`.mapWith(oauthAccessToken.createdAt);
+  SELECT max(${oauthAccessTokens.createdAt}) FROM ${oauthAccessTokens}
+  WHERE ${oauthAccessTokens.clientId} = ${connectedApps.clientId}
+    AND ${oauthAccessTokens.userId} = ${connectedApps.userId}
+    AND ${oauthAccessTokens.workspaceId} = ${connectedApps.workspaceId}
+)`.mapWith(oauthAccessTokens.createdAt);
 
 const listGrants = async (workspace: WorkspaceContext, where: SQL | undefined) => {
   const viewer = workspace.userId;
 
   const rows = await db
     .select({
-      clientDiscoveryId: oauthClient.clientDiscoveryId,
-      clientId: oauthClient.clientId,
-      clientName: oauthClient.name,
-      createdAt: oauthConsent.createdAt,
-      id: oauthConsent.id,
+      clientDiscoveryId: oauthClients.clientDiscoveryId,
+      clientId: oauthClients.clientId,
+      clientName: oauthClients.name,
+      createdAt: connectedApps.createdAt,
+      id: connectedApps.id,
       lastUsedAt: lastTokenAt,
-      personEmail: user.email,
-      personName: user.name,
-      scopes: oauthConsent.scopes,
-      userId: oauthConsent.userId,
+      personEmail: users.email,
+      personName: users.name,
+      scopes: connectedApps.scopes,
+      userId: connectedApps.userId,
     })
-    .from(oauthConsent)
-    .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
-    .innerJoin(user, eq(user.id, oauthConsent.userId))
-    .where(and(eq(oauthConsent.referenceId, workspace.organizationId), where))
-    .orderBy(desc(oauthConsent.createdAt), desc(oauthConsent.id));
+    .from(connectedApps)
+    .innerJoin(oauthClients, eq(oauthClients.clientId, connectedApps.clientId))
+    .innerJoin(users, eq(users.id, connectedApps.userId))
+    .where(and(eq(connectedApps.workspaceId, workspace.workspaceId), where))
+    .orderBy(desc(connectedApps.createdAt), desc(connectedApps.id));
 
   return rows.map((row) => {
     const app = appIdentity({
@@ -71,17 +71,17 @@ const listGrants = async (workspace: WorkspaceContext, where: SQL | undefined) =
 export const listConnectedApps = async (workspace: WorkspaceContext) => ({
   apps: await listGrants(
     workspace,
-    hasScope(workspace, "admin") ? undefined : eq(oauthConsent.userId, workspace.userId),
+    hasScope(workspace, "admin") ? undefined : eq(connectedApps.userId, workspace.userId),
   ),
 });
 
 const issuedUnder = (
-  table: typeof oauthAccessToken | typeof oauthRefreshToken,
+  table: typeof oauthAccessTokens | typeof oauthRefreshTokens,
   consentIds: readonly string[],
 ) =>
-  sql`(${table.clientId}, ${table.userId}, ${table.referenceId}) IN (
-    SELECT ${oauthConsent.clientId}, ${oauthConsent.userId}, ${oauthConsent.referenceId}
-    FROM ${oauthConsent} WHERE ${inArray(oauthConsent.id, consentIds)}
+  sql`(${table.clientId}, ${table.userId}, ${table.workspaceId}) IN (
+    SELECT ${connectedApps.clientId}, ${connectedApps.userId}, ${connectedApps.workspaceId}
+    FROM ${connectedApps} WHERE ${inArray(connectedApps.id, consentIds)}
   )`;
 
 const revokeGrants = async (executor: DbExecutor, consentIds: readonly string[]) => {
@@ -90,15 +90,15 @@ const revokeGrants = async (executor: DbExecutor, consentIds: readonly string[])
   }
 
   await revokeKeysIssuedThroughGrants(executor, consentIds);
-  await executor.delete(oauthAccessToken).where(issuedUnder(oauthAccessToken, consentIds));
-  await executor.delete(oauthRefreshToken).where(issuedUnder(oauthRefreshToken, consentIds));
-  await executor.delete(oauthConsent).where(inArray(oauthConsent.id, consentIds));
+  await executor.delete(oauthAccessTokens).where(issuedUnder(oauthAccessTokens, consentIds));
+  await executor.delete(oauthRefreshTokens).where(issuedUnder(oauthRefreshTokens, consentIds));
+  await executor.delete(connectedApps).where(inArray(connectedApps.id, consentIds));
 };
 
 const grantIds = async (executor: DbExecutor, where: SQL | undefined) => {
   const rows = await executor
-    .select({ id: oauthConsent.id })
-    .from(oauthConsent)
+    .select({ id: connectedApps.id })
+    .from(connectedApps)
     .where(where)
     .for("update");
 
@@ -122,9 +122,9 @@ export const revokeConnectedApp = async (workspace: WorkspaceContext, ref: strin
   const id = await grantIdOf(workspace, ref);
   await db.transaction(async (tx) => {
     const [grant] = await tx
-      .select({ id: oauthConsent.id, userId: oauthConsent.userId })
-      .from(oauthConsent)
-      .where(and(eq(oauthConsent.id, id), eq(oauthConsent.referenceId, workspace.organizationId)))
+      .select({ id: connectedApps.id, userId: connectedApps.userId })
+      .from(connectedApps)
+      .where(and(eq(connectedApps.id, id), eq(connectedApps.workspaceId, workspace.workspaceId)))
       .for("update");
 
     if (!grant) {
@@ -143,14 +143,14 @@ export const revokeConnectedApp = async (workspace: WorkspaceContext, ref: strin
 
 export const revokeMemberGrants = async (
   executor: DbExecutor,
-  organizationId: string,
+  workspaceId: string,
   userId: string,
 ) => {
   await revokeGrants(
     executor,
     await grantIds(
       executor,
-      and(eq(oauthConsent.referenceId, organizationId), eq(oauthConsent.userId, userId)),
+      and(eq(connectedApps.workspaceId, workspaceId), eq(connectedApps.userId, userId)),
     ),
   );
 };
@@ -158,6 +158,6 @@ export const revokeMemberGrants = async (
 /** Whoever reset the password shouldn't inherit the apps connected before. Other keys stay. */
 export const revokePersonGrants = async (userId: string) => {
   await db.transaction(async (tx) => {
-    await revokeGrants(tx, await grantIds(tx, eq(oauthConsent.userId, userId)));
+    await revokeGrants(tx, await grantIds(tx, eq(connectedApps.userId, userId)));
   });
 };

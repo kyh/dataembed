@@ -18,8 +18,8 @@ const keyOf = (scope: Scope, creatorRole: MemberRole) =>
       creatorRole,
       id: "key-1",
       name: "Script",
-      organizationId: ORG,
       scope,
+      workspaceId: ORG,
     },
     kind: "api_key",
   }) satisfies CredentialPrincipal;
@@ -29,10 +29,10 @@ const grantOf = (scope: Scope, role: MemberRole) =>
     grant: {
       consentId: "consent-1",
       name: "Claude via Max",
-      organizationId: ORG,
       role,
       scope,
       userId: "user-1",
+      workspaceId: ORG,
     },
     kind: "oauth",
   }) satisfies CredentialPrincipal;
@@ -41,11 +41,11 @@ const fillJob = (scope: Scope) =>
   ({
     agentSessionId: "session-1",
     kind: "agent",
-    organizationId: ORG,
     role: "owner",
     scope,
     sessionKind: "fill",
     userId: "user-1",
+    workspaceId: ORG,
   }) satisfies CredentialPrincipal;
 
 describe("workspace context", () => {
@@ -65,10 +65,10 @@ describe("workspace context", () => {
         {
           actor: { id: "key-1", name: "Script", type: "api_key" },
           agentSession: null,
-          organizationId: ORG,
           role: "member",
           scope: "write",
           userId: "user-1",
+          workspaceId: ORG,
         },
       ],
       [
@@ -77,10 +77,10 @@ describe("workspace context", () => {
         {
           actor: { id: "consent-1", name: "Claude via Max", type: "oauth" },
           agentSession: null,
-          organizationId: ORG,
           role: "owner",
           scope: "read",
           userId: "user-1",
+          workspaceId: ORG,
         },
       ],
       [
@@ -88,18 +88,18 @@ describe("workspace context", () => {
         {
           agentSessionId: "session-2",
           kind: "agent",
-          organizationId: ORG,
           role: "admin",
           sessionKind: "thread",
           userId: "user-1",
+          workspaceId: ORG,
         },
         {
           actor: { id: "user-1", name: "Copilot", type: "agent" },
           agentSession: { id: "session-2", kind: "thread" },
-          organizationId: ORG,
           role: "admin",
           scope: "admin",
           userId: "user-1",
+          workspaceId: ORG,
         },
       ],
       [
@@ -108,10 +108,10 @@ describe("workspace context", () => {
         {
           actor: { id: "user-1", name: "AI fill", type: "agent" },
           agentSession: { id: "session-1", kind: "fill" },
-          organizationId: ORG,
           role: "owner",
           scope: "write",
           userId: "user-1",
+          workspaceId: ORG,
         },
       ],
     ];
@@ -128,10 +128,10 @@ describe("workspace context", () => {
       {
         actor: { id: "enrich", name: "Enrich", type: "plugin" },
         agentSession: null,
-        organizationId: ORG,
         role: null,
         scope: "write",
         userId: null,
+        workspaceId: ORG,
       },
     );
     assert.equal(

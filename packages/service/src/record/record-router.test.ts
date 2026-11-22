@@ -20,7 +20,7 @@ describe("record writes through the router", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.organizationId);
+    await connectSalesSample(fixture.workspaceId);
     const companies = await getObject(fixture.workspace, "companies");
     nameId = companies.attributes.find((row) => row.slug === "name")?.id ?? "";
   });

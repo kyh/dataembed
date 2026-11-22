@@ -29,8 +29,9 @@ const poolOf = (row: DataSourceRow) =>
     "maxConnections" | "trust"
   >;
 
-export const dataSourceSecretAad = (organizationId: string, dataSourceId: string) =>
-  `${organizationId}:data_source:${dataSourceId}`;
+// WARNING: the label is sealed into stored ciphertext, not a table name: changing it leaves every sealed secret unreadable.
+export const dataSourceSecretAad = (workspaceId: string, dataSourceId: string) =>
+  `${workspaceId}:data_source:${dataSourceId}`;
 
 const cacheKeyOf = (row: DataSourceRow) => `${row.id}:${row.secretVersion}`;
 
@@ -38,7 +39,7 @@ const credentialsOf = async (row: DataSourceRow) =>
   row.secrets === null
     ? {}
     : jsonObjectSchema.parse(
-        JSON.parse(await openSecret(row.secrets, dataSourceSecretAad(row.organizationId, row.id))),
+        JSON.parse(await openSecret(row.secrets, dataSourceSecretAad(row.workspaceId, row.id))),
       );
 
 export const openSource = async (row: DataSourceRow) => {
@@ -75,7 +76,7 @@ export const canOpenSecrets = async (row: DataSourceRow) => {
   }
 };
 
-export const sealSecrets = async (credentials: JsonObject, organizationId: string, id: string) => {
+export const sealSecrets = async (credentials: JsonObject, workspaceId: string, id: string) => {
   const kept = Object.entries(credentials).filter(([, value]) => value !== "" && value !== null);
 
   if (kept.length === 0) {
@@ -85,7 +86,7 @@ export const sealSecrets = async (credentials: JsonObject, organizationId: strin
   try {
     return await sealSecret(
       JSON.stringify(Object.fromEntries(kept)),
-      dataSourceSecretAad(organizationId, id),
+      dataSourceSecretAad(workspaceId, id),
     );
   } catch (error) {
     throw new ORPCError("PRECONDITION_FAILED", {

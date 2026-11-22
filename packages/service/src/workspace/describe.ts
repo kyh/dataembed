@@ -170,9 +170,9 @@ const describeView = (view: View) => {
   return described;
 };
 
-const describeViewTypes = async (organizationId: string) => {
+const describeViewTypes = async (workspaceId: string) => {
   const registry = getPluginRegistry();
-  const availability = await loadPluginAvailability(organizationId, { registry });
+  const availability = await loadPluginAvailability(workspaceId, { registry });
 
   return [...registry.viewTypes.values()].flatMap((viewType) =>
     availability.isOn(viewType.pluginId) ? [describeViewType(viewType)] : [],
@@ -296,7 +296,7 @@ const runnableActions = async (
 const schemasOf = async (workspace: WorkspaceContext, objects: readonly CrmObject[]) => {
   const attributes = await loadAttributeRowsByObject(
     db,
-    workspace.organizationId,
+    workspace.workspaceId,
     objects.map((object) => object.id),
   );
 
@@ -319,7 +319,7 @@ export const describeWorkspace = async (
   const [{ dataSources }, one, viewTypes] = await Promise.all([
     listDataSources(workspace),
     input.object ? getObject(workspace, input.object) : null,
-    describeViewTypes(workspace.organizationId),
+    describeViewTypes(workspace.workspaceId),
   ]);
 
   const schemas = one ? [one] : await schemasOf(workspace, objects.slice(0, MAX_OBJECTS));

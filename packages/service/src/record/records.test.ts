@@ -47,7 +47,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.organizationId);
+    await connectSalesSample(fixture.workspaceId);
     companies = await getObject(fixture.workspace, "companies");
     people = await getObject(fixture.workspace, "people");
   });
@@ -95,7 +95,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
 
   test("rejects invalid, read-only and unknown values", async () => {
     const generated = await addSalesColumn(
-      fixture.organizationId,
+      fixture.workspaceId,
       "companies",
       "name_length int GENERATED ALWAYS AS (length(name)) STORED",
     );
@@ -293,7 +293,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
   });
 
   test("views keep sanitized configs, naming attributes by id, and drive list", async () => {
-    const profile = await addSalesColumn(fixture.organizationId, "companies", "profile jsonb");
+    const profile = await addSalesColumn(fixture.workspaceId, "companies", "profile jsonb");
 
     const config = (columns: string[]) => ({
       columns: columns.map((column) => ({ attributeId: column, hidden: false })),
@@ -489,7 +489,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
 
   test("related records include an object's references to itself", async () => {
     await alterSalesSample(
-      fixture.organizationId,
+      fixture.workspaceId,
       "CREATE TABLE teams (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL, parent uuid REFERENCES teams)",
     );
     const teams = await getObject(fixture.workspace, "teams");
@@ -543,7 +543,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
 
     before(async () => {
       samples = await createTestWorkspace();
-      await connectSalesSample(samples.organizationId);
+      await connectSalesSample(samples.workspaceId);
       deals = await getObject(samples.workspace, "deals");
     });
 
@@ -584,7 +584,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
         values: { [deal("name")]: "Gone", [deal("stage")]: "lost" },
       });
       await alterSalesSample(
-        samples.organizationId,
+        samples.workspaceId,
         `ALTER TABLE deals DROP CONSTRAINT deals_stage_check;
 ALTER TABLE deals ADD CONSTRAINT deals_stage_check
   CHECK (stage IN ('lead', 'qualified', 'proposal', 'won')) NOT VALID`,

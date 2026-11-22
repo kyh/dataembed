@@ -5,12 +5,12 @@ import { env } from "../env";
 import { sampleName } from "../sample/sample-database";
 
 /** As the role, so what it creates is the sample's. */
-export const alterSample = async (organizationId: string, sql: string) => {
+export const alterSample = async (workspaceId: string, sql: string) => {
   if (env.SAMPLE_DATABASE_URL === undefined) {
     throw new Error("SAMPLE_DATABASE_URL is unset: there is no sample to change.");
   }
 
-  const name = quoteIdent(sampleName(organizationId));
+  const name = quoteIdent(sampleName(workspaceId));
   const admin = postgres(env.SAMPLE_DATABASE_URL, { max: 1, onnotice: () => null });
 
   try {

@@ -204,7 +204,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
       const events = await eventCount();
       await withAppTrigger(
         activity,
-        fixture.owner.organizationId,
+        fixture.owner.workspaceId,
         REFUSE_FOR_GOOD,
         async () => {
           const { records } = await updateRecords(fixture.owner.workspace, {

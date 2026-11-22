@@ -2,7 +2,7 @@ import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import { refusalReasonOf } from "@repo/contract/error-data";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { dataSource } from "@repo/db/drizzle-schema";
+import { dataSources } from "@repo/db/drizzle-schema";
 
 import { DataSourceError } from "../postgres/errors";
 import { tableGoneMessage, tableName } from "../crm/capabilities";
@@ -45,7 +45,7 @@ const saysTableChanged = (cause: unknown) =>
  * answers past such a failure (a search that skips the object). Never throws: the caller is on its
  * way out with its answer, which a failed claim must not replace.
  */
-export const resyncAfterRefusal = async (organizationId: string, causes: readonly unknown[]) => {
+export const resyncAfterRefusal = async (workspaceId: string, causes: readonly unknown[]) => {
   if (!causes.some(saysTableChanged)) {
     return;
   }
@@ -53,14 +53,14 @@ export const resyncAfterRefusal = async (organizationId: string, causes: readonl
   try {
     const sources = await db
       .select({
-        id: dataSource.id,
-        introspectedAt: dataSource.introspectedAt,
-        organizationId: dataSource.organizationId,
-        syncClaimedAt: dataSource.syncClaimedAt,
-        syncFailedAt: dataSource.syncFailedAt,
+        id: dataSources.id,
+        introspectedAt: dataSources.introspectedAt,
+        syncClaimedAt: dataSources.syncClaimedAt,
+        syncFailedAt: dataSources.syncFailedAt,
+        workspaceId: dataSources.workspaceId,
       })
-      .from(dataSource)
-      .where(eq(dataSource.organizationId, organizationId));
+      .from(dataSources)
+      .where(eq(dataSources.workspaceId, workspaceId));
 
     await Promise.all(sources.map((source) => syncSoon(source, "mismatch")));
   } catch (error) {

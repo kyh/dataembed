@@ -8,7 +8,7 @@ import type { Scope } from "@repo/contract/access";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
-import { member } from "@repo/db/drizzle-schema-auth";
+import { members } from "@repo/db/drizzle-schema-auth";
 
 import { openSecret } from "../crypto/secret-box";
 import { dataSourceSecretAad } from "./sources";
@@ -39,12 +39,12 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
   before(async () => {
     fixture = await createConnectedFixture(FIXTURE);
     colleague = await createTestWorkspace("Colleague");
-    await db.insert(member).values({
+    await db.insert(members).values({
       createdAt: new Date(),
       id: randomUUID(),
-      organizationId: fixture.owner.organizationId,
       role: "member",
       userId: colleague.userId,
+      workspaceId: fixture.owner.workspaceId,
     });
   });
 
@@ -55,7 +55,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
   });
 
   test("the connection is stored without the password, which is sealed apart", async () => {
-    const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+    const row = await db.query.dataSources.findFirst({ where: { id: fixture.dataSourceId } });
     assert.ok(row);
     const { connection } = customerConnection(fixture.schema);
     assert.deepEqual(row.connection, {
@@ -68,7 +68,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     });
     assert.ok(row.secrets);
     assert.deepEqual(
-      JSON.parse(await openSecret(row.secrets, dataSourceSecretAad(row.organizationId, row.id))),
+      JSON.parse(await openSecret(row.secrets, dataSourceSecretAad(row.workspaceId, row.id))),
       { password: connection.password },
     );
   });
@@ -131,7 +131,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     const client = sessionClientFor(fixture.owner.userId);
     const { connection } = customerConnection(fixture.schema);
 
-    const stored = await db.query.dataSource.findFirst({
+    const stored = await db.query.dataSources.findFirst({
       where: { id: fixture.dataSourceId },
     });
 
@@ -150,7 +150,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
       { code: "BAD_REQUEST" },
     );
 
-    const unchanged = await db.query.dataSource.findFirst({
+    const unchanged = await db.query.dataSources.findFirst({
       where: { id: fixture.dataSourceId },
     });
 
@@ -167,7 +167,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
 
     assert.equal(dataSource.health.state, "ok");
 
-    const updated = await db.query.dataSource.findFirst({
+    const updated = await db.query.dataSources.findFirst({
       where: { id: fixture.dataSourceId },
     });
 

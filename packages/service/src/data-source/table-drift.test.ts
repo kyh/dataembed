@@ -9,7 +9,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { dataSource } from "@repo/db/drizzle-schema";
+import { dataSources } from "@repo/db/drizzle-schema";
 
 import { resolveActionTarget } from "../plugin/action-target";
 import type { RegisteredAction } from "../plugin/registry";
@@ -56,14 +56,14 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
 
   const readAgo = (msAgo: number) =>
     db
-      .update(dataSource)
+      .update(dataSources)
       .set({
         introspectedAt: new Date(Date.now() - msAgo),
         syncClaimedAt: null,
         syncError: null,
         syncFailedAt: null,
       })
-      .where(eq(dataSource.id, fixture.dataSourceId));
+      .where(eq(dataSources.id, fixture.dataSourceId));
 
   const objectNamed = async (slug: string) => {
     const { objects } = await listObjects(fixture.owner.workspace);
@@ -157,7 +157,7 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
   });
 
   const claimTwice = async () => {
-    const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+    const row = await db.query.dataSources.findFirst({ where: { id: fixture.dataSourceId } });
     assert.ok(row);
     const earlier = await startSync(row, "asked");
     assert.ok(earlier);
@@ -192,7 +192,7 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
   });
 
   test("a sync whose source was connected elsewhere meanwhile says so, and reads nothing in", async () => {
-    const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+    const row = await db.query.dataSources.findFirst({ where: { id: fixture.dataSourceId } });
     assert.ok(row);
     const attempt = await startSync(row, "asked");
     assert.ok(attempt);
@@ -200,9 +200,9 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
 
     const connectedAs = (secretVersion: number) =>
       db
-        .update(dataSource)
+        .update(dataSources)
         .set({ secretVersion, syncClaimedAt: null })
-        .where(eq(dataSource.id, fixture.dataSourceId));
+        .where(eq(dataSources.id, fixture.dataSourceId));
 
     await connectedAs(row.secretVersion + 1);
     await assert.rejects(
@@ -254,9 +254,9 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     assert.equal(await syncingNow(), false);
 
     const [row] = await db
-      .select({ at: dataSource.introspectedAt })
-      .from(dataSource)
-      .where(eq(dataSource.id, fixture.dataSourceId));
+      .select({ at: dataSources.introspectedAt })
+      .from(dataSources)
+      .where(eq(dataSources.id, fixture.dataSourceId));
 
     assert.ok(row?.at && row.at.getTime() < Date.now() - 30_000, "the stamp is left as it was");
     assert.equal(await objectNamed("refunds"), undefined);
@@ -464,7 +464,7 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
 
   test("a background sync that fails is recorded in the source's health; one that works clears it", async () => {
     const sourceRow = async () => {
-      const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+      const row = await db.query.dataSources.findFirst({ where: { id: fixture.dataSourceId } });
       assert.ok(row);
 
       return row;
@@ -483,9 +483,9 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
 
     const connectTo = (connection: typeof original.connection, versionsAhead: number) =>
       db
-        .update(dataSource)
+        .update(dataSources)
         .set({ connection, secretVersion: original.secretVersion + versionsAhead })
-        .where(eq(dataSource.id, fixture.dataSourceId));
+        .where(eq(dataSources.id, fixture.dataSourceId));
 
     await connectTo({ ...original.connection, port: 1 }, 1);
     await readAgo(STALE_SYNC_MS + 60_000);

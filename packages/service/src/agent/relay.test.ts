@@ -8,8 +8,8 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import type { ThreadStreamEvent } from "@repo/contract/agent/thread-event-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession } from "@repo/db/drizzle-schema";
-import { member } from "@repo/db/drizzle-schema-auth";
+import { agentSessions } from "@repo/db/drizzle-schema";
+import { members } from "@repo/db/drizzle-schema-auth";
 import { getEventMeta } from "@orpc/server";
 
 import { createORPCContext } from "../orpc-context";
@@ -105,7 +105,7 @@ describe("the relay", { skip: dbSuiteSkip }, () => {
     );
 
     await nextTurn();
-    const row = await db.query.agentSession.findFirst({ where: { id: thread } });
+    const row = await db.query.agentSessions.findFirst({ where: { id: thread } });
     const eveSessionId = row?.eveSessionId ?? "";
     fake.respond((message, turnId) => {
       fake.progress(eveSessionId, {
@@ -165,7 +165,7 @@ describe("the relay", { skip: dbSuiteSkip }, () => {
     );
 
     await nextTurn();
-    const row = await db.query.agentSession.findFirst({ where: { id: thread } });
+    const row = await db.query.agentSessions.findFirst({ where: { id: thread } });
     await fake.expire(row?.eveSessionId ?? "");
     await say(thread, "Later");
     const read = await reading;
@@ -191,9 +191,9 @@ describe("the relay", { skip: dbSuiteSkip }, () => {
     await nextTurn();
 
     const [row] = await db
-      .update(agentSession)
+      .update(agentSessions)
       .set({ deletedAt: new Date() })
-      .where(eq(agentSession.id, thread))
+      .where(eq(agentSessions.id, thread))
       .returning();
 
     assert.ok(row?.eveSessionId);
@@ -230,16 +230,16 @@ describe("following a thread", { skip: dbSuiteSkip }, () => {
     ida = await signUp("Ida");
     mia = await signUp("Mia");
     oz = await signUp("Oz");
-    await db.insert(member).values({
+    await db.insert(members).values({
       createdAt: new Date(),
       id: randomUUID(),
-      organizationId: ida.organizationId,
       role: "member",
       userId: mia.id,
+      workspaceId: ida.workspaceId,
     });
     ({ platform } = fakeEveRuntime());
-    threadId = await createAgentSession(ida.organizationId, ida.id);
-    await archiveThreadEvents({ id: threadId, organizationId: ida.organizationId }, [
+    threadId = await createAgentSession(ida.workspaceId, ida.id);
+    await archiveThreadEvents({ id: threadId, workspaceId: ida.workspaceId }, [
       {
         at: { index: 0, line: 3, session: 1 },
         event: { id: "1:part_1", kind: "message", role: "agent", text: "Hello Ida" },
@@ -268,9 +268,9 @@ describe("following a thread", { skip: dbSuiteSkip }, () => {
   test("a thread deleted, or AI turned off, isn't streamed", async () => {
     await assert.rejects(follow(null), hasCode("PRECONDITION_FAILED"));
     await db
-      .update(agentSession)
+      .update(agentSessions)
       .set({ deletedAt: new Date() })
-      .where(eq(agentSession.id, threadId));
+      .where(eq(agentSessions.id, threadId));
     await assert.rejects(follow(platform), hasCode("NOT_FOUND"));
   });
 });

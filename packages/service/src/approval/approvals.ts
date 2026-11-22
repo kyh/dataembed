@@ -2,8 +2,8 @@ import type { ApprovalStatus, ApproveInput } from "@repo/contract/approval/appro
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { and, count, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { pendingApproval } from "@repo/db/drizzle-schema";
-import { user } from "@repo/db/drizzle-schema-auth";
+import { approvals } from "@repo/db/drizzle-schema";
+import { users } from "@repo/db/drizzle-schema-auth";
 import { call } from "@orpc/server";
 
 import { apiKeyPrincipalById } from "../api-keys/api-key-auth";
@@ -37,40 +37,37 @@ import { agentSessionPrincipal } from "../agent/session-principal";
 const LIST_LIMIT = 100;
 
 const approvalColumns = {
-  agentSessionId: pendingApproval.agentSessionId,
-  byAllowance: pendingApproval.byAllowance,
-  createdAt: pendingApproval.createdAt,
-  decidedAt: pendingApproval.decidedAt,
-  decidedByName: user.name,
-  error: pendingApproval.error,
-  expiresAt: pendingApproval.expiresAt,
-  id: pendingApproval.id,
-  input: pendingApproval.input,
-  inputHash: pendingApproval.inputHash,
-  organizationId: pendingApproval.organizationId,
-  outcome: pendingApproval.outcome,
-  procedure: pendingApproval.procedure,
-  requesterId: pendingApproval.requesterId,
-  requesterKind: pendingApproval.requesterKind,
-  requesterLabel: pendingApproval.requesterLabel,
-  requesterScope: pendingApproval.requesterScope,
-  result: pendingApproval.result,
-  status: pendingApproval.status,
-  summary: pendingApproval.summary,
-  targets: pendingApproval.targets,
+  agentSessionId: approvals.agentSessionId,
+  byAllowance: approvals.byAllowance,
+  createdAt: approvals.createdAt,
+  decidedAt: approvals.decidedAt,
+  decidedByName: users.name,
+  error: approvals.error,
+  expiresAt: approvals.expiresAt,
+  id: approvals.id,
+  input: approvals.input,
+  inputHash: approvals.inputHash,
+  outcome: approvals.outcome,
+  procedure: approvals.procedure,
+  requesterId: approvals.requesterId,
+  requesterKind: approvals.requesterKind,
+  requesterLabel: approvals.requesterLabel,
+  requesterScope: approvals.requesterScope,
+  result: approvals.result,
+  status: approvals.status,
+  summary: approvals.summary,
+  targets: approvals.targets,
+  workspaceId: approvals.workspaceId,
 };
 
 const selectApprovals = () =>
-  db
-    .select(approvalColumns)
-    .from(pendingApproval)
-    .leftJoin(user, eq(user.id, pendingApproval.decidedBy));
+  db.select(approvalColumns).from(approvals).leftJoin(users, eq(users.id, approvals.decidedBy));
 
-const inWorkspace = (organizationId: string, approvalId: string) =>
-  and(eq(pendingApproval.organizationId, organizationId), eq(pendingApproval.id, approvalId));
+const inWorkspace = (workspaceId: string, approvalId: string) =>
+  and(eq(approvals.workspaceId, workspaceId), eq(approvals.id, approvalId));
 
-const loadApproval = async (organizationId: string, approvalId: string) => {
-  const [row] = await selectApprovals().where(inWorkspace(organizationId, approvalId)).limit(1);
+const loadApproval = async (workspaceId: string, approvalId: string) => {
+  const [row] = await selectApprovals().where(inWorkspace(workspaceId, approvalId)).limit(1);
 
   if (!row) {
     throw notFound("There's no such approval in this workspace.");
@@ -84,7 +81,7 @@ const requesterNow = async (row: StoredApproval) => {
 
   switch (requester.kind) {
     case "api_key": {
-      const found = await apiKeyPrincipalById(requester.keyId, row.organizationId);
+      const found = await apiKeyPrincipalById(requester.keyId, row.workspaceId);
 
       return (
         found.ok ? { ok: true, principal: { key: found.key, kind: "api_key" } } : found
@@ -98,13 +95,13 @@ const requesterNow = async (row: StoredApproval) => {
           | { message: string; ok: false };
       }
 
-      return agentSessionPrincipal(requester.agentSessionId, row.organizationId, requester.userId);
+      return agentSessionPrincipal(requester.agentSessionId, row.workspaceId, requester.userId);
     }
 
     case "oauth": {
       const found = await oauthPrincipalByConsent(
         requester.consentId,
-        row.organizationId,
+        row.workspaceId,
         requester.scope,
       );
 
@@ -150,11 +147,11 @@ export const listApprovals = async (workspace: WorkspaceContext, status?: Approv
   const rows = await selectApprovals()
     .where(
       and(
-        eq(pendingApproval.organizationId, workspace.organizationId),
+        eq(approvals.workspaceId, workspace.workspaceId),
         status === undefined ? undefined : STATUS_FILTERS[status](now),
       ),
     )
-    .orderBy(waitingFirst(now), desc(pendingApproval.createdAt), desc(pendingApproval.id))
+    .orderBy(waitingFirst(now), desc(approvals.createdAt), desc(approvals.id))
     .limit(LIST_LIMIT);
 
   const gone = await askersGone(workspace, rows, now);
@@ -169,12 +166,9 @@ export const listApprovals = async (workspace: WorkspaceContext, status?: Approv
 export const countPendingApprovals = async (workspace: WorkspaceContext) => {
   const [row] = await db
     .select({ count: count() })
-    .from(pendingApproval)
+    .from(approvals)
     .where(
-      and(
-        eq(pendingApproval.organizationId, workspace.organizationId),
-        STATUS_FILTERS.pending(new Date()),
-      ),
+      and(eq(approvals.workspaceId, workspace.workspaceId), STATUS_FILTERS.pending(new Date())),
     );
 
   return { count: row?.count ?? 0 };
@@ -182,14 +176,14 @@ export const countPendingApprovals = async (workspace: WorkspaceContext) => {
 
 export const getApproval = async (workspace: WorkspaceContext, approvalId: string) => {
   const now = new Date();
-  const row = await loadApproval(workspace.organizationId, approvalId);
+  const row = await loadApproval(workspace.workspaceId, approvalId);
   const [gone = null] = await askersGone(workspace, [row], now);
 
   return { approval: await approvalView(workspace, row, now, gone) };
 };
 
 const loadPending = async (workspace: WorkspaceContext, approvalId: string, now: Date) => {
-  const row = await loadApproval(workspace.organizationId, approvalId);
+  const row = await loadApproval(workspace.workspaceId, approvalId);
   const state = approvalStateAt(row, now);
 
   if (state.status !== "pending") {
@@ -207,16 +201,16 @@ const claimOrRefuse = async (
   now: Date,
 ) => {
   const claimed = await executor
-    .update(pendingApproval)
+    .update(approvals)
     .set({ decidedAt: now, decidedBy, status })
-    .where(and(inWorkspace(row.organizationId, row.id), STATUS_FILTERS.pending(now)))
-    .returning({ id: pendingApproval.id });
+    .where(and(inWorkspace(row.workspaceId, row.id), STATUS_FILTERS.pending(now)))
+    .returning({ id: approvals.id });
 
   if (claimed.length > 0) {
     return;
   }
 
-  const state = approvalStateAt(await loadApproval(row.organizationId, row.id), now);
+  const state = approvalStateAt(await loadApproval(row.workspaceId, row.id), now);
 
   if (state.status === "pending") {
     throw new Error(`Approval ${row.id} still waits, yet it couldn't be decided.`);
@@ -283,12 +277,12 @@ export const approveApproval = async (
   }
 
   const procedure = procedureAtPath(featureRouters, approvable.tool.path);
-  const { organizationId, userId } = workspace;
+  const { workspaceId, userId } = workspace;
   await db.transaction(async (tx) => {
     await claimOrRefuse(tx, row, "approved", userId, now);
 
     if (agent !== null) {
-      await allow(tx, { agent, by: userId, organizationId, procedure: row.procedure });
+      await allow(tx, { agent, by: userId, procedure: row.procedure, workspaceId });
     }
   });
 

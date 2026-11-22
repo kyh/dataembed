@@ -1,7 +1,7 @@
 import type { AgentSessionPrincipal } from "@repo/contract/agent/agent-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession } from "@repo/db/drizzle-schema";
+import { agentSessions } from "@repo/db/drizzle-schema";
 
 import { preconditionFailed } from "../crm/errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -17,14 +17,14 @@ export interface SessionLaunch {
   pageContext?: JsonObject;
   principal: AgentSessionPrincipal;
   values: Pick<
-    typeof agentSession.$inferInsert,
+    typeof agentSessions.$inferInsert,
     "budgetCents" | "kind" | "objectId" | "progressTotal" | "title"
   >;
 }
 
 const createEveSession = async (
   runtime: AgentRuntime,
-  row: typeof agentSession.$inferSelect,
+  row: typeof agentSessions.$inferSelect,
   text: string,
   pageContext: JsonObject | undefined,
 ) => {
@@ -45,16 +45,16 @@ export const launchSession = async (
   workspace: WorkspaceContext,
   { message, pageContext, principal, values }: SessionLaunch,
 ) => {
-  const { organizationId } = workspace;
-  const pluginOff = await sessionPluginOff(organizationId, values.kind);
+  const { workspaceId } = workspace;
+  const pluginOff = await sessionPluginOff(workspaceId, values.kind);
 
   if (pluginOff !== null) {
     throw preconditionFailed(pluginOff);
   }
 
   const [row] = await db
-    .insert(agentSession)
-    .values({ ...values, organizationId, principal, userId: principal.userId })
+    .insert(agentSessions)
+    .values({ ...values, principal, userId: principal.userId, workspaceId })
     .returning();
 
   if (!row) {

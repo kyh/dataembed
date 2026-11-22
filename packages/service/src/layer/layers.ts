@@ -11,8 +11,8 @@ import { layerEntriesSchema } from "@repo/contract/layer/layer-schema";
 import { layerDelta, undoPatch, withEveryone } from "@repo/contract/layer/layers";
 import { and, eq, inArray, isNull, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { crmObject, layer, view } from "@repo/db/drizzle-schema";
-import { member, organization } from "@repo/db/drizzle-schema-auth";
+import { layers, objects, views } from "@repo/db/drizzle-schema";
+import { members, workspaces } from "@repo/db/drizzle-schema-auth";
 
 import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { NewActivity } from "../activity/activity-log";
@@ -21,10 +21,10 @@ import type { DbExecutor } from "../crm/db-executor";
 import { changedAgainSince } from "../crm/config-changes";
 import { badRequest, firstIssueText, notFound, warnUnreadableOnce } from "../crm/errors";
 
-type LayerRow = typeof layer.$inferSelect;
+type LayerRow = typeof layers.$inferSelect;
 
 /** Reading as nobody (plugin code, Everyone's version) reads only Everyone's layer. */
-type Reader = Pick<ActingContext, "organizationId" | "userId">;
+type Reader = Pick<ActingContext, "workspaceId" | "userId">;
 
 const keyOf = (target: LayerTarget) => ({
   objectId: target.kind === "record" ? target.objectId : null,
@@ -33,20 +33,20 @@ const keyOf = (target: LayerTarget) => ({
   viewId: target.kind === "view" ? target.viewId : null,
 });
 
-const isTarget = (organizationId: string, target: LayerTarget) => {
+const isTarget = (workspaceId: string, target: LayerTarget) => {
   const { objectId, pluginId, viewId } = keyOf(target);
 
   return and(
-    eq(layer.organizationId, organizationId),
-    eq(layer.target, target.kind),
-    viewId === null ? isNull(layer.viewId) : eq(layer.viewId, viewId),
-    objectId === null ? isNull(layer.objectId) : eq(layer.objectId, objectId),
-    pluginId === null ? isNull(layer.pluginId) : eq(layer.pluginId, pluginId),
+    eq(layers.workspaceId, workspaceId),
+    eq(layers.target, target.kind),
+    viewId === null ? isNull(layers.viewId) : eq(layers.viewId, viewId),
+    objectId === null ? isNull(layers.objectId) : eq(layers.objectId, objectId),
+    pluginId === null ? isNull(layers.pluginId) : eq(layers.pluginId, pluginId),
   );
 };
 
 const isReadBy = (userId: string | null) =>
-  userId === null ? isNull(layer.userId) : or(isNull(layer.userId), eq(layer.userId, userId));
+  userId === null ? isNull(layers.userId) : or(isNull(layers.userId), eq(layers.userId, userId));
 
 const entriesOf = (row: LayerRow | undefined) => {
   if (!row) {
@@ -73,8 +73,8 @@ export const readLayers = async (executor: DbExecutor, reader: Reader, target: L
   layersOf(
     await executor
       .select()
-      .from(layer)
-      .where(and(isTarget(reader.organizationId, target), isReadBy(reader.userId))),
+      .from(layers)
+      .where(and(isTarget(reader.workspaceId, target), isReadBy(reader.userId))),
   );
 
 export const readViewLayers = async (
@@ -87,12 +87,12 @@ export const readViewLayers = async (
       ? []
       : await executor
           .select()
-          .from(layer)
+          .from(layers)
           .where(
             and(
-              eq(layer.organizationId, reader.organizationId),
-              eq(layer.target, "view"),
-              inArray(layer.viewId, [...viewIds]),
+              eq(layers.workspaceId, reader.workspaceId),
+              eq(layers.target, "view"),
+              inArray(layers.viewId, [...viewIds]),
               isReadBy(reader.userId),
             ),
           );
@@ -111,12 +111,12 @@ export interface PluginLayers {
 export const readPluginLayers = async (executor: DbExecutor, reader: Reader, pluginId?: string) => {
   const rows = await executor
     .select()
-    .from(layer)
+    .from(layers)
     .where(
       and(
-        eq(layer.organizationId, reader.organizationId),
-        eq(layer.target, "plugin"),
-        pluginId === undefined ? undefined : eq(layer.pluginId, pluginId),
+        eq(layers.workspaceId, reader.workspaceId),
+        eq(layers.target, "plugin"),
+        pluginId === undefined ? undefined : eq(layers.pluginId, pluginId),
         isReadBy(reader.userId),
       ),
     );
@@ -148,54 +148,54 @@ export const readPluginLayers = async (executor: DbExecutor, reader: Reader, plu
 /** Every member's layers of the plugin, or one person's own alone. */
 export const deletePluginLayers = async (
   executor: DbExecutor,
-  organizationId: string,
+  workspaceId: string,
   pluginId: string,
   whose: "all" | { userId: string },
 ) => {
   const deleted = await executor
-    .delete(layer)
+    .delete(layers)
     .where(
       and(
-        eq(layer.organizationId, organizationId),
-        eq(layer.target, "plugin"),
-        eq(layer.pluginId, pluginId),
-        whose === "all" ? undefined : eq(layer.userId, whose.userId),
+        eq(layers.workspaceId, workspaceId),
+        eq(layers.target, "plugin"),
+        eq(layers.pluginId, pluginId),
+        whose === "all" ? undefined : eq(layers.userId, whose.userId),
       ),
     )
-    .returning({ id: layer.id });
+    .returning({ id: layers.id });
 
   return deleted.length > 0;
 };
 
 export const insertEveryoneLayer = async (
   executor: DbExecutor,
-  organizationId: string,
+  workspaceId: string,
   target: LayerTarget,
   values: LayerValues,
 ) => {
-  await executor.insert(layer).values({
+  await executor.insert(layers).values({
     ...keyOf(target),
     entries: withEveryone({}, { set: values }),
-    organizationId,
     userId: null,
+    workspaceId,
   });
 };
 
-export const lockWorkspaceRow = (tx: DbExecutor, organizationId: string) =>
+export const lockWorkspaceRow = (tx: DbExecutor, workspaceId: string) =>
   tx
-    .select({ id: organization.id })
-    .from(organization)
-    .where(eq(organization.id, organizationId))
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
     .for("key share");
 
-const lockParents = async (tx: DbExecutor, organizationId: string, target: LayerTarget) => {
-  await lockWorkspaceRow(tx, organizationId);
+const lockParents = async (tx: DbExecutor, workspaceId: string, target: LayerTarget) => {
+  await lockWorkspaceRow(tx, workspaceId);
 
   if (target.kind === "view") {
     const [row] = await tx
-      .select({ objectId: view.objectId })
-      .from(view)
-      .where(and(eq(view.organizationId, organizationId), eq(view.id, target.viewId)))
+      .select({ objectId: views.objectId })
+      .from(views)
+      .where(and(eq(views.workspaceId, workspaceId), eq(views.id, target.viewId)))
       .for("key share");
 
     if (!row) {
@@ -207,9 +207,9 @@ const lockParents = async (tx: DbExecutor, organizationId: string, target: Layer
 
   if (target.kind === "record") {
     const [row] = await tx
-      .select({ id: crmObject.id })
-      .from(crmObject)
-      .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.id, target.objectId)))
+      .select({ id: objects.id })
+      .from(objects)
+      .where(and(eq(objects.workspaceId, workspaceId), eq(objects.id, target.objectId)))
       .for("key share");
 
     if (!row) {
@@ -224,22 +224,22 @@ const lockParents = async (tx: DbExecutor, organizationId: string, target: Layer
 
 const lockLayer = async (
   tx: DbExecutor,
-  organizationId: string,
+  workspaceId: string,
   target: LayerTarget,
   userId: string | null,
 ) => {
   await tx
-    .insert(layer)
-    .values({ ...keyOf(target), entries: {}, organizationId, userId })
+    .insert(layers)
+    .values({ ...keyOf(target), entries: {}, userId, workspaceId })
     .onConflictDoNothing();
 
   const [row] = await tx
     .select()
-    .from(layer)
+    .from(layers)
     .where(
       and(
-        isTarget(organizationId, target),
-        userId === null ? isNull(layer.userId) : eq(layer.userId, userId),
+        isTarget(workspaceId, target),
+        userId === null ? isNull(layers.userId) : eq(layers.userId, userId),
       ),
     )
     .for("update");
@@ -249,18 +249,18 @@ const lockLayer = async (
 
 const storeLayer = async (
   tx: DbExecutor,
-  organizationId: string,
+  workspaceId: string,
   target: LayerTarget,
   userId: string | null,
   entries: LayerEntries,
 ) => {
   await tx
-    .update(layer)
+    .update(layers)
     .set({ entries })
     .where(
       and(
-        isTarget(organizationId, target),
-        userId === null ? isNull(layer.userId) : eq(layer.userId, userId),
+        isTarget(workspaceId, target),
+        userId === null ? isNull(layers.userId) : eq(layers.userId, userId),
       ),
     );
 };
@@ -279,19 +279,19 @@ export const writeLayersIn = async (
   edit: (layers: Layers) => Layers,
   revertsId?: string,
 ) => {
-  const { organizationId, userId } = workspace;
-  const objectId = await lockParents(tx, organizationId, target);
+  const { workspaceId, userId } = workspace;
+  const objectId = await lockParents(tx, workspaceId, target);
   const locked: Partial<Layers> = {};
 
   if (writes.includes("everyone")) {
-    locked.everyone = await lockLayer(tx, organizationId, target, null);
+    locked.everyone = await lockLayer(tx, workspaceId, target, null);
   }
 
   if (writes.includes("me")) {
-    locked.me = await lockLayer(tx, organizationId, target, userId);
+    locked.me = await lockLayer(tx, workspaceId, target, userId);
   }
 
-  const read = await readLayers(tx, { organizationId, userId }, target);
+  const read = await readLayers(tx, { userId, workspaceId }, target);
   const before: Layers = { everyone: locked.everyone ?? read.everyone, me: locked.me ?? read.me };
   const edited = edit(before);
 
@@ -322,7 +322,7 @@ export const writeLayersIn = async (
       });
       await storeLayer(
         tx,
-        organizationId,
+        workspaceId,
         target,
         audience === "everyone" ? null : userId,
         after[audience],
@@ -354,7 +354,7 @@ export const undoLayerChange = async (
     workspace,
     target,
     [audience],
-    (layers) => ({ ...layers, [audience]: undoPatch({ after, before }, layers[audience]) }),
+    (current) => ({ ...current, [audience]: undoPatch({ after, before }, current[audience]) }),
     entryId,
   );
 
@@ -365,15 +365,15 @@ export const undoLayerChange = async (
   return written;
 };
 
-export const viewLayersOf = async (tx: DbExecutor, organizationId: string, viewId: string) => {
+export const viewLayersOf = async (tx: DbExecutor, workspaceId: string, viewId: string) => {
   const rows = await tx
-    .select({ entries: layer.entries, id: layer.id, userId: layer.userId })
-    .from(layer)
+    .select({ entries: layers.entries, id: layers.id, userId: layers.userId })
+    .from(layers)
     .where(
       and(
-        eq(layer.organizationId, organizationId),
-        eq(layer.target, "view"),
-        eq(layer.viewId, viewId),
+        eq(layers.workspaceId, workspaceId),
+        eq(layers.target, "view"),
+        eq(layers.viewId, viewId),
       ),
     );
 
@@ -393,30 +393,30 @@ export const viewLayersOf = async (tx: DbExecutor, organizationId: string, viewI
 /** A person who left the workspace since has no layer to come back to. */
 export const restoreViewLayers = async (
   tx: DbExecutor,
-  organizationId: string,
+  workspaceId: string,
   viewId: string,
-  layers: readonly { entries: LayerEntries; userId: string | null }[],
+  copied: readonly { entries: LayerEntries; userId: string | null }[],
 ) => {
-  const people = layers.flatMap(({ userId }) => (userId === null ? [] : [userId]));
+  const people = copied.flatMap(({ userId }) => (userId === null ? [] : [userId]));
 
-  const members =
+  const owners =
     people.length === 0
       ? []
       : await tx
-          .select({ userId: member.userId })
-          .from(member)
-          .where(and(eq(member.organizationId, organizationId), inArray(member.userId, people)));
+          .select({ userId: members.userId })
+          .from(members)
+          .where(and(eq(members.workspaceId, workspaceId), inArray(members.userId, people)));
 
-  const present = new Set(members.map((row) => row.userId));
-  const kept = layers.filter(({ userId }) => userId === null || present.has(userId));
+  const present = new Set(owners.map((row) => row.userId));
+  const kept = copied.filter(({ userId }) => userId === null || present.has(userId));
 
   if (kept.length > 0) {
-    await tx.insert(layer).values(
+    await tx.insert(layers).values(
       kept.map(({ entries, userId }) => ({
         ...keyOf({ kind: "view", viewId }),
         entries,
-        organizationId,
         userId,
+        workspaceId,
       })),
     );
   }

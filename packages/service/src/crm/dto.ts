@@ -1,20 +1,20 @@
-// WARNING: build every client-facing shape field by field, never a whole row, so `data_source.secrets` stays on the server.
+// WARNING: build every client-facing shape field by field, never a whole row, so `data_sources.secrets` stays on the server.
 import type { View } from "@repo/contract/view/view-schema";
 import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isKeyColumn, toKeyColumns } from "@repo/contract/object/object-schema";
-import type { attribute, crmObject, dataSource, view } from "@repo/db/drizzle-schema";
+import type { attribute, dataSources, objects, views } from "@repo/db/drizzle-schema";
 
 import { capabilitiesOf, takesColumnsOf, writeAccessOf } from "./capabilities";
 import { healthOf } from "../data-source/source-health";
 
 export type AttributeRow = typeof attribute.$inferSelect;
 
-export type DataSourceRow = typeof dataSource.$inferSelect;
+export type DataSourceRow = typeof dataSources.$inferSelect;
 
-export type ObjectRow = typeof crmObject.$inferSelect;
+export type ObjectRow = typeof objects.$inferSelect;
 
-export type ViewRow = typeof view.$inferSelect;
+export type ViewRow = typeof views.$inferSelect;
 
 export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessMode">) => {
   const object: CrmObject = {

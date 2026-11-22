@@ -25,7 +25,7 @@ const sqlError = (error: SqlError, sql: string) =>
   });
 
 export const runSqlQuery = async (workspace: WorkspaceContext, input: SqlQueryInput) => {
-  const row = await requireDataSourceRef(db, workspace.organizationId, input.dataSource);
+  const row = await requireDataSourceRef(db, workspace.workspaceId, input.dataSource);
 
   try {
     const handle = await openSource(row);

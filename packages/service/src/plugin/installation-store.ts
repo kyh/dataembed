@@ -1,7 +1,7 @@
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { pluginInstallation } from "@repo/db/drizzle-schema";
+import { pluginInstallations } from "@repo/db/drizzle-schema";
 
 import type { DbExecutor } from "../crm/db-executor";
 
@@ -11,18 +11,18 @@ export interface InstallationState {
   settings: JsonObject;
 }
 
-type InstallationRow = typeof pluginInstallation.$inferSelect;
+type InstallationRow = typeof pluginInstallations.$inferSelect;
 
 const NOTHING_STORED: InstallationState = { enabled: null, settings: {} };
 
 const stateOf = (row: InstallationRow | undefined) =>
   row ? { enabled: row.enabled, settings: row.settings } : NOTHING_STORED;
 
-export const loadInstallation = async (organizationId: string, pluginId: string) =>
-  stateOf(await db.query.pluginInstallation.findFirst({ where: { organizationId, pluginId } }));
+export const loadInstallation = async (workspaceId: string, pluginId: string) =>
+  stateOf(await db.query.pluginInstallations.findFirst({ where: { pluginId, workspaceId } }));
 
-export const loadInstallations = async (organizationId: string, executor: DbExecutor = db) => {
-  const rows = await executor.query.pluginInstallation.findMany({ where: { organizationId } });
+export const loadInstallations = async (workspaceId: string, executor: DbExecutor = db) => {
+  const rows = await executor.query.pluginInstallations.findMany({ where: { workspaceId } });
   const byPlugin = new Map(rows.map((row) => [row.pluginId, row]));
 
   return ((pluginId) => stateOf(byPlugin.get(pluginId))) satisfies (
@@ -35,26 +35,26 @@ export const loadInstallations = async (organizationId: string, executor: DbExec
  * row is created with nothing stored, so a plugin nobody turned on or off still follows its tier.
  */
 export const updateInstallation = (
-  organizationId: string,
+  workspaceId: string,
   pluginId: string,
   change: (state: InstallationState) => InstallationState,
 ) =>
   db.transaction(async (tx) => {
     const own = and(
-      eq(pluginInstallation.organizationId, organizationId),
-      eq(pluginInstallation.pluginId, pluginId),
+      eq(pluginInstallations.workspaceId, workspaceId),
+      eq(pluginInstallations.pluginId, pluginId),
     );
 
     await tx
-      .insert(pluginInstallation)
-      .values({ organizationId, pluginId })
+      .insert(pluginInstallations)
+      .values({ pluginId, workspaceId })
       .onConflictDoNothing({
-        target: [pluginInstallation.organizationId, pluginInstallation.pluginId],
+        target: [pluginInstallations.workspaceId, pluginInstallations.pluginId],
       });
-    const [row] = await tx.select().from(pluginInstallation).where(own).for("update");
+    const [row] = await tx.select().from(pluginInstallations).where(own).for("update");
     const next = change(stateOf(row));
     await tx
-      .update(pluginInstallation)
+      .update(pluginInstallations)
       .set({ enabled: next.enabled, settings: next.settings })
       .where(own);
 

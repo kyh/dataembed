@@ -7,7 +7,7 @@ import { after, before, describe, test } from "node:test";
 import type { SQL } from "@repo/db";
 import { and, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { invitation, STORED_INVITATION_STATUSES } from "@repo/db/drizzle-schema-auth";
+import { invitations, STORED_INVITATION_STATUSES } from "@repo/db/drizzle-schema-auth";
 
 import { dbSuiteSkip } from "../testing/db-suite";
 import { checkNameOf, hasCode, violatesCheck } from "../testing/errors";
@@ -21,7 +21,7 @@ import {
   openAt,
 } from "./invitations";
 
-type StoredStatus = (typeof invitation.$inferSelect)["status"];
+type StoredStatus = (typeof invitations.$inferSelect)["status"];
 
 const NOW = new Date("2026-06-01T12:00:00Z");
 const DAY_MS = 86_400_000;
@@ -29,16 +29,16 @@ const PAST = new Date(NOW.getTime() - DAY_MS);
 const FUTURE = new Date(NOW.getTime() + DAY_MS);
 
 const storedOf = async (id: string) => {
-  const row = await db.query.invitation.findFirst({ where: { id } });
+  const row = await db.query.invitations.findFirst({ where: { id } });
 
   return row?.status;
 };
 
 const matching = async (ids: readonly string[], which: SQL | undefined) => {
   const found = await db
-    .select({ id: invitation.id })
-    .from(invitation)
-    .where(and(inArray(invitation.id, [...ids]), which));
+    .select({ id: invitations.id })
+    .from(invitations)
+    .where(and(inArray(invitations.id, [...ids]), which));
 
   return found.map(({ id }) => id).toSorted();
 };
@@ -97,14 +97,14 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
     into: TestWorkspace = workspace,
   ) => {
     const id = randomUUID();
-    await db.insert(invitation).values({
+    await db.insert(invitations).values({
       email: values.email ?? `${id}@example.com`,
       expiresAt: values.expiresAt,
       id,
       inviterId: into.userId,
-      organizationId: into.organizationId,
       role: "member",
       status: values.status,
+      workspaceId: into.workspaceId,
     });
 
     return id;
@@ -162,7 +162,7 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
     const theirs = await insert({ email, expiresAt: FUTURE, status: "pending" }, elsewhere);
 
     const closed = await db.transaction((tx) =>
-      closeInvitations(tx, { email, organizationId: workspace.organizationId }, "declined"),
+      closeInvitations(tx, { email, workspaceId: workspace.workspaceId }, "declined"),
     );
 
     assert.deepEqual(closed, [mine]);
@@ -174,10 +174,10 @@ describe("invitation rows", { skip: dbSuiteSkip }, () => {
     const id = await insert({ expiresAt: FUTURE, status: "pending" });
     await assert.rejects(
       db
-        .update(invitation)
+        .update(invitations)
         .set({ status: sql`'expired'` })
-        .where(eq(invitation.id, id)),
-      violatesCheck(checkNameOf(invitation, "status")),
+        .where(eq(invitations.id, id)),
+      violatesCheck(checkNameOf(invitations, "status")),
     );
     assert.equal(await storedOf(id), "pending");
   });

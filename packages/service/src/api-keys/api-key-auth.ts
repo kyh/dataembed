@@ -14,7 +14,7 @@ export interface ApiKeyPrincipal {
   creatorRole: MemberRole;
   id: string;
   name: string;
-  organizationId: string;
+  workspaceId: string;
   scope: Scope;
 }
 
@@ -32,7 +32,7 @@ const authResult = ({ apiKey, row, state }: StatedKey) =>
           ...state.acting,
           id: apiKey.id,
           name: apiKey.name,
-          organizationId: row.issuer.organizationId,
+          workspaceId: row.issuer.workspaceId,
         },
         ok: true,
       }
@@ -61,8 +61,8 @@ export const authenticateApiKey = async (token: string) => {
     return { message: pluginRefusal(verified.error?.code), ok: false } satisfies ApiKeyAuthResult;
   }
 
-  const { id, referenceId } = verified.key;
-  const [found] = await readKeys({ by: "id", id, organizationId: referenceId }, new Date());
+  const { id, referenceId: workspaceId } = verified.key;
+  const [found] = await readKeys({ by: "id", id, workspaceId }, new Date());
 
   return (
     found ? authResult(found) : { message: INVALID_KEY, ok: false }
@@ -70,8 +70,8 @@ export const authenticateApiKey = async (token: string) => {
 };
 
 /** For a key's deferred call (an approved change), held to the rules a presented token is. */
-export const apiKeyPrincipalById = async (keyId: string, organizationId: string) => {
-  const [found] = await readKeys({ by: "id", id: keyId, organizationId }, new Date());
+export const apiKeyPrincipalById = async (keyId: string, workspaceId: string) => {
+  const [found] = await readKeys({ by: "id", id: keyId, workspaceId }, new Date());
 
   return (
     found ? authResult(found) : { message: "This API key no longer exists.", ok: false }

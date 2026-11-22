@@ -58,7 +58,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
 
   before(async () => {
     fixture = await createTestWorkspace("Owner");
-    await connectSalesSample(fixture.organizationId);
+    await connectSalesSample(fixture.workspaceId);
     client = routerClientFor(testKeyPrincipal(fixture, "admin"));
   });
 
@@ -257,7 +257,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
   });
 
   test("an attribute's config update merges: a new prompt keeps the options", async () => {
-    await addSalesColumn(fixture.organizationId, "companies", "segment text", {
+    await addSalesColumn(fixture.workspaceId, "companies", "segment text", {
       options: [
         { color: "blue", label: "SMB", value: "smb" },
         { color: "green", label: "Enterprise", value: "enterprise" },

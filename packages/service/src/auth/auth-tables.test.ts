@@ -22,33 +22,30 @@ const drizzleTables = new Map<string, Table>(
   ),
 );
 
-const fieldNamesOf = (authTable: ReturnType<typeof getAuthTables>[string]) =>
+type AuthTable = ReturnType<typeof getAuthTables>[string];
+
+const pairOf = (authTable: AuthTable | undefined) => {
+  const table = drizzleTables.get(`${authTable?.modelName}s`);
+  assert.ok(authTable && table, `no Drizzle export ${authTable?.modelName}s`);
+
+  return { authTable, table };
+};
+
+const fieldNamesOf = (authTable: AuthTable) =>
   Object.entries(authTable.fields).map(([key, field]) => field.fieldName ?? key);
 
 const checkTables = (authTables: ReturnType<typeof getAuthTables>) => {
   for (const key of Object.keys(authTables)) {
     describe(key, () => {
-      const authTable = authTables[key];
-
       test("does not declare fields better-auth does not know about", () => {
-        const table = drizzleTables.get(authTable?.modelName ?? "");
-
-        if (!authTable || !table) {
-          return;
-        }
-
+        const { authTable, table } = pairOf(authTables[key]);
         const known = new Set([...fieldNamesOf(authTable), "id"]);
         const extra = Object.keys(getColumns(table)).filter((property) => !known.has(property));
         assert.deepEqual(extra, []);
       });
 
       test("matches better-auth on which fields are NOT NULL", () => {
-        const table = drizzleTables.get(authTable?.modelName ?? "");
-
-        if (!authTable || !table) {
-          return;
-        }
-
+        const { authTable, table } = pairOf(authTables[key]);
         const columns = getColumns(table);
 
         const mismatched = Object.entries(authTable.fields)

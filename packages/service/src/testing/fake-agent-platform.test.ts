@@ -11,8 +11,8 @@ const callerOf = (eveSessionNumber = 1) =>
   ({
     agentSessionId: randomUUID(),
     eveSessionNumber,
-    organizationId: randomUUID(),
     userId: "user-1",
+    workspaceId: randomUUID(),
   }) satisfies AgentCaller;
 
 const failureOf = async (work: Promise<unknown>) => {
@@ -158,7 +158,7 @@ describe("the fake eve platform", () => {
     assert.deepEqual(first?.auth.attributes, {
       agentSessionId: caller.agentSessionId,
       eveSessionNumber: "3",
-      organizationId: caller.organizationId,
+      workspaceId: caller.workspaceId,
     });
     assert.equal(first?.auth.principalId, caller.userId);
   });

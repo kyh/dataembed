@@ -8,8 +8,8 @@ import { toolNameOf } from "@repo/contract/agent-catalog";
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession, pendingApproval } from "@repo/db/drizzle-schema";
-import { rateLimit, user } from "@repo/db/drizzle-schema-auth";
+import { agentSessions, approvals } from "@repo/db/drizzle-schema";
+import { rateLimits, users } from "@repo/db/drizzle-schema-auth";
 import type { Fact } from "eve/events";
 
 import { findAgentTool } from "../agent-tools/registry";
@@ -70,7 +70,7 @@ const agentSaid = (session: number, line: number, index: number) => ({
 });
 
 const retire = (id: string) =>
-  db.update(agentSession).set({ deletedAt: new Date() }).where(eq(agentSession.id, id));
+  db.update(agentSessions).set({ deletedAt: new Date() }).where(eq(agentSessions.id, id));
 
 describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
@@ -80,8 +80,8 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     eveAuthOf({
       agentSessionId,
       eveSessionNumber,
-      organizationId: fixture.organizationId,
       userId,
+      workspaceId: fixture.workspaceId,
     });
 
   const recorded = (agentSessionId: string, event: Fact, line = 3, eveSessionNumber = 1) =>
@@ -97,19 +97,19 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Eve");
-    memberId = await addMember(fixture.organizationId, "member", "Moe");
+    memberId = await addMember(fixture.workspaceId, "member", "Moe");
   });
 
   after(async () => {
     await fixture.remove();
-    await db.delete(user).where(eq(user.id, memberId));
+    await db.delete(users).where(eq(users.id, memberId));
     await closeTestPools();
   });
 
   test("a session opens with its title, and a thread that goes on with its messages so far", async () => {
-    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
+    const thread = await createAgentSession(fixture.workspaceId, fixture.userId);
     assert.deepEqual(await sessionOpening(authOf(thread)), { title: "Test session" });
-    await archiveThreadEvents({ id: thread, organizationId: fixture.organizationId }, [
+    await archiveThreadEvents({ id: thread, workspaceId: fixture.workspaceId }, [
       {
         at: { index: 1, line: 1, session: 1 },
         event: { id: "1:dlv_1", kind: "message", role: "person", text: "Which are in Berlin?" },
@@ -134,7 +134,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
       ],
       title: "Test session",
     });
-    const job = await createAgentSession(fixture.organizationId, fixture.userId, "fill");
+    const job = await createAgentSession(fixture.workspaceId, fixture.userId, "fill");
     assert.deepEqual(await sessionOpening(authOf(job)), { title: "Test session" });
     await retire(thread);
     assert.deepEqual(await sessionOpening(authOf(thread)), {});
@@ -142,7 +142,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
   });
 
   test("a session's context says what it is, whom it acts for and the day, as they are that turn", async () => {
-    const thread = await createAgentSession(fixture.organizationId, memberId);
+    const thread = await createAgentSession(fixture.workspaceId, memberId);
     const auth = authOf(thread, memberId);
     const started = await sessionContext(auth, new Date("2026-03-01T23:59:00Z"));
     assert.ok(
@@ -153,14 +153,14 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     );
     assert.match(started, /Today is 2026-03-01 \(UTC\)/u);
     assert.ok(started.includes(`Its agent session id is ${thread}`), started);
-    await setMemberRole(fixture.organizationId, memberId, "admin");
+    await setMemberRole(fixture.workspaceId, memberId, "admin");
     const nextWeek = await sessionContext(auth, new Date("2026-03-08T00:00:00Z"));
     assert.match(nextWeek, /with Moe \(admin of the workspace/u);
     assert.match(nextWeek, /Today is 2026-03-08 \(UTC\)/u);
     assert.doesNotMatch(nextWeek, /2026-03-01|member of/u);
-    await setMemberRole(fixture.organizationId, memberId, "member");
+    await setMemberRole(fixture.workspaceId, memberId, "member");
 
-    const job = await createAgentSession(fixture.organizationId, fixture.userId, "fill");
+    const job = await createAgentSession(fixture.workspaceId, fixture.userId, "fill");
     const jobs = await sessionContext(authOf(job));
     assert.match(jobs, /a job, not a conversation: "Test session"/u);
     assert.ok(jobs.includes(`It runs for Eve (owner of the workspace "${fixture.slug}")`), jobs);
@@ -169,9 +169,9 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
   });
 
   test("a session's context carries the tool guide an MCP client gets for the same person", async () => {
-    const members = await createAgentSession(fixture.organizationId, memberId);
+    const members = await createAgentSession(fixture.workspaceId, memberId);
     const context = await sessionContext(authOf(members, memberId));
-    const acting = await agentSessionPrincipal(members, fixture.organizationId, memberId);
+    const acting = await agentSessionPrincipal(members, fixture.workspaceId, memberId);
     assert.ok(acting.ok);
     const workspace = credentialWorkspace(acting.principal);
     assert.ok(context.endsWith(await agentInstructions(workspace)), "all an MCP client is told");
@@ -182,18 +182,18 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     );
     assert.match(guide, /^- Admin \(admin\): .* Only owners and admins hold it\.$/mu);
 
-    const owners = await createAgentSession(fixture.organizationId, fixture.userId);
+    const owners = await createAgentSession(fixture.workspaceId, fixture.userId);
     const ownersContext = await sessionContext(authOf(owners));
     assert.match(ownersContext, /Start with workspace_describe/u);
     assert.doesNotMatch(ownersContext, /aren't listed/u, "an owner's session lacks nothing");
   });
 
   test("a session that can't act now is told so, and why, in place of whom it acts for", async () => {
-    const job = await createAgentSession(fixture.organizationId, fixture.userId, "import");
+    const job = await createAgentSession(fixture.workspaceId, fixture.userId, "import");
     await db
-      .update(agentSession)
+      .update(agentSessions)
       .set({ cancelRequestedAt: new Date() })
-      .where(eq(agentSession.id, job));
+      .where(eq(agentSessions.id, job));
     assert.equal(
       await sessionContext(authOf(job)),
       "This session can't act in dataembed now: This agent session was stopped.",
@@ -201,7 +201,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
   });
 
   test("a session reads the workspace's notes as they are now, so an edit reaches it", async () => {
-    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
+    const thread = await createAgentSession(fixture.workspaceId, fixture.userId);
 
     const noteThat = (instructions: string) =>
       updatePluginSettings(fixture.workspace, {
@@ -221,22 +221,22 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
   });
 
   test("its tools are its person's now, and none once it can't act", async () => {
-    const owners = await createAgentSession(fixture.organizationId, fixture.userId, "import");
-    const members = await createAgentSession(fixture.organizationId, memberId);
+    const owners = await createAgentSession(fixture.workspaceId, fixture.userId, "import");
+    const members = await createAgentSession(fixture.workspaceId, memberId);
     const ownerTools = await agentToolNamesFor(authOf(owners));
     const memberTools = await agentToolNamesFor(authOf(members, memberId));
     assert.ok(ownerTools.includes(RENAME));
     assert.ok(!memberTools.includes(RENAME), "a member's session gets no admin tool");
     assert.ok(memberTools.length > 0 && memberTools.every((name) => ownerTools.includes(name)));
     await db
-      .update(agentSession)
+      .update(agentSessions)
       .set({ cancelRequestedAt: new Date() })
-      .where(eq(agentSession.id, owners));
+      .where(eq(agentSessions.id, owners));
     assert.deepEqual(await agentToolNamesFor(authOf(owners)), []);
   });
 
   test("a tool runs as the session's person, who is read afresh at every call", async () => {
-    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
+    const thread = await createAgentSession(fixture.workspaceId, fixture.userId);
     const get = toolNamed(toolNameOf(["workspace", "get"]));
     const read = await runAgentTool(authOf(thread), get, {});
     assert.equal(read.kind, "ran");
@@ -248,16 +248,16 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     });
 
     assert.ok(renamed.kind === "held", "an irreversible call is held");
-    const held = await db.query.pendingApproval.findFirst({ where: { agentSessionId: thread } });
+    const held = await db.query.approvals.findFirst({ where: { agentSessionId: thread } });
     assert.deepEqual([held?.procedure, held?.id], ["workspace.rename", renamed.approval.id]);
     assert.match(renamed.text, /approv/iu, "and the model reads why");
     assert.deepEqual(agentCallModelOutput(renamed), { type: "error-text", value: renamed.text });
 
     const limited = { count: RATE_LIMITS.agentSession.max, lastRequest: Date.now() };
     await db
-      .insert(rateLimit)
+      .insert(rateLimits)
       .values({ ...limited, id: randomUUID(), key: agentSessionLimitKey(thread) })
-      .onConflictDoUpdate({ set: limited, target: rateLimit.key });
+      .onConflictDoUpdate({ set: limited, target: rateLimits.key });
     const refused = await runAgentTool(authOf(thread), get, {});
     assert.deepEqual(refused, { kind: "failed", text: RATE_LIMITS.agentSession.message });
     assert.deepEqual(agentCallModelOutput(refused), { type: "error-text", value: refused.text });
@@ -266,17 +266,17 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
       kind: "failed",
       text: "This agent session has ended.",
     });
-    await db.delete(pendingApproval).where(eq(pendingApproval.agentSessionId, thread));
+    await db.delete(approvals).where(eq(approvals.agentSessionId, thread));
   });
 
   test("each eve session's cost counts once, against the session's whole budget", async () => {
-    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
+    const thread = await createAgentSession(fixture.workspaceId, fixture.userId);
     assert.equal(await budgetSpent(authOf(thread), 0.4), false);
     assert.equal(await budgetSpent(authOf(thread), 0.3), false, "a lower report counts nothing");
     await db
-      .update(agentSession)
+      .update(agentSessions)
       .set({ eveSessionCostCents: 0, eveSessionNumber: 2 })
-      .where(eq(agentSession.id, thread));
+      .where(eq(agentSessions.id, thread));
     assert.equal(await budgetSpent(authOf(thread, fixture.userId, 1), 5), false, "a stale session");
     assert.equal(await budgetSpent(authOf(thread, fixture.userId, 2), 0.6), true);
     const row = await agentSessionRow(thread);
@@ -284,7 +284,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
   });
 
   test("the copies fan_out runs count against the session's budget together, once each", async () => {
-    const job = await createAgentSession(fixture.organizationId, fixture.userId, "fill");
+    const job = await createAgentSession(fixture.workspaceId, fixture.userId, "fill");
     const auth = authOf(job);
     assert.equal(await budgetSpent(auth, 0.1), false);
     assert.equal(await copyBudgetSpent(auth, "copy_a", 0.4), false);
@@ -306,7 +306,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
   });
 
   test("a thread's facts join its history and move it; a job's settle ends it; a retired one's are dropped", async () => {
-    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
+    const thread = await createAgentSession(fixture.workspaceId, fixture.userId);
     await recorded(thread, {
       data: { cause: { deliveryId: "dlv_1" }, follows: null, turnId: "turn_1" },
       type: "turn.started",
@@ -335,7 +335,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
       ],
     );
 
-    const job = await createAgentSession(fixture.organizationId, fixture.userId, "fill");
+    const job = await createAgentSession(fixture.workspaceId, fixture.userId, "fill");
     await recorded(job, stoppedAtBudget);
     const ended = await agentSessionRow(job);
     assert.deepEqual(
@@ -344,7 +344,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     );
     assert.deepEqual(await threadHistory(job, null), [], "a job keeps no history");
 
-    const retired = await createAgentSession(fixture.organizationId, fixture.userId);
+    const retired = await createAgentSession(fixture.workspaceId, fixture.userId);
     await retire(retired);
     await recorded(retired, completed);
     assert.deepEqual(await threadHistory(retired, null), []);
@@ -361,7 +361,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
       type: "turn.started",
     };
 
-    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
+    const thread = await createAgentSession(fixture.workspaceId, fixture.userId);
     await recorded(thread, started);
     await recorded(thread, failed, 4);
     const rested = await agentSessionRow(thread);
@@ -374,20 +374,20 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
       stopReason: "other",
     });
 
-    const movedOn = await createAgentSession(fixture.organizationId, fixture.userId);
+    const movedOn = await createAgentSession(fixture.workspaceId, fixture.userId);
     await recorded(movedOn, started);
     await db
-      .update(agentSession)
+      .update(agentSessions)
       .set({ eveSessionId: "sess_next" })
-      .where(eq(agentSession.id, movedOn));
+      .where(eq(agentSessions.id, movedOn));
     await recorded(movedOn, failed, 4);
     const running = await agentSessionRow(movedOn);
     assert.equal(running?.status, "running");
   });
 
   test("a thread's history reads in order, after a cursor", async () => {
-    const thread = await createAgentSession(fixture.organizationId, fixture.userId);
-    await archiveThreadEvents({ id: thread, organizationId: fixture.organizationId }, [
+    const thread = await createAgentSession(fixture.workspaceId, fixture.userId);
+    await archiveThreadEvents({ id: thread, workspaceId: fixture.workspaceId }, [
       agentSaid(2, 1, 0),
       agentSaid(1, 9, 0),
       agentSaid(1, 2, 1),

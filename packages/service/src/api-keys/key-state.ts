@@ -3,8 +3,8 @@ import type { ApiKey } from "@repo/contract/ai/ai-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { and, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { apiKeyIssuer } from "@repo/db/drizzle-schema";
-import { apikey, member, user } from "@repo/db/drizzle-schema-auth";
+import { apiKeyIssuances } from "@repo/db/drizzle-schema";
+import { apiKeys, members, users } from "@repo/db/drizzle-schema-auth";
 
 import { API_KEY_PREFIX } from "../auth/api-keys";
 import { grantorStanding, standingColumns } from "../workspace/standing";
@@ -21,29 +21,29 @@ export type KeyState =
 
 /** Each lookup is held to its workspace. */
 export type KeyLookup =
-  | { by: "id"; id: string; organizationId: string }
-  | { by: "workspace"; organizationId: string };
+  | { by: "id"; id: string; workspaceId: string }
+  | { by: "workspace"; workspaceId: string };
 
 const keyColumns = {
-  createdAt: apikey.createdAt,
-  expiresAt: apikey.expiresAt,
-  id: apikey.id,
-  lastRequest: apikey.lastRequest,
-  name: apikey.name,
-  start: apikey.start,
+  createdAt: apiKeys.createdAt,
+  expiresAt: apiKeys.expiresAt,
+  id: apiKeys.id,
+  lastRequest: apiKeys.lastRequest,
+  name: apiKeys.name,
+  start: apiKeys.start,
 };
 
 const whereOf = (lookup: KeyLookup) => {
   switch (lookup.by) {
     case "id": {
       return and(
-        eq(apiKeyIssuer.organizationId, lookup.organizationId),
-        eq(apiKeyIssuer.keyId, lookup.id),
+        eq(apiKeyIssuances.workspaceId, lookup.workspaceId),
+        eq(apiKeyIssuances.apiKeyId, lookup.id),
       );
     }
 
     case "workspace": {
-      return eq(apiKeyIssuer.organizationId, lookup.organizationId);
+      return eq(apiKeyIssuances.workspaceId, lookup.workspaceId);
     }
 
     default: {
@@ -54,22 +54,25 @@ const whereOf = (lookup: KeyLookup) => {
 
 const selectKeys = (lookup: KeyLookup) =>
   db
-    .select({ creator: standingColumns, issuer: apiKeyIssuer, key: keyColumns })
-    .from(apiKeyIssuer)
+    .select({ creator: standingColumns, issuer: apiKeyIssuances, key: keyColumns })
+    .from(apiKeyIssuances)
     .innerJoin(
-      apikey,
-      and(eq(apikey.referenceId, apiKeyIssuer.organizationId), eq(apikey.id, apiKeyIssuer.keyId)),
-    )
-    .leftJoin(
-      member,
+      apiKeys,
       and(
-        eq(member.organizationId, apiKeyIssuer.organizationId),
-        eq(member.id, apiKeyIssuer.creatorMemberId),
+        eq(apiKeys.workspaceId, apiKeyIssuances.workspaceId),
+        eq(apiKeys.id, apiKeyIssuances.apiKeyId),
       ),
     )
-    .leftJoin(user, eq(user.id, apiKeyIssuer.createdBy))
+    .leftJoin(
+      members,
+      and(
+        eq(members.workspaceId, apiKeyIssuances.workspaceId),
+        eq(members.id, apiKeyIssuances.creatorMemberId),
+      ),
+    )
+    .leftJoin(users, eq(users.id, apiKeyIssuances.createdBy))
     .where(whereOf(lookup))
-    .orderBy(desc(apikey.createdAt), desc(apikey.id));
+    .orderBy(desc(apiKeys.createdAt), desc(apiKeys.id));
 
 export type KeyRow = Awaited<ReturnType<typeof selectKeys>>[number];
 
@@ -125,7 +128,7 @@ const toApiKey = ({ creator, issuer, key }: KeyRow, state: KeyState) => {
   const fields = {
     createdAt: key.createdAt.toISOString(),
     createdByName: creator.name,
-    id: issuer.keyId,
+    id: issuer.apiKeyId,
     issuedByName: issuer.issuedByName,
     lastUsedAt: key.lastRequest?.toISOString() ?? null,
     name: key.name ?? "",

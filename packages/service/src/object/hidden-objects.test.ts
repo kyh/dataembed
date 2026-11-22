@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { crmObject } from "@repo/db/drizzle-schema";
+import { objects } from "@repo/db/drizzle-schema";
 
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
@@ -30,14 +30,14 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
   const asMember = () =>
     sessionWorkspace(
       { id: fixture.owner.userId, name: "Member" },
-      fixture.owner.organizationId,
+      fixture.owner.workspaceId,
       "member",
     );
 
   const hiddenNow = async (slug: string) => {
-    const { objects } = await listObjects(fixture.owner.workspace);
+    const { objects: listed } = await listObjects(fixture.owner.workspace);
 
-    return objects.find((object) => object.slug === slug)?.isHidden;
+    return listed.find((object) => object.slug === slug)?.isHidden;
   };
 
   before(async () => {
@@ -71,9 +71,9 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
   });
 
   test("agents are told which tables are hidden, and every table's and column's name", async () => {
-    const { objects } = await describeWorkspace(fixture.owner.workspace, {});
-    const payroll = objects.find((object) => object.slug === "payroll");
-    const customers = objects.find((object) => object.slug === "customers");
+    const { objects: described } = await describeWorkspace(fixture.owner.workspace, {});
+    const payroll = described.find((object) => object.slug === "payroll");
+    const customers = described.find((object) => object.slug === "customers");
     assert.equal(payroll?.hidden, true);
     assert.equal(customers?.hidden, undefined);
     assert.equal(customers?.table, `${fixture.schema}.customers`);
@@ -111,7 +111,7 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
     const { object } = await getObject(fixture.owner.workspace, "customers");
 
     const { renaming } = await db.transaction(async (tx) => {
-      await tx.update(crmObject).set({ isHidden: true }).where(eq(crmObject.id, object.id));
+      await tx.update(objects).set({ isHidden: true }).where(eq(objects.id, object.id));
       const rename = updateObject(asMember(), { labelSingular: "Client", object: "customers" });
       await waiterOn(await backendOf(tx));
 

@@ -13,7 +13,7 @@ import type {
 import { isKeyColumn } from "@repo/contract/object/object-schema";
 import { and, asc, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject, NAME_INDEXES } from "@repo/db/drizzle-schema";
+import { attribute, NAME_INDEXES, objects } from "@repo/db/drizzle-schema";
 
 import { bindColumn } from "../postgres/type-map";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -37,12 +37,8 @@ import { fieldLabelTaken, storableLabel, withNameIndex } from "../crm/names";
 import { definitionOf } from "../record/records";
 import { planReorder, positionCase } from "../crm/reorder";
 
-const requireAttributeOf = async (organizationId: string, input: AttributeRefInput) => {
-  const { attributes, dataSource, object } = await loadObjectSchema(
-    db,
-    organizationId,
-    input.object,
-  );
+const requireAttributeOf = async (workspaceId: string, input: AttributeRefInput) => {
+  const { attributes, dataSource, object } = await loadObjectSchema(db, workspaceId, input.object);
 
   return {
     dataSource,
@@ -98,11 +94,11 @@ const attributeSnapshotOf = (row: AttributeRow) => ({
   position: row.position,
 });
 
-const lockAttribute = async (executor: DbExecutor, organizationId: string, id: string) => {
+const lockAttribute = async (executor: DbExecutor, workspaceId: string, id: string) => {
   const [row] = await executor
     .select()
     .from(attribute)
-    .where(and(eq(attribute.organizationId, organizationId), eq(attribute.id, id)))
+    .where(and(eq(attribute.workspaceId, workspaceId), eq(attribute.id, id)))
     .for("update");
 
   return row;
@@ -126,7 +122,7 @@ const logAttributeChanges = (
   );
 
 export const updateAttribute = async (workspace: WorkspaceContext, input: UpdateAttributeInput) => {
-  const { dataSource, object, row } = await requireAttributeOf(workspace.organizationId, input);
+  const { dataSource, object, row } = await requireAttributeOf(workspace.workspaceId, input);
 
   const label =
     input.label === undefined ? undefined : storableLabel(input.label, "A field's name");
@@ -136,7 +132,7 @@ export const updateAttribute = async (workspace: WorkspaceContext, input: Update
     () => fieldLabelTaken(object.labelPlural, label ?? row.label),
     () =>
       db.transaction(async (tx) => {
-        const locked = await lockAttribute(tx, workspace.organizationId, row.id);
+        const locked = await lockAttribute(tx, workspace.workspaceId, row.id);
 
         const [updated] = await tx
           .update(attribute)
@@ -147,9 +143,7 @@ export const updateAttribute = async (workspace: WorkspaceContext, input: Update
             updatedAt: sql`now()`,
             ...(label !== undefined && attributeLabelColumns(label)),
           })
-          .where(
-            and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)),
-          )
+          .where(and(eq(attribute.workspaceId, workspace.workspaceId), eq(attribute.id, row.id)))
           .returning();
 
         if (!locked || !updated) {
@@ -187,7 +181,7 @@ export const undoAttributeChange = async (
   entryId: string,
   change: Extract<ConfigActivityBody, { kind: "attribute_updated" }>,
 ) => {
-  const row = await lockAttribute(tx, workspace.organizationId, change.attributeId);
+  const row = await lockAttribute(tx, workspace.workspaceId, change.attributeId);
 
   if (!row) {
     throw notFound("That field was deleted since.");
@@ -203,9 +197,7 @@ export const undoAttributeChange = async (
       tx
         .update(attribute)
         .set({ ...undone.after, ...(label !== undefined && attributeLabelColumns(label)) })
-        .where(
-          and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)),
-        )
+        .where(and(eq(attribute.workspaceId, workspace.workspaceId), eq(attribute.id, row.id)))
         .returning(),
   );
 
@@ -213,17 +205,15 @@ export const undoAttributeChange = async (
 };
 
 export const deleteAttribute = async (workspace: WorkspaceContext, input: AttributeRefInput) => {
-  const { object, row } = await requireAttributeOf(workspace.organizationId, input);
+  const { object, row } = await requireAttributeOf(workspace.workspaceId, input);
   await db.transaction(async (tx) => {
     const [lockedObject] = await tx
-      .select({ primaryKey: crmObject.primaryKey })
-      .from(crmObject)
-      .where(
-        and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)),
-      )
+      .select({ primaryKey: objects.primaryKey })
+      .from(objects)
+      .where(and(eq(objects.workspaceId, workspace.workspaceId), eq(objects.id, object.id)))
       .for("no key update");
 
-    const locked = await lockAttribute(tx, workspace.organizationId, row.id);
+    const locked = await lockAttribute(tx, workspace.workspaceId, row.id);
 
     if (!lockedObject || !locked) {
       throw notFound("No such field in this workspace.");
@@ -241,9 +231,7 @@ export const deleteAttribute = async (workspace: WorkspaceContext, input: Attrib
 
     await tx
       .delete(attribute)
-      .where(
-        and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, locked.id)),
-      );
+      .where(and(eq(attribute.workspaceId, workspace.workspaceId), eq(attribute.id, locked.id)));
   });
 
   return { deleted: true };
@@ -253,17 +241,14 @@ export const reorderAttributes = async (
   workspace: WorkspaceContext,
   input: ReorderAttributesInput,
 ) => {
-  const object = await requireObjectRow(db, workspace.organizationId, input.object);
+  const object = await requireObjectRow(db, workspace.workspaceId, input.object);
 
   const activityIds = await db.transaction(async (tx) => {
     const locked = await tx
       .select()
       .from(attribute)
       .where(
-        and(
-          eq(attribute.organizationId, workspace.organizationId),
-          eq(attribute.objectId, object.id),
-        ),
+        and(eq(attribute.workspaceId, workspace.workspaceId), eq(attribute.objectId, object.id)),
       )
       .orderBy(asc(attribute.position), asc(attribute.createdAt))
       .for("update");
@@ -278,9 +263,7 @@ export const reorderAttributes = async (
     await tx
       .update(attribute)
       .set({ position: positionCase(attribute.id, ordered) })
-      .where(
-        and(eq(attribute.organizationId, workspace.organizationId), inArray(attribute.id, ids)),
-      );
+      .where(and(eq(attribute.workspaceId, workspace.workspaceId), inArray(attribute.id, ids)));
 
     return await logAttributeChanges(
       tx,

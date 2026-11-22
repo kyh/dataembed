@@ -44,7 +44,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
   let domainId = "";
 
   const member = () =>
-    sessionWorkspace({ id: memberId, name: "Mia" }, fixture.organizationId, "member");
+    sessionWorkspace({ id: memberId, name: "Mia" }, fixture.workspaceId, "member");
 
   const company = async (name: string) => {
     const { record } = await createRecord(fixture.workspace, {
@@ -75,7 +75,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
   const renameElsewhere = async (recordId: string, name: string) => {
     await customerAdmin().unsafe(
-      `UPDATE "${salesSchemaOf(fixture.organizationId)}".companies SET name = $1 WHERE id = $2`,
+      `UPDATE "${salesSchemaOf(fixture.workspaceId)}".companies SET name = $1 WHERE id = $2`,
       [name, recordId],
     );
   };
@@ -95,12 +95,12 @@ describe("activity", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.organizationId);
-    memberId = await addMember(fixture.organizationId, "member", "Mia");
+    await connectSalesSample(fixture.workspaceId);
+    memberId = await addMember(fixture.workspaceId, "member", "Mia");
 
     const [name, domain] = await Promise.all([
-      salesField(fixture.organizationId, "companies", "name"),
-      salesField(fixture.organizationId, "companies", "domain"),
+      salesField(fixture.workspaceId, "companies", "name"),
+      salesField(fixture.workspaceId, "companies", "domain"),
     ]);
 
     nameId = name.id;
@@ -272,7 +272,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     const fields = new Map<string, string>();
 
     for (const [column, type] of Object.entries(columns)) {
-      const field = await addSalesColumn(fixture.organizationId, "companies", `${column} ${type}`);
+      const field = await addSalesColumn(fixture.workspaceId, "companies", `${column} ${type}`);
       fields.set(column, field.id);
     }
 
@@ -329,7 +329,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
       );
     } finally {
       for (const column of Object.keys(columns)) {
-        await dropSalesColumn(fixture.organizationId, "companies", column);
+        await dropSalesColumn(fixture.workspaceId, "companies", column);
       }
     }
   });

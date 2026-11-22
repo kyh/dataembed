@@ -20,7 +20,7 @@ import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { rateLimit, user } from "@repo/db/drizzle-schema-auth";
+import { rateLimits, users } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { approveApproval } from "../approval/approvals";
@@ -146,7 +146,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   const clients: Client[] = [];
 
   const actingAs = (userId: string, role: MemberRole) =>
-    sessionWorkspace({ id: userId, name: role }, fixture.organizationId, role);
+    sessionWorkspace({ id: userId, name: role }, fixture.workspaceId, role);
 
   const keyWith = (name: string, scope: Scope, by = fixture.workspace) =>
     createApiKey(by, { name, scope });
@@ -165,13 +165,13 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Mira");
-    await connectSalesSample(fixture.organizationId);
-    adminId = await addMember(fixture.organizationId, "admin", "Ari");
+    await connectSalesSample(fixture.workspaceId);
+    adminId = await addMember(fixture.workspaceId, "admin", "Ari");
   });
 
   after(async () => {
     await Promise.all(clients.map((client) => client.close()));
-    await db.delete(user).where(eq(user.id, adminId));
+    await db.delete(users).where(eq(users.id, adminId));
     await fixture.remove();
     await closeTestPools();
   });
@@ -419,7 +419,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     const asAdmin = await listed();
     assert.ok(asAdmin.has("workspace_rename"));
     assert.equal(asAdmin.has("workspace_delete"), false);
-    await setMemberRole(fixture.organizationId, adminId, "member");
+    await setMemberRole(fixture.workspaceId, adminId, "member");
 
     try {
       const asMember = await listed();
@@ -439,7 +439,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.match(instructions, /^- Admin \(admin\): .* Only owners and admins hold it\.$/mu);
       assert.doesNotMatch(instructions, /for owners only/u);
     } finally {
-      await setMemberRole(fixture.organizationId, adminId, "admin");
+      await setMemberRole(fixture.workspaceId, adminId, "admin");
     }
 
     const promoted = await listed();
@@ -525,7 +525,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   test("a key past its request limit gets 429 until the minute is over", async () => {
     const { apiKey, token } = await keyWith("Busy script", "read");
     const key = credentialLimitKey(apiKey.id);
-    await db.insert(rateLimit).values({
+    await db.insert(rateLimits).values({
       count: RATE_LIMITS.credential.max,
       id: randomUUID(),
       key,
@@ -537,20 +537,20 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.equal(limited.status, 429);
       assert.equal(limited.headers.get("retry-after"), "60");
       await db
-        .update(rateLimit)
+        .update(rateLimits)
         .set({ lastRequest: Date.now() - 61_000 })
-        .where(eq(rateLimit.key, key));
+        .where(eq(rateLimits.key, key));
       const later = await ping({ authorization: `Bearer ${token}` });
       assert.equal(later.status, 200);
     } finally {
-      await db.delete(rateLimit).where(eq(rateLimit.key, key));
+      await db.delete(rateLimits).where(eq(rateLimits.key, key));
     }
   });
 
   test("a batch counts each request in it against the key's limit", async () => {
     const { apiKey, token } = await keyWith("Batching script", "read");
     const key = credentialLimitKey(apiKey.id);
-    await db.insert(rateLimit).values({
+    await db.insert(rateLimits).values({
       count: RATE_LIMITS.credential.max - 5,
       id: randomUUID(),
       key,
@@ -570,7 +570,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
       assert.equal(batch.status, 429);
     } finally {
-      await db.delete(rateLimit).where(eq(rateLimit.key, key));
+      await db.delete(rateLimits).where(eq(rateLimits.key, key));
     }
   });
 

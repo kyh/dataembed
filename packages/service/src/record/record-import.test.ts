@@ -8,7 +8,7 @@ import { importRefusedData } from "@repo/contract/record/import-schema";
 import { ORPCError } from "@orpc/server";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, dataSource } from "@repo/db/drizzle-schema";
+import { activity, dataSources } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
 import { callAgentTool } from "../agent-tools/call";
@@ -81,7 +81,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     );
 
   const accessOf = (accessMode: "read_only" | "read_write") =>
-    db.update(dataSource).set({ accessMode }).where(eq(dataSource.id, fixture.dataSourceId));
+    db.update(dataSources).set({ accessMode }).where(eq(dataSources.id, fixture.dataSourceId));
 
   const entriesOf = (kind: "record_updated" | "records_imported") =>
     db

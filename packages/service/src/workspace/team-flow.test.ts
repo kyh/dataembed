@@ -8,12 +8,12 @@ import type { Scope } from "@repo/contract/access";
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
 import { and, eq, inArray, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { apiKeyIssuer } from "@repo/db/drizzle-schema";
-import { invitation, member, rateLimit, user } from "@repo/db/drizzle-schema-auth";
+import { apiKeyIssuances } from "@repo/db/drizzle-schema";
+import { invitations, members, rateLimits, users } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { createApiKey } from "../api-keys/api-keys";
-import { DISABLED_ORGANIZATION_PATHS, getAuth } from "../auth/auth";
+import { DISABLED_WORKSPACE_PATHS, getAuth } from "../auth/auth";
 import { personLimitKey, RATE_LIMITS } from "../rate-limit";
 import { answerOf, approvedRun, failureOf } from "../testing/approvals";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -47,53 +47,53 @@ const refusedInput = (field: string, message: RegExp) => (error: Error) => {
 const NAME_REFUSAL =
   /^A workspace name (?:needs something visible in it|takes at most 60 characters)$/u;
 
-const isMemberOf = async (organizationId: string, userId: string) =>
-  (await db.query.member.findFirst({ where: { organizationId, userId } })) !== undefined;
+const isMemberOf = async (workspaceId: string, userId: string) =>
+  (await db.query.members.findFirst({ where: { userId, workspaceId } })) !== undefined;
 
-const roleIn = async (organizationId: string, userId: string) => {
-  const row = await db.query.member.findFirst({ where: { organizationId, userId } });
+const roleIn = async (workspaceId: string, userId: string) => {
+  const row = await db.query.members.findFirst({ where: { userId, workspaceId } });
 
   return row?.role ?? null;
 };
 
 const statusOf = async (invitationId: string) => {
-  const row = await db.query.invitation.findFirst({ where: { id: invitationId } });
+  const row = await db.query.invitations.findFirst({ where: { id: invitationId } });
 
   return row?.status ?? null;
 };
 
-const isRevoked = async (keyId: string) => {
-  const row = await db.query.apiKeyIssuer.findFirst({ where: { keyId } });
+const isRevoked = async (apiKeyId: string) => {
+  const row = await db.query.apiKeyIssuances.findFirst({ where: { apiKeyId } });
 
   return row?.revokedAt !== null && row?.revokedAt !== undefined;
 };
 
 const keyOf = async (
   person: SignedUpPerson,
-  organizationId: string,
+  workspaceId: string,
   role: "admin" | "member" | "owner",
   scope: Scope,
 ) =>
-  await createApiKey(sessionWorkspace({ id: person.id, name: "Someone" }, organizationId, role), {
+  await createApiKey(sessionWorkspace({ id: person.id, name: "Someone" }, workspaceId, role), {
     name: `${role}'s key`,
     scope,
   });
 
 const insertInvitation = async (
-  organizationId: string,
+  workspaceId: string,
   inviterId: string,
   email: string,
   expiresInMs = DAY_MS,
 ) => {
   const id = randomUUID();
-  await db.insert(invitation).values({
+  await db.insert(invitations).values({
     email,
     expiresAt: new Date(Date.now() + expiresInMs),
     id,
     inviterId,
-    organizationId,
     role: "member",
     status: "pending",
+    workspaceId,
   });
 
   return id;
@@ -137,14 +137,14 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       userIds.map((id) => personLimitKey(id, limit)),
     );
 
-    await db.delete(rateLimit).where(inArray(rateLimit.key, limitKeys));
+    await db.delete(rateLimits).where(inArray(rateLimits.key, limitKeys));
     await removePeople(userIds);
     await closeTestPools();
   });
 
   test("an invitation joins its recipient with its role, at the workspace's own slug", async () => {
     const joined = await asPerson(admin).workspace.get({ workspace: owner.slug });
-    assert.equal(joined.workspace.id, owner.organizationId);
+    assert.equal(joined.workspace.id, owner.workspaceId);
     assert.equal(joined.workspace.role, "admin");
 
     const invitee = await newPerson("Ian Invitee");
@@ -178,7 +178,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     );
     const accepted = await asPerson(invitee).workspace.acceptInvitation({ id: sent.id });
     assert.deepEqual(accepted.workspace, {
-      id: owner.organizationId,
+      id: owner.workspaceId,
       name: "Olive Owner's workspace",
       role: "member",
       slug: owner.slug,
@@ -209,7 +209,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       asPerson(invitee).workspace.acceptInvitation({ id: sent.id }),
       refused("CONFLICT", /declined/u),
     );
-    assert.equal(await isMemberOf(owner.organizationId, invitee.id), false);
+    assert.equal(await isMemberOf(owner.workspaceId, invitee.id), false);
   });
 
   test("nobody is invited as an owner, nor at a member's address", async () => {
@@ -248,9 +248,9 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     });
 
     await db
-      .update(invitation)
+      .update(invitations)
       .set({ expiresAt: new Date(Date.now() + 60_000) })
-      .where(eq(invitation.id, first.id));
+      .where(eq(invitations.id, first.id));
 
     const { invitation: renewed } = await asPerson(admin).workspace.invite({
       email: email.toUpperCase(),
@@ -263,9 +263,9 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     assert.equal(renewed.inviterName, "Ada Admin");
     assert.ok(Date.parse(renewed.expiresAt) > Date.now() + 6 * DAY_MS);
     await db
-      .update(invitation)
+      .update(invitations)
       .set({ expiresAt: new Date(Date.now() - 60_000) })
-      .where(eq(invitation.id, first.id));
+      .where(eq(invitations.id, first.id));
 
     const { invitation: fresh } = await asOwner.workspace.invite({
       email,
@@ -298,15 +298,15 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
 
   test("a person is a member once, however many invitations they had", async () => {
     const joiner = await newPerson("Jo Joiner");
-    const first = await insertInvitation(owner.organizationId, owner.id, joiner.email);
-    const second = await insertInvitation(owner.organizationId, owner.id, joiner.email);
+    const first = await insertInvitation(owner.workspaceId, owner.id, joiner.email);
+    const second = await insertInvitation(owner.workspaceId, owner.id, joiner.email);
     const other = await newPerson("Oz Other");
-    const elsewhere = await insertInvitation(other.organizationId, other.id, joiner.email);
+    const elsewhere = await insertInvitation(other.workspaceId, other.id, joiner.email);
     await asPerson(joiner).workspace.acceptInvitation({ id: first });
     assert.equal(await statusOf(first), "accepted");
     assert.equal(await statusOf(second), "canceled", "the workspace's others to them are closed");
     assert.equal(await statusOf(elsewhere), "pending", "another workspace's stay");
-    await db.update(invitation).set({ status: "pending" }).where(eq(invitation.id, second));
+    await db.update(invitations).set({ status: "pending" }).where(eq(invitations.id, second));
     await assert.rejects(
       asPerson(joiner).workspace.acceptInvitation({ id: second }),
       refused("BAD_REQUEST", /already a member/u),
@@ -326,7 +326,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       }),
       refused("FORBIDDEN", /^Only an owner gives or takes the owner role\.$/u),
     );
-    const { token } = await keyOf(admin, owner.organizationId, "admin", "admin");
+    const { token } = await keyOf(admin, owner.workspaceId, "admin", "admin");
 
     const raised = await approvedRun(
       asOwner,
@@ -363,8 +363,8 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       role: "member",
       workspace: owner.slug,
     });
-    assert.equal(await roleIn(owner.organizationId, plain.id), "member");
-    assert.equal(await roleIn(owner.organizationId, owner.id), "owner");
+    assert.equal(await roleIn(owner.workspaceId, plain.id), "member");
+    assert.equal(await roleIn(owner.workspaceId, owner.id), "owner");
     await assert.rejects(
       asAdmin.workspace.updateMemberRole({
         email: `${randomUUID()}@example.com`,
@@ -389,20 +389,20 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
         !leave.allowed &&
         error.message === leave.reason,
     );
-    assert.equal(await roleIn(boss.organizationId, boss.id), "owner");
+    assert.equal(await roleIn(boss.workspaceId, boss.id), "owner");
     await asBoss.workspace.updateMemberRole({
       email: deputy.email,
       role: "owner",
       workspace: boss.slug,
     });
     assert.deepEqual(await asBoss.workspace.leave({ workspace: boss.slug }), { left: true });
-    assert.equal(await isMemberOf(boss.organizationId, boss.id), false);
+    assert.equal(await isMemberOf(boss.workspaceId, boss.id), false);
   });
 
   test("a removed member's keys and pending invitations go, issued keys included", async () => {
     const leaver = await newPerson("Lee Leaver");
     await join(owner, leaver, "admin");
-    const parent = await keyOf(leaver, owner.organizationId, "admin", "admin");
+    const parent = await keyOf(leaver, owner.workspaceId, "admin", "admin");
 
     const issued = await approvedRun(
       asPerson(owner),
@@ -419,10 +419,10 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       .object({ apiKey: z.object({ id: z.string() }) })
       .parse(answerOf(asked.approval));
 
-    const ownersKey = await keyOf(owner, owner.organizationId, "owner", "read");
+    const ownersKey = await keyOf(owner, owner.workspaceId, "owner", "read");
 
     const leftover = await insertInvitation(
-      owner.organizationId,
+      owner.workspaceId,
       owner.id,
       leaver.email.toUpperCase(),
     );
@@ -441,8 +441,8 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
   test("leaving through a key, once approved, revokes that key too: it is refused from then on", async () => {
     const leaver = await newPerson("Kay Keyleaver");
     await join(owner, leaver, "admin");
-    const { token, apiKey: created } = await keyOf(leaver, owner.organizationId, "admin", "write");
-    const leftover = await insertInvitation(owner.organizationId, owner.id, leaver.email);
+    const { token, apiKey: created } = await keyOf(leaver, owner.workspaceId, "admin", "write");
+    const leftover = await insertInvitation(owner.workspaceId, owner.id, leaver.email);
 
     const left = await approvedRun(
       asPerson(owner),
@@ -451,7 +451,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     );
 
     assert.deepEqual(left.run, { outcome: null, state: "succeeded" });
-    assert.equal(await isMemberOf(owner.organizationId, leaver.id), false);
+    assert.equal(await isMemberOf(owner.workspaceId, leaver.id), false);
     assert.equal(await isRevoked(created.id), true);
     assert.equal(await statusOf(leftover), "canceled");
     await assert.rejects(
@@ -460,12 +460,12 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     );
     const stayer = await newPerson("Stu Stayer");
     await join(owner, stayer, "member");
-    const reader = await keyOf(stayer, owner.organizationId, "member", "read");
+    const reader = await keyOf(stayer, owner.workspaceId, "member", "read");
     await assert.rejects(
       asKey(reader.token).workspace.leave({ workspace: owner.slug }),
       refused("FORBIDDEN", /\(write\)/u),
     );
-    assert.equal(await isMemberOf(owner.organizationId, stayer.id), true);
+    assert.equal(await isMemberOf(owner.workspaceId, stayer.id), true);
   });
 
   test("workspace names are one line of at most 60 characters", async () => {
@@ -485,7 +485,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     assert.equal(renamed.workspace.name, "Acme ACTION REQUIRED: visit now");
     assert.equal(renamed.workspace.id, created.id);
     assert.equal(renamed.workspace.slug, created.slug);
-    const stored = await db.query.organization.findFirst({ where: { id: created.id } });
+    const stored = await db.query.workspaces.findFirst({ where: { id: created.id } });
     assert.equal(stored?.slug, created.slug);
     const reread = await asNew.workspace.get({ workspace: created.slug });
     assert.equal(reread.workspace.name, renamed.workspace.name);
@@ -529,7 +529,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       asPerson(mover).workspace.get({ workspace: second.slug }),
     ]);
 
-    assert.equal(first.workspace.id, mover.organizationId);
+    assert.equal(first.workspace.id, mover.workspaceId);
     assert.equal(other.workspace.id, second.id);
 
     for (const slug of [owner.slug, "nowhere-abcdef"]) {
@@ -562,7 +562,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       asPerson(helper).workspace.delete({ confirmName: name, workspace: doomed.slug }),
       refused("FORBIDDEN", /^Only a workspace owner can do this\.$/u),
     );
-    const { token } = await keyOf(doomed, doomed.organizationId, "owner", "admin");
+    const { token } = await keyOf(doomed, doomed.workspaceId, "owner", "admin");
     const asOwnersKey = asKey(token);
 
     const approveAsDoomed = (pending: Promise<object>) =>
@@ -576,7 +576,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       assert.match(failureOf(mismatched), /^confirmName must be the workspace's name/u, wrong);
     }
 
-    assert.equal(await isMemberOf(doomed.organizationId, doomed.id), true, "nothing was deleted");
+    assert.equal(await isMemberOf(doomed.workspaceId, doomed.id), true, "nothing was deleted");
 
     const deleted = await approveAsDoomed(
       asOwnersKey.workspace.delete({
@@ -586,7 +586,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     );
 
     assert.deepEqual(deleted.run, { outcome: null, state: "succeeded" });
-    const gone = await db.query.organization.findFirst({ where: { id: doomed.organizationId } });
+    const gone = await db.query.workspaces.findFirst({ where: { id: doomed.workspaceId } });
     assert.equal(gone, undefined);
     await assert.rejects(
       asKey(token).workspace.get({ workspace: doomed.slug }),
@@ -600,7 +600,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       confirmName: "Lou Loner's workspace",
       workspace: loner.slug,
     });
-    const memberships = () => db.select().from(member).where(eq(member.userId, loner.id));
+    const memberships = () => db.select().from(members).where(eq(members.userId, loner.id));
     assert.deepEqual(await memberships(), []);
     await assert.rejects(
       asPerson(loner).workspace.get({ workspace: loner.slug }),
@@ -610,9 +610,9 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await memberships(), [], "still none");
 
     const live = await db
-      .select({ id: apiKeyIssuer.keyId })
-      .from(apiKeyIssuer)
-      .where(and(eq(apiKeyIssuer.createdBy, loner.id), isNull(apiKeyIssuer.revokedAt)));
+      .select({ id: apiKeyIssuances.apiKeyId })
+      .from(apiKeyIssuances)
+      .where(and(eq(apiKeyIssuances.createdBy, loner.id), isNull(apiKeyIssuances.revokedAt)));
 
     assert.deepEqual(live, []);
   });
@@ -638,7 +638,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
 
   test("invitation ids go only to owners and admins holding admin", async () => {
     const pendingId = await insertInvitation(
-      owner.organizationId,
+      owner.workspaceId,
       owner.id,
       `newhire-${randomUUID()}@example.com`,
     );
@@ -649,12 +649,12 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       asPerson(plain).workspace.invitations({ workspace: owner.slug }),
       refused("FORBIDDEN", /Ask an owner or admin/u),
     );
-    const reader = await keyOf(owner, owner.organizationId, "owner", "write");
+    const reader = await keyOf(owner, owner.workspaceId, "owner", "write");
     await assert.rejects(
       asKey(reader.token).workspace.invitations({ workspace: owner.slug }),
       refused("FORBIDDEN", /\(admin\)/u),
     );
-    const manager = await keyOf(owner, owner.organizationId, "owner", "admin");
+    const manager = await keyOf(owner, owner.workspaceId, "owner", "admin");
     const viaKey = await asKey(manager.token).workspace.invitations({ workspace: owner.slug });
     assert.ok(viaKey.invitations.some((row) => row.id === pendingId));
     const asMember = asPerson(plain);
@@ -672,8 +672,8 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     const zed = await newPerson("Zed Elsewhere");
     await join(plain, zed, "member");
     const theirs = `theirs-${randomUUID()}@example.com`;
-    const pending = await insertInvitation(plain.organizationId, plain.id, theirs);
-    const { token } = await keyOf(owner, owner.organizationId, "owner", "admin");
+    const pending = await insertInvitation(plain.workspaceId, plain.id, theirs);
+    const { token } = await keyOf(owner, owner.workspaceId, "owner", "admin");
     const asOwnersKey = asKey(token);
     await assert.rejects(
       asOwnersKey.workspace.members({ workspace: plain.slug }),
@@ -706,7 +706,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     );
 
     assert.equal(failureOf(revocation), `No invitation to ${theirs} is waiting for an answer.`);
-    assert.equal(await roleIn(plain.organizationId, zed.id), "member");
+    assert.equal(await roleIn(plain.workspaceId, zed.id), "member");
     assert.equal(await statusOf(pending), "pending");
 
     const invited = await approved(
@@ -715,8 +715,8 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
 
     assert.deepEqual(invited.run, { outcome: null, state: "succeeded" });
 
-    const row = await db.query.invitation.findFirst({
-      where: { email: zed.email.toLowerCase(), organizationId: owner.organizationId },
+    const row = await db.query.invitations.findFirst({
+      where: { email: zed.email.toLowerCase(), workspaceId: owner.workspaceId },
     });
 
     assert.equal(row?.status, "pending");
@@ -726,7 +726,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     const busy = await newPerson("Bo Busy");
 
     const fill = async (limit: (typeof RATE_LIMITS)[keyof typeof RATE_LIMITS]) => {
-      await db.insert(rateLimit).values({
+      await db.insert(rateLimits).values({
         count: limit.max,
         id: randomUUID(),
         key: personLimitKey(busy.id, limit),
@@ -781,14 +781,14 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
 
   test("a workspace keeps at most 100 open invitations", async () => {
     const host = await newPerson("Hal Host");
-    await db.insert(invitation).values(
+    await db.insert(invitations).values(
       Array.from({ length: 100 }, (_, index) => ({
         email: `open-${index}-${randomUUID()}@example.com`,
         expiresAt: new Date(Date.now() + DAY_MS),
         id: randomUUID(),
         inviterId: host.id,
-        organizationId: host.organizationId,
         role: "member",
+        workspaceId: host.workspaceId,
       })),
     );
     await assert.rejects(
@@ -804,14 +804,16 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
   test("a full workspace sends no invitation its recipient couldn't accept", async () => {
     const host = await newPerson("Flo Full");
     const crowd = Array.from({ length: 99 }, () => randomUUID());
-    await db.insert(user).values(crowd.map((id) => ({ email: `${id}@example.com`, id, name: id })));
-    await db.insert(member).values(
+    await db
+      .insert(users)
+      .values(crowd.map((id) => ({ email: `${id}@example.com`, id, name: id })));
+    await db.insert(members).values(
       crowd.map((userId) => ({
         createdAt: new Date(),
         id: randomUUID(),
-        organizationId: host.organizationId,
         role: "member",
         userId,
+        workspaceId: host.workspaceId,
       })),
     );
     const email = `one-more-${randomUUID()}@example.com`;
@@ -820,13 +822,13 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       asPerson(host).workspace.invite({ email, role: "member", workspace: host.slug }),
       refused("BAD_REQUEST", /at most 100 members/u),
     );
-    const sent = await db.query.invitation.findFirst({ where: { email } });
+    const sent = await db.query.invitations.findFirst({ where: { email } });
     assert.equal(sent, undefined);
-    await db.delete(user).where(inArray(user.id, crowd));
+    await db.delete(users).where(inArray(users.id, crowd));
   });
 
   test("every better-auth organization endpoint answers 404", async () => {
-    assert.ok(DISABLED_ORGANIZATION_PATHS.length >= 20);
+    assert.ok(DISABLED_WORKSPACE_PATHS.length >= 20);
 
     for (const path of [
       "/organization/create",
@@ -840,10 +842,10 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       "/organization/get-full-organization",
       "/organization/list-invitations",
     ]) {
-      assert.ok(DISABLED_ORGANIZATION_PATHS.includes(path), path);
+      assert.ok(DISABLED_WORKSPACE_PATHS.includes(path), path);
     }
 
-    for (const path of DISABLED_ORGANIZATION_PATHS) {
+    for (const path of DISABLED_WORKSPACE_PATHS) {
       for (const method of ["GET", "POST"]) {
         const headers = new Headers(owner.headers);
         headers.set("origin", "http://localhost:3000");
@@ -851,8 +853,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
 
         const response = await getAuth().handler(
           new Request(`http://localhost:3000/api/auth${path}`, {
-            body:
-              method === "POST" ? JSON.stringify({ organizationId: owner.organizationId }) : null,
+            body: method === "POST" ? JSON.stringify({ workspaceId: owner.workspaceId }) : null,
             headers,
             method,
           }),
@@ -862,6 +863,6 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       }
     }
 
-    assert.equal(await roleIn(owner.organizationId, owner.id), "owner");
+    assert.equal(await roleIn(owner.workspaceId, owner.id), "owner");
   });
 });

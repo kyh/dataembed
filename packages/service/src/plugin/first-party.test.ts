@@ -25,7 +25,7 @@ describe("first-party plugins without the deployment's agent", { skip: dbSuiteSk
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await connectSalesSample(fixture.organizationId);
+    await connectSalesSample(fixture.workspaceId);
   });
 
   after(async () => {

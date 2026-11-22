@@ -2,7 +2,7 @@ import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribut
 import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
 import type { SampleFieldDisplay } from "@repo/plugin-sdk/contributions/samples";
 import { and, eq } from "@repo/db";
-import { attribute, crmObject } from "@repo/db/drizzle-schema";
+import { attribute, objects } from "@repo/db/drizzle-schema";
 
 import type { RegisteredSample } from "../plugin/registry";
 import { getPluginRegistry } from "../plugin/registry";
@@ -35,26 +35,21 @@ const displayOf = (display: SampleFieldDisplay) => {
 const objectsOf = (executor: DbExecutor, source: DataSourceRow) =>
   executor
     .select()
-    .from(crmObject)
-    .where(
-      and(
-        eq(crmObject.organizationId, source.organizationId),
-        eq(crmObject.dataSourceId, source.id),
-      ),
-    );
+    .from(objects)
+    .where(and(eq(objects.workspaceId, source.workspaceId), eq(objects.dataSourceId, source.id)));
 
 export const applyFieldDisplays = async (
   executor: DbExecutor,
   source: DataSourceRow,
   fields: Readonly<Record<string, SampleFieldDisplay>>,
 ) => {
-  const objects = await objectsOf(executor, source);
-  const byTable = new Map(objects.map((object) => [object.sourceTable, object]));
+  const sourceObjects = await objectsOf(executor, source);
+  const byTable = new Map(sourceObjects.map((object) => [object.sourceTable, object]));
 
   const attributes = await loadAttributeRowsByObject(
     executor,
-    source.organizationId,
-    objects.map((object) => object.id),
+    source.workspaceId,
+    sourceObjects.map((object) => object.id),
   );
 
   for (const [key, display] of Object.entries(fields)) {
@@ -75,28 +70,28 @@ export const applySamplePresets = async (
   sample: RegisteredSample,
 ) => {
   const { binding, declaration } = sample;
-  const objects = await objectsOf(executor, source);
-  const byTable = new Map(objects.map((object) => [object.sourceTable, object]));
+  const sourceObjects = await objectsOf(executor, source);
+  const byTable = new Map(sourceObjects.map((object) => [object.sourceTable, object]));
   const declared = declaration.tables.flatMap((table) => byTable.get(table) ?? []);
-  const ordered = [...declared, ...objects.filter((object) => !declared.includes(object))];
-  const positions = objects.map((object) => object.position).toSorted((a, b) => a - b);
+  const ordered = [...declared, ...sourceObjects.filter((object) => !declared.includes(object))];
+  const positions = sourceObjects.map((object) => object.position).toSorted((a, b) => a - b);
 
   for (const [index, object] of ordered.entries()) {
     await executor
-      .update(crmObject)
+      .update(objects)
       .set({
         icon: binding.objects?.[object.sourceTable]?.icon ?? object.icon,
         position: positions[index] ?? object.position,
       })
-      .where(eq(crmObject.id, object.id));
+      .where(eq(objects.id, object.id));
   }
 
   await applyFieldDisplays(executor, source, binding.fields ?? {});
 
   const presented = await loadAttributeRowsByObject(
     executor,
-    source.organizationId,
-    objects.map((object) => object.id),
+    source.workspaceId,
+    sourceObjects.map((object) => object.id),
   );
 
   for (const view of binding.views ?? []) {
@@ -109,7 +104,7 @@ export const applySamplePresets = async (
           attributes: presented.get(object.id) ?? [],
           createdBy: null,
           object,
-          organizationId: source.organizationId,
+          workspaceId: source.workspaceId,
         },
         {
           name: view.name,

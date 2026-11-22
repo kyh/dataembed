@@ -47,8 +47,8 @@ import {
 } from "@repo/contract/layer/layers";
 import { and, asc, eq, inArray, max } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { crmObject, view } from "@repo/db/drizzle-schema";
-import { user } from "@repo/db/drizzle-schema-auth";
+import { objects, views } from "@repo/db/drizzle-schema";
+import { users } from "@repo/db/drizzle-schema-auth";
 
 import type { PluginAvailability } from "../plugin/availability";
 import { loadPluginAvailability } from "../plugin/availability";
@@ -93,7 +93,7 @@ import { pickByIdOrName } from "../crm/names";
 import { planReorder, positionCase } from "../crm/reorder";
 import type { RegisteredViewType } from "./view-types";
 
-type Viewer = Pick<ActingContext, "organizationId" | "userId">;
+type Viewer = Pick<ActingContext, "workspaceId" | "userId">;
 
 const viewTarget = (viewId: string) => ({ kind: "view", viewId }) satisfies LayerTarget;
 
@@ -170,12 +170,12 @@ const viewTypeStateOf = (availability: PluginAvailability, type: string) => {
   ) satisfies ViewTypeState;
 };
 
-const loadViewRows = (executor: DbExecutor, organizationId: string, objectIds: readonly string[]) =>
+const loadViewRows = (executor: DbExecutor, workspaceId: string, objectIds: readonly string[]) =>
   executor
     .select()
-    .from(view)
-    .where(and(eq(view.organizationId, organizationId), inArray(view.objectId, objectIds)))
-    .orderBy(asc(view.position), asc(view.createdAt));
+    .from(views)
+    .where(and(eq(views.workspaceId, workspaceId), inArray(views.objectId, objectIds)))
+    .orderBy(asc(views.position), asc(views.createdAt));
 
 export const listViewsByObject = async (
   executor: DbExecutor,
@@ -188,7 +188,7 @@ export const listViewsByObject = async (
     return byObject;
   }
 
-  const rows = await loadViewRows(executor, viewer.organizationId, [...byObject.keys()]);
+  const rows = await loadViewRows(executor, viewer.workspaceId, [...byObject.keys()]);
 
   const [layers, availability] = await Promise.all([
     readViewLayers(
@@ -196,7 +196,7 @@ export const listViewsByObject = async (
       viewer,
       rows.map((row) => row.id),
     ),
-    loadPluginAvailability(viewer.organizationId),
+    loadPluginAvailability(viewer.workspaceId),
   ]);
 
   for (const row of rows) {
@@ -213,11 +213,11 @@ export const listViewsByObject = async (
   return byObject;
 };
 
-const nextPosition = async (executor: DbExecutor, organizationId: string, objectId: string) => {
+const nextPosition = async (executor: DbExecutor, workspaceId: string, objectId: string) => {
   const [row] = await executor
-    .select({ position: max(view.position) })
-    .from(view)
-    .where(and(eq(view.organizationId, organizationId), eq(view.objectId, objectId)));
+    .select({ position: max(views.position) })
+    .from(views)
+    .where(and(eq(views.workspaceId, workspaceId), eq(views.objectId, objectId)));
 
   return (row?.position ?? -1) + 1;
 };
@@ -292,7 +292,7 @@ interface InsertViewOptions {
   attributes: readonly AttributeRow[];
   createdBy: string | null;
   object: Pick<ObjectRow, "id" | "labelPlural">;
-  organizationId: string;
+  workspaceId: string;
 }
 
 type ViewFromInput = Pick<CreateViewInput, "config" | "name" | "options" | "type">;
@@ -303,7 +303,7 @@ export const insertViewFromInput = async (
   options: InsertViewOptions,
   input: ViewFromInput,
 ) => {
-  const { attributes, object, organizationId } = options;
+  const { attributes, object, workspaceId } = options;
   const viewType = requireViewType(input.type);
   const shared = withAttributeIds(object, attributes, input.config ?? sharedOf(emptyViewConfig()));
   const typeOptions = resolveViewOptions(object, attributes, viewType, input.options ?? {});
@@ -314,13 +314,13 @@ export const insertViewFromInput = async (
   );
 
   const [row] = await executor
-    .insert(view)
+    .insert(views)
     .values({
       createdBy: options.createdBy,
       name: input.name,
       objectId: object.id,
-      organizationId,
-      position: await nextPosition(executor, organizationId, object.id),
+      position: await nextPosition(executor, workspaceId, object.id),
+      workspaceId,
     })
     .returning();
 
@@ -330,7 +330,7 @@ export const insertViewFromInput = async (
 
   await insertEveryoneLayer(
     executor,
-    organizationId,
+    workspaceId,
     viewTarget(row.id),
     viewValuesOf({ config, type: viewType.id }),
   );
@@ -338,11 +338,11 @@ export const insertViewFromInput = async (
   return { config, row, type: viewType.id };
 };
 
-const requireViewRow = async (organizationId: string, id: string) => {
+const requireViewRow = async (workspaceId: string, id: string) => {
   const [row] = await db
     .select()
-    .from(view)
-    .where(and(eq(view.organizationId, organizationId), eq(view.id, id)));
+    .from(views)
+    .where(and(eq(views.workspaceId, workspaceId), eq(views.id, id)));
 
   if (!row) {
     throw notFound("No such view in this workspace.");
@@ -385,29 +385,25 @@ const requireViewIn = (
 };
 
 const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
-  const { attributes, object } = await loadObjectSchema(db, workspace.organizationId, ref.object);
-  const rows = await loadViewRows(db, workspace.organizationId, [object.id]);
+  const { attributes, object } = await loadObjectSchema(db, workspace.workspaceId, ref.object);
+  const rows = await loadViewRows(db, workspace.workspaceId, [object.id]);
 
   return { attributes, object, row: requireViewIn(object, rows, ref.view) };
 };
 
-const lockObjectViews = async (tx: DbExecutor, organizationId: string, objectId: string) => {
-  await lockWorkspaceRow(tx, organizationId);
+const lockObjectViews = async (tx: DbExecutor, workspaceId: string, objectId: string) => {
+  await lockWorkspaceRow(tx, workspaceId);
   await tx
-    .select({ id: crmObject.id })
-    .from(crmObject)
-    .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.id, objectId)))
+    .select({ id: objects.id })
+    .from(objects)
+    .where(and(eq(objects.workspaceId, workspaceId), eq(objects.id, objectId)))
     .for("no key update");
 
-  return loadViewRows(tx, organizationId, [objectId]);
+  return loadViewRows(tx, workspaceId, [objectId]);
 };
 
-const toViewOf = async (organizationId: string, row: ViewRow, resolved: ResolvedView) =>
-  toView(
-    row,
-    resolved,
-    viewTypeStateOf(await loadPluginAvailability(organizationId), resolved.type),
-  );
+const toViewOf = async (workspaceId: string, row: ViewRow, resolved: ResolvedView) =>
+  toView(row, resolved, viewTypeStateOf(await loadPluginAvailability(workspaceId), resolved.type));
 
 const logViewActivity = (
   tx: DbExecutor,
@@ -418,8 +414,8 @@ const logViewActivity = (
 ) => insertActivity(tx, workspace, [{ body, objectId, recordId: null, revertsId }]);
 
 export const createView = async (workspace: WorkspaceContext, input: CreateViewInput) => {
-  const { attributes, object } = await loadObjectSchema(db, workspace.organizationId, input.object);
-  requireViewTypeOn(await loadPluginAvailability(workspace.organizationId), input.type);
+  const { attributes, object } = await loadObjectSchema(db, workspace.workspaceId, input.object);
+  requireViewTypeOn(await loadPluginAvailability(workspace.workspaceId), input.type);
 
   const { activityIds, config, row, type } = await db.transaction(async (tx) => {
     const inserted = await insertViewFromInput(
@@ -428,7 +424,7 @@ export const createView = async (workspace: WorkspaceContext, input: CreateViewI
         attributes,
         createdBy: workspace.userId,
         object,
-        organizationId: workspace.organizationId,
+        workspaceId: workspace.workspaceId,
       },
       input,
     );
@@ -610,18 +606,18 @@ const withoutGoneColumns = (entries: LayerEntries, attributes: readonly Attribut
 };
 
 const assertSwitchable = async (
-  organizationId: string,
+  workspaceId: string,
   type: string | undefined,
   currentType: () => Promise<string>,
 ) => {
   if (type !== undefined && type !== (await currentType())) {
-    requireViewTypeOn(await loadPluginAvailability(organizationId), type);
+    requireViewTypeOn(await loadPluginAvailability(workspaceId), type);
   }
 };
 
 const assertTypeWritten = async (
   tx: DbExecutor,
-  organizationId: string,
+  workspaceId: string,
   delta: LayerDelta | undefined,
   type: string,
 ) => {
@@ -629,7 +625,7 @@ const assertTypeWritten = async (
     delta !== undefined &&
     (Object.hasOwn(delta.after, "type") || Object.hasOwn(delta.before, "type"))
   ) {
-    requireViewTypeOn(await loadPluginAvailability(organizationId, { executor: tx }), type);
+    requireViewTypeOn(await loadPluginAvailability(workspaceId, { executor: tx }), type);
   }
 };
 
@@ -637,7 +633,7 @@ export const updateView = async (workspace: WorkspaceContext, input: UpdateViewI
   const { attributes, object, row } = await resolveViewRow(workspace, input);
   const target = viewTarget(row.id);
   await assertSwitchable(
-    workspace.organizationId,
+    workspace.workspaceId,
     input.type,
     async () => resolvedView(await readLayers(db, workspace, target), attributes).type,
   );
@@ -661,7 +657,7 @@ export const updateView = async (workspace: WorkspaceContext, input: UpdateViewI
 
   return {
     activityIds,
-    view: await toViewOf(workspace.organizationId, row, resolvedView(after, attributes)),
+    view: await toViewOf(workspace.workspaceId, row, resolvedView(after, attributes)),
   };
 };
 
@@ -671,7 +667,7 @@ export const saveViewForEveryone = async (
 ) => {
   const { attributes, object, row } = await resolveViewRow(workspace, input);
   const target = viewTarget(row.id);
-  await assertSwitchable(workspace.organizationId, input.type, async () => {
+  await assertSwitchable(workspace.workspaceId, input.type, async () => {
     const { everyone } = await readLayers(db, workspace, target);
 
     return everyonesView(everyone, attributes).type;
@@ -712,7 +708,7 @@ export const saveViewForEveryone = async (
 
     await assertTypeWritten(
       tx,
-      workspace.organizationId,
+      workspace.workspaceId,
       written.deltas.everyone,
       everyonesView(written.after.everyone, attributes).type,
     );
@@ -722,9 +718,9 @@ export const saveViewForEveryone = async (
     }
 
     const [updated] = await tx
-      .update(view)
+      .update(views)
       .set({ name: input.name })
-      .where(and(eq(view.organizationId, workspace.organizationId), eq(view.id, row.id)))
+      .where(and(eq(views.workspaceId, workspace.workspaceId), eq(views.id, row.id)))
       .returning();
 
     if (!updated) {
@@ -747,15 +743,15 @@ export const saveViewForEveryone = async (
 
   return {
     activityIds,
-    view: await toViewOf(workspace.organizationId, renamed, resolvedView(after, attributes)),
+    view: await toViewOf(workspace.workspaceId, renamed, resolvedView(after, attributes)),
   };
 };
 
 export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
-  const object = await requireObjectRow(db, workspace.organizationId, ref.object);
+  const object = await requireObjectRow(db, workspace.workspaceId, ref.object);
 
   const activityIds = await db.transaction(async (tx) => {
-    const rows = await lockObjectViews(tx, workspace.organizationId, object.id);
+    const rows = await lockObjectViews(tx, workspace.workspaceId, object.id);
     const row = requireViewIn(object, rows, ref.view);
 
     if (rows.length <= 1) {
@@ -764,8 +760,8 @@ export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput)
       );
     }
 
-    const layers = await viewLayersOf(tx, workspace.organizationId, row.id);
-    await tx.delete(view).where(eq(view.id, row.id));
+    const layers = await viewLayersOf(tx, workspace.workspaceId, row.id);
+    await tx.delete(views).where(eq(views.id, row.id));
 
     return await logViewActivity(tx, workspace, object.id, {
       kind: "view_deleted",
@@ -778,10 +774,10 @@ export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput)
 };
 
 export const reorderViews = async (workspace: WorkspaceContext, input: ReorderViewsInput) => {
-  const object = await requireObjectRow(db, workspace.organizationId, input.object);
+  const object = await requireObjectRow(db, workspace.workspaceId, input.object);
 
   const activityIds = await db.transaction(async (tx) => {
-    const rows = await lockObjectViews(tx, workspace.organizationId, object.id);
+    const rows = await lockObjectViews(tx, workspace.workspaceId, object.id);
 
     const { ids, moved, ordered } = planReorder(rows, input.views, {
       find: (ref) => findViewRow(object, rows, ref),
@@ -791,9 +787,9 @@ export const reorderViews = async (workspace: WorkspaceContext, input: ReorderVi
     });
 
     await tx
-      .update(view)
-      .set({ position: positionCase(view.id, ordered) })
-      .where(and(eq(view.organizationId, workspace.organizationId), inArray(view.id, ids)));
+      .update(views)
+      .set({ position: positionCase(views.id, ordered) })
+      .where(and(eq(views.workspaceId, workspace.workspaceId), inArray(views.id, ids)));
 
     return await insertActivity(
       tx,
@@ -828,7 +824,7 @@ export const undoViewUpdate = async (
   objectId: string,
   { after, before, viewId }: Extract<ConfigActivityBody, { kind: "view_updated" }>,
 ) => {
-  const rows = await lockObjectViews(tx, workspace.organizationId, objectId);
+  const rows = await lockObjectViews(tx, workspace.workspaceId, objectId);
   const row = rows.find(({ id }) => id === viewId);
 
   if (!row) {
@@ -837,9 +833,9 @@ export const undoViewUpdate = async (
 
   const undone = undoneKeys(viewSnapshotOf(row), { after, before }, VIEW_SNAPSHOT_KEYS, "The view");
   await tx
-    .update(view)
+    .update(views)
     .set(undone.after)
-    .where(and(eq(view.organizationId, workspace.organizationId), eq(view.id, viewId)));
+    .where(and(eq(views.workspaceId, workspace.workspaceId), eq(views.id, viewId)));
 
   return await logViewActivity(
     tx,
@@ -858,7 +854,7 @@ export const undoViewDelete = async (
   objectId: string,
   { layers, view: deleted }: Extract<ConfigActivityBody, { kind: "view_deleted" }>,
 ) => {
-  const rows = await lockObjectViews(tx, workspace.organizationId, objectId);
+  const rows = await lockObjectViews(tx, workspace.workspaceId, objectId);
 
   if (rows.some(({ id }) => id === deleted.id)) {
     throw conflict("That view is back already.");
@@ -867,17 +863,17 @@ export const undoViewDelete = async (
   const [creator] =
     deleted.createdBy === null
       ? []
-      : await tx.select({ id: user.id }).from(user).where(eq(user.id, deleted.createdBy));
+      : await tx.select({ id: users.id }).from(users).where(eq(users.id, deleted.createdBy));
 
-  await tx.insert(view).values({
+  await tx.insert(views).values({
     createdBy: creator?.id ?? null,
     id: deleted.id,
     name: deleted.name,
     objectId,
-    organizationId: workspace.organizationId,
     position: deleted.position,
+    workspaceId: workspace.workspaceId,
   });
-  await restoreViewLayers(tx, workspace.organizationId, deleted.id, layers);
+  await restoreViewLayers(tx, workspace.workspaceId, deleted.id, layers);
 
   return await logViewActivity(
     tx,
@@ -895,7 +891,7 @@ export const viewConfigFor = async (
   attributes: readonly AttributeRow[],
 ) => {
   const [row, layers] = await Promise.all([
-    requireViewRow(workspace.organizationId, viewId),
+    requireViewRow(workspace.workspaceId, viewId),
     readLayers(db, workspace, viewTarget(viewId)),
   ]);
 

@@ -8,7 +8,7 @@ import { isKeyColumn } from "@repo/contract/object/object-schema";
 import { humanize, singularNoun } from "@repo/contract/text";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject, dataSource, view } from "@repo/db/drizzle-schema";
+import { attribute, dataSources, objects, views } from "@repo/db/drizzle-schema";
 
 import { scheduleBackground } from "../background";
 import { attributeTypeOf } from "../postgres/type-map";
@@ -161,10 +161,10 @@ const insertColumnAttributes = (
         isReadOnly: !column.isUpdatable,
         label,
         objectId: object.id,
-        organizationId: object.organizationId,
         position: startPosition + index,
         slug,
         sourceType: column.sourceType,
+        workspaceId: object.workspaceId,
         ...(referenceOf(column, byTable) ?? {
           config: configOf(column, column.plainType),
           type: column.plainType,
@@ -215,12 +215,12 @@ const insertTableObject = async (
     icon: table.kind === "table" || table.kind === "partitioned_table" ? "table" : "eye",
     labelPlural,
     labelSingular: withSuffix(singularNoun(base), suffix),
-    organizationId: source.organizationId,
     position: taken.position,
     primaryKey: table.primaryKey,
     slug,
     sourceSchema: table.schema,
     sourceTable: table.name,
+    workspaceId: source.workspaceId,
   });
 
   taken.position += 1;
@@ -252,26 +252,23 @@ const insertTableFields = async (
   const label = attributes.find((row) => row.columnName === labelColumn?.name);
 
   if (label) {
-    await tx
-      .update(crmObject)
-      .set({ labelAttributeId: label.id })
-      .where(eq(crmObject.id, object.id));
+    await tx.update(objects).set({ labelAttributeId: label.id }).where(eq(objects.id, object.id));
   }
 
-  await tx.insert(view).values({
+  await tx.insert(views).values({
     createdBy: null,
     name: `All ${object.labelPlural.toLowerCase()}`,
     objectId: object.id,
-    organizationId: object.organizationId,
+    workspaceId: object.workspaceId,
   });
 };
 
-const lockObjectsOfSource = (tx: DbTransaction, organizationId: string, sourceId: string) =>
+const lockObjectsOfSource = (tx: DbTransaction, workspaceId: string, sourceId: string) =>
   tx
     .select()
-    .from(crmObject)
-    .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.dataSourceId, sourceId)))
-    .orderBy(asc(crmObject.position), asc(crmObject.createdAt))
+    .from(objects)
+    .where(and(eq(objects.workspaceId, workspaceId), eq(objects.dataSourceId, sourceId)))
+    .orderBy(asc(objects.position), asc(objects.createdAt))
     .for("no key update");
 
 const RACE_TRIES = 3;
@@ -380,7 +377,7 @@ const syncObjectRow = async (
 ) => {
   if (!table) {
     if (object.drift !== "missing") {
-      await tx.update(crmObject).set({ drift: "missing" }).where(eq(crmObject.id, object.id));
+      await tx.update(objects).set({ drift: "missing" }).where(eq(objects.id, object.id));
     }
 
     return object;
@@ -389,7 +386,7 @@ const syncObjectRow = async (
   const facts = tableFactsOf(table);
 
   if (!matchesTable(object, facts)) {
-    await tx.update(crmObject).set(facts).where(eq(crmObject.id, object.id));
+    await tx.update(objects).set(facts).where(eq(objects.id, object.id));
   }
 
   return object.primaryKey === null && table.primaryKey !== null
@@ -481,7 +478,7 @@ const syncDataSource = async (
       return NOTHING_FOUND;
     }
 
-    const existing = await lockObjectsOfSource(tx, source.organizationId, source.id);
+    const existing = await lockObjectsOfSource(tx, source.workspaceId, source.id);
     const synced: ObjectRow[] = [];
 
     for (const object of existing) {
@@ -493,7 +490,7 @@ const syncDataSource = async (
     }
 
     const byTable = new Map(synced.map((object) => [objectTableKey(object), object]));
-    const { nameKeys, nextPosition, slugs } = await objectNamesOf(tx, source.organizationId);
+    const { nameKeys, nextPosition, slugs } = await objectNamesOf(tx, source.workspaceId);
     const taken = { names: nameKeys, position: nextPosition, slugs };
     const created: { object: ObjectRow; table: ImportTable }[] = [];
 
@@ -507,7 +504,7 @@ const syncDataSource = async (
 
     const attributesByObject = await loadAttributeRowsByObject(
       tx,
-      source.organizationId,
+      source.workspaceId,
       existing.map((object) => object.id),
     );
 
@@ -541,9 +538,9 @@ const syncDataSource = async (
 
 const assertSameSource = async (tx: DbTransaction, source: DataSourceRow) => {
   const [stored] = await tx
-    .select({ secretVersion: dataSource.secretVersion })
-    .from(dataSource)
-    .where(and(eq(dataSource.organizationId, source.organizationId), eq(dataSource.id, source.id)));
+    .select({ secretVersion: dataSources.secretVersion })
+    .from(dataSources)
+    .where(and(eq(dataSources.workspaceId, source.workspaceId), eq(dataSources.id, source.id)));
 
   if (!stored) {
     throw notFound("That data source was disconnected.");

@@ -7,9 +7,9 @@ import { invalidInputMessage, outcomeOfError } from "./call-outcome";
 import type { AgentTool, AgentToolInput } from "./registry";
 
 const viewOf = async (principal: CredentialPrincipal, origin: string) => ({
-  organizationId: credentialWorkspace(principal).organizationId,
   origin,
   workspace: await ownSlugOf(principal),
+  workspaceId: credentialWorkspace(principal).workspaceId,
 });
 
 const NARROWING_INPUTS = new Map([
