@@ -36,16 +36,18 @@ const singleCopy = (text: string) => text.startsWith("COPY ") && !text.includes(
 
 const stoppedError = () => new Error(STOPPED_COPY);
 
-const unlessStopped = async <T>(work: Promise<T>, signal: AbortSignal) => {
+const unlessStopped = async <T>(work: () => Promise<T>, signal: AbortSignal) => {
   if (signal.aborted) {
     throw stoppedError();
   }
 
+  const running = work();
   const settled = new AbortController();
+  void running.catch(() => null);
 
   try {
     return await Promise.race([
-      work,
+      running,
       once(signal, "abort", { signal: settled.signal }).then(() => {
         throw stoppedError();
       }),
@@ -75,14 +77,14 @@ const openSide = async (
   };
 
   if (side.kind === "bridge") {
-    const address = await unlessStopped(resolveTarget(context.target.host), signal);
-    const password = await unlessStopped(context.passwordFor(side.login), signal);
+    const address = await unlessStopped(() => resolveTarget(context.target.host), signal);
+    const password = await unlessStopped(() => context.passwordFor(side.login), signal);
 
     return keep(connectTo({ ...context.target, address }, side.login, password, readOnly));
   }
 
   const remote = await unlessStopped(
-    context.report({ copy: job.copy, kind: "login" }, signal),
+    () => context.report({ copy: job.copy, kind: "login" }, signal),
     signal,
   );
 
@@ -91,7 +93,7 @@ const openSide = async (
   }
 
   const address = await unlessStopped(
-    resolveRemote(remote.host, context.allowPrivateRemote),
+    () => resolveRemote(remote.host, context.allowPrivateRemote),
     signal,
   );
 
@@ -195,9 +197,10 @@ const openBoth = async (
   const target = await openSide(context, job, job.target, opened, signal);
 
   await unlessStopped(
-    source.unsafe(
-      `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = ${job.statementTimeoutMs}`,
-    ),
+    () =>
+      source.unsafe(
+        `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout = ${job.statementTimeoutMs}`,
+      ),
     signal,
   );
 
