@@ -37,18 +37,24 @@ session last recorded (`reconcileJob`). A finished job's eve session is ended an
 deleted workspace's are deleted before it is, or the delete is refused (with AI off, those left are
 logged and the delete goes on).
 
-The SQL console's inline AI (`sql.assist`, `sql/sql-assist.ts`) is a session too, one per request,
-of kind `sql`: the agent with no tools, MCP servers, sandbox or fetch and a short context (no tool
-guide), under `SQL_ASSIST_BUDGET_CENTS`. It ends once its turn settles, like a job, and is no job:
-its spend is metered under its own kind. A one-shot model call outside eve would skip the budget
-hook and the ledger, so it goes through eve like every other.
+The SQL console's inline AI (`sql.assist`, `sql/sql-assist.ts`) and Ask AI filter
+(`views.askFilter`, `view/ask-filter.ts`) are no sessions: each request is one `generateText`
+call through the gateway (`ai/one-shot.ts`), with no tools, no history and nothing outbound.
+Completion runs on a quick model (`quickModel`: 200 tokens, temperature 0, stopping at a blank
+line), edit, fix and filter on the workspace's model (`workspaceStrongModel`), each with a gateway
+fallback; the person's abort reaches the call. `requireOneShotRuntime` refuses them as a session
+would be refused (no gateway, the copilot plugin off), and `callModelOnce` writes one `ai_spend`
+row per call under its feature (`sql_complete`, `sql_edit`, `sql_fix`, `filter`), with no
+`agent_session_id`, priced from the gateway's reported cost or the listing's price. Ask AI filter
+reads the object's fields and the request, never a record, and applies the JSON it answers through
+`views.update`. Where the call comes from is a seam (`OneShotRuntime`): the gateway on a
+deployment, eve's mock model on `next dev` with `AGENT_MOCK_MODEL` (`ai/mock-one-shot.ts`), and in
+tests the same mock, answering what the test says (`testing/one-shot-models.ts`).
 
-Ask AI filter (`views.askFilter`, `view/ask-filter.ts`) starts
-a `filter` session (no dataembed tools, no outbound tools or MCP servers, no guide in its
-instructions), sends the object's fields and the request, reads the stream to the turn's settle
-and applies the JSON it answers through `views.update`. It ends like a job (finished on its settle,
-its eve session released), is metered in `ai_spend` as `filter`, and isn't listed with jobs
-(`jobKindSchema`). eve's mock model answers it (`mockFilterReply`), so it runs on `next dev`.
+The editor's side (`sql/_components/ghost-text.ts`, its pure rules in `ghost-offer.ts`) asks after
+a 150 ms pause in typing, or at once on ⌥\ / Alt+\, and aborts when the caret moves. What it shows
+is cut to the caret's statement, gets a space where it would run into the word before, and stays
+while what is typed matches it, without asking again.
 
 An automation (`automation/automations.ts`, `automation/automation-runs.ts`) is a row that wakes
 the agent: a records trigger, a schedule or a webhook (`/api/hooks/automations/<id>`, its

@@ -57,15 +57,21 @@ the owner: say so before you do.
   app: until revoked), and its calls still pass that gate, logged as approvals it ran.
 - **Parity by construction.** `callers: "agents"` makes a procedure an MCP and copilot tool, both
   built from the one agent catalog: no hand-written tool can drift from the contract.
-- **AI only through eve, its models through the AI Gateway.** One agent runs every AI job, on any
-  provider's model the gateway serves (a workspace's admins pick it): no provider's agent platform
-  holds our sessions, tools or history.
+- **Agent work through eve, every model through the AI Gateway.** One agent runs every thread,
+  job and automation run, on any provider's model the gateway serves (a workspace's admins pick
+  it): no provider's agent platform holds our sessions, tools or history. An editor's one-shot
+  assist (the SQL console's completion, edit and fix, Ask AI filter) has no tools and no turns to
+  hold, so it calls the gateway directly with `generateText` (`ai/one-shot.ts`): a quick model for
+  completion, the workspace's for the rest, its output capped in tokens. It is refused as a
+  session would be (AI off, the copilot plugin off) and metered the same way.
 - **The host sets every session's budget** (thread $5, fill ≤$50, import $10, an automation's
-  run $2, an Ask AI filter 10¢: one turn with no tools, from the fields alone), a hook against the
-  model spend eve records (search and the sandbox aren't counted).
-  AI use is the workspace's to pay for (`ai_spend` records each increase as eve records it, written with the session's cost; `ai.usage` sums it by month), so a job starts only from a
-  person's action or an automation a person set up: an agent's create, change or resume of one
-  is irreversible, held for an approval, since nothing undoes what it would spend.
+  run $2), a hook against the model spend eve records (search and the sandbox aren't counted); a
+  one-shot call's cap is its output tokens. AI use is the workspace's to pay for: `ai_spend`
+  records each increase of a session's cost as eve records it, and each one-shot call's as the
+  gateway reports it (else its listed price times its tokens), by feature; `ai.usage` sums it by
+  month. So a job starts only from a person's action or an automation a person set up: an agent's
+  create, change or resume of one is irreversible, held for an approval, since nothing undoes what
+  it would spend.
 - **An automation runs one run at a time and never wakes from its own runs.** What arrives while
   one works waits in its queue (a record change as ids and field ids, never its values; a webhook's
   body as it came, until its run starts) for the next, so a
