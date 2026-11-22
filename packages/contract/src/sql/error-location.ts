@@ -9,6 +9,20 @@ export interface ErrorLocation {
   offset: number;
 }
 
+/** The line of `text` that `offset` (UTF-16 units) falls on, and the column there. */
+export const locationAt = (text: string, offset: number) => {
+  const before = text.slice(0, offset);
+  const lineStart = before.lastIndexOf("\n") + 1;
+  const lineEnd = text.indexOf("\n", before.length);
+
+  return {
+    column: [...before.slice(lineStart)].length,
+    line: before.split("\n").length,
+    offset: before.length,
+    text: text.slice(lineStart, lineEnd === -1 ? undefined : lineEnd),
+  } satisfies ErrorLocation;
+};
+
 /**
  * The line of `sql` that `position` (Postgres's, in characters from 1) falls on; end of input, one
  * past the last character, is just past the last word. Null when it falls outside the query.
@@ -21,15 +35,6 @@ export const errorLocation = (sql: string, position: number) => {
   }
 
   const at = position > characters.length ? [...sql.trimEnd()].length + 1 : position;
-  const before = characters.slice(0, at - 1).join("");
-  const lineStart = before.lastIndexOf("\n") + 1;
-  const lineEnd = sql.indexOf("\n", before.length);
-  const lineBefore = before.slice(lineStart);
 
-  return {
-    column: [...lineBefore].length,
-    line: before.split("\n").length,
-    offset: before.length,
-    text: sql.slice(lineStart, lineEnd === -1 ? undefined : lineEnd),
-  };
+  return locationAt(sql, characters.slice(0, at - 1).join("").length);
 };

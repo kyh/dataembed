@@ -25,6 +25,7 @@ const show = async (t: TestContext) => {
       value={QUERY}
       onChange={(text) => typed.push(text)}
       onRun={() => ran.push("run")}
+      onRunAll={() => ran.push("all")}
     />,
   );
 
@@ -49,22 +50,35 @@ describe("the SQL console's editor", () => {
     );
   });
 
-  test("⌘↵ or Ctrl+↵ runs, and leaves the text as it was", async (t) => {
+  test("⌘↵ runs, ⇧⌘↵ runs everything, and neither changes the text", async (t) => {
     const { content, ran, typed } = await show(t);
     const mac = /Mac/u.test(navigator.platform);
-    await settled(() =>
-      content.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          bubbles: true,
-          cancelable: true,
-          ctrlKey: !mac,
-          key: "Enter",
-          metaKey: mac,
-        }),
-      ),
-    );
-    assert.deepEqual(ran, ["run"]);
+
+    const press = (shiftKey: boolean) =>
+      settled(() =>
+        content.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            bubbles: true,
+            cancelable: true,
+            ctrlKey: !mac,
+            key: "Enter",
+            metaKey: mac,
+            shiftKey,
+          }),
+        ),
+      );
+
+    await press(false);
+    await press(true);
+    assert.deepEqual(ran, ["run", "all"]);
     assert.deepEqual(typed, []);
+  });
+
+  test("replaces a range as one edit, the caret after it; reads the selection back", async (t) => {
+    const { handle, typed } = await show(t);
+    await settled(() => handle.current?.replace(7, 10, "name"));
+    assert.deepEqual(typed, ["select name\nfrom deals"]);
+    assert.deepEqual(handle.current?.selection(), { from: 11, to: 11 });
   });
 
   test("points at an error's character, and at the end past it", async (t) => {

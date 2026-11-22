@@ -1,0 +1,65 @@
+"use client";
+
+import { useState } from "react";
+import { HistoryIcon } from "lucide-react";
+import { Button } from "@repo/ui/components/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
+
+import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import { TimeAgo } from "@/components/app/time-ago";
+
+import type { SqlHistoryEntry } from "./use-sql-history";
+import { MAX_SQL_HISTORY } from "./use-sql-history";
+
+interface SqlHistoryMenuProps {
+  history: readonly SqlHistoryEntry[];
+  onOpen: (entry: SqlHistoryEntry) => void;
+  sources: readonly Pick<DataSource, "id" | "name">[];
+}
+
+/** The last statements this browser ran here, newest first: open one into the editor. */
+export const SqlHistoryMenu = ({ history, onOpen, sources }: SqlHistoryMenuProps) => {
+  const [open, setOpen] = useState(false);
+
+  const nameOf = (id: string) =>
+    sources.find((source) => source.id === id)?.name ?? "A removed source";
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={<Button variant="outline" />}>
+        <HistoryIcon />
+        History
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-96 gap-2 p-2">
+        <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">
+          The last {MAX_SQL_HISTORY} queries you ran, in this browser
+        </p>
+        {history.length === 0 ? (
+          <p className="px-2 py-1.5 text-muted-foreground">Nothing yet: what you run shows here.</p>
+        ) : (
+          <ul className="flex max-h-80 flex-col gap-0.5 overflow-y-auto">
+            {history.map((entry) => (
+              <li key={`${entry.ranAt}:${entry.dataSource}:${entry.sql}`}>
+                <button
+                  type="button"
+                  className="flex w-full min-w-0 flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+                  onClick={() => {
+                    setOpen(false);
+                    onOpen(entry);
+                  }}
+                >
+                  <span className="line-clamp-2 w-full font-mono text-xs break-all whitespace-pre-wrap">
+                    {entry.sql}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {nameOf(entry.dataSource)} · <TimeAgo value={entry.ranAt} />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+};
