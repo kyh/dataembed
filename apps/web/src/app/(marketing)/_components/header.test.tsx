@@ -1,4 +1,4 @@
-import { mount, pressEscape, settled, settledUntil } from "@/test/client-render";
+import { mount, pressEscape, settled, settledUntil } from "@repo/ui/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, mock, test } from "node:test";

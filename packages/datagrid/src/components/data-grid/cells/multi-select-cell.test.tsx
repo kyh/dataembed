@@ -1,4 +1,4 @@
-import { click, mount, settled } from "@/test/client-render";
+import { click, mount, settled } from "@repo/ui/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -8,10 +8,11 @@ import { Subscribe } from "@tanstack/react-table";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import type { JsonValue } from "@repo/contract/value/value-schema";
-import { MultiSelectCell } from "@repo/datagrid/components/data-grid/cells/multi-select-cell";
-import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
-import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
-import type { CellUpdate } from "@repo/datagrid/lib/data-grid-types";
+
+import { useDataGrid } from "../../../hooks/use-data-grid";
+import type { DataGridFeatures } from "../../../lib/data-grid-features";
+import type { CellUpdate } from "../../../lib/data-grid-types";
+import { MultiSelectCell } from "./multi-select-cell";
 
 interface Row {
   id: string;

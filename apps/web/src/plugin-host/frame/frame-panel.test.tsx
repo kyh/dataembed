@@ -1,4 +1,4 @@
-import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@/test/client-render";
+import { buttonNamed, mount, settled, settledUntil, shownAlert } from "@repo/ui/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";

@@ -1,10 +1,10 @@
-import { mount, settled } from "@/test/client-render";
+import { mount, settled } from "../test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 
-import { useAppForm } from "@repo/ui/lib/form";
+import { useAppForm } from "./form";
 
 const NoteForm = ({
   onSubmit,

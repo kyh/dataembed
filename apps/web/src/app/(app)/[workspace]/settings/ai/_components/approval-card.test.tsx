@@ -1,4 +1,4 @@
-import { buttonNamed, click, dialogTitle, mount } from "@/test/client-render";
+import { buttonNamed, click, dialogTitle, mount } from "@repo/ui/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";

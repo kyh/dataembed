@@ -80,8 +80,8 @@ export default defineConfig({
       "error",
       {
         allow: {
-          "apps/web/src/components/records/filter-menu.test.tsx": 1,
           "apps/web/src/plugin-host/frame/frame-bridge-host.test.ts": 10,
+          "packages/datagrid/src/components/data-grid/data-grid-filter-menu.test.tsx": 1,
           "packages/service/src/postgres/driver-patch.test.ts": 1,
           "packages/service/src/testing/pg-proxy.test.ts": 3,
         },

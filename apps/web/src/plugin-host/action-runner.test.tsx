@@ -5,7 +5,7 @@ import {
   pressEscape,
   settled,
   settledUntil,
-} from "@/test/client-render";
+} from "@repo/ui/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";

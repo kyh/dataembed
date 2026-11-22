@@ -1,4 +1,4 @@
-import { buttonNamed, settled, settledUntil, typeInto } from "@/test/client-render";
+import { buttonNamed, settled, settledUntil, typeInto } from "@repo/ui/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -8,8 +8,9 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import type { FilterCondition, FilterGroup } from "@repo/contract/filter/filter-schema";
-import { DataGridFilterMenu } from "@repo/datagrid/components/data-grid/data-grid-filter-menu";
-import type { FilterField } from "@repo/datagrid/lib/filter-utils";
+
+import type { FilterField } from "../../lib/filter-utils";
+import { DataGridFilterMenu } from "./data-grid-filter-menu";
 
 const FIELDS: FilterField[] = [{ id: "name", label: "Name", variant: "text" }];
 

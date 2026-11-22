@@ -1,12 +1,12 @@
-import { buttonNamed, mount, pressEscape, settled, shownAlert } from "@/test/client-render";
+import { buttonNamed, mount, pressEscape, settled, shownAlert } from "../test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
-import { alertDialog, GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
-import type { AlertHandle, AlertOptions } from "@repo/ui/components/alert-dialog";
+import { alertDialog, GlobalAlertDialog } from "./alert-dialog";
+import type { AlertHandle, AlertOptions } from "./alert-dialog";
 
 interface HeldAction {
   readonly onClick: () => Promise<void>;

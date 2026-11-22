@@ -7,7 +7,7 @@ import {
   settled,
   settledUntil,
   typeInto,
-} from "@/test/client-render";
+} from "@repo/ui/test/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
