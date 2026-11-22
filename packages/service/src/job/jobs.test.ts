@@ -16,7 +16,7 @@ import { z } from "zod";
 
 import { getObject } from "../object/objects";
 import { createPluginRegistry } from "../plugin/registry";
-import { runPluginAction, setPluginEnabled } from "../plugin/runtime";
+import { runPluginAction, setPluginEnabled } from "../plugin/plugins";
 import { fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
@@ -460,10 +460,10 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       ...runtime,
       platform: {
         ...fake,
-        createSession: async (caller, message) => {
+        createEveSession: async (caller, message) => {
           midStart.push(await cancelJob(runtime, fixture.workspace, caller.agentSessionId));
 
-          return fake.createSession(caller, message);
+          return fake.createEveSession(caller, message);
         },
       },
     };

@@ -9,8 +9,8 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { THREAD_BUDGET_CENTS } from "../agent/budgets";
 import { launchSession } from "../agent/launch";
 import type { AgentMessage } from "../agent/platform";
-import { AgentPlatformError, agentPlatformClientError, isSessionEnded } from "../agent/platform";
-import { retireSessions } from "../agent/retire";
+import { agentPlatformClientError, AgentPlatformError, isEveSessionEnded } from "../agent/platform";
+import { retireAgentSessions } from "../agent/retire";
 import type { AgentRuntime, AgentSessionRow } from "../agent/runtime";
 import { callerOf, requireRuntime } from "../agent/runtime";
 import { sessionPluginOff } from "../agent/session-principal";
@@ -108,11 +108,11 @@ const rotate = (runtime: AgentRuntime, superseded: AgentSessionRow, message: Age
     }
 
     const next = { ...row, eveSessionNumber: row.eveSessionNumber + 1 };
-    const { deliveryId, sessionId } = await platform.createSession(callerOf(next), message);
-    const rotated = await markRotated(row, sessionId);
+    const created = await platform.createEveSession(callerOf(next), message);
+    const rotated = await markRotated(row, created.eveSessionId);
 
     if (rotated === null) {
-      await endUnrecorded(runtime, next, sessionId);
+      await endUnrecorded(runtime, next, created.eveSessionId);
       throw notFound("No such thread.");
     }
 
@@ -124,7 +124,7 @@ const rotate = (runtime: AgentRuntime, superseded: AgentSessionRow, message: Age
       }, `end the superseded eve session of thread ${row.id}`);
     }
 
-    return { deliveryId, row: rotated };
+    return { deliveryId: created.deliveryId, row: rotated };
   });
 
 const deliver = async (runtime: AgentRuntime, row: AgentSessionRow, message: AgentMessage) => {
@@ -134,7 +134,7 @@ const deliver = async (runtime: AgentRuntime, row: AgentSessionRow, message: Age
 
       return { deliveryId, row };
     } catch (error) {
-      if (!isSessionEnded(error)) {
+      if (!isEveSessionEnded(error)) {
         throw error;
       }
     }
@@ -182,7 +182,7 @@ export const interruptThread = async (
       try {
         await platform.cancel(callerOf(row), eveSessionId);
       } catch (error) {
-        if (!isSessionEnded(error)) {
+        if (!isEveSessionEnded(error)) {
           throw error;
         }
       }
@@ -198,7 +198,7 @@ export const deleteThread = async (
   threadId: string,
 ) => {
   const row = await ownThread(workspace, threadId);
-  const [retired] = await retireSessions(runtime, { agentSessionId: row.id });
+  const [retired] = await retireAgentSessions(runtime, { agentSessionId: row.id });
 
   if (!retired) {
     throw notFound("No such thread.");

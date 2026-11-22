@@ -1,13 +1,13 @@
 import type {
   BundledPluginSummary,
-  PluginContributionInfo,
+  PluginContributionSummary,
   PluginSummary,
 } from "@repo/contract/plugin/plugin-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import { pluralize } from "@repo/contract/text";
 import { parseObjectSchema } from "@/components/forms/json-schema";
 
-type ContributionKind = PluginContributionInfo["kind"];
+type ContributionKind = PluginContributionSummary["kind"];
 
 const KIND_LABELS = {
   connectionForms: "Connection form",
@@ -26,10 +26,10 @@ const PANEL_LABELS = {
 /** What a panel in `slot` is, as a plugin's page names it. */
 export const panelLabel = (slot: SlotId) => PANEL_LABELS[slot];
 
-export const contributionLabel = (contribution: PluginContributionInfo) =>
+export const contributionLabel = (contribution: PluginContributionSummary) =>
   contribution.kind === "panels" ? panelLabel(contribution.slot) : KIND_LABELS[contribution.kind];
 
-const nounOf = (contribution: PluginContributionInfo) => {
+const nounOf = (contribution: PluginContributionSummary) => {
   if (contribution.kind === "panels") {
     return contribution.slot === "shell.aside" ? "side panel" : "section";
   }

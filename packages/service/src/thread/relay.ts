@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { AgentPlatform } from "../agent/platform";
-import { isSessionEnded } from "../agent/platform";
+import { isEveSessionEnded } from "../agent/platform";
 import type { AgentRuntime, AgentSessionRow } from "../agent/runtime";
 import { callerOf, requireRuntime } from "../agent/runtime";
 import { ownThread } from "./threads";
@@ -72,7 +72,7 @@ const sessionEvents = async function* sessionEvents(
       }
     }
   } catch (error) {
-    if (!stop.aborted && !isSessionEnded(error)) {
+    if (!stop.aborted && !isEveSessionEnded(error)) {
       throw error;
     }
   }

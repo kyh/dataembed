@@ -5,7 +5,7 @@ import { agentSessions } from "@repo/db/drizzle-schema";
 import { preconditionFailed } from "../errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { AgentPlatformError, agentPlatformClientError } from "./platform";
-import { retireSessions } from "./retire";
+import { retireAgentSessions } from "./retire";
 import type { AgentRuntime } from "./runtime";
 import { callerOf } from "./runtime";
 import { sessionPluginOff } from "./session-principal";
@@ -27,9 +27,9 @@ const createEveSession = async (
   pageContext: JsonObject | undefined,
 ) => {
   try {
-    return await runtime.platform.createSession(callerOf(row), { pageContext, text });
+    return await runtime.platform.createEveSession(callerOf(row), { pageContext, text });
   } catch (error) {
-    await retireSessions(runtime, { agentSessionId: row.id });
+    await retireAgentSessions(runtime, { agentSessionId: row.id });
     throw error instanceof AgentPlatformError ? agentPlatformClientError(error) : error;
   }
 };
@@ -59,7 +59,7 @@ export const launchSession = async (
     throw new Error("The agent session wasn't created.");
   }
 
-  const { deliveryId, sessionId } = await createEveSession(runtime, row, message, pageContext);
+  const { deliveryId, eveSessionId } = await createEveSession(runtime, row, message, pageContext);
 
-  return { deliveryId, row: await markStarted(runtime, row, sessionId) };
+  return { deliveryId, row: await markStarted(runtime, row, eveSessionId) };
 };

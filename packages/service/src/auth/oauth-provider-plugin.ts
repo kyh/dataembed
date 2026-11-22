@@ -13,8 +13,8 @@ import {
   MCP_RESOURCE,
   OAUTH_SCOPES,
   OAUTH_TOKEN_PREFIX,
-} from "../oauth/oauth-auth";
-import { pickOf, pickOfCurrentRequest, pickRefusal } from "../oauth/workspace-pick";
+} from "../connected-app/connected-app-auth";
+import { pickOf, pickOfCurrentRequest, pickRefusal } from "../connected-app/workspace-pick";
 import { oauthProviderSchema } from "./auth-schema";
 import { grantRefusal } from "../workspace/procedure-access";
 

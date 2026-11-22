@@ -9,7 +9,7 @@ import { ORPCError } from "@orpc/server";
 
 import type { ConnectedFixture } from "./testing/connected-source";
 import { createConnectedFixture } from "./testing/connected-source";
-import { customerConnection } from "./testing/customer-database";
+import { sourceConnection } from "./testing/source-database";
 import { dbSuiteSkip } from "./testing/db-suite";
 import { closeTestPools } from "./testing/workspace.fixture";
 import { updateField } from "./field/fields";
@@ -163,12 +163,12 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     const fixtureName = `Fixture ${fixture.schema}`;
     const taken = fixtureName.toUpperCase();
     await assert.rejects(
-      connectDataSource(workspace, { ...customerConnection(fixture.schema), name: taken }),
+      connectDataSource(workspace, { ...sourceConnection(fixture.schema), name: taken }),
       conflictSaying(`A data source named "${taken}" already exists`),
     );
 
     const { dataSource: second } = await connectDataSource(workspace, {
-      ...customerConnection(fixture.schema),
+      ...sourceConnection(fixture.schema),
       name: "Warehouse",
     });
 

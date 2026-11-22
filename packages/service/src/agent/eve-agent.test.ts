@@ -14,7 +14,7 @@ import type { Fact } from "eve/events";
 
 import { findAgentTool } from "../agent-tools/registry";
 import { agentInstructions, toolGuide } from "../mcp/instructions";
-import { setPluginEnabled, updatePluginSettings } from "../plugin/runtime";
+import { setPluginEnabled, updatePluginSettings } from "../plugin/plugins";
 import { agentSessionLimitKey, RATE_LIMITS } from "../rate-limit";
 import { agentSessionRow, createAgentSession } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -32,8 +32,8 @@ import {
   agentToolNamesFor,
   budgetSpent,
   copyBudgetSpent,
-  recordEveFact,
   runAgentTool,
+  saveEveFact,
   sessionContext,
   sessionOpening,
 } from "./eve-agent";
@@ -85,7 +85,7 @@ describe("what the eve agent asks of the app", { skip: dbSuiteSkip }, () => {
     });
 
   const recorded = (agentSessionId: string, event: Fact, line = 3, eveSessionNumber = 1) =>
-    recordEveFact(
+    saveEveFact(
       {
         auth: authOf(agentSessionId, fixture.userId, eveSessionNumber),
         eveSessionId: `sess_${agentSessionId}`,

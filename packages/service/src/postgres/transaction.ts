@@ -22,7 +22,7 @@ export interface TransactionOptions {
   statementTimeoutMs: number;
 }
 
-export interface TransactionScope {
+export interface Transaction {
   execute: (query: SqlQuery) => Promise<number>;
   query: (query: SqlQuery) => Promise<TextRow[]>;
 }
@@ -107,7 +107,7 @@ const afterFailure = <T>(state: TransactionState<T>, readOnly: boolean, cause: u
 export const runTransaction = async <T>(
   sql: Pick<DataSourceSql, "begin">,
   options: TransactionOptions,
-  work: (scope: TransactionScope) => Promise<T>,
+  work: (opened: Transaction) => Promise<T>,
 ) => {
   assertTimeout(options.statementTimeoutMs);
   const readOnly = options.accessMode === "read_only";
@@ -134,7 +134,7 @@ export const runTransaction = async <T>(
         }
       };
 
-      const scope: TransactionScope = {
+      const opened: Transaction = {
         execute: async (query) => {
           const result = await send(query);
 
@@ -147,7 +147,7 @@ export const runTransaction = async <T>(
         },
       };
 
-      const [, value] = await Promise.all([scope.query(openingStatement(options)), work(scope)]);
+      const [, value] = await Promise.all([opened.query(openingStatement(options)), work(opened)]);
 
       if (state.abandoned) {
         throw timeoutError();

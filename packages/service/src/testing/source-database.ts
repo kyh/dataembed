@@ -1,6 +1,6 @@
 import postgres from "postgres";
 
-export const customerDatabaseUrl = () =>
+export const sourceDatabaseUrl = () =>
   process.env.TEST_DATASOURCE_URL ??
   process.env.TEST_POSTGRES_URL ??
   "postgresql://placeholder@127.0.0.1:5432/placeholder";
@@ -18,12 +18,12 @@ export const endpointOf = (postgresUrl: string) => {
   };
 };
 
-export const customerEndpoint = () => endpointOf(customerDatabaseUrl());
+export const sourceEndpoint = () => endpointOf(sourceDatabaseUrl());
 
-export const customerConnection = (schema: string, via?: { host: string; port: number }) => ({
+export const sourceConnection = (schema: string, via?: { host: string; port: number }) => ({
   accessMode: "read_write" as const,
   connection: {
-    ...customerEndpoint(),
+    ...sourceEndpoint(),
     ...via,
     ca: null,
     sslMode: "disable" as const,
@@ -33,13 +33,13 @@ export const customerConnection = (schema: string, via?: { host: string; port: n
 
 let admin: postgres.Sql | null = null;
 
-export const customerAdmin = () => {
-  admin ??= postgres(customerDatabaseUrl(), { max: 2, onnotice: () => null });
+export const sourceAdmin = () => {
+  admin ??= postgres(sourceDatabaseUrl(), { max: 2, onnotice: () => null });
 
   return admin;
 };
 
-export const closeCustomerAdmin = async () => {
+export const closeSourceAdmin = async () => {
   const open = admin;
   admin = null;
   await open?.end({ timeout: 2 });

@@ -10,7 +10,7 @@ import { db } from "@repo/db/drizzle-client";
 import { apiKeyIssuances } from "@repo/db/drizzle-schema";
 import { apiKeys } from "@repo/db/drizzle-schema-auth";
 
-import { createWorkspaceApiKey } from "../auth/api-keys";
+import { createWorkspaceApiKey } from "../auth/api-key-plugin";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { checkNameOf, violatesCheck } from "../testing/errors";
 import { backendOf, waiterOn } from "../testing/row-locks";

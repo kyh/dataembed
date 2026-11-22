@@ -7,7 +7,7 @@ import { SQL_STATEMENT_TIMEOUT_MS } from "../postgres/limits";
 import { SqlError } from "../postgres/sql-console";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { requireDataSourceRef } from "../object/metadata";
-import { openSource } from "../data-source/sources";
+import { openSource } from "../data-source/source-handle";
 
 const whereOf = (sql: string, position: number) => {
   const location = errorLocation(sql, position);

@@ -13,8 +13,8 @@ import type { SourceHandle } from "./handle";
 import { runSchemaStatements } from "./ddl";
 import { STATEMENT_TIMEOUT_MS } from "./limits";
 import { operationsOf } from "./operation";
-import type { ExternalConnection } from "./pool-cache";
-import { evictExternalPool, getExternalPool, withSideConnection } from "./pool-cache";
+import type { SourceConnection } from "./pool-cache";
+import { evictSourcePool, getSourcePool, withSideConnection } from "./pool-cache";
 import { createPostgresReader } from "./reader";
 import { runReadOnlySql } from "./sql-console";
 import { createPostgresWriter } from "./writer";
@@ -27,13 +27,13 @@ export const enteredHostTrust = () =>
   (env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS ? "private" : "public") satisfies HostTrust;
 
 /** A connection failure, or any failed `test`, forgets the pool so the next call starts fresh. */
-export const createExternalSource = (connection: ExternalConnection) => {
+export const createSourceHandle = (connection: SourceConnection) => {
   const operations = operationsOf(
     {
       forget: () => {
-        void evictExternalPool(connection.cacheKey);
+        void evictSourcePool(connection.cacheKey);
       },
-      pool: () => getExternalPool(connection),
+      pool: () => getSourcePool(connection),
     },
     {
       accessMode: connection.accessMode,
@@ -76,10 +76,10 @@ const assertReadableCa = (ca: string | null) => {
   }
 };
 
-export const externalConnectionOf = (
+export const sourceConnectionOf = (
   settings: PostgresConnection,
   password: string,
-  rest: Pick<ExternalConnection, "accessMode" | "cacheKey" | "maxConnections" | "trust">,
+  rest: Pick<SourceConnection, "accessMode" | "cacheKey" | "maxConnections" | "trust">,
 ) => ({
   ...settings,
   ...rest,
@@ -95,8 +95,8 @@ export const testConnectionDetails = async (input: {
   assertReadableCa(input.connection.ca);
   const cacheKey = `unsaved:${randomUUID()}`;
 
-  const source = createExternalSource(
-    externalConnectionOf(input.connection, input.connection.password, {
+  const source = createSourceHandle(
+    sourceConnectionOf(input.connection, input.connection.password, {
       accessMode: input.accessMode,
       cacheKey,
       maxConnections: 1,
@@ -107,6 +107,6 @@ export const testConnectionDetails = async (input: {
   try {
     return await source.reader.test(input.schemas);
   } finally {
-    await evictExternalPool(cacheKey);
+    await evictSourcePool(cacheKey);
   }
 };

@@ -9,7 +9,7 @@ import { authenticateApiKey } from "../api-key/api-key-auth";
 import { createApiKey } from "../api-key/api-keys";
 import { getObject } from "../object/objects";
 import { heldAs } from "../testing/approvals";
-import { customerConnection } from "../testing/customer-database";
+import { sourceConnection } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { fieldId, createRecord } from "../testing/records";
@@ -101,7 +101,7 @@ const BY_ID_CALLS: {
   {
     call: (client, workspace, theirs) =>
       client.dataSources.updateConnection({
-        ...customerConnection(theirs.schema),
+        ...sourceConnection(theirs.schema),
         accessMode: "schema_write",
         dataSource: theirs.dataSource,
         workspace,

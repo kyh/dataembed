@@ -12,7 +12,7 @@ import { dataSources } from "@repo/db/drizzle-schema";
 
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture, heldViewSql, holdReads } from "../testing/connected-source";
-import { customerConnection, customerDatabaseUrl } from "../testing/customer-database";
+import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
@@ -101,8 +101,8 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
 
   test("saving over a connection saved since it was read is refused", async () => {
     const other = await createConnectedFixture(FIXTURE);
-    const proxy = await startPgProxy(targetOf(customerDatabaseUrl()));
-    const direct = customerConnection(other.schema).connection;
+    const proxy = await startPgProxy(targetOf(sourceDatabaseUrl()));
+    const direct = sourceConnection(other.schema).connection;
 
     const change = (connection: typeof direct) =>
       updateConnection(other.owner.workspace, { connection, dataSource: other.dataSourceId });

@@ -34,7 +34,7 @@ const SCOPE_HOLDERS: Record<ProcedureCaller["actor"]["kind"], { remedy: string; 
       subject: "This agent session acts with the scope of the call that started it, which",
     },
     api_key: { remedy: "Create a key with it.", subject: "This key" },
-    connected_app: { remedy: "Reconnect the app and allow it.", subject: "This connection" },
+    connected_app: { remedy: "Reconnect the app and allow it.", subject: "This connected app" },
     plugin: {
       remedy: "",
       subject: "This plugin acts with the scope of the key or connected app that started it, which",

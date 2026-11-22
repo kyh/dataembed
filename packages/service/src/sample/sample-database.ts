@@ -5,8 +5,8 @@ import { ORPCError } from "@orpc/server";
 
 import { deriveSecret } from "../crypto/derive-secret";
 import { DDL_STATEMENT_TIMEOUT_MS } from "../postgres/limits";
-import type { ExternalConnection } from "../postgres/pool-cache";
-import { getExternalPool } from "../postgres/pool-cache";
+import type { SourceConnection } from "../postgres/pool-cache";
+import { getSourcePool } from "../postgres/pool-cache";
 import { env } from "../env";
 import { buildSampleStatements, dropSampleStatements } from "./sample-sql";
 
@@ -59,7 +59,7 @@ const adminOf = (server: SampleServer) =>
     statementTimeoutMs: DDL_STATEMENT_TIMEOUT_MS,
     trust: "deployment",
     username: server.admin.username,
-  }) satisfies ExternalConnection;
+  }) satisfies SourceConnection;
 
 const unavailable = () =>
   new ORPCError("PRECONDITION_FAILED", {
@@ -74,7 +74,7 @@ const runAll = async (server: SampleServer, statements: readonly string[]) => {
   }
 
   try {
-    const admin = await getExternalPool(adminOf(server));
+    const admin = await getSourcePool(adminOf(server));
     await admin.begin((tx) => statements.map((statement) => tx.unsafe(statement)));
   } catch (error) {
     throw new ORPCError("SERVICE_UNAVAILABLE", {

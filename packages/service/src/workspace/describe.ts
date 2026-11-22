@@ -9,7 +9,7 @@ import {
 } from "@repo/contract/filter/filter-schema";
 import type { CrmObject, ObjectDetail } from "@repo/contract/object/object-schema";
 import { allowedWritesOf, writeRefusalOf } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo } from "@repo/contract/action/action-schema";
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import { truncate } from "@repo/contract/text";
 import type {
   DescribedAction,
@@ -27,7 +27,7 @@ import { db } from "@repo/db/drizzle-client";
 import { loadPluginAvailability } from "../plugin/availability";
 import type { RegistryOptions } from "../plugin/registry";
 import { getPluginRegistry } from "../plugin/registry";
-import { listPluginActionsByTarget } from "../plugin/runtime";
+import { listPluginActionsByTarget } from "../plugin/plugins";
 import type { WorkspaceContext } from "./workspace-context";
 import { hasScope } from "./procedure-access";
 import { listDataSources } from "../data-source/data-sources";
@@ -238,9 +238,9 @@ const describeObject = (
 };
 
 const describeActions = (
-  actions: readonly { action: PluginActionInfo; object: string | null }[],
+  actions: readonly { action: PluginActionSummary; object: string | null }[],
 ) => {
-  const byKey = new Map<string, { action: PluginActionInfo; objects: string[] }>();
+  const byKey = new Map<string, { action: PluginActionSummary; objects: string[] }>();
 
   for (const { action, object } of actions) {
     const key = `${action.pluginId}/${action.id}`;

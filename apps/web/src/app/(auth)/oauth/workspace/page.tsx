@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { readAuthorizationRequest } from "@repo/service/oauth/authorization-request";
-import { authorizeWithWorkspace } from "@repo/service/oauth/workspace-pick";
+import { readAuthorizationRequest } from "@repo/service/connected-app/authorization-request";
+import { authorizeWithWorkspace } from "@repo/service/connected-app/workspace-pick";
 import { landingWorkspace } from "@repo/service/workspace/resolve-workspace";
 
 import { oauthQueryOf } from "@/auth/next-path";

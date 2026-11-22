@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { LayoutContributionInfo, LayoutDoc, ResolvedSlot } from "./layout-schema";
+import type { LayoutContributionSummary, LayoutDoc, ResolvedSlot } from "./layout-schema";
 import { EMPTY_LAYOUT_DOC } from "./layout-schema";
 import {
   ACTIVITY,
@@ -200,7 +200,7 @@ describe("resolveLayout: diagnostics", () => {
   });
 
   test("a section whose plugin is off or that doesn't apply is reported only when a layer names it", () => {
-    const contributions: LayoutContributionInfo[] = [
+    const contributions: LayoutContributionSummary[] = [
       ...RECORD_SECTIONS.filter((contribution) => contribution.id !== NOTES),
       section(NOTES, {
         order: null,

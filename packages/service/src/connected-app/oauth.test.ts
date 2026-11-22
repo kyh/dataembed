@@ -20,7 +20,7 @@ import { z } from "zod";
 import { agentToolsFor } from "../agent-tools/registry";
 import { createApiKey } from "../api-key/api-keys";
 import { getAuth } from "../auth/auth";
-import { DISABLED_OAUTH_PATHS } from "../auth/oauth";
+import { DISABLED_OAUTH_PATHS } from "../auth/oauth-provider-plugin";
 import { handleMcpRequest } from "../mcp/server";
 import { agentInstructions } from "../mcp/instructions";
 import { hashApprovalInput } from "../approval/approval-requests";
@@ -57,10 +57,10 @@ import {
 import {
   appIdentity,
   authenticateOAuthToken,
-  grantActorName,
+  connectedAppActorName,
   MCP_RESOURCE,
   OAUTH_ISSUER,
-} from "./oauth-auth";
+} from "./connected-app-auth";
 
 const READ = "read offline_access";
 const STANDARD = "read write offline_access";
@@ -155,9 +155,9 @@ describe("an app's identity", () => {
     );
     const registered = appIdentity({ clientDiscoveryId: null, clientId: "abc", name: "Claude" });
     assert.deepEqual(registered, { name: "Claude", verifiedDomain: null });
-    assert.equal(grantActorName(registered, "Ada"), "Claude (unverified) via Ada");
+    assert.equal(connectedAppActorName(registered, "Ada"), "Claude (unverified) via Ada");
     assert.equal(
-      grantActorName({ name: "Claude", verifiedDomain: "claude.ai" }, "Ada"),
+      connectedAppActorName({ name: "Claude", verifiedDomain: "claude.ai" }, "Ada"),
       "Claude via Ada",
     );
     assert.equal(
@@ -522,14 +522,14 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     await assert.rejects(narrowed.invitations.list({ workspace: owner.slug }), {
       code: "FORBIDDEN",
       message:
-        /^This connection doesn't have the Admin scope \(admin\)\. Reconnect the app and allow it\.$/u,
+        /^This connected app doesn't have the Admin scope \(admin\)\. Reconnect the app and allow it\.$/u,
     });
     await db
       .update(connectedApps)
       .set({ scopes: ["records:read", "team:manage", "offline_access"] })
       .where(eq(connectedApps.userId, adminPerson.id));
     assert.deepEqual(await authenticateOAuthToken(tokens.access_token), {
-      message: "This app's connection has no scope it can act with. Connect it again.",
+      message: "This connected app has no scope it can act with. Connect it again.",
       ok: false,
     });
     await db
@@ -565,7 +565,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       .where(eq(oauthAccessTokens.userId, adminPerson.id));
     await db.delete(connectedApps).where(eq(connectedApps.userId, adminPerson.id));
     assert.deepEqual(await authenticateOAuthToken(tokens.access_token), {
-      message: "This app's connection was revoked. Connect it again.",
+      message: "This connected app was revoked. Connect it again.",
       ok: false,
     });
     await db
@@ -582,7 +582,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     });
   });
 
-  test("the instructions say which scopes the connection lacks and how to get them", async () => {
+  test("the instructions say which scopes the connected app lacks and how to get them", async () => {
     const owner = await person("Ivy");
     const memberPerson = await person("Moe");
     await joinAs(memberPerson, owner.workspaceId, "member");
@@ -598,7 +598,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
 
     assert.match(
       text,
-      /^This connection acts with the Read scope \(read\), so the tools that need more aren't listed:$/mu,
+      /^This connected app acts with the Read scope \(read\), so the tools that need more aren't listed:$/mu,
     );
     assert.match(text, /^- Write \(write\): .* Reconnect the app and allow it\.$/mu);
     assert.match(text, /^- Admin \(admin\): .* Only owners and admins hold it\.$/mu);
@@ -606,7 +606,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     await assert.rejects(app.workspaces.leave({ workspace: owner.slug }), {
       code: "FORBIDDEN",
       message:
-        /^This connection doesn't have the Write scope \(write\)\. Reconnect the app and allow it\.$/u,
+        /^This connected app doesn't have the Write scope \(write\)\. Reconnect the app and allow it\.$/u,
     });
     const tools = await toolNames(tokens.access_token);
     assert.equal(tools.length, agentToolsFor({ actor: APP, role: "member", scope: "read" }).length);
@@ -806,7 +806,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
 
     assert.equal(
       failureOf(asked),
-      "This connection doesn't have the Admin scope (admin). Reconnect the app and allow it.",
+      "This connected app doesn't have the Admin scope (admin). Reconnect the app and allow it.",
     );
     assert.equal(await works(othersTokens.access_token), true, "their app stays connected");
   });
@@ -996,7 +996,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("each connection is held to its own request limit on /api/mcp", async () => {
+  test("each connected app is held to its own request limit on /api/mcp", async () => {
     const owner = await person("Quinn");
 
     const tokens = await connectApp(owner, {

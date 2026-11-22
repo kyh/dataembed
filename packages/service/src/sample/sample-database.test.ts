@@ -21,7 +21,7 @@ import {
 } from "../data-source/data-sources";
 import { getObject, listObjects } from "../object/objects";
 import { listRecords } from "../record/records";
-import { deleteWorkspace } from "../workspace/team";
+import { deleteWorkspace } from "../member/members";
 import { env } from "../env";
 import { sampleSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";

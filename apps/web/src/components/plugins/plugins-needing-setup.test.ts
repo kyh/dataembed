@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import type { RecordWrite, WriteAccess } from "@repo/contract/object/object-schema";
 import type { BundledPluginSummary } from "@repo/contract/plugin/plugin-schema";
-import type { PluginActionInfo } from "@repo/contract/action/action-schema";
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 
 import type { ObjectCapabilities, PluginNeedingSetup } from "./plugins-needing-setup";
 import { pluginsNeedingSetup } from "./plugins-needing-setup";
@@ -12,8 +12,8 @@ const NO_AI = "AI isn't available on this deployment yet.";
 
 const action = (
   pluginId: string,
-  target: PluginActionInfo["target"],
-  requires: PluginActionInfo["requires"],
+  target: PluginActionSummary["target"],
+  requires: PluginActionSummary["requires"],
 ) =>
   ({
     description: "",
@@ -24,11 +24,11 @@ const action = (
     requires,
     target,
     title: "Act",
-  }) satisfies PluginActionInfo;
+  }) satisfies PluginActionSummary;
 
 const plugin = (
   id: string,
-  actions: PluginActionInfo[],
+  actions: PluginActionSummary[],
   overrides: Partial<BundledPluginSummary> = {},
 ) =>
   ({

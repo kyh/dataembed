@@ -38,7 +38,7 @@ import { parseFieldConfig, registeredFieldType } from "../field/field-types";
 import { loadFieldRows, loadObjectSchema, requireDataSourceRef } from "../object/metadata";
 import { fieldLabelColumns, objectNameColumns } from "../object/metadata-store";
 import { fieldLabelTaken, objectNameTaken, storableLabel } from "../names";
-import { openSource } from "../data-source/sources";
+import { openSource } from "../data-source/source-handle";
 import { syncAfterResponse, syncRecorded } from "../data-source/table-sync";
 
 interface PlannedColumn {

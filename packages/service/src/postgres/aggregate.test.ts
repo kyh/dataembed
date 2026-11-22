@@ -8,11 +8,11 @@ import type { AggregateKey } from "@repo/contract/record/aggregate-schema";
 import postgres from "postgres";
 import { z } from "zod";
 
-import { customerDatabaseUrl, customerEndpoint } from "../testing/customer-database";
+import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { AggregateQuery, ObjectBinding } from "./source";
-import { createExternalSource } from "./open";
-import { closeExternalPools } from "./pool-cache";
+import { createSourceHandle } from "./open";
+import { closeSourcePools } from "./pool-cache";
 import { bindColumn } from "./type-map";
 
 const schema = `agg_it_${randomBytes(4).toString("hex")}`;
@@ -61,15 +61,15 @@ const numberOf = (text: string | null) => {
 const textSchema = z.string().nullable();
 
 describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
-  const admin = postgres(customerDatabaseUrl(), {
+  const admin = postgres(sourceDatabaseUrl(), {
     connection: { extra_float_digits: 3 },
     max: 1,
     onnotice: () => null,
   });
 
-  const { password, ...endpoint } = customerEndpoint();
+  const { password, ...endpoint } = sourceEndpoint();
 
-  const source = createExternalSource({
+  const source = createSourceHandle({
     ...endpoint,
     accessMode: "read_write",
     ca: null,
@@ -143,7 +143,7 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
   after(async () => {
     await admin.unsafe(`DROP SCHEMA IF EXISTS ${S} CASCADE`);
     await admin.end();
-    await closeExternalPools();
+    await closeSourcePools();
   });
 
   test("counts, sums, averages and extremes by a column match the SQL", async () => {

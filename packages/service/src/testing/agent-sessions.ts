@@ -3,7 +3,7 @@ import type { MemberRole } from "@repo/contract/member/member-schema";
 import { db } from "@repo/db/drizzle-client";
 import { agentSessions } from "@repo/db/drizzle-schema";
 
-import { recordEveFact } from "../agent/eve-agent";
+import { saveEveFact } from "../agent/eve-agent";
 import type { AgentPlatform } from "../agent/platform";
 import type { AgentRuntime } from "../agent/runtime";
 import type { AgentRequestPrincipal } from "../orpc-context";
@@ -65,7 +65,7 @@ const deferredRuntime = (platform: AgentPlatform) => {
 export const fakeEveRuntime = () => {
   const platform = createFakeAgentPlatform();
   const deferred = deferredRuntime(platform);
-  platform.onFact((fact) => recordEveFact(fact, deferred.runtime));
+  platform.onFact((fact) => saveEveFact(fact, deferred.runtime));
 
   return { ...deferred, platform };
 };

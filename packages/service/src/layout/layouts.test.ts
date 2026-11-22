@@ -18,7 +18,7 @@ import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
 import { createPluginRegistry } from "../plugin/registry";
-import { setPluginEnabled } from "../plugin/runtime";
+import { setPluginEnabled } from "../plugin/plugins";
 import { createWorkspacePlugin, resetWorkspacePlugin } from "../plugin/workspace-plugins";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
@@ -37,7 +37,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { deleteField } from "../field/fields";
 import { getLayout, saveLayoutForEveryone, updateLayout } from "./layouts";
 import { getObject } from "../object/objects";
-import { leaveWorkspace, removeMember } from "../workspace/team";
+import { leaveWorkspace, removeMember } from "../member/members";
 
 const pages = definePluginManifest({
   category: "views",

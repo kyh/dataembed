@@ -17,12 +17,12 @@ import { dataSources } from "@repo/db/drizzle-schema";
 import { members } from "@repo/db/drizzle-schema-auth";
 import type { z } from "zod";
 
-import { recordHealth, startSync } from "../data-source/source-health";
+import { saveHealth, startSync } from "../data-source/source-health";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { approvedRun } from "../testing/approvals";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
-import { customerDatabaseUrl } from "../testing/customer-database";
+import { sourceDatabaseUrl } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode, tableChanged } from "../testing/errors";
 import type { PgProxy } from "../testing/pg-proxy";
@@ -242,7 +242,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     assert.ok(row);
     const attempt = await startSync(row, "asked");
     assert.ok(attempt);
-    await recordHealth(row, {
+    await saveHealth(row, {
       cause: new Error("x"),
       kind: "syncFailed",
       startedAt: attempt.startedAt,
@@ -448,7 +448,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     let proxied: ConnectedFixture;
 
     before(async () => {
-      proxy = await startPgProxy(targetOf(customerDatabaseUrl()));
+      proxy = await startPgProxy(targetOf(sourceDatabaseUrl()));
       proxied = await createConnectedFixture(FIXTURE, {
         via: { host: "127.0.0.1", port: proxy.port },
       });

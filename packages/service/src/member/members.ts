@@ -38,10 +38,10 @@ import { revokeKeysMadeBy } from "../api-key/api-keys";
 import { APP_URL } from "../auth/app-url";
 import { INVITATION_EXPIRES_IN_SECONDS, invitationEmail } from "../auth/invitation-email";
 import { deliverEmail } from "../auth/send-email";
-import { revokeMemberGrants } from "../connected-app/connected-apps";
-import { membershipIdOf } from "./membership";
-import type { WorkspaceContext } from "./workspace-context";
-import { ADMINS_ONLY } from "./procedure-access";
+import { revokeMemberConnectedApps } from "../connected-app/connected-apps";
+import { membershipIdOf } from "../workspace/membership";
+import type { WorkspaceContext } from "../workspace/workspace-context";
+import { ADMINS_ONLY } from "../workspace/procedure-access";
 import { releaseSource } from "../data-source/data-sources";
 import type { DataSourceRow } from "../data-source/data-source-dto";
 import { badRequest, forbidden, notFound } from "../errors";
@@ -54,9 +54,10 @@ import {
   invitationStatusAt,
   openAt,
 } from "../invitation/invitations";
-import type { Team } from "./team-rules";
-import { actionsOn, assertTeamChange, credentialRefusals, leavePermission } from "./team-rules";
-import { randomSlugSuffix, workspaceSlug } from "./workspace-slug";
+import type { Roster } from "./member-rules";
+import { actionsOn, assertMemberChange, credentialRefusals, leavePermission } from "./member-rules";
+import { toWorkspace } from "../workspace/workspace-dto";
+import { randomSlugSuffix, workspaceSlug } from "../workspace/workspace-slug";
 
 const invitedRole = (role: InvitedRole | null) => role ?? "member";
 
@@ -65,11 +66,6 @@ export interface SignedInPerson {
   id: string;
   name: string;
 }
-
-export const workspaceDtoOf = (
-  { id, name, slug }: { id: string; name: string; slug: string },
-  role: MemberRole,
-) => ({ id, name, role, slug });
 
 export const listWorkspaces = async (userId: string) => {
   const rows = await db
@@ -84,7 +80,7 @@ export const listWorkspaces = async (userId: string) => {
     .where(eq(members.userId, userId))
     .orderBy(asc(workspaces.name), asc(workspaces.id));
 
-  return { workspaces: rows.map((row) => workspaceDtoOf(row, row.role)) };
+  return { workspaces: rows.map((row) => toWorkspace(row, row.role)) };
 };
 
 const byRoleThenName = (a: WorkspaceMember, b: WorkspaceMember) =>
@@ -94,7 +90,7 @@ const byRoleThenName = (a: WorkspaceMember, b: WorkspaceMember) =>
 export const listMembers = async (workspace: WorkspaceContext) => {
   const viewerId = workspace.userId;
 
-  const seats = await db
+  const rows = await db
     .select({
       email: users.email,
       id: members.id,
@@ -107,29 +103,29 @@ export const listMembers = async (workspace: WorkspaceContext) => {
     .innerJoin(users, eq(users.id, members.userId))
     .where(eq(members.workspaceId, workspace.workspaceId));
 
-  const viewer = seats.find((seat) => seat.userId === viewerId);
+  const viewer = rows.find((row) => row.userId === viewerId);
   const viewerRole = viewer?.role ?? workspace.role;
 
-  const team: Team = {
-    owners: seats.filter((seat) => seat.role === "owner").length,
+  const roster: Roster = {
+    owners: rows.filter((row) => row.role === "owner").length,
     viewer: { role: viewerRole, userId: viewerId },
   };
 
   const refused = credentialRefusals(workspace);
 
-  const listed = seats.map((seat) => ({
-    ...actionsOn(team, seat, refused),
-    email: seat.email,
-    id: seat.id,
-    isYou: seat.userId === viewerId,
-    joinedAt: seat.joinedAt.toISOString(),
-    name: seat.name,
-    role: seat.role,
-    userId: seat.userId,
+  const listed = rows.map((row) => ({
+    ...actionsOn(roster, row, refused),
+    email: row.email,
+    id: row.id,
+    isYou: row.userId === viewerId,
+    joinedAt: row.joinedAt.toISOString(),
+    name: row.name,
+    role: row.role,
+    userId: row.userId,
   }));
 
   return {
-    leave: leavePermission(team, refused),
+    leave: leavePermission(roster, refused),
     members: listed.toSorted(byRoleThenName),
     viewerRole,
   };
@@ -279,10 +275,10 @@ export const createPersonalWorkspace = (person: Pick<SignedInPerson, "id" | "nam
   createWorkspace(person, personalWorkspaceName(person.name));
 
 export const createOwnWorkspace = async (person: SignedInPerson, name: string) => ({
-  workspace: workspaceDtoOf(await createWorkspace(person, name), "owner"),
+  workspace: toWorkspace(await createWorkspace(person, name), "owner"),
 });
 
-const lockTeam = async (
+const lockWorkspace = async (
   tx: DbTransaction,
   workspaceId: string,
   strength: "no key update" | "update" = "no key update",
@@ -300,14 +296,14 @@ const lockTeam = async (
   return locked;
 };
 
-interface TeamMember {
+interface FoundMember {
   email: string;
   memberId: string;
   role: MemberRole;
   userId: string;
 }
 
-const findTeamMember = async (tx: DbTransaction, workspaceId: string, which: SQL) => {
+const findMember = async (tx: DbTransaction, workspaceId: string, which: SQL) => {
   const [row] = await tx
     .select({
       email: users.email,
@@ -326,11 +322,7 @@ const findTeamMember = async (tx: DbTransaction, workspaceId: string, which: SQL
 const byEmail = (email: string) => eq(sql`lower(${users.email})`, email.toLowerCase());
 
 const actingMember = async (tx: DbTransaction, workspace: WorkspaceContext) => {
-  const acting = await findTeamMember(
-    tx,
-    workspace.workspaceId,
-    eq(members.userId, workspace.userId),
-  );
+  const acting = await findMember(tx, workspace.workspaceId, eq(members.userId, workspace.userId));
 
   if (!acting) {
     throw forbidden("You're no longer a member of this workspace.");
@@ -350,7 +342,7 @@ const managingMember = async (tx: DbTransaction, workspace: WorkspaceContext) =>
 };
 
 const memberByEmail = async (tx: DbTransaction, workspaceId: string, email: string) => {
-  const found = await findTeamMember(tx, workspaceId, byEmail(email));
+  const found = await findMember(tx, workspaceId, byEmail(email));
 
   if (!found) {
     throw notFound(`${email} isn't a member of this workspace.`);
@@ -368,19 +360,19 @@ const ownerCount = async (tx: DbTransaction, workspaceId: string) => {
   return rows.filter((row) => row.role === "owner").length;
 };
 
-const lockedTeam = async (tx: DbTransaction, workspace: WorkspaceContext) => {
-  await lockTeam(tx, workspace.workspaceId);
+const lockedRoster = async (tx: DbTransaction, workspace: WorkspaceContext) => {
+  await lockWorkspace(tx, workspace.workspaceId);
   const viewer = await actingMember(tx, workspace);
 
   return { owners: await ownerCount(tx, workspace.workspaceId), viewer };
 };
 
-const endMembership = async (tx: DbTransaction, workspaceId: string, ending: TeamMember) => {
+const endMembership = async (tx: DbTransaction, workspaceId: string, ending: FoundMember) => {
   await tx
     .delete(members)
     .where(and(eq(members.workspaceId, workspaceId), eq(members.id, ending.memberId)));
   await revokeKeysMadeBy(tx, workspaceId, ending.userId);
-  await revokeMemberGrants(tx, workspaceId, ending.userId);
+  await revokeMemberConnectedApps(tx, workspaceId, ending.userId);
   await closeInvitations(tx, { email: ending.email, workspaceId }, "revoked");
 
   return tombstoneSessions(tx, { userId: ending.userId, workspaceId });
@@ -388,16 +380,16 @@ const endMembership = async (tx: DbTransaction, workspaceId: string, ending: Tea
 
 export const setMemberRole = async (workspace: WorkspaceContext, input: SetMemberRoleInput) => {
   await db.transaction(async (tx) => {
-    const team = await lockedTeam(tx, workspace);
+    const roster = await lockedRoster(tx, workspace);
     const target = await memberByEmail(tx, workspace.workspaceId, input.email);
-    assertTeamChange(team, { kind: "changeRole", target, to: input.role });
+    assertMemberChange(roster, { kind: "changeRole", target, to: input.role });
     await tx
       .update(members)
       .set({ role: input.role })
       .where(and(eq(members.workspaceId, workspace.workspaceId), eq(members.id, target.memberId)));
   });
-  const team = await listMembers(workspace);
-  const updated = team.members.find((row) => row.email.toLowerCase() === input.email.toLowerCase());
+  const { members: listed } = await listMembers(workspace);
+  const updated = listed.find((row) => row.email.toLowerCase() === input.email.toLowerCase());
 
   if (!updated) {
     throw notFound(`${input.email} isn't a member of this workspace.`);
@@ -412,9 +404,9 @@ export const removeMember = async (
   agents: AgentRuntime | null = deploymentAgentRuntime(),
 ) => {
   const retired = await db.transaction(async (tx) => {
-    const team = await lockedTeam(tx, workspace);
+    const roster = await lockedRoster(tx, workspace);
     const target = await memberByEmail(tx, workspace.workspaceId, email);
-    assertTeamChange(team, { kind: "remove", target });
+    assertMemberChange(roster, { kind: "remove", target });
 
     return endMembership(tx, workspace.workspaceId, target);
   });
@@ -430,10 +422,10 @@ export const leaveWorkspace = async (
   agents: AgentRuntime | null = deploymentAgentRuntime(),
 ) => {
   const retired = await db.transaction(async (tx) => {
-    const team = await lockedTeam(tx, workspace);
-    assertTeamChange(team, { kind: "leave" });
+    const roster = await lockedRoster(tx, workspace);
+    assertMemberChange(roster, { kind: "leave" });
 
-    return endMembership(tx, workspace.workspaceId, team.viewer);
+    return endMembership(tx, workspace.workspaceId, roster.viewer);
   });
 
   purgeRetired(agents, retired);
@@ -488,10 +480,10 @@ export const inviteMember: (
   const email = input.email.toLowerCase();
 
   const sent = await db.transaction(async (tx) => {
-    const team = await lockTeam(tx, workspace.workspaceId);
+    const locked = await lockWorkspace(tx, workspace.workspaceId);
     const inviter = await managingMember(tx, workspace);
 
-    if (await findTeamMember(tx, workspace.workspaceId, byEmail(email))) {
+    if (await findMember(tx, workspace.workspaceId, byEmail(email))) {
       throw badRequest(`${email} is already a member of this workspace.`);
     }
 
@@ -526,7 +518,7 @@ export const inviteMember: (
       throw new Error("The invitation could not be saved.");
     }
 
-    return { invitation: saved, inviter: person, workspaceName: team.name };
+    return { invitation: saved, inviter: person, workspaceName: locked.name };
   });
 
   const emailDelivery = await deliverEmail(
@@ -549,7 +541,7 @@ export const inviteMember: (
 
 export const revokeInvitation = async (workspace: WorkspaceContext, email: string) => {
   const revoked = await db.transaction(async (tx) => {
-    await lockTeam(tx, workspace.workspaceId);
+    await lockWorkspace(tx, workspace.workspaceId);
     await managingMember(tx, workspace);
 
     return await closeInvitations(tx, { email, workspaceId: workspace.workspaceId }, "revoked");
@@ -564,11 +556,11 @@ export const revokeInvitation = async (workspace: WorkspaceContext, email: strin
 
 export const setWorkspaceName = async (workspace: WorkspaceContext, name: string) =>
   await db.transaction(async (tx) => {
-    const team = await lockTeam(tx, workspace.workspaceId);
+    const locked = await lockWorkspace(tx, workspace.workspaceId);
     const acting = await managingMember(tx, workspace);
     await tx.update(workspaces).set({ name }).where(eq(workspaces.id, workspace.workspaceId));
 
-    return { workspace: workspaceDtoOf({ ...team, name }, acting.role) };
+    return { workspace: toWorkspace({ ...locked, name }, acting.role) };
   });
 
 const tearDownSources = (sources: readonly DataSourceRow[]) => {
@@ -582,16 +574,16 @@ const assertMayDelete = async (
   workspace: WorkspaceContext,
   confirmName: string,
 ) => {
-  const team = await lockTeam(tx, workspace.workspaceId, "update");
+  const locked = await lockWorkspace(tx, workspace.workspaceId, "update");
   const acting = await actingMember(tx, workspace);
 
   if (acting.role !== "owner") {
     throw forbidden("Only a workspace owner can delete it.");
   }
 
-  if (!confirmsWorkspaceName(confirmName, team.name)) {
+  if (!confirmsWorkspaceName(confirmName, locked.name)) {
     throw badRequest(
-      `confirmName must be the workspace's name, "${collapseDisplayText(team.name)}". Nothing was deleted.`,
+      `confirmName must be the workspace's name, "${collapseDisplayText(locked.name)}". Nothing was deleted.`,
     );
   }
 };
@@ -636,7 +628,7 @@ const openInvitationFor = async (
     throw notFound("This invitation doesn't exist. Ask for a new link.");
   }
 
-  const team = await lockTeam(tx, found.workspaceId);
+  const workspace = await lockWorkspace(tx, found.workspaceId);
   const [row] = await tx.select().from(invitations).where(eq(invitations.id, invitationId));
 
   if (!row) {
@@ -651,15 +643,15 @@ const openInvitationFor = async (
 
   assertOpen(row, new Date());
 
-  return { invitation: row, team };
+  return { invitation: row, workspace };
 };
 
 export const acceptInvitation = async (person: SignedInPerson, invitationId: string) =>
   await db.transaction(async (tx) => {
-    const { invitation: accepted, team } = await openInvitationFor(tx, person, invitationId);
+    const { invitation: accepted, workspace } = await openInvitationFor(tx, person, invitationId);
     const { workspaceId } = accepted;
 
-    if (await findTeamMember(tx, workspaceId, eq(members.userId, person.id))) {
+    if (await findMember(tx, workspaceId, eq(members.userId, person.id))) {
       throw badRequest("You're already a member of this workspace.");
     }
 
@@ -674,7 +666,7 @@ export const acceptInvitation = async (person: SignedInPerson, invitationId: str
     await closeInvitations(tx, { ids: [accepted.id] }, "accepted");
     await closeInvitations(tx, { email: accepted.email, workspaceId }, "revoked");
 
-    return { workspace: workspaceDtoOf(team, role) };
+    return { workspace: toWorkspace(workspace, role) };
   });
 
 export const declineInvitation = async (person: SignedInPerson, invitationId: string) => {

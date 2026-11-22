@@ -10,20 +10,20 @@ import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { Field } from "@repo/contract/field/field-schema";
 import { columnPath } from "@repo/contract/view/view-layer";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo } from "@repo/contract/action/action-schema";
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import { fieldActionsFor } from "@/components/plugins/use-plugins";
 
 import type { ViewCustomization } from "./use-view-customization";
 
 interface ColumnMenuOptions {
-  actions: PluginActionInfo[];
+  actions: PluginActionSummary[];
   fieldsById: ReadonlyMap<string, Field>;
   /** The viewer's own parts of the view: a column of theirs can be reset to everyone's. */
   customization: Pick<ViewCustomization, "mine" | "reset">;
   object: CrmObject;
   onEditField: (field: Field) => void;
-  onRunAction: (action: PluginActionInfo, field: Field) => void;
+  onRunAction: (action: PluginActionSummary, field: Field) => void;
 }
 
 /**

@@ -9,8 +9,8 @@ import { db } from "@repo/db/drizzle-client";
 import { members } from "@repo/db/drizzle-schema-auth";
 
 import { listRecords } from "../record/records";
-import { deleteWorkspace } from "./team";
-import { customerAdmin } from "../testing/customer-database";
+import { deleteWorkspace } from "../member/members";
+import { sourceAdmin } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { checkNameOf, violatesCheck } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
@@ -33,7 +33,7 @@ const companiesOf = async (workspace: WorkspaceContext) => {
 };
 
 const schemaExists = async (schema: string) => {
-  const [row] = await customerAdmin().unsafe("SELECT to_regnamespace($1)::text AS oid", [schema]);
+  const [row] = await sourceAdmin().unsafe("SELECT to_regnamespace($1)::text AS oid", [schema]);
 
   return row?.oid !== null && row?.oid !== undefined;
 };

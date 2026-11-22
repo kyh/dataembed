@@ -1,7 +1,7 @@
 import { getOAuthProviderState } from "@better-auth/oauth-provider";
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 
-import { listWorkspaces } from "../workspace/team";
+import { listWorkspaces } from "../member/members";
 
 export const WORKSPACE_PARAM = "workspace";
 

@@ -13,7 +13,7 @@ import { jsonObjectSchema } from "@repo/contract/value/value-schema";
 import type { View } from "@repo/contract/view/view-schema";
 import { TABLE_VIEW_TYPE } from "@repo/contract/view/view-schema";
 import type { CrmObject, ObjectDetail } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo } from "@repo/contract/action/action-schema";
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import type {
@@ -264,7 +264,7 @@ export const ObjectView = ({
   );
 
   const runColumnAction = useCallback(
-    (action: PluginActionInfo, field: Field) =>
+    (action: PluginActionSummary, field: Field) =>
       runAction(action, { field: field.id, object: object.id }),
     [object.id, runAction],
   );

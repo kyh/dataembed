@@ -10,7 +10,7 @@ import { call } from "@orpc/server";
 
 import { appRouter } from "../../root-router";
 import { openObjectIndex } from "../object-index";
-import type { Presenters, PresentView } from "./presenter";
+import type { PresenterLinks, Presenters } from "./presenter";
 import { presenter, toJson } from "./presenter";
 
 export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>) => {
@@ -63,7 +63,7 @@ export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>
   };
 };
 
-const presentLayoutOf = async ({ layout }: { layout: Layout }, { workspaceId }: PresentView) => {
+const presentLayoutOf = async ({ layout }: { layout: Layout }, { workspaceId }: PresenterLinks) => {
   if (layout.object === null) {
     return presentLayout(layout, new Map());
   }
@@ -75,22 +75,22 @@ const presentLayoutOf = async ({ layout }: { layout: Layout }, { workspaceId }: 
 
 const presentLayoutWrite = async (
   answer: { activityIds: string[]; layout: Layout },
-  presentFor: PresentView,
+  presentFor: PresenterLinks,
 ) => ({
   ...(await presentLayoutOf(answer, presentFor)),
   activityIds: answer.activityIds,
 });
 
 export const layoutPresenters = {
-  "layouts.get": presenter(layoutTargetInput, async (input, { context, view }) =>
-    presentLayoutOf(await call(appRouter.layouts.get, input, { context }), view),
+  "layouts.get": presenter(layoutTargetInput, async (input, { context, links }) =>
+    presentLayoutOf(await call(appRouter.layouts.get, input, { context }), links),
   ),
   "layouts.saveForEveryone": presenter(
     saveLayoutForEveryoneInput,
-    async (input, { context, view }) =>
-      presentLayoutWrite(await call(appRouter.layouts.saveForEveryone, input, { context }), view),
+    async (input, { context, links }) =>
+      presentLayoutWrite(await call(appRouter.layouts.saveForEveryone, input, { context }), links),
   ),
-  "layouts.update": presenter(updateLayoutInput, async (input, { context, view }) =>
-    presentLayoutWrite(await call(appRouter.layouts.update, input, { context }), view),
+  "layouts.update": presenter(updateLayoutInput, async (input, { context, links }) =>
+    presentLayoutWrite(await call(appRouter.layouts.update, input, { context }), links),
   ),
 } satisfies Presenters;

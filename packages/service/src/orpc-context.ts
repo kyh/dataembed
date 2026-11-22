@@ -8,8 +8,8 @@ import type { ApiKeyPrincipal } from "./api-key/api-key-auth";
 import { authenticateApiKey, bearerToken, isApiKeyToken } from "./api-key/api-key-auth";
 import type { Session } from "./auth/auth";
 import { getAuth } from "./auth/auth";
-import type { OAuthPrincipal } from "./oauth/oauth-auth";
-import { isOAuthToken } from "./oauth/oauth-auth";
+import type { ConnectedAppPrincipal } from "./connected-app/connected-app-auth";
+import { isOAuthToken } from "./connected-app/connected-app-auth";
 
 /**
  * A bearer credential wins over a session cookie and never falls back to it, so a script's key
@@ -21,7 +21,7 @@ export type RequestPrincipal =
   | { kind: "anonymous" }
   | { kind: "api_key"; key: ApiKeyPrincipal }
   | AgentRequestPrincipal
-  | { grant: OAuthPrincipal; kind: "connected_app" }
+  | { grant: ConnectedAppPrincipal; kind: "connected_app" }
   | { kind: "rejected"; message: string }
   | { kind: "user"; session: Session };
 

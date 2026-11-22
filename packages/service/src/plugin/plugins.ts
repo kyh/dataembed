@@ -18,7 +18,7 @@ import { resolveActionTarget } from "./action-target";
 import { pluginRefusal, pluginStatusOf } from "./availability";
 import type { InstallationState } from "./installation-store";
 import { loadInstallation, loadInstallations, updateInstallation } from "./installation-store";
-import { toActionInfo, toPluginSummary } from "./plugin-summary";
+import { toActionSummary, toPluginSummary } from "./plugin-summary";
 import { pluginFailureMessage, toPluginClientError } from "./plugin-errors";
 import { applySettingsUpdate, effectiveSettings } from "./plugin-settings";
 import type { LoadedPlugin, PluginRegistry, RegistryOptions } from "./registry";
@@ -97,7 +97,7 @@ export const listPluginActionsByTarget = async (
   );
 
   return targets.map((on) =>
-    runnable.flatMap((plugin) => offeredActions(plugin, on).map(toActionInfo)),
+    runnable.flatMap((plugin) => offeredActions(plugin, on).map(toActionSummary)),
   );
 };
 

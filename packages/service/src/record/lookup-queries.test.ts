@@ -6,8 +6,8 @@ import { after, before, describe, test } from "node:test";
 
 import postgres from "postgres";
 
-import { closeExternalPools } from "../postgres/pool-cache";
-import { customerConnection, customerDatabaseUrl } from "../testing/customer-database";
+import { closeSourcePools } from "../postgres/pool-cache";
+import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace.fixture";
@@ -18,12 +18,12 @@ import { canonicalRecordIds, deleteRecords, updateRecords } from "./records";
 
 describe("record lookups by id", { skip: dbSuiteSkip }, () => {
   const database = `crm_it_${randomBytes(4).toString("hex")}`;
-  const admin = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
+  const admin = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
   let owner: TestWorkspace;
   let nameId = "";
 
   const transactions = async () => {
-    await closeExternalPools();
+    await closeSourcePools();
     let count = 0;
     await until(
       async () => {
@@ -58,7 +58,7 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     await admin.unsafe(`CREATE DATABASE "${database}"`);
-    const url = new URL(customerDatabaseUrl());
+    const url = new URL(sourceDatabaseUrl());
     url.pathname = `/${database}`;
     const seed = postgres(url.toString(), { max: 1, onnotice: () => null });
     await seed.unsafe(
@@ -67,7 +67,7 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
     );
     await seed.end();
     owner = await createTestWorkspace();
-    const connected = customerConnection("public");
+    const connected = sourceConnection("public");
     await connectDataSource(owner.workspace, {
       ...connected,
       connection: { ...connected.connection, database },
@@ -79,7 +79,7 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
 
   after(async () => {
     await owner.remove();
-    await closeExternalPools();
+    await closeSourcePools();
     await admin.unsafe(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
     await admin.end();
     await closeTestPools();

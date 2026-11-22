@@ -8,8 +8,8 @@ import { z } from "zod";
 
 import { APP_URL } from "../auth/app-url";
 import { getAuth } from "../auth/auth";
-import { MCP_RESOURCE } from "../oauth/oauth-auth";
-import { authorizeWithWorkspace, WORKSPACE_PARAM } from "../oauth/workspace-pick";
+import { MCP_RESOURCE } from "../connected-app/connected-app-auth";
+import { authorizeWithWorkspace, WORKSPACE_PARAM } from "../connected-app/workspace-pick";
 import { slugOf } from "../workspace/resolve-workspace";
 
 const REDIRECT_URI = "http://127.0.0.1:53682/callback";

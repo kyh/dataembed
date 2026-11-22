@@ -6,7 +6,7 @@ import { loadPluginAvailability } from "../plugin/availability";
 import { getPluginRegistry } from "../plugin/registry";
 import type { WorkspaceContext } from "./workspace-context";
 import { notFound } from "../errors";
-import { workspaceDtoOf } from "./team";
+import { toWorkspace } from "./workspace-dto";
 
 export const getWorkspaceSummary = async (workspace: WorkspaceContext) => {
   const { workspaceId, role } = workspace;
@@ -33,6 +33,6 @@ export const getWorkspaceSummary = async (workspace: WorkspaceContext) => {
     objectCount,
     optionalPluginsOn,
     ownDataSourceCount,
-    workspace: workspaceDtoOf(row, role),
+    workspace: toWorkspace(row, role),
   };
 };

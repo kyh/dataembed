@@ -31,7 +31,7 @@ import { objectNameTaken, storableLabel, withNameIndex } from "../names";
 import { bindingOf, loadObjectSchema, noObjectNamed, resolveField } from "./metadata";
 import { designateKey, keyText } from "./object-key";
 import { planReorder, positionCase } from "../reorder";
-import { openSource } from "../data-source/sources";
+import { openSource } from "../data-source/source-handle";
 import { syncSoon } from "../data-source/table-sync";
 import { listViewsByObject } from "../view/views";
 

@@ -159,7 +159,7 @@ const layoutDiagnosticSchema = z.object({
 
 export type LayoutDiagnostic = z.infer<typeof layoutDiagnosticSchema>;
 
-const layoutContributionInfoSchema = z.object({
+const layoutContributionSummarySchema = z.object({
   default: z.object({ order: z.number(), placed: z.boolean(), slot: slotIdSchema }),
   description: z.string().nullable(),
   icon: iconNameSchema,
@@ -183,7 +183,7 @@ const layoutContributionInfoSchema = z.object({
   title: z.string(),
 });
 
-export type LayoutContributionInfo = z.infer<typeof layoutContributionInfoSchema>;
+export type LayoutContributionSummary = z.infer<typeof layoutContributionSummarySchema>;
 
 const resolvedSectionSchema = z.object({
   hiddenBy: layerSourceSchema.nullable(),
@@ -214,7 +214,7 @@ const layoutLayerSchema = z.object({
 });
 
 export const layoutSchema = z.object({
-  contributions: z.array(layoutContributionInfoSchema),
+  contributions: z.array(layoutContributionSummarySchema),
   diagnostics: z.array(layoutDiagnosticSchema),
   layers: z.record(audienceSchema, layoutLayerSchema),
   object: z.object({ id: z.string(), labelPlural: z.string(), slug: z.string() }).nullable(),

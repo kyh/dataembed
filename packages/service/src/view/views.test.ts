@@ -11,7 +11,7 @@ import { db } from "@repo/db/drizzle-client";
 import { layers, objects, views as viewTable } from "@repo/db/drizzle-schema";
 import { workspaces } from "@repo/db/drizzle-schema-auth";
 
-import { setPluginEnabled } from "../plugin/runtime";
+import { setPluginEnabled } from "../plugin/plugins";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode, listChanged } from "../testing/errors";
 import { fieldId } from "../testing/records";
@@ -34,7 +34,7 @@ import { describeWorkspace } from "../workspace/describe";
 import { insertEveryoneLayer } from "../layer/layers";
 import { getObject } from "../object/objects";
 import { listRecords } from "../record/records";
-import { deleteWorkspace } from "../workspace/team";
+import { deleteWorkspace } from "../member/members";
 import { createView, deleteView, reorderViews, saveViewForEveryone, updateView } from "./views";
 
 const BOARD = "kanban/board";

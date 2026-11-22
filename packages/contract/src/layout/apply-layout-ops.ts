@@ -1,6 +1,6 @@
 import type { Audience } from "../layer/layer-schema";
 import { SLOT_IDS, SLOTS } from "../plugin/slots";
-import type { LayoutContributionInfo, LayoutDoc, LayoutItem, LayoutOp } from "./layout-schema";
+import type { LayoutContributionSummary, LayoutDoc, LayoutItem, LayoutOp } from "./layout-schema";
 import {
   compactItem,
   EMPTY_LAYOUT_DOC,
@@ -135,7 +135,7 @@ const configureSection = (
   input: ApplyLayoutOpsInput,
   doc: LayoutDoc,
   op: Extract<LayoutOp, { op: "configure" }>,
-  { plugin, title }: LayoutContributionInfo,
+  { plugin, title }: LayoutContributionSummary,
 ) => {
   if (plugin.origin === "workspace") {
     return refused(
@@ -158,7 +158,7 @@ const configureSection = (
   return { doc: withItem(doc, op.id, { options: op.options }), ok: true } satisfies AppliedOps;
 };
 
-const sectionIdsOf = (contributions: readonly LayoutContributionInfo[]) =>
+const sectionIdsOf = (contributions: readonly LayoutContributionSummary[]) =>
   contributions
     .toSorted(
       (a, b) =>

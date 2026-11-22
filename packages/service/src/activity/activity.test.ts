@@ -11,7 +11,7 @@ import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
 import { getPluginRegistry } from "../plugin/registry";
-import { customerAdmin } from "../testing/customer-database";
+import { sourceAdmin } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { createRecord, recordTimeline } from "../testing/records";
@@ -74,7 +74,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
   };
 
   const renameElsewhere = async (recordId: string, name: string) => {
-    await customerAdmin().unsafe(
+    await sourceAdmin().unsafe(
       `UPDATE "${salesSchemaOf(fixture.workspaceId)}".companies SET name = $1 WHERE id = $2`,
       [name, recordId],
     );

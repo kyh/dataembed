@@ -6,13 +6,13 @@ import type { ORPCContext } from "../../orpc-context";
 import type { RecordLinks } from "../compact";
 import { openObjectIndex } from "../object-index";
 
-export interface PresentView extends RecordLinks {
+export interface PresenterLinks extends RecordLinks {
   workspaceId: string;
 }
 
 export interface PresenterCall {
   context: ORPCContext;
-  view: PresentView;
+  links: PresenterLinks;
 }
 
 /** `text` is what MCP sends and the read limit measures. */
@@ -32,7 +32,7 @@ export const agentLimit = (pageDefault: number, max: number) =>
 export type CheckedInput<TInput extends z.ZodObject> = z.output<TInput> & WorkspaceInput;
 
 /**
- * The workspace is the credential's (`view.workspace`), never the agent's to name. An unknown key
+ * The workspace is the credential's (`links.workspace`), never the agent's to name. An unknown key
  * is refused, never dropped: a misnamed `filters` would otherwise run unfiltered.
  */
 export const checked = <TInputs extends z.ZodObject["shape"]>(
@@ -50,7 +50,7 @@ export const checked = <TInputs extends z.ZodObject["shape"]>(
         ? {
             ok: true,
             text: await answer(
-              { ...parsed.data, workspace: presenterCall.view.workspace },
+              { ...parsed.data, workspace: presenterCall.links.workspace },
               presenterCall,
             ),
           }
@@ -77,7 +77,7 @@ export const toJson = <TValue>(value: TValue) => {
 /** The index is used only once the call answered, so a refused call reports its own error. */
 export const answerWithIndex = async <TResult>(
   answer: Promise<TResult>,
-  { workspaceId }: PresentView,
+  { workspaceId }: PresenterLinks,
   object: string,
 ) => {
   const [result, read] = await Promise.allSettled([answer, openObjectIndex(workspaceId, object)]);

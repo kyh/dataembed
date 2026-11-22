@@ -17,7 +17,7 @@ import { explicitIdOf } from "../postgres/compile";
 import type { SourceRow } from "../postgres/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { NewObjectActivity } from "../activity/activity-log";
-import { recordActivity } from "../activity/activity-log";
+import { logActivity } from "../activity/activity-log";
 import { assertCan, capabilitiesOf } from "../object/capabilities";
 import { liveColumnOf } from "../data-source/drift";
 import type { FieldRow } from "../field/field-dto";
@@ -25,8 +25,15 @@ import type { ObjectRow } from "../object/object-dto";
 import { badRequest, badValue, toClientError } from "../errors";
 import { resolveFields } from "../object/metadata";
 import { requireKey } from "../object/object-key";
-import type { CanonicalUpdate, RecordScope, ValueWrite } from "./records";
-import { columnValues, loggedWrite, lookUpRows, parseValues, run, updatedEntries } from "./records";
+import type { CanonicalUpdate, OpenedObject, ValueWrite } from "./records";
+import {
+  columnValues,
+  loggedWrite,
+  lookUpRows,
+  parseValues,
+  updatedEntries,
+  withRecordErrors,
+} from "./records";
 
 type Match = { fields: FieldRow[]; kind: "key" } | { field: FieldRow; kind: "value" };
 
@@ -55,15 +62,15 @@ interface OutcomeRules {
   required: readonly FieldRow[];
 }
 
-const keyFieldsOf = (scope: RecordScope) =>
-  requireKey(scope.object).map(
+const keyFieldsOf = (opened: OpenedObject) =>
+  requireKey(opened.object).map(
     (column) =>
-      scope.fields.find((row) => row.sourceColumn === column && hasLiveColumn(row)) ?? null,
+      opened.fields.find((row) => row.sourceColumn === column && hasLiveColumn(row)) ?? null,
   );
 
-const matchOf = (scope: RecordScope, refs: readonly string[] | undefined) => {
-  const key = keyFieldsOf(scope);
-  const named = refs ? resolveFields(scope.object.labelPlural, scope.fields, refs) : null;
+const matchOf = (opened: OpenedObject, refs: readonly string[] | undefined) => {
+  const key = keyFieldsOf(opened);
+  const named = refs ? resolveFields(opened.object.labelPlural, opened.fields, refs) : null;
 
   const byKey =
     named === null || (named.length === key.length && named.every((row) => key.includes(row)));
@@ -73,7 +80,7 @@ const matchOf = (scope: RecordScope, refs: readonly string[] | undefined) => {
 
     if (fields.length !== key.length) {
       throw badRequest(
-        `A column of ${scope.object.labelPlural}' key has no field, so rows can't be matched by the key: match by another field.`,
+        `A column of ${opened.object.labelPlural}' key has no field, so rows can't be matched by the key: match by another field.`,
       );
     }
 
@@ -84,11 +91,11 @@ const matchOf = (scope: RecordScope, refs: readonly string[] | undefined) => {
 
   if (!only || named.length > 1) {
     throw badRequest(
-      `Match ${scope.object.labelPlural.toLowerCase()} by their key, or by one other field.`,
+      `Match ${opened.object.labelPlural.toLowerCase()} by their key, or by one other field.`,
     );
   }
 
-  liveColumnOf(scope, only);
+  liveColumnOf(opened, only);
 
   if (only.isArray) {
     throw badValue(only, `${only.label} holds a list, so rows can't be matched by it.`);
@@ -97,8 +104,8 @@ const matchOf = (scope: RecordScope, refs: readonly string[] | undefined) => {
   return { field: only, kind: "value" } satisfies Match;
 };
 
-const failureOf = (scope: RecordScope, index: number, cause: unknown) => {
-  const refusal = toClientError(cause, scope.fieldOf);
+const failureOf = (opened: OpenedObject, index: number, cause: unknown) => {
+  const refusal = toClientError(cause, opened.fieldOf);
 
   if (!(refusal instanceof ORPCError) || refusal.code !== "BAD_REQUEST") {
     throw refusal;
@@ -116,24 +123,24 @@ const failureOf = (scope: RecordScope, index: number, cause: unknown) => {
 const valueOf = (writes: readonly ValueWrite[], target: FieldRow) =>
   writes.find((write) => write.target.id === target.id)?.value ?? null;
 
-const requiredOf = (scope: RecordScope) =>
-  scope.fields.filter((row) => isRequiredOnCreate(row, capabilitiesOf(row, scope.dto).writable));
+const requiredOf = (opened: OpenedObject) =>
+  opened.fields.filter((row) => isRequiredOnCreate(row, capabilitiesOf(row, opened.dto).writable));
 
-const lookUp = async (scope: RecordScope, match: Match, rows: readonly ParsedRow[]) => {
+const lookUp = async (opened: OpenedObject, match: Match, rows: readonly ParsedRow[]) => {
   const matched = new Map<number, { found: readonly SourceRow[]; text: string }>();
 
   if (match.kind === "key") {
     const ids = new Map<number, string>();
 
     for (const row of rows) {
-      const id = explicitIdOf(scope.binding, columnValues(row.writes));
+      const id = explicitIdOf(opened.binding, columnValues(row.writes));
 
       if (id !== null) {
         ids.set(row.index, id);
       }
     }
 
-    const stored = await lookUpRows(scope, [...ids.values()], []);
+    const stored = await lookUpRows(opened, [...ids.values()], []);
 
     for (const [index, id] of ids) {
       const found = stored.get(id);
@@ -155,8 +162,8 @@ const lookUp = async (scope: RecordScope, match: Match, rows: readonly ParsedRow
 
   const values = [...texts.values()];
 
-  const found = await run(scope, () =>
-    scope.handle.reader.matchValues(scope.binding, match.field.sourceColumn, values, []),
+  const found = await withRecordErrors(opened, () =>
+    opened.handle.reader.matchValues(opened.binding, match.field.sourceColumn, values, []),
   );
 
   const byText = new Map<string, SourceRow[]>();
@@ -260,13 +267,13 @@ const rowOutcome = (
   return matchedOutcome(row, record.id, rules, matchField);
 };
 
-const planOf = async (scope: RecordScope, input: ImportRecordsInput, match: Match) => {
+const planOf = async (opened: OpenedObject, input: ImportRecordsInput, match: Match) => {
   const plan: Plan = { failures: [], inserts: [], skipped: 0, updates: [] };
   const parsed: ParsedRow[] = [];
 
   for (const [index, values] of input.rows.entries()) {
     try {
-      const writes = parseValues(scope, values, "create");
+      const writes = parseValues(opened, values, "create");
 
       if (writes.every((write) => write.value === null)) {
         plan.failures.push({ fieldId: null, index, message: "It has no values." });
@@ -274,17 +281,17 @@ const planOf = async (scope: RecordScope, input: ImportRecordsInput, match: Matc
         parsed.push({ index, writes });
       }
     } catch (error) {
-      plan.failures.push(failureOf(scope, index, error));
+      plan.failures.push(failureOf(opened, index, error));
     }
   }
 
-  const matched = await lookUp(scope, match, parsed);
+  const matched = await lookUp(opened, match, parsed);
 
   const rules: OutcomeRules = {
     match,
-    object: scope.object,
+    object: opened.object,
     onConflict: input.onConflict,
-    required: requiredOf(scope),
+    required: requiredOf(opened),
   };
 
   const firstAt = new Map<string, number>();
@@ -348,22 +355,22 @@ const refusedBatch = (failures: readonly [ImportFailure, ...ImportFailure[]]) =>
 };
 
 export const importRecords = (workspace: WorkspaceContext, input: ImportRecordsInput) =>
-  loggedWrite("import", workspace, input.object, async (scope) => {
-    const { create, update } = scope.dto.writeAccess;
+  loggedWrite("import", workspace, input.object, async (opened) => {
+    const { create, update } = opened.dto.writeAccess;
 
     if (!create.allowed && !update.allowed) {
-      assertCan(scope.dto, "create");
+      assertCan(opened.dto, "create");
     }
 
-    const match = matchOf(scope, input.match);
-    const plan = await planOf(scope, input, match);
+    const match = matchOf(opened, input.match);
+    const plan = await planOf(opened, input, match);
 
     if (plan.inserts.length > 0) {
-      assertCan(scope.dto, "create");
+      assertCan(opened.dto, "create");
     }
 
     if (plan.updates.length > 0) {
-      assertCan(scope.dto, "update");
+      assertCan(opened.dto, "update");
     }
 
     const counts = {
@@ -387,8 +394,8 @@ export const importRecords = (workspace: WorkspaceContext, input: ImportRecordsI
       throw refusedBatch([failure, ...more]);
     }
 
-    const written = await run(scope, () =>
-      scope.handle.writer.importRows(scope.binding, {
+    const written = await withRecordErrors(opened, () =>
+      opened.handle.writer.importRows(opened.binding, {
         inserts: plan.inserts.map((row) => columnValues(row.writes)),
         updates: plan.updates.map((row) => ({
           recordId: row.recordId,
@@ -410,7 +417,7 @@ export const importRecords = (workspace: WorkspaceContext, input: ImportRecordsI
         ? [{ body: { kind: "records_imported", ...counts }, recordId: null }]
         : [];
 
-    const logged = await recordActivity(workspace, scope.object, [...edits, ...batch]);
+    const logged = await logActivity(workspace, opened.object, [...edits, ...batch]);
     const activityIds = logged.slice(0, edits.length);
 
     return { ...counts, activityIds, dryRun: false } satisfies ImportResult;

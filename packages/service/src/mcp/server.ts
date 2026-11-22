@@ -32,7 +32,7 @@ import {
   MCP_RESOURCE,
   MCP_RESOURCE_METADATA_URL,
   OAUTH_SCOPES,
-} from "../oauth/oauth-auth";
+} from "../connected-app/connected-app-auth";
 import type { CredentialPrincipal } from "../orpc-context";
 import { countCredentialRequests, RATE_LIMITS } from "../rate-limit";
 import type { CredentialWorkspace } from "../workspace/workspace-context";

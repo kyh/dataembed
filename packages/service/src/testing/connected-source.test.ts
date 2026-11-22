@@ -7,12 +7,12 @@ import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
 import { createConnectedFixture } from "./connected-source";
-import { customerDatabaseUrl } from "./customer-database";
+import { sourceDatabaseUrl } from "./source-database";
 import { dbSuiteSkip } from "./db-suite";
 import { closeTestPools } from "./workspace.fixture";
 
 describe("the connected-source fixture", { skip: dbSuiteSkip }, () => {
-  const customer = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
+  const customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
 
   after(async () => {
     await customer.end({ timeout: 1 });

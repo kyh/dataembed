@@ -10,7 +10,7 @@ import { agentSessions } from "@repo/db/drizzle-schema";
 import { users } from "@repo/db/drizzle-schema-auth";
 
 import { authenticateApiKey } from "../api-key/api-key-auth";
-import { setPluginEnabled } from "../plugin/runtime";
+import { setPluginEnabled } from "../plugin/plugins";
 import { agentSessionRow, fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { checkNameOf, hasCode, violatesCheck } from "../testing/errors";
@@ -150,9 +150,9 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       ...runtime,
       platform: {
         ...fake,
-        createSession: async (caller, message) => {
-          const created = await fake.createSession(caller, message);
-          made = created.sessionId;
+        createEveSession: async (caller, message) => {
+          const created = await fake.createEveSession(caller, message);
+          made = created.eveSessionId;
           await db
             .update(agentSessions)
             .set({ deletedAt: new Date() })
@@ -237,9 +237,9 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       ...runtime,
       platform: {
         ...fake,
-        createSession: async (caller, message) => {
-          const created = await fake.createSession(caller, message);
-          made = created.sessionId;
+        createEveSession: async (caller, message) => {
+          const created = await fake.createEveSession(caller, message);
+          made = created.eveSessionId;
           await db
             .update(agentSessions)
             .set({ deletedAt: new Date() })

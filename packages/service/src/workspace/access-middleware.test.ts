@@ -147,7 +147,7 @@ const policyClass = (path: readonly string[]) => {
 };
 
 interface Principal {
-  credential: "connection" | "key" | null;
+  credential: "connected app" | "key" | null;
   keyScope: Scope | null;
   label: string;
   person: boolean;
@@ -174,7 +174,7 @@ const refusal = (principal: Principal, access: Access) => {
 
   if (principal.keyScope !== null && !scopeReaches(principal.keyScope, access.scope)) {
     const hint =
-      principal.credential === "connection"
+      principal.credential === "connected app"
         ? "Reconnect the app and allow it."
         : "Create a key with it.";
 
@@ -204,7 +204,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   const sessions: Record<MemberRole, string> = { admin: "", member: "", owner: "" };
   const keys: Record<MemberRole, string> = { admin: "", member: "", owner: "" };
   const apps: Record<MemberRole, string> = { admin: "", member: "", owner: "" };
-  const connections = new Map<MemberRole, Awaited<ReturnType<typeof connectTestApp>>>();
+  const connectedAppsByRole = new Map<MemberRole, Awaited<ReturnType<typeof connectTestApp>>>();
   const extraUsers: string[] = [];
   const extraWorkspaces: string[] = [];
 
@@ -230,7 +230,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       });
     }
 
-    await connections.get(role)?.reconnect();
+    await connectedAppsByRole.get(role)?.reconnect();
   };
 
   const keyOf = (role: MemberRole, scope: Scope) =>
@@ -253,9 +253,9 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       role,
     }) satisfies Principal;
 
-  const connectionOf = (role: MemberRole, scope: Scope) =>
+  const connectedAppOf = (role: MemberRole, scope: Scope) =>
     ({
-      credential: "connection",
+      credential: "connected app",
       keyScope: scope,
       label: `${role}'s connected app with ${scope}`,
       person: false,
@@ -332,12 +332,12 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       keys[role] = key.id;
       const app = await connectTestApp({ userId, workspaceId }, "Claude via Someone");
       apps[role] = app.connectedAppId;
-      connections.set(role, app);
+      connectedAppsByRole.set(role, app);
     }
   });
 
   after(async () => {
-    await Promise.all([...connections.values()].map((app) => app.remove()));
+    await Promise.all([...connectedAppsByRole.values()].map((app) => app.remove()));
 
     if (extraWorkspaces.length > 0) {
       await db.delete(workspaces).where(inArray(workspaces.id, extraWorkspaces));
@@ -369,9 +369,9 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       keyOf(role, "read"),
       keyOf(role, DEFAULT_KEY_SCOPE),
       keyOf(role, "admin"),
-      connectionOf(role, "read"),
-      connectionOf(role, roleCeiling(role)),
-      connectionOf(role, "admin"),
+      connectedAppOf(role, "read"),
+      connectedAppOf(role, roleCeiling(role)),
+      connectedAppOf(role, "admin"),
     ]);
 
     for (const principal of principals) {
@@ -421,7 +421,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
 
     for (const principal of [
       keyOf("owner", "read"),
-      connectionOf("owner", "read"),
+      connectedAppOf("owner", "read"),
       copilotOf("owner"),
     ]) {
       const client = routerClientFor(principal.principal);
@@ -508,7 +508,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   });
 
   test("an excluded operation refuses every agent with its reason, before reading input", async () => {
-    const agents = [copilotOf("owner"), keyOf("owner", "admin"), connectionOf("owner", "admin")];
+    const agents = [copilotOf("owner"), keyOf("owner", "admin"), connectedAppOf("owner", "admin")];
 
     const inputs = [
       { malformed: true, workspace: fixture.slug },

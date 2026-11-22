@@ -16,7 +16,7 @@ import { z } from "zod";
 import { APP_URL } from "../auth/app-url";
 import { clearOldActivityValues } from "../activity/activity";
 import { updateField } from "../field/fields";
-import { recordHealth, startSync } from "../data-source/source-health";
+import { saveHealth, startSync } from "../data-source/source-health";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -1138,7 +1138,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     const attempt = await startSync(source, "asked");
     assert.ok(attempt);
     assert.equal(listing.parse(await ok(copilot, "objects_list")).syncing, true);
-    await recordHealth(attempt.source, { kind: "synced", startedAt: attempt.startedAt });
+    await saveHealth(attempt.source, { kind: "synced", startedAt: attempt.startedAt });
     assert.equal(listing.parse(await ok(copilot, "objects_list")).syncing, undefined);
   });
 

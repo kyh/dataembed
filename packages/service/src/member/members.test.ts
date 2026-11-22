@@ -12,7 +12,7 @@ import { invitations, members, users, workspaces } from "@repo/db/drizzle-schema
 import postgres from "postgres";
 
 import { heldViewSql, holdReads } from "../testing/connected-source";
-import { customerConnection, customerDatabaseUrl } from "../testing/customer-database";
+import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
@@ -25,18 +25,18 @@ import {
   testKeyPrincipal,
   testKeyWorkspace,
 } from "../testing/workspace.fixture";
-import { sessionWorkspace } from "./workspace-context";
+import { sessionWorkspace } from "../workspace/workspace-context";
 import { connectDataSource } from "../data-source/data-sources";
 import { listRecords } from "../record/records";
-import type { Team } from "./team-rules";
-import { actionsOn, credentialRefusals } from "./team-rules";
+import type { Roster } from "./member-rules";
+import { actionsOn, credentialRefusals } from "./member-rules";
 import {
   deleteWorkspace,
   getInvitation,
   listMembers,
   listPendingInvitations,
   listWorkspaces,
-} from "./team";
+} from "./members";
 
 interface Person {
   email: string;
@@ -56,14 +56,14 @@ const inviterEmailOf = async (viewer: { email: string; id: string }, invitationI
 const keyLacks = (label: "Admin" | "Write") =>
   `This key doesn't have the ${label} scope (${label.toLowerCase()}). Create a key with it.`;
 
-const seatOf = (view: WorkspaceMembers, userId: string) => {
-  const seat = view.members.find((row) => row.userId === userId);
-  assert.ok(seat, userId);
+const memberActionsOf = (view: WorkspaceMembers, userId: string) => {
+  const member = view.members.find((row) => row.userId === userId);
+  assert.ok(member, userId);
 
-  return { changeRole: seat.changeRole, remove: seat.remove };
+  return { changeRole: member.changeRole, remove: member.remove };
 };
 
-describe("team reads", { skip: dbSuiteSkip }, () => {
+describe("member reads", { skip: dbSuiteSkip }, () => {
   let owner: TestWorkspace;
   let admin: Person;
   let plain: Person;
@@ -152,13 +152,13 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
           ["Max Member", "member", false],
         ],
       );
-      const team: Team = { owners: 2, viewer: { role: "admin", userId: admin.userId } };
+      const roster: Roster = { owners: 2, viewer: { role: "admin", userId: admin.userId } };
       const refused = credentialRefusals(contextOf(admin, "admin"));
 
       for (const row of view.members) {
         assert.deepEqual(
           { changeRole: row.changeRole, remove: row.remove },
-          actionsOn(team, row, refused),
+          actionsOn(roster, row, refused),
           row.name,
         );
       }
@@ -188,22 +188,22 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
 
     const read = await listMembers(keyOf("read"));
     assert.deepEqual(read.leave, { allowed: false, reason: keyLacks("Write") });
-    assert.deepEqual(seatOf(read, plain.userId), {
+    assert.deepEqual(memberActionsOf(read, plain.userId), {
       changeRole: { allowed: false, reason: keyLacks("Admin") },
       remove: { allowed: false, reason: keyLacks("Admin") },
     });
 
     const write = await listMembers(keyOf("write"));
     assert.deepEqual(write.leave, { allowed: true });
-    assert.deepEqual(seatOf(write, plain.userId).remove, {
+    assert.deepEqual(memberActionsOf(write, plain.userId).remove, {
       allowed: false,
       reason: keyLacks("Admin"),
     });
 
     const asAdmin = await listMembers(contextOf(admin, "admin"));
     const full = await listMembers(keyOf("admin"));
-    assert.deepEqual(seatOf(full, plain.userId), seatOf(asAdmin, plain.userId));
-    assert.deepEqual(seatOf(full, plain.userId).remove, { allowed: true });
+    assert.deepEqual(memberActionsOf(full, plain.userId), memberActionsOf(asAdmin, plain.userId));
+    assert.deepEqual(memberActionsOf(full, plain.userId).remove, { allowed: true });
   });
 
   test("a person's workspaces are listed by name, with the slugs their pages are at", async () => {
@@ -264,8 +264,8 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     assert.deepEqual([byId.get(stale)?.status, byId.get(stale)?.role], ["expired", "admin"]);
 
     const reader = routerClientFor(testKeyPrincipal(owner, "write"));
-    const team = await reader.members.list({ workspace: owner.slug });
-    assert.equal(team.members.find((row) => row.isYou)?.userId, owner.userId);
+    const listed = await reader.members.list({ workspace: owner.slug });
+    assert.equal(listed.members.find((row) => row.isYou)?.userId, owner.userId);
   });
 
   test("an invitation link shows its status, whom it is for and a masked address", async () => {
@@ -354,7 +354,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
 });
 
 describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
-  const customer = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
+  const customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
   const hex = randomBytes(4).toString("hex");
   const schema = `crm_rel_${hex}`;
   const S = `"${schema}"`;
@@ -392,7 +392,7 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
     const doomed = await createTestWorkspace("Doomed");
 
     try {
-      const connected = customerConnection(schema);
+      const connected = sourceConnection(schema);
       await connectDataSource(doomed.workspace, {
         ...connected,
         accessMode: "read_only",
@@ -416,7 +416,7 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
     const doomed = await createTestWorkspace("Doomed");
 
     try {
-      const connected = customerConnection(schema);
+      const connected = sourceConnection(schema);
       await connectDataSource(doomed.workspace, {
         ...connected,
         accessMode: "read_only",

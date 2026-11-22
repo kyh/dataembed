@@ -8,7 +8,7 @@ import type { SortDirection } from "@repo/contract/filter/filter-schema";
 import type { JsonValue } from "@repo/contract/value/value-schema";
 import postgres from "postgres";
 
-import { customerDatabaseUrl, customerEndpoint } from "../testing/customer-database";
+import { sourceDatabaseUrl, sourceEndpoint } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
@@ -23,12 +23,12 @@ import type {
   SourceCondition,
 } from "./source";
 import { causesOf } from "./driver-error";
-import { createExternalSource } from "./open";
+import { createSourceHandle } from "./open";
 import { operationsOf } from "./operation";
-import type { ExternalConnection } from "./pool-cache";
-import { closeExternalPools, evictExternalPool, getExternalPool } from "./pool-cache";
+import type { SourceConnection } from "./pool-cache";
+import { closeSourcePools, evictSourcePool, getSourcePool } from "./pool-cache";
 import { createPostgresReader } from "./reader";
-import type { TransactionScope } from "./transaction";
+import type { Transaction } from "./transaction";
 import { runTransaction } from "./transaction";
 import { bindColumn } from "./type-map";
 
@@ -37,8 +37,8 @@ const S = `"${schema}"`;
 
 const NOW = new Date();
 
-const connection = (overrides: Partial<ExternalConnection> = {}) => {
-  const { password, ...endpoint } = customerEndpoint();
+const connection = (overrides: Partial<SourceConnection> = {}) => {
+  const { password, ...endpoint } = sourceEndpoint();
 
   return {
     ...endpoint,
@@ -51,26 +51,26 @@ const connection = (overrides: Partial<ExternalConnection> = {}) => {
     statementTimeoutMs: 5000,
     trust: "private",
     ...overrides,
-  } satisfies ExternalConnection;
+  } satisfies SourceConnection;
 };
 
 const isDeadlock = (error: Error) =>
   causesOf(error).some((cause) => "code" in cause && cause.code === "40P01");
 
 const behindSleep =
-  <T>(work: (scope: TransactionScope) => Promise<T>) =>
-  async (scope: TransactionScope) => {
-    await scope.query({ params: [], text: "SELECT pg_sleep(5)" });
+  <T>(work: (tx: Transaction) => Promise<T>) =>
+  async (tx: Transaction) => {
+    await tx.query({ params: [], text: "SELECT pg_sleep(5)" });
 
-    return await work(scope);
+    return await work(tx);
   };
 
-const sourceFor = (overrides: Partial<ExternalConnection> = {}) => {
+const sourceFor = (overrides: Partial<SourceConnection> = {}) => {
   const settings = connection(overrides);
 
   return {
-    ...createExternalSource(settings),
-    close: () => evictExternalPool(settings.cacheKey),
+    ...createSourceHandle(settings),
+    close: () => evictSourcePool(settings.cacheKey),
   };
 };
 
@@ -193,7 +193,7 @@ FROM generate_series(1, 9) AS i;
 `;
 
 describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
-  const admin = postgres(customerDatabaseUrl(), { max: 2, onnotice: () => null });
+  const admin = postgres(sourceDatabaseUrl(), { max: 2, onnotice: () => null });
 
   const lockWait = (like: string) =>
     until(
@@ -332,7 +332,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
   after(async () => {
     await admin.unsafe(`DROP SCHEMA IF EXISTS ${S} CASCADE`);
     await admin.end();
-    await closeExternalPools();
+    await closeSourcePools();
   });
 
   describe("test()", () => {
@@ -403,9 +403,9 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       const operations = operationsOf(
         {
           forget: () => {
-            void evictExternalPool(settings.cacheKey);
+            void evictSourcePool(settings.cacheKey);
           },
-          pool: () => getExternalPool(settings),
+          pool: () => getSourcePool(settings),
         },
         { accessMode: settings.accessMode, statementTimeoutMs: settings.statementTimeoutMs },
       );
@@ -423,7 +423,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
           ok: false,
         });
       } finally {
-        await evictExternalPool(settings.cacheKey);
+        await evictSourcePool(settings.cacheKey);
       }
     });
 
@@ -444,7 +444,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
     });
 
     test("normalizes failures", async () => {
-      const cases: [Partial<ExternalConnection>, string][] = [
+      const cases: [Partial<SourceConnection>, string][] = [
         [{ password: () => "definitely-wrong" }, "auth"],
         [{ database: `missing_${randomBytes(4).toString("hex")}` }, "database_not_found"],
         [{ port: 1 }, "unreachable"],
@@ -463,22 +463,22 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
     });
 
     test("a failed test evicts the source's pool, so the next call connects afresh", async () => {
-      const proxy = await startPgProxy(targetOf(customerDatabaseUrl()));
+      const proxy = await startPgProxy(targetOf(sourceDatabaseUrl()));
       const proxied = connection({ host: "127.0.0.1", port: proxy.port });
-      const target = createExternalSource(proxied);
+      const target = createSourceHandle(proxied);
 
       try {
         const passed = await target.reader.test();
         assert.equal(passed.ok, true);
-        const cached = await getExternalPool(proxied);
+        const cached = await getSourcePool(proxied);
         proxy.addRule({ action: { kind: "kill" }, match: /server_version_num/u, once: true });
         const failed = await target.reader.test();
         assert.equal(failed.ok, false);
-        assert.notEqual(await getExternalPool(proxied), cached, "a new pool");
+        assert.notEqual(await getSourcePool(proxied), cached, "a new pool");
         const again = await target.reader.test();
         assert.equal(again.ok, true);
       } finally {
-        await evictExternalPool(proxied.cacheKey);
+        await evictSourcePool(proxied.cacheKey);
         await proxy.close();
       }
     });
@@ -1782,10 +1782,10 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       await assert.rejects(insertOne(readOnly, deals, { title: "x" }), hasCode("read_only"));
       await assert.rejects(updateOne(readOnly, deals, "1", { title: "x" }), hasCode("read_only"));
       await assert.rejects(readOnly.writer.delete(deals, ["1"]), hasCode("read_only"));
-      const sql = await getExternalPool(connection());
+      const sql = await getSourcePool(connection());
       await assert.rejects(
-        runTransaction(sql, { accessMode: "read_only", statementTimeoutMs: 5000 }, (scope) =>
-          scope.execute({ params: [], text: `DELETE FROM ${S}.deals WHERE id = 1` }),
+        runTransaction(sql, { accessMode: "read_only", statementTimeoutMs: 5000 }, (tx) =>
+          tx.execute({ params: [], text: `DELETE FROM ${S}.deals WHERE id = 1` }),
         ),
         hasCode("read_only"),
       );
@@ -1848,19 +1848,19 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
     test("past 50 pools, the least recently used one is drained", async () => {
       const touched = connection();
       const stale = connection();
-      const touchedSql = await getExternalPool(touched);
-      const staleSql = await getExternalPool(stale);
-      await getExternalPool(touched);
+      const touchedSql = await getSourcePool(touched);
+      const staleSql = await getSourcePool(stale);
+      await getSourcePool(touched);
       const others = Array.from({ length: 49 }, () => connection());
 
       for (const other of others) {
-        await getExternalPool(other);
+        await getSourcePool(other);
       }
 
       await assert.rejects(staleSql`SELECT 1`, { code: "CONNECTION_ENDED" });
-      assert.equal(await getExternalPool(touched), touchedSql);
+      assert.equal(await getSourcePool(touched), touchedSql);
       await touchedSql`SELECT 1`;
-      await Promise.all([touched, ...others].map(({ cacheKey }) => evictExternalPool(cacheKey)));
+      await Promise.all([touched, ...others].map(({ cacheKey }) => evictSourcePool(cacheKey)));
     });
   });
 });

@@ -51,7 +51,7 @@ const viewTypeIdSchema = typeIdSchema.describe(
   "table, or a plugin's view type such as kanban/board",
 );
 
-const viewSharedConfigOf = (field: z.ZodString) =>
+const viewCommonConfigOf = (field: z.ZodString) =>
   z.object({
     columns: viewColumnsOf(field).default([]),
     filter: filterGroupOf(field).default(
@@ -66,11 +66,11 @@ const viewSharedConfigOf = (field: z.ZodString) =>
   });
 
 /** Stored with field ids; fields `columns` doesn't list render after it, visible. */
-export const viewSharedConfigSchema = viewSharedConfigOf(fieldIdSchema);
+export const viewCommonConfigSchema = viewCommonConfigOf(fieldIdSchema);
 
-export type ViewSharedConfig = z.infer<typeof viewSharedConfigSchema>;
+export type ViewCommonConfig = z.infer<typeof viewCommonConfigSchema>;
 
-export const viewConfigSchema = viewSharedConfigSchema.extend({
+export const viewConfigSchema = viewCommonConfigSchema.extend({
   options: z
     .record(viewTypeIdSchema, jsonObjectSchema)
     .refine((options) => Object.keys(options).length <= 20, "At most 20 view types' options")
@@ -200,7 +200,7 @@ export const viewSchema = z.object({
 export type View = z.infer<typeof viewSchema>;
 
 export const createViewInput = z.object({
-  config: viewSharedConfigOf(fieldRefSchema)
+  config: viewCommonConfigOf(fieldRefSchema)
     .optional()
     .describe("Columns, filter, sorts and row height, fields by slug; missing parts start empty"),
   name: z.string().trim().min(1).max(80),

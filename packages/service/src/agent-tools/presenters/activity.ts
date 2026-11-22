@@ -248,7 +248,7 @@ const presentEntry = (
 
 const presentActivity = async (
   input: CheckedInput<typeof listActivityInput>,
-  { context, view }: PresenterCall,
+  { context, links }: PresenterCall,
 ) => {
   const page = await call(appRouter.activity.list, input, { context });
 
@@ -261,8 +261,8 @@ const presentActivity = async (
   );
 
   const [objects, indexes] = await Promise.all([
-    objectSlugs(view.workspaceId),
-    Promise.all([...changed].map((objectId) => openObjectIndex(view.workspaceId, objectId))),
+    objectSlugs(links.workspaceId),
+    Promise.all([...changed].map((objectId) => openObjectIndex(links.workspaceId, objectId))),
   ]);
 
   const slugs = new Map(indexes.flatMap((index) => [...index.slugs]));

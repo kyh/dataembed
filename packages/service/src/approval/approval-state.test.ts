@@ -23,9 +23,9 @@ import type { ApprovalState, StoredApproval } from "./approval-state";
 import {
   approvability,
   approvalStateAt,
-  approvalView,
   requesterOf,
   RUN_DEADLINE_MS,
+  toApproval,
 } from "./approval-state";
 
 const WORKSPACE_ID = randomUUID();
@@ -166,7 +166,7 @@ describe("an approval's state", () => {
 
     for (const [name, row, now, expected] of stored) {
       assert.deepEqual(approvalStateAt(row, now), expected, name);
-      const view = await approvalView(owner, row, now, null);
+      const view = await toApproval(owner, row, now, null);
       assert.equal(view.status, expected.status, name);
       assert.equal("decide" in view, expected.status === "pending", `${name}: decide`);
       assert.equal("run" in view, "run" in expected, `${name}: run`);
@@ -190,7 +190,7 @@ describe("an approval's state", () => {
   });
 
   test("a card never offers to run what its asker can no longer do, in approve's words", async () => {
-    const view = await approvalView(owner, await heldRow(), NOW, "This API key has been revoked.");
+    const view = await toApproval(owner, await heldRow(), NOW, "This API key has been revoked.");
     assert.deepEqual(decideOf(view).approve, {
       ok: false,
       reason: "Rename script can't make this change: This API key has been revoked.",
@@ -205,7 +205,7 @@ describe("an approval's state", () => {
       approvalAffectedRecordsAad(WORKSPACE_ID, row.id),
     );
 
-    const sealed = await approvalView(member, { ...row, affectedRecords }, NOW, null);
+    const sealed = await toApproval(member, { ...row, affectedRecords }, NOW, null);
     assert.equal(sealed.affectedRecords, "Acme; not found: 9");
 
     const elsewhere = await sealSecret(
@@ -213,7 +213,7 @@ describe("an approval's state", () => {
       approvalAffectedRecordsAad(WORKSPACE_ID, randomUUID()),
     );
 
-    const misplaced = await approvalView(member, { ...row, affectedRecords: elsewhere }, NOW, null);
+    const misplaced = await toApproval(member, { ...row, affectedRecords: elsewhere }, NOW, null);
     assert.equal(misplaced.affectedRecords, null);
   });
 });
@@ -332,7 +332,7 @@ describe("deciding an approval", () => {
         ok,
       ],
       [
-        "an app whose connection was revoked",
+        "a connected app that was revoked",
         owner,
         {
           ...renamed,
@@ -344,7 +344,7 @@ describe("deciding an approval", () => {
         {
           code: "CONFLICT",
           reason:
-            "Claude can't make this change: This app's connection was revoked. Connect it again.",
+            "Claude can't make this change: This connected app was revoked. Connect it again.",
         },
         ok,
       ],
@@ -358,7 +358,7 @@ describe("deciding an approval", () => {
         name,
       );
       assert.deepEqual(
-        decideOf(await approvalView(reader, row, NOW, null)),
+        decideOf(await toApproval(reader, row, NOW, null)),
         { approve: shown(approve), reject: shown(reject) },
         name,
       );
@@ -410,7 +410,7 @@ describe("deciding an approval", () => {
     ];
 
     for (const [name, reader, row, expected] of readers) {
-      assert.deepEqual(runOf(await approvalView(reader, row, NOW, null)), expected, name);
+      assert.deepEqual(runOf(await toApproval(reader, row, NOW, null)), expected, name);
     }
   });
 });

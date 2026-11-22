@@ -10,7 +10,7 @@ import { ORPCError } from "@orpc/server";
 import type { DbExecutor } from "@repo/db/drizzle-client";
 import type { DataSourceRow } from "./data-source-dto";
 import { toClientError } from "../errors";
-import { canOpenSecrets } from "./sources";
+import { canOpenSecrets } from "./secrets";
 
 /** How long a source's tables are taken as read when listed, and how long a sync's claim holds. */
 export const STALE_SYNC_MS = 5 * 60 * 1000;
@@ -168,7 +168,7 @@ const syncColumnsOf = (event: Exclude<HealthEvent, { kind: "checked" }>) =>
  * the tables later, so its tables and its outcome stand. A claim ends with its own sync alone, so
  * one that fails leaves an earlier sync still reading to commit unannounced.
  */
-export const recordHealth = async (
+export const saveHealth = async (
   source: Pick<DataSourceRow, "id" | "workspaceId" | "connectionVersion">,
   event: HealthEvent,
   executor: DbExecutor = db,

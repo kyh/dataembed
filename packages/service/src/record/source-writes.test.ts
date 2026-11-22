@@ -9,7 +9,7 @@ import { activity } from "@repo/db/drizzle-schema";
 
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
-import { customerDatabaseUrl } from "../testing/customer-database";
+import { sourceDatabaseUrl } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode, mayHaveSaved } from "../testing/errors";
 import type { PgProxy } from "../testing/pg-proxy";
@@ -117,7 +117,7 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
   };
 
   before(async () => {
-    proxy = await startPgProxy(targetOf(customerDatabaseUrl()));
+    proxy = await startPgProxy(targetOf(sourceDatabaseUrl()));
     fixture = await createConnectedFixture(FIXTURE, {
       via: { host: "127.0.0.1", port: proxy.port },
     });

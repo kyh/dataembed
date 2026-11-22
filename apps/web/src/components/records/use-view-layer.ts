@@ -6,18 +6,18 @@ import { createStore, useSelector } from "@tanstack/react-store";
 
 import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonObject } from "@repo/contract/value/value-schema";
-import type { View, ViewConfig, ViewSharedConfig } from "@repo/contract/view/view-schema";
+import type { View, ViewCommonConfig, ViewConfig } from "@repo/contract/view/view-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugins/registry";
 
 import {
   changesOptions,
+  commonConfigChanges,
+  commonConfigOf,
   optionChanges,
   sanitizeDraft,
   savableConfig,
-  sharedConfigChanges,
-  sharedConfigOf,
 } from "./view-config";
 import type { ViewTypeOf } from "./view-config";
 
@@ -26,14 +26,14 @@ const SAVE_DELAY_MS = 600;
 const viewTypeOf: ViewTypeOf = (type) => appRegistry.viewType(type)?.spec;
 
 export interface ViewSave {
-  config?: Partial<ViewSharedConfig>;
+  config?: Partial<ViewCommonConfig>;
   options?: JsonObject;
 }
 
 /** `null` when the view would store the same thing (an unfinished filter row, a change undone). */
 export const nextViewSave = (stored: ViewConfig, draft: ViewConfig, type: string) => {
   const savable = savableConfig(draft);
-  const config = sharedConfigChanges(stored, savable);
+  const config = commonConfigChanges(stored, savable);
   const options = optionChanges(stored, savable, type);
 
   if (Object.keys(config).length === 0 && Object.keys(options).length === 0) {
@@ -152,7 +152,7 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
   };
 
   const absorb = (now: ViewConfig) => {
-    const parts = sharedConfigChanges(known, now);
+    const parts = commonConfigChanges(known, now);
     const options = changesOptions(known, now, type);
     known = now;
 
@@ -352,9 +352,9 @@ export const useViewLayer = (view: View, fields: readonly Field[]) => {
   useEffect(() => store.leave, [store]);
 
   const update = useCallback(
-    (edit: (previous: ViewSharedConfig) => ViewSharedConfig) =>
+    (edit: (previous: ViewCommonConfig) => ViewCommonConfig) =>
       store.change((previous) => ({
-        ...edit(sharedConfigOf(previous)),
+        ...edit(commonConfigOf(previous)),
         options: previous.options,
       })),
     [store],

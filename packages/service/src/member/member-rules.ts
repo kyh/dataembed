@@ -3,37 +3,37 @@ import { roleReaches } from "@repo/contract/access";
 import type { MemberRole, Permit, WorkspaceMember } from "@repo/contract/member/member-schema";
 import { MEMBER_ROLES } from "@repo/contract/member/member-schema";
 
-import type { ProcedureCaller } from "./procedure-access";
-import { accessRefusal, ADMINS_ONLY, procedureAccess } from "./procedure-access";
+import type { ProcedureCaller } from "../workspace/procedure-access";
+import { accessRefusal, ADMINS_ONLY, procedureAccess } from "../workspace/procedure-access";
 import type { Refusal } from "../errors";
 import { refusalError } from "../errors";
 
-export interface Seat {
+export interface Member {
   role: MemberRole;
   userId: string;
 }
 
-export interface Team {
+export interface Roster {
   owners: number;
-  viewer: Seat;
+  viewer: Member;
 }
 
-export type TeamChange =
-  | { kind: "changeRole"; target: Seat; to: MemberRole }
+export type MemberChange =
+  | { kind: "changeRole"; target: Member; to: MemberRole }
   | { kind: "leave" }
-  | { kind: "remove"; target: Seat };
+  | { kind: "remove"; target: Member };
 
-type SeatChange = Exclude<TeamChange, { kind: "leave" }>["kind"];
+type TargetedChange = Exclude<MemberChange, { kind: "leave" }>["kind"];
 
 const SELF = {
   changeRole: "Nobody changes their own role: another owner or admin does.",
   remove: "Nobody removes themselves: leave the workspace instead.",
-} satisfies Record<SeatChange, string>;
+} satisfies Record<TargetedChange, string>;
 
 const OWNERS = {
   changeRole: "Only an owner gives or takes the owner role.",
   remove: "Only an owner removes an owner.",
-} satisfies Record<SeatChange, string>;
+} satisfies Record<TargetedChange, string>;
 
 const ONLY_OWNER =
   "You're the workspace's only owner. Make someone else an owner before you leave, or delete the workspace in Settings → General.";
@@ -41,27 +41,27 @@ const ONLY_OWNER =
 const refusedTo = (reason: string) => ({ code: "FORBIDDEN", reason }) satisfies Refusal;
 
 /** Null when allowed now. Role, then self, then owners: the reason is the real blocker. */
-export const teamRefusal = (team: Team, change: TeamChange) => {
+export const memberChangeRefusal = (roster: Roster, change: MemberChange) => {
   switch (change.kind) {
     case "changeRole":
     case "remove": {
-      if (!roleReaches(team.viewer.role, "admin")) {
+      if (!roleReaches(roster.viewer.role, "admin")) {
         return refusedTo(ADMINS_ONLY);
       }
 
-      if (change.target.userId === team.viewer.userId) {
+      if (change.target.userId === roster.viewer.userId) {
         return refusedTo(SELF[change.kind]);
       }
 
       const touchesOwner =
         change.target.role === "owner" || (change.kind === "changeRole" && change.to === "owner");
 
-      return touchesOwner && team.viewer.role !== "owner" ? refusedTo(OWNERS[change.kind]) : null;
+      return touchesOwner && roster.viewer.role !== "owner" ? refusedTo(OWNERS[change.kind]) : null;
     }
 
     case "leave": {
       return (
-        team.viewer.role === "owner" && team.owners <= 1
+        roster.viewer.role === "owner" && roster.owners <= 1
           ? { code: "BAD_REQUEST", reason: ONLY_OWNER }
           : null
       ) satisfies Refusal | null;
@@ -73,9 +73,9 @@ export const teamRefusal = (team: Team, change: TeamChange) => {
   }
 };
 
-/** Under the team lock: the same codes and messages the read gives as reasons. */
-export const assertTeamChange = (team: Team, change: TeamChange) => {
-  const refusal = teamRefusal(team, change);
+/** Under the workspace lock: the same codes and messages the read gives as reasons. */
+export const assertMemberChange = (roster: Roster, change: MemberChange) => {
+  const refusal = memberChangeRefusal(roster, change);
 
   if (refusal !== null) {
     throw refusalError(refusal);
@@ -83,13 +83,13 @@ export const assertTeamChange = (team: Team, change: TeamChange) => {
 };
 
 /** Each change's refusal of the call's credential by the router, or null. */
-export type CredentialRefusals = Readonly<Record<TeamChange["kind"], string | null>>;
+export type CredentialRefusals = Readonly<Record<MemberChange["kind"], string | null>>;
 
 const CHANGE_ACCESS = {
   changeRole: procedureAccess("members", "setRole"),
   leave: procedureAccess("workspaces", "leave"),
   remove: procedureAccess("members", "remove"),
-} satisfies Record<TeamChange["kind"], Access>;
+} satisfies Record<MemberChange["kind"], Access>;
 
 export const credentialRefusals = (caller: ProcedureCaller) => ({
   changeRole: accessRefusal(caller, CHANGE_ACCESS.changeRole),
@@ -104,10 +104,10 @@ const permitOf = (credential: string | null, refusal: Refusal | null) => {
 };
 
 /** A role picker is offered only where giving their own role back would be taken. */
-export const actionsOn = (team: Team, target: Seat, refused: CredentialRefusals) => {
+export const actionsOn = (roster: Roster, target: Member, refused: CredentialRefusals) => {
   const own =
     refused.changeRole ??
-    teamRefusal(team, { kind: "changeRole", target, to: target.role })?.reason ??
+    memberChangeRefusal(roster, { kind: "changeRole", target, to: target.role })?.reason ??
     null;
 
   return {
@@ -116,13 +116,13 @@ export const actionsOn = (team: Team, target: Seat, refused: CredentialRefusals)
         ? {
             allowed: true,
             roles: MEMBER_ROLES.filter(
-              (to) => teamRefusal(team, { kind: "changeRole", target, to }) === null,
+              (to) => memberChangeRefusal(roster, { kind: "changeRole", target, to }) === null,
             ),
           }
         : { allowed: false, reason: own },
-    remove: permitOf(refused.remove, teamRefusal(team, { kind: "remove", target })),
+    remove: permitOf(refused.remove, memberChangeRefusal(roster, { kind: "remove", target })),
   } satisfies Pick<WorkspaceMember, "changeRole" | "remove">;
 };
 
-export const leavePermission = (team: Team, refused: CredentialRefusals) =>
-  permitOf(refused.leave, teamRefusal(team, { kind: "leave" }));
+export const leavePermission = (roster: Roster, refused: CredentialRefusals) =>
+  permitOf(refused.leave, memberChangeRefusal(roster, { kind: "leave" }));

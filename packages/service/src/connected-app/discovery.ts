@@ -3,7 +3,7 @@ import { oauthProviderResourceClient } from "@better-auth/oauth-provider/resourc
 
 import { APP_URL } from "../auth/app-url";
 import { getAuth } from "../auth/auth";
-import { MCP_RESOURCE, OAUTH_ISSUER, OAUTH_SCOPES } from "./oauth-auth";
+import { MCP_RESOURCE, OAUTH_ISSUER, OAUTH_SCOPES } from "./connected-app-auth";
 
 const DISCOVERY_HEADERS = {
   "access-control-allow-origin": "*",

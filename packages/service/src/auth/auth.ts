@@ -10,15 +10,15 @@ import { APIError, getIP } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { oAuthProxy, organization } from "better-auth/plugins";
 
-import { retireSessions } from "../agent/retire";
+import { retireAgentSessions } from "../agent/retire";
 import { deploymentAgentRuntime } from "../agent/runtime";
-import { createPersonalWorkspace } from "../workspace/team";
+import { createPersonalWorkspace } from "../member/members";
 import { env } from "../env";
 import { revokePersonGrants } from "../connected-app/connected-apps";
 import { startBackground } from "../background";
 import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";
-import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth";
+import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth-provider-plugin";
 import type { EmailMessage } from "./send-email";
 import { deliverEmail, EMAIL_MODE, emailModeWarning } from "./send-email";
 import { assertSignUpAllowed } from "./sign-up-gate";
@@ -143,7 +143,7 @@ export const createAuth = ({ verifyAddresses = EMAIL_MODE.kind === "resend" } = 
         },
         delete: {
           before: async (user) => {
-            await retireSessions(deploymentAgentRuntime(), { userId: user.id });
+            await retireAgentSessions(deploymentAgentRuntime(), { userId: user.id });
           },
         },
         update: {

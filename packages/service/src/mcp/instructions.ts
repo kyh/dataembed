@@ -6,7 +6,7 @@ import { MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
 import { roleInSentence } from "@repo/contract/member/member-schema";
 
 import { AGENT_TOOLS } from "../agent-tools/registry";
-import { collectPluginInstructions } from "../plugin/runtime";
+import { collectPluginInstructions } from "../plugin/plugins";
 import type { CredentialWorkspace } from "../workspace/workspace-context";
 import { hasScope, missingScopeHint } from "../workspace/procedure-access";
 
@@ -47,7 +47,7 @@ type GuideReader = Pick<CredentialWorkspace, "actor" | "role" | "scope">;
 const CREDENTIALS: Record<GuideReader["actor"]["kind"], { credential: string; person: string }> = {
   agent_session: { credential: "agent session", person: "the person it acts for" },
   api_key: { credential: "API key", person: "its creator" },
-  connected_app: { credential: "connection", person: "the person who connected it" },
+  connected_app: { credential: "connected app", person: "the person who connected it" },
 };
 
 const credentialOf = ({ actor }: GuideReader) => CREDENTIALS[actor.kind];

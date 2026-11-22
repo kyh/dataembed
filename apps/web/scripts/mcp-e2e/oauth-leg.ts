@@ -11,7 +11,7 @@ import { auth, DpopSession, UnauthorizedError } from "@modelcontextprotocol/clie
 import type { Scope } from "@repo/contract/access";
 import { SCOPES, scopeInfo } from "@repo/contract/access";
 import { agentToolsFor } from "@repo/service/agent-tools/registry";
-import { WORKSPACE_PARAM } from "@repo/service/oauth/workspace-pick";
+import { WORKSPACE_PARAM } from "@repo/service/connected-app/workspace-pick";
 import type { Browser } from "playwright";
 import { z } from "zod";
 

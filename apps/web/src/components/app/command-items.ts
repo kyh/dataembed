@@ -1,5 +1,5 @@
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo } from "@repo/contract/action/action-schema";
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { RecordSearchResult } from "@repo/contract/record/record-schema";
 import type { SettingsSectionLink } from "@repo/contract/workspace/workspace-paths";
 import {
@@ -12,7 +12,7 @@ import {
 
 export type CommandRun =
   | { href: `/${string}`; kind: "navigate" }
-  | { action: PluginActionInfo; kind: "runAction" };
+  | { action: PluginActionSummary; kind: "runAction" };
 
 interface CommandMenuItem {
   /** Muted text after the label: a record's object, "Settings". */
@@ -38,7 +38,7 @@ interface ObjectRecords {
 }
 
 export interface CommandSources {
-  actions: readonly PluginActionInfo[];
+  actions: readonly PluginActionSummary[];
   mayQuery: boolean;
   mayRunActions: boolean;
   objects: readonly CommandObject[];

@@ -11,10 +11,10 @@ import { db } from "@repo/db/drizzle-client";
 import { members } from "@repo/db/drizzle-schema-auth";
 
 import { openSecret } from "../crypto/secret-box";
-import { dataSourceSecretAad } from "./sources";
+import { dataSourceSecretAad } from "./secrets";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
-import { customerConnection } from "../testing/customer-database";
+import { sourceConnection } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor, sessionClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace.fixture";
@@ -57,7 +57,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
   test("the connection is stored without the password, which is sealed apart", async () => {
     const row = await db.query.dataSources.findFirst({ where: { id: fixture.dataSourceId } });
     assert.ok(row);
-    const { connection } = customerConnection(fixture.schema);
+    const { connection } = sourceConnection(fixture.schema);
     assert.deepEqual(row.connection, {
       ca: null,
       database: connection.database,
@@ -114,7 +114,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
 
   test("a new connection needs its password", async () => {
     const client = sessionClientFor(fixture.owner.userId);
-    const { connection } = customerConnection(fixture.schema);
+    const { connection } = sourceConnection(fixture.schema);
     const { password: _password, ...withoutPassword } = connection;
     await assert.rejects(
       client.dataSources.updateConnection({
@@ -129,7 +129,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
 
   test("a new connection is tested before it is saved, under a new secret version", async () => {
     const client = sessionClientFor(fixture.owner.userId);
-    const { connection } = customerConnection(fixture.schema);
+    const { connection } = sourceConnection(fixture.schema);
 
     const stored = await db.query.dataSources.findFirst({
       where: { id: fixture.dataSourceId },
@@ -179,7 +179,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
 
   test("a new connection saves the name, schemas and access mode with it, all or nothing", async () => {
     const owner = sessionClientFor(fixture.owner.userId);
-    const { connection } = customerConnection(fixture.schema);
+    const { connection } = sourceConnection(fixture.schema);
     const input = { connection, dataSource: fixture.dataSourceId };
 
     const stored = await owner.dataSources.get({

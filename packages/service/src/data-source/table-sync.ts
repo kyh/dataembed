@@ -30,8 +30,8 @@ import { designateKey } from "../object/object-key";
 import { prepareFirstObjects } from "../sample/sample-presets";
 import { toSlug, uniqueSlug } from "./slugs";
 import type { SyncAttempt, SyncCandidate, SyncTrigger } from "./source-health";
-import { isSyncDue, isSyncing, recordHealth, startSync } from "./source-health";
-import { openSource } from "./sources";
+import { isSyncDue, isSyncing, saveHealth, startSync } from "./source-health";
+import { openSource } from "./source-handle";
 
 const LABEL_COLUMNS = [
   "name",
@@ -555,7 +555,7 @@ const assertSameSource = async (tx: DbTransaction, source: DataSourceRow) => {
 /**
  * Syncs of one source commit one at a time, in the order they claimed. Each records its outcome
  * with the statement that locks the source's row, and only while no sync claimed after it has
- * committed (`recordHealth`). One that reads its tables slower than a later one is skipped, not
+ * committed (`saveHealth`). One that reads its tables slower than a later one is skipped, not
  * refused: its caller asked for the tables as they were then or later, and the later sync's are.
  * The outcome is its transaction's first statement, before any name is taken, so its tables and
  * its outcome commit together or not at all.
@@ -563,7 +563,7 @@ const assertSameSource = async (tx: DbTransaction, source: DataSourceRow) => {
 export const syncUnderClaim = async ({ source, startedAt }: SyncAttempt) => {
   try {
     return await syncDataSource(source, async (tx) => {
-      const recorded = await recordHealth(source, { kind: "synced", startedAt }, tx);
+      const recorded = await saveHealth(source, { kind: "synced", startedAt }, tx);
 
       if (!recorded) {
         await assertSameSource(tx, source);
@@ -572,7 +572,7 @@ export const syncUnderClaim = async ({ source, startedAt }: SyncAttempt) => {
       return recorded;
     });
   } catch (error) {
-    await recordHealth(source, { cause: error, kind: "syncFailed", startedAt });
+    await saveHealth(source, { cause: error, kind: "syncFailed", startedAt });
     throw error;
   }
 };

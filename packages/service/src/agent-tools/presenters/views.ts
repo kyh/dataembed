@@ -15,7 +15,7 @@ import { call } from "@orpc/server";
 import { getPluginRegistry } from "../../plugin/registry";
 import { appRouter } from "../../root-router";
 import type { RecordLinks } from "../compact";
-import type { Presenters, PresentView } from "./presenter";
+import type { PresenterLinks, Presenters } from "./presenter";
 import { answerWithIndex, presenter, toJson } from "./presenter";
 
 const presentLayerPaths = (paths: readonly string[], slugs: ReadonlyMap<string, string>) =>
@@ -78,7 +78,7 @@ export const presentView = (
 
 const presentAnsweredView = async (
   answer: Promise<{ activityIds: string[]; view: View }>,
-  presentFor: PresentView,
+  presentFor: PresenterLinks,
   object: string,
 ) => {
   const { index, result } = await answerWithIndex(answer, presentFor, object);
@@ -90,17 +90,17 @@ const presentAnsweredView = async (
 };
 
 export const viewPresenters = {
-  "views.create": presenter(createViewInput, (input, { context, view }) =>
-    presentAnsweredView(call(appRouter.views.create, input, { context }), view, input.object),
+  "views.create": presenter(createViewInput, (input, { context, links }) =>
+    presentAnsweredView(call(appRouter.views.create, input, { context }), links, input.object),
   ),
-  "views.saveForEveryone": presenter(saveViewForEveryoneInput, (input, { context, view }) =>
+  "views.saveForEveryone": presenter(saveViewForEveryoneInput, (input, { context, links }) =>
     presentAnsweredView(
       call(appRouter.views.saveForEveryone, input, { context }),
-      view,
+      links,
       input.object,
     ),
   ),
-  "views.update": presenter(updateViewInput, (input, { context, view }) =>
-    presentAnsweredView(call(appRouter.views.update, input, { context }), view, input.object),
+  "views.update": presenter(updateViewInput, (input, { context, links }) =>
+    presentAnsweredView(call(appRouter.views.update, input, { context }), links, input.object),
   ),
 } satisfies Presenters;

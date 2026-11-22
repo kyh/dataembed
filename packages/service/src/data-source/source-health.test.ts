@@ -18,7 +18,7 @@ import type { DataSourceRow } from "./data-source-dto";
 import {
   healthOf,
   MISMATCH_RESYNC_MS,
-  recordHealth,
+  saveHealth,
   STALE_SYNC_MS,
   startSync,
 } from "./source-health";
@@ -139,7 +139,7 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
   const failSync = async (cause: unknown) => {
     const { source, startedAt } = await claim();
 
-    return await recordHealth(source, { cause, kind: "syncFailed", startedAt });
+    return await saveHealth(source, { cause, kind: "syncFailed", startedAt });
   };
 
   const syncErrorAfter = async (cause: unknown) => {
@@ -188,15 +188,15 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
     const source = await stored();
     const passed: TestConnectionResult = { ok: true, server: "PostgreSQL 16", warnings: [] };
 
-    await recordHealth(source, { kind: "checked", result: refused });
+    await saveHealth(source, { kind: "checked", result: refused });
     assert.equal(await stateNow(), "connection_failed");
     await failSync(new Error("x"));
-    await recordHealth(source, { kind: "checked", result: passed });
+    await saveHealth(source, { kind: "checked", result: passed });
     assert.equal(await stateNow(), "sync_failed", "a passing check leaves the failed sync");
 
-    await recordHealth(source, { kind: "checked", result: refused });
+    await saveHealth(source, { kind: "checked", result: refused });
     const attempt = await claim();
-    await recordHealth(attempt.source, { kind: "synced", startedAt: attempt.startedAt });
+    await saveHealth(attempt.source, { kind: "synced", startedAt: attempt.startedAt });
     assert.equal(await stateNow(), "ok");
   });
 
@@ -216,9 +216,9 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
     await reset(60_000);
     const { source: earlier, startedAt } = await claim();
     const replaced = { ...earlier, connectionVersion: earlier.connectionVersion - 1 };
-    await recordHealth(replaced, { kind: "checked", result: refused });
-    assert.equal(await recordHealth(replaced, { kind: "synced", startedAt }), false);
-    await recordHealth(replaced, { cause: new Error("x"), kind: "syncFailed", startedAt });
+    await saveHealth(replaced, { kind: "checked", result: refused });
+    assert.equal(await saveHealth(replaced, { kind: "synced", startedAt }), false);
+    await saveHealth(replaced, { cause: new Error("x"), kind: "syncFailed", startedAt });
     const later = await stored();
     assert.deepEqual(
       [later.checkedAt, later.connectionError, later.introspectedAt, later.syncError],
@@ -257,7 +257,7 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
     const attempt = await startSync(await stored(), "asked");
     assert.ok(attempt);
     assert.equal(await stateNow(), "syncing");
-    await recordHealth(attempt.source, { kind: "synced", startedAt: attempt.startedAt });
+    await saveHealth(attempt.source, { kind: "synced", startedAt: attempt.startedAt });
     const synced = await stored();
     assert.deepEqual(
       [synced.introspectedAt?.getTime(), synced.syncClaimedAt],
@@ -271,15 +271,15 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
     const second = await claim();
     assert.ok(second.startedAt > first.startedAt, "a later claim is a later moment");
     assert.equal(
-      await recordHealth(second.source, { kind: "synced", startedAt: second.startedAt }),
+      await saveHealth(second.source, { kind: "synced", startedAt: second.startedAt }),
       true,
     );
     assert.equal(
-      await recordHealth(first.source, { kind: "synced", startedAt: first.startedAt }),
+      await saveHealth(first.source, { kind: "synced", startedAt: first.startedAt }),
       false,
     );
     assert.equal(
-      await recordHealth(first.source, {
+      await saveHealth(first.source, {
         cause: new Error("x"),
         kind: "syncFailed",
         startedAt: first.startedAt,
@@ -296,12 +296,12 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
     const first = await claim();
     const second = await claim();
     assert.equal(
-      await recordHealth(first.source, { kind: "synced", startedAt: first.startedAt }),
+      await saveHealth(first.source, { kind: "synced", startedAt: first.startedAt }),
       true,
     );
     assert.equal(await stateNow(), "syncing", "the later claim still holds");
     assert.equal(
-      await recordHealth(second.source, { kind: "synced", startedAt: second.startedAt }),
+      await saveHealth(second.source, { kind: "synced", startedAt: second.startedAt }),
       true,
     );
     assert.equal(await stateNow(), "ok");
@@ -313,7 +313,7 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
     const second = await claim();
 
     const failed = (attempt: typeof first, reason: string) =>
-      recordHealth(attempt.source, {
+      saveHealth(attempt.source, {
         cause: new ORPCError("BAD_GATEWAY", { message: reason }),
         kind: "syncFailed",
         startedAt: attempt.startedAt,
@@ -322,7 +322,7 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
     assert.equal(await failed(second, "The later read failed."), true);
     assert.equal(await failed(first, "The earlier read failed."), false);
     assert.equal(
-      await recordHealth(first.source, { kind: "synced", startedAt: first.startedAt }),
+      await saveHealth(first.source, { kind: "synced", startedAt: first.startedAt }),
       true,
       "the earlier sync's tables are still the newest read",
     );
@@ -332,7 +332,7 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
       ["sync_failed", "The later read failed."],
     );
     const third = await claim();
-    await recordHealth(third.source, { kind: "synced", startedAt: third.startedAt });
+    await saveHealth(third.source, { kind: "synced", startedAt: third.startedAt });
     assert.equal(await stateNow(), "ok");
   });
 
@@ -346,7 +346,7 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
     assert.ok(attempt);
     assert.ok(attempt.startedAt > ahead);
     assert.equal(
-      await recordHealth(attempt.source, { kind: "synced", startedAt: attempt.startedAt }),
+      await saveHealth(attempt.source, { kind: "synced", startedAt: attempt.startedAt }),
       true,
     );
   });

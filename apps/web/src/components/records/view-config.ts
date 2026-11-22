@@ -1,10 +1,10 @@
 import type { Field } from "@repo/contract/field/field-schema";
 import type {
   SanitizeViewContext,
+  ViewCommonConfig,
   ViewConfig,
-  ViewSharedConfig,
 } from "@repo/contract/view/view-schema";
-import { sanitizeViewConfig, viewSharedConfigSchema } from "@repo/contract/view/view-schema";
+import { sanitizeViewConfig, viewCommonConfigSchema } from "@repo/contract/view/view-schema";
 import { activeFilterGroup } from "@repo/contract/filter/filter-schema";
 import { sameJson } from "@repo/contract/value/value-text";
 import { changedEntries } from "@repo/contract/layer/layers";
@@ -32,7 +32,7 @@ export const savableConfig = (config: ViewConfig) => ({
   filter: activeFilterGroup(config.filter),
 });
 
-export const sharedConfigOf = ({ columns, filter, rowHeight, sorts }: ViewSharedConfig) => ({
+export const commonConfigOf = ({ columns, filter, rowHeight, sorts }: ViewCommonConfig) => ({
   columns,
   filter,
   rowHeight,
@@ -40,17 +40,17 @@ export const sharedConfigOf = ({ columns, filter, rowHeight, sorts }: ViewShared
 });
 
 /** What Duplicate starts from: the shared parts a view would store. */
-export const newViewConfigOf = (config: ViewConfig) => sharedConfigOf(savableConfig(config));
+export const newViewConfigOf = (config: ViewConfig) => commonConfigOf(savableConfig(config));
 
-type SharedPart = keyof ViewSharedConfig;
+type SharedPart = keyof ViewCommonConfig;
 
 const storedPart = (config: ViewConfig, part: SharedPart) => {
-  const parsed = viewSharedConfigSchema.shape[part].safeParse(savableConfig(config)[part]);
+  const parsed = viewCommonConfigSchema.shape[part].safeParse(savableConfig(config)[part]);
 
   return parsed.success ? JSON.stringify(parsed.data) : null;
 };
 
-export const sharedConfigChanges = (saved: ViewConfig, next: ViewConfig) => {
+export const commonConfigChanges = (saved: ViewConfig, next: ViewConfig) => {
   const changed = (part: SharedPart) => {
     const json = storedPart(next, part);
 

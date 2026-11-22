@@ -154,7 +154,7 @@ describe("workspace context", () => {
       ],
       [
         scopeRefusal(credentialWorkspace(grantOf("read", "owner")), "write"),
-        "This connection doesn't have the Write scope (write). Reconnect the app and allow it.",
+        "This connected app doesn't have the Write scope (write). Reconnect the app and allow it.",
       ],
       [
         scopeRefusal(fromReadKey, "write"),

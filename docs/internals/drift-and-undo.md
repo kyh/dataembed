@@ -19,7 +19,7 @@ the query client reads it again until it lands, then everything a sync changes (
 `query-client.ts`).
 The claim is also the sync's version, from our database's clock: syncs of one source commit one
 at a time on its row, and one commits its tables only while no sync claimed after it has
-(`recordHealth`), so the later of two stands whichever reads its tables faster. The earlier one is
+(`saveHealth`), so the later of two stands whichever reads its tables faster. The earlier one is
 skipped, never refused: its caller asked for the tables as they were then or later. An object's
 key changes only through `designateKey`.
 

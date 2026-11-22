@@ -1,6 +1,6 @@
 import type {
   BundledPluginSummary,
-  PluginContributionInfo,
+  PluginContributionSummary,
 } from "@repo/contract/plugin/plugin-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
 
@@ -10,7 +10,7 @@ import { inputJsonSchema } from "./json-schema";
 import { effectiveSettings } from "./plugin-settings";
 import type { LoadedPlugin, PluginRegistry, RegisteredAction } from "./registry";
 
-export const toActionInfo = (action: RegisteredAction) => ({
+export const toActionSummary = (action: RegisteredAction) => ({
   description: action.description,
   icon: action.icon,
   id: action.id,
@@ -36,7 +36,7 @@ const contributionsOf = (plugin: LoadedPlugin, registry: PluginRegistry) => {
           id: contributionId(manifest, "connectionForms", form.id),
           kind: "connectionForms",
           title: form.title,
-        }) satisfies PluginContributionInfo,
+        }) satisfies PluginContributionSummary,
     ),
     ...own(registry.panels.values()).map(
       ({ declaration, id, optionsSchema }) =>
@@ -50,7 +50,7 @@ const contributionsOf = (plugin: LoadedPlugin, registry: PluginRegistry) => {
           options: optionsSchema,
           slot: declaration.slot,
           title: declaration.title,
-        }) satisfies PluginContributionInfo,
+        }) satisfies PluginContributionSummary,
     ),
     ...(manifest.contributes.samples ?? []).map(
       (sample) =>
@@ -61,7 +61,7 @@ const contributionsOf = (plugin: LoadedPlugin, registry: PluginRegistry) => {
           kind: "samples",
           tables: [...sample.tables],
           title: sample.title,
-        }) satisfies PluginContributionInfo,
+        }) satisfies PluginContributionSummary,
     ),
     ...own(registry.viewTypes.values()).map(
       ({ declaration, id, optionsSchema }) =>
@@ -73,7 +73,7 @@ const contributionsOf = (plugin: LoadedPlugin, registry: PluginRegistry) => {
           kind: "viewTypes",
           options: optionsSchema,
           title: declaration.title,
-        }) satisfies PluginContributionInfo,
+        }) satisfies PluginContributionSummary,
     ),
   ];
 };
@@ -88,7 +88,7 @@ export const toPluginSummary = ({ installation, plugin, registry }: PluginSummar
   const { manifest } = plugin;
 
   return {
-    actions: [...plugin.actions.values()].map(toActionInfo),
+    actions: [...plugin.actions.values()].map(toActionSummary),
     category: manifest.category,
     contributions: contributionsOf(plugin, registry),
     description: manifest.description,

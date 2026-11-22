@@ -7,13 +7,13 @@ import { after, before, describe, test } from "node:test";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type postgres from "postgres";
 
-import { closeCustomerAdmin, customerAdmin, customerEndpoint } from "../testing/customer-database";
+import { closeSourceAdmin, sourceAdmin, sourceEndpoint } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { DataSourceError } from "./errors";
 import type { DdlColumn, DdlTable } from "./ddl";
 import { addColumnsStatements, createTableStatements, isKeySourceType } from "./ddl";
-import { createExternalSource } from "./open";
-import { closeExternalPools } from "./pool-cache";
+import { createSourceHandle } from "./open";
+import { closeSourcePools } from "./pool-cache";
 
 const textOf = (queries: readonly { params: unknown[]; text: string }[]) =>
   queries.map((query) => {
@@ -87,9 +87,9 @@ describe("compiling a schema change", () => {
 });
 
 const sourceWith = (accessMode: AccessMode) => {
-  const { password, ...endpoint } = customerEndpoint();
+  const { password, ...endpoint } = sourceEndpoint();
 
-  return createExternalSource({
+  return createSourceHandle({
     ...endpoint,
     accessMode,
     ca: null,
@@ -132,7 +132,7 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
   const deals = { schema, table: "deals" };
 
   before(async () => {
-    customer = customerAdmin();
+    customer = sourceAdmin();
     await customer.unsafe(`
       CREATE SCHEMA ${S};
       CREATE TABLE ${S}.companies (id int4 PRIMARY KEY, name text);
@@ -146,8 +146,8 @@ describe("schema changes against a real database", { skip: dbSuiteSkip }, () => 
 
   after(async () => {
     await customer.unsafe(`DROP SCHEMA IF EXISTS ${S} CASCADE`);
-    await closeCustomerAdmin();
-    await closeExternalPools();
+    await closeSourceAdmin();
+    await closeSourcePools();
   });
 
   test("a plain column is added nullable to a table with rows", async () => {

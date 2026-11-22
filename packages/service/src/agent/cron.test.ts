@@ -19,7 +19,7 @@ import type { TestWorkspace } from "../testing/workspace.fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace.fixture";
 import { JOB_SILENT_MS, runAgentCron, serveAgentCron, STRANDED_START_MS } from "./cron";
 import { startJob } from "../job/jobs";
-import { retireSessions } from "./retire";
+import { retireAgentSessions } from "./retire";
 import type { AgentRuntime } from "./runtime";
 import { archiveThreadEvents } from "../thread/thread-archive";
 
@@ -157,7 +157,7 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
 
   test("retries a retired session's purge that didn't happen", async () => {
     const job = await startedJob();
-    await retireSessions(null, { agentSessionId: job.id });
+    await retireAgentSessions(null, { agentSessionId: job.id });
     assert.ok(await agentSessionRow(job.id), "with AI off, the tombstone waits");
     const summary = await run();
     assert.ok(summary.purged >= 1);

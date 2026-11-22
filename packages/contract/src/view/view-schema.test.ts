@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { fieldRef, fieldRefOptions } from "../field/field-ref";
 import type { FilterVariant } from "../field/field-schema";
 import { hasLiveColumn } from "../field/field-schema";
-import type { ViewField, ViewConfig, viewSharedConfigSchema, ViewTypeSpec } from "./view-schema";
+import type { viewCommonConfigSchema, ViewConfig, ViewField, ViewTypeSpec } from "./view-schema";
 import {
   createViewInput,
   emptyViewConfig,
@@ -234,7 +234,7 @@ describe("sanitizeViewConfig", () => {
   });
 });
 
-const fieldDescriptions = (parts: (typeof viewSharedConfigSchema)["shape"]) => [
+const fieldDescriptions = (parts: (typeof viewCommonConfigSchema)["shape"]) => [
   parts.columns.unwrap().element.shape.field.description,
   parts.filter.unwrap().shape.conditions.element.shape.field.description,
   parts.sorts.unwrap().element.shape.field.description,

@@ -5,7 +5,7 @@ import {
   inviteMember,
   listPendingInvitations,
   revokeInvitation,
-} from "../workspace/team";
+} from "../member/members";
 import { os, requireSession, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
 

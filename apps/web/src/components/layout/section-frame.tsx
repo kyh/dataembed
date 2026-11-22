@@ -17,7 +17,7 @@ import { SortableItem, SortableItemHandle } from "@repo/ui/components/sortable";
 import { cn } from "cn";
 
 import type {
-  LayoutContributionInfo,
+  LayoutContributionSummary,
   LayoutDoc,
   LayoutOp,
   ResolvedSection,
@@ -76,7 +76,7 @@ type OptionsEditor =
  * Schema; null when there's nothing to edit. A workspace plugin's section has none: what it shows
  * changes with the plugin itself.
  */
-export const optionsEditorOf = (contribution: LayoutContributionInfo | undefined) => {
+export const optionsEditorOf = (contribution: LayoutContributionSummary | undefined) => {
   if (contribution === undefined || contribution.plugin.origin === "workspace") {
     return null;
   }

@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { readAuthorizationRequest } from "@repo/service/oauth/authorization-request";
-import { pickOf } from "@repo/service/oauth/workspace-pick";
+import { readAuthorizationRequest } from "@repo/service/connected-app/authorization-request";
+import { pickOf } from "@repo/service/connected-app/workspace-pick";
 
 import { oauthQueryOf } from "@/auth/next-path";
 import { requireUser } from "@/auth/require-user";

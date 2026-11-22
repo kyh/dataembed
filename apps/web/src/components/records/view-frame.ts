@@ -5,7 +5,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 
 import type { CrmRecord } from "@repo/contract/record/record-schema";
 import type { Field } from "@repo/contract/field/field-schema";
-import type { PluginActionInfo } from "@repo/contract/action/action-schema";
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { ColumnMenuItemsRenderer } from "@repo/datagrid/components/data-grid/data-grid-column-header";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
@@ -25,7 +25,7 @@ export interface TableGrid {
   fieldsById: ReadonlyMap<string, Field>;
   columns: ColumnDef<DataGridFeatures, CrmRecord>[];
   groupCellUpdates: typeof groupCellUpdates;
-  recordActions: PluginActionInfo[];
+  recordActions: PluginActionSummary[];
   renderColumnMenuItems: ColumnMenuItemsRenderer<CrmRecord>;
 }
 

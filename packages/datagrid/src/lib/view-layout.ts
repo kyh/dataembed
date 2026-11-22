@@ -1,6 +1,6 @@
 import type { SortItem } from "@repo/contract/filter/filter-schema";
 import { MAX_VIEW_COLUMN_WIDTH, MIN_VIEW_COLUMN_WIDTH } from "@repo/contract/view/view-schema";
-import type { RowHeight, ViewColumn, ViewSharedConfig } from "@repo/contract/view/view-schema";
+import type { RowHeight, ViewColumn, ViewCommonConfig } from "@repo/contract/view/view-schema";
 import { functionalUpdate } from "@tanstack/react-table";
 import type {
   ColumnOrderState,
@@ -13,7 +13,7 @@ import type {
 } from "@tanstack/react-table";
 
 /** A saved view's share of the grid: column order, pins, widths and visibility, sorts, row height. */
-export type GridView = Pick<ViewSharedConfig, "columns" | "rowHeight" | "sorts">;
+export type GridView = Pick<ViewCommonConfig, "columns" | "rowHeight" | "sorts">;
 
 /** The columns a view lays out, from the grid's column defs in definition order. */
 export interface ViewColumnIds {

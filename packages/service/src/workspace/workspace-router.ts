@@ -4,7 +4,7 @@ import {
   leaveWorkspace,
   listWorkspaces,
   setWorkspaceName,
-} from "./team";
+} from "../member/members";
 import { describeWorkspace } from "./describe";
 import { getWorkspaceSummary } from "./workspace";
 import { os, requireSession, requireWorkspace } from "../orpc";

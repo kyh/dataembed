@@ -8,12 +8,12 @@ import { db } from "@repo/db/drizzle-client";
 import { apiKeyIssuances, fields as fieldTable } from "@repo/db/drizzle-schema";
 import { members, users, workspaces } from "@repo/db/drizzle-schema-auth";
 
-import { createWorkspaceApiKey } from "../auth/api-keys";
+import { createWorkspaceApiKey } from "../auth/api-key-plugin";
 import { connectDataSource } from "../data-source/data-sources";
 import { applyFieldDisplays, applySamplePresets } from "../sample/sample-presets";
 import { syncRecorded } from "../data-source/table-sync";
 import { randomSlugSuffix, workspaceSlug } from "../workspace/workspace-slug";
-import { closeExternalPools } from "../postgres/pool-cache";
+import { closeSourcePools } from "../postgres/pool-cache";
 import { quoteIdent } from "../postgres/sql";
 import { getPluginRegistry } from "../plugin/registry";
 import { dropSample } from "../sample/sample-database";
@@ -21,7 +21,7 @@ import type { CredentialPrincipal } from "../orpc-context";
 import { membershipIdOf } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
-import { closeCustomerAdmin, customerAdmin, customerConnection } from "./customer-database";
+import { closeSourceAdmin, sourceAdmin, sourceConnection } from "./source-database";
 
 export interface TestWorkspace {
   memberId: string;
@@ -36,7 +36,7 @@ export const salesSchemaOf = (workspaceId: string) =>
   `sales_it_${createHash("sha256").update(workspaceId).digest("hex").slice(0, 16)}`;
 
 export const dropSalesSample = async (workspaceId: string) => {
-  await customerAdmin().unsafe(
+  await sourceAdmin().unsafe(
     `DROP SCHEMA IF EXISTS ${quoteIdent(salesSchemaOf(workspaceId))} CASCADE`,
   );
 };
@@ -105,14 +105,14 @@ export const connectSalesSample = async (workspaceId: string) => {
   }
 
   const schema = salesSchemaOf(workspaceId);
-  await customerAdmin().begin(async (sql) => {
+  await sourceAdmin().begin(async (sql) => {
     await sql.unsafe(`CREATE SCHEMA ${quoteIdent(schema)}`);
     await sql.unsafe(`SET LOCAL search_path = ${quoteIdent(schema)}`);
     await sql.unsafe(sample.binding.sql);
   });
 
   const { dataSource } = await connectDataSource(await ownerSession(workspaceId), {
-    ...customerConnection(schema),
+    ...sourceConnection(schema),
     name: "Sales",
   });
 
@@ -138,7 +138,7 @@ export const alterSalesSample = async (
   ddl: string,
   fields: Readonly<Record<string, SampleFieldDisplay>> = {},
 ) => {
-  await customerAdmin().begin(async (sql) => {
+  await sourceAdmin().begin(async (sql) => {
     await sql.unsafe(`SET LOCAL search_path = ${quoteIdent(salesSchemaOf(workspaceId))}`);
     await sql.unsafe(ddl);
   });
@@ -268,5 +268,5 @@ export const insertTestKey = async (
 };
 
 export const closeTestPools = async () => {
-  await Promise.all([closeExternalPools(), closeCustomerAdmin(), db.$client.end({ timeout: 2 })]);
+  await Promise.all([closeSourcePools(), closeSourceAdmin(), db.$client.end({ timeout: 2 })]);
 };

@@ -23,7 +23,7 @@ import { SESSION_ENDED } from "../agent/session-principal";
 import { API_KEY_GONE } from "../api-key/api-key-auth";
 import type { Refusal } from "../errors";
 import { openSecret } from "../crypto/secret-box";
-import { CONNECTION_REVOKED } from "../oauth/oauth-auth";
+import { CONNECTED_APP_REVOKED } from "../connected-app/connected-app-auth";
 import { accessRefusal, adminRefusal, procedureAccess } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { Ran } from "./approval-requests";
@@ -122,7 +122,7 @@ export const requesterOf = (row: StoredApproval) => {
 
       return (
         row.connectedAppId === null
-          ? gone(CONNECTION_REVOKED)
+          ? gone(CONNECTED_APP_REVOKED)
           : { connectedAppId: row.connectedAppId, kind: "connected_app", scope: row.requesterScope }
       ) satisfies StoredRequester;
     }
@@ -433,7 +433,7 @@ const decidedFields = ({ at, byName }: Decided) => ({
 });
 
 /** `askerGone`: read for a pending approval, so its card never offers what approve would refuse. */
-export const approvalView = async (
+export const toApproval = async (
   reader: WorkspaceContext,
   row: StoredApproval,
   now: Date,
@@ -491,7 +491,7 @@ export const approvalView = async (
 };
 
 /** A person's approval, built from what ran, not read back: deleting the workspace takes it too. */
-export const approvedView = async (
+export const toRanApproval = async (
   reader: WorkspaceContext,
   row: StoredApproval,
   decided: Decided,
@@ -504,7 +504,7 @@ export const approvedView = async (
     status: "approved",
   }) satisfies RanApproval;
 
-export const rejectedView = async (row: StoredApproval, decided: Decided) =>
+export const toRejectedApproval = async (row: StoredApproval, decided: Decided) =>
   ({
     ...(await askedFields(row, await heldIn(row))),
     ...decidedFields(decided),

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { pluginActionInfoSchema } from "../action/action-schema";
+import { pluginActionSummarySchema } from "../action/action-schema";
 import { jsonObjectSchema } from "../value/value-schema";
 import { iconNameSchema } from "../icon";
 import { slotIdSchema } from "./slots";
@@ -46,7 +46,7 @@ const contributionInfoBase = {
   title: z.string(),
 };
 
-const pluginContributionInfoSchema = z.discriminatedUnion("kind", [
+const pluginContributionSummarySchema = z.discriminatedUnion("kind", [
   z.object({
     ...contributionInfoBase,
     fieldTypes: z.array(z.string()),
@@ -65,12 +65,12 @@ const pluginContributionInfoSchema = z.discriminatedUnion("kind", [
   z.object({ ...contributionInfoBase, kind: z.literal("samples"), tables: z.array(z.string()) }),
 ]);
 
-export type PluginContributionInfo = z.infer<typeof pluginContributionInfoSchema>;
+export type PluginContributionSummary = z.infer<typeof pluginContributionSummarySchema>;
 
 export const bundledPluginSummarySchema = z.object({
-  actions: z.array(pluginActionInfoSchema),
+  actions: z.array(pluginActionSummarySchema),
   category: pluginCategorySchema,
-  contributions: z.array(pluginContributionInfoSchema),
+  contributions: z.array(pluginContributionSummarySchema),
   description: z.string(),
   icon: iconNameSchema,
   id: z.string(),

@@ -39,7 +39,7 @@ export const listActionsInput = z.object({
     .describe("The actions for this object's records and fields; omit for workspace actions"),
 });
 
-export const pluginActionInfoSchema = z.object({
+export const pluginActionSummarySchema = z.object({
   description: z.string(),
   icon: iconNameSchema,
   id: z.string(),
@@ -52,7 +52,7 @@ export const pluginActionInfoSchema = z.object({
   title: z.string(),
 });
 
-export type PluginActionInfo = z.infer<typeof pluginActionInfoSchema>;
+export type PluginActionSummary = z.infer<typeof pluginActionSummarySchema>;
 
 export const actionResultSchema = z.discriminatedUnion("kind", [
   z.object({ data: jsonValueSchema, kind: z.literal("result"), message: z.string().nullable() }),

@@ -10,11 +10,14 @@ import { call } from "@orpc/server";
 import { describeField } from "../../workspace/describe";
 import { appRouter } from "../../root-router";
 import { objectSlugs } from "../object-index";
-import type { Presenters, PresentView } from "./presenter";
+import type { PresenterLinks, Presenters } from "./presenter";
 import { NO_INPUT, presenter, toJson } from "./presenter";
 import { presentView } from "./views";
 
-const presentObject = async ({ fields, object, views }: ObjectDetail, presentFor: PresentView) => {
+const presentObject = async (
+  { fields, object, views }: ObjectDetail,
+  presentFor: PresenterLinks,
+) => {
   const { workspaceId } = presentFor;
   const slugsById = await objectSlugs(workspaceId);
   const fieldSlugs = new Map(fields.map((field) => [field.id, field.slug]));
@@ -44,8 +47,8 @@ const presentObject = async ({ fields, object, views }: ObjectDetail, presentFor
 export const objectPresenters = {
   "objects.get": presenter(
     objectRefInput,
-    async (input, { context, view }) =>
-      await presentObject(await call(appRouter.objects.get, input, { context }), view),
+    async (input, { context, links }) =>
+      await presentObject(await call(appRouter.objects.get, input, { context }), links),
   ),
   "objects.list": presenter(NO_INPUT, async (input, { context }) => {
     const [{ objects, syncing }, { dataSources }] = await Promise.all([

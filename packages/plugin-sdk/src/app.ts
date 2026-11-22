@@ -14,7 +14,7 @@ import type { Field } from "@repo/contract/field/field-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/value/value-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ActionTarget, PluginActionInfo } from "@repo/contract/action/action-schema";
+import type { ActionTarget, PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import { mayCall } from "@repo/contract/procedure-access";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
@@ -41,7 +41,7 @@ import type {
 import type { NotReady } from "./read-state";
 
 export interface ActionFormProps {
-  action: PluginActionInfo;
+  action: PluginActionSummary;
   object: CrmObject | null;
   onCancel: () => void;
   onSubmit: (input: JsonObject) => void;

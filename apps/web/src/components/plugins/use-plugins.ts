@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { Field } from "@repo/contract/field/field-schema";
 import type { ActionPlace } from "@repo/contract/action/action-offer";
 import { actionOfferProblem } from "@repo/contract/action/action-offer";
-import type { PluginActionInfo } from "@repo/contract/action/action-schema";
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import { isBundled } from "@repo/contract/plugin/plugin-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
@@ -37,7 +37,7 @@ export const useObjectActions = (objectId: string) => {
 };
 
 export const fieldActionsFor = (
-  actions: readonly PluginActionInfo[],
+  actions: readonly PluginActionSummary[],
   object: ActionPlace["object"],
   field: Field,
 ) =>

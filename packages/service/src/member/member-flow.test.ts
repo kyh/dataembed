@@ -20,8 +20,8 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
 import { asKey, asPerson, removePeople, sessionOf, signUp } from "../testing/people";
 import { closeTestPools } from "../testing/workspace.fixture";
-import { landingWorkspace } from "./resolve-workspace";
-import { sessionWorkspace } from "./workspace-context";
+import { landingWorkspace } from "../workspace/resolve-workspace";
+import { sessionWorkspace } from "../workspace/workspace-context";
 
 const DAY_MS = 86_400_000;
 
@@ -109,7 +109,7 @@ const join = async (inviter: SignedUpPerson, invitee: SignedUpPerson, role: "adm
   return await asPerson(invitee).invitations.accept({ invitationId: sent.id });
 };
 
-describe("team procedures", { skip: dbSuiteSkip }, () => {
+describe("member procedures", { skip: dbSuiteSkip }, () => {
   const people: SignedUpPerson[] = [];
   let owner: SignedUpPerson;
   let admin: SignedUpPerson;
@@ -315,8 +315,8 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       asPerson(joiner).invitations.accept({ invitationId: second }),
       refused("BAD_REQUEST", /already a member/u),
     );
-    const team = await asPerson(owner).members.list({ workspace: owner.slug });
-    assert.equal(team.members.filter((row) => row.userId === joiner.id).length, 1);
+    const listed = await asPerson(owner).members.list({ workspace: owner.slug });
+    assert.equal(listed.members.filter((row) => row.userId === joiner.id).length, 1);
   });
 
   test("a role change reads who acts and whose role it is; an approved key can't change or remove its own person", async () => {
@@ -624,17 +624,17 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
   test("a removed member's next call in the workspace is refused, and it opens elsewhere", async () => {
     const goner = await newPerson("Gus Goner");
     await join(owner, goner, "member");
-    const inTeam = asPerson(goner);
-    const team = await inTeam.members.list({ workspace: owner.slug });
-    assert.equal(team.viewerRole, "member");
+    const asGoner = asPerson(goner);
+    const listed = await asGoner.members.list({ workspace: owner.slug });
+    assert.equal(listed.viewerRole, "member");
     assert.equal(await landingWorkspace(await sessionOf(goner)), owner.slug, "used last");
     await asPerson(owner).members.remove({ email: goner.email, workspace: owner.slug });
     await assert.rejects(
-      inTeam.members.list({ workspace: owner.slug }),
+      asGoner.members.list({ workspace: owner.slug }),
       refused("FORBIDDEN", /not a member/u),
     );
     await assert.rejects(
-      inTeam.objects.list({ workspace: owner.slug }),
+      asGoner.objects.list({ workspace: owner.slug }),
       refused("FORBIDDEN", /not a member/u),
     );
     assert.equal(await landingWorkspace(await sessionOf(goner)), goner.slug);

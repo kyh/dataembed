@@ -10,7 +10,7 @@ import { liveMine, promote, valuesOf, withEveryone, withMine } from "@repo/contr
 import { applyLayoutOps } from "@repo/contract/layout/apply-layout-ops";
 import { layoutDocOf, layoutValuesOf, promotablePaths } from "@repo/contract/layout/layout-layer";
 import type {
-  LayoutContributionInfo,
+  LayoutContributionSummary,
   LayoutOp,
   LayoutTarget,
   SaveLayoutForEveryoneInput,
@@ -130,7 +130,7 @@ const bundledContributionsOf = (
               facts,
             ),
             title: panel.declaration.title,
-          } satisfies LayoutContributionInfo,
+          } satisfies LayoutContributionSummary,
         ]
       : [],
   );
@@ -160,7 +160,7 @@ const workspaceContributionsOf = (
             rank: registry.plugins.size + index,
             state: contributionStateOf({ on: true, when: panel.when }, facts),
             title: panel.title,
-          }) satisfies LayoutContributionInfo,
+          }) satisfies LayoutContributionSummary,
       ),
   );
 
@@ -190,7 +190,7 @@ const docsOf = (layers: Layers) => ({
 
 const toLayout = (
   target: Target,
-  contributions: LayoutContributionInfo[],
+  contributions: LayoutContributionSummary[],
   layers: Layers,
   parseOptions: OptionsParser,
 ) => {

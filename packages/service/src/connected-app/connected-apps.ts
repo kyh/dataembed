@@ -17,7 +17,7 @@ import { notFound } from "../errors";
 import { pickByIdOrName } from "../names";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertAdmin, hasScope } from "../workspace/procedure-access";
-import { appIdentity } from "../oauth/oauth-auth";
+import { appIdentity } from "./connected-app-auth";
 
 const lastTokenAt = sql<Date | null>`(
   SELECT max(${oauthAccessTokens.createdAt}) FROM ${oauthAccessTokens}
@@ -152,7 +152,7 @@ export const revokeConnectedApp = async (workspace: WorkspaceContext, ref: strin
   return { revoked: true } satisfies { revoked: true };
 };
 
-export const revokeMemberGrants = async (
+export const revokeMemberConnectedApps = async (
   executor: DbExecutor,
   workspaceId: string,
   userId: string,

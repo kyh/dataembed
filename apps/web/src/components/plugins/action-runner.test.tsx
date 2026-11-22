@@ -13,7 +13,7 @@ import type { TestContext } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo } from "@repo/contract/action/action-schema";
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeField, makeObject } from "@repo/plugin-sdk/testing";
@@ -25,7 +25,7 @@ import { useActionRunner } from "./action-runner";
 
 const WORKSPACE = "workspace";
 
-const actionInfo = (id: string, title: string) =>
+const actionSummary = (id: string, title: string) =>
   ({
     description: `${title} the workspace.`,
     icon: "box",
@@ -35,10 +35,10 @@ const actionInfo = (id: string, title: string) =>
     requires: [],
     target: "workspace",
     title,
-  }) satisfies PluginActionInfo;
+  }) satisfies PluginActionSummary;
 
-const PING = actionInfo("ping", "Ping");
-const OTHER = actionInfo("other", "Other");
+const PING = actionSummary("ping", "Ping");
+const OTHER = actionSummary("other", "Other");
 
 const Runner = () => {
   const { dialog, run } = useActionRunner(null);
@@ -187,10 +187,10 @@ describe("useActionRunner", () => {
     });
 
     const fill = {
-      ...actionInfo("fill-column", "Fill with AI"),
+      ...actionSummary("fill-column", "Fill with AI"),
       pluginId: "ai-enrich",
       target: "field",
-    } satisfies PluginActionInfo;
+    } satisfies PluginActionSummary;
 
     const client = new QueryClient({
       defaultOptions: { mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false } },
@@ -254,7 +254,7 @@ const FillRunner = ({
   fieldId,
   object,
 }: {
-  action: PluginActionInfo;
+  action: PluginActionSummary;
   fieldId: string;
   object: CrmObject;
 }) => {

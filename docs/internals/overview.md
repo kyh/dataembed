@@ -28,8 +28,8 @@ apps/desktop/              the Mac app: a Tauri 2 shell in Rust around the deplo
 packages/contract/         the oRPC contract: zod inputs and outputs, access meta, the agent
                            catalog, CRM schemas, layers, layouts, slots, UI specs
 packages/service/          implements it, one folder per contract domain with its router beside
-                           its service code; postgres/ the customer-database layer, agent/,
-                           agent-tools/, mcp/, auth/, oauth/
+                           its service code; postgres/ the source-database layer, agent/,
+                           agent-tools/, mcp/, auth/
 packages/db/               Drizzle schema (ours and better-auth's) and the client
 packages/plugin-sdk/       the plugin API: manifest, server, app, contributions, read-state, testing
 packages/bundled-plugins/  the composition root: every first-party plugin's entries
@@ -136,18 +136,18 @@ capped by the role's ceiling (members write, owners and admins admin).
 it. Last, `holdForApproval` holds an irreversible call by anything but a session, unless an
 allowance lets it run (see Approvals).
 A credential acts only while its person stands (`workspace/standing.ts`): leaving ends it. A key
-is better-auth's api-key plugin's, on an instance never mounted (`auth/api-keys.ts`), so only
+is better-auth's api-key plugin's, on an instance never mounted (`auth/api-key-plugin.ts`), so only
 `apiKeys.*` makes, lists and revokes one; `api_key_issuances` holds what the plugin can't: its scope,
 the membership it was made with and who issued it. Its status is
 derived on every read (`api-key/key-state.ts`), through that membership, so it stays dead after a
 rejoin. Who may change whose
-role, remove whom and leave is `workspace/team-rules.ts`, which the members read and the writes share.
+role, remove whom and leave is `member/member-rules.ts`, which the members read and the writes share.
 
 Auth is better-auth (`auth/auth.ts`); a workspace is one of its organizations. Sign-up passes
 `auth/sign-up-gate.ts`: operators (`OPERATOR_EMAILS`), approved waitlist addresses and pending
 invitations get in; it is open while no operator is set, except on Vercel. MCP clients sign in
-through its OAuth provider (`auth/oauth.ts`): one workspace per grant (`pickOf` in
-`oauth/workspace-pick.ts`), scopes up to the person's role. `rate-limit.ts` counts per person,
+through its OAuth provider (`auth/oauth-provider-plugin.ts`): one workspace per grant (`pickOf` in
+`connected-app/workspace-pick.ts`), scopes up to the person's role. `rate-limit.ts` counts per person,
 credential, agent session and address, in Postgres.
 
 ## Data sources
@@ -178,7 +178,7 @@ mode included, only through the irreversible `dataSources.updateConnection`.
 (keys, enum and `CHECK … IN` options, single-column foreign keys as references), records a key a
 keyless table gained (`designateKey`, `object/object-key.ts`: never changing one), and flags a
 vanished one `missing`, never deleting it; an admin deletes a field only once its column is gone.
-The record service opens sources with `openSource` (`data-source/sources.ts`); `data-source/drift.ts` refuses a
+The record service opens sources with `openSource` (`data-source/source-handle.ts`); `data-source/drift.ts` refuses a
 table or column already known missing before any statement. A sync runs after the response
 (`syncSoon`) for a source listed over five minutes stale, or after a call that found a table or
 column changed (`resyncAfterRefusal`, at `requireWorkspace`). Its claim on `sync_claimed_at` is
@@ -192,7 +192,7 @@ only declutters the sidebar, home and command menu.
 resolves field ids to columns (`bindingOf`, `object/metadata.ts`), validates values by field type
 (`object/capabilities.ts` says what each allows, and an object's `writeAccess`), runs one source
 transaction and reads the result back. After commit it logs activity, best effort
-(`recordActivity` in `activity/activity-log.ts`: an entry may be missing, never a change) and returns
+(`logActivity` in `activity/activity-log.ts`: an entry may be missing, never a change) and returns
 the entries' ids as `activityIds`. A list's total is exact, an estimate or at least its count
 (`RecordTotal`), shown only through `countLabel` (`@repo/contract/text`).
 
@@ -268,7 +268,7 @@ others in `bundled-plugins` (`manifests.ts`, `server.ts`, `app.ts`):
   procedure's access (`plugin/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
 - `app.tsx` (`definePluginApp`): a binding for every UI contribution, or it doesn't compile.
 
-The runtime is `packages/service/src/plugin`: `registry.ts` validates them once, `runtime.ts`
+The runtime is `packages/service/src/plugin`: `registry.ts` validates them once, `plugins.ts`
 lists, configures and runs them, each call with its own context. In the browser,
 `apps/web/src/plugins/registry.ts` indexes the bindings, `ContributionBoundary` contains a crash,
 and `useHost()` gives plugin UI the oRPC utils, host components, navigation and the slug.
@@ -311,7 +311,7 @@ agent catalog's, run in process as the session's person), a sandbox per session 
 Vercel Sandbox once deployed, open network), eve's fetch, the model's own web search, and
 `fan_out`, which runs a big job's parts at once as copies of the session. Its channel
 (`channels/eve.ts`) admits only the app; its hooks keep thread history and the session's row
-(`hooks/record.ts`) and its budget (`hooks/budget.ts`). AI is on once the gateway is reachable:
+(`hooks/facts.ts`) and its budget (`hooks/budget.ts`). AI is on once the gateway is reachable:
 the deployment's OIDC token on Vercel, `AI_GATEWAY_API_KEY` elsewhere.
 
 In `packages/service/src/agent`:

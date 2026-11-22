@@ -12,8 +12,8 @@ import {
   emptyViewConfig,
   rowHeightSchema,
   TABLE_VIEW_TYPE,
+  viewCommonConfigSchema,
   viewConfigSchema,
-  viewSharedConfigSchema,
 } from "./view-schema";
 
 export interface ViewLayerInput {
@@ -29,7 +29,7 @@ export interface LayeredView {
 export const columnPath = (fieldId: string) => keyedPath("column", fieldId);
 export const optionsPath = (viewType: string) => keyedPath("options", viewType);
 
-const columnsSchema = viewSharedConfigSchema.shape.columns;
+const columnsSchema = viewCommonConfigSchema.shape.columns;
 const columnSchema = columnsSchema.unwrap().element;
 const columnOrderSchema = z.array(fieldRefSchema);
 

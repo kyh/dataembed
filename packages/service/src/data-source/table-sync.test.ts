@@ -8,7 +8,7 @@ import type { ObjectDetail } from "@repo/contract/object/object-schema";
 import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
-import { customerConnection, customerDatabaseUrl } from "../testing/customer-database";
+import { sourceConnection, sourceDatabaseUrl } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { holdObject, waiterOn } from "../testing/row-locks";
@@ -74,13 +74,13 @@ const promptedFieldsOf = (objectId: string) =>
   });
 
 describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
-  const customer = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
+  const customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
   let fixture: TestWorkspace;
   let dataSourceId = "";
   let contacts: ObjectDetail;
   let accounts: ObjectDetail;
 
-  const connection = customerConnection(schema);
+  const connection = sourceConnection(schema);
 
   before(async () => {
     await customer.unsafe(FIXTURE);

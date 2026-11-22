@@ -1,7 +1,7 @@
 import { isWorkspacePluginId } from "@repo/contract/plugin/workspace-plugin-schema";
 
 import { os, requireWorkspace } from "../orpc";
-import { getPlugin, listPlugins, setPluginEnabled, updatePluginSettings } from "./runtime";
+import { getPlugin, listPlugins, setPluginEnabled, updatePluginSettings } from "./plugins";
 import {
   createWorkspacePlugin,
   deleteWorkspacePlugin,

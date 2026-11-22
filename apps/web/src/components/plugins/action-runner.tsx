@@ -15,21 +15,21 @@ import { busyClose } from "@repo/ui/lib/busy-close";
 
 import type { JsonObject } from "@repo/contract/value/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ActionTarget, PluginActionInfo } from "@repo/contract/action/action-schema";
+import type { ActionTarget, PluginActionSummary } from "@repo/contract/action/action-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { JsonSchemaForm } from "@/components/forms/json-schema-form";
 import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugins/registry";
 
 interface ActionRequest {
-  action: PluginActionInfo;
+  action: PluginActionSummary;
   target: ActionTarget;
 }
 
 export interface ActionRunner {
   dialog: ReactNode;
   /** Stable; ignored while a run is open. */
-  run: (action: PluginActionInfo, target: ActionTarget) => void;
+  run: (action: PluginActionSummary, target: ActionTarget) => void;
 }
 
 /**
@@ -51,7 +51,7 @@ export const useActionRunner = (object: CrmObject | null) => {
   );
 
   const run = useCallback(
-    (action: PluginActionInfo, target: ActionTarget) =>
+    (action: PluginActionSummary, target: ActionTarget) =>
       setRequest((current) => current ?? { action, target }),
     [],
   );

@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { SlotId } from "../plugin/slots";
 import type { ContributionState } from "../plugin/when";
 import { isWorkspacePluginId } from "../plugin/workspace-plugin-schema";
-import type { LayoutContributionInfo, LayoutDoc } from "./layout-schema";
+import type { LayoutContributionSummary, LayoutDoc } from "./layout-schema";
 import type { OptionsParser } from "./resolve-layout";
 import { UNPLACED_ORDER } from "./resolve-layout";
 
@@ -31,7 +31,7 @@ export const section = (id: string, spec: SectionSpec) => {
     rank: spec.rank ?? 2,
     state: spec.state ?? "available",
     title: spec.title,
-  } satisfies LayoutContributionInfo;
+  } satisfies LayoutContributionSummary;
 };
 
 export const FIELDS = "core-record/fields";

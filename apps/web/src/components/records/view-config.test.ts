@@ -6,7 +6,7 @@ import type { ViewConfig } from "@repo/contract/view/view-schema";
 import { makeField } from "@repo/plugin-sdk/testing";
 
 import type { ViewTypeOf } from "./view-config";
-import { changesOptions, newViewConfigOf, sanitizeDraft, sharedConfigChanges } from "./view-config";
+import { changesOptions, commonConfigChanges, newViewConfigOf, sanitizeDraft } from "./view-config";
 
 const KEEP = "00000000-0000-4000-8000-000000000001";
 const OTHER = "00000000-0000-4000-8000-000000000002";
@@ -53,7 +53,7 @@ describe("newViewConfigOf", () => {
   });
 });
 
-describe("sharedConfigChanges", () => {
+describe("commonConfigChanges", () => {
   test("ignores what is never saved: unfinished filter rows, key order", () => {
     const draft: ViewConfig = {
       ...config,
@@ -63,7 +63,7 @@ describe("sharedConfigChanges", () => {
       },
     };
 
-    assert.deepEqual(sharedConfigChanges(config, draft), {});
+    assert.deepEqual(commonConfigChanges(config, draft), {});
 
     const reordered: ViewConfig = {
       sorts: config.sorts,
@@ -73,12 +73,12 @@ describe("sharedConfigChanges", () => {
       columns: config.columns,
     };
 
-    assert.deepEqual(sharedConfigChanges(config, reordered), {});
+    assert.deepEqual(commonConfigChanges(config, reordered), {});
   });
 
   test("a part that doesn't parse counts as changed, for the server to judge", () => {
     const repeated: ViewConfig = { ...config, columns: [...config.columns, ...config.columns] };
-    assert.deepEqual(sharedConfigChanges(repeated, repeated), { columns: repeated.columns });
+    assert.deepEqual(commonConfigChanges(repeated, repeated), { columns: repeated.columns });
   });
 });
 

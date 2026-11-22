@@ -6,7 +6,7 @@ import { workspaceBase } from "../base";
 import {
   actionResultSchema,
   listActionsInput,
-  pluginActionInfoSchema,
+  pluginActionSummarySchema,
   runActionInput,
 } from "./action-schema";
 
@@ -21,7 +21,7 @@ export const actionContract = {
       access(AGENT_READ),
     )
     .input(listActionsInput)
-    .output(z.object({ actions: z.array(pluginActionInfoSchema) })),
+    .output(z.object({ actions: z.array(pluginActionSummarySchema) })),
 
   run: workspaceBase
     .meta(

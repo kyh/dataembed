@@ -8,7 +8,7 @@ import { db } from "@repo/db/drizzle-client";
 import { users, workspaces } from "@repo/db/drizzle-schema-auth";
 
 import { getAuth } from "../auth/auth";
-import { deleteWorkspace, leaveWorkspace, removeMember } from "../workspace/team";
+import { deleteWorkspace, leaveWorkspace, removeMember } from "../member/members";
 import { agentSessionRow, fakeEveRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
@@ -174,10 +174,10 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
         ...runtime,
         platform: {
           ...fake,
-          createSession: async (caller, message) => {
+          createEveSession: async (caller, message) => {
             await deleteWorkspace(doomed.workspace, "Vic's workspace", runtime);
-            const session = await fake.createSession(caller, message);
-            sessions.push(session.sessionId);
+            const session = await fake.createEveSession(caller, message);
+            sessions.push(session.eveSessionId);
 
             return session;
           },

@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type {
   Layout,
-  LayoutContributionInfo,
+  LayoutContributionSummary,
   ResolvedSection,
   ResolvedSlot,
 } from "@repo/contract/layout/layout-schema";
@@ -54,7 +54,7 @@ const PLUGIN: WorkspacePluginDetail = {
   version: "everyone",
 };
 
-const homeOf = (contributions: LayoutContributionInfo[]) =>
+const homeOf = (contributions: LayoutContributionSummary[]) =>
   ({
     contributions,
     layers: { everyone: EMPTY, me: EMPTY },
@@ -214,7 +214,7 @@ describe("optionsEditorOf", () => {
 
     assert.equal(optionsEditorOf(workspaceSection), null);
 
-    const bundled: LayoutContributionInfo = {
+    const bundled: LayoutContributionSummary = {
       ...workspaceSection,
       id: "test/one",
       plugin: { id: "test", name: "Test", origin: "bundled", tier: "core" },
@@ -227,7 +227,7 @@ describe("optionsEditorOf", () => {
   });
 
   test("a schema with no field it can edit opens no sheet", () => {
-    const bundled: LayoutContributionInfo = {
+    const bundled: LayoutContributionSummary = {
       ...contribution("test/one", "One"),
       optionsSchema: { properties: {}, type: "object" },
     };

@@ -13,7 +13,7 @@ import type { Fact } from "eve/events";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { closeTestPools } from "../testing/workspace.fixture";
 import { verifyEveToken } from "./eve-token";
-import type { AgentCaller, AgentPlatformFailure, AgentStreamEvent } from "./platform";
+import type { AgentCaller, AgentPlatformFailure, EveStreamEvent } from "./platform";
 import { AgentPlatformError, agentPlatformClientError, deploymentAgentPlatform } from "./platform";
 
 interface SentRequest {
@@ -87,7 +87,7 @@ const streamResponse = (lines: readonly object[], ending: "stream.ended" | "stre
 const started: Fact = { data: {}, type: "session.started" };
 const settled: Fact = { data: { outcome: "completed", turnId: "turn_1" }, type: "turn.settled" };
 
-const read = async (events: AsyncIterable<AgentStreamEvent>) => {
+const read = async (events: AsyncIterable<EveStreamEvent>) => {
   const seen: string[] = [];
 
   for await (const event of events) {
@@ -119,11 +119,11 @@ describe("the eve platform", { skip: dbSuiteSkip }, () => {
   test("creates its numbered session as its caller, with the page as client context", async (t) => {
     const requests = stubEve(t, () => receipt("sess_1"));
     const pageContext = { currentPage: { object: "companies", page: "object" } };
-    assert.deepEqual(await platform.createSession(caller, { pageContext, text: "Hi" }), {
+    assert.deepEqual(await platform.createEveSession(caller, { pageContext, text: "Hi" }), {
       deliveryId: "dlv_1",
-      sessionId: "sess_1",
+      eveSessionId: "sess_1",
     });
-    await platform.createSession(
+    await platform.createEveSession(
       { ...caller, eveSessionNumber: 2 },
       { pageContext: {}, text: "Hi" },
     );

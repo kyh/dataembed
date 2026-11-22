@@ -119,7 +119,7 @@ export const logBestEffort: (
   }
 };
 
-export const recordActivity = (
+export const logActivity = (
   workspace: ActingContext,
   object: { id: string; labelPlural: string },
   entries: readonly NewObjectActivity[],

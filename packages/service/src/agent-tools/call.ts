@@ -6,7 +6,7 @@ import type { AgentCallOutcome } from "./call-outcome";
 import { invalidInputMessage, outcomeOfError } from "./call-outcome";
 import type { AgentTool, AgentToolInput } from "./registry";
 
-const viewOf = async (principal: CredentialPrincipal, origin: string) => ({
+const linksFor = async (principal: CredentialPrincipal, origin: string) => ({
   origin,
   workspace: await ownSlugOf(principal),
   workspaceId: credentialWorkspace(principal).workspaceId,
@@ -46,7 +46,10 @@ export const callAgentTool = async (
   const context: ORPCContext = { headers: new Headers(), principal };
 
   try {
-    const presented = await tool.present(args, { context, view: await viewOf(principal, origin) });
+    const presented = await tool.present(args, {
+      context,
+      links: await linksFor(principal, origin),
+    });
 
     if (!presented.ok) {
       return {

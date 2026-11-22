@@ -71,7 +71,10 @@ export const purgeRetired = (runtime: AgentRuntime | null, rows: readonly Retire
   }
 };
 
-export const retireSessions = async (runtime: AgentRuntime | null, filter: RetiredSessions) => {
+export const retireAgentSessions = async (
+  runtime: AgentRuntime | null,
+  filter: RetiredSessions,
+) => {
   const rows = await tombstoneSessions(db, filter);
   purgeRetired(runtime, rows);
 

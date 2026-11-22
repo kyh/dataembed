@@ -13,7 +13,7 @@ import { pickByIdOrName } from "../names";
 import { membershipIdOf } from "../workspace/membership";
 import { grantRefusal, hasScope, scopeName } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { createWorkspaceApiKey } from "../auth/api-keys";
+import { createWorkspaceApiKey } from "../auth/api-key-plugin";
 import { readKeys } from "./key-state";
 
 const MAX_ACTIVE_KEYS = 50;
@@ -100,7 +100,7 @@ const issuerExpiry = async (
 
       if (granted === null || !scopeReaches(granted, scope)) {
         throw forbidden(
-          `This connection doesn't have ${scopeName(scope)} any more, so a key it makes can't have it either.`,
+          `This connected app doesn't have ${scopeName(scope)} any more, so a key it makes can't have it either.`,
         );
       }
 

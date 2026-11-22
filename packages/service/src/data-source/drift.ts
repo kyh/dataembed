@@ -11,25 +11,21 @@ import type { ObjectRow } from "../object/object-dto";
 import { tableChanged } from "../errors";
 import { syncSoon } from "./table-sync";
 
-interface DriftScope {
-  object: ObjectRow;
-}
-
-/** Every record operation passes here, through `openScope`, before its source is opened. */
-export const assertTablePresent = (scope: DriftScope) => {
-  if (scope.object.missing) {
-    throw tableChanged(tableGoneMessage(scope.object));
+/** Every record operation passes here, through `openObject`, before its source is opened. */
+export const assertTablePresent = ({ object }: { object: ObjectRow }) => {
+  if (object.missing) {
+    throw tableChanged(tableGoneMessage(object));
   }
 };
 
 /** The column a statement names: a missing one is refused, before its type is, and never sent. */
-export const liveColumnOf = (scope: DriftScope, row: FieldRow) => {
+export const liveColumnOf = ({ object }: { object: ObjectRow }, row: FieldRow) => {
   if (hasLiveColumn(row)) {
     return row.sourceColumn;
   }
 
   throw tableChanged(
-    `${row.label} no longer exists in ${tableName(scope.object)}: it can't be filtered, sorted, grouped or written until a sync finds it again.`,
+    `${row.label} no longer exists in ${tableName(object)}: it can't be filtered, sorted, grouped or written until a sync finds it again.`,
     undefined,
     row,
   );

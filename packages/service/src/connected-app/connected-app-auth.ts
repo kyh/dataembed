@@ -61,10 +61,10 @@ export const appIdentity = (client: {
   } satisfies AppIdentity;
 };
 
-export const grantActorName = (app: AppIdentity, personName: string) =>
+export const connectedAppActorName = (app: AppIdentity, personName: string) =>
   `${app.name}${app.verifiedDomain === null ? " (unverified)" : ""} via ${personName}`;
 
-export interface OAuthPrincipal {
+export interface ConnectedAppPrincipal {
   connectedAppId: string;
   name: string;
   workspaceId: string;
@@ -76,7 +76,7 @@ export interface OAuthPrincipal {
 type OAuthAuthResult =
   | {
       dpopKey: string | null;
-      grant: OAuthPrincipal;
+      grant: ConnectedAppPrincipal;
       ok: true;
     }
   | { message: string; ok: false };
@@ -133,18 +133,18 @@ const findToken = async (stored: string) => {
 type GrantRow = Omit<NonNullable<Awaited<ReturnType<typeof findToken>>>, "token">;
 
 type GrantStanding =
-  | { grant: Omit<OAuthPrincipal, "scope">; ok: true; scopes: readonly string[] }
+  | { grant: Omit<ConnectedAppPrincipal, "scope">; ok: true; scopes: readonly string[] }
   | { message: string; ok: false };
 
 const refuse = (message: string) => ({ message, ok: false }) satisfies GrantStanding;
 
-export const CONNECTION_REVOKED = "This app's connection was revoked. Connect it again.";
+export const CONNECTED_APP_REVOKED = "This connected app was revoked. Connect it again.";
 
 const standingOf = (row: GrantRow | undefined) => {
   const consent = row?.consent;
 
   if (!row || !consent?.workspaceId || !consent.userId) {
-    return refuse(CONNECTION_REVOKED);
+    return refuse(CONNECTED_APP_REVOKED);
   }
 
   if (row.clientDisabled === true) {
@@ -166,7 +166,7 @@ const standingOf = (row: GrantRow | undefined) => {
   return {
     grant: {
       connectedAppId: consent.id,
-      name: grantActorName(app, grantor.name),
+      name: connectedAppActorName(app, grantor.name),
       role: grantor.role,
       userId: grantor.userId,
       workspaceId: consent.workspaceId,
@@ -211,7 +211,7 @@ export const authenticateOAuthToken = async (token: string) => {
 
   if (scope === null) {
     return {
-      message: "This app's connection has no scope it can act with. Connect it again.",
+      message: "This connected app has no scope it can act with. Connect it again.",
       ok: false,
     } satisfies OAuthAuthResult;
   }
@@ -240,7 +240,7 @@ const findGrant = async (connectedAppId: string) => {
  * For a call an app made earlier that runs later (approved), with no token at hand: with no more
  * than `asked`, the scope it called with, though its consent may hold more.
  */
-export const oauthPrincipalByConsent = async (
+export const connectedAppPrincipalById = async (
   connectedAppId: string,
   workspaceId: string,
   asked: Scope,
@@ -254,12 +254,12 @@ export const oauthPrincipalByConsent = async (
   const scope = highestScope(standing.scopes);
 
   if (standing.grant.workspaceId !== workspaceId || scope === null) {
-    return { message: CONNECTION_REVOKED, ok: false } satisfies
-      | { grant: OAuthPrincipal; ok: true }
+    return { message: CONNECTED_APP_REVOKED, ok: false } satisfies
+      | { grant: ConnectedAppPrincipal; ok: true }
       | { message: string; ok: false };
   }
 
   return { grant: { ...standing.grant, scope: lowerScope(scope, asked) }, ok: true } satisfies
-    | { grant: OAuthPrincipal; ok: true }
+    | { grant: ConnectedAppPrincipal; ok: true }
     | { message: string; ok: false };
 };

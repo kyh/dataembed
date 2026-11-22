@@ -7,8 +7,8 @@ export default defineHook({
         return;
       }
 
-      const { recordEveFact } = await import("@repo/service/agent/eve-agent");
-      await recordEveFact({
+      const { saveEveFact } = await import("@repo/service/agent/eve-agent");
+      await saveEveFact({
         auth: ctx.session.auth.current,
         eveSessionId: ctx.session.id,
         event,

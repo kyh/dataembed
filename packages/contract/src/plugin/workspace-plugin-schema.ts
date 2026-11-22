@@ -96,7 +96,7 @@ export const storedPanelSchema = z.object({
 
 export type StoredPanel = z.infer<typeof storedPanelSchema>;
 
-const panelInfoSchema = z.object({
+const panelSummarySchema = z.object({
   ...panelInfoFields,
   body: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("spec") }),
@@ -185,7 +185,7 @@ export const workspacePluginSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
   origin: z.literal("workspace"),
-  panels: z.array(panelInfoSchema),
+  panels: z.array(panelSummarySchema),
   updatedAt: z.string(),
   version: workspacePluginVersionSchema,
 });

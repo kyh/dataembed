@@ -1,5 +1,5 @@
 import type { Field, SelectOptionColor } from "@repo/contract/field/field-schema";
-import type { ViewColumn, ViewSharedConfig } from "@repo/contract/view/view-schema";
+import type { ViewColumn, ViewCommonConfig } from "@repo/contract/view/view-schema";
 
 import type { BoardOptions } from "../manifest";
 
@@ -74,7 +74,7 @@ const isCardField = (field: Field, groupById: string, labelId: string | null) =>
   !field.hidden && !field.isPrimaryKey && field.id !== groupById && field.id !== labelId;
 
 export const cardFieldsOf = (
-  config: Pick<ViewSharedConfig, "columns">,
+  config: Pick<ViewCommonConfig, "columns">,
   fields: readonly Field[],
   groupById: string,
   labelId: string | null,

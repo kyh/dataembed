@@ -27,8 +27,9 @@ import { toDataSource } from "./data-source-dto";
 import { badRequest, conflict, toClientError } from "../errors";
 import { loadFieldRowsByObject, requireDataSourceRef } from "../object/metadata";
 import { dataSourceNameTaken, freeName, violatesIndex, withNameIndex } from "../names";
-import { recordHealth } from "./source-health";
-import { canOpenSecrets, evictSource, openSource, sealSecrets } from "./sources";
+import { saveHealth } from "./source-health";
+import { canOpenSecrets, sealSecrets } from "./secrets";
+import { evictSource, openSource } from "./source-handle";
 import { syncRecorded } from "./table-sync";
 
 const countsOf = async (workspaceId: string, only?: string) => {
@@ -356,7 +357,7 @@ export const updateConnection = async (
     secrets: await sealSecrets(credentials, workspace.workspaceId, row.id),
   });
 
-  await recordHealth(updated, { kind: "checked", result: checked });
+  await saveHealth(updated, { kind: "checked", result: checked });
   evictSource(row);
 
   return { dataSource: await dto(await browse(updated), workspace) };
@@ -399,7 +400,7 @@ export const testDataSource = async (workspace: WorkspaceContext, ref: string) =
 
   const handle = await openSource(row);
   const result = await handle.reader.test(row.schemas);
-  await recordHealth(row, { kind: "checked", result });
+  await saveHealth(row, { kind: "checked", result });
 
   return result;
 };

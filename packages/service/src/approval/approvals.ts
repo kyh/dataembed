@@ -10,7 +10,7 @@ import type { DbExecutor } from "@repo/db/drizzle-client";
 import { apiKeyPrincipalById } from "../api-key/api-key-auth";
 import { notFound, refusalError } from "../errors";
 import { featureRouters, procedureAtPath } from "../feature-routers";
-import { oauthPrincipalByConsent } from "../oauth/oauth-auth";
+import { connectedAppPrincipalById } from "../connected-app/connected-app-auth";
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { allow } from "../allowance/allowances";
@@ -20,15 +20,15 @@ import {
   allowanceAgentOf,
   approvability,
   approvalStateAt,
-  approvalView,
-  approvedView,
   mayApprove,
   refusalOf,
   rejectability,
-  rejectedView,
   requesterOf,
   requesterRefusal,
   STATUS_FILTERS,
+  toApproval,
+  toRanApproval,
+  toRejectedApproval,
   waitingFirst,
 } from "./approval-state";
 import { agentSessionPrincipal } from "../agent/session-principal";
@@ -96,7 +96,7 @@ const requesterNow = async (row: StoredApproval) => {
     }
 
     case "connected_app": {
-      const found = await oauthPrincipalByConsent(
+      const found = await connectedAppPrincipalById(
         requester.connectedAppId,
         row.workspaceId,
         requester.scope,
@@ -168,7 +168,7 @@ export const listApprovals = async (workspace: WorkspaceContext, status?: Approv
 
   return {
     approvals: await Promise.all(
-      rows.map((row, at) => approvalView(workspace, row, now, gone[at] ?? null)),
+      rows.map((row, at) => toApproval(workspace, row, now, gone[at] ?? null)),
     ),
   };
 };
@@ -189,7 +189,7 @@ export const getApproval = async (workspace: WorkspaceContext, approvalId: strin
   const row = await loadApproval(workspace.workspaceId, approvalId);
   const [gone = null] = await askersGone(workspace, [row], now);
 
-  return { approval: await approvalView(workspace, row, now, gone) };
+  return { approval: await toApproval(workspace, row, now, gone) };
 };
 
 const loadPending = async (workspace: WorkspaceContext, approvalId: string, now: Date) => {
@@ -307,7 +307,7 @@ export const approveApproval = async (
   await recordRun(row, ran);
   const decided = { at: now, byName: workspace.actor.name };
 
-  return { approval: await approvedView(workspace, row, decided, ran) };
+  return { approval: await toRanApproval(workspace, row, decided, ran) };
 };
 
 export const rejectApproval = async (workspace: WorkspaceContext, approvalId: string) => {
@@ -321,5 +321,5 @@ export const rejectApproval = async (workspace: WorkspaceContext, approvalId: st
 
   await claimOrRefuse(db, row, "rejected", workspace.userId, now);
 
-  return { approval: await rejectedView(row, { at: now, byName: workspace.actor.name }) };
+  return { approval: await toRejectedApproval(row, { at: now, byName: workspace.actor.name }) };
 };

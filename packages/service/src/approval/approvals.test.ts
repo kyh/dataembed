@@ -26,7 +26,7 @@ import { checkNameOf, violatesCheck } from "../testing/errors";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { connectTestApp } from "../testing/connected-apps";
 import { approvedRun, failureOf, heldAs } from "../testing/approvals";
-import { customerConnection } from "../testing/customer-database";
+import { sourceConnection } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { fieldId, createRecord } from "../testing/records";
 import { routerClientFor } from "../testing/router-client";
@@ -417,7 +417,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
 
     const held = await heldAs(
       routerClientFor({ key: found.key, kind: "api_key" }).dataSources.connect({
-        ...customerConnection("demoted_admin_probe"),
+        ...sourceConnection("demoted_admin_probe"),
         name: "Demoted admin's source",
         workspace: fixture.slug,
       }),

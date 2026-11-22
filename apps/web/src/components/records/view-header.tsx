@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/pop
 
 import type { CrmObject, WriteRefusal } from "@repo/contract/object/object-schema";
 import { recordWriteSchema, writeRefusalOf } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo } from "@repo/contract/action/action-schema";
+import type { PluginActionSummary } from "@repo/contract/action/action-schema";
 import {
   dataSourceSettingsHref,
   objectSettingsHref,
@@ -102,10 +102,10 @@ const SetKeyLink = ({ object }: { object: CrmObject }) => {
 
 export interface ViewHeaderProps extends ViewTypeHeaderProps {
   object: CrmObject;
-  objectActions: PluginActionInfo[];
+  objectActions: PluginActionSummary[];
   /** Opens the CSV import; null when records can't be added to the object's table. */
   onImport: (() => void) | null;
-  onRunAction: (action: PluginActionInfo) => void;
+  onRunAction: (action: PluginActionSummary) => void;
   /** The row of the object's views under the header. */
   switcher: ReactNode;
 }

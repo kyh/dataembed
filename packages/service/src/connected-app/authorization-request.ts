@@ -3,7 +3,7 @@ import { SCOPES } from "@repo/contract/access";
 import { db } from "@repo/db/drizzle-client";
 
 import { getAuth } from "../auth/auth";
-import { appIdentity } from "./oauth-auth";
+import { appIdentity } from "./connected-app-auth";
 
 const redirectTarget = (redirectUri: string) => {
   if (!URL.canParse(redirectUri)) {

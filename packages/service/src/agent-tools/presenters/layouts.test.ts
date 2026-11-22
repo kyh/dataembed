@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 
 import { fieldRef } from "@repo/contract/field/field-ref";
 import { jsonObjectSchema } from "@repo/contract/value/value-schema";
-import type { Layout, LayoutContributionInfo } from "@repo/contract/layout/layout-schema";
+import type { Layout, LayoutContributionSummary } from "@repo/contract/layout/layout-schema";
 import { z } from "zod";
 
 import { presentLayout } from "./layouts";
@@ -17,7 +17,7 @@ const fieldsSchema = jsonObjectSchema.parse(
 const contribution = (
   id: string,
   title: string,
-  optionsSchema: LayoutContributionInfo["optionsSchema"] = null,
+  optionsSchema: LayoutContributionSummary["optionsSchema"] = null,
 ) =>
   ({
     default: { order: 10, placed: true, slot: "record.aside" },
@@ -29,7 +29,7 @@ const contribution = (
     rank: 2,
     state: "available",
     title,
-  }) satisfies LayoutContributionInfo;
+  }) satisfies LayoutContributionSummary;
 
 const LAYOUT: Layout = {
   contributions: [

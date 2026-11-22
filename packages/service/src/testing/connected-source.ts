@@ -5,7 +5,7 @@ import postgres from "postgres";
 
 import { connectDataSource } from "../data-source/data-sources";
 import { syncRecorded } from "../data-source/table-sync";
-import { customerConnection, customerDatabaseUrl } from "./customer-database";
+import { sourceConnection, sourceDatabaseUrl } from "./source-database";
 import type { TestWorkspace } from "./workspace.fixture";
 import { connectSalesSample, createTestWorkspace } from "./workspace.fixture";
 
@@ -35,7 +35,7 @@ CREATE VIEW ${S}.held_${table} AS
 
 /** The lock is its own connection's, so `customer` stays free to see them `waiting`. */
 export const holdReads = async (customer: postgres.Sql, S: string) => {
-  const holder = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
+  const holder = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
   await holder.unsafe("SELECT pg_advisory_lock(hashtext($1))", [S]);
 
   return {
@@ -61,7 +61,7 @@ export const createConnectedFixture = async (
 ) => {
   const schema = `crm_it_${randomBytes(4).toString("hex")}`;
   const S = `"${schema}"`;
-  const customer = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
+  const customer = postgres(sourceDatabaseUrl(), { max: 1, onnotice: () => null });
   let owner: TestWorkspace | undefined;
 
   const remove = async () => {
@@ -87,7 +87,7 @@ export const createConnectedFixture = async (
     }
 
     const { dataSource } = await connectDataSource(created.workspace, {
-      ...customerConnection(schema, via),
+      ...sourceConnection(schema, via),
       name: `Fixture ${schema}`,
     });
 

@@ -1,4 +1,4 @@
-import { listMembers, removeMember, setMemberRole } from "../workspace/team";
+import { listMembers, removeMember, setMemberRole } from "./members";
 import { os, requireWorkspace } from "../orpc";
 
 const inWorkspace = os.members.use(requireWorkspace);

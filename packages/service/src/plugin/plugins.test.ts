@@ -36,7 +36,7 @@ import {
   runPluginAction,
   setPluginEnabled,
   updatePluginSettings,
-} from "./runtime";
+} from "./plugins";
 import { createRecord } from "../testing/records";
 
 const refusedAs = (title: string) => (error: Error) =>

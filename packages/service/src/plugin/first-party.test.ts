@@ -18,7 +18,7 @@ import {
   listPlugins,
   runPluginAction,
   updatePluginSettings,
-} from "./runtime";
+} from "./plugins";
 
 describe("first-party plugins without the deployment's agent", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;

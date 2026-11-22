@@ -7,7 +7,7 @@ import type { Fact, Progress, TurnSettled } from "eve/events";
 
 import { conflict } from "../errors";
 import type { AgentPlatform } from "./platform";
-import { isSessionEnded } from "./platform";
+import { isEveSessionEnded } from "./platform";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { callerOf, RETIRED_WHILE_STARTING } from "./runtime";
 import { cancelledForBudget } from "../thread/thread-events";
@@ -349,7 +349,7 @@ const lastRecorded = async (
 
     return events.map(eveTransitionOf).findLast((transition) => transition !== null) ?? null;
   } catch (error) {
-    if (isSessionEnded(error)) {
+    if (isEveSessionEnded(error)) {
       return { kind: "sessionEnded" } satisfies EveTransition;
     }
 
@@ -397,7 +397,7 @@ const onEveSession = (agentSessionId: string, eveSessionNumber: number) =>
  * Once it grows past its copies' work, eve has counted their cost in it, so theirs is dropped.
  * True once the session and its copies are at or over its budget.
  */
-export const recordEveSessionCost = async (
+export const saveEveSessionCost = async (
   agentSessionId: string,
   eveSessionNumber: number,
   costCents: number,
@@ -418,7 +418,7 @@ export const recordEveSessionCost = async (
 };
 
 /** Counts what one copy `fan_out` runs has cost so far, as the eve session's own cost is counted. */
-export const recordCopyCost = async (
+export const saveCopyCost = async (
   agentSessionId: string,
   eveSessionNumber: number,
   copySessionId: string,

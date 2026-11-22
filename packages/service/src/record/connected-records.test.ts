@@ -13,7 +13,7 @@ import { activity, fields, dataSources } from "@repo/db/drizzle-schema";
 import { createSecretBox } from "../crypto/secret-box";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
-import { customerEndpoint } from "../testing/customer-database";
+import { sourceEndpoint } from "../testing/source-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { fieldOf } from "../testing/records";
@@ -26,7 +26,7 @@ import {
 } from "../data-source/data-sources";
 import { getObject, updateObject } from "../object/objects";
 import { listRecords, relatedRecords, searchRecords, updateRecords } from "./records";
-import { dataSourceSecretAad } from "../data-source/sources";
+import { dataSourceSecretAad } from "../data-source/secrets";
 import { createView } from "../view/views";
 
 const FIXTURE = (S: string) => `
@@ -478,7 +478,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         dataEncryptionKey: undefined,
       });
 
-      const { password } = customerEndpoint();
+      const { password } = sourceEndpoint();
       await db
         .update(dataSources)
         .set({

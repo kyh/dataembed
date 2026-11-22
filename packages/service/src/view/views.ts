@@ -18,15 +18,15 @@ import type {
   UpdateViewInput,
   View,
   ViewColumn,
+  ViewCommonConfig,
   ViewConfig,
   ViewRefInput,
-  ViewSharedConfig,
   ViewTypeState,
 } from "@repo/contract/view/view-schema";
 import {
   emptyViewConfig,
   sanitizeViewConfig,
-  viewSharedConfigSchema,
+  viewCommonConfigSchema,
 } from "@repo/contract/view/view-schema";
 import type {
   Audience,
@@ -119,7 +119,7 @@ const sharedOf = ({ columns, filter, rowHeight, sorts }: ViewConfig) => ({
 const withFieldIds = (
   object: Pick<ObjectRow, "labelPlural">,
   fields: readonly FieldRow[],
-  config: ViewSharedConfig,
+  config: ViewCommonConfig,
 ) => {
   const idOf = (ref: string) => resolveField(object.labelPlural, fields, ref).id;
   const columnIds = new Set<string>();
@@ -567,7 +567,7 @@ const viewChange = (
     object,
     fields,
     parseOrBadRequest(
-      viewSharedConfigSchema,
+      viewCommonConfigSchema,
       mergeConfigPatch(sharedOf(current.config), change.config),
       "view config",
     ),

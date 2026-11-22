@@ -7,7 +7,7 @@ import * as drizzleSchema from "@repo/db/drizzle-schema-auth";
 import { getAuthTables } from "better-auth/db";
 import { getColumns, is, Table } from "drizzle-orm";
 
-import { apiKeyAuth } from "./api-keys";
+import { apiKeyAuth } from "./api-key-plugin";
 import { getAuth } from "./auth";
 
 const instances = { apiKeys: apiKeyAuth(), people: getAuth() };

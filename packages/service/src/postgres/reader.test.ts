@@ -8,7 +8,7 @@ import { toDataSourceError } from "./driver-error";
 import { connectionError, permissionError, queryError, replicaError, timeoutError } from "./errors";
 import type { Operations } from "./operation";
 import { createPostgresReader } from "./reader";
-import type { TransactionScope } from "./transaction";
+import type { Transaction } from "./transaction";
 
 const target: Operations["target"] = {
   forget: () => null,
@@ -16,7 +16,7 @@ const target: Operations["target"] = {
 };
 
 const replica = (accessMode: AccessMode) => {
-  const scope: TransactionScope = {
+  const tx: Transaction = {
     execute: () => Promise.resolve(0),
     query: ({ text }) =>
       Promise.resolve(
@@ -28,8 +28,8 @@ const replica = (accessMode: AccessMode) => {
 
   return {
     options: { accessMode, statementTimeoutMs: 5000 },
-    read: (work) => work(scope),
-    run: (work) => (accessMode === "read_only" ? work(scope) : Promise.reject(replicaError())),
+    read: (work) => work(tx),
+    run: (work) => (accessMode === "read_only" ? work(tx) : Promise.reject(replicaError())),
     target,
   } satisfies Operations;
 };
