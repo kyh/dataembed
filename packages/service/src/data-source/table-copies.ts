@@ -146,7 +146,15 @@ const planOf = async (workspace: WorkspaceContext, input: CopyTablesInput) => {
     );
   }
 
-  return { from, objects, targetSchema: input.targetSchema, to } satisfies CopyPlan;
+  return {
+    from,
+    objects: objects.toSorted(
+      (a, b) =>
+        a.sourceSchema.localeCompare(b.sourceSchema) || a.sourceTable.localeCompare(b.sourceTable),
+    ),
+    targetSchema: input.targetSchema,
+    to,
+  } satisfies CopyPlan;
 };
 
 const accessRefusal = (to: DataSourceRow) =>
