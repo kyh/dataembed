@@ -49,11 +49,19 @@ const savedQueriesIn = (layers: Layers) => {
   ].toSorted(byName);
 };
 
-const savedQueryOf = (layers: Layers, id: string) => {
-  const query = savedQueriesIn(layers).find((saved) => saved.id === id);
+const savedQueryOf = (layers: Layers, ref: string) => {
+  const queries = savedQueriesIn(layers);
+  const named = queries.filter((saved) => saved.id === ref || saved.name === ref);
+  const query = named.find((saved) => saved.id === ref) ?? named.at(0);
 
   if (!query) {
     throw notFound(NO_SUCH_QUERY);
+  }
+
+  if (query.id !== ref && named.length > 1) {
+    throw badRequest(
+      `${formatCount(named.length)} saved queries are named “${ref}”: name the one you mean by its id.`,
+    );
   }
 
   return query;
@@ -63,8 +71,8 @@ export const listSavedQueries = async (workspace: WorkspaceContext) => ({
   queries: savedQueriesIn(await readLayers(db, workspace, TARGET)),
 });
 
-export const requireSavedQuery = async (workspace: WorkspaceContext, id: string) =>
-  savedQueryOf(await readLayers(db, workspace, TARGET), id);
+export const requireSavedQuery = async (workspace: WorkspaceContext, ref: string) =>
+  savedQueryOf(await readLayers(db, workspace, TARGET), ref);
 
 const refuseBeyondLimit = (layers: Layers, audience: Audience, id: string) => {
   const held = savedQueriesOf(valuesOf(audience === "me" ? liveMine(layers) : layers.everyone));
@@ -111,26 +119,24 @@ export const saveQuery = async (
 
 export const deleteSavedQuery = async (
   workspace: WorkspaceContext,
-  id: string,
+  ref: string,
   audience: Audience,
 ) => {
-  const path = savedQueryPath(id);
-
   const { activityIds } = await writeLayers(workspace, TARGET, [audience], (layers) => {
+    const path = savedQueryPath(savedQueryOf(layers, ref).id);
+
     if (audience === "everyone") {
       if (!Object.hasOwn(layers.everyone, path)) {
-        throw notFound(NO_SUCH_QUERY);
+        throw badRequest("That query is the person's own, not saved for everyone.");
       }
 
       return { ...layers, everyone: withEveryone(layers.everyone, { reset: [path] }) };
     }
 
     if (!Object.hasOwn(liveMine(layers), path)) {
-      throw Object.hasOwn(layers.everyone, path)
-        ? badRequest(
-            "That query is saved for everyone, and you have no version of your own to delete: only an admin deletes everyone's.",
-          )
-        : notFound(NO_SUCH_QUERY);
+      throw badRequest(
+        "That query is saved for everyone, and you have no version of your own to delete: only an admin deletes everyone's.",
+      );
     }
 
     return { ...layers, me: withMine(layers, { reset: [path] }) };

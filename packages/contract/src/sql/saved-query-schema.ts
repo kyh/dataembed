@@ -44,7 +44,14 @@ export const savedQueriesOf = (values: LayerValues) =>
     return id !== null && query.success ? [{ id, query: query.data }] : [];
   });
 
-export const savedQueryRefInput = z.object({ id: savedQueryIdSchema });
+export const savedQueryRefInput = z.object({
+  query: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .describe("A saved query's id or name, as saved_queries_list lists it"),
+});
 
 export const saveQueryInput = dataSourceRefInput.extend({
   id: savedQueryIdSchema.optional().describe("Change this saved query; omit to save a new one"),

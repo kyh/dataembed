@@ -7,14 +7,14 @@ const savedQueries = os.savedQueries.use(requireWorkspace);
 
 export const savedQueriesRouter = {
   delete: savedQueries.delete.handler(({ context, input }) =>
-    deleteSavedQuery(context.workspace, input.id, "me"),
+    deleteSavedQuery(context.workspace, input.query, "me"),
   ),
   deleteForEveryone: savedQueries.deleteForEveryone.handler(({ context, input }) =>
-    deleteSavedQuery(context.workspace, input.id, "everyone"),
+    deleteSavedQuery(context.workspace, input.query, "everyone"),
   ),
   list: savedQueries.list.handler(({ context }) => listSavedQueries(context.workspace)),
   run: savedQueries.run.handler(async ({ context, input, signal }) => {
-    const query = await requireSavedQuery(context.workspace, input.id);
+    const query = await requireSavedQuery(context.workspace, input.query);
     await takeRateLimit(RATE_LIMITS.sqlQuery, context.workspace.userId);
 
     return await runSqlQuery(

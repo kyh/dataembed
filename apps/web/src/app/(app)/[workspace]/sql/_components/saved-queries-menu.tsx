@@ -34,7 +34,7 @@ const useDeleteSavedQuery = () => {
   const everyone = useMutation(orpc.savedQueries.deleteForEveryone.mutationOptions());
 
   return (query: SavedQuery) => {
-    const input = { id: query.id, workspace };
+    const input = { query: query.id, workspace };
 
     if (query.source === "me") {
       mine.mutate(input, {

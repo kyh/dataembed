@@ -277,7 +277,7 @@ const saveQueries = async (owner: Agent) => {
   const mine = savedQueryOf.parse(await callOk(owner, "saved_queries_save", draft));
   assert.equal(mine.query.source, "me", "a save is the person's own");
   const { id } = mine.query;
-  const ran = sqlResultOf.parse(await callOk(owner, "saved_queries_run", { id }));
+  const ran = sqlResultOf.parse(await callOk(owner, "saved_queries_run", { query: "Accounts" }));
 
   assert.deepEqual(
     ran.columns.map((column) => column.name),
@@ -295,7 +295,7 @@ const saveQueries = async (owner: Agent) => {
   );
 
   assert.equal(own.query.overridesEveryone, true, "a version of one's own over everyone's");
-  deletedQueryOf.parse(await callOk(owner, "saved_queries_delete", { id }));
+  deletedQueryOf.parse(await callOk(owner, "saved_queries_delete", { query: id }));
 
   const listed = savedQueriesOf.parse(await callOk(owner, "saved_queries_list"));
   assert.deepEqual(
@@ -305,12 +305,12 @@ const saveQueries = async (owner: Agent) => {
   );
 
   const deleted = deletedQueryOf.parse(
-    await callOk(owner, "saved_queries_delete_for_everyone", { id }),
+    await callOk(owner, "saved_queries_delete_for_everyone", { query: id }),
   );
 
   undoneOf.parse(await callOk(owner, "activity_undo", { activityIds: deleted.activityIds }));
   assert.equal(savedQueriesOf.parse(await callOk(owner, "saved_queries_list")).queries.length, 1);
-  await callOk(owner, "saved_queries_delete_for_everyone", { id });
+  await callOk(owner, "saved_queries_delete_for_everyone", { query: id });
 };
 
 const schemaPreviewOf = z.object({
