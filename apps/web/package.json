@@ -47,6 +47,7 @@
     "better-auth": "catalog:",
     "class-variance-authority": "catalog:",
     "cn": "catalog:",
+    "diff": "catalog:",
     "eve": "catalog:",
     "fumadocs-core": "^16.19.0",
     "fumadocs-mdx": "^15.4.10",

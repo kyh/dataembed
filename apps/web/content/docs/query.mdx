@@ -1,27 +1,43 @@
 ---
 title: Query
-description: Ask your data questions — read-only SQL, counts and sums per group, charts, and exports.
+description: Ask your data questions and change it — SQL that reads or writes, counts and sums per group, charts, and exports.
 modified: 2026-11-22
 ---
 
-Four ways to get numbers and rows out, each open to every member, with the `read` scope for agents.
+Four ways to get numbers and rows out, each open to every member, with the `read` scope for agents. The SQL console also changes rows and, for owners and admins, the schema.
 
 ## SQL console
 
 **SQL console** in the sidebar (`/<workspace>/sql`) runs SQL against a data source you pick. Your objects are its tables, your fields their columns.
 
-- **Statements that read**: `SELECT`, `WITH`, `VALUES`, `TABLE`, `EXPLAIN` or `SHOW`. **Run** (**⌘↵** / **Ctrl+↵**) runs what you selected, or else the statement the caret is in. **Run all** (**⇧⌘↵** / **Ctrl+Shift+↵**) runs every statement in order, each on its own, stopping at the first error, with a tab for each result.
+- **Run** (**⌘↵** / **Ctrl+↵**) runs what you selected, or else the statement the caret is in. **Run all** (**⇧⌘↵** / **Ctrl+Shift+↵**) runs every statement in order, stopping at the first error, with a tab for each result.
+- **Statements that read** (`SELECT`, `WITH`, `VALUES`, `TABLE`, `EXPLAIN`, `SHOW`) run in a `READ ONLY` transaction that always rolls back.
+- **Statements that write** run as soon as you say so. `UPDATE`, `DELETE`, `MERGE`, `DROP`, `ALTER`, `TRUNCATE` and anything else that changes or removes what's there first ask in a dialog that names each kind and, for an `UPDATE`, `DELETE` or `MERGE`, the rows Postgres estimates it changes. `INSERT` and `CREATE` run without asking (`INSERT … ON CONFLICT DO UPDATE` and `CREATE OR REPLACE` ask). Nothing undoes a write: each run is one entry in the activity log, with its SQL, the rows each statement changed and the data source.
+- Changing rows needs a data source that allows writes; anything else (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `DO`, `CALL`…) needs an owner or admin and a source whose access is **Rows and schema**. On a read-only source the console only reads. A schema change syncs the source's objects after it runs.
+- **In one transaction** makes **Run all** send the whole script at once: all of it runs, or none of it if a statement fails, and the error names that statement. Off, each statement commits on its own. `BEGIN`, `COMMIT` and `ROLLBACK` don't run here: dataembed runs on serverless functions, which keep no database connection between your clicks, so a transaction can't stay open from one run to the next. Statements Postgres won't run inside a transaction (`VACUUM`, `CREATE INDEX CONCURRENTLY`) don't run here either.
+- **Explain** shows the plan of the statement under the caret as a tree: each step's cost and estimated rows, a bar for its share, and the details Postgres gives (filters, index conditions, sort keys). **Explain analyze** runs it to add each step's rows and time, and marks an estimate ten times off; a write runs in a transaction that rolls back.
+- **Tabs**: each tab has its own SQL, data source, toggle and results. **+** or **⌥N** / **Alt+N** opens one (**⌘T** is the browser's), **⌥W** / **Alt+W** closes it (with **Undo**), a double-click renames it, and its handle drags it. Tabs stay in this browser, per workspace; results don't outlive a reload.
 - **Stop** ends a running query: the database cancels it, so it doesn't run on until the 30 s are up. Leaving the page stops it too.
 - **Format** (**⇧⌥F** / **Alt+Shift+F**) lays out the selection, or the whole text, a clause to a line with keywords in capitals. **⌘Z** / **Ctrl+Z** takes it back.
 - The editor highlights Postgres's SQL and completes your tables' and columns' names, with the schema where Postgres needs it.
-- Each statement runs in a `READ ONLY` transaction that always rolls back, on a connection of its own, as the data source's role. Postgres itself refuses a second statement or a write, and what that role can't read, the console can't either.
-- **Read-only · stops after 30 s.** At most 1,000 rows and 10,000 characters per cell; a bigger result is cut, and says so. Times are in UTC.
+- Every statement runs on a connection of its own, as the data source's role: what that role can't read or change, the console can't either.
+- **Stops after 30 s.** At most 1,000 rows and 10,000 characters per cell; a bigger result is cut, and says so. Times are in UTC.
 - An error shows Postgres's message and SQLSTATE and, where Postgres says, the line and column, with a caret under the spot, which the editor selects. **Ask the copilot** opens the copilot with the query and the error in its box, for you to send.
-- A result names its source, its rows and its time; while a run goes, the last result stays, dimmed.
-- Your draft stays in this browser, per workspace, and so does **History**: the last 50 statements you ran. Pick one to put it back in the editor (**⌘Z** / **Ctrl+Z** brings back what was there). **Export** saves the result as CSV, JSON or a Markdown table.
+- A result names its source, its rows (for a write, its command and the rows it changed) and its time; while a run goes, the last result stays, dimmed.
+- **History** keeps the last 50 statements you ran, in this browser. Pick one to put it in the tab. **Export** saves the result as CSV, JSON or a Markdown table.
+- **Log** (**⌥L** / **Alt+L**) lists every call this tab of the browser sent this session (reads, writes and plans), with its time, rows and outcome. Object pages read with SQL the server builds from your fields, which isn't listed.
+- **Code** turns the statement under the caret into TypeScript: a parameterized query for node-postgres (the values it compares to bound as parameters), Drizzle's `sql` template, or Kysely's query builder for a simple `SELECT` (columns of one table, `AND`ed comparisons, `ORDER BY`, `LIMIT`, `OFFSET`) and its `sql` template otherwise. Drizzle's builder needs your schema's table objects, which the console can't know.
 - 60 queries per person per minute.
 
-Agents run the same with `sql_query` (50 rows unless they ask for more; the API's `sql.query`, 200).
+### AI in the console
+
+Where AI is on, the console asks the workspace's model, and each request is AI use, counted under **SQL console** in **Settings → AI**:
+
+- **Edit with AI** (**⌘K** / **Ctrl+K** in the editor; elsewhere it's search): say what to change about the selection, or the whole tab, and see the change as a diff to **Accept** (one edit, which **⌘Z** takes back) or **Reject**.
+- **Fix with AI** (**⌘I** / **Ctrl+I**) on a failed statement proposes it fixed, as a diff.
+- **AI suggestions as you type**: a pause in typing shows the model's continuation dimmed after the caret; **Tab** takes it, **Esc** drops it. Turn it off in the console; this browser remembers.
+
+Agents read with `sql_query` (50 rows unless they ask for more; the API's `sql.query`, 200) and see plans with `sql_explain`. `sql_execute` runs a script that writes, all or nothing: nothing undoes it, so an agent's or an API key's run waits for an owner's or admin's approval.
 
 ### Saved queries
 

@@ -47,6 +47,7 @@ catalog:
   big.js: ^7.0.1
   class-variance-authority: ^0.7.1
   cn: ^0.4.0
+  diff: 8.0.4
   dotenv-cli: ^11.1.0
   drizzle-kit: 1.0.0-rc.5
   drizzle-orm: 1.0.0-rc.5

@@ -11,11 +11,11 @@ A data source is a **Postgres** database a workspace works on: your own, or the 
 - **Rows are read and written in place, never copied.** Each request is one short, parameterized transaction on your server.
 - **Read and write by default.** Edits, new records and deletes in the app change rows, as far as your database role allows. Pick another **access** when you connect:
 
-| Access              | What Dataembed may do                                                             |
-| ------------------- | --------------------------------------------------------------------------------- |
-| **Read-only**       | Read rows. Every query runs in a `READ ONLY` transaction.                         |
-| **Read and write**  | Also insert, update and delete rows. The default.                                 |
-| **Rows and schema** | Also add tables and columns (`schema_write`). Nothing else: no drops, no renames. |
+| Access              | What Dataembed may do                                                                                                                                            |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Read-only**       | Read rows. Every query runs in a `READ ONLY` transaction.                                                                                                        |
+| **Read and write**  | Also insert, update and delete rows, in the app and with SQL in the [SQL console](./query.mdx#sql-console). The default.                                         |
+| **Rows and schema** | Also change the schema (`schema_write`): add tables and columns, and, for owners and admins, any other change in the SQL console (`ALTER`, `DROP`, `TRUNCATE`…). |
 
 - **A table needs a key to be editable**: its primary key, or a unique index over columns that are never null. Without one it's read-only; an owner or admin can pick key columns in **Settings → Objects**, checked against the rows first.
 - **Only what Postgres would write is writable**: the role's privileges, table by table, and whether a view is updatable. Materialized views and foreign tables are read-only.

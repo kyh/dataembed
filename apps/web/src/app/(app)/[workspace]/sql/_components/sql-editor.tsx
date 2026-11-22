@@ -13,6 +13,9 @@ import { SHORTCUTS } from "@/lib/shortcuts";
 
 import type { EditorSelection } from "@repo/contract/sql/sql-statements";
 
+import type { CompleteAt } from "./ghost-text";
+import { ghostText } from "./ghost-text";
+
 export interface SqlEditorHandle {
   /** Focuses the editor on the character at `offset` (UTF-16 units), or the end if it's past it. */
   pointAt: (offset: number) => void;
@@ -53,6 +56,12 @@ const namespaceOf = (tables: SourceTables["tables"]) =>
 
 const BASIC_SETUP = { foldGutter: false, highlightActiveLine: false };
 
+const isEditWithAi = (event: KeyboardEvent) =>
+  (event.metaKey || event.ctrlKey) &&
+  !event.shiftKey &&
+  !event.altKey &&
+  event.key.toLowerCase() === "k";
+
 const bound = ({ defaultHotkey }: { defaultHotkey: string }, action: () => void) => ({
   key: defaultHotkey.replaceAll("+", "-"),
   run: () => {
@@ -65,11 +74,14 @@ const bound = ({ defaultHotkey }: { defaultHotkey: string }, action: () => void)
 /**
  * CodeMirror with Postgres's SQL, completing the source's tables and columns. In the browser only
  * (loaded with `next/dynamic`), so it opens on the stored draft. Tab leaves it, as it would a
- * textarea; ⌘↵ / Ctrl+↵ runs, ⇧⌘↵ / Shift+Ctrl+↵ runs everything.
+ * textarea, unless ghost text shows, which it takes; ⌘↵ / Ctrl+↵ runs, ⇧⌘↵ / Shift+Ctrl+↵ runs
+ * everything; ⌘K / Ctrl+K here edits with AI rather than opening the command menu.
  */
 export const SqlEditor = ({
   completion,
+  ghost = null,
   onChange,
+  onEditWithAi = null,
   onRun,
   onRunAll,
   ref,
@@ -77,7 +89,10 @@ export const SqlEditor = ({
 }: {
   /** Until it loads, keywords alone complete. */
   completion: SourceTables | undefined;
+  /** Asks for ghost text after a pause in typing; null asks nothing. */
+  ghost?: CompleteAt | null;
   onChange: (text: string) => void;
+  onEditWithAi?: (() => void) | null;
   onRun: () => void;
   onRunAll: () => void;
   ref: Ref<SqlEditorHandle>;
@@ -88,6 +103,14 @@ export const SqlEditor = ({
   const change = useStableCallback(onChange);
   const run = useStableCallback(onRun);
   const runAll = useStableCallback(onRunAll);
+  const editWithAi = useStableCallback(() => onEditWithAi?.());
+
+  const complete = useStableCallback<CompleteAt>((before, after, signal) =>
+    ghost === null ? Promise.resolve("") : ghost(before, after, signal),
+  );
+
+  const ghostOn = ghost !== null;
+  const aiEdits = onEditWithAi !== null;
 
   useImperativeHandle(
     ref,
@@ -142,8 +165,24 @@ export const SqlEditor = ({
         keymap.of([bound(SHORTCUTS.runQuery, run), bound(SHORTCUTS.runQueryAll, runAll)]),
       ),
       EditorView.contentAttributes.of({ "aria-label": "Query" }),
+      aiEdits
+        ? EditorView.domEventHandlers({
+            keydown: (event) => {
+              if (!isEditWithAi(event)) {
+                return false;
+              }
+
+              event.preventDefault();
+              event.stopPropagation();
+              editWithAi();
+
+              return true;
+            },
+          })
+        : [],
+      ghostOn ? ghostText(complete) : [],
     ],
-    [completion, run, runAll],
+    [aiEdits, completion, complete, editWithAi, ghostOn, run, runAll],
   );
 
   return (
