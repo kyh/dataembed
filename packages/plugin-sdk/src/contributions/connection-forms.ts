@@ -13,6 +13,11 @@ export interface ConnectionFormProps {
   onSaved: (saved: { created: boolean; dataSource: DataSource }) => void;
   /** The stored source to edit; null to connect a new one. */
   source: DataSource | null;
+  /**
+   * A connection string to read into the fields as a new source's form opens: one a
+   * `postgres://` link brought to the Mac app. Null when there is none.
+   */
+  pasted: string | null;
 }
 
 export interface ConnectionDetailsProps {

@@ -103,16 +103,20 @@ export const SettingsSectionSkeleton = () => (
 export const SettingsPanel = ({
   children,
   description,
+  id,
   title,
 }: {
   children: ReactNode;
   description?: ReactNode;
+  /** What a link's `#fragment` scrolls to, as a notification's does. */
+  id?: string;
   title: string;
 }) => {
   const titleId = useId();
 
   return (
     <section
+      id={id}
       aria-labelledby={titleId}
       className="flex flex-col gap-5 rounded-lg border bg-card p-4 md:p-6"
     >

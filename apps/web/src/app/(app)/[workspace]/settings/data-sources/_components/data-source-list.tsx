@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ChevronRightIcon, PlusIcon } from "lucide-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { useSelector } from "@tanstack/react-store";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 
@@ -12,6 +13,7 @@ import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { pastedConnection } from "@/components/app/desktop-connection-link";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
@@ -33,6 +35,22 @@ const SourceSummary = ({ source }: { source: DataSource }) => {
 
   return summary === null ? null : (
     <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">{summary}</span>
+  );
+};
+
+const PastedConnectionDialog = () => {
+  const pasted = useSelector(pastedConnection);
+
+  return (
+    <ConnectSourceDialog
+      open={pasted !== null}
+      pasted={pasted ?? undefined}
+      onOpenChange={(open) => {
+        if (!open) {
+          pastedConnection.set(null);
+        }
+      }}
+    />
   );
 };
 
@@ -107,6 +125,7 @@ export const DataSourceList = ({ origin }: { origin: string }) => {
         </ul>
       )}
       {connectsMore ? <ConnectSourceDialog open={connecting} onOpenChange={setConnecting} /> : null}
+      {mayConnect && form ? <PastedConnectionDialog /> : null}
       <BridgesSection origin={origin} />
     </SettingsSection>
   );

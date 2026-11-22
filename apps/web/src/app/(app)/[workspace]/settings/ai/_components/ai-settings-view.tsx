@@ -6,6 +6,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { useMayCall } from "@repo/plugin-sdk/app";
 
 import { ApprovalsPanel } from "./approvals-panel";
+import { AI_PANEL_IDS } from "@/components/app/desktop-notices";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsPanel, SettingsSection } from "@/components/settings/settings-nav";
 
@@ -47,6 +48,7 @@ export const AiSettingsView = ({ origin }: { origin: string }) => {
         </Suspense>
       </SettingsPanel>
       <SettingsPanel
+        id={AI_PANEL_IDS.automations}
         title="Automations"
         description="An automation runs its prompt when an object's records change, on a schedule, or when another service calls its webhook. Its runs are AI use the workspace pays for and act as its maker; changes its own runs make never wake an automation."
       >
@@ -81,6 +83,7 @@ export const AiSettingsView = ({ origin }: { origin: string }) => {
         </div>
       </SettingsPanel>
       <SettingsPanel
+        id={AI_PANEL_IDS.approvals}
         title="Approvals"
         description="A change an agent asks for that can’t be undone (a delete, a credential, the team, the workspace) waits here until an owner or admin approves it, and then runs as the agent that asked. Unanswered, it expires after 24 hours."
       >
