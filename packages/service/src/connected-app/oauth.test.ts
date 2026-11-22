@@ -911,9 +911,9 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.equal(await works(leavingKeyHolder.access_token), false);
     assert.deepEqual(await grantsOf(removed.id), []);
     const ownerTokens = await connect(owner, READ);
-    const team = await db.query.workspaces.findFirst({ where: { id: owner.workspaceId } });
+    const workspace = await db.query.workspaces.findFirst({ where: { id: owner.workspaceId } });
     await asPerson(owner).workspaces.delete({
-      confirmName: team?.name ?? "",
+      confirmName: workspace?.name ?? "",
       workspace: owner.slug,
     });
     assert.equal(await works(ownerTokens.access_token), false);

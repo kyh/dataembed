@@ -26,7 +26,7 @@ const rpcErrorSchema = z.object({ json: z.object({ code: z.string(), message: z.
 
 describe("the workspace a session's request names", { skip: dbSuiteSkip }, () => {
   let carol: TestWorkspace;
-  let team: TestWorkspace;
+  let shared: TestWorkspace;
   let stranger: TestWorkspace;
 
   const carolsSession = (lastUsed: string | null = carol.workspaceId) =>
@@ -37,29 +37,29 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
 
   before(async () => {
     carol = await createTestWorkspace("Carol");
-    team = await createTestWorkspace("Team");
+    shared = await createTestWorkspace("Shared");
     stranger = await createTestWorkspace("Stranger");
     await db.insert(members).values({
       createdAt: new Date(),
       id: randomUUID(),
       role: "member",
       userId: carol.userId,
-      workspaceId: team.workspaceId,
+      workspaceId: shared.workspaceId,
     });
   });
 
   after(async () => {
     await carol.remove();
-    await team.remove();
+    await shared.remove();
     await stranger.remove();
   });
 
   test("acts in the workspace it names, as a member there, whichever was used last", async () => {
-    for (const lastUsed of [carol.workspaceId, team.workspaceId, null]) {
+    for (const lastUsed of [carol.workspaceId, shared.workspaceId, null]) {
       const own = await resolve(carol.slug, lastUsed);
       assert.deepEqual([own.workspaceId, own.role], [carol.workspaceId, "owner"]);
-      const joined = await resolve(team.slug, lastUsed);
-      assert.deepEqual([joined.workspaceId, joined.role], [team.workspaceId, "member"]);
+      const joined = await resolve(shared.slug, lastUsed);
+      assert.deepEqual([joined.workspaceId, joined.role], [shared.workspaceId, "member"]);
     }
   });
 
@@ -102,9 +102,9 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
       return { body, status: response.status };
     };
 
-    const inTeam = await call(team.slug);
-    assert.equal(inTeam.status, 200);
-    assert.match(JSON.stringify(inTeam.body), new RegExp(team.workspaceId, "u"));
+    const inShared = await call(shared.slug);
+    assert.equal(inShared.status, 200);
+    assert.match(JSON.stringify(inShared.body), new RegExp(shared.workspaceId, "u"));
     const elsewhere = await call(stranger.slug);
     assert.equal(elsewhere.status, 403);
     assert.deepEqual(rpcErrorSchema.parse(elsewhere.body).json, {
