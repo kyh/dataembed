@@ -105,7 +105,7 @@ interface Row {
 const ROWS: Row[] = [
   {
     description:
-      "Connect a Postgres over verified TLS and every table opens as an object, read-write by default. Values stay real columns: edit cells inline, follow foreign keys in a side panel, import CSV after a dry run, export CSV or JSON.",
+      "Connect a Postgres over verified TLS and every table opens as an object, read-write by default. Values stay real columns: edit cells inline, open linked records in a record sheet over the page, import CSV after a dry run, export CSV or JSON.",
     still: <ConnectStill />,
     subtitle: "Read-write by default",
     title: "Every table, on connect",

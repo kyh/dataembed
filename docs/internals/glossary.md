@@ -4,7 +4,7 @@ An AI-native CRM that is a client for a team's own Postgres database: it shows a
 tables as they are, and keeps only its own configuration and an activity log.
 
 Each word here is the name in UI, docs, code, the database and tools alike;
-[naming.md](./naming.md) says how it is spelled in each.
+[naming.md](./naming.md) says how it is spelled in each, and names the one exception.
 
 ## Language
 
