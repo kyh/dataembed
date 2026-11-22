@@ -44,6 +44,7 @@ export const createExternalSource = (connection: ExternalConnection) => {
   return {
     applySchema: (statements) => runSchemaStatements(operations, statements),
     reader: createPostgresReader(operations),
+    session: (work) => withSideConnection(connection, work),
     sql: (text, sqlOptions) =>
       withSideConnection(connection, (side) => runReadOnlySql(side, text, sqlOptions)),
     writer: createPostgresWriter(operations),
