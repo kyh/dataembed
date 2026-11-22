@@ -56,11 +56,10 @@ const namespaceOf = (tables: SourceTables["tables"]) =>
 
 const BASIC_SETUP = { foldGutter: false, highlightActiveLine: false };
 
-const isEditWithAi = (event: KeyboardEvent) =>
-  (event.metaKey || event.ctrlKey) &&
-  !event.shiftKey &&
-  !event.altKey &&
-  event.key.toLowerCase() === "k";
+const modKey = (event: KeyboardEvent) =>
+  (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey
+    ? event.key.toLowerCase()
+    : null;
 
 const bound = ({ defaultHotkey }: { defaultHotkey: string }, action: () => void) => ({
   key: defaultHotkey.replaceAll("+", "-"),
@@ -82,6 +81,7 @@ export const SqlEditor = ({
   ghost = null,
   onChange,
   onEditWithAi = null,
+  onFixWithAi = null,
   onRun,
   onRunAll,
   ref,
@@ -93,6 +93,8 @@ export const SqlEditor = ({
   ghost?: CompleteAt | null;
   onChange: (text: string) => void;
   onEditWithAi?: (() => void) | null;
+  /** True when there was a failed statement to fix; otherwise ⌘I keeps CodeMirror's own binding. */
+  onFixWithAi?: (() => boolean) | null;
   onRun: () => void;
   onRunAll: () => void;
   ref: Ref<SqlEditorHandle>;
@@ -103,7 +105,14 @@ export const SqlEditor = ({
   const change = useStableCallback(onChange);
   const run = useStableCallback(onRun);
   const runAll = useStableCallback(onRunAll);
-  const editWithAi = useStableCallback(() => onEditWithAi?.());
+
+  const editWithAi = useStableCallback(() => {
+    onEditWithAi?.();
+
+    return true;
+  });
+
+  const fixWithAi = useStableCallback(() => onFixWithAi?.() ?? false);
 
   const complete = useStableCallback<CompleteAt>((before, after, signal) =>
     ghost === null ? Promise.resolve("") : ghost(before, after, signal),
@@ -166,23 +175,25 @@ export const SqlEditor = ({
       ),
       EditorView.contentAttributes.of({ "aria-label": "Query" }),
       aiEdits
-        ? EditorView.domEventHandlers({
-            keydown: (event) => {
-              if (!isEditWithAi(event)) {
-                return false;
-              }
+        ? Prec.highest(
+            EditorView.domEventHandlers({
+              keydown: (event) => {
+                const key = modKey(event);
+                const consumed = (key === "k" && editWithAi()) || (key === "i" && fixWithAi());
 
-              event.preventDefault();
-              event.stopPropagation();
-              editWithAi();
+                if (consumed) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }
 
-              return true;
-            },
-          })
+                return consumed;
+              },
+            }),
+          )
         : [],
       ghostOn ? ghostText(complete) : [],
     ],
-    [aiEdits, completion, complete, editWithAi, ghostOn, run, runAll],
+    [aiEdits, completion, complete, editWithAi, fixWithAi, ghostOn, run, runAll],
   );
 
   return (

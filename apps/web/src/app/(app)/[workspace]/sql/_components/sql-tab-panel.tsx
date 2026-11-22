@@ -403,6 +403,17 @@ export const SqlTabPanel = ({
   const format = () => formatIn(editor.current, sql);
 
   const failed = run.phase === "failed" ? run : null;
+
+  const fixFailed = () => {
+    if (failed === null) {
+      return false;
+    }
+
+    ai.fix(failed);
+
+    return true;
+  };
+
   useHotkey(SHORTCUTS.formatQuery, format, { enabled: active, ignoreInputs: false });
 
   useHotkey(SHORTCUTS.fixQueryWithAi, () => (failed ? ai.fix(failed) : undefined), {
@@ -466,6 +477,7 @@ export const SqlTabPanel = ({
             value={sql}
             onChange={(text) => change({ sql: text })}
             onEditWithAi={aiOn ? ai.edit : null}
+            onFixWithAi={aiOn ? fixFailed : null}
             onRun={runHere}
             onRunAll={runAll}
           />

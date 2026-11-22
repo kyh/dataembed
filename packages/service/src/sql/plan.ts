@@ -51,6 +51,7 @@ const OWN_FIELDS: ReadonlySet<string> = new Set([
   "Alias",
   "Index Name",
   "Node Type",
+  "Parent Relationship",
   "Plan Rows",
   "Plan Width",
   "Plans",
